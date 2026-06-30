@@ -1,5 +1,19 @@
 # AGENTS.md — DeployDesk
 
+## Repository state & layout (read first)
+Current: pre-code scaffold — governance/process docs only; no app source, tests, or
+build tooling yet. The stack below is the *target*, not yet implemented. Only use
+commands actually defined in this repo (pyproject/Makefile/README); don't invent
+build/lint/run commands.
+
+- `AGENTS.md` — single source of truth (architecture, standards, review checklist).
+- `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial changes.
+- `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
+- `dev/milestones/` — current milestone task guide(s).  `dev/mcp/` — placeholder.
+
+Intended layout once code exists: `src/` (app) · `tests/` mirroring `src/` (pytest) ·
+`evals/datasets/*.jsonl` + `evals/reports/`.
+
 ## Project
 DeployDesk: a domain-agnostic enterprise support agent (RAG + tools + evals +
 observability + bounded self-improvement) built on PUBLIC data. Portfolio-grade.
@@ -68,3 +82,4 @@ Output findings as **blocker / should-fix / nit**.
 - Code review → follow `dev/skills/review-pr.md`
 - Security audit → follow `dev/skills/security-audit.md`
 - Evaluations → follow `dev/skills/eval-runner.md`
+
