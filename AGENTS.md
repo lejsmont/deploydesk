@@ -62,3 +62,9 @@ Output findings as **blocker / should-fix / nit**.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt-injection surface considered.
 - **Operations** — errors handled and logged (structured); config via env vars; reproducible run.
 - **Standards & proof-gate** — matches the AGENTS.md stack/conventions; advances the relevant proof-gate item (eval, metric, or doc) where applicable.
+
+## Skills (load on demand)
+- Tests → follow `dev/skills/write-tests.md`
+- Code review → follow `dev/skills/review-pr.md`
+- Security audit → follow `dev/skills/security-audit.md`
+- Evaluations → follow `dev/skills/eval-runner.md`
