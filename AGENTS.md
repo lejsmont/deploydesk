@@ -1,10 +1,10 @@
 # AGENTS.md — DeployDesk
 
-## Repository state & layout (read first)
-Current: pre-code scaffold — governance/process docs only; no app source, tests, or
-build tooling yet. The stack below is the *target*, not yet implemented. Only use
-commands actually defined in this repo (pyproject/Makefile/README); don't invent
-build/lint/run commands.
+## Repository conventions
+- Only use commands actually defined in this repo (pyproject / Makefile / README).
+  Don't invent build/lint/run commands; if one is missing, say so.
+- Canonical layout: `src/` (app) · `tests/` mirroring `src/` (pytest) ·
+  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp).
 
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
 - `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial changes.
