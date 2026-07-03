@@ -1,3 +1,5 @@
+"""Tests that pin the synthetic Ring 1 billing-support corpus contract."""
+
 import re
 from pathlib import Path
 
@@ -8,6 +10,8 @@ DISCOVERY_BRIEF = PROJECT_ROOT / "data" / "discovery-brief.md"
 
 
 def test_corpus_contains_enough_markdown_policy_docs() -> None:
+    """Assert the corpus includes the minimum expected policy documents."""
+
     docs = sorted(CORPUS_DIR.glob("*.md"))
 
     assert len(docs) >= 6
@@ -20,6 +24,8 @@ def test_corpus_contains_enough_markdown_policy_docs() -> None:
 
 
 def test_corpus_docs_include_headings_and_policy_body() -> None:
+    """Assert each corpus document has a heading and usable body text."""
+
     docs = sorted(CORPUS_DIR.glob("*.md"))
 
     assert docs, "corpus should include markdown docs to validate"
@@ -31,6 +37,8 @@ def test_corpus_docs_include_headings_and_policy_body() -> None:
 
 
 def test_discovery_brief_pins_read_only_scope_and_escalation() -> None:
+    """Assert the discovery brief preserves Ring 1 scope and escalation triggers."""
+
     text = DISCOVERY_BRIEF.read_text(encoding="utf-8").lower()
     words = set(re.findall(r"[a-z-]+", text))
 

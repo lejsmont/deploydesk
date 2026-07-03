@@ -2,3 +2,5 @@ __pycache__/
 .env
 *.log
 .venv/
+.chroma/
+*.egg-info/

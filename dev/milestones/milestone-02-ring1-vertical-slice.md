@@ -32,7 +32,7 @@
     ```
   - Done when: `data/corpus/` has the docs, `data/discovery-brief.md` defines the read-only action space + escalation rule; committed.
 
-- [ ] **T1 — Retrieval spine: ingest → chunk → embed → retrieve (+ test)**
+- [x] **T1 — Retrieval spine: ingest → chunk → embed → retrieve (+ test)**
   - Tool: implementer + VS Code.
   - Steps: build the RAG backbone against Chroma; assert retrieval quality with a real test, not "it runs."
     ```bash
@@ -111,6 +111,9 @@
 - 2026-07-01: Treat Ring 1 corpus policy as a tested fixture: a small pytest
   contract around required docs and read-only escalation scope prevents later
   retrieval/eval work from drifting off the fixed target.
+- 2026-07-03: Keep Ring 1 retrieval deterministic: use Chroma persistence with
+  local hash embeddings plus lexical reranking so tests do not depend on
+  downloading an embedding model.
 - 2026-__-__: …
 
 ## Close checklist

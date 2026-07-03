@@ -15,13 +15,22 @@ Intended layout once code exists: `src/` (app) · `tests/` mirroring `src/` (pyt
 `evals/datasets/*.jsonl` + `evals/reports/`.
 
 ## Project
-DeployDesk: a domain-agnostic enterprise support agent (RAG + tools + evals +
-observability + bounded self-improvement) built on PUBLIC data. Portfolio-grade.
+DeployDesk: an enterprise support-ops agent built as one concrete vertical — a
+fictional B2B SaaS billing/subscription support desk — on PUBLIC/synthetic data.
+RAG + tools + evals + observability + bounded autonomy (side-effecting actions
+require human approval, every action audit-logged) + a bounded self-improvement
+loop. A reusable engine sits underneath but is infrastructure, not the headline —
+lead with the customer problem, baseline metrics, and failure modes. Portfolio-grade.
 
-## Architecture
-FastAPI service → LangGraph agent (Planner → Executor → Validator) → tools
-(doc-search via pgvector RAG, ticket-create, escalation) → Langfuse traces.
-See /docs/architecture.png. Read /LEARNINGS.md before planning any change.
+## Architecture (target end-state — built incrementally in rings)
+Target: FastAPI service → LangGraph agent (Planner → Executor → Validator) → tools
+(doc-search via RAG, ticket-create, escalation) → Langfuse traces. See
+/docs/architecture.png.
+This is the destination, not the starting point. Adopt each piece of infrastructure
+only in the ring that introduces it; follow the current `dev/milestones/` file for
+what is in scope now, and do NOT pull forward later-ring technology (orchestration
+framework, served/managed vector store, deployment) before its ring — early rings
+use the simplest thing that works. Read /LEARNINGS.md before planning any change.
 
 ## How to work (compound loop)
 1. PLAN: read the codebase + /LEARNINGS.md + relevant best practices; produce a
@@ -43,7 +52,14 @@ extensions or the integrated terminal. Do not switch IDEs casually.
   no broken windows, prototype before committing to a design.
 - Clean Code (the durable parts): meaningful names; small, single-purpose units;
   tests first-class (F.I.R.S.T.); clear module boundaries. Do NOT cargo-cult
-  function-length dogma or "comments are failure" — comment the *why*.
+  function-length dogma or "comments are always failure."
+- Comments & docstrings (Pragmatic Programmer stance): explain *why*, never *what*.
+  - Every module and every public function/class gets a docstring: purpose, contract
+    (args / returns / raises), and any non-obvious assumption (units, ranges, ordering).
+  - Add an inline comment wherever a decision is non-obvious — a tradeoff, a workaround,
+    a deviation from the obvious approach, or a subtle edge case. Prefix rationale with `# why:`.
+  - DRY applies to comments: never restate the code. A redundant or stale comment is worse
+    than none — omit it.
 - Type hints where they aid clarity. No notebook-only code in the flagship.
 
 ## Definition of done (per task)
@@ -72,7 +88,8 @@ Output findings as **blocker / should-fix / nit**.
 
 - **Correctness & scope** — solves the milestone task, and *only* that task; no scope creep. Edge/failure paths handled (empty input, timeouts, tool/LLM errors).
 - **Tests** — new/changed logic has tests that assert real behavior, not just "it runs"; any fixed bug has a regression test.
-- **Simplicity (Pragmatic / Clean Code)** — smallest change that works; no premature abstraction or dead code; names say what things are; functions do one thing; DRY; comments explain *why*, not *what*.
+- **Simplicity (Pragmatic / Clean Code)** — smallest change that works; no premature abstraction or dead code; names say what things are; functions do one thing; DRY.
+- **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt-injection surface considered.
 - **Operations** — errors handled and logged (structured); config via env vars; reproducible run.
 - **Standards & proof-gate** — matches the AGENTS.md stack/conventions; advances the relevant proof-gate item (eval, metric, or doc) where applicable.

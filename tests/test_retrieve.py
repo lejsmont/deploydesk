@@ -1,0 +1,72 @@
+"""Regression tests for corpus ingestion and retrieval ranking."""
+
+from pathlib import Path
+
+import pytest
+
+from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
+from deploydesk.retrieve import retrieve
+
+
+def test_chunk_document_returns_source_identifiers() -> None:
+    """Assert chunking preserves stable source identifiers."""
+
+    chunks = chunk_document(
+        "refunds-policy.md",
+        "# Refunds\n\nRefunds are limited.\n\nEscalate duplicate charges.",
+        max_words=4,
+    )
+
+    assert [chunk["chunk_id"] for chunk in chunks] == [
+        "refunds-policy.md::chunk-0",
+        "refunds-policy.md::chunk-1",
+        "refunds-policy.md::chunk-2",
+    ]
+    assert all(chunk["doc_id"] == "refunds-policy.md" for chunk in chunks)
+
+
+def test_ingest_persists_and_refund_query_retrieves_refund_policy(tmp_path: Path) -> None:
+    """Assert a refund query retrieves the refund policy after ingestion.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+    """
+
+    chroma_dir = tmp_path / "chroma"
+
+    chunk_count = ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    chunks = retrieve(
+        "Can I get a refund after 40 days on a renewal?",
+        k=3,
+        chroma_dir=chroma_dir,
+    )
+
+    assert chunk_count >= 8
+    assert chunks, "retrieval should return ranked chunks"
+    assert chunks[0].doc_id == "refunds-policy.md"
+    assert chunks[0].chunk_id.startswith("refunds-policy.md::chunk-")
+    assert "refund" in chunks[0].text.lower()
+    assert chunks[0].score >= chunks[-1].score
+
+
+def test_retrieve_empty_query_returns_no_chunks(tmp_path: Path) -> None:
+    """Assert blank retrieval queries short-circuit to no chunks.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+    """
+
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=tmp_path / "chroma")
+
+    assert retrieve("   ", chroma_dir=tmp_path / "chroma") == []
+
+
+def test_retrieve_missing_collection_raises_value_error(tmp_path: Path) -> None:
+    """Assert retrieval reports an uncreated corpus with the public exception contract.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an empty Chroma store.
+    """
+
+    with pytest.raises(ValueError, match="has not been created"):
+        retrieve("refund policy", chroma_dir=tmp_path / "chroma")

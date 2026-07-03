@@ -1,1 +1,1 @@
-
+"""DeployDesk package namespace."""
