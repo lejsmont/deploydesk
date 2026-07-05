@@ -10,6 +10,9 @@
 - `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial changes.
 - `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
 - `dev/milestones/` — current milestone task guide(s).  `dev/mcp/` — placeholder.
+- `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial
+  changes. Engineering decisions only — no proof-gate, career, or job-search language
+  (that lives in the requalification repo).
 
 Intended layout once code exists: `src/` (app) · `tests/` mirroring `src/` (pytest) ·
 `evals/datasets/*.jsonl` + `evals/reports/`.

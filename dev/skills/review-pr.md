@@ -14,6 +14,14 @@
      license swapping the mechanism. Name the substituted mechanism vs. the specified one;
      defer the keep/replace decision to the human.
 
+## Finding format (every finding)
+One finding = one claim:
+`[blocker|should-fix|nit] path:line — <what's wrong, one line>. Fix: <one line>. Why: <one line, only if non-obvious>.`
+- Verdict and location first; no build-up.
+- ≤2 sentences. If it needs more, it's two findings.
+- Name the artifact (function/const/file), not the abstract concept.
+- The Why line names the consequence — the plainest words that still name what goes wrong — not a softer restatement of the problem. Test: if it just rephrases the finding ("…is hard to understand"), cut it; say what breaks ("no one can safely change it"). Plain over vivid: swap a metaphor for the mechanism, never for a weaker claim.
+
 ## Stance
 Independent critique, not rubber-stamping. Prefer the smallest correct change; call out
 over-engineering. **"Simplest thing that works" means the simplest implementation of the

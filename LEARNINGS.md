@@ -1,3 +1,4 @@
+<!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
 ## 2026-06-30
@@ -47,3 +48,9 @@ allowlist and synthetic fixtures so evals can distinguish safe account context f
 actions. Use request-framed write heuristics, not loose verb/noun co-occurrence, or ordinary
 policy questions like cancellation will be over-escalated. Ring 1 tool selection remains
 explicit-id only so T5 evals should not expect natural-language account resolution yet.
+
+## 2026-07-05 — Return the trace; do not reconstruct it at the edge
+Context: T4 added a CLI and proto-observability for the framework-free Ring 1 support loop.
+Lesson: trace data belongs beside the answer as a typed return value and a structured log event.
+That keeps CLI and eval callers from re-running retrieval or guessing which chunks/tools were
+actually used, while leaving full tracing backends like Langfuse deferred to later rings.
