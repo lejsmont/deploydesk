@@ -25,7 +25,7 @@ lead with the customer problem, baseline metrics, and failure modes. Portfolio-g
 ## Architecture (target end-state — built incrementally in rings)
 Target: FastAPI service → LangGraph agent (Planner → Executor → Validator) → tools
 (doc-search via RAG, ticket-create, escalation) → Langfuse traces. See
-/docs/architecture.png.
+/docs/ARCHITECTURE.md.
 This is the destination, not the starting point. Adopt each piece of infrastructure
 only in the ring that introduces it; follow the current `dev/milestones/` file for
 what is in scope now, and do NOT pull forward later-ring technology (orchestration
@@ -66,10 +66,11 @@ extensions or the integrated terminal. Do not switch IDEs casually.
 Tests pass (unit + integration + regression for any fixed bug); lint + type-check
 clean; structured logging present; secrets via env vars only; README/AGENTS/
 LEARNINGS updated if behavior or rules changed.
-docs/ARCHITECTURE.md updated in the *same change* when a task adds/removes/renames a
-module, changes a cross-module interaction, or changes a public function's signature/
-contract — update the module map, the affected flow, and the worked example if it moved.
-A task that touches none of these leaves the doc untouched; never record a no-op update.
+Once docs/ARCHITECTURE.md exists, update it in the *same change* when a task
+adds/removes/renames a module, changes a cross-module interaction, or changes a public
+function's signature/contract — update the module map, the affected flow, and the worked
+example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
+that touches none of these leaves the doc untouched; never record a no-op update.
 
 ## Security & governance (always)
 No secrets or proprietary data in code or logs. Validate/allowlist tool calls.
@@ -96,7 +97,7 @@ Output findings as **blocker / should-fix / nit**.
 - **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt-injection surface considered.
 - **Operations** — errors handled and logged (structured); config via env vars; reproducible run.
-- **Standards & proof-gate** — matches the AGENTS.md stack/conventions; advances the relevant proof-gate item (eval, metric, or doc) where applicable.
+- **Standards & conventions** — matches the AGENTS.md stack/conventions; advances the relevant convention item (eval, metric, or doc) where applicable.
 - **Architecture doc** — if the diff changes module boundaries, cross-module calls, or a
   public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +
   affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a

@@ -111,6 +111,23 @@
     ```
   - Done when: end-to-end CLI answers a support question with citations and a readable trace; committed.
 
+- [ ] **T4b — Seed docs/ARCHITECTURE.md (one-time bootstrap; load `update-architecture` skill)**
+  - Tool: implementer + `dev/skills/update-architecture.md`.
+  - Trigger: the retrieve → generate → answer → CLI spine now exists (T4 done), so the module
+    set is stable enough to document. This is the single creation event; every later structural
+    change maintains the doc via the DoD rule, not by re-creating it.
+  - Steps: follow the update-architecture template — plain-English summary, system-map
+    flowchart, module responsibilities, request-lifecycle sequence diagram, one worked example
+    tracing a real question end to end. Link per-function contracts to their docstrings; do not
+    restate them.
+  - Done when:
+    - [ ] docs/ARCHITECTURE.md exists and follows the skill's section order
+    - [ ] both mermaid blocks render (system map + lifecycle sequence)
+    - [ ] the worked example traces one real question hop-by-hop through the actual modules
+    - [ ] no section restates a docstring contract (it links instead)
+    - [ ] "Reflects: m2-ring1" present
+    - [ ] committed in the same change
+
 - [ ] **T5 — Eval dataset + harness (reuse the `eval-runner` skill)**
   - Tool: implementer + `eval-runner` skill from Ring 0.
   - Steps: build a small labeled set and score it. Cover four buckets so the numbers mean something:
