@@ -30,7 +30,7 @@ This is the destination, not the starting point. Adopt each piece of infrastruct
 only in the ring that introduces it; follow the current `dev/milestones/` file for
 what is in scope now, and do NOT pull forward later-ring technology (orchestration
 framework, served/managed vector store, deployment) before its ring — early rings
-use the simplest thing that works. Read /LEARNINGS.md before planning any change.
+use the simplest implementation of the *specified behavior*, not a simpler behavior. Read /LEARNINGS.md before planning any change.
 
 ## How to work (compound loop)
 1. PLAN: read the codebase + /LEARNINGS.md + relevant best practices; produce a
@@ -66,6 +66,10 @@ extensions or the integrated terminal. Do not switch IDEs casually.
 Tests pass (unit + integration + regression for any fixed bug); lint + type-check
 clean; structured logging present; secrets via env vars only; README/AGENTS/
 LEARNINGS updated if behavior or rules changed.
+docs/ARCHITECTURE.md updated in the *same change* when a task adds/removes/renames a
+module, changes a cross-module interaction, or changes a public function's signature/
+contract — update the module map, the affected flow, and the worked example if it moved.
+A task that touches none of these leaves the doc untouched; never record a no-op update.
 
 ## Security & governance (always)
 No secrets or proprietary data in code or logs. Validate/allowlist tool calls.
@@ -93,10 +97,14 @@ Output findings as **blocker / should-fix / nit**.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt-injection surface considered.
 - **Operations** — errors handled and logged (structured); config via env vars; reproducible run.
 - **Standards & proof-gate** — matches the AGENTS.md stack/conventions; advances the relevant proof-gate item (eval, metric, or doc) where applicable.
+- **Architecture doc** — if the diff changes module boundaries, cross-module calls, or a
+  public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +
+  affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a
+  function's docstring contract → nit (DRY: link, don't duplicate).
 
 ## Skills (load on demand)
 - Tests → follow `dev/skills/write-tests.md`
 - Code review → follow `dev/skills/review-pr.md`
 - Security audit → follow `dev/skills/security-audit.md`
 - Evaluations → follow `dev/skills/eval-runner.md`
-
+- Architecture → follow `dev/skills/update-architecture.md`

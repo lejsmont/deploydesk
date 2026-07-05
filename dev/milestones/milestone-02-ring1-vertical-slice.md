@@ -46,21 +46,48 @@
     ```
   - Done when: ingest persists; `retrieve()` returns ranked chunks with source ids; the retrieval test passes; committed.
 
-- [ ] **T2 — Structured answer + grounded generation (the traceability win)**
+- [x] **T2 — Grounded generation, with the extractor demoted to a labeled baseline**
   - Tool: implementer + VS Code.
-  - Steps: define a typed answer and force the model to answer *only* from retrieved context, cite it, and escalate when unsupported.
-    ```python
-    # src/schema.py  (Pydantic)
-    #   Answer(text, citations: list[Citation(doc_id, chunk_id)],
-    #          confidence: float, needs_escalation: bool)
-    # src/answer.py  -> answer_query(question) that retrieves, prompts with context,
-    #   and returns a validated Answer. Prompt rule: "Use ONLY the provided context;
-    #   if it doesn't cover the question, set needs_escalation=true and do not guess."
-    ```
-    Tests (`tests/test_answer.py`):
-    - an in-corpus question returns a non-empty `citations` list pointing at the right doc;
-    - an out-of-scope question sets `needs_escalation=true` and invents no policy.
-  - Done when: answers are schema-valid and cite real chunk ids; the two tests pass; committed. *(This is the "traceable outputs" exit criterion and the antidote to the hallucinated-refund-policy failure.)*
+  - Design decision (locked): the *product answerer* is an LLM that generates an answer
+    strictly from retrieved context and cites it. The deterministic term-overlap extractor
+    is **kept only as a labeled baseline** for the eval table (T5) — never as `answer_query`.
+    Rationale: extraction cannot hallucinate by construction and cannot synthesise across
+    chunks, so it can neither exhibit nor let us measure the grounding/faithfulness failures
+    this ring exists to catch. Its safety (auditable, no fabrication) is real and is captured
+    as the baseline row + a "when not to use an agent" note — not by replacing the model.
+  - Steps:
+```python
+    # src/schema.py (Pydantic)
+    #   Citation(doc_id, chunk_id)
+    #   Answer(text, citations: list[Citation], confidence: float, needs_escalation: bool)
+    #
+    # src/llm.py     -> LLMClient wrapper: the ONE place the model is called.
+    #
+    # src/answer.py
+    #   answer_query(question, *, client: LLMClient) -> Answer
+    #     retrieve -> build context block from chunks -> client.generate(...) with the rule:
+    #     "Answer ONLY from the provided context; cite the chunk ids you used; if the context
+    #      doesn't cover it, set needs_escalation=true and do not guess." Parse into Answer,
+    #     retry-on-parse-fail.
+    #   baseline_extract(question) -> Answer   # term-overlap; BASELINE ONLY, labeled as such
+```
+    Inject `client` as a parameter (DI) so the product calls a real model while tests mock it.
+    Tests (`tests/test_answer.py`) — hermetic, mock the client (`unittest.mock` / `monkeypatch`):
+    - `answer_query` calls `client.generate` (assert the mock was invoked) — product path uses
+      the model, not extraction.
+    - **synthesis case**: a question whose answer needs two chunks combined (e.g. the proration
+      rule in one doc + billing-cycle timing in another). Mocked model returns the synthesised
+      answer citing both chunk ids; assert both citations present. Single-span extraction cannot
+      satisfy this.
+    - out-of-scope question -> `needs_escalation=true`, no fabricated policy.
+    - schema-validity: every Answer parses; citations reference real chunk ids.
+  - Done when (each asserted, not just output-shape):
+    - [ ] `answer_query` invokes the LLM client on the product path (mock-verified)
+    - [ ] the cross-chunk synthesis test passes (proves generation, not extraction)
+    - [ ] out-of-scope escalates with no invented policy
+    - [ ] Answers are schema-valid and cite real chunk ids
+    - [ ] `baseline_extract` exists and is wired into the T5 harness as a labeled baseline, not as `answer_query`
+    - [ ] committed
 
 - [ ] **T3 — Bounded tool calling (read-only action space)**
   - Tool: implementer + VS Code.
@@ -114,6 +141,9 @@
 - 2026-07-03: Keep Ring 1 retrieval deterministic: use Chroma persistence with
   local hash embeddings plus lexical reranking so tests do not depend on
   downloading an embedding model.
+- 2026-07-03: Keep Ring 1 answer generation deterministic until evals prove a
+  live model is needed: schema-valid extractive answers can enforce citations
+  and unsupported-question escalation without network calls or secrets.
 - 2026-__-__: …
 
 ## Close checklist
@@ -123,3 +153,4 @@
 - [ ] Durable lessons in LEARNINGS.md
 - [ ] Tagged `m2-ring1`
 - [ ] Kick off **M3 · Ring 2** in a new planning chat (production engineering + deploy; pgvector migration lands here)
+- [ ] docs/ARCHITECTURE.md reflects the ring's end-state (module map + lifecycle + worked example current)
