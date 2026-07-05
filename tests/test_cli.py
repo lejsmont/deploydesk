@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
+import deploydesk.cli as cli
 from deploydesk.cli import main
 from deploydesk.retrieve import Chunk
 
@@ -102,3 +103,73 @@ def test_src_cli_shim_exposes_deploydesk_cli_main() -> None:
     spec.loader.exec_module(module)
 
     assert module.main is main
+
+
+def test_cli_loads_local_env_before_model_default_is_parsed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert dotenv-loaded model config is available to the CLI parser.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through injected dependencies.
+        monkeypatch: Pytest fixture for isolated environment and dependency mutation.
+    """
+
+    def load_env_from_test() -> set[str]:
+        monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "model-from-local-env")
+        return {"DEPLOYDESK_LLM_MODEL"}
+
+    def retrieve_policy_context(question: str, k: int, chroma_dir: Path) -> list[Chunk]:
+        """Return one cited policy chunk for the CLI config test.
+
+        Args:
+            question: Ignored query argument matching the retriever contract.
+            k: Ignored result count matching the retriever contract.
+            chroma_dir: Ignored Chroma path matching the retriever contract.
+
+        Returns:
+            A single source chunk available for model citation validation.
+        """
+
+        return [
+            Chunk(
+                doc_id="refunds-policy.md",
+                chunk_id="refunds-policy.md::chunk-0",
+                text="Renewals are not refundable after the renewal charge is captured.",
+                score=1.0,
+            )
+        ]
+
+    client = Mock()
+    client.generate.return_value = json.dumps(
+        {
+            "text": "Renewals are not refundable after the renewal charge is captured.",
+            "citations": [
+                {
+                    "doc_id": "refunds-policy.md",
+                    "chunk_id": "refunds-policy.md::chunk-0",
+                }
+            ],
+            "confidence": 0.87,
+            "needs_escalation": False,
+        }
+    )
+    build_llm_client = Mock(return_value=client)
+    monkeypatch.delenv("DEPLOYDESK_LLM_MODEL", raising=False)
+    monkeypatch.setattr(cli, "load_local_env", load_env_from_test)
+    monkeypatch.setattr(cli, "_build_llm_client", build_llm_client)
+
+    exit_code = main(
+        [
+            "Can I get a refund after 40 days?",
+            "--chroma-dir",
+            str(tmp_path / "unused-chroma"),
+        ],
+        retriever=retrieve_policy_context,
+        output=StringIO(),
+        error=StringIO(),
+    )
+
+    assert exit_code == 0
+    build_llm_client.assert_called_once_with("model-from-local-env")

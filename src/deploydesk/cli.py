@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TextIO
 
 from deploydesk.answer import Retriever, answer_with_trace, baseline_extract
+from deploydesk.config import load_local_env
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
 from deploydesk.retrieve import Chunk, retrieve
@@ -47,6 +48,7 @@ def main(
         and ``2`` for configuration errors.
     """
 
+    load_local_env()
     parsed = _parse_args(argv)
     out = output or sys.stdout
     err = error or sys.stderr

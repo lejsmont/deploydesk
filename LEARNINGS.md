@@ -61,3 +61,10 @@ were stable enough to document.
 Lesson: the architecture document is most useful as a short system map, lifecycle, and worked
 example. Public function contracts stay in code docstrings; tests should pin the doc's required
 sections and source links so future structural edits update the map without duplicating contracts.
+
+## 2026-07-05 — Local env files are developer defaults, not source config
+Context: Local CLI runs need `DEPLOYDESK_LLM_MODEL` and `ANTHROPIC_API_KEY` without committing
+secrets or adding a dependency for Ring 1.
+Lesson: a small stdlib `.env` loader is enough for simple local development when it never
+overrides the process environment and only `.env.example` is tracked. Shell-provided values
+remain authoritative, and production-style config can stay outside the repo.

@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 from typing import Protocol
 
+from deploydesk.config import load_local_env
+
 
 class LLMClient(Protocol):
     """Minimal interface required by the grounded answerer.
@@ -45,6 +47,7 @@ class AnthropicLLMClient:
     """
 
     def __init__(self, model: str, api_key: str | None = None) -> None:
+        load_local_env()
         try:
             from anthropic import Anthropic
         except ImportError as exc:

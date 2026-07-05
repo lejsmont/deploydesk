@@ -10,6 +10,7 @@ needs a write action or cannot be grounded, it escalates instead of guessing.
 ```mermaid
 flowchart LR
   User[User] --> CLI[deploydesk/cli.py]
+  CLI --> Config[config.py local env]
   CLI --> Loop[answer_with_trace]
   CLI -. offline smoke path .-> Baseline[baseline_extract]
   Loop --> Gate[write-intent gate]
@@ -22,6 +23,7 @@ flowchart LR
   Loop --> Tools[tools.py read-only lookups]
   Tools --> Fixtures[(data/fixtures)]
   Loop --> LLM[llm.py LLMClient]
+  LLM --> Config
   LLM --> Schema[schema.py AnswerRun]
   Baseline --> Schema
   Loop --> Schema
@@ -30,6 +32,7 @@ flowchart LR
 
 ## Module responsibilities
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns optional local `.env` loading for developer runtime settings; real secrets stay outside Git.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline; per-function contracts live in its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns ranked corpus retrieval from the local Chroma collection.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and Chroma persistence for local runs.
@@ -44,6 +47,7 @@ flowchart LR
 sequenceDiagram
   actor User
   participant CLI as deploydesk/cli.py
+  participant Config as config.py
   participant Loop as answer_with_trace
   participant Tools as tools.py
   participant Retrieve as retrieve.py
@@ -52,6 +56,7 @@ sequenceDiagram
   participant Schema as AnswerRun
 
   User->>CLI: "Can I get a refund after 40 days on a renewal?"
+  CLI->>Config: load optional local .env
   CLI->>Loop: question
   alt request asks for a write/refund action
     Loop-->>Schema: escalation answer, no citations
@@ -65,6 +70,7 @@ sequenceDiagram
       Tools-->>Loop: fixture-backed tool results
     end
     Loop->>LLM: instructions + chunks + tool results + question
+    LLM->>Config: load optional local .env
     alt model output validates against retrieved citations
       LLM-->>Loop: grounded JSON answer
       Loop-->>Schema: answered AnswerRun
@@ -79,11 +85,11 @@ sequenceDiagram
 ## Worked example
 Input: *"Can I get a refund after 40 days on a renewal?"*
 
-1. `cli.py` receives the question and calls `answer_with_trace`.
+1. `cli.py` receives the question, asks `config.py` to load optional local `.env` values, and calls `answer_with_trace`.
 2. `answer_with_trace` checks the read-only boundary. This is an informational policy question, so it continues.
 3. `retrieve.py` searches Chroma and returns refund-policy chunks such as `refunds-policy.md::chunk-0`, with source ids attached.
 4. `tools.py` is skipped because the question has no explicit customer or invoice fixture id.
-5. `answer_with_trace` sends the question, retrieved chunks, and empty tool-results block to `LLMClient`.
+5. `answer_with_trace` sends the question, retrieved chunks, and empty tool-results block to `LLMClient`; the LLM boundary also loads local `.env` values before reading API credentials.
 6. The model answers from the refund policy context: renewals are not refundable after the captured renewal charge, and it cites the refund-policy chunk id.
 7. `schema.py` validates the answer and trace, then `cli.py` prints the answer, citations, and trace line.
 
