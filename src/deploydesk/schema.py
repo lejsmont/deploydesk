@@ -7,7 +7,7 @@ how answers were generated.
 
 from __future__ import annotations
 
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -56,3 +56,41 @@ class Answer(BaseModel):
         if not self.needs_escalation and not self.citations:
             raise ValueError("grounded answers must include at least one citation")
         return self
+
+
+class TraceToolCall(BaseModel):
+    """Read-only tool invocation recorded for proto-observability.
+
+    Attributes:
+        name: Allowlisted tool name that ran.
+        args: String arguments supplied to the tool.
+    """
+
+    name: str
+    args: dict[str, str]
+
+
+class AnswerTrace(BaseModel):
+    """Compact execution trace for one support-answer loop.
+
+    Attributes:
+        retrieved_chunk_ids: Chunk identifiers retrieved for the model context.
+        tool_calls: Read-only tool calls executed while answering.
+        final_decision: Terminal loop decision: answered or escalated.
+    """
+
+    retrieved_chunk_ids: list[str]
+    tool_calls: list[TraceToolCall]
+    final_decision: Literal["answered", "escalated"]
+
+
+class AnswerRun(BaseModel):
+    """Answer plus trace returned by observable support-loop callers.
+
+    Attributes:
+        answer: Validated customer-facing answer.
+        trace: Compact trace of retrieval, tool calls, and final decision.
+    """
+
+    answer: Answer
+    trace: AnswerTrace

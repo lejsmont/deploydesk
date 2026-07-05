@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from deploydesk.answer import answer_query, baseline_extract
+from deploydesk.answer import answer_query, answer_with_trace, baseline_extract
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Answer
@@ -191,6 +191,76 @@ def test_answer_query_account_question_runs_subscription_tool(tmp_path: Path) ->
     assert "TOOL_RESULTS_START" in prompt
     assert '"plan": "Growth"' in prompt
     assert answer.needs_escalation is False
+
+
+def test_answer_with_trace_records_retrieval_tools_and_final_decision(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert the observable answer loop returns and logs a compact trace.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through injected dependencies.
+        caplog: Pytest log capture fixture for structured trace fields.
+    """
+
+    def retrieve_policy_context(question: str, k: int, chroma_dir: Path) -> list[Chunk]:
+        """Return policy context required for a schema-valid mocked answer.
+
+        Args:
+            question: Ignored query argument matching the retriever contract.
+            k: Ignored result count matching the retriever contract.
+            chroma_dir: Ignored Chroma path matching the retriever contract.
+
+        Returns:
+            A single source chunk available for model citation validation.
+        """
+
+        return [
+            Chunk(
+                doc_id="plans-and-pricing.md",
+                chunk_id="plans-and-pricing.md::chunk-0",
+                text="Plan changes and account details are handled through billing settings.",
+                score=1.0,
+            )
+        ]
+
+    get_subscription = Mock(
+        return_value={"customer_id": "cus_acme", "plan": "Growth", "seat_count": 12}
+    )
+    client = Mock()
+    client.generate.return_value = _answer_json(
+        text="Customer cus_acme is on the Growth plan with 12 seats.",
+        citations=[("plans-and-pricing.md", "plans-and-pricing.md::chunk-0")],
+    )
+    caplog.set_level("INFO", logger="deploydesk.answer")
+
+    run = answer_with_trace(
+        "What plan is customer cus_acme on?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        fixtures_dir=tmp_path / "fixtures",
+        retriever=retrieve_policy_context,
+        tool_registry={"get_subscription": get_subscription},
+    )
+
+    assert run.answer.needs_escalation is False
+    assert run.trace.retrieved_chunk_ids == ["plans-and-pricing.md::chunk-0"]
+    assert len(run.trace.tool_calls) == 1
+    assert run.trace.tool_calls[0].name == "get_subscription"
+    assert run.trace.tool_calls[0].args == {"customer_id": "cus_acme"}
+    assert run.trace.final_decision == "answered"
+    trace_records = [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.answer" and record.message == "answer_trace"
+    ]
+    assert trace_records
+    assert trace_records[-1].retrieved_chunk_ids == ["plans-and-pricing.md::chunk-0"]
+    assert trace_records[-1].tool_calls == [
+        {"name": "get_subscription", "args": {"customer_id": "cus_acme"}}
+    ]
+    assert trace_records[-1].final_decision == "answered"
 
 
 def test_answer_query_refund_action_escalates_without_tool_or_model_call(

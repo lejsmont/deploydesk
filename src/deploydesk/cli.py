@@ -1,0 +1,179 @@
+"""Command-line entrypoint for the Ring 1 DeployDesk support loop.
+
+The CLI is intentionally thin: it delegates answering to ``answer_with_trace``,
+then renders the answer, citations, and compact execution trace for local
+inspection.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import TextIO
+
+from deploydesk.answer import Retriever, answer_with_trace, baseline_extract
+from deploydesk.ingest import DEFAULT_CHROMA_DIR
+from deploydesk.llm import AnthropicLLMClient, LLMClient
+from deploydesk.retrieve import Chunk, retrieve
+from deploydesk.schema import AnswerRun, AnswerTrace, TraceToolCall
+from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    client: LLMClient | None = None,
+    retriever: Retriever = retrieve,
+    tool_registry: ToolRegistry = READ_ONLY_TOOLS,
+    output: TextIO | None = None,
+    error: TextIO | None = None,
+) -> int:
+    """Run the support-loop CLI.
+
+    Args:
+        argv: Command-line arguments excluding the executable name.
+        client: Optional injected LLM client for tests or alternate runtimes.
+        retriever: Retrieval dependency used by the answer loop.
+        tool_registry: Read-only tool implementations keyed by allowlisted name.
+        output: Stream for customer-facing output.
+        error: Stream for errors and setup guidance.
+
+    Returns:
+        Process-style exit code: ``0`` on success, ``1`` for runtime failures,
+        and ``2`` for configuration errors.
+    """
+
+    parsed = _parse_args(argv)
+    out = output or sys.stdout
+    err = error or sys.stderr
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+
+    try:
+        if parsed.baseline:
+            run = _baseline_run(
+                parsed.question,
+                k=parsed.k,
+                chroma_dir=parsed.chroma_dir,
+                retriever=retriever,
+            )
+        else:
+            llm_client = client or _build_llm_client(parsed.model)
+            run = answer_with_trace(
+                parsed.question,
+                client=llm_client,
+                k=parsed.k,
+                chroma_dir=parsed.chroma_dir,
+                retriever=retriever,
+                tool_registry=tool_registry,
+            )
+    except RuntimeError as exc:
+        print(str(exc), file=err)
+        return 2
+    except ValueError as exc:
+        print(str(exc), file=err)
+        return 1
+
+    _print_run(run, out)
+    return 0
+
+
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Answer a DeployDesk billing support question.")
+    parser.add_argument("question", help="Support question to answer.")
+    parser.add_argument(
+        "--chroma-dir",
+        type=Path,
+        default=DEFAULT_CHROMA_DIR,
+        help="Path to the ingested local Chroma directory.",
+    )
+    parser.add_argument(
+        "--k",
+        type=int,
+        default=8,
+        help="Maximum number of retrieved chunks to include.",
+    )
+    parser.add_argument(
+        "--model",
+        default=os.environ.get("DEPLOYDESK_LLM_MODEL"),
+        help="Anthropic model id. Defaults to DEPLOYDESK_LLM_MODEL.",
+    )
+    parser.add_argument(
+        "--baseline",
+        action="store_true",
+        help="Use the labeled deterministic baseline instead of the LLM product path.",
+    )
+    return parser.parse_args(argv)
+
+
+def _build_llm_client(model: str | None) -> LLMClient:
+    if not model:
+        raise RuntimeError(
+            "Set DEPLOYDESK_LLM_MODEL or pass --model, and configure ANTHROPIC_API_KEY "
+            "to use the LLM product path. Use --baseline for an offline extractor smoke run."
+        )
+    return AnthropicLLMClient(model=model)
+
+
+def _baseline_run(
+    question: str,
+    *,
+    k: int,
+    chroma_dir: Path,
+    retriever: Retriever,
+) -> AnswerRun:
+    chunks = retriever(question, k, chroma_dir)
+
+    def replay_retrieval(_question: str, _k: int, _chroma_dir: Path) -> list[Chunk]:
+        return chunks
+
+    answer = baseline_extract(
+        question,
+        k=k,
+        chroma_dir=chroma_dir,
+        retriever=replay_retrieval,
+    )
+    return AnswerRun(
+        answer=answer,
+        trace=AnswerTrace(
+            retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
+            tool_calls=[],
+            final_decision="escalated" if answer.needs_escalation else "answered",
+        ),
+    )
+
+
+def _print_run(run: AnswerRun, output: TextIO) -> None:
+    print(run.answer.text, file=output)
+    print("", file=output)
+    print("Citations:", file=output)
+    if run.answer.citations:
+        for citation in run.answer.citations:
+            print(f"- {citation.doc_id}#{citation.chunk_id}", file=output)
+    else:
+        print("- none", file=output)
+    print("", file=output)
+    print(_format_trace_line(run), file=output)
+
+
+def _format_trace_line(run: AnswerRun) -> str:
+    retrieved = ", ".join(run.trace.retrieved_chunk_ids) or "none"
+    tools = ", ".join(_format_tool_call(tool_call) for tool_call in run.trace.tool_calls) or "none"
+    return (
+        f"Trace: retrieved=[{retrieved}] tools=[{tools}] "
+        f"decision={run.trace.final_decision} confidence={run.answer.confidence:.2f}"
+    )
+
+
+def _format_tool_call(tool_call: TraceToolCall) -> str:
+    rendered_args = ", ".join(
+        f"{key}={value}" for key, value in sorted(tool_call.args.items())
+    )
+    return f"{tool_call.name}({rendered_args})" if rendered_args else f"{tool_call.name}()"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

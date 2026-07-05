@@ -19,7 +19,7 @@ from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient
 from deploydesk.retrieve import Chunk, retrieve
-from deploydesk.schema import Answer, Citation
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation, TraceToolCall
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     READ_ONLY_TOOLS,
@@ -56,6 +56,8 @@ GROUNDING_STOPWORDS = {
     "workspace",
     "you",
 }
+
+
 def answer_query(
     question: str,
     *,
@@ -91,15 +93,73 @@ def answer_query(
         The corpus was ingested before calling the default retriever.
     """
 
+    return answer_with_trace(
+        question,
+        client=client,
+        k=k,
+        chroma_dir=chroma_dir,
+        retriever=retriever,
+        max_parse_attempts=max_parse_attempts,
+        fixtures_dir=fixtures_dir,
+        tool_registry=tool_registry,
+    ).answer
+
+
+def answer_with_trace(
+    question: str,
+    *,
+    client: LLMClient,
+    # why: The Ring 1 corpus is tiny; checking all current docs protects answer grounding from hash-vector noise.
+    k: int = 8,
+    chroma_dir: Path = DEFAULT_CHROMA_DIR,
+    retriever: Retriever = retrieve,
+    max_parse_attempts: int = 2,
+    fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
+    tool_registry: ToolRegistry = READ_ONLY_TOOLS,
+) -> AnswerRun:
+    """Answer a billing-support question and return its compact execution trace.
+
+    Args:
+        question: Customer or agent support question.
+        client: LLM client used for the product generation path.
+        k: Maximum number of retrieval chunks to include as context.
+        chroma_dir: Directory containing the local Chroma collection.
+        retriever: Injectable retrieval function for deterministic tests.
+        max_parse_attempts: Number of model calls allowed before fail-closed escalation.
+        fixtures_dir: Directory containing synthetic account fixtures.
+        tool_registry: Read-only tool implementations keyed by allowlisted name.
+
+    Returns:
+        ``AnswerRun`` containing a validated answer plus retrieved chunk ids,
+        read-only tool calls, and the terminal decision.
+
+    Raises:
+        ValueError: If the configured retriever cannot load the corpus.
+
+    Assumes:
+        The corpus was ingested before calling the default retriever.
+    """
+
+    chunks: list[Chunk] = []
+    tool_results: list[ToolResult] = []
+
     if not question.strip():
         logger.info("answer_escalated", extra={"reason": "blank_question"})
-        return _escalation_answer("I need a question before I can search the DeployDesk corpus.")
+        return _answer_run(
+            _escalation_answer("I need a question before I can search the DeployDesk corpus."),
+            chunks,
+            tool_results,
+        )
 
     if is_state_changing_request(question):
         logger.info("answer_escalated", extra={"reason": "state_changing_request"})
-        return _escalation_answer(
-            "Ring 1 is read-only and cannot perform refunds, billing changes, or other "
-            "account updates. This needs escalation to a human billing specialist."
+        return _answer_run(
+            _escalation_answer(
+                "Ring 1 is read-only and cannot perform refunds, billing changes, or other "
+                "account updates. This needs escalation to a human billing specialist."
+            ),
+            chunks,
+            tool_results,
         )
 
     chunks = retriever(question, k, chroma_dir)
@@ -114,9 +174,13 @@ def answer_query(
             "answer_escalated",
             extra={"reason": "tool_lookup_failed", "error_type": type(exc).__name__},
         )
-        return _escalation_answer(
-            "I could not safely resolve the read-only account data needed for this request. "
-            "This needs escalation to a human billing specialist."
+        return _answer_run(
+            _escalation_answer(
+                "I could not safely resolve the read-only account data needed for this request. "
+                "This needs escalation to a human billing specialist."
+            ),
+            chunks,
+            tool_results,
         )
 
     prompt = _build_prompt(question, chunks, tool_results)
@@ -131,9 +195,13 @@ def answer_query(
                 "answer_escalated",
                 extra={"reason": "llm_client_error", "error_type": type(exc).__name__},
             )
-            return _escalation_answer(
-                "I could not reach the answer generation service safely. "
-                "This needs escalation to a human billing specialist."
+            return _answer_run(
+                _escalation_answer(
+                    "I could not reach the answer generation service safely. "
+                    "This needs escalation to a human billing specialist."
+                ),
+                chunks,
+                tool_results,
             )
         try:
             answer = _parse_model_answer(raw_response)
@@ -155,15 +223,19 @@ def answer_query(
                 "confidence": answer.confidence,
             },
         )
-        return answer
+        return _answer_run(answer, chunks, tool_results)
 
     logger.info(
         "answer_escalated",
         extra={"reason": "invalid_model_output", "error_type": type(last_error).__name__},
     )
-    return _escalation_answer(
-        "I could not validate a grounded answer from the available context. "
-        "This needs escalation to a human billing specialist."
+    return _answer_run(
+        _escalation_answer(
+            "I could not validate a grounded answer from the available context. "
+            "This needs escalation to a human billing specialist."
+        ),
+        chunks,
+        tool_results,
     )
 
 
@@ -408,6 +480,29 @@ def _confidence(question: str, chunks: list[Chunk]) -> float:
     score_component = min(max(chunks[0].score, 0.0), 3.0) / 3.0
     # why: Confidence should mostly reflect grounded term coverage, with retrieval rank as a tie-breaker.
     return round(min((best_coverage * 0.75) + (score_component * 0.25), 1.0), 2)
+
+
+def _answer_run(answer: Answer, chunks: list[Chunk], tool_results: list[ToolResult]) -> AnswerRun:
+    final_decision = "escalated" if answer.needs_escalation else "answered"
+    trace = AnswerTrace(
+        retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
+        tool_calls=[
+            TraceToolCall(name=result.name, args=result.args)
+            for result in tool_results
+        ],
+        final_decision=final_decision,
+    )
+    logger.info(
+        "answer_trace",
+        extra={
+            "retrieved_chunk_ids": trace.retrieved_chunk_ids,
+            "tool_calls": [tool_call.model_dump() for tool_call in trace.tool_calls],
+            "final_decision": trace.final_decision,
+            "needs_escalation": answer.needs_escalation,
+            "confidence": answer.confidence,
+        },
+    )
+    return AnswerRun(answer=answer, trace=trace)
 
 
 def _grounding_terms(text: str) -> set[str]:

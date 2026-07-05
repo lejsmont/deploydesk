@@ -101,7 +101,7 @@
     Tests: a question needing account data calls the correct tool; a request to *issue a refund* returns `needs_escalation=true` and performs no action.
   - Done when: tools resolve from fixtures, the allowlist holds, the refund-attempt escalates; tests pass; committed.
 
-- [ ] **T4 — Assemble the loop + a thin CLI (proto-observability)**
+- [x] **T4 — Assemble the loop + a thin CLI (proto-observability)**
   - Tool: implementer + VS Code.
   - Steps: one clean entrypoint + a CLI, and log the trace (retrieved chunk ids, any tool calls, final decision). Full Langfuse observability is a later ring — structured logs are enough here.
     ```bash

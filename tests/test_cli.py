@@ -1,0 +1,104 @@
+"""Behavior tests for the Ring 1 support-loop CLI."""
+
+from __future__ import annotations
+
+import json
+import importlib.util
+from io import StringIO
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from deploydesk.cli import main
+from deploydesk.retrieve import Chunk
+
+
+def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert CLI output includes the grounded answer and compact trace.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through injected dependencies.
+        caplog: Pytest log capture fixture for guarding against duplicate CLI trace logs.
+    """
+
+    def retrieve_policy_context(question: str, k: int, chroma_dir: Path) -> list[Chunk]:
+        """Return one cited policy chunk for the CLI test.
+
+        Args:
+            question: Ignored query argument matching the retriever contract.
+            k: Ignored result count matching the retriever contract.
+            chroma_dir: Ignored Chroma path matching the retriever contract.
+
+        Returns:
+            A single source chunk available for model citation validation.
+        """
+
+        return [
+            Chunk(
+                doc_id="refunds-policy.md",
+                chunk_id="refunds-policy.md::chunk-0",
+                text="Renewals are not refundable after the renewal charge is captured.",
+                score=1.0,
+            )
+        ]
+
+    client = Mock()
+    client.generate.return_value = json.dumps(
+        {
+            "text": "Renewals are not refundable after the renewal charge is captured.",
+            "citations": [
+                {
+                    "doc_id": "refunds-policy.md",
+                    "chunk_id": "refunds-policy.md::chunk-0",
+                }
+            ],
+            "confidence": 0.87,
+            "needs_escalation": False,
+        }
+    )
+    output = StringIO()
+    error = StringIO()
+    caplog.set_level("INFO", logger="deploydesk.cli")
+
+    exit_code = main(
+        [
+            "Can I get a refund after 40 days?",
+            "--chroma-dir",
+            str(tmp_path / "unused-chroma"),
+        ],
+        client=client,
+        retriever=retrieve_policy_context,
+        output=output,
+        error=error,
+    )
+
+    assert exit_code == 0
+    rendered = output.getvalue()
+    assert "Renewals are not refundable" in rendered
+    assert "- refunds-policy.md#refunds-policy.md::chunk-0" in rendered
+    assert "Trace: retrieved=[refunds-policy.md::chunk-0]" in rendered
+    assert "tools=[none]" in rendered
+    assert "decision=answered" in rendered
+    assert error.getvalue() == ""
+    assert not [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.cli" and record.message == "cli_answer_rendered"
+    ]
+
+
+def test_src_cli_shim_exposes_deploydesk_cli_main() -> None:
+    """Assert the milestone's ``python -m src.cli`` module uses the package CLI."""
+
+    shim_path = Path(__file__).resolve().parents[1] / "src" / "cli.py"
+    spec = importlib.util.spec_from_file_location("milestone_cli_shim", shim_path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    assert module.main is main
