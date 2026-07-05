@@ -177,6 +177,6 @@
 - [x] Exit criteria met (cited outputs; evals exist; failure modes documented with numbers)
 - [x] Ring 1 findings + any stack decisions documented (Chroma; framework-free loop)
 - [x] Durable lessons in LEARNINGS.md
-- [ ] Tagged `m2-ring1`
+- [x] Tagged `m2-ring1`
 - [ ] Kick off **M3 · Ring 2** in a new planning chat (production engineering + deploy; pgvector migration lands here)
 - [x] docs/ARCHITECTURE.md reflects the ring's end-state (module map + lifecycle + worked example current)
