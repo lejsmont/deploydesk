@@ -89,7 +89,7 @@
     - [ ] `baseline_extract` exists and is wired into the T5 harness as a labeled baseline, not as `answer_query`
     - [ ] committed
 
-- [ ] **T3 — Bounded tool calling (read-only action space)**
+- [x] **T3 — Bounded tool calling (read-only action space)**
   - Tool: implementer + VS Code.
   - Steps: add fixture-backed lookups and enforce bounded autonomy — reads allowed, state-changing actions escalated, never executed.
     ```python
@@ -161,6 +161,9 @@
 - 2026-07-03: Keep Ring 1 answer generation deterministic until evals prove a
   live model is needed: schema-valid extractive answers can enforce citations
   and unsupported-question escalation without network calls or secrets.
+- 2026-07-05: Enforce Ring 1 bounded autonomy before retrieval, tools, or model
+  calls: state-changing requests should fail closed to escalation, while
+  account data access flows through an explicit read-only tool allowlist.
 - 2026-__-__: …
 
 ## Close checklist

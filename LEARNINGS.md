@@ -37,3 +37,13 @@ Decisions:
 - "simplest thing that works" reinterpreted (review-pr Stance) as the simplest implementation of
   the *specified behavior*, not a simpler behavior.
 - Extraction retained as a labeled eval baseline, not the product answerer.
+
+## 2026-07-05 — Read-only tool gates belong before model/tool execution
+Context: T3 introduced fixture-backed account lookups for subscriptions and invoices while Ring 1
+still forbids refunds and other state-changing actions.
+Lesson: bounded autonomy is easier to test and audit when unsafe intents fail closed before
+retrieval, tool execution, or LLM generation. Read-only lookups should flow through an explicit
+allowlist and synthetic fixtures so evals can distinguish safe account context from prohibited
+actions. Use request-framed write heuristics, not loose verb/noun co-occurrence, or ordinary
+policy questions like cancellation will be over-escalated. Ring 1 tool selection remains
+explicit-id only so T5 evals should not expect natural-language account resolution yet.

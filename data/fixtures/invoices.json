@@ -1,0 +1,20 @@
+[
+  {
+    "invoice_id": "inv_acme_2026_07",
+    "customer_id": "cus_acme",
+    "status": "paid",
+    "billing_period": "2026-07",
+    "amount_due_cents": 120000,
+    "credits_applied_cents": 25000,
+    "finalized": true
+  },
+  {
+    "invoice_id": "inv_globex_2026_01",
+    "customer_id": "cus_globex",
+    "status": "open",
+    "billing_period": "2026-01",
+    "amount_due_cents": 980000,
+    "credits_applied_cents": 0,
+    "finalized": true
+  }
+]

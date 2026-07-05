@@ -1,0 +1,22 @@
+[
+  {
+    "customer_id": "cus_acme",
+    "workspace_name": "Acme Support",
+    "plan": "Growth",
+    "status": "active",
+    "billing_period": "monthly",
+    "renewal_date": "2026-08-01",
+    "seat_count": 12,
+    "signed_order_form": false
+  },
+  {
+    "customer_id": "cus_globex",
+    "workspace_name": "Globex Success",
+    "plan": "Scale",
+    "status": "active",
+    "billing_period": "annual",
+    "renewal_date": "2027-01-15",
+    "seat_count": 48,
+    "signed_order_form": true
+  }
+]
