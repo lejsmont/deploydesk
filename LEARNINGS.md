@@ -68,3 +68,10 @@ secrets or adding a dependency for Ring 1.
 Lesson: a small stdlib `.env` loader is enough for simple local development when it never
 overrides the process environment and only `.env.example` is tracked. Shell-provided values
 remain authoritative, and production-style config can stay outside the repo.
+
+## 2026-07-05 — Suppress third-party telemetry noise at the boundary
+Context: Chroma 0.6.3 emitted PostHog telemetry errors during local ingest and retrieval because
+its telemetry call shape is incompatible with the installed PostHog major version.
+Lesson: local Ring 1 behavior should not depend on vendor telemetry. Suppress noisy third-party
+telemetry at the Chroma client boundary, and regression-test local re-ingestion because Chroma
+0.6 changed `list_collections()` to return names instead of collection objects.

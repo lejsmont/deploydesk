@@ -10,14 +10,16 @@ needs a write action or cannot be grounded, it escalates instead of guessing.
 ```mermaid
 flowchart LR
   User[User] --> CLI[deploydesk/cli.py]
-  CLI --> Config[config.py local env]
+  CLI --> Config[config.py local runtime config]
   CLI --> Loop[answer_with_trace]
   CLI -. offline smoke path .-> Baseline[baseline_extract]
   Loop --> Gate[write-intent gate]
   Gate -. write/refund request .-> Escalation[needs_escalation]
   Gate --> Retrieve[retrieve.py]
+  Retrieve --> Config
   Retrieve --> Chroma[(local Chroma store)]
   Ingest[ingest.py] --> Chroma
+  Ingest --> Config
   Ingest --> Embed[embeddings.py]
   Retrieve --> Embed
   Loop --> Tools[tools.py read-only lookups]
@@ -32,7 +34,7 @@ flowchart LR
 
 ## Module responsibilities
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop.
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns optional local `.env` loading for developer runtime settings; real secrets stay outside Git.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers: optional `.env` loading and Chroma telemetry-log suppression.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline; per-function contracts live in its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns ranked corpus retrieval from the local Chroma collection.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and Chroma persistence for local runs.
@@ -62,6 +64,7 @@ sequenceDiagram
     Loop-->>Schema: escalation answer, no citations
   else read-only support question
     Loop->>Retrieve: query + k
+    Retrieve->>Config: suppress Chroma telemetry logger
     Retrieve->>Chroma: similarity search
     Chroma-->>Retrieve: ranked chunk documents + metadata
     Retrieve-->>Loop: chunks with doc_id and chunk_id
@@ -87,7 +90,7 @@ Input: *"Can I get a refund after 40 days on a renewal?"*
 
 1. `cli.py` receives the question, asks `config.py` to load optional local `.env` values, and calls `answer_with_trace`.
 2. `answer_with_trace` checks the read-only boundary. This is an informational policy question, so it continues.
-3. `retrieve.py` searches Chroma and returns refund-policy chunks such as `refunds-policy.md::chunk-0`, with source ids attached.
+3. `retrieve.py` suppresses Chroma telemetry noise, searches Chroma, and returns refund-policy chunks such as `refunds-policy.md::chunk-0`, with source ids attached.
 4. `tools.py` is skipped because the question has no explicit customer or invoice fixture id.
 5. `answer_with_trace` sends the question, retrieved chunks, and empty tool-results block to `LLMClient`; the LLM boundary also loads local `.env` values before reading API credentials.
 6. The model answers from the refund policy context: renewals are not refundable after the captured renewal charge, and it cites the refund-policy chunk id.

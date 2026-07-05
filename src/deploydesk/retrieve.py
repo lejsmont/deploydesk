@@ -16,6 +16,7 @@ from chromadb.config import Settings
 from chromadb.errors import InvalidCollectionException
 from pydantic import BaseModel, Field
 
+from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.embeddings import embed_text, tokenize
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CHROMA_DIR
 
@@ -64,6 +65,7 @@ def retrieve(query: str, k: int = 4, chroma_dir: Path = DEFAULT_CHROMA_DIR) -> l
         )
         return []
 
+    suppress_chroma_telemetry_logging()
     client = chromadb.PersistentClient(
         path=str(chroma_dir),
         settings=Settings(anonymized_telemetry=False),

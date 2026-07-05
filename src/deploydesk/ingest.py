@@ -13,6 +13,7 @@ from pathlib import Path
 import chromadb
 from chromadb.config import Settings
 
+from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.embeddings import embed_texts
 
 
@@ -116,6 +117,7 @@ def ingest_corpus(
     if not chunks:
         raise ValueError(f"no chunks produced from {corpus_dir}")
 
+    suppress_chroma_telemetry_logging()
     client = chromadb.PersistentClient(
         path=str(chroma_dir),
         settings=Settings(anonymized_telemetry=False),
@@ -146,10 +148,13 @@ def ingest_corpus(
 
 
 def _collection_exists(client: chromadb.ClientAPI, collection_name: str) -> bool:
-    collection_names = {
-        collection.name if hasattr(collection, "name") else str(collection)
-        for collection in client.list_collections()
-    }
+    collection_names: set[str] = set()
+    for collection in client.list_collections():
+        # why: Chroma 0.6 returns names; older versions returned collection objects.
+        if isinstance(collection, str):
+            collection_names.add(collection)
+            continue
+        collection_names.add(collection.name)
     return collection_name in collection_names
 
 

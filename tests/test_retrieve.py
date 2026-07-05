@@ -49,6 +49,21 @@ def test_ingest_persists_and_refund_query_retrieves_refund_policy(tmp_path: Path
     assert chunks[0].score >= chunks[-1].score
 
 
+def test_ingest_replaces_existing_collection(tmp_path: Path) -> None:
+    """Assert re-ingestion works when a Chroma collection already exists.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+    """
+
+    chroma_dir = tmp_path / "chroma"
+
+    first_count = ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    second_count = ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+
+    assert first_count == second_count
+
+
 def test_retrieve_empty_query_returns_no_chunks(tmp_path: Path) -> None:
     """Assert blank retrieval queries short-circuit to no chunks.
 

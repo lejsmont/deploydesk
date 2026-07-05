@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
 import pytest
 
-from deploydesk.config import load_local_env
+from deploydesk.config import (
+    CHROMA_TELEMETRY_LOGGER,
+    load_local_env,
+    suppress_chroma_telemetry_logging,
+)
 
 
 def test_load_local_env_reads_values_without_overriding_existing_env(
@@ -63,3 +68,42 @@ def test_load_local_env_ignores_missing_file(tmp_path: Path) -> None:
     """
 
     assert load_local_env(tmp_path / ".env") == set()
+
+
+def test_load_local_env_supports_export_prefix_for_unset_variable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert ``export KEY=VALUE`` lines load when the key is unset.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated env file.
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "export DEPLOYDESK_EXPORTED_ONLY=loaded-from-export\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("DEPLOYDESK_EXPORTED_ONLY", raising=False)
+
+    loaded = load_local_env(env_file)
+
+    assert loaded == {"DEPLOYDESK_EXPORTED_ONLY"}
+    assert os.environ["DEPLOYDESK_EXPORTED_ONLY"] == "loaded-from-export"
+
+
+def test_suppress_chroma_telemetry_logging_raises_logger_threshold() -> None:
+    """Assert Chroma telemetry errors are filtered from local CLI output."""
+
+    logger = logging.getLogger(CHROMA_TELEMETRY_LOGGER)
+    previous_level = logger.level
+    try:
+        logger.setLevel(logging.NOTSET)
+
+        suppress_chroma_telemetry_logging()
+
+        assert logger.level == logging.CRITICAL
+    finally:
+        logger.setLevel(previous_level)

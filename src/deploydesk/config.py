@@ -7,6 +7,7 @@ root.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from pathlib import Path
@@ -15,6 +16,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+CHROMA_TELEMETRY_LOGGER = "chromadb.telemetry.product.posthog"
 
 
 def load_local_env(env_file: Path = DEFAULT_ENV_FILE) -> set[str]:
@@ -49,6 +51,19 @@ def load_local_env(env_file: Path = DEFAULT_ENV_FILE) -> set[str]:
         os.environ[key] = value
         loaded.add(key)
     return loaded
+
+
+def suppress_chroma_telemetry_logging() -> None:
+    """Suppress Chroma/PostHog telemetry errors caused by dependency mismatch.
+
+    Returns:
+        None. The Chroma telemetry logger level is raised to ``CRITICAL``.
+
+    Assumes:
+        Product telemetry is not part of the Ring 1 local support-loop contract.
+    """
+
+    logging.getLogger(CHROMA_TELEMETRY_LOGGER).setLevel(logging.CRITICAL)
 
 
 def _parse_env_line(line: str) -> tuple[str, str] | None:

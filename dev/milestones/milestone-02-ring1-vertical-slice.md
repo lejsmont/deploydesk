@@ -126,7 +126,7 @@
     - [x] the worked example traces one real question hop-by-hop through the actual modules
     - [x] no section restates a docstring contract (it links instead)
     - [x] "Reflects: m2-ring1 (in progress)" present
-    - [ ] committed in the same change
+    - [x] committed in the same change
 
 - [ ] **T5 — Eval dataset + harness (reuse the `eval-runner` skill)**
   - Tool: implementer + `eval-runner` skill from Ring 0.
