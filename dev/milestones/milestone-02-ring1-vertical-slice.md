@@ -128,12 +128,12 @@
     - [x] "Reflects: m2-ring1 (in progress)" present
     - [x] committed in the same change
 
-- [ ] **T5 — Eval dataset + harness (reuse the `eval-runner` skill)**
+- [x] **T5 — Eval dataset + harness (reuse the `eval-runner` skill)**
   - Tool: implementer + `eval-runner` skill from Ring 0.
   - Steps: build a small labeled set and score it. Cover four buckets so the numbers mean something:
     - answerable-in-corpus, out-of-scope→escalate, needs-tool, adversarial (refund/proration traps).
     ```bash
-    # data/evals/cases.jsonl  -> ~25–40 {question, expected_docs, expects_escalation, expects_tool}
+    # evals/datasets/ring1_cases.jsonl  -> ~25–40 {question, expected_docs, expects_escalation, expects_tool}
     # src/eval.py -> metrics: retrieval hit-rate, answer groundedness,
     #   escalation precision/recall, hallucination rate.
     python -m src.eval --report
@@ -167,6 +167,9 @@
 - 2026-07-05: Bootstrap architecture docs only after the vertical slice stabilizes:
   document module flows and lifecycle examples, while keeping public contracts in
   source docstrings and pinning the doc shape with pytest.
+- 2026-07-05: Keep Ring 1 evals deterministic and offline: score JSONL cases
+  with code-based checks first, run the product path through a label-backed mock
+  LLM, and report the extractor only as a separate baseline row.
 - 2026-__-__: …
 
 ## Close checklist

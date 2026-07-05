@@ -48,6 +48,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     for module_path in (
         "../src/deploydesk/answer.py",
         "../src/deploydesk/config.py",
+        "../src/deploydesk/eval.py",
         "../src/deploydesk/retrieve.py",
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",

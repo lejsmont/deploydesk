@@ -75,3 +75,10 @@ its telemetry call shape is incompatible with the installed PostHog major versio
 Lesson: local Ring 1 behavior should not depend on vendor telemetry. Suppress noisy third-party
 telemetry at the Chroma client boundary, and regression-test local re-ingestion because Chroma
 0.6 changed `list_collections()` to return names instead of collection objects.
+
+## 2026-07-05 — Eval harnesses should grade behavior before model quality
+Context: T5 added the first Ring 1 eval dataset and harness.
+Lesson: keep early evals deterministic and cheap by separating product-path mechanics from live
+model quality. A label-backed mock LLM proves retrieval, tools, citations, and escalation logic
+end to end, while `baseline_extract` remains a separate comparison row that exposes known gaps
+without replacing the product answerer.

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import deploydesk.retrieve as retrieve_module
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
 from deploydesk.retrieve import retrieve
 
@@ -85,3 +86,98 @@ def test_retrieve_missing_collection_raises_value_error(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="has not been created"):
         retrieve("refund policy", chroma_dir=tmp_path / "chroma")
+
+
+def test_retrieve_empty_collection_returns_no_chunks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert empty Chroma collections short-circuit without querying.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an unused Chroma path.
+        monkeypatch: Pytest fixture for replacing the Chroma client.
+    """
+
+    class EmptyCollection:
+        """Minimal Chroma collection stub with no stored rows."""
+
+        def count(self) -> int:
+            """Return the fake collection size."""
+
+            return 0
+
+        def query(self, **kwargs: object) -> dict[str, list[object]]:
+            """Fail if retrieval tries to query an empty collection."""
+
+            raise AssertionError("empty collections should not be queried")
+
+    class FakeClient:
+        """Minimal Chroma client stub returning the empty collection."""
+
+        def get_collection(self, name: str) -> EmptyCollection:
+            """Return the fake collection for any requested name."""
+
+            return EmptyCollection()
+
+    monkeypatch.setattr(retrieve_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+
+    assert retrieve("refund policy", chroma_dir=tmp_path / "chroma") == []
+
+
+def test_retrieve_clamps_chroma_query_to_stored_count(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert retrieval does not ask Chroma for more rows than exist.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an unused Chroma path.
+        monkeypatch: Pytest fixture for replacing the Chroma client.
+    """
+
+    captured: dict[str, int] = {}
+
+    class SmallCollection:
+        """Minimal Chroma collection stub with fewer rows than rerank candidates."""
+
+        def count(self) -> int:
+            """Return the fake collection size."""
+
+            return 2
+
+        def query(self, **kwargs: object) -> dict[str, list[object]]:
+            """Capture query size and return two fake chunks."""
+
+            captured["n_results"] = int(kwargs["n_results"])
+            return {
+                "documents": [["Refunds are limited.", "Cancellation stops renewal."]],
+                "metadatas": [
+                    [
+                        {
+                            "doc_id": "refunds-policy.md",
+                            "chunk_id": "refunds-policy.md::chunk-0",
+                        },
+                        {
+                            "doc_id": "cancellation.md",
+                            "chunk_id": "cancellation.md::chunk-0",
+                        },
+                    ]
+                ],
+                "distances": [[0.1, 0.2]],
+            }
+
+    class FakeClient:
+        """Minimal Chroma client stub returning a small collection."""
+
+        def get_collection(self, name: str) -> SmallCollection:
+            """Return the fake collection for any requested name."""
+
+            return SmallCollection()
+
+    monkeypatch.setattr(retrieve_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+
+    chunks = retrieve("refund policy", k=8, chroma_dir=tmp_path / "chroma")
+
+    assert captured["n_results"] == 2
+    assert [chunk.doc_id for chunk in chunks] == ["refunds-policy.md", "cancellation.md"]

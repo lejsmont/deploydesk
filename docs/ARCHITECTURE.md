@@ -30,6 +30,10 @@ flowchart LR
   Baseline --> Schema
   Loop --> Schema
   Schema --> CLI
+  Eval[eval.py] --> Dataset[(evals/datasets)]
+  Eval --> Loop
+  Eval --> Baseline
+  Eval --> Reports[(evals/reports)]
 ```
 
 ## Module responsibilities
@@ -43,6 +47,8 @@ flowchart LR
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`, so tests can inject a mock.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, and trace models consumed by CLI and later evals.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns Ring 1 JSONL eval loading, deterministic grading, baseline comparison, and Markdown report output.
+- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner.
 
 ## Request lifecycle
 ```mermaid

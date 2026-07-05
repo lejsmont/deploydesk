@@ -76,10 +76,15 @@ def retrieve(query: str, k: int = 4, chroma_dir: Path = DEFAULT_CHROMA_DIR) -> l
         raise ValueError(
             f"Chroma collection {COLLECTION_NAME!r} has not been created in {chroma_dir}"
         ) from exc
+    candidate_count = max(k * 4, k)
+    stored_count = collection.count()
+    if stored_count <= 0:
+        return []
+
     result = collection.query(
         query_embeddings=[embed_text(query)],
-        # why: Fetch extra vector candidates so lexical reranking can promote exact policy terms.
-        n_results=max(k * 4, k),
+        # why: Fetch extra vector candidates for reranking, but do not ask Chroma for more rows than exist.
+        n_results=min(candidate_count, stored_count),
         include=["documents", "metadatas", "distances"],
     )
 
