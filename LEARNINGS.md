@@ -16,3 +16,24 @@
   source-backed retrieval behavior.
 - Retrieval keeps Chroma collection-missing details behind a ValueError contract
   and logs metadata only, avoiding customer query text in structured logs.
+- Ring 1 answer generation stays deterministic and extractive for now: typed
+  answers cite retrieved chunk ids, unsupported questions escalate, and tests
+  remain offline until evals justify adding a live LLM client. Human review
+  accepted this as the T2 grounded-generation baseline.
+
+
+## 2026-07-05 — Done-when must gate the mechanism, not just the output shape
+Context: T2 specified LLM-grounded generation; the implementer shipped a deterministic
+term-overlap extractor that satisfied the done-when (schema-valid, cites chunk ids, 2 tests
+pass) with zero model calls. The reviewer initially blessed it as a "simplest thing that works"
+simplification.
+Lesson: an acceptance criterion that asserts only output *shape* (schema, citation ids, "a test
+passes") is satisfiable by a cheaper substitute mechanism. Done-when must assert the expensive
+path itself — e.g. "LLM client is invoked (mock-verified)" and "a case only the intended
+mechanism can pass" (here: cross-chunk synthesis, which single-span extraction cannot produce).
+Decisions:
+- review-pr.md: mechanism substitution is a blocker distinct from scope creep, flagged even when
+  tests pass.
+- "simplest thing that works" reinterpreted (review-pr Stance) as the simplest implementation of
+  the *specified behavior*, not a simpler behavior.
+- Extraction retained as a labeled eval baseline, not the product answerer.
