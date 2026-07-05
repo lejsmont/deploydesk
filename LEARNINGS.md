@@ -82,3 +82,10 @@ Lesson: keep early evals deterministic and cheap by separating product-path mech
 model quality. A label-backed mock LLM proves retrieval, tools, citations, and escalation logic
 end to end, while `baseline_extract` remains a separate comparison row that exposes known gaps
 without replacing the product answerer.
+
+## 2026-07-05 — Put exit-criterion numbers where reviewers land first
+Context: T6 closed Ring 1 by moving the eval table and failure-mode counts into the README.
+Lesson: milestone reports are useful audit artifacts, but README numbers make the current
+behavior and known gaps visible without making reviewers chase generated reports. Keep volatile
+latency in reports and document stable rate metrics plus counted failure modes in the project
+entrypoint.

@@ -140,7 +140,7 @@
     ```
   - Done when: the harness runs over all cases and emits a metrics table; committed with the eval set.
 
-- [ ] **T6 — Document failure modes with numbers + close**
+- [x] **T6 — Document failure modes with numbers + close**
   - Tool: VS Code (+ implementer for the write-up).
   - Steps: run evals, put the results table in `README.md`, and write the top 2–3 failure modes **with numbers** (e.g., "refund-policy trap: N% hallucination at baseline; escalation recall M%"). This is the Month-2 exit criterion.
     ```bash
@@ -173,10 +173,10 @@
 - 2026-__-__: …
 
 ## Close checklist
-- [ ] All tasks checked
-- [ ] Exit criteria met (cited outputs; evals exist; failure modes documented with numbers)
-- [ ] Ring 1 findings + any stack decisions documented (Chroma; framework-free loop)
-- [ ] Durable lessons in LEARNINGS.md
+- [x] All tasks checked
+- [x] Exit criteria met (cited outputs; evals exist; failure modes documented with numbers)
+- [x] Ring 1 findings + any stack decisions documented (Chroma; framework-free loop)
+- [x] Durable lessons in LEARNINGS.md
 - [ ] Tagged `m2-ring1`
 - [ ] Kick off **M3 · Ring 2** in a new planning chat (production engineering + deploy; pgvector migration lands here)
-- [ ] docs/ARCHITECTURE.md reflects the ring's end-state (module map + lifecycle + worked example current)
+- [x] docs/ARCHITECTURE.md reflects the ring's end-state (module map + lifecycle + worked example current)

@@ -104,4 +104,4 @@ Input: *"Can I get a refund after 40 days on a renewal?"*
 
 If the input were *"Please issue a refund for customer cus_acme"*, the write-intent gate would return `needs_escalation` before retrieval, tools, or the model run.
 
-## Reflects: m2-ring1 (in progress)
+## Reflects: m2-ring1 (complete)

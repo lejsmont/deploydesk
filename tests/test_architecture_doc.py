@@ -22,7 +22,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Module responsibilities",
         "## Request lifecycle",
         "## Worked example",
-        "## Reflects: m2-ring1 (in progress)",
+        "## Reflects: m2-ring1 (complete)",
     ]
 
 
