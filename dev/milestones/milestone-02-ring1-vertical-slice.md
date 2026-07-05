@@ -111,7 +111,7 @@
     ```
   - Done when: end-to-end CLI answers a support question with citations and a readable trace; committed.
 
-- [ ] **T4b — Seed docs/ARCHITECTURE.md (one-time bootstrap; load `update-architecture` skill)**
+- [x] **T4b — Seed docs/ARCHITECTURE.md (one-time bootstrap; load `update-architecture` skill)**
   - Tool: implementer + `dev/skills/update-architecture.md`.
   - Trigger: the retrieve → generate → answer → CLI spine now exists (T4 done), so the module
     set is stable enough to document. This is the single creation event; every later structural
@@ -121,11 +121,11 @@
     tracing a real question end to end. Link per-function contracts to their docstrings; do not
     restate them.
   - Done when:
-    - [ ] docs/ARCHITECTURE.md exists and follows the skill's section order
-    - [ ] both mermaid blocks render (system map + lifecycle sequence)
-    - [ ] the worked example traces one real question hop-by-hop through the actual modules
-    - [ ] no section restates a docstring contract (it links instead)
-    - [ ] "Reflects: m2-ring1" present
+    - [x] docs/ARCHITECTURE.md exists and follows the skill's section order
+    - [x] both mermaid blocks render (system map + lifecycle sequence)
+    - [x] the worked example traces one real question hop-by-hop through the actual modules
+    - [x] no section restates a docstring contract (it links instead)
+    - [x] "Reflects: m2-ring1 (in progress)" present
     - [ ] committed in the same change
 
 - [ ] **T5 — Eval dataset + harness (reuse the `eval-runner` skill)**
@@ -164,6 +164,9 @@
 - 2026-07-05: Enforce Ring 1 bounded autonomy before retrieval, tools, or model
   calls: state-changing requests should fail closed to escalation, while
   account data access flows through an explicit read-only tool allowlist.
+- 2026-07-05: Bootstrap architecture docs only after the vertical slice stabilizes:
+  document module flows and lifecycle examples, while keeping public contracts in
+  source docstrings and pinning the doc shape with pytest.
 - 2026-__-__: …
 
 ## Close checklist

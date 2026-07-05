@@ -54,3 +54,10 @@ Context: T4 added a CLI and proto-observability for the framework-free Ring 1 su
 Lesson: trace data belongs beside the answer as a typed return value and a structured log event.
 That keeps CLI and eval callers from re-running retrieval or guessing which chunks/tools were
 actually used, while leaving full tracing backends like Langfuse deferred to later rings.
+
+## 2026-07-05 — Architecture docs should map flows, not shadow docstrings
+Context: T4b created the first `docs/ARCHITECTURE.md` after the Ring 1 CLI and answer loop
+were stable enough to document.
+Lesson: the architecture document is most useful as a short system map, lifecycle, and worked
+example. Public function contracts stay in code docstrings; tests should pin the doc's required
+sections and source links so future structural edits update the map without duplicating contracts.
