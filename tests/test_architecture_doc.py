@@ -11,33 +11,56 @@ ARCHITECTURE_DOC = PROJECT_ROOT / "docs" / "ARCHITECTURE.md"
 
 
 def test_architecture_doc_follows_required_section_order() -> None:
-    """Assert the bootstrap architecture doc keeps the skill-defined section order."""
+    """Assert the architecture doc keeps the skill-defined section order."""
 
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
     headings = re.findall(r"^## .+$", text, flags=re.MULTILINE)
 
     assert headings == [
         "## What it does",
-        "## System map",
+        "## Runtime map  (only what a request flows through - collapse plumbing)",
+        "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
-        "## Request lifecycle",
-        "## Worked example",
-        "## Reflects: m2-ring1 (complete)",
+        "## Scenarios",
+        "## Reflects: m2-ring1 readable architecture refresh (2026-07-05)",
     ]
 
 
-def test_architecture_doc_has_two_mermaid_blocks_with_expected_diagrams() -> None:
-    """Assert both required Mermaid diagrams are present in renderable fenced blocks."""
+def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
+    """Assert maps and scenario diagrams are present in renderable fenced blocks."""
 
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
     mermaid_blocks = re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL)
 
-    assert len(mermaid_blocks) == 2
+    assert len(mermaid_blocks) == 7
     assert mermaid_blocks[0].startswith("flowchart LR\n")
-    assert "answer_with_trace" in mermaid_blocks[0]
-    assert mermaid_blocks[1].startswith("sequenceDiagram\n")
-    assert "alt request asks for a write/refund action" in mermaid_blocks[1]
-    assert "else context missing, model error, or invalid citations" in mermaid_blocks[1]
+    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 8
+    assert "config.py" not in mermaid_blocks[0]
+    assert "embeddings.py" not in mermaid_blocks[0]
+    assert mermaid_blocks[1].startswith("flowchart LR\n")
+    assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[2:])
+    assert "alt " not in "\n".join(mermaid_blocks[2:])
+    assert "opt " not in "\n".join(mermaid_blocks[2:])
+    for block in mermaid_blocks[2:]:
+        participants = re.findall(r"^\s*(?:actor|participant)\s+", block, flags=re.MULTILINE)
+        assert len(participants) <= 6
+
+
+def test_architecture_doc_scenarios_have_aligned_examples() -> None:
+    """Assert each scenario has exactly one worked example directly below it."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    scenario_sections = re.findall(
+        r"^### S\d(?: \(developer\))? - .+?(?=^### S\d|\n## Reflects:)",
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+
+    assert len(scenario_sections) == 5
+    for section in scenario_sections:
+        assert section.count("```mermaid") == 1
+        assert section.count("**Example:**") == 1
+        assert section.index("```mermaid") < section.index("**Example:**")
 
 
 def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
@@ -46,9 +69,13 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
 
     for module_path in (
+        "../src/deploydesk/__init__.py",
         "../src/deploydesk/answer.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/eval.py",
+        "../src/deploydesk/embeddings.py",
+        "../src/deploydesk/ingest.py",
+        "../src/deploydesk/llm.py",
         "../src/deploydesk/retrieve.py",
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",
@@ -58,4 +85,26 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     assert "Args:" not in text
     assert "Returns:" not in text
     assert "Raises:" not in text
-    assert 'Input: *"Can I get a refund after 40 days on a renewal?"*' in text
+    assert '**Example:** *"Can I get a refund after 40 days on a renewal?"*' in text
+
+
+def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
+    """Assert each package module appears in at least one diagram."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    mermaid_text = "\n".join(re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL))
+
+    for module_name in (
+        "__init__.py",
+        "answer.py",
+        "cli.py",
+        "config.py",
+        "embeddings.py",
+        "eval.py",
+        "ingest.py",
+        "llm.py",
+        "retrieve.py",
+        "schema.py",
+        "tools.py",
+    ):
+        assert module_name in mermaid_text

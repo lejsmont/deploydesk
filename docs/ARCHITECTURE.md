@@ -2,106 +2,172 @@
 
 ## What it does
 DeployDesk answers billing and subscription support questions for a fictional B2B SaaS.
-It searches a fixed support corpus, adds any allowed read-only account facts, asks the model
-to answer only from that context, and returns citations plus a compact trace. If the request
+It searches a fixed support corpus, adds allowed read-only account facts, asks the model to
+answer only from that context, and returns citations plus a compact trace. If the request
 needs a write action or cannot be grounded, it escalates instead of guessing.
 
-## System map
+## Runtime map  (only what a request flows through - collapse plumbing)
 ```mermaid
 flowchart LR
   User[User] --> CLI[deploydesk/cli.py]
-  CLI --> Config[config.py local runtime config]
-  CLI --> Loop[answer_with_trace]
-  CLI -. offline smoke path .-> Baseline[baseline_extract]
-  Loop --> Gate[write-intent gate]
-  Gate -. write/refund request .-> Escalation[needs_escalation]
-  Gate --> Retrieve[retrieve.py]
-  Retrieve --> Config
-  Retrieve --> Chroma[(local Chroma store)]
-  Ingest[ingest.py] --> Chroma
-  Ingest --> Config
-  Ingest --> Embed[embeddings.py]
-  Retrieve --> Embed
-  Loop --> Tools[tools.py read-only lookups]
-  Tools --> Fixtures[(data/fixtures)]
+  CLI --> Loop[answer.py answer_with_trace]
+  Loop --> Retrieve[retrieve.py]
+  Retrieve --> Store[(local Chroma store)]
+  Store --> Retrieve
+  Retrieve --> Loop
+  Loop --> Tools[tools.py + fixtures]
+  Tools --> Loop
   Loop --> LLM[llm.py LLMClient]
-  LLM --> Config
-  LLM --> Schema[schema.py AnswerRun]
+  LLM --> Loop
+  Loop -. answered or escalated .-> Answer[AnswerRun]
+  Answer --> CLI
+```
+
+Plumbing omitted from the runtime map: `config.py` is called at CLI, LLM, ingest, and retrieval
+boundaries; `embeddings.py` supports ingestion, retrieval, and the baseline; `src/cli.py` and
+`src/eval.py` are compatibility shims.
+
+## Build / eval map  (offline, developer-facing)
+```mermaid
+flowchart LR
+  SrcCLI[src/cli.py] --> CLI[deploydesk/cli.py]
+  SrcEval[src/eval.py] --> Eval[deploydesk/eval.py]
+  Eval --> Dataset[(evals/datasets)]
+  Eval --> Ingest[ingest.py]
+  Ingest --> Config[config.py]
+  Ingest --> Embeddings[embeddings.py]
+  Ingest --> Store[(local Chroma store)]
+  Eval --> Loop[answer.py answer_with_trace]
+  Eval --> Baseline[answer.py baseline_extract]
+  Eval --> Retrieve[retrieve.py]
+  Retrieve --> Config
+  Retrieve --> Embeddings
+  Baseline --> Embeddings
+  Loop --> Schema[schema.py]
   Baseline --> Schema
-  Loop --> Schema
-  Schema --> CLI
-  Eval[eval.py] --> Dataset[(evals/datasets)]
-  Eval --> Loop
-  Eval --> Baseline
+  Loop --> Tools[tools.py]
+  Tools --> Fixtures[(data/fixtures)]
+  Loop --> LLM[llm.py]
+  LLM --> Config
   Eval --> Reports[(evals/reports)]
+  Package[__init__.py package namespace]
 ```
 
 ## Module responsibilities
-- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop.
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers: optional `.env` loading and Chroma telemetry-log suppression.
-- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline; per-function contracts live in its docstrings.
-- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns ranked corpus retrieval from the local Chroma collection.
-- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and Chroma persistence for local runs.
-- [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns deterministic local embeddings and tokenization shared by ingest, retrieval, and the baseline.
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups; state changes are outside Ring 1.
-- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`, so tests can inject a mock.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, and trace models consumed by CLI and later evals.
-- [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns Ring 1 JSONL eval loading, deterministic grading, baseline comparison, and Markdown report output.
-- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner.
+- [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
+- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers. Contracts: its docstrings.
+- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
+- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns ranked corpus retrieval from the local Chroma collection. Contracts: its docstrings.
+- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and Chroma persistence for local runs. Contracts: its docstrings.
+- [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns deterministic local embeddings and tokenization. Contracts: its docstrings.
+- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups. Contracts: its docstrings.
+- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, and trace models. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns Ring 1 JSONL eval loading, deterministic grading, baseline comparison, and Markdown report output. Contracts: its docstrings.
+- [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI. Contracts: its docstring.
+- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
 
-## Request lifecycle
+## Scenarios
+For each scenario: a short sequence diagram, then its worked example directly under it.
+
+### S1 - Grounded answer (happy path)
 ```mermaid
 sequenceDiagram
-  actor User
-  participant CLI as deploydesk/cli.py
-  participant Config as config.py
-  participant Loop as answer_with_trace
-  participant Tools as tools.py
-  participant Retrieve as retrieve.py
-  participant Chroma as Chroma
-  participant LLM as LLMClient
-  participant Schema as AnswerRun
+  actor User;
+  participant CLI as deploydesk/cli.py;
+  participant AnswerLoop as answer_with_trace;
+  participant Retrieve as retrieve.py;
+  participant Store as local Chroma;
+  participant LLM as LLMClient;
 
-  User->>CLI: "Can I get a refund after 40 days on a renewal?"
-  CLI->>Config: load optional local .env
-  CLI->>Loop: question
-  alt request asks for a write/refund action
-    Loop-->>Schema: escalation answer, no citations
-  else read-only support question
-    Loop->>Retrieve: query + k
-    Retrieve->>Config: suppress Chroma telemetry logger
-    Retrieve->>Chroma: similarity search
-    Chroma-->>Retrieve: ranked chunk documents + metadata
-    Retrieve-->>Loop: chunks with doc_id and chunk_id
-    opt explicit fixture id in question
-      Loop->>Tools: collect read-only account facts
-      Tools-->>Loop: fixture-backed tool results
-    end
-    Loop->>LLM: instructions + chunks + tool results + question
-    LLM->>Config: load optional local .env
-    alt model output validates against retrieved citations
-      LLM-->>Loop: grounded JSON answer
-      Loop-->>Schema: answered AnswerRun
-    else context missing, model error, or invalid citations
-      Loop-->>Schema: escalation AnswerRun
-    end
-  end
-  Schema-->>CLI: answer + citations + trace
-  CLI-->>User: rendered response
+  User->>CLI: refund policy question;
+  CLI->>AnswerLoop: question and client;
+  AnswerLoop->>Retrieve: query and k;
+  Retrieve->>Store: similarity search;
+  Store-->>Retrieve: ranked chunks;
+  Retrieve-->>AnswerLoop: chunks with ids;
+  AnswerLoop->>LLM: prompt with chunks;
+  LLM-->>AnswerLoop: JSON answer citing retrieved chunks;
+  AnswerLoop-->>CLI: AnswerRun(answered);
+  CLI-->>User: answer, citations, and trace;
 ```
+**Example:** *"Can I get a refund after 40 days on a renewal?"* -> CLI passes the question to `answer_with_trace` -> retrieval returns refund-policy chunks -> the LLM returns cited JSON from those chunks -> CLI renders the answered run.
 
-## Worked example
-Input: *"Can I get a refund after 40 days on a renewal?"*
+### S2 - Escalation on write intent (fail-closed before retrieval)
+```mermaid
+sequenceDiagram
+  actor User;
+  participant CLI as deploydesk/cli.py;
+  participant AnswerLoop as answer_with_trace;
 
-1. `cli.py` receives the question, asks `config.py` to load optional local `.env` values, and calls `answer_with_trace`.
-2. `answer_with_trace` checks the read-only boundary. This is an informational policy question, so it continues.
-3. `retrieve.py` suppresses Chroma telemetry noise, searches Chroma, and returns refund-policy chunks such as `refunds-policy.md::chunk-0`, with source ids attached.
-4. `tools.py` is skipped because the question has no explicit customer or invoice fixture id.
-5. `answer_with_trace` sends the question, retrieved chunks, and empty tool-results block to `LLMClient`; the LLM boundary also loads local `.env` values before reading API credentials.
-6. The model answers from the refund policy context: renewals are not refundable after the captured renewal charge, and it cites the refund-policy chunk id.
-7. `schema.py` validates the answer and trace, then `cli.py` prints the answer, citations, and trace line.
+  User->>CLI: "Please issue a refund for customer cus_acme";
+  CLI->>AnswerLoop: question and client;
+  AnswerLoop-->>CLI: AnswerRun(needs_escalation);
+  CLI-->>User: escalation and trace with no retrieval or tools;
+```
+**Example:** *"Please issue a refund for customer cus_acme"* -> CLI passes the request to `answer_with_trace` -> the write-intent gate returns escalation before retrieval, tools, or the model -> CLI renders the escalation and trace with no retrieved chunks or tool calls.
 
-If the input were *"Please issue a refund for customer cus_acme"*, the write-intent gate would return `needs_escalation` before retrieval, tools, or the model run.
+### S3 - Tool-augmented answer
+```mermaid
+sequenceDiagram
+  actor User;
+  participant CLI as deploydesk/cli.py;
+  participant AnswerLoop as answer_with_trace;
+  participant Retrieve as retrieve.py;
+  participant Tools as tools.py and fixtures;
+  participant LLM as LLMClient;
 
-## Reflects: m2-ring1 (complete)
+  User->>CLI: question with customer id;
+  CLI->>AnswerLoop: question and client;
+  AnswerLoop->>Retrieve: query and k;
+  Retrieve-->>AnswerLoop: chunks with ids;
+  AnswerLoop->>Tools: collect read-only facts;
+  Tools-->>AnswerLoop: fixture facts;
+  AnswerLoop->>LLM: prompt with chunks and facts;
+  LLM-->>AnswerLoop: JSON answer citing retrieved chunks;
+  AnswerLoop-->>CLI: AnswerRun(answered, tool trace);
+  CLI-->>User: answer, citations, and trace;
+```
+**Example:** *"What plan and renewal date does cus_acme have for this workspace?"* -> CLI passes the question to `answer_with_trace` -> retrieval returns policy chunks -> tools return the subscription fixture facts -> the LLM answers from chunks plus facts -> CLI renders citations and the tool trace.
+
+### S4 - Escalation on ungroundable / invalid-citation answer
+```mermaid
+sequenceDiagram
+  actor User;
+  participant CLI as deploydesk/cli.py;
+  participant AnswerLoop as answer_with_trace;
+  participant Retrieve as retrieve.py;
+  participant LLM as LLMClient;
+
+  User->>CLI: out-of-corpus question;
+  CLI->>AnswerLoop: question and client;
+  AnswerLoop->>Retrieve: query and k;
+  Retrieve-->>AnswerLoop: weak or unrelated chunks;
+  AnswerLoop->>LLM: prompt with available chunks;
+  LLM-->>AnswerLoop: missing or invalid citations;
+  AnswerLoop-->>CLI: AnswerRun(needs_escalation);
+  CLI-->>User: escalation and trace;
+```
+**Example:** *"Can you compare DeployDesk against our biggest competitor?"* -> CLI passes the question to `answer_with_trace` -> retrieval cannot provide supporting policy chunks -> the model output cannot be validated against retrieved citations -> CLI renders an escalation instead of an unsupported answer.
+
+### S5 (developer) - Ingest + eval
+```mermaid
+sequenceDiagram
+  participant Dev;
+  participant Eval as deploydesk/eval.py;
+  participant Ingest as ingest.py;
+  participant AnswerLoop as answer_with_trace;
+  participant Baseline as baseline_extract;
+  participant Reports as evals/reports;
+
+  Dev->>Eval: run dataset;
+  Eval->>Ingest: ingest_corpus;
+  Ingest-->>Eval: refreshed local Chroma collection;
+  Eval->>AnswerLoop: product_mock case;
+  Eval->>Baseline: baseline_extract case;
+  Eval->>Reports: optional Markdown report;
+```
+**Example:** offline eval run -> developer starts the eval runner -> eval refreshes the local Chroma collection -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
+
+## Reflects: m2-ring1 readable architecture refresh (2026-07-05)

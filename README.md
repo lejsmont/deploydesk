@@ -6,6 +6,52 @@ support corpus, add fixture-backed read-only account facts, generate cited
 answers through one model boundary, and escalate write actions or unsupported
 requests.
 
+## CLI Commands
+
+Use these commands from the repository root.
+
+```bash
+python -m src.eval --runner product_mock
+```
+
+Runs the Ring 1 product path with the label-backed mock LLM. This is the
+lowest-friction way to exercise the agentic flow locally: it refreshes the
+local Chroma corpus, runs retrieval, read-only tools, citation validation, and
+escalation checks, then prints the metrics table.
+
+```bash
+python -m src.eval --report
+```
+
+Runs both eval runners: `product_mock` for the product agent flow and
+`baseline_extract` for the labeled extractor baseline. With `--report`, it also
+writes a Markdown report under `evals/reports/`.
+
+```bash
+python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
+```
+
+Runs one question through the offline extractor baseline and prints the answer,
+citations, and trace. The command reads from the existing local Chroma store; if
+`.chroma` is missing, run the eval command first because the repo does not
+define a separate ingest CLI yet.
+
+```bash
+python -m src.cli "What plan and renewal date does cus_acme have for this workspace?"
+```
+
+Runs one question through the live product CLI path. Configure
+`DEPLOYDESK_LLM_MODEL` and `ANTHROPIC_API_KEY` in the shell or local `.env`
+file first, or pass `--model <anthropic-model-id>`. This path uses the same
+retrieval, read-only tool, citation, escalation, and trace plumbing as
+`product_mock`, but calls the configured LLM boundary.
+
+Useful CLI options:
+- `--baseline` - use the offline extractor baseline instead of the live LLM path.
+- `--k <n>` - set the maximum retrieved chunks included as context.
+- `--chroma-dir <path>` - point the CLI at a different local Chroma directory.
+- `--model <id>` - override `DEPLOYDESK_LLM_MODEL` for the live product path.
+
 ## Ring 1 Eval Summary
 
 Latest report: [`evals/reports/2026-07-05.md`](evals/reports/2026-07-05.md)
