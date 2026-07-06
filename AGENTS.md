@@ -10,6 +10,7 @@
 - `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial changes.
 - `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
 - `dev/milestones/` — current milestone task guide(s).  `dev/mcp/` — placeholder.
+- `dev/adr/` - architecture decision records and template for ADRs.
 - `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial
   changes. Engineering decisions only — no proof-gate, career, or job-search language
   (that lives in the requalification repo).
@@ -34,6 +35,15 @@ only in the ring that introduces it; follow the current `dev/milestones/` file f
 what is in scope now, and do NOT pull forward later-ring technology (orchestration
 framework, served/managed vector store, deployment) before its ring — early rings
 use the simplest implementation of the *specified behavior*, not a simpler behavior. Read /LEARNINGS.md before planning any change.
+
+## Decision records (ADRs)
+When a task makes an architectural choice a public reader would question — a stack pick,
+a pattern, a deliberate non-obvious tradeoff — add a short ADR in `docs/adr/`
+(NNNN-title.md): Context / Decision / Alternatives considered / Consequences. Bar: would
+a skeptical senior engineer raise an eyebrow? If there was no real alternative, skip it.
+ADRs are immutable — when a decision changes, add a new ADR that supersedes the old one
+(don't edit the original). Keep the *why* here, not in ARCHITECTURE.md (owns structure)
+or LEARNINGS.md (private working log); link to the ADR from both.
 
 ## How to work (compound loop)
 1. PLAN: read the codebase + /LEARNINGS.md + relevant best practices; produce a
@@ -105,6 +115,7 @@ Output findings as **blocker / should-fix / nit**.
   public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +
   affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a
   function's docstring contract → nit (DRY: link, don't duplicate).
+- **Architecture Decision Records** - Task makes a questionable architectural choice but no ADR added → should-fix.
 
 ## Skills (load on demand)
 - Tests → follow `dev/skills/write-tests.md`
