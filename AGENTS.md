@@ -58,9 +58,27 @@ or LEARNINGS.md (private working log); link to the ADR from both.
 3. MODEL REVIEW: a different LLM reviews the diff independently for bugs,
    missing tests, overengineering, security issues, and maintainability.
 4. HUMAN REVIEW: human arbitrates the reviewer feedback and approves only
-   useful changes.
-5. COMPOUND: append the lesson/decision to /LEARNINGS.md; update this file or a
-   skill if it's a durable rule.
+   useful changes. This arbitration is also the *signal* for step 5.
+5. COMPOUND: improve the loop, not just the record. Step-4 arbitration is the signal —
+   reviewer *miss* (human caught what review didn't), reviewer *false-positive* (human
+   overrode a finding as noise), or implementer *miss* (human fixed an implementer error);
+   a bug that escapes to a later ring is a miss for everyone who saw it. Anyone may propose
+   a fix, and the reviewer especially should — finding gaps is its job, so it proposes across
+   surfaces, not only its own checklist. Land each fix where the cheapest *durable prevention*
+   lives, preferring upstream over more detection:
+     1. AUTOMATE — a test, a ruff/mypy rule, or a `make check`/CI gate. Nothing to remember;
+        strongest fix. Prefer it even when the reviewer caught the miss — a gate can't be missed.
+     2. FIX THE SOURCE — one positive-obligation rule (assert a required presence, not "don't
+        do X") on the implementer surface (engineering standards / `write-tests` /
+        `security-audit`) so the error isn't produced in the first place.
+     3. ADD A REVIEWER CHECK (review checklist / `review-pr.md`) only when prevention isn't
+        feasible — a check is one more thing that can itself be missed.
+     4. LOG a one-off in /LEARNINGS.md, no rule.
+   A reviewer miss can't be self-diagnosed — if the reviewer could catch it, it wouldn't have
+   missed it — so the human proposes the fix there. Anti-bloat gate: a new rule needs evidence
+   of a real miss it would have caught; a false-positive gets a rule REMOVED or softened, not
+   added; prune dead checks so net instruction length stays roughly flat. Human approves every
+   instruction change; a rule set that only grows degrades the agents as surely as missing rules do.
 
 ## Tooling surface
 Use VS Code as the stable development environment. Use AI tools through VS Code

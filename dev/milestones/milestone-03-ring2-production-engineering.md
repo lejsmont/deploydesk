@@ -238,6 +238,7 @@
 - [ ] `make check` (lint + type-check + tests) is green and documented — the DoD gate is real, not vacuous
 - [ ] ADRs exist for the ring's eyebrow-raising picks (served pgvector store; thin FastAPI, orchestration deferred), linked from `docs/ARCHITECTURE.md`
 - [ ] Durable lessons in LEARNINGS.md; migration + deploy numbers recorded
+- [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead/false-firing check; record the reviewer-miss and false-positive counts
 - [ ] Tagged `m3-ring2`
 - [ ] `docs/ARCHITECTURE.md` reflects the ring's end-state (store adapter + service module + updated request flow)
 - [ ] Kick off **M4 · Ring 3** in a new planning chat (security, governance + multi-step LangGraph orchestrator; write-path + audit land there)
