@@ -16,3 +16,24 @@ Refund requests involving outages, duplicate charges, suspected fraud, signed
 order forms, or legal threats must be escalated to billing operations. Ring 1
 agents are read-only and must never issue refunds, reverse charges, or promise
 manual exceptions.
+
+Eligibility is measured from the timestamp of the first successful paid charge,
+not from trial creation, workspace invite date, or the first ticket import. If a
+customer upgrades during the 14-day first-charge window, the upgrade does not
+restart the refund clock. The resolved-ticket count is measured at the time the
+refund request is received.
+
+Refunds are not available for marketplace usage, SMS pass-through fees, tax,
+or one-time onboarding services. If a customer disputes one of those line items,
+support may explain the invoice fields and the refund boundary, but the request
+must be routed to billing operations before any exception is discussed.
+
+Duplicate card charges are handled as suspected billing errors, not standard
+self-service refunds. Support may gather invoice IDs, charge dates, and the
+last four digits supplied by the customer, but must not confirm a reversal or
+tell the customer a credit will definitely be issued.
+
+Credits created by downgrades, seat removals, or courtesy adjustments remain on
+the workspace balance. They apply automatically to future subscription invoices
+before the payment method is charged. A customer may ask what the credit means,
+but converting that credit to cash requires escalation.

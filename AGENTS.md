@@ -2,21 +2,27 @@
 
 ## Repository conventions
 - Only use commands actually defined in this repo (pyproject / Makefile / README).
-  Don't invent build/lint/run commands; if one is missing, say so.
+  Don't invent build/lint/run commands; if a needed one is missing, add it to the
+  Makefile/pyproject (and README) rather than fabricating an invocation — or say so.
 - Canonical layout: `src/` (app) · `tests/` mirroring `src/` (pytest) ·
-  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp).
-
+  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp) ·
+  `docs/` (ARCHITECTURE.md, adr/, threat-model.md).
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
-- `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial changes.
-- `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
-- `dev/milestones/` — current milestone task guide(s).  `dev/mcp/` — placeholder.
-- `dev/adr/` - architecture decision records and template for ADRs.
+  Tool-specific agent files (e.g. `CLAUDE.md`) stay thin: import this file and add only
+  their tool-specific role. Never duplicate AGENTS.md content into them.
 - `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial
   changes. Engineering decisions only — no proof-gate, career, or job-search language
   (that lives in the requalification repo).
+- `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
+- `dev/milestones/` — current milestone task guide(s).  `dev/mcp/` — placeholder.
+- `docs/adr/` — architecture decision records + ADR template.
 
-Intended layout once code exists: `src/` (app) · `tests/` mirroring `src/` (pytest) ·
-`evals/datasets/*.jsonl` + `evals/reports/`.
+## Commands
+Python project. Canonical commands are Makefile targets (backed by pyproject config);
+they live here, never in tool-specific agent files.
+- `make check` — the quality gate: lint (**ruff**) + type-check (**mypy**) + tests (**pytest**).
+- `make test` · `make lint` · `make typecheck` — the individual steps.
+The gate must be defined in the Makefile and pass on every change (see Definition of done).
 
 ## Project
 DeployDesk: an enterprise support-ops agent built as one concrete vertical — a
@@ -73,12 +79,12 @@ extensions or the integrated terminal. Do not switch IDEs casually.
     a deviation from the obvious approach, or a subtle edge case. Prefix rationale with `# why:`.
   - DRY applies to comments: never restate the code. A redundant or stale comment is worse
     than none — omit it.
-- Type hints where they aid clarity. No notebook-only code in the flagship.
+- Type hints where they aid clarity (enforced by mypy). No notebook-only code in the flagship.
 
 ## Definition of done (per task)
-Tests pass (unit + integration + regression for any fixed bug); lint + type-check
-clean; structured logging present; secrets via env vars only; README/AGENTS/
-LEARNINGS updated if behavior or rules changed.
+Tests pass (unit + integration + regression for any fixed bug); `make check` clean
+(lint + type-check + tests); structured logging present; secrets via env vars only;
+README/AGENTS/LEARNINGS updated if behavior or rules changed.
 Once docs/ARCHITECTURE.md exists, update it in the *same change* when a task
 adds/removes/renames a module, changes a cross-module interaction, or changes a public
 function's signature/contract — update the module map, the affected flow, and the worked
@@ -109,13 +115,13 @@ Output findings as **blocker / should-fix / nit**.
 - **Simplicity (Pragmatic / Clean Code)** — smallest change that works; no premature abstraction or dead code; names say what things are; functions do one thing; DRY.
 - **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt-injection surface considered.
-- **Operations** — errors handled and logged (structured); config via env vars; reproducible run.
+- **Operations** — errors handled and logged (structured); config via env vars; reproducible run; `make check` green.
 - **Standards & conventions** — matches the AGENTS.md stack/conventions; advances the relevant convention item (eval, metric, or doc) where applicable.
 - **Architecture doc** — if the diff changes module boundaries, cross-module calls, or a
   public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +
   affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a
   function's docstring contract → nit (DRY: link, don't duplicate).
-- **Architecture Decision Records** - Task makes a questionable architectural choice but no ADR added → should-fix.
+- **Architecture Decision Records** — task makes a questionable architectural choice but no ADR added → should-fix.
 
 ## Skills (load on demand)
 - Tests → follow `dev/skills/write-tests.md`

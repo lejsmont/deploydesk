@@ -3,10 +3,15 @@
 import re
 from pathlib import Path
 
+from deploydesk.ingest import MAX_CHUNK_WORDS, chunk_document
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 DISCOVERY_BRIEF = PROJECT_ROOT / "data" / "discovery-brief.md"
+DATA_SOURCES = PROJECT_ROOT / "data" / "data-sources.md"
+EVAL_RETRIEVAL_K = 8
+MIN_VALID_CORPUS_CHUNKS = 24
 
 
 def test_corpus_contains_enough_markdown_policy_docs() -> None:
@@ -34,6 +39,41 @@ def test_corpus_docs_include_headings_and_policy_body() -> None:
 
         assert text.startswith("# "), f"{doc.name} should start with a heading"
         assert len(text.split()) >= 80, f"{doc.name} should contain usable policy detail"
+
+
+def test_corpus_chunk_count_exceeds_eval_retrieval_window() -> None:
+    """Assert retrieval metrics select from a non-trivial corpus."""
+
+    docs = sorted(CORPUS_DIR.glob("*.md"))
+    chunks_by_doc: dict[str, int] = {}
+    chunks = [
+        chunk
+        for doc in docs
+        for chunk in chunk_document(doc.name, doc.read_text(encoding="utf-8"), MAX_CHUNK_WORDS)
+    ]
+    for chunk in chunks:
+        chunks_by_doc[chunk["doc_id"]] = chunks_by_doc.get(chunk["doc_id"], 0) + 1
+
+    assert len(chunks) >= MIN_VALID_CORPUS_CHUNKS
+    assert len(chunks) >= EVAL_RETRIEVAL_K * 3
+    assert len(chunks) > EVAL_RETRIEVAL_K
+    assert all(count >= 2 for count in chunks_by_doc.values())
+    assert all(
+        len(chunk["text"].split()) <= MAX_CHUNK_WORDS or "\n\n" not in chunk["text"]
+        for chunk in chunks
+    )
+
+
+def test_corpus_source_log_declares_synthetic_public_data() -> None:
+    """Assert the corpus provenance log stays current and public-safe."""
+
+    text = DATA_SOURCES.read_text(encoding="utf-8").lower()
+
+    assert "synthetic" in text
+    assert "fictional" in text
+    assert "no proprietary" in text
+    assert "private vendor documentation" in text
+    assert "escalation" in text
 
 
 def test_discovery_brief_pins_read_only_scope_and_escalation() -> None:

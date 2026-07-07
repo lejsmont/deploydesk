@@ -1,0 +1,16 @@
+# Data sources
+
+DeployDesk's corpus and fixtures are synthetic. They describe a fictional B2B
+SaaS billing and subscription desk created for local RAG, tool-use, and eval
+testing. No proprietary customer data, employer data, production logs, or
+private vendor documentation is included.
+
+The policy topics are modeled on common public SaaS billing concepts: plans and
+pricing, invoices, taxes, subscriptions, dunning, cancellations, refunds,
+proration, and seat management. The exact names, thresholds, timelines, account
+IDs, invoice IDs, and policy wording are invented for DeployDesk.
+
+When expanding the corpus, keep additions in this fictional domain and preserve
+the Ring 1 safety boundary: support can explain policy and read synthetic
+fixtures, but refunds, invoice edits, plan changes, retroactive tax changes,
+signed-order exceptions, and other state-changing actions require escalation.

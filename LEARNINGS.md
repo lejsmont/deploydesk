@@ -89,3 +89,11 @@ Lesson: milestone reports are useful audit artifacts, but README numbers make th
 behavior and known gaps visible without making reviewers chase generated reports. Keep volatile
 latency in reports and document stable rate metrics plus counted failure modes in the project
 entrypoint.
+
+## 2026-07-06 — Corpus size needs a tested retrieval-validity floor
+Context: Ring 2 T0 expanded the synthetic billing corpus before store migration because Ring 1
+retrieval used `k=8` against only one chunk per policy document, making gold documents nearly
+trivially present.
+Lesson: corpus growth should be pinned by the same chunker used at ingest time, not by Markdown
+file count or word count. A tested chunk-count floor keeps retrieval metrics from silently
+collapsing back to "return almost everything" as policies are edited.
