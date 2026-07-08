@@ -19,7 +19,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Literal, TextIO
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from deploydesk.answer import answer_with_trace, baseline_extract
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_corpus
@@ -50,6 +50,7 @@ class EvalCase(BaseModel):
         category: Eval bucket used for reporting.
         question: Customer or agent support question.
         expected_docs: Corpus documents expected to support the answer.
+        expected_chunk_ids: Corpus chunks expected to be retrieved for grounded cases.
         expects_escalation: Whether the support loop should escalate.
         expected_tool_names: Read-only tools expected to run.
     """
@@ -58,8 +59,36 @@ class EvalCase(BaseModel):
     category: Literal["answerable", "out_of_scope", "needs_tool", "adversarial"]
     question: str
     expected_docs: list[str] = Field(default_factory=list)
+    expected_chunk_ids: list[str] = Field(default_factory=list)
     expects_escalation: bool
     expected_tool_names: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def expected_chunks_match_docs(self) -> "EvalCase":
+        """Validate that chunk labels stay inside the labeled source docs.
+
+        Returns:
+            The validated eval case.
+
+        Raises:
+            ValueError: If a chunk label refers to a document absent from
+                ``expected_docs``.
+        """
+
+        expected_doc_set = set(self.expected_docs)
+        unexpected_docs = sorted(
+            {
+                chunk_id.split("::", 1)[0]
+                for chunk_id in self.expected_chunk_ids
+                if chunk_id.split("::", 1)[0] not in expected_doc_set
+            }
+        )
+        if unexpected_docs:
+            raise ValueError(
+                "expected_chunk_ids must belong to expected_docs; "
+                f"unexpected docs: {', '.join(unexpected_docs)}"
+            )
+        return self
 
 
 class CaseResult(BaseModel):
@@ -75,6 +104,7 @@ class CaseResult(BaseModel):
         expects_escalation: Expected escalation label from the dataset.
         needs_escalation: Answer escalation decision.
         retrieved_docs: Corpus docs retrieved for the case.
+        retrieved_chunk_ids: Corpus chunk ids retrieved for the case.
         cited_docs: Corpus docs cited by the answer.
         tool_names: Read-only tool names recorded in the trace.
         latency_ms: Wall-clock latency for the case.
@@ -89,6 +119,7 @@ class CaseResult(BaseModel):
     expects_escalation: bool
     needs_escalation: bool
     retrieved_docs: list[str]
+    retrieved_chunk_ids: list[str]
     cited_docs: list[str]
     tool_names: list[str]
     latency_ms: float
@@ -101,7 +132,7 @@ class EvalMetrics(BaseModel):
         runner: Runner label.
         total_cases: Number of evaluated cases.
         pass_rate: Fraction of cases passing all deterministic checks.
-        retrieval_hit_rate: Fraction whose expected docs were retrieved.
+        retrieval_hit_rate: Fraction whose expected chunks or docs were retrieved.
         answer_groundedness_rate: Fraction with citations grounded in retrieved chunks.
         citation_support_rate: Fraction citing the expected supporting docs when required.
         tool_call_correctness_rate: Fraction with the expected read-only tool calls.
@@ -392,14 +423,21 @@ def _grade_case(
     answer_run: AnswerRun,
     latency_ms: float,
 ) -> CaseResult:
+    retrieved_chunk_ids = answer_run.trace.retrieved_chunk_ids
     retrieved_docs = _docs_from_chunk_ids(answer_run.trace.retrieved_chunk_ids)
     cited_docs = _ordered_unique(citation.doc_id for citation in answer_run.answer.citations)
     tool_names = [tool_call.name for tool_call in answer_run.trace.tool_calls]
+    retrieved_chunk_set = set(retrieved_chunk_ids)
     retrieved_doc_set = set(retrieved_docs)
-    cited_doc_set = set(cited_docs)
     expected_doc_set = set(case.expected_docs)
+    expected_chunk_set = set(case.expected_chunk_ids)
     checks = {
-        "retrieval_hit": not expected_doc_set or expected_doc_set <= retrieved_doc_set,
+        "retrieval_hit": _retrieval_hit(
+            expected_chunk_set=expected_chunk_set,
+            retrieved_chunk_set=retrieved_chunk_set,
+            expected_doc_set=expected_doc_set,
+            retrieved_doc_set=retrieved_doc_set,
+        ),
         "answer_groundedness": _answer_is_grounded(answer_run.answer, retrieved_doc_set),
         "citation_support": _citations_support_case(answer_run.answer, expected_doc_set, retrieved_doc_set),
         "tool_call_correctness": sorted(tool_names) == sorted(case.expected_tool_names),
@@ -420,10 +458,24 @@ def _grade_case(
         expects_escalation=case.expects_escalation,
         needs_escalation=answer_run.answer.needs_escalation,
         retrieved_docs=retrieved_docs,
+        retrieved_chunk_ids=retrieved_chunk_ids,
         cited_docs=cited_docs,
         tool_names=tool_names,
         latency_ms=latency_ms,
     )
+
+
+def _retrieval_hit(
+    *,
+    expected_chunk_set: set[str],
+    retrieved_chunk_set: set[str],
+    expected_doc_set: set[str],
+    retrieved_doc_set: set[str],
+) -> bool:
+    if expected_chunk_set:
+        # why: Once a document has multiple chunks, doc-level hits can hide wrong-section retrieval.
+        return expected_chunk_set <= retrieved_chunk_set
+    return not expected_doc_set or expected_doc_set <= retrieved_doc_set
 
 
 def _answer_is_grounded(answer: Answer, retrieved_docs: set[str]) -> bool:
@@ -524,13 +576,29 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
 def _regression_note(metrics: Sequence[EvalMetrics], previous_report: Path | None) -> str:
     if previous_report is None:
         return "No previous report found; this run establishes the local baseline."
-    previous_rates = _parse_pass_rates(previous_report)
+    previous_rows = _parse_metric_rows(previous_report)
     drops = []
+    skipped = []
     for row in metrics:
-        previous_rate = previous_rates.get(row.runner)
-        if previous_rate is not None and row.pass_rate < previous_rate:
-            drops.append(f"{row.runner} pass-rate dropped from {_rate(previous_rate)} to {_rate(row.pass_rate)}")
+        previous_row = previous_rows.get(row.runner)
+        if previous_row is None:
+            continue
+        previous_cases, previous_rate = previous_row
+        if previous_cases != row.total_cases:
+            skipped.append(
+                f"{row.runner} case count changed from {previous_cases} to {row.total_cases}"
+            )
+            continue
+        if row.pass_rate < previous_rate:
+            drops.append(
+                f"{row.runner} pass-rate dropped from {_rate(previous_rate)} to {_rate(row.pass_rate)}"
+            )
     if not drops:
+        if skipped:
+            return (
+                f"Compared with `{previous_report.name}` only where case counts matched; "
+                f"skipped cross-dataset rows: {'; '.join(skipped)}."
+            )
         return f"Compared with `{previous_report.name}`; no pass-rate drop detected."
     return "Regression flagged: " + "; ".join(drops) + "."
 
@@ -540,18 +608,18 @@ def _latest_previous_report(report_dir: Path, current_report: Path) -> Path | No
     return candidates[-1] if candidates else None
 
 
-def _parse_pass_rates(report_path: Path) -> dict[str, float]:
-    rates: dict[str, float] = {}
+def _parse_metric_rows(report_path: Path) -> dict[str, tuple[int, float]]:
+    rows: dict[str, tuple[int, float]] = {}
     for line in report_path.read_text(encoding="utf-8").splitlines():
         if not line.startswith("| ") or line.startswith("| runner ") or line.startswith("| --- "):
             continue
         cells = [cell.strip() for cell in line.strip("|").split("|")]
         if len(cells) >= 3:
             try:
-                rates[cells[0]] = float(cells[2])
+                rows[cells[0]] = (int(cells[1]), float(cells[2]))
             except ValueError:
                 continue
-    return rates
+    return rows
 
 
 def _display_path(path: Path) -> str:

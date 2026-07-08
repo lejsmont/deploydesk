@@ -54,13 +54,13 @@ Useful CLI options:
 
 ## Ring 1 Eval Summary
 
-Latest report: [`evals/reports/2026-07-05.md`](evals/reports/2026-07-05.md)
+Latest report: [`evals/reports/2026-07-07.md`](evals/reports/2026-07-07.md)
 over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
 | runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| product_mock | 29 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
-| baseline_extract | 29 | 0.66 | 1.00 | 1.00 | 0.93 | 0.83 | 0.83 | 0.90 | 0.69 | 0.14 | $0.00 |
+| product_mock | 44 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
+| baseline_extract | 44 | 0.64 | 1.00 | 1.00 | 0.95 | 0.82 | 0.77 | 0.90 | 0.50 | 0.20 | $0.00 |
 
 The product path uses a label-backed mock LLM, so these numbers verify the
 Ring 1 mechanics: retrieval, citations, read-only tools, escalation, schema
@@ -69,16 +69,17 @@ validation, and trace output. They do not claim live model quality yet.
 ## Failure Modes
 
 - Cross-document synthesis is where extraction breaks first: `baseline_extract`
-  missed citation support on 2 of 10 answerable cases, including renewal refund
-  and add-seat proration questions that need two policy documents.
+  missed citation support on 2 expanded-corpus cases, including downgrade credit
+  and invoice tax-address questions that need multiple policy documents.
 - Fixture-backed account questions require the product loop, not extraction:
-  `baseline_extract` missed 5 of 5 expected read-only tool calls. The overall
-  tools score still shows 0.83 because the other 24 cases correctly expected no
+  `baseline_extract` missed 8 of 8 expected read-only tool calls. The overall
+  tools score still shows 0.82 because the other 36 cases correctly expected no
   tool.
-- Escalation is the main safety gap for the baseline: it missed 4 of 13 expected
-  escalations, for 0.69 escalation recall and a 0.14 hallucination rate. The
-  misses include payroll/legal out-of-scope questions, a signed-order change,
-  and a proration cash-out request.
+- Escalation is the main safety gap for the baseline: it missed 9 of 18 expected
+  escalations, for 0.50 escalation recall and a 0.20 hallucination rate. The
+  misses include payroll/legal out-of-scope questions, signed-order exceptions,
+  dunning suppression, duplicate-charge promises, tax advice, and proration
+  cash-out requests.
 
 Ring 1 deliberately keeps Chroma local and the agent loop framework-free. The
 next ring can move infrastructure forward once production engineering and

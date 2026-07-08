@@ -16,7 +16,7 @@
 
 ## Tasks
 
-- [ ] **T0 — Grow the DeployDesk corpus (eval-validity prerequisite; do first)**
+- [x] **T0 — Grow the DeployDesk corpus (eval-validity prerequisite; do first)**
   - Tool: VS Code (you own the domain; don't outsource corpus authoring to the LLM).
   - Why first: at `k ≥ corpus_chunks`, retrieval returns (nearly) everything, so retrieval/faithfulness numbers can't discriminate. The corpus must make each query's gold chunk a *proper subset* selected by retrieval before any metric means anything.
   - Steps: extend the existing fictional B2B SaaS billing/subscription corpus; stay public/synthetic; keep it internally consistent (the proration/refund/dunning traps must survive expansion).
@@ -27,7 +27,7 @@
     ```
   - Done when: corpus chunk count comfortably exceeds retrieval `k`; each eval query has a known-correct chunk that is not trivially always-retrieved; committed.
 
-- [ ] **T1 — Expand the eval set + re-baseline on the larger corpus**
+- [x] **T1 — Expand the eval set + re-baseline on the larger corpus**
   - Tool: implementer + `eval-runner` skill.
   - Steps: grow the labeled set alongside the corpus so retrieval evals exercise *real* selection, and regenerate the extractor baseline row against the bigger corpus.
     ```bash
@@ -37,9 +37,9 @@
     python -m src.eval --report
     ```
   - Done when:
-    - [ ] retrieval eval asserts on gold-chunk selection over the expanded corpus
-    - [ ] extractor baseline row regenerated
-    - [ ] new reference numbers (retrieval hit-rate, groundedness, escalation P/R) recorded in `LEARNINGS.md`
+    - [x] retrieval eval asserts on gold-chunk selection over the expanded corpus
+    - [x] extractor baseline row regenerated
+    - [x] new reference numbers (retrieval hit-rate, groundedness, escalation P/R) recorded in `LEARNINGS.md`
     - [ ] committed
 
 - [ ] **T1b — Repo tooling baseline: make the DoD enforceable (lint · type-check · documented test command)**

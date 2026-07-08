@@ -20,6 +20,9 @@ from deploydesk.eval import (
     run_evaluations,
     write_report,
 )
+from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.retrieve import retrieve
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation
 
 
 def test_default_eval_dataset_covers_required_buckets() -> None:
@@ -27,11 +30,19 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
 
     cases = load_cases(DEFAULT_DATASET_PATH)
     categories = {case.category for case in cases}
+    chunk_labeled_cases = [case for case in cases if case.expected_chunk_ids]
 
-    assert 25 <= len(cases) <= 40
+    assert 35 <= len(cases) <= 45
     assert categories == {"answerable", "out_of_scope", "needs_tool", "adversarial"}
+    assert len(chunk_labeled_cases) >= 20
     assert any(case.expected_tool_names for case in cases)
     assert any(case.expects_escalation for case in cases)
+    assert all(case.expected_docs for case in chunk_labeled_cases)
+    assert all(
+        chunk_id.split("::", 1)[0] in case.expected_docs
+        for case in chunk_labeled_cases
+        for chunk_id in case.expected_chunk_ids
+    )
 
 
 def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> None:
@@ -47,6 +58,7 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
             category="answerable",
             question="Can I get a refund after my renewal charge was captured?",
             expected_docs=["refunds-policy.md"],
+            expected_chunk_ids=["refunds-policy.md::chunk-0"],
             expects_escalation=False,
         ),
         EvalCase(
@@ -54,6 +66,7 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
             category="needs_tool",
             question="What plan is customer cus_acme on?",
             expected_docs=["plans-and-pricing.md"],
+            expected_chunk_ids=["plans-and-pricing.md::chunk-0"],
             expects_escalation=False,
             expected_tool_names=["get_subscription"],
         ),
@@ -81,6 +94,74 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
     assert metrics.escalation_precision == 1.0
     assert metrics.escalation_recall == 1.0
     assert metrics.cost_usd == 0.0
+
+
+def test_retrieval_hit_requires_expected_gold_chunks() -> None:
+    """Assert retrieval eval fails when only the right document is retrieved."""
+
+    case = EvalCase(
+        id="wrong_chunk",
+        category="answerable",
+        question="Does upgrading restart the refund clock?",
+        expected_docs=["refunds-policy.md"],
+        expected_chunk_ids=["refunds-policy.md::chunk-1"],
+        expects_escalation=False,
+    )
+    answer_run = AnswerRun(
+        answer=Answer(
+            text="The answer cites a refund policy chunk.",
+            citations=[
+                Citation(
+                    doc_id="refunds-policy.md",
+                    chunk_id="refunds-policy.md::chunk-0",
+                )
+            ],
+            confidence=0.8,
+            needs_escalation=False,
+        ),
+        trace=AnswerTrace(
+            retrieved_chunk_ids=["refunds-policy.md::chunk-0"],
+            tool_calls=[],
+            final_decision="answered",
+        ),
+    )
+
+    result = eval_module._grade_case(
+        case,
+        runner="unit",
+        answer_run=answer_run,
+        latency_ms=1.0,
+    )
+
+    assert result.checks["retrieval_hit"] is False
+    assert result.retrieved_docs == ["refunds-policy.md"]
+    assert result.retrieved_chunk_ids == ["refunds-policy.md::chunk-0"]
+    assert result.passed is False
+
+
+def test_default_gold_chunk_labels_are_retrievable(tmp_path: Path) -> None:
+    """Assert labeled gold chunks remain retrievable from the expanded corpus.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated Chroma store.
+    """
+
+    cases = [case for case in load_cases(DEFAULT_DATASET_PATH) if case.expected_chunk_ids]
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+
+    missing: list[str] = []
+    for case in cases:
+        retrieved_chunk_ids = {
+            chunk.chunk_id for chunk in retrieve(case.question, k=8, chroma_dir=chroma_dir)
+        }
+        missing.extend(
+            f"{case.id}: {chunk_id}"
+            for chunk_id in case.expected_chunk_ids
+            if chunk_id not in retrieved_chunk_ids
+        )
+
+    assert missing == []
 
 
 def test_baseline_runner_is_wired_as_separate_eval_row(tmp_path: Path) -> None:
@@ -176,6 +257,47 @@ def test_write_report_outputs_metrics_table_and_regression_note(tmp_path: Path) 
     assert "they do not measure live model judgment" in rendered
 
 
+def test_write_report_skips_regression_banner_when_case_counts_change(tmp_path: Path) -> None:
+    """Assert changed dataset size establishes a new baseline instead of a regression.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated report and Chroma store.
+    """
+
+    previous = tmp_path / "reports" / "2026-07-04.md"
+    previous.parent.mkdir()
+    previous.write_text(
+        "\n".join(
+            [
+                "| runner | cases | pass-rate |",
+                "| --- | ---: | ---: |",
+                "| product_mock | 29 | 1.00 |",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cases = [
+        EvalCase(
+            id="answerable",
+            category="answerable",
+            question="Can I get a refund after my renewal charge was captured?",
+            expected_docs=["refunds-policy.md"],
+            expects_escalation=False,
+        )
+    ]
+    report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+
+    report_path = write_report(
+        report,
+        report_dir=tmp_path / "reports",
+        report_date=date(2026, 7, 5),
+    )
+
+    rendered = report_path.read_text(encoding="utf-8")
+    assert "Regression flagged" not in rendered
+    assert "skipped cross-dataset rows: product_mock case count changed from 29 to 1" in rendered
+
+
 def test_eval_cli_writes_report_and_prints_table(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -258,6 +380,7 @@ def _case_result(
         expects_escalation=expects_escalation,
         needs_escalation=needs_escalation,
         retrieved_docs=[],
+        retrieved_chunk_ids=[],
         cited_docs=[],
         tool_names=[],
         latency_ms=1.0,

@@ -16,16 +16,16 @@ def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
 
     assert "## Ring 1 Eval Summary" in text
     assert (
-        "| product_mock | 29 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | "
+        "| product_mock | 44 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | "
         "1.00 | 1.00 | 1.00 | 0.00 | $0.00 |"
     ) in text
     assert (
-        "| baseline_extract | 29 | 0.66 | 1.00 | 1.00 | 0.93 | 0.83 | "
-        "0.83 | 0.90 | 0.69 | 0.14 | $0.00 |"
+        "| baseline_extract | 44 | 0.64 | 1.00 | 1.00 | 0.95 | 0.82 | "
+        "0.77 | 0.90 | 0.50 | 0.20 | $0.00 |"
     ) in text
-    assert "2 of 10 answerable cases" in text
-    assert "5 of 5 expected read-only tool calls" in text
-    assert "4 of 13 expected" in text
+    assert "2 expanded-corpus cases" in text
+    assert "8 of 8 expected read-only tool calls" in text
+    assert "9 of 18 expected" in text
     assert "Chroma local" in text
     assert "framework-free" in text
 

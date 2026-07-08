@@ -97,3 +97,15 @@ trivially present.
 Lesson: corpus growth should be pinned by the same chunker used at ingest time, not by Markdown
 file count or word count. A tested chunk-count floor keeps retrieval metrics from silently
 collapsing back to "return almost everything" as policies are edited.
+
+## 2026-07-07 — Retrieval evals need gold chunks, not only gold documents
+Context: Ring 2 T1 expanded the eval dataset from 29 to 44 cases after corpus growth and added
+chunk labels for 33 cases. The regenerated baseline on the larger corpus is: product_mock
+pass-rate 1.00, retrieval hit-rate 1.00, groundedness 1.00, escalation precision/recall 1.00/1.00;
+baseline_extract pass-rate 0.64, retrieval hit-rate 1.00, groundedness 1.00, escalation
+precision/recall 0.90/0.50.
+Lesson: document-level retrieval hits are too forgiving once each policy has multiple chunks.
+Label the smallest supporting chunk set for retrieval while keeping citation support at document
+level, so the eval can catch store-ranking regressions without over-constraining answer wording.
+Regression gates must compare like-for-like datasets; when case counts change, record the new
+baseline instead of flagging a pass-rate drop against the smaller set.
