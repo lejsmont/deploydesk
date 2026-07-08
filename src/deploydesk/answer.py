@@ -12,6 +12,7 @@ import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 from pydantic import ValidationError
 
@@ -28,7 +29,6 @@ from deploydesk.tools import (
     collect_tool_results,
     is_state_changing_request,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -483,7 +483,9 @@ def _confidence(question: str, chunks: list[Chunk]) -> float:
 
 
 def _answer_run(answer: Answer, chunks: list[Chunk], tool_results: list[ToolResult]) -> AnswerRun:
-    final_decision = "escalated" if answer.needs_escalation else "answered"
+    final_decision: Literal["answered", "escalated"] = (
+        "escalated" if answer.needs_escalation else "answered"
+    )
     trace = AnswerTrace(
         retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
         tool_calls=[

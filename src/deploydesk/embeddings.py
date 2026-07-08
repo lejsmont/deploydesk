@@ -11,7 +11,6 @@ import math
 import re
 from collections import Counter
 
-
 # why: 96 dimensions keep offline tests fast while giving the hash vector enough buckets.
 EMBEDDING_DIMENSIONS = 96
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+")

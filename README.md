@@ -52,6 +52,29 @@ Useful CLI options:
 - `--chroma-dir <path>` - point the CLI at a different local Chroma directory.
 - `--model <id>` - override `DEPLOYDESK_LLM_MODEL` for the live product path.
 
+## Running Tests & Checks
+
+Install the development tools, then run the single Definition of Done gate:
+
+```bash
+python3 -m pip install -e ".[dev]"
+make check
+```
+
+The gate runs the same named targets used by reviewers and future automation:
+
+```bash
+make lint       # ruff check .
+make typecheck  # mypy src
+make test       # pytest -q
+```
+
+If you use a virtual environment outside `.venv`, pass it explicitly:
+
+```bash
+make PYTHON=/path/to/venv/bin/python check
+```
+
 ## Ring 1 Eval Summary
 
 Latest report: [`evals/reports/2026-07-07.md`](evals/reports/2026-07-07.md)

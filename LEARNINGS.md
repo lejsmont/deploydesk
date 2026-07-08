@@ -109,3 +109,11 @@ Label the smallest supporting chunk set for retrieval while keeping citation sup
 level, so the eval can catch store-ranking regressions without over-constraining answer wording.
 Regression gates must compare like-for-like datasets; when case counts change, record the new
 baseline instead of flagging a pass-rate drop against the smaller set.
+
+## 2026-07-08 — Make the DoD gate live before broadening it
+Context: Ring 2 T1b added the repo's first canonical `make check` gate: ruff, mypy over
+`src/`, and pytest through pyproject / Makefile / README.
+Lesson: a production-engineering gate should start strict enough to catch real defects but narrow
+enough to pass the current tree without unrelated churn. Ruff ignores legacy long-line findings
+for now, while mypy checks production code first; future tightening can be its own reviewed diff
+instead of being hidden inside infrastructure migration work.

@@ -15,7 +15,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FIXTURES_DIR = PROJECT_ROOT / "data" / "fixtures"
 READ_ONLY_TOOL_ALLOWLIST = frozenset({"get_subscription", "get_invoice"})

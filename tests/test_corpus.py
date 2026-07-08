@@ -5,7 +5,6 @@ from pathlib import Path
 
 from deploydesk.ingest import MAX_CHUNK_WORDS, chunk_document
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 DISCOVERY_BRIEF = PROJECT_ROOT / "data" / "discovery-brief.md"

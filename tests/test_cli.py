@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import importlib.util
+import json
 from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock

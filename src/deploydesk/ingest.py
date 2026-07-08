@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any, cast
 
 import chromadb
 from chromadb.config import Settings
 
 from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.embeddings import embed_texts
-
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +131,8 @@ def ingest_corpus(
         ids=[chunk["chunk_id"] for chunk in chunks],
         documents=texts,
         metadatas=[{"doc_id": chunk["doc_id"], "chunk_id": chunk["chunk_id"]} for chunk in chunks],
-        embeddings=embed_texts(texts),
+        # why: Chroma accepts list[list[float]] at runtime, but its public stub is narrower.
+        embeddings=cast(Any, embed_texts(texts)),
     )
     chunk_count = len(chunks)
     logger.info(

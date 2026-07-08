@@ -26,7 +26,6 @@ from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_cor
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace
 
-
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -64,7 +63,7 @@ class EvalCase(BaseModel):
     expected_tool_names: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def expected_chunks_match_docs(self) -> "EvalCase":
+    def expected_chunks_match_docs(self) -> EvalCase:
         """Validate that chunk labels stay inside the labeled source docs.
 
         Returns:

@@ -40,9 +40,9 @@
     - [x] retrieval eval asserts on gold-chunk selection over the expanded corpus
     - [x] extractor baseline row regenerated
     - [x] new reference numbers (retrieval hit-rate, groundedness, escalation P/R) recorded in `LEARNINGS.md`
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T1b — Repo tooling baseline: make the DoD enforceable (lint · type-check · documented test command)**
+- [x] **T1b — Repo tooling baseline: make the DoD enforceable (lint · type-check · documented test command)**
   - Tool: implementer + VS Code.
   - Why: AGENTS.md's Definition of Done requires "lint + type-check clean" on every change, but **no linter or type-checker is configured** — that gate is currently vacuous. And the pytest invocation is documented nowhere (not README, not pyproject), so "run the tests" is tribal knowledge. Stand these up **before** the code tasks (T2a onward) so every task below is actually gated. These are Ring 2 production-engineering must-haves (pytest, type hints, lint) landing at the front, where they pay off across the ring.
   - Design decision (locked): the tooling lives in the canonical command surfaces AGENTS.md already names — **pyproject / Makefile / README** — not in a tool-specific agent file (`CLAUDE.md`). One source of truth means Codex, Claude Code, and a human all read the same commands, and it honors the repo's own "commands come from pyproject / Makefile / README; don't invent them" rule. Python-native trio: **ruff** (lint) · **mypy** (type-check) · **pytest**. This resolves the DoD honestly — make the gate real rather than record that it's missing.
@@ -67,11 +67,13 @@
     # README.md -> "Running tests & checks" section: `make check` + the individual targets
     ```
   - Done when:
-    - [ ] ruff + mypy configured in `pyproject.toml`; `make lint` and `make typecheck` run and **pass on the current tree** (fix or explicitly `# noqa`/ignore pre-existing findings — don't leave the gate red)
-    - [ ] pytest invocation documented (`[tool.pytest.ini_options]` + Makefile `test` + README) — no more tribal knowledge
-    - [ ] `make check` runs lint + type-check + tests as the single DoD gate
-    - [ ] LEARNINGS.md notes the gate is now live (the DoD line is backed by real tooling)
-    - [ ] committed
+    - [x] ruff + mypy configured in `pyproject.toml`; `make lint` and `make typecheck` run and **pass on the current tree** (fix or explicitly `# noqa`/ignore pre-existing findings — don't leave the gate red)
+    - [x] pytest invocation documented (`[tool.pytest.ini_options]` + Makefile `test` + README) — no more tribal knowledge
+    - [x] `make check` runs lint + type-check + tests as the single DoD gate
+    - [x] LEARNINGS.md notes the gate is now live (the DoD line is backed by real tooling)
+    - [x] staged for commit (not committed per session request)
+  
+   [ ] T2a — Extract the VectorStore seam (behavior-preserving refactor)
   - Tool: implementer + VS Code.
   - Why: `retrieve()` currently instantiates the Chroma client, queries the collection, and unpacks Chroma's result shape inline. There is nothing to swap pgvector *into* yet. This task creates the seam and moves the Chroma code behind it, changing **no behavior** — a clean diff whose whole job is that the eval numbers don't move.
   - Design decision (locked): the seam is a *candidate-retrieval* boundary, not a full-rerank boundary. `retrieve()` keeps the guards, the query embedding, the `k*4` over-fetch policy, the `_combined_score` lexical rerank, the top-k slice, and both log lines. The store only turns a query embedding into raw candidates.
@@ -187,6 +189,7 @@
 
 - [ ] **T6 — Deploy to GCP Cloud Run; capture latency + cost**
   - Tool: implementer + VS Code (+ `gcloud`).
+  - Design decision (locked): **the served store is Cloud SQL Postgres (smallest tier) with the pgvector extension** — the deployed container needs a `DATABASE_URL` that exists; `docker compose` is local-only. Connect via public IP + SSL + password auth so `DATABASE_URL` keeps the exact shape the psycopg code already uses; `DATABASE_URL` lives in Secret Manager, never in env-var flags. Cost control: the instance is **stopped by default** and started for demo/eval sessions (stopped = storage-only billing). Record the hardening path (private IP + VPC connector, IAM auth) in the T2a ADR's consequences, not in code.
   - Steps: push the image, wire env/secrets via the platform, verify live, and record the numbers this ring exists to produce.
     ```bash
     # Build + push to Artifact Registry, then:
@@ -195,7 +198,7 @@
       --set-secrets LLM_API_KEY=...    # via Secret Manager, never inline
     # Hit the deployed /health and a live /query.
     ```
-  - Done when: a reviewer can hit a URL (or follow a documented deploy) and get a cited answer; **p50 latency + cost/run captured** and noted for the README table; committed.
+  - Done when: a reviewer can hit a URL (or follow a documented deploy) and get a cited answer; **p50 latency + cost/run captured** and noted for the README table; the service URL is **not shared outside the repo** until `/query` requires an API key, Cloud Run `max-instances` is capped, and a billing alert exists (an unauthenticated LLM-backed endpoint is a spend/abuse surface); committed.
 
 - [ ] **T7 — README run path + migration numbers + close**
   - Tool: VS Code (+ implementer for the write-up).
@@ -227,8 +230,10 @@
 - Carried from Ring 1: keep the deterministic extractor baseline row as a regression anchor across the corpus and store changes.
 - Pre-committed for Ring 2: hold embeddings constant across the store swap so metric deltas are attributable to the store, not the embedding model.
 - Found at Ring 2 kickoff: AGENTS.md's DoD promised "lint + type-check clean" with no tool behind it and no documented pytest command — a vacuous gate. Resolution: add ruff + mypy + pytest config in pyproject / Makefile / README (T1b) so the gate is real, rather than recording the gap in a tool file. Commands belong in the canonical surfaces, not `CLAUDE.md`.
+- Found in T1b: keep the first production-engineering gate useful before making it exhaustive. Ruff now enforces correctness/import/modernization rules while explicitly ignoring legacy long-line findings, and mypy checks `src/` before tests so future Ring 2 work has a live gate without a noisy unrelated cleanup diff.
 - Pre-committed for Ring 2: `retrieve()` calls Chroma inline today, so extract the `VectorStore` seam (T2a) *before* adding pgvector (T2b). Put the seam at the embedding boundary — `retrieve()` embeds and passes the vector down — so both stores get the identical query embedding by construction.
 - Watch for Ring 2: the Chroma collection is created via `get_or_create_collection` with no `hnsw:space`, so it's Chroma's default `l2` (**squared** L2). pgvector parity = `vector_l2_ops` / `<->`, but `<->` is Euclidean (non-squared) — square it to match Chroma's scale, or confirm `_combined_score` uses distance only for monotonic ranking. Parity-test top-k chunk ids, not just eval aggregates: an aggregate can stay flat while individual rankings move.
+- Found mid-ring: T6 deployed with `VECTOR_STORE=pgvector` but no served Postgres was provisioned anywhere — `docker compose` is dev-only. A deploy task must name where its stateful dependency lives, or it stalls mid-session. Resolution: Cloud SQL (smallest tier, stop-when-idle), public-IP + SSL to preserve the `DATABASE_URL` contract.
 - 2026-__-__: …
 
 ## Close checklist

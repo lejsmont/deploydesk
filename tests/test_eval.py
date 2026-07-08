@@ -10,9 +10,9 @@ import pytest
 
 import deploydesk.eval as eval_module
 from deploydesk.eval import (
-    CaseResult,
     DEFAULT_DATASET_PATH,
     RUNNERS,
+    CaseResult,
     EvalCase,
     format_metrics_table,
     load_cases,

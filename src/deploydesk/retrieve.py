@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import chromadb
 from chromadb.config import Settings
@@ -19,7 +19,6 @@ from pydantic import BaseModel, Field
 from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.embeddings import embed_text, tokenize
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CHROMA_DIR
-
 
 logger = logging.getLogger(__name__)
 
@@ -82,10 +81,11 @@ def retrieve(query: str, k: int = 4, chroma_dir: Path = DEFAULT_CHROMA_DIR) -> l
         return []
 
     result = collection.query(
-        query_embeddings=[embed_text(query)],
+        # why: Chroma accepts plain Python float vectors at runtime, but its stub prefers numpy.
+        query_embeddings=cast(Any, [embed_text(query)]),
         # why: Fetch extra vector candidates for reranking, but do not ask Chroma for more rows than exist.
         n_results=min(candidate_count, stored_count),
-        include=["documents", "metadatas", "distances"],
+        include=cast(Any, ["documents", "metadatas", "distances"]),
     )
 
     documents = _first_result_list(result.get("documents"))

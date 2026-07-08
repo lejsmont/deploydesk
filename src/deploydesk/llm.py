@@ -74,8 +74,11 @@ class AnthropicLLMClient:
             max_tokens=700,
             messages=[{"role": "user", "content": prompt}],
         )
-        return "\n".join(
-            block.text
-            for block in response.content
-            if getattr(block, "type", None) == "text"
-        )
+        text_blocks: list[str] = []
+        for block in response.content:
+            if getattr(block, "type", None) != "text":
+                continue
+            text = getattr(block, "text", None)
+            if isinstance(text, str):
+                text_blocks.append(text)
+        return "\n".join(text_blocks)

@@ -7,9 +7,36 @@ dependencies = [
     "pydantic>=2,<3",
 ]
 
-[dependency-groups]
-dev = ["pytest>=8,<9"]
+[project.optional-dependencies]
+dev = [
+    "mypy==1.14.1",
+    "pytest==9.1.1",
+    "ruff==0.9.2",
+]
 
 [tool.pytest.ini_options]
+addopts = "-q"
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+target-version = "py312"
+
+[tool.ruff.lint]
+ignore = ["E501"]
+select = ["B", "E", "F", "I", "UP"]
+
+[tool.mypy]
+check_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_defs = true
+files = ["src"]
+ignore_missing_imports = true
+mypy_path = "src"
+no_implicit_optional = true
+python_version = "3.12"
+show_error_codes = true
+warn_return_any = true
+warn_unused_ignores = true
