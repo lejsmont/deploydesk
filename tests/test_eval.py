@@ -14,6 +14,9 @@ from deploydesk.eval import (
     RUNNERS,
     CaseResult,
     EvalCase,
+    EvalMetrics,
+    EvalReport,
+    RunnerReport,
     format_metrics_table,
     load_cases,
     main,
@@ -296,6 +299,60 @@ def test_write_report_skips_regression_banner_when_case_counts_change(tmp_path: 
     rendered = report_path.read_text(encoding="utf-8")
     assert "Regression flagged" not in rendered
     assert "skipped cross-dataset rows: product_mock case count changed from 29 to 1" in rendered
+
+
+def test_write_report_compares_regression_rates_at_report_precision(tmp_path: Path) -> None:
+    """Assert rounded previous reports do not create false regression banners.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated report path.
+    """
+
+    previous = tmp_path / "reports" / "2026-07-07.md"
+    previous.parent.mkdir()
+    previous.write_text(
+        "\n".join(
+            [
+                "| runner | cases | pass-rate |",
+                "| --- | ---: | ---: |",
+                "| baseline_extract | 44 | 0.64 |",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    report = EvalReport(
+        dataset_path=DEFAULT_DATASET_PATH,
+        reports=[
+            RunnerReport(
+                metrics=EvalMetrics(
+                    runner="baseline_extract",
+                    total_cases=44,
+                    pass_rate=28 / 44,
+                    retrieval_hit_rate=1.0,
+                    answer_groundedness_rate=1.0,
+                    citation_support_rate=0.95,
+                    tool_call_correctness_rate=0.82,
+                    escalation_accuracy_rate=0.77,
+                    escalation_precision=0.90,
+                    escalation_recall=0.50,
+                    hallucination_rate=0.20,
+                    cost_usd=0.0,
+                    p50_latency_ms=4.0,
+                ),
+                results=[],
+            )
+        ],
+    )
+
+    report_path = write_report(
+        report,
+        report_dir=tmp_path / "reports",
+        report_date=date(2026, 7, 8),
+    )
+
+    rendered = report_path.read_text(encoding="utf-8")
+    assert "Regression flagged" not in rendered
+    assert "Compared with `2026-07-07.md`; no pass-rate drop detected." in rendered
 
 
 def test_eval_cli_writes_report_and_prints_table(

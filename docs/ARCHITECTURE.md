@@ -11,8 +11,8 @@ needs a write action or cannot be grounded, it escalates instead of guessing.
 flowchart LR
   User[User] --> CLI[deploydesk/cli.py]
   CLI --> Loop[answer.py answer_with_trace]
-  Loop --> Retrieve[retrieve.py]
-  Retrieve --> Store[(local Chroma store)]
+  Loop --> Retrieve[retrieve.py + retrieval/store.py]
+  Retrieve --> Store[(retrieval/chroma_store.py -> local Chroma)]
   Store --> Retrieve
   Retrieve --> Loop
   Loop --> Tools[tools.py + fixtures]
@@ -25,7 +25,8 @@ flowchart LR
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, LLM, ingest, and retrieval
 boundaries; `embeddings.py` supports ingestion, retrieval, and the baseline; `src/cli.py` and
-`src/eval.py` are compatibility shims.
+`src/eval.py` are compatibility shims. The store migration path is recorded in
+[ADR-0005](adr/0005-served-pgvector-store.md).
 
 ## Build / eval map  (offline, developer-facing)
 ```mermaid
@@ -40,6 +41,9 @@ flowchart LR
   Eval --> Loop[answer.py answer_with_trace]
   Eval --> Baseline[answer.py baseline_extract]
   Eval --> Retrieve[retrieve.py]
+  Retrieve --> StoreSeam[retrieval/store.py]
+  StoreSeam --> ChromaAdapter[retrieval/chroma_store.py]
+  ChromaAdapter --> Store
   Retrieve --> Config
   Retrieve --> Embeddings
   Baseline --> Embeddings
@@ -50,7 +54,7 @@ flowchart LR
   Loop --> LLM[llm.py]
   LLM --> Config
   Eval --> Reports[(evals/reports)]
-  Package[__init__.py package namespace]
+  Package[__init__.py + retrieval/__init__.py package namespaces]
 ```
 
 ## Module responsibilities
@@ -58,7 +62,10 @@ flowchart LR
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
-- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns ranked corpus retrieval from the local Chroma collection. Contracts: its docstrings.
+- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter namespace. Contracts: its docstring.
+- [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - owns the vector-store candidate seam and raw candidate value object. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - owns Chroma client setup, candidate query clamping, and Chroma result unpacking. Contracts: its docstrings.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and Chroma persistence for local runs. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns deterministic local embeddings and tokenization. Contracts: its docstrings.
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups. Contracts: its docstrings.
@@ -77,22 +84,22 @@ sequenceDiagram
   actor User;
   participant CLI as deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
-  participant Retrieve as retrieve.py;
-  participant Store as local Chroma;
+  participant Retrieve as retrieve.py + retrieval/store.py;
+  participant Store as retrieval/chroma_store.py + local Chroma;
   participant LLM as LLMClient;
 
   User->>CLI: refund policy question;
   CLI->>AnswerLoop: question and client;
   AnswerLoop->>Retrieve: query and k;
-  Retrieve->>Store: similarity search;
-  Store-->>Retrieve: ranked chunks;
+  Retrieve->>Store: store.query(query embedding, k*4);
+  Store-->>Retrieve: raw candidates;
   Retrieve-->>AnswerLoop: chunks with ids;
   AnswerLoop->>LLM: prompt with chunks;
   LLM-->>AnswerLoop: JSON answer citing retrieved chunks;
   AnswerLoop-->>CLI: AnswerRun(answered);
   CLI-->>User: answer, citations, and trace;
 ```
-**Example:** *"Can I get a refund after 40 days on a renewal?"* -> CLI passes the question to `answer_with_trace` -> retrieval returns refund-policy chunks -> the LLM returns cited JSON from those chunks -> CLI renders the answered run.
+**Example:** *"Can I get a refund after 40 days on a renewal?"* -> CLI passes the question to `answer_with_trace` -> retrieval embeds the query, gets raw candidates from Chroma through the store seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> CLI renders the answered run.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
@@ -170,4 +177,4 @@ sequenceDiagram
 ```
 **Example:** offline eval run -> developer starts the eval runner -> eval refreshes the local Chroma collection -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
 
-## Reflects: m2-ring1 readable architecture refresh (2026-07-05)
+## Reflects: m3-ring2 T2a vector-store seam (2026-07-08)

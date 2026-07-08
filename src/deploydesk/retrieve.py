@@ -1,24 +1,20 @@
 """Retrieve ranked corpus chunks for billing support questions.
 
-This module reads from the local Chroma collection populated by
-``deploydesk.ingest`` and returns source-identifiable chunks for Ring 1
-grounded-answer workflows.
+This module embeds the query, asks a vector store for raw candidates, and
+reranks those candidates for Ring 1 grounded-answer workflows.
 """
 
 from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, cast
 
-import chromadb
-from chromadb.config import Settings
-from chromadb.errors import InvalidCollectionException
 from pydantic import BaseModel, Field
 
-from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.embeddings import embed_text, tokenize
-from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CHROMA_DIR
+from deploydesk.ingest import DEFAULT_CHROMA_DIR
+from deploydesk.retrieval.chroma_store import ChromaVectorStore
+from deploydesk.retrieval.store import VectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +47,7 @@ def retrieve(query: str, k: int = 4, chroma_dir: Path = DEFAULT_CHROMA_DIR) -> l
         Up to ``k`` chunks sorted by descending relevance score.
 
     Raises:
-        ValueError: If the Chroma collection has not been created yet.
+        ValueError: If the vector-store collection has not been created yet.
 
     Assumes:
         The corpus was previously ingested with ``ingest_corpus`` into ``chroma_dir``.
@@ -64,42 +60,31 @@ def retrieve(query: str, k: int = 4, chroma_dir: Path = DEFAULT_CHROMA_DIR) -> l
         )
         return []
 
-    suppress_chroma_telemetry_logging()
-    client = chromadb.PersistentClient(
-        path=str(chroma_dir),
-        settings=Settings(anonymized_telemetry=False),
-    )
-    try:
-        collection = client.get_collection(COLLECTION_NAME)
-    except InvalidCollectionException as exc:
-        raise ValueError(
-            f"Chroma collection {COLLECTION_NAME!r} has not been created in {chroma_dir}"
-        ) from exc
+    return _retrieve_from_store(query, k, ChromaVectorStore(chroma_dir), chroma_dir)
+
+
+def _retrieve_from_store(
+    query: str,
+    k: int,
+    store: VectorStore,
+    chroma_dir: Path,
+) -> list[Chunk]:
+    """Return reranked chunks from a raw vector-store candidate query."""
+
     candidate_count = max(k * 4, k)
-    stored_count = collection.count()
-    if stored_count <= 0:
+    embedding = embed_text(query)
+    candidates = store.query(embedding, candidate_count)
+    if not candidates:
         return []
 
-    result = collection.query(
-        # why: Chroma accepts plain Python float vectors at runtime, but its stub prefers numpy.
-        query_embeddings=cast(Any, [embed_text(query)]),
-        # why: Fetch extra vector candidates for reranking, but do not ask Chroma for more rows than exist.
-        n_results=min(candidate_count, stored_count),
-        include=cast(Any, ["documents", "metadatas", "distances"]),
-    )
-
-    documents = _first_result_list(result.get("documents"))
-    metadatas = _first_result_list(result.get("metadatas"))
-    distances = _first_result_list(result.get("distances"))
-
     chunks: list[Chunk] = []
-    for document, metadata, distance in zip(documents, metadatas, distances, strict=True):
+    for candidate in candidates:
         chunks.append(
             Chunk(
-                doc_id=str(metadata["doc_id"]),
-                chunk_id=str(metadata["chunk_id"]),
-                text=str(document),
-                score=_combined_score(query, str(document), float(distance)),
+                doc_id=candidate.doc_id,
+                chunk_id=candidate.chunk_id,
+                text=candidate.text,
+                score=_combined_score(query, candidate.text, candidate.distance),
             )
         )
     ranked_chunks = sorted(chunks, key=lambda chunk: chunk.score, reverse=True)[:k]
@@ -107,7 +92,7 @@ def retrieve(query: str, k: int = 4, chroma_dir: Path = DEFAULT_CHROMA_DIR) -> l
         "retrieval_completed",
         extra={
             "requested_k": k,
-            "candidate_count": len(chunks),
+            "candidate_count": len(candidates),
             "returned_count": len(ranked_chunks),
             "chroma_dir": str(chroma_dir),
         },
@@ -129,9 +114,3 @@ def _lexical_score(query: str, text: str) -> float:
 
     text_terms = tokenize(text)
     return sum(text_terms.count(term) for term in query_terms) / len(query_terms)
-
-
-def _first_result_list(value: Any) -> list[Any]:
-    if not value:
-        return []
-    return list(value[0])

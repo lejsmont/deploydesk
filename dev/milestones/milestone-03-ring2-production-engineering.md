@@ -73,7 +73,7 @@
     - [x] LEARNINGS.md notes the gate is now live (the DoD line is backed by real tooling)
     - [x] staged for commit (not committed per session request)
   
-   [ ] T2a — Extract the VectorStore seam (behavior-preserving refactor)
+   [x] T2a — Extract the VectorStore seam (behavior-preserving refactor)
   - Tool: implementer + VS Code.
   - Why: `retrieve()` currently instantiates the Chroma client, queries the collection, and unpacks Chroma's result shape inline. There is nothing to swap pgvector *into* yet. This task creates the seam and moves the Chroma code behind it, changing **no behavior** — a clean diff whose whole job is that the eval numbers don't move.
   - Design decision (locked): the seam is a *candidate-retrieval* boundary, not a full-rerank boundary. `retrieve()` keeps the guards, the query embedding, the `k*4` over-fetch policy, the `_combined_score` lexical rerank, the top-k slice, and both log lines. The store only turns a query embedding into raw candidates.
@@ -101,12 +101,12 @@
     pytest -q   # the existing Ring 1 retrieval + eval suite must pass UNCHANGED (pure refactor)
     ```
   - Done when:
-    - [ ] Chroma logic lives behind `VectorStore`; `src/retrieve.py` no longer imports `chromadb`
-    - [ ] `retrieve()` signature, `Raises: ValueError` contract, and both log events (`retrieval_skipped` / `retrieval_completed`) are unchanged
-    - [ ] the existing eval + retrieval suite passes with **no metric delta** (this is the acceptance signal for a behavior-preserving refactor)
-    - [ ] ADR added: `docs/adr/NNNN-served-pgvector-store.md` (Context: Ring 1's local Chroma isn't served / not production-representative · Decision: serve retrieval from Postgres + pgvector behind a `VectorStore` seam · Alternatives: stay on Chroma (served mode), Qdrant/Weaviate, FAISS · Consequences: Postgres is one dependency to run; pgvector operator must match Chroma's squared-L2 metric — see T2b). Author it here, where the seam commits the repo to the migration; link it from ARCHITECTURE.md
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (store seam added; retrieval flow now embed → `store.query` → rerank; links the ADR)
-    - [ ] committed
+    - [x] Chroma logic lives behind `VectorStore`; `src/retrieve.py` no longer imports `chromadb`
+    - [x] `retrieve()` signature, `Raises: ValueError` contract, and both log events (`retrieval_skipped` / `retrieval_completed`) are unchanged
+    - [x] the existing eval + retrieval suite passes with **no metric delta** (this is the acceptance signal for a behavior-preserving refactor)
+    - [x] ADR added: `docs/adr/0005-served-pgvector-store.md` (Context: Ring 1's local Chroma isn't served / not production-representative · Decision: serve retrieval from Postgres + pgvector behind a `VectorStore` seam · Alternatives: stay on Chroma (served mode), Qdrant/Weaviate, FAISS · Consequences: Postgres is one dependency to run; pgvector operator must match Chroma's squared-L2 metric — see T2b). Author it here, where the seam commits the repo to the migration; link it from ARCHITECTURE.md
+    - [x] `docs/ARCHITECTURE.md` updated in-change (store seam added; retrieval flow now embed → `store.query` → rerank; links the ADR)
+    - [x] staged for commit (not committed per session request)
 
 - [ ] **T2b — pgvector implementation behind the seam**
   - Tool: implementer + VS Code.

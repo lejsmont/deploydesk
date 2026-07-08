@@ -1,0 +1,48 @@
+"""Protocol and value objects for vector-store candidate retrieval."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """Raw vector-store candidate before DeployDesk reranking.
+
+    Attributes:
+        doc_id: Corpus document filename that produced the candidate.
+        chunk_id: Stable chunk identifier unique within the corpus collection.
+        text: Retrieved chunk body.
+        distance: Lower-is-better vector distance from the query embedding.
+    """
+
+    doc_id: str
+    chunk_id: str
+    text: str
+    distance: float
+
+
+class StoreNotIngestedError(ValueError):
+    """Raised when a vector store has not been populated yet."""
+
+
+class VectorStore(Protocol):
+    """Candidate retrieval boundary for vector-backed corpus stores."""
+
+    def query(self, embedding: Sequence[float], n_results: int) -> list[Candidate]:
+        """Return raw candidates nearest to ``embedding``.
+
+        Args:
+            embedding: Query embedding produced by the retrieval layer.
+            n_results: Maximum number of raw candidates requested.
+
+        Returns:
+            Up to ``n_results`` candidates. Empty stores return an empty list.
+
+        Raises:
+            StoreNotIngestedError: If the backing collection/table has not been created.
+        """
+
+        ...

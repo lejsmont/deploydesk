@@ -4,8 +4,11 @@ from pathlib import Path
 
 import pytest
 
+import deploydesk.retrieval.chroma_store as chroma_store_module
 import deploydesk.retrieve as retrieve_module
+from deploydesk.embeddings import embed_text
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
+from deploydesk.retrieval.store import Candidate
 from deploydesk.retrieve import retrieve
 
 
@@ -91,12 +94,14 @@ def test_retrieve_missing_collection_raises_value_error(tmp_path: Path) -> None:
 def test_retrieve_empty_collection_returns_no_chunks(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Assert empty Chroma collections short-circuit without querying.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an unused Chroma path.
         monkeypatch: Pytest fixture for replacing the Chroma client.
+        caplog: Pytest fixture for asserting retrieval log events stay unchanged.
     """
 
     class EmptyCollection:
@@ -120,9 +125,13 @@ def test_retrieve_empty_collection_returns_no_chunks(
 
             return EmptyCollection()
 
-    monkeypatch.setattr(retrieve_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+    monkeypatch.setattr(chroma_store_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
 
-    assert retrieve("refund policy", chroma_dir=tmp_path / "chroma") == []
+    with caplog.at_level("INFO", logger=retrieve_module.logger.name):
+        chunks = retrieve("refund policy", chroma_dir=tmp_path / "chroma")
+
+    assert chunks == []
+    assert "retrieval_completed" not in [record.message for record in caplog.records]
 
 
 def test_retrieve_clamps_chroma_query_to_stored_count(
@@ -175,9 +184,61 @@ def test_retrieve_clamps_chroma_query_to_stored_count(
 
             return SmallCollection()
 
-    monkeypatch.setattr(retrieve_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+    monkeypatch.setattr(chroma_store_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
 
     chunks = retrieve("refund policy", k=8, chroma_dir=tmp_path / "chroma")
 
     assert captured["n_results"] == 2
     assert [chunk.doc_id for chunk in chunks] == ["refunds-policy.md", "cancellation.md"]
+
+
+def test_retrieve_embeds_query_then_reranks_store_candidates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert retrieve owns embedding, over-fetching, and lexical reranking.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through the retriever contract.
+        monkeypatch: Pytest fixture for replacing the store constructor.
+    """
+
+    captured: dict[str, object] = {}
+
+    class FakeStore:
+        """Minimal vector-store seam implementation returning raw candidates."""
+
+        def query(self, embedding: list[float], n_results: int) -> list[Candidate]:
+            """Capture the vector query and return candidates for reranking."""
+
+            captured["embedding"] = embedding
+            captured["n_results"] = n_results
+            return [
+                Candidate(
+                    doc_id="cancellation.md",
+                    chunk_id="cancellation.md::chunk-0",
+                    text="Cancellation stops renewal.",
+                    distance=0.01,
+                ),
+                Candidate(
+                    doc_id="refunds-policy.md",
+                    chunk_id="refunds-policy.md::chunk-0",
+                    text="Refund refund policy for renewal charges.",
+                    distance=0.50,
+                ),
+            ]
+
+    fake_store = FakeStore()
+    monkeypatch.setattr(
+        retrieve_module,
+        "ChromaVectorStore",
+        lambda chroma_dir: fake_store,
+    )
+
+    chunks = retrieve("refund policy", k=1, chroma_dir=tmp_path / "chroma")
+
+    assert captured == {
+        "embedding": embed_text("refund policy"),
+        "n_results": 4,
+    }
+    assert [chunk.chunk_id for chunk in chunks] == ["refunds-policy.md::chunk-0"]

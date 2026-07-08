@@ -117,3 +117,20 @@ Lesson: a production-engineering gate should start strict enough to catch real d
 enough to pass the current tree without unrelated churn. Ruff ignores legacy long-line findings
 for now, while mypy checks production code first; future tightening can be its own reviewed diff
 instead of being hidden inside infrastructure migration work.
+
+## 2026-07-08 — Put store seams below product ranking behavior
+Context: Ring 2 T2a extracted a `VectorStore` candidate seam while keeping Chroma as the active
+adapter.
+Lesson: retrieval infrastructure should be swappable below the product-owned ranking path.
+`retrieve()` keeps query embedding, over-fetching, lexical reranking, top-k slicing, and retrieval
+logs, while store adapters own only backend connection details, result-shape unpacking, and
+backend-specific clamping. That gives pgvector parity tests a clean target: same query embeddings
+and reranker, different candidate backend.
+
+## 2026-07-08 — Compare eval regressions at recorded precision
+Context: T2a's no-metric-delta check produced the same displayed pass rates as the prior report,
+but the report gate compared the current exact float against the previous Markdown table's rounded
+float.
+Lesson: regression gates over persisted human-readable reports must compare at the precision the
+report actually stores, or they can flag false drops that reviewers cannot reproduce from the
+artifact in front of them.

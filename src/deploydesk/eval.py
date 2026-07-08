@@ -588,7 +588,8 @@ def _regression_note(metrics: Sequence[EvalMetrics], previous_report: Path | Non
                 f"{row.runner} case count changed from {previous_cases} to {row.total_cases}"
             )
             continue
-        if row.pass_rate < previous_rate:
+        current_display_rate = float(_rate(row.pass_rate))
+        if current_display_rate < previous_rate:
             drops.append(
                 f"{row.runner} pass-rate dropped from {_rate(previous_rate)} to {_rate(row.pass_rate)}"
             )
