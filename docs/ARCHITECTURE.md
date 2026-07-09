@@ -12,7 +12,7 @@ flowchart LR
   User[User] --> CLI[deploydesk/cli.py]
   CLI --> Loop[answer.py answer_with_trace]
   Loop --> Retrieve[retrieve.py + retrieval/store.py]
-  Retrieve --> Store[(retrieval/chroma_store.py -> local Chroma)]
+  Retrieve --> Store[(retrieval/chroma_store.py or pgvector_store.py)]
   Store --> Retrieve
   Retrieve --> Loop
   Loop --> Tools[tools.py + fixtures]
@@ -25,7 +25,7 @@ flowchart LR
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, LLM, ingest, and retrieval
 boundaries; `embeddings.py` supports ingestion, retrieval, and the baseline; `src/cli.py` and
-`src/eval.py` are compatibility shims. The store migration path is recorded in
+`src/eval.py` are compatibility shims. The store decision is recorded in
 [ADR-0005](adr/0005-served-pgvector-store.md).
 
 ## Build / eval map  (offline, developer-facing)
@@ -37,13 +37,15 @@ flowchart LR
   Eval --> Ingest[ingest.py]
   Ingest --> Config[config.py]
   Ingest --> Embeddings[embeddings.py]
-  Ingest --> Store[(local Chroma store)]
+  Ingest --> Store[(selected vector store)]
   Eval --> Loop[answer.py answer_with_trace]
   Eval --> Baseline[answer.py baseline_extract]
   Eval --> Retrieve[retrieve.py]
   Retrieve --> StoreSeam[retrieval/store.py]
   StoreSeam --> ChromaAdapter[retrieval/chroma_store.py]
+  StoreSeam --> PgvectorAdapter[retrieval/pgvector_store.py]
   ChromaAdapter --> Store
+  PgvectorAdapter --> Store
   Retrieve --> Config
   Retrieve --> Embeddings
   Baseline --> Embeddings
@@ -60,13 +62,14 @@ flowchart LR
 ## Module responsibilities
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers. Contracts: its docstrings.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers and vector-store selection. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter namespace. Contracts: its docstring.
 - [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - owns the vector-store candidate seam and raw candidate value object. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - owns Chroma client setup, candidate query clamping, and Chroma result unpacking. Contracts: its docstrings.
-- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and Chroma persistence for local runs. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - owns Postgres + pgvector schema setup, replace-on-ingest, l2 candidate queries, and distance normalization. Contracts: its docstrings.
+- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and selected-store persistence. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns deterministic local embeddings and tokenization. Contracts: its docstrings.
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
@@ -85,7 +88,7 @@ sequenceDiagram
   participant CLI as deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
   participant Retrieve as retrieve.py + retrieval/store.py;
-  participant Store as retrieval/chroma_store.py + local Chroma;
+  participant Store as configured VectorStore adapter;
   participant LLM as LLMClient;
 
   User->>CLI: refund policy question;
@@ -99,7 +102,7 @@ sequenceDiagram
   AnswerLoop-->>CLI: AnswerRun(answered);
   CLI-->>User: answer, citations, and trace;
 ```
-**Example:** *"Can I get a refund after 40 days on a renewal?"* -> CLI passes the question to `answer_with_trace` -> retrieval embeds the query, gets raw candidates from Chroma through the store seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> CLI renders the answered run.
+**Example:** *"Can I get a refund after 40 days on a renewal?"* -> CLI passes the question to `answer_with_trace` -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> CLI renders the answered run.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
@@ -170,11 +173,11 @@ sequenceDiagram
 
   Dev->>Eval: run dataset;
   Eval->>Ingest: ingest_corpus;
-  Ingest-->>Eval: refreshed local Chroma collection;
+  Ingest-->>Eval: refreshed selected vector store;
   Eval->>AnswerLoop: product_mock case;
   Eval->>Baseline: baseline_extract case;
   Eval->>Reports: optional Markdown report;
 ```
-**Example:** offline eval run -> developer starts the eval runner -> eval refreshes the local Chroma collection -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
+**Example:** offline eval run -> developer starts the eval runner -> eval refreshes the selected vector store -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
 
-## Reflects: m3-ring2 T2a vector-store seam (2026-07-08)
+## Reflects: m3-ring2 T2b pgvector adapter (2026-07-08)

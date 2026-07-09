@@ -11,11 +11,14 @@ import logging
 import os
 import re
 from pathlib import Path
+from typing import Literal
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 CHROMA_TELEMETRY_LOGGER = "chromadb.telemetry.product.posthog"
+VectorStoreName = Literal["chroma", "pgvector"]
+DEFAULT_VECTOR_STORE: VectorStoreName = "chroma"
 
 
 def load_local_env(env_file: Path = DEFAULT_ENV_FILE) -> set[str]:
@@ -63,6 +66,40 @@ def suppress_chroma_telemetry_logging() -> None:
     """
 
     logging.getLogger(CHROMA_TELEMETRY_LOGGER).setLevel(logging.CRITICAL)
+
+
+def configured_vector_store() -> VectorStoreName:
+    """Return the configured vector-store adapter name.
+
+    Returns:
+        ``"chroma"`` unless ``VECTOR_STORE`` selects another supported adapter.
+
+    Raises:
+        ValueError: If ``VECTOR_STORE`` is set to an unsupported value.
+    """
+
+    value = os.environ.get("VECTOR_STORE", DEFAULT_VECTOR_STORE).strip().lower()
+    if value == "chroma":
+        return "chroma"
+    if value == "pgvector":
+        return "pgvector"
+    raise ValueError("VECTOR_STORE must be one of: chroma, pgvector")
+
+
+def configured_database_url() -> str:
+    """Return the configured Postgres connection string for pgvector.
+
+    Returns:
+        The nonblank ``DATABASE_URL`` environment value.
+
+    Raises:
+        ValueError: If ``DATABASE_URL`` is unset or blank.
+    """
+
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if not database_url:
+        raise ValueError("DATABASE_URL is required when VECTOR_STORE=pgvector")
+    return database_url
 
 
 def _parse_env_line(line: str) -> tuple[str, str] | None:

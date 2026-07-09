@@ -4,7 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "chromadb>=0.5,<1",
+    "pgvector>=0.3,<1",
     "pydantic>=2,<3",
+    "psycopg[binary]>=3.2,<4",
 ]
 
 [project.optional-dependencies]
@@ -16,6 +18,9 @@ dev = [
 
 [tool.pytest.ini_options]
 addopts = "-q"
+markers = [
+    "requires_database_url: preserve DATABASE_URL for live pgvector integration tests",
+]
 pythonpath = ["src"]
 testpaths = ["tests"]
 

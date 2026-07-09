@@ -52,6 +52,22 @@ Useful CLI options:
 - `--chroma-dir <path>` - point the CLI at a different local Chroma directory.
 - `--model <id>` - override `DEPLOYDESK_LLM_MODEL` for the live product path.
 
+## Local pgvector Store
+
+Chroma remains the default local store. To run the Ring 2 pgvector adapter,
+start Postgres with pgvector, select the store through environment variables,
+and run the same ingest/eval path:
+
+```bash
+docker compose up -d db
+export VECTOR_STORE=pgvector
+export DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
+python -m src.eval --runner product_mock
+```
+
+`python -m src.eval` refreshes the selected store before running cases, so the
+pgvector table is replace-on-ingest just like the local Chroma collection.
+
 ## Running Tests & Checks
 
 Install the development tools, then run the single Definition of Done gate:

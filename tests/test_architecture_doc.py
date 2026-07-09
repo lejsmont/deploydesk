@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m3-ring2 T2a vector-store seam (2026-07-08)",
+        "## Reflects: m3-ring2 T2b pgvector adapter (2026-07-08)",
     ]
 
 
@@ -78,6 +78,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/retrieve.py",
         "../src/deploydesk/retrieval/__init__.py",
         "../src/deploydesk/retrieval/chroma_store.py",
+        "../src/deploydesk/retrieval/pgvector_store.py",
         "../src/deploydesk/retrieval/store.py",
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",
@@ -108,6 +109,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "retrieve.py",
         "retrieval/__init__.py",
         "retrieval/chroma_store.py",
+        "retrieval/pgvector_store.py",
         "retrieval/store.py",
         "schema.py",
         "tools.py",

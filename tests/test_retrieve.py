@@ -1,12 +1,15 @@
 """Regression tests for corpus ingestion and retrieval ranking."""
 
+import math
+import os
 from pathlib import Path
 
 import pytest
 
+import deploydesk.ingest as ingest_module
 import deploydesk.retrieval.chroma_store as chroma_store_module
 import deploydesk.retrieve as retrieve_module
-from deploydesk.embeddings import embed_text
+from deploydesk.embeddings import embed_text, embed_texts
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
 from deploydesk.retrieval.store import Candidate
 from deploydesk.retrieve import retrieve
@@ -38,7 +41,10 @@ def test_ingest_persists_and_refund_query_retrieves_refund_policy(tmp_path: Path
 
     chroma_dir = tmp_path / "chroma"
 
-    chunk_count = ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    chunk_count = ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=chroma_dir,
+    )
     chunks = retrieve(
         "Can I get a refund after 40 days on a renewal?",
         k=3,
@@ -62,10 +68,67 @@ def test_ingest_replaces_existing_collection(tmp_path: Path) -> None:
 
     chroma_dir = tmp_path / "chroma"
 
-    first_count = ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
-    second_count = ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    first_count = ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=chroma_dir,
+    )
+    second_count = ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=chroma_dir,
+    )
 
     assert first_count == second_count
+
+
+def test_ingest_pgvector_uses_same_chunks_and_embeddings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert pgvector ingestion writes deterministic chunks behind the same seam.
+
+    Args:
+        tmp_path: Pytest-managed directory for a small isolated corpus.
+        monkeypatch: Pytest fixture for replacing the pgvector adapter.
+    """
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "refunds.md").write_text("Refunds are limited.\n\nEscalate cash payouts.")
+    captured: dict[str, object] = {}
+
+    class FakePgvectorStore:
+        """Minimal pgvector store stub for ingestion selection."""
+
+        def __init__(self, database_url: str) -> None:
+            """Capture the configured database URL."""
+
+            captured["database_url"] = database_url
+
+        def replace_chunks(
+            self,
+            chunks: list[dict[str, str]],
+            embeddings: list[list[float]],
+        ) -> int:
+            """Capture chunks and embeddings that would be persisted."""
+
+            captured["chunks"] = chunks
+            captured["embeddings"] = embeddings
+            return len(chunks)
+
+    monkeypatch.setattr(ingest_module, "PgvectorVectorStore", FakePgvectorStore)
+
+    chunk_count = ingest_corpus(
+        corpus_dir=corpus_dir,
+        vector_store="pgvector",
+        database_url="postgresql://example",
+    )
+
+    chunks = captured["chunks"]
+    assert chunk_count == 1
+    assert captured["database_url"] == "postgresql://example"
+    assert isinstance(chunks, list)
+    assert chunks[0]["chunk_id"] == "refunds.md::chunk-0"
+    assert captured["embeddings"] == [embed_text(chunks[0]["text"])]
 
 
 def test_retrieve_empty_query_returns_no_chunks(tmp_path: Path) -> None:
@@ -75,7 +138,10 @@ def test_retrieve_empty_query_returns_no_chunks(tmp_path: Path) -> None:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
     """
 
-    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=tmp_path / "chroma")
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=tmp_path / "chroma",
+    )
 
     assert retrieve("   ", chroma_dir=tmp_path / "chroma") == []
 
@@ -242,3 +308,184 @@ def test_retrieve_embeds_query_then_reranks_store_candidates(
         "n_results": 4,
     }
     assert [chunk.chunk_id for chunk in chunks] == ["refunds-policy.md::chunk-0"]
+
+
+def test_pgvector_l2_candidate_ranking_matches_chroma_on_fixture_queries(
+    tmp_path: Path,
+) -> None:
+    """Assert pgvector-style L2 candidates preserve Chroma top-k results.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+    """
+
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    chunks = [
+        chunk
+        for doc_id, text in ingest_module.load_corpus_docs(DEFAULT_CORPUS_DIR).items()
+        for chunk in chunk_document(doc_id, text)
+    ]
+    store = ExactEuclideanStore(chunks)
+
+    for query in (
+        "Can I get a refund after 40 days on a renewal?",
+        "How are downgrade credits applied to future invoices?",
+        "What happens after a subscription enters dunning?",
+    ):
+        chroma_chunk_ids = [
+            chunk.chunk_id
+            for chunk in retrieve(query, k=8, chroma_dir=chroma_dir)
+        ]
+        pgvector_chunk_ids = [
+            chunk.chunk_id
+            for chunk in retrieve_module._retrieve_from_store(
+                query,
+                8,
+                store,
+                vector_store_name="pgvector",
+                chroma_dir=tmp_path / "unused",
+            )
+        ]
+
+        assert pgvector_chunk_ids == chroma_chunk_ids
+
+
+@pytest.mark.skipif(
+    not os.environ.get("DATABASE_URL", "").strip(),
+    reason="DATABASE_URL is required for the live pgvector parity test",
+)
+@pytest.mark.requires_database_url
+def test_pgvector_store_matches_chroma_top_k_with_live_postgres(tmp_path: Path) -> None:
+    """Assert the real pgvector adapter preserves Chroma top-k ranking.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+    """
+
+    database_url = os.environ["DATABASE_URL"]
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        vector_store="pgvector",
+        database_url=database_url,
+    )
+
+    for query in (
+        "Can I get a refund after 40 days on a renewal?",
+        "How are downgrade credits applied to future invoices?",
+        "What happens after a subscription enters dunning?",
+    ):
+        chroma_chunk_ids = [
+            chunk.chunk_id
+            for chunk in retrieve(query, k=8, chroma_dir=chroma_dir)
+        ]
+        pgvector_chunk_ids = [
+            chunk.chunk_id
+            for chunk in retrieve(
+                query,
+                k=8,
+                vector_store="pgvector",
+                database_url=database_url,
+            )
+        ]
+
+        assert pgvector_chunk_ids == chroma_chunk_ids
+
+
+def test_retrieve_selects_pgvector_from_environment(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert ``VECTOR_STORE=pgvector`` selects the pgvector adapter.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through the retriever contract.
+        monkeypatch: Pytest fixture for replacing env vars and the store constructor.
+    """
+
+    captured: dict[str, object] = {}
+
+    class FakePgvectorStore:
+        """Minimal pgvector store stub returning one candidate."""
+
+        def __init__(self, database_url: str) -> None:
+            """Capture the configured database URL."""
+
+            captured["database_url"] = database_url
+
+        def query(self, embedding: list[float], n_results: int) -> list[Candidate]:
+            """Capture the vector query and return a candidate."""
+
+            captured["embedding"] = embedding
+            captured["n_results"] = n_results
+            return [
+                Candidate(
+                    doc_id="refunds-policy.md",
+                    chunk_id="refunds-policy.md::chunk-0",
+                    text="Refund policy.",
+                    distance=0.1,
+                )
+            ]
+
+    monkeypatch.setenv("VECTOR_STORE", "pgvector")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example")
+    monkeypatch.setattr(retrieve_module, "PgvectorVectorStore", FakePgvectorStore)
+
+    chunks = retrieve("refund policy", k=1, chroma_dir=tmp_path / "unused")
+
+    assert captured == {
+        "database_url": "postgresql://example",
+        "embedding": embed_text("refund policy"),
+        "n_results": 4,
+    }
+    assert [chunk.chunk_id for chunk in chunks] == ["refunds-policy.md::chunk-0"]
+
+
+class ExactEuclideanStore:
+    """In-memory store that mirrors pgvector's Euclidean L2 candidate ordering."""
+
+    def __init__(self, chunks: list[dict[str, str]]) -> None:
+        """Embed chunks for exact in-memory distance comparison.
+
+        Args:
+            chunks: Corpus chunks shaped like ``chunk_document`` output.
+        """
+
+        self._chunks = chunks
+        self._embeddings = embed_texts([chunk["text"] for chunk in chunks])
+
+    def query(self, embedding: list[float], n_results: int) -> list[Candidate]:
+        """Return nearest candidates with Chroma-compatible squared distance.
+
+        Args:
+            embedding: Query embedding.
+            n_results: Maximum number of candidates to return.
+
+        Returns:
+            Candidates sorted by lower-is-better vector distance.
+        """
+
+        ranked = sorted(
+            zip(self._chunks, self._embeddings, strict=True),
+            key=lambda item: _euclidean_distance(embedding, item[1]),
+        )
+        return [
+            Candidate(
+                doc_id=chunk["doc_id"],
+                chunk_id=chunk["chunk_id"],
+                text=chunk["text"],
+                distance=_euclidean_distance(embedding, chunk_embedding) ** 2,
+            )
+            for chunk, chunk_embedding in ranked[:n_results]
+        ]
+
+
+def _euclidean_distance(left: list[float], right: list[float]) -> float:
+    return math.sqrt(
+        sum(
+            (left_value - right_value) ** 2
+            for left_value, right_value in zip(left, right, strict=True)
+        )
+    )

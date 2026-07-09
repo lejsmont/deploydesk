@@ -1,8 +1,7 @@
-"""Ingest Markdown billing-policy documents into a local Chroma collection.
+"""Ingest Markdown billing-policy documents into the configured vector store.
 
-The ingestion path is intentionally local for Ring 1: Markdown files from
-``data/corpus`` are chunked, embedded with deterministic local embeddings, and
-persisted for retrieval tests and demos.
+Markdown files from ``data/corpus`` are chunked, embedded with deterministic
+local embeddings, and persisted for retrieval tests and demos.
 """
 
 from __future__ import annotations
@@ -14,8 +13,14 @@ from typing import Any, cast
 import chromadb
 from chromadb.config import Settings
 
-from deploydesk.config import suppress_chroma_telemetry_logging
+from deploydesk.config import (
+    VectorStoreName,
+    configured_database_url,
+    configured_vector_store,
+    suppress_chroma_telemetry_logging,
+)
 from deploydesk.embeddings import embed_texts
+from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -91,12 +96,16 @@ def chunk_document(doc_id: str, text: str, max_words: int = MAX_CHUNK_WORDS) -> 
 def ingest_corpus(
     corpus_dir: Path = DEFAULT_CORPUS_DIR,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
+    vector_store: VectorStoreName | None = None,
+    database_url: str | None = None,
 ) -> int:
-    """Persist the Markdown corpus as embedded chunks in Chroma.
+    """Persist the Markdown corpus as embedded chunks in the configured store.
 
     Args:
         corpus_dir: Directory containing source Markdown policy documents.
         chroma_dir: Directory where the Chroma collection should be persisted.
+        vector_store: Optional adapter override. Defaults to ``VECTOR_STORE``.
+        database_url: Optional Postgres URL override for pgvector ingestion.
 
     Returns:
         Number of chunks written to the collection.
@@ -105,7 +114,7 @@ def ingest_corpus(
         ValueError: If no Markdown documents or chunks are available.
 
     Assumes:
-        Re-ingestion may replace the existing ``deploydesk_corpus`` collection.
+        Re-ingestion may replace the existing vector-store contents.
     """
 
     docs = load_corpus_docs(corpus_dir)
@@ -117,6 +126,46 @@ def ingest_corpus(
     if not chunks:
         raise ValueError(f"no chunks produced from {corpus_dir}")
 
+    texts = [chunk["text"] for chunk in chunks]
+    embeddings = embed_texts(texts)
+    selected_store = vector_store or configured_vector_store()
+    if selected_store == "pgvector":
+        chunk_count = PgvectorVectorStore(database_url or configured_database_url()).replace_chunks(
+            chunks,
+            embeddings,
+        )
+        logger.info(
+            "corpus_ingested",
+            extra={
+                "chunk_count": chunk_count,
+                "document_count": len(docs),
+                "corpus_dir": str(corpus_dir),
+                "vector_store": selected_store,
+            },
+        )
+        return chunk_count
+
+    chunk_count = _ingest_chroma(chunks, texts, embeddings, chroma_dir)
+    logger.info(
+        "corpus_ingested",
+        extra={
+            "chunk_count": chunk_count,
+            "document_count": len(docs),
+            "corpus_dir": str(corpus_dir),
+            "chroma_dir": str(chroma_dir),
+            "collection_name": COLLECTION_NAME,
+            "vector_store": selected_store,
+        },
+    )
+    return chunk_count
+
+
+def _ingest_chroma(
+    chunks: list[dict[str, str]],
+    texts: list[str],
+    embeddings: list[list[float]],
+    chroma_dir: Path,
+) -> int:
     suppress_chroma_telemetry_logging()
     client = chromadb.PersistentClient(
         path=str(chroma_dir),
@@ -126,26 +175,14 @@ def ingest_corpus(
         client.delete_collection(COLLECTION_NAME)
 
     collection = client.get_or_create_collection(COLLECTION_NAME)
-    texts = [chunk["text"] for chunk in chunks]
     collection.add(
         ids=[chunk["chunk_id"] for chunk in chunks],
         documents=texts,
         metadatas=[{"doc_id": chunk["doc_id"], "chunk_id": chunk["chunk_id"]} for chunk in chunks],
         # why: Chroma accepts list[list[float]] at runtime, but its public stub is narrower.
-        embeddings=cast(Any, embed_texts(texts)),
+        embeddings=cast(Any, embeddings),
     )
-    chunk_count = len(chunks)
-    logger.info(
-        "corpus_ingested",
-        extra={
-            "chunk_count": chunk_count,
-            "document_count": len(docs),
-            "corpus_dir": str(corpus_dir),
-            "chroma_dir": str(chroma_dir),
-            "collection_name": COLLECTION_NAME,
-        },
-    )
-    return chunk_count
+    return len(chunks)
 
 
 def _collection_exists(client: chromadb.ClientAPI, collection_name: str) -> bool:

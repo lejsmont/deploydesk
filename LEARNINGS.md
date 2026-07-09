@@ -134,3 +134,12 @@ float.
 Lesson: regression gates over persisted human-readable reports must compare at the precision the
 report actually stores, or they can flag false drops that reviewers cannot reproduce from the
 artifact in front of them.
+
+## 2026-07-08 — Normalize vector distances at the adapter boundary
+Context: T2b added a pgvector adapter behind the retrieval seam while keeping Chroma as the default
+local store. Chroma's default `l2` space reports squared L2 distance, but pgvector's `<->` operator
+reports Euclidean L2.
+Lesson: distance-scale compatibility belongs in the backend adapter before product reranking sees
+the candidate. DeployDesk's `_combined_score` uses distance magnitude, not only monotonic ordering,
+so pgvector candidates square `<->` before returning `Candidate.distance`; an offline fixture-query
+parity test compares Chroma top-k chunk ids against an exact pgvector-style L2 candidate store.

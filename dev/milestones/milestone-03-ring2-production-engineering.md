@@ -108,7 +108,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (store seam added; retrieval flow now embed → `store.query` → rerank; links the ADR)
     - [x] staged for commit (not committed per session request)
 
-- [ ] **T2b — pgvector implementation behind the seam**
+- [x] **T2b — pgvector implementation behind the seam**
   - Tool: implementer + VS Code.
   - Design decision (locked): **Chroma's collection uses the default space.** `ingest_corpus` calls `get_or_create_collection(COLLECTION_NAME)` with no `metadata={"hnsw:space": ...}`, so the metric is Chroma's default **`l2`, which is *squared* L2**. The pgvector parity target is therefore L2: column opclass `vector_l2_ops`, distance operator `<->`. One catch to reconcile explicitly: pgvector's `<->` returns **Euclidean** L2 (not squared), so before the distance reaches `_combined_score` either square it to match Chroma's scale, **or** confirm `_combined_score` uses the distance only for monotonic ranking (squaring preserves order, so a pure ranking use is unaffected) — decide which, don't leave it implicit.
   - Design decision (locked): **mirror ingest idempotency.** `ingest_corpus` deletes and recreates the collection on re-ingest; the pgvector ingest path must be equally repeatable (truncate/replace the table) so `python -m src.ingest` is safe to re-run.
@@ -134,13 +134,13 @@
     pytest -q                       # retrieval + eval suite parametrized over both stores
     ```
   - Done when:
-    - [ ] pgvector impl sits behind the same `VectorStore` protocol; store chosen via `VECTOR_STORE` env var
-    - [ ] on the identical corpus + hash embeddings, pgvector reproduces Chroma's ranking (parity test: same top-k chunk ids on a fixture query set) and the eval suite shows **no regression**
-    - [ ] uses `vector_l2_ops` / `<->` to match Chroma's default squared-L2 space, with the squared-vs-Euclidean scale reconciled (squared, or confirmed monotonic-only); the decision is recorded in `LEARNINGS.md`
-    - [ ] `python -m src.ingest` is re-runnable against pgvector (replace-on-reingest), matching Chroma's behavior
-    - [ ] local bring-up reproducible via `docker compose`; `DATABASE_URL` + `VECTOR_STORE` via env only
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (pgvector impl + store selection)
-    - [ ] committed
+    - [x] pgvector impl sits behind the same `VectorStore` protocol; store chosen via `VECTOR_STORE` env var
+    - [x] on the identical corpus + hash embeddings, pgvector reproduces Chroma's ranking (parity test: same top-k chunk ids on a fixture query set) and the eval suite shows **no regression**
+    - [x] uses `vector_l2_ops` / `<->` to match Chroma's default squared-L2 space, with the squared-vs-Euclidean scale reconciled (squared, or confirmed monotonic-only); the decision is recorded in `LEARNINGS.md`
+    - [x] `python -m src.ingest` is re-runnable against pgvector (replace-on-reingest), matching Chroma's behavior
+    - [x] local bring-up reproducible via `docker compose`; `DATABASE_URL` + `VECTOR_STORE` via env only
+    - [x] `docs/ARCHITECTURE.md` updated in-change (pgvector impl + store selection)
+    - [x] staged for commit (not committed per session request)
 
 - [ ] **T3 — Thin FastAPI surface: `POST /query` + `GET /health`**
   - Tool: implementer + VS Code.

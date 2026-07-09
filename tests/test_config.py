@@ -10,6 +10,8 @@ import pytest
 
 from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
+    configured_database_url,
+    configured_vector_store,
     load_local_env,
     suppress_chroma_telemetry_logging,
 )
@@ -107,3 +109,65 @@ def test_suppress_chroma_telemetry_logging_raises_logger_threshold() -> None:
         assert logger.level == logging.CRITICAL
     finally:
         logger.setLevel(previous_level)
+
+
+def test_configured_vector_store_defaults_to_chroma(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert Chroma remains the default adapter unless env config opts into pgvector.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.delenv("VECTOR_STORE", raising=False)
+
+    assert configured_vector_store() == "chroma"
+
+
+def test_configured_vector_store_accepts_pgvector(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert pgvector can be selected through the documented env var.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.setenv("VECTOR_STORE", "pgvector")
+
+    assert configured_vector_store() == "pgvector"
+
+
+def test_configured_vector_store_rejects_unknown_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert unsupported adapter names fail closed during configuration.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.setenv("VECTOR_STORE", "memory")
+
+    with pytest.raises(ValueError, match="VECTOR_STORE"):
+        configured_vector_store()
+
+
+def test_configured_database_url_requires_nonblank_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert pgvector retrieval cannot proceed without DATABASE_URL.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        configured_database_url()
+
+
+def test_configured_database_url_returns_env_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert the Postgres URL is read from environment only.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://deploydesk:deploydesk@localhost/deploydesk")
+
+    assert configured_database_url() == "postgresql://deploydesk:deploydesk@localhost/deploydesk"
