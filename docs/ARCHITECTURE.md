@@ -9,8 +9,8 @@ needs a write action or cannot be grounded, it escalates instead of guessing.
 ## Runtime map  (only what a request flows through - collapse plumbing)
 ```mermaid
 flowchart LR
-  User[User] --> CLI[deploydesk/cli.py]
-  CLI --> Loop[answer.py answer_with_trace]
+  User[User] --> Surface[app.py /query or cli.py]
+  Surface --> Loop[answer.py answer_query / answer_with_trace]
   Loop --> Retrieve[retrieve.py + retrieval/store.py]
   Retrieve --> Store[(retrieval/chroma_store.py or pgvector_store.py)]
   Store --> Retrieve
@@ -20,13 +20,14 @@ flowchart LR
   Loop --> LLM[llm.py LLMClient]
   LLM --> Loop
   Loop -. answered or escalated .-> Answer[AnswerRun]
-  Answer --> CLI
+  Answer --> Surface
 ```
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, LLM, ingest, and retrieval
-boundaries; `embeddings.py` supports ingestion, retrieval, and the baseline; `src/cli.py` and
-`src/eval.py` are compatibility shims. The store decision is recorded in
-[ADR-0005](adr/0005-served-pgvector-store.md).
+boundaries; `app.py` also uses `config.py` for `/health`; `embeddings.py` supports ingestion,
+retrieval, and the baseline; `src/app.py`, `src/cli.py`, and `src/eval.py` are compatibility
+shims. The store decision is recorded in [ADR-0005](adr/0005-served-pgvector-store.md), and the
+HTTP surface decision is recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
 
 ## Build / eval map  (offline, developer-facing)
 ```mermaid
@@ -61,6 +62,7 @@ flowchart LR
 
 ## Module responsibilities
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
+- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, dependency wiring, and store readiness; answer behavior stays in the loop. Contracts: its docstrings.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers and vector-store selection. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
@@ -75,6 +77,7 @@ flowchart LR
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, and trace models. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns Ring 1 JSONL eval loading, deterministic grading, baseline comparison, and Markdown report output. Contracts: its docstrings.
+- [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
 
@@ -85,38 +88,38 @@ For each scenario: a short sequence diagram, then its worked example directly un
 ```mermaid
 sequenceDiagram
   actor User;
-  participant CLI as deploydesk/cli.py;
+  participant Surface as app.py /query or deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
   participant Retrieve as retrieve.py + retrieval/store.py;
   participant Store as configured VectorStore adapter;
   participant LLM as LLMClient;
 
-  User->>CLI: refund policy question;
-  CLI->>AnswerLoop: question and client;
+  User->>Surface: refund policy question;
+  Surface->>AnswerLoop: question and client;
   AnswerLoop->>Retrieve: query and k;
   Retrieve->>Store: store.query(query embedding, k*4);
   Store-->>Retrieve: raw candidates;
   Retrieve-->>AnswerLoop: chunks with ids;
   AnswerLoop->>LLM: prompt with chunks;
   LLM-->>AnswerLoop: JSON answer citing retrieved chunks;
-  AnswerLoop-->>CLI: AnswerRun(answered);
-  CLI-->>User: answer, citations, and trace;
+  AnswerLoop-->>Surface: AnswerRun(answered);
+  Surface-->>User: answer and citations;
 ```
-**Example:** *"Can I get a refund after 40 days on a renewal?"* -> CLI passes the question to `answer_with_trace` -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> CLI renders the answered run.
+**Example:** *"Can I get a refund after 40 days on a renewal?"* -> the HTTP route or CLI passes the question to the same answer loop -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> the surface returns the cited answer.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
 sequenceDiagram
   actor User;
-  participant CLI as deploydesk/cli.py;
+  participant Surface as app.py /query or deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
 
-  User->>CLI: "Please issue a refund for customer cus_acme";
-  CLI->>AnswerLoop: question and client;
-  AnswerLoop-->>CLI: AnswerRun(needs_escalation);
-  CLI-->>User: escalation and trace with no retrieval or tools;
+  User->>Surface: "Please issue a refund for customer cus_acme";
+  Surface->>AnswerLoop: question and client;
+  AnswerLoop-->>Surface: AnswerRun(needs_escalation);
+  Surface-->>User: escalation with no retrieval or tools;
 ```
-**Example:** *"Please issue a refund for customer cus_acme"* -> CLI passes the request to `answer_with_trace` -> the write-intent gate returns escalation before retrieval, tools, or the model -> CLI renders the escalation and trace with no retrieved chunks or tool calls.
+**Example:** *"Please issue a refund for customer cus_acme"* -> the HTTP route or CLI passes the request to the same answer loop -> the write-intent gate returns escalation before retrieval, tools, or the model -> the surface returns the escalation with no retrieved chunks or tool calls.
 
 ### S3 - Tool-augmented answer
 ```mermaid
@@ -180,4 +183,20 @@ sequenceDiagram
 ```
 **Example:** offline eval run -> developer starts the eval runner -> eval refreshes the selected vector store -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
 
-## Reflects: m3-ring2 T2b pgvector adapter (2026-07-08)
+### S6 - Health check
+```mermaid
+sequenceDiagram
+  actor Platform;
+  participant API as app.py /health;
+  participant Config as config.py;
+  participant Store as configured VectorStore adapter;
+
+  Platform->>API: GET /health;
+  API->>Config: selected vector-store settings;
+  API->>Store: minimal read query;
+  Store-->>API: connected or readiness error;
+  API-->>Platform: 200 ready or 503 degraded JSON;
+```
+**Example:** Cloud Run calls `GET /health` -> `app.py` reads the selected store settings -> the configured adapter accepts a minimal read query or returns a readiness error -> the route returns 200 when ready or 503 when degraded, with JSON for `ready` and `store_connected`.
+
+## Reflects: m3-ring2 T3 FastAPI surface (2026-07-09)

@@ -143,3 +143,13 @@ Lesson: distance-scale compatibility belongs in the backend adapter before produ
 the candidate. DeployDesk's `_combined_score` uses distance magnitude, not only monotonic ordering,
 so pgvector candidates square `<->` before returning `Candidate.distance`; an offline fixture-query
 parity test compares Chroma top-k chunk ids against an exact pgvector-style L2 candidate store.
+
+## 2026-07-09 — Keep HTTP transport below the product safety gate
+Context: Ring 2 T3 added `POST /query` and `GET /health` with FastAPI for the upcoming Cloud Run
+service.
+Lesson: an HTTP surface should only validate requests and wire dependencies when bounded autonomy
+already lives in the product loop. Route-level dependency overrides make the safety contract
+testable over HTTP: refund/write requests must return the same fail-closed escalation before
+retrieval, tools, or model calls, while normal questions match the shared answer loop's JSON.
+Readiness endpoints need status-line semantics too: a degraded store returns HTTP 503, not just
+`ready=false` in a 200 body, so the platform can gate traffic.

@@ -1,0 +1,303 @@
+"""HTTP surface tests for the DeployDesk FastAPI app."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from deploydesk import app as app_module
+from deploydesk.answer import answer_query
+from deploydesk.app import HealthResponse, app
+from deploydesk.retrieve import Chunk
+
+
+def test_post_query_returns_same_answer_as_cli_loop(tmp_path: Path) -> None:
+    """Assert HTTP answers match the shared answer loop for the same inputs.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through app dependencies.
+    """
+
+    chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    retriever = Mock(return_value=[chunk])
+    client = Mock()
+    client.generate.return_value = _answer_json(
+        text="Renewals are not refundable after the renewal charge is captured.",
+        citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
+    )
+
+    expected = answer_query(
+        "Can I get a refund after 40 days on a renewal?",
+        client=client,
+        chroma_dir=tmp_path / "chroma",
+        retriever=retriever,
+    )
+    client.generate.reset_mock()
+    retriever.reset_mock(return_value=True)
+    retriever.return_value = [chunk]
+    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "Can I get a refund after 40 days on a renewal?"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json() == expected.model_dump()
+    client.generate.assert_called_once()
+    retriever.assert_called_once_with(
+        "Can I get a refund after 40 days on a renewal?",
+        8,
+        tmp_path / "chroma",
+    )
+
+
+def test_post_query_refund_action_escalates_before_retrieval_tools_or_model(
+    tmp_path: Path,
+) -> None:
+    """Assert fail-closed bounded autonomy holds over HTTP.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through app dependencies.
+    """
+
+    retriever = Mock()
+    client = Mock()
+    get_subscription = Mock()
+    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
+    app.dependency_overrides[app_module.get_tool_registry] = lambda: {
+        "get_subscription": get_subscription,
+    }
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "Please issue a refund for customer cus_acme."},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["needs_escalation"] is True
+    assert payload["citations"] == []
+    assert "read-only" in payload["text"]
+    retriever.assert_not_called()
+    client.generate.assert_not_called()
+    get_subscription.assert_not_called()
+
+
+def test_post_query_logs_retrieval_setup_failure(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert transport dependency failures are logged and returned as unavailable.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through app dependencies.
+        caplog: Pytest log capture fixture for structured transport fields.
+    """
+
+    retriever = Mock(side_effect=ValueError("Chroma collection has not been created"))
+    client = Mock()
+    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
+    caplog.set_level("INFO", logger="deploydesk.app")
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "Can I get a refund after 40 days on a renewal?"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.app" and record.message == "http_query_unavailable"
+    ]
+    assert records
+    assert records[-1].reason == "answer_dependency_failed"
+    assert records[-1].error_type == "ValueError"
+
+
+def test_post_query_logs_missing_llm_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert missing HTTP model configuration is logged as unavailable.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+        caplog: Pytest log capture fixture for structured transport fields.
+    """
+
+    monkeypatch.delenv("DEPLOYDESK_LLM_MODEL", raising=False)
+    monkeypatch.setattr(app_module, "load_local_env", lambda: set())
+    caplog.set_level("INFO", logger="deploydesk.app")
+
+    response = TestClient(app).post(
+        "/query",
+        json={"question": "Can I get a refund after 40 days on a renewal?"},
+    )
+
+    assert response.status_code == 503
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.app" and record.message == "http_query_unavailable"
+    ]
+    assert records
+    assert records[-1].reason == "missing_llm_model"
+
+
+def test_get_health_reports_selected_store_readiness() -> None:
+    """Assert health exposes readiness and vector-store connectivity."""
+
+    app.dependency_overrides[app_module.get_health_checker] = lambda: lambda: HealthResponse(
+        status="ok",
+        ready=True,
+        vector_store="chroma",
+        store_connected=True,
+    )
+
+    try:
+        response = TestClient(app).get("/health")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "ready": True,
+        "vector_store": "chroma",
+        "store_connected": True,
+        "detail": None,
+    }
+
+
+def test_get_health_returns_503_and_logs_when_degraded(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert degraded readiness is reflected in the HTTP status line.
+
+    Args:
+        caplog: Pytest log capture fixture for structured readiness fields.
+    """
+
+    app.dependency_overrides[app_module.get_health_checker] = lambda: lambda: HealthResponse(
+        status="degraded",
+        ready=False,
+        vector_store="chroma",
+        store_connected=False,
+        detail="store unavailable",
+    )
+    caplog.set_level("INFO", logger="deploydesk.app")
+
+    try:
+        response = TestClient(app).get("/health")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "degraded",
+        "ready": False,
+        "vector_store": "chroma",
+        "store_connected": False,
+        "detail": "store unavailable",
+    }
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.app" and record.message == "http_health_degraded"
+    ]
+    assert records
+    assert records[-1].vector_store == "chroma"
+    assert records[-1].store_connected is False
+    assert records[-1].detail == "store unavailable"
+
+
+def test_check_store_health_degrades_without_exposing_backend_error(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert backend connection failures become sanitized readiness failures.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the selected store probe.
+        caplog: Pytest log capture fixture for structured readiness fields.
+    """
+
+    class FailingStore:
+        """Store stub that simulates an unavailable backend."""
+
+        def query(self, embedding: list[float], n_results: int) -> list[object]:
+            """Raise a backend-like connection error."""
+
+            raise ConnectionError("postgresql://user:password@example/deploydesk")
+
+    monkeypatch.setattr(app_module, "_store_for_health", lambda vector_store_name: FailingStore())
+    caplog.set_level("INFO", logger="deploydesk.app")
+
+    response = app_module.check_store_health()
+
+    assert response.ready is False
+    assert response.store_connected is False
+    assert response.vector_store == "chroma"
+    assert response.detail == "ConnectionError"
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.app" and record.message == "http_health_probe_failed"
+    ]
+    assert records
+    assert records[-1].error_type == "ConnectionError"
+    assert records[-1].detail == "ConnectionError"
+
+
+def test_src_app_shim_exports_fastapi_app_for_uvicorn_command() -> None:
+    """Assert the documented ``uvicorn src.app:app`` target resolves."""
+
+    from src.app import app as shim_app
+
+    assert shim_app is app
+
+
+def _answer_json(
+    *,
+    text: str,
+    citations: list[tuple[str, str]],
+    needs_escalation: bool = False,
+    confidence: float = 0.82,
+) -> str:
+    return json.dumps(
+        {
+            "text": text,
+            "citations": [
+                {"doc_id": doc_id, "chunk_id": chunk_id}
+                for doc_id, chunk_id in citations
+            ],
+            "confidence": confidence,
+            "needs_escalation": needs_escalation,
+        }
+    )

@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m3-ring2 T2b pgvector adapter (2026-07-08)",
+        "## Reflects: m3-ring2 T3 FastAPI surface (2026-07-09)",
     ]
 
 
@@ -31,7 +31,7 @@ def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
     mermaid_blocks = re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL)
 
-    assert len(mermaid_blocks) == 7
+    assert len(mermaid_blocks) == 8
     assert mermaid_blocks[0].startswith("flowchart LR\n")
     assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 8
     assert "config.py" not in mermaid_blocks[0]
@@ -55,7 +55,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         flags=re.MULTILINE | re.DOTALL,
     )
 
-    assert len(scenario_sections) == 5
+    assert len(scenario_sections) == 6
     for section in scenario_sections:
         assert section.count("```mermaid") == 1
         assert section.count("**Example:**") == 1
@@ -70,6 +70,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     for module_path in (
         "../src/deploydesk/__init__.py",
         "../src/deploydesk/answer.py",
+        "../src/deploydesk/app.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/eval.py",
         "../src/deploydesk/embeddings.py",
@@ -82,6 +83,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/retrieval/store.py",
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",
+        "../src/app.py",
     ):
         assert module_path in text
 
@@ -100,6 +102,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
     for module_name in (
         "__init__.py",
         "answer.py",
+        "app.py",
         "cli.py",
         "config.py",
         "embeddings.py",

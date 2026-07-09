@@ -142,13 +142,13 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (pgvector impl + store selection)
     - [x] staged for commit (not committed per session request)
 
-- [ ] **T3 — Thin FastAPI surface: `POST /query` + `GET /health`**
+- [x] **T3 — Thin FastAPI surface: `POST /query` + `GET /health`**
   - Tool: implementer + VS Code.
   - Steps: wrap the existing loop; the route must reach `answer_query` (and therefore the fail-closed check) via the same path the CLI uses — no shortcut to retrieval/tools around the escalation gate.
     ```python
     # src/app.py -> FastAPI
     #   POST /query {question} -> answer_query(question, client=...) -> Answer (JSON)
-    #   GET  /health          -> 200 + store connectivity check
+    #   GET  /health          -> 200 when ready, 503 when degraded + store connectivity body
     ```
     ```bash
     pip install fastapi uvicorn
@@ -156,12 +156,12 @@
     ```
     Test (`tests/test_app.py`): a refund-issue request over HTTP returns `needs_escalation=true` and performs no action; a normal question returns cited answers identical to the CLI.
   - Done when:
-    - [ ] `/query` returns schema-valid, cited answers matching the CLI for the same inputs
-    - [ ] `/health` reports readiness including store connectivity
-    - [ ] fail-closed escalation asserted **over HTTP** by test
-    - [ ] ADR added: `docs/adr/NNNN-http-surface-fastapi.md` (Context: Cloud Run needs an HTTP server + health check; the loop is still single-pass, no branching · Decision: thin FastAPI wrapper over `answer_query`, orchestration framework deferred · Alternatives: adopt LangGraph now, Flask, a bare ASGI handler · Consequences: LangGraph lands in Ring 3 where write-paths/tool-chaining make branching real — this ADR is why one framework arrives and the other doesn't). Link it from ARCHITECTURE.md
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (service module + request flow; links the ADR)
-    - [ ] committed
+    - [x] `/query` returns schema-valid, cited answers matching the CLI for the same inputs
+    - [x] `/health` reports readiness including store connectivity, with degraded readiness as HTTP 503
+    - [x] fail-closed escalation asserted **over HTTP** by test
+    - [x] ADR added: `docs/adr/0006-http-surface-fastapi.md` (Context: Cloud Run needs an HTTP server + health check; the loop is still single-pass, no branching · Decision: thin FastAPI wrapper over `answer_query`, orchestration framework deferred · Alternatives: adopt LangGraph now, Flask, a bare ASGI handler · Consequences: LangGraph lands in Ring 3 where write-paths/tool-chaining make branching real — this ADR is why one framework arrives and the other doesn't). Link it from ARCHITECTURE.md
+    - [x] `docs/ARCHITECTURE.md` updated in-change (service module + request flow; links the ADR)
+    - [x] staged for commit (not committed per session request)
 
 - [ ] **T4 — Containerize + env-var config (+ `.env.example`)**
   - Tool: implementer + VS Code.
@@ -234,7 +234,9 @@
 - Pre-committed for Ring 2: `retrieve()` calls Chroma inline today, so extract the `VectorStore` seam (T2a) *before* adding pgvector (T2b). Put the seam at the embedding boundary — `retrieve()` embeds and passes the vector down — so both stores get the identical query embedding by construction.
 - Watch for Ring 2: the Chroma collection is created via `get_or_create_collection` with no `hnsw:space`, so it's Chroma's default `l2` (**squared** L2). pgvector parity = `vector_l2_ops` / `<->`, but `<->` is Euclidean (non-squared) — square it to match Chroma's scale, or confirm `_combined_score` uses distance only for monotonic ranking. Parity-test top-k chunk ids, not just eval aggregates: an aggregate can stay flat while individual rankings move.
 - Found mid-ring: T6 deployed with `VECTOR_STORE=pgvector` but no served Postgres was provisioned anywhere — `docker compose` is dev-only. A deploy task must name where its stateful dependency lives, or it stalls mid-session. Resolution: Cloud SQL (smallest tier, stop-when-idle), public-IP + SSL to preserve the `DATABASE_URL` contract.
-- 2026-__-__: …
+- 2026-07-09: HTTP transport stays safest when it is dependency wiring over the same product
+  loop. FastAPI overrides let tests prove `/query` uses `answer_query` and preserves
+  fail-closed escalation without requiring a live model or ambient vector store.
 
 ## Close checklist
 - [ ] All tasks checked (T8 optional)
