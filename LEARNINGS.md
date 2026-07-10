@@ -153,3 +153,20 @@ testable over HTTP: refund/write requests must return the same fail-closed escal
 retrieval, tools, or model calls, while normal questions match the shared answer loop's JSON.
 Readiness endpoints need status-line semantics too: a degraded store returns HTTP 503, not just
 `ready=false` in a 200 body, so the platform can gate traffic.
+
+## 2026-07-09 — Container images should not depend on ignored local state
+Context: Ring 2 T4 added Docker packaging while local Chroma remains a supported default and
+`.dockerignore` correctly excludes the developer `.chroma` directory.
+Lesson: excluding local vector-store state is not enough; the default container run path still needs
+an ingested store or readiness will degrade immediately. Build public/synthetic Chroma state inside
+the image for local smoke runs, and use env-selected pgvector for served-store deployments.
+
+## 2026-07-10 — Request logs should trace behavior without raw customer text
+Context: Ring 2 T5 added one structured JSON log line per completed HTTP `/query` request with
+retrieved chunks, tool calls, escalation decision, and latency.
+Lesson: proto-observability is most useful when it reuses the product loop's typed trace instead of
+reconstructing behavior at the transport edge. Keep logs debuggable but privacy-preserving: log
+query length plus a short hash, chunk ids, tool names, and tool argument keys, not raw query text or
+tool argument values. T5 intentionally emits JSON as the log message to satisfy the one-JSON-line
+requirement; a later observability backend should standardize that with the service's
+`logger.info("event", extra={...})` transport/error logs so downstream parsing has one shape.

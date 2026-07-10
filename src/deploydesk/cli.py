@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TextIO
 
 from deploydesk.answer import Retriever, answer_with_trace, baseline_extract
-from deploydesk.config import load_local_env
+from deploydesk.config import configured_llm_api_key, load_local_env
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
 from deploydesk.retrieve import Chunk, retrieve
@@ -114,10 +114,18 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 def _build_llm_client(model: str | None) -> LLMClient:
     if not model:
         raise RuntimeError(
-            "Set DEPLOYDESK_LLM_MODEL or pass --model, and configure ANTHROPIC_API_KEY "
-            "to use the LLM product path. Use --baseline for an offline extractor smoke run."
+            "Set DEPLOYDESK_LLM_MODEL or pass --model, and configure LLM_API_KEY "
+            "or ANTHROPIC_API_KEY to use the LLM product path. Use --baseline "
+            "for an offline extractor smoke run."
         )
-    return AnthropicLLMClient(model=model)
+    try:
+        api_key = configured_llm_api_key()
+    except ValueError as exc:
+        raise RuntimeError(
+            "Configure LLM_API_KEY or ANTHROPIC_API_KEY to use the LLM product path. "
+            "Use --baseline for an offline extractor smoke run."
+        ) from exc
+    return AnthropicLLMClient(model=model, api_key=api_key)
 
 
 def _baseline_run(

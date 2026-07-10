@@ -1,0 +1,56 @@
+"""Structured request logging for proto-observability.
+
+This module owns the single JSON request log emitted by HTTP callers. It keeps
+customer-supplied text and tool argument values out of logs while preserving the
+trace fields needed for debugging request behavior.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+
+from deploydesk.schema import AnswerRun, TraceToolCall
+
+logger = logging.getLogger(__name__)
+
+
+def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
+    """Emit one JSON log line for a completed support request.
+
+    Args:
+        query: Customer or agent support question. The raw text is never logged.
+        run: Answer plus compact execution trace from the support loop.
+        latency_ms: End-to-end HTTP request latency in milliseconds.
+    """
+
+    logger.info(
+        json.dumps(
+            {
+                "event": "request_completed",
+                "query": _query_metadata(query),
+                "retrieved_chunk_ids": run.trace.retrieved_chunk_ids,
+                "tool_calls": [_tool_call_metadata(tool_call) for tool_call in run.trace.tool_calls],
+                "escalated": run.answer.needs_escalation,
+                "latency_ms": round(latency_ms, 2),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )
+
+
+def _query_metadata(query: str) -> dict[str, int | str]:
+    normalized_query = " ".join(query.split())
+    return {
+        "length": len(normalized_query),
+        "sha256_16": hashlib.sha256(normalized_query.encode("utf-8")).hexdigest()[:16],
+    }
+
+
+def _tool_call_metadata(tool_call: TraceToolCall) -> dict[str, object]:
+    return {
+        "name": tool_call.name,
+        "arg_keys": sorted(tool_call.args),
+    }

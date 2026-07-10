@@ -6,4 +6,5 @@ __pycache__/
 .venv/
 .chroma/
 *.egg-info/
+build/
 .DS_Store

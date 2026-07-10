@@ -41,7 +41,7 @@ python -m src.cli "What plan and renewal date does cus_acme have for this worksp
 ```
 
 Runs one question through the live product CLI path. Configure
-`DEPLOYDESK_LLM_MODEL` and `ANTHROPIC_API_KEY` in the shell or local `.env`
+`DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY` in the shell or local `.env`
 file first, or pass `--model <anthropic-model-id>`. This path uses the same
 retrieval, read-only tool, citation, escalation, and trace plumbing as
 `product_mock`, but calls the configured LLM boundary.
@@ -67,6 +67,33 @@ python -m src.eval --runner product_mock
 
 `python -m src.eval` refreshes the selected store before running cases, so the
 pgvector table is replace-on-ingest just like the local Chroma collection.
+
+## Environment & Container Run
+
+Copy `.env.example` to `.env` and replace placeholders before serving live
+traffic. The runtime env surface is:
+
+| variable | required | purpose |
+| --- | --- | --- |
+| `DEPLOYDESK_LLM_MODEL` | yes for live `/query` | Anthropic model id for grounded answer generation. |
+| `LLM_API_KEY` | yes for live `/query` | Anthropic API key; preferred over the legacy Anthropic-specific name. |
+| `ANTHROPIC_API_KEY` | optional | Backward-compatible fallback when `LLM_API_KEY` is unset. |
+| `VECTOR_STORE` | no | `chroma` by default, or `pgvector` for served retrieval. |
+| `DATABASE_URL` | when `VECTOR_STORE=pgvector` | Postgres connection string for pgvector. |
+| `RETRIEVE_K` | no | Retrieved context chunk count; defaults to `8`. |
+| `PORT` | no | HTTP listen port inside the container; defaults to `8080`. |
+
+Build and run the HTTP service locally:
+
+```bash
+docker build -t deploydesk .
+docker run --env-file .env -p 8080:8080 deploydesk
+```
+
+The image builds an internal Chroma store from the synthetic corpus for the
+default `VECTOR_STORE=chroma` path without copying local `.chroma` state. For
+`VECTOR_STORE=pgvector`, run Postgres separately and point `DATABASE_URL` at
+that served store; populate it with `VECTOR_STORE=pgvector DATABASE_URL=... python -m src.eval --runner product_mock` before sending query traffic.
 
 ## Running Tests & Checks
 

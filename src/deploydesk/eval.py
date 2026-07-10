@@ -22,13 +22,14 @@ from typing import Literal, TextIO
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from deploydesk.answer import answer_with_trace, baseline_extract
+from deploydesk.config import project_root_from
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 DEFAULT_REPORT_DIR = PROJECT_ROOT / "evals" / "reports"
 RUNNERS = ("product_mock", "baseline_extract")

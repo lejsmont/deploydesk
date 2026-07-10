@@ -1,14 +1,14 @@
 """Thin FastAPI surface for the DeployDesk support loop.
 
 The HTTP layer owns transport concerns only: request validation, dependency
-wiring, and store readiness. Product behavior remains in ``answer_query`` so
+wiring, and store readiness. Product behavior remains in ``answer_with_trace`` so
 CLI and HTTP callers share the same fail-closed escalation gate.
 """
 
 from __future__ import annotations
 
 import logging
-import os
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,16 +16,20 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from deploydesk.answer import Retriever, answer_query
+from deploydesk.answer import Retriever, answer_with_trace
 from deploydesk.config import (
     VectorStoreName,
     configured_database_url,
+    configured_llm_api_key,
+    configured_llm_model,
+    configured_retrieve_k,
     configured_vector_store,
     load_local_env,
 )
 from deploydesk.embeddings import EMBEDDING_DIMENSIONS
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
+from deploydesk.obs import log_request_trace
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import StoreNotIngestedError, VectorStore
@@ -33,7 +37,6 @@ from deploydesk.retrieve import retrieve
 from deploydesk.schema import Answer
 from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
 
-DEFAULT_RETRIEVE_K = 8
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="DeployDesk", version="0.1.0")
@@ -78,21 +81,23 @@ def get_llm_client() -> LLMClient:
     """
 
     load_local_env()
-    model = os.environ.get("DEPLOYDESK_LLM_MODEL")
-    if not model:
+    try:
+        model = configured_llm_model()
+        api_key = configured_llm_api_key()
+    except ValueError as exc:
         logger.info(
             "http_query_unavailable",
-            extra={"reason": "missing_llm_model"},
+            extra={"reason": _llm_config_reason(str(exc))},
         )
         raise HTTPException(
             status_code=503,
             detail=(
-                "DEPLOYDESK_LLM_MODEL is required for /query; configure it with "
-                "ANTHROPIC_API_KEY before serving live traffic"
+                "DEPLOYDESK_LLM_MODEL and LLM_API_KEY, or legacy ANTHROPIC_API_KEY, "
+                "are required for /query before serving live traffic"
             ),
-        )
+        ) from exc
     try:
-        return AnthropicLLMClient(model=model)
+        return AnthropicLLMClient(model=model, api_key=api_key)
     except RuntimeError as exc:
         logger.info(
             "http_query_unavailable",
@@ -122,7 +127,15 @@ def get_chroma_dir() -> Path:
 def get_retrieve_k() -> int:
     """Return the retrieval context size used by the HTTP answer route."""
 
-    return DEFAULT_RETRIEVE_K
+    load_local_env()
+    try:
+        return configured_retrieve_k()
+    except ValueError as exc:
+        logger.info(
+            "http_query_unavailable",
+            extra={"reason": "invalid_retrieve_k"},
+        )
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 def get_health_checker() -> Callable[[], HealthResponse]:
@@ -158,7 +171,8 @@ def post_query(
     """
 
     try:
-        return answer_query(
+        started = time.perf_counter()
+        run = answer_with_trace(
             request.question,
             client=client,
             k=k,
@@ -166,6 +180,12 @@ def post_query(
             retriever=retriever,
             tool_registry=tool_registry,
         )
+        log_request_trace(
+            query=request.question,
+            run=run,
+            latency_ms=(time.perf_counter() - started) * 1000,
+        )
+        return run.answer
     except ValueError as exc:
         logger.info(
             "http_query_unavailable",
@@ -256,3 +276,11 @@ def _readiness_detail(exc: Exception) -> str:
     if isinstance(exc, RuntimeError | StoreNotIngestedError | ValueError):
         return str(exc)
     return type(exc).__name__
+
+
+def _llm_config_reason(message: str) -> str:
+    if "DEPLOYDESK_LLM_MODEL" in message:
+        return "missing_llm_model"
+    if "LLM_API_KEY" in message or "ANTHROPIC_API_KEY" in message:
+        return "missing_llm_api_key"
+    return "invalid_llm_config"

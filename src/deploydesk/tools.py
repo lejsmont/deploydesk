@@ -15,7 +15,9 @@ from typing import Any
 
 from pydantic import BaseModel
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+from deploydesk.config import project_root_from
+
+PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_FIXTURES_DIR = PROJECT_ROOT / "data" / "fixtures"
 READ_ONLY_TOOL_ALLOWLIST = frozenset({"get_subscription", "get_invoice"})
 CUSTOMER_ID_PATTERN = re.compile(r"\b(cus_[a-z0-9_]+)\b", re.IGNORECASE)

@@ -6,10 +6,9 @@ mock the boundary and production code has one integration point to audit.
 
 from __future__ import annotations
 
-import os
 from typing import Protocol
 
-from deploydesk.config import load_local_env
+from deploydesk.config import configured_llm_api_key, load_local_env
 
 
 class LLMClient(Protocol):
@@ -37,13 +36,14 @@ class AnthropicLLMClient:
 
     Args:
         model: Anthropic model identifier.
-        api_key: Optional API key. Defaults to ``ANTHROPIC_API_KEY``.
+        api_key: Optional API key. Defaults to the configured Anthropic API key
+            from ``LLM_API_KEY`` or legacy ``ANTHROPIC_API_KEY``.
 
     Raises:
-        RuntimeError: If the optional ``anthropic`` package is unavailable.
+        RuntimeError: If the required ``anthropic`` package is unavailable.
 
     Assumes:
-        The caller has installed the optional SDK and configured credentials.
+        The runtime dependencies are installed and credentials are configured.
     """
 
     def __init__(self, model: str, api_key: str | None = None) -> None:
@@ -52,11 +52,11 @@ class AnthropicLLMClient:
             from anthropic import Anthropic
         except ImportError as exc:
             raise RuntimeError(
-                "anthropic is not installed; install the optional SDK to use AnthropicLLMClient"
+                "anthropic is unavailable; reinstall the project dependencies to use AnthropicLLMClient"
             ) from exc
 
         self._model = model
-        self._client = Anthropic(api_key=api_key or os.environ.get("ANTHROPIC_API_KEY"))
+        self._client = Anthropic(api_key=api_key or configured_llm_api_key())
 
     def generate(self, prompt: str) -> str:
         """Generate raw text from the configured Anthropic model.

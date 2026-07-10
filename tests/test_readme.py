@@ -43,4 +43,4 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
         in text
     )
     assert "DEPLOYDESK_LLM_MODEL" in text
-    assert "ANTHROPIC_API_KEY" in text
+    assert "LLM_API_KEY" in text

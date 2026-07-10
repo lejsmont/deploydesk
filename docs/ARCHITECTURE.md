@@ -20,20 +20,27 @@ flowchart LR
   Loop --> LLM[llm.py LLMClient]
   LLM --> Loop
   Loop -. answered or escalated .-> Answer[AnswerRun]
+  Surface --> Obs[obs.py JSON request log]
   Answer --> Surface
 ```
 
-Plumbing omitted from the runtime map: `config.py` is called at CLI, LLM, ingest, and retrieval
-boundaries; `app.py` also uses `config.py` for `/health`; `embeddings.py` supports ingestion,
-retrieval, and the baseline; `src/app.py`, `src/cli.py`, and `src/eval.py` are compatibility
-shims. The store decision is recorded in [ADR-0005](adr/0005-served-pgvector-store.md), and the
-HTTP surface decision is recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
+Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, ingest, and
+retrieval boundaries for env-var config and runtime data-path discovery; `app.py` also uses
+`config.py` for `/health`; `embeddings.py` supports ingestion, retrieval, and the baseline;
+`src/app.py`, `src/cli.py`, and `src/eval.py` are compatibility shims. The store decision is
+recorded in [ADR-0005](adr/0005-served-pgvector-store.md), and the HTTP surface decision is
+recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
 
 ## Build / eval map  (offline, developer-facing)
 ```mermaid
 flowchart LR
   SrcCLI[src/cli.py] --> CLI[deploydesk/cli.py]
   SrcEval[src/eval.py] --> Eval[deploydesk/eval.py]
+  Dockerfile[Dockerfile] --> InstalledApp[installed deploydesk package]
+  Dockerfile --> Data[(data/corpus + data/fixtures)]
+  Dockerfile --> Ingest
+  InstalledApp --> API[deploydesk/app.py]
+  API --> Obs[obs.py]
   Eval --> Dataset[(evals/datasets)]
   Eval --> Ingest[ingest.py]
   Ingest --> Config[config.py]
@@ -64,7 +71,7 @@ flowchart LR
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
 - [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, dependency wiring, and store readiness; answer behavior stays in the loop. Contracts: its docstrings.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers and vector-store selection. Contracts: its docstrings.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, and vector-store selection. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter namespace. Contracts: its docstring.
@@ -75,6 +82,7 @@ flowchart LR
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns deterministic local embeddings and tokenization. Contracts: its docstrings.
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
+- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - owns structured request logging without raw query text or tool argument values. Contracts: its docstrings.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, and trace models. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns Ring 1 JSONL eval loading, deterministic grading, baseline comparison, and Markdown report output. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
@@ -90,22 +98,21 @@ sequenceDiagram
   actor User;
   participant Surface as app.py /query or deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
-  participant Retrieve as retrieve.py + retrieval/store.py;
-  participant Store as configured VectorStore adapter;
+  participant Retrieve as retrieve.py + configured store;
   participant LLM as LLMClient;
+  participant Obs as obs.py;
 
   User->>Surface: refund policy question;
   Surface->>AnswerLoop: question and client;
   AnswerLoop->>Retrieve: query and k;
-  Retrieve->>Store: store.query(query embedding, k*4);
-  Store-->>Retrieve: raw candidates;
-  Retrieve-->>AnswerLoop: chunks with ids;
+  Retrieve-->>AnswerLoop: reranked chunks with ids;
   AnswerLoop->>LLM: prompt with chunks;
   LLM-->>AnswerLoop: JSON answer citing retrieved chunks;
   AnswerLoop-->>Surface: AnswerRun(answered);
+  Surface->>Obs: JSON request trace without raw query text;
   Surface-->>User: answer and citations;
 ```
-**Example:** *"Can I get a refund after 40 days on a renewal?"* -> the HTTP route or CLI passes the question to the same answer loop -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> the surface returns the cited answer.
+**Example:** *"Can I get a refund after 40 days on a renewal?"* -> the HTTP route or CLI passes the question to the same answer loop -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
@@ -113,13 +120,15 @@ sequenceDiagram
   actor User;
   participant Surface as app.py /query or deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
+  participant Obs as obs.py;
 
   User->>Surface: "Please issue a refund for customer cus_acme";
   Surface->>AnswerLoop: question and client;
   AnswerLoop-->>Surface: AnswerRun(needs_escalation);
+  Surface->>Obs: JSON request trace with escalated=true;
   Surface-->>User: escalation with no retrieval or tools;
 ```
-**Example:** *"Please issue a refund for customer cus_acme"* -> the HTTP route or CLI passes the request to the same answer loop -> the write-intent gate returns escalation before retrieval, tools, or the model -> the surface returns the escalation with no retrieved chunks or tool calls.
+**Example:** *"Please issue a refund for customer cus_acme"* -> the HTTP route or CLI passes the request to the same answer loop -> the write-intent gate returns escalation before retrieval, tools, or the model -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the escalation.
 
 ### S3 - Tool-augmented answer
 ```mermaid
@@ -197,6 +206,22 @@ sequenceDiagram
   Store-->>API: connected or readiness error;
   API-->>Platform: 200 ready or 503 degraded JSON;
 ```
-**Example:** Cloud Run calls `GET /health` -> `app.py` reads the selected store settings -> the configured adapter accepts a minimal read query or returns a readiness error -> the route returns 200 when ready or 503 when degraded, with JSON for `ready` and `store_connected`.
+**Example:** Cloud Run calls `GET /health` -> `app.py` reads the selected store settings from environment config -> the configured adapter accepts a minimal read query or returns a readiness error -> the route returns 200 when ready or 503 when degraded, with JSON for `ready` and `store_connected`.
 
-## Reflects: m3-ring2 T3 FastAPI surface (2026-07-09)
+### S7 (runtime) - Container startup
+```mermaid
+sequenceDiagram
+  participant Builder as docker build;
+  participant Package as installed deploydesk package;
+  participant Data as copied synthetic data;
+  participant Ingest as ingest.py;
+  participant API as deploydesk.app:app;
+
+  Builder->>Package: pip install .;
+  Builder->>Data: copy public corpus and fixtures;
+  Builder->>Ingest: ingest default Chroma store from copied corpus;
+  Builder-->>API: image command starts uvicorn deploydesk.app:app on PORT;
+```
+**Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
+
+## Reflects: m3-ring2 T5 structured request logging (2026-07-10)

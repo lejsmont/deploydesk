@@ -11,8 +11,12 @@ import pytest
 from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
     configured_database_url,
+    configured_llm_api_key,
+    configured_llm_model,
+    configured_retrieve_k,
     configured_vector_store,
     load_local_env,
+    project_root_from,
     suppress_chroma_telemetry_logging,
 )
 
@@ -70,6 +74,24 @@ def test_load_local_env_ignores_missing_file(tmp_path: Path) -> None:
     """
 
     assert load_local_env(tmp_path / ".env") == set()
+
+
+def test_project_root_from_prefers_cwd_with_data_for_installed_container(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert installed-package runs can find data copied beside the workdir.
+
+    Args:
+        tmp_path: Pytest-managed directory that simulates ``/app``.
+        monkeypatch: Pytest fixture for isolated working-directory mutation.
+    """
+
+    (tmp_path / "data" / "corpus").mkdir(parents=True)
+    (tmp_path / "data" / "fixtures").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+
+    assert project_root_from(Path("/usr/local/lib/python3.12/site-packages/deploydesk/config.py")) == tmp_path
 
 
 def test_load_local_env_supports_export_prefix_for_unset_variable(
@@ -171,3 +193,81 @@ def test_configured_database_url_returns_env_value(monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("DATABASE_URL", "postgresql://deploydesk:deploydesk@localhost/deploydesk")
 
     assert configured_database_url() == "postgresql://deploydesk:deploydesk@localhost/deploydesk"
+
+
+def test_configured_llm_model_requires_nonblank_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert live model selection is explicit environment config."""
+
+    monkeypatch.delenv("DEPLOYDESK_LLM_MODEL", raising=False)
+
+    with pytest.raises(ValueError, match="DEPLOYDESK_LLM_MODEL"):
+        configured_llm_model()
+
+
+def test_configured_llm_model_returns_env_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert the live model id is read from environment only."""
+
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "claude-example")
+
+    assert configured_llm_model() == "claude-example"
+
+
+def test_configured_llm_api_key_prefers_generic_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert container-facing LLM_API_KEY is the primary secret name."""
+
+    monkeypatch.setenv("LLM_API_KEY", "generic-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "legacy-key")
+
+    assert configured_llm_api_key() == "generic-key"
+
+
+def test_configured_llm_api_key_accepts_legacy_anthropic_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert existing local Anthropic env files keep working during the rename."""
+
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "legacy-key")
+
+    assert configured_llm_api_key() == "legacy-key"
+
+
+def test_configured_llm_api_key_requires_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert live LLM calls cannot start without an API key."""
+
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    with pytest.raises(ValueError, match="LLM_API_KEY or ANTHROPIC_API_KEY"):
+        configured_llm_api_key()
+
+
+def test_configured_retrieve_k_defaults_to_ring_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert retrieval context size defaults to the existing Ring 1 value."""
+
+    monkeypatch.delenv("RETRIEVE_K", raising=False)
+
+    assert configured_retrieve_k() == 8
+
+
+def test_configured_retrieve_k_returns_positive_env_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert retrieval context size can be tuned from environment."""
+
+    monkeypatch.setenv("RETRIEVE_K", "5")
+
+    assert configured_retrieve_k() == 5
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "not-int"])
+def test_configured_retrieve_k_rejects_invalid_value(
+    value: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert invalid retrieval sizes fail closed during configuration."""
+
+    monkeypatch.setenv("RETRIEVE_K", value)
+
+    with pytest.raises(ValueError, match="RETRIEVE_K"):
+        configured_retrieve_k()

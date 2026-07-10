@@ -17,6 +17,7 @@ from deploydesk.config import (
     VectorStoreName,
     configured_database_url,
     configured_vector_store,
+    project_root_from,
     suppress_chroma_telemetry_logging,
 )
 from deploydesk.embeddings import embed_texts
@@ -24,7 +25,7 @@ from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 DEFAULT_CHROMA_DIR = PROJECT_ROOT / ".chroma"
 COLLECTION_NAME = "deploydesk_corpus"

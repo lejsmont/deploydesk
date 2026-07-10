@@ -13,12 +13,36 @@ import re
 from pathlib import Path
 from typing import Literal
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 CHROMA_TELEMETRY_LOGGER = "chromadb.telemetry.product.posthog"
 VectorStoreName = Literal["chroma", "pgvector"]
 DEFAULT_VECTOR_STORE: VectorStoreName = "chroma"
+DEFAULT_RETRIEVE_K = 8
+
+
+def project_root_from(module_file: Path) -> Path:
+    """Return the runtime project root for source-tree or installed-package runs.
+
+    Args:
+        module_file: ``__file__`` path for a DeployDesk module.
+
+    Returns:
+        Directory containing the repository-style ``data`` folder, preferring
+        the current working directory for installed container images.
+
+    Assumes:
+        Container images run from ``/app`` after copying public synthetic data there.
+    """
+
+    # why: Installed container images copy public data beside WORKDIR=/app, outside site-packages.
+    cwd = Path.cwd()
+    if (cwd / "data" / "corpus").is_dir() and (cwd / "data" / "fixtures").is_dir():
+        return cwd
+    return module_file.resolve().parents[2]
+
+
+PROJECT_ROOT = project_root_from(Path(__file__))
+DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 
 
 def load_local_env(env_file: Path = DEFAULT_ENV_FILE) -> set[str]:
@@ -100,6 +124,64 @@ def configured_database_url() -> str:
     if not database_url:
         raise ValueError("DATABASE_URL is required when VECTOR_STORE=pgvector")
     return database_url
+
+
+def configured_llm_model() -> str:
+    """Return the configured model identifier for live LLM calls.
+
+    Returns:
+        The nonblank ``DEPLOYDESK_LLM_MODEL`` environment value.
+
+    Raises:
+        ValueError: If ``DEPLOYDESK_LLM_MODEL`` is unset or blank.
+    """
+
+    model = os.environ.get("DEPLOYDESK_LLM_MODEL", "").strip()
+    if not model:
+        raise ValueError("DEPLOYDESK_LLM_MODEL is required for live LLM calls")
+    return model
+
+
+def configured_llm_api_key() -> str:
+    """Return the configured Anthropic API key for live LLM calls.
+
+    Returns:
+        The nonblank ``LLM_API_KEY`` environment value, or the legacy
+        ``ANTHROPIC_API_KEY`` value when present.
+
+    Raises:
+        ValueError: If neither supported API-key environment variable is set.
+    """
+
+    api_key = os.environ.get("LLM_API_KEY", "").strip()
+    if api_key:
+        return api_key
+
+    legacy_api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if legacy_api_key:
+        return legacy_api_key
+
+    raise ValueError("LLM_API_KEY or ANTHROPIC_API_KEY is required for live LLM calls")
+
+
+def configured_retrieve_k() -> int:
+    """Return the configured retrieval context size.
+
+    Returns:
+        Positive integer from ``RETRIEVE_K``, defaulting to 8.
+
+    Raises:
+        ValueError: If ``RETRIEVE_K`` is not a positive integer.
+    """
+
+    raw_value = os.environ.get("RETRIEVE_K", str(DEFAULT_RETRIEVE_K)).strip()
+    try:
+        retrieve_k = int(raw_value)
+    except ValueError as exc:
+        raise ValueError("RETRIEVE_K must be a positive integer") from exc
+    if retrieve_k <= 0:
+        raise ValueError("RETRIEVE_K must be a positive integer")
+    return retrieve_k
 
 
 def _parse_env_line(line: str) -> tuple[str, str] | None:

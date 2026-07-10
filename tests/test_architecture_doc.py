@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m3-ring2 T3 FastAPI surface (2026-07-09)",
+        "## Reflects: m3-ring2 T5 structured request logging (2026-07-10)",
     ]
 
 
@@ -31,9 +31,9 @@ def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
     mermaid_blocks = re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL)
 
-    assert len(mermaid_blocks) == 8
+    assert len(mermaid_blocks) == 9
     assert mermaid_blocks[0].startswith("flowchart LR\n")
-    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 8
+    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 9
     assert "config.py" not in mermaid_blocks[0]
     assert "embeddings.py" not in mermaid_blocks[0]
     assert mermaid_blocks[1].startswith("flowchart LR\n")
@@ -50,12 +50,12 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
 
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
     scenario_sections = re.findall(
-        r"^### S\d(?: \(developer\))? - .+?(?=^### S\d|\n## Reflects:)",
+        r"^### S\d(?: \((?:developer|runtime)\))? - .+?(?=^### S\d|\n## Reflects:)",
         text,
         flags=re.MULTILINE | re.DOTALL,
     )
 
-    assert len(scenario_sections) == 6
+    assert len(scenario_sections) == 7
     for section in scenario_sections:
         assert section.count("```mermaid") == 1
         assert section.count("**Example:**") == 1
@@ -76,6 +76,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/embeddings.py",
         "../src/deploydesk/ingest.py",
         "../src/deploydesk/llm.py",
+        "../src/deploydesk/obs.py",
         "../src/deploydesk/retrieve.py",
         "../src/deploydesk/retrieval/__init__.py",
         "../src/deploydesk/retrieval/chroma_store.py",
@@ -109,6 +110,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "eval.py",
         "ingest.py",
         "llm.py",
+        "obs.py",
         "retrieve.py",
         "retrieval/__init__.py",
         "retrieval/chroma_store.py",

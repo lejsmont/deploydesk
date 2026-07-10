@@ -163,7 +163,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (service module + request flow; links the ADR)
     - [x] staged for commit (not committed per session request)
 
-- [ ] **T4 — Containerize + env-var config (+ `.env.example`)**
+- [x] **T4 — Containerize + env-var config (+ `.env.example`)**
   - Tool: implementer + VS Code.
   - Steps: one Dockerfile; all config from the environment; no secrets baked into the image. Consolidate the env surface introduced across the ring into a single documented `.env.example`.
     ```bash
@@ -177,7 +177,7 @@
     ```
   - Done when: `docker build` + `docker run` serves the API locally from env-only config; `.env.example` lists every var the app reads (placeholders only); no secret present in the image or source; committed.
 
-- [ ] **T5 — Structured request logging (proto-observability)**
+- [x] **T5 — Structured request logging (proto-observability)**
   - Tool: implementer + VS Code.
   - Steps: one structured (JSON) log line per request; full Langfuse tracing stays a later ring.
     ```python

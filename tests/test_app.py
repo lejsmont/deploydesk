@@ -103,6 +103,50 @@ def test_post_query_refund_action_escalates_before_retrieval_tools_or_model(
     get_subscription.assert_not_called()
 
 
+def test_post_query_emits_structured_request_log_for_escalation(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert completed HTTP requests emit one JSON trace log line.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through app dependencies.
+        caplog: Pytest log capture fixture for structured request fields.
+    """
+
+    raw_question = "Please issue a refund for ada@example.com customer cus_acme."
+    retriever = Mock()
+    client = Mock()
+    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
+    caplog.set_level("INFO", logger="deploydesk.obs")
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": raw_question},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    records = [record for record in caplog.records if record.name == "deploydesk.obs"]
+    assert len(records) == 1
+    payload = json.loads(records[0].message)
+    assert payload["event"] == "request_completed"
+    assert payload["query"]["length"] == len(raw_question)
+    assert len(payload["query"]["sha256_16"]) == 16
+    assert payload["retrieved_chunk_ids"] == []
+    assert payload["tool_calls"] == []
+    assert payload["escalated"] is True
+    assert payload["latency_ms"] >= 0
+    assert "ada@example.com" not in records[0].message
+    assert "cus_acme" not in records[0].message
+    retriever.assert_not_called()
+    client.generate.assert_not_called()
+
+
 def test_post_query_logs_retrieval_setup_failure(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
@@ -152,6 +196,8 @@ def test_post_query_logs_missing_llm_configuration(
     """
 
     monkeypatch.delenv("DEPLOYDESK_LLM_MODEL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(app_module, "load_local_env", lambda: set())
     caplog.set_level("INFO", logger="deploydesk.app")
 
@@ -168,6 +214,82 @@ def test_post_query_logs_missing_llm_configuration(
     ]
     assert records
     assert records[-1].reason == "missing_llm_model"
+
+
+def test_post_query_logs_missing_llm_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert missing HTTP API-key configuration is logged as unavailable.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+        caplog: Pytest log capture fixture for structured transport fields.
+    """
+
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "claude-example")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(app_module, "load_local_env", lambda: set())
+    caplog.set_level("INFO", logger="deploydesk.app")
+
+    response = TestClient(app).post(
+        "/query",
+        json={"question": "Can I get a refund after 40 days on a renewal?"},
+    )
+
+    assert response.status_code == 503
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.app" and record.message == "http_query_unavailable"
+    ]
+    assert records
+    assert records[-1].reason == "missing_llm_api_key"
+
+
+def test_post_query_retrieve_k_comes_from_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert HTTP retrieval size is configured through ``RETRIEVE_K``.
+
+    Args:
+        tmp_path: Pytest-managed temporary directory passed through app dependencies.
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    retriever = Mock(return_value=[chunk])
+    client = Mock()
+    client.generate.return_value = _answer_json(
+        text="Renewals are not refundable after the renewal charge is captured.",
+        citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
+    )
+    monkeypatch.setenv("RETRIEVE_K", "3")
+    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "Can I get a refund after 40 days on a renewal?"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    retriever.assert_called_once_with(
+        "Can I get a refund after 40 days on a renewal?",
+        3,
+        tmp_path / "chroma",
+    )
 
 
 def test_get_health_reports_selected_store_readiness() -> None:
