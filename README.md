@@ -1,10 +1,47 @@
 # DeployDesk
 
 DeployDesk is a support-ops agent for a fictional B2B SaaS billing and
-subscription desk. Ring 1 is a local vertical slice: retrieve from the fixed
-support corpus, add fixture-backed read-only account facts, generate cited
-answers through one model boundary, and escalate write actions or unsupported
-requests.
+subscription desk. It helps support teams answer policy questions with cited
+evidence and permitted account facts, while escalating write requests and
+unsupported questions instead of taking action or guessing.
+
+Ring 2 runs that bounded support loop over a served Postgres/pgvector store and
+exposes it through a thin FastAPI service that is containerized for private
+Cloud Run deployment. Chroma remains available as the local default; pgvector
+is the production-representative path. See the [architecture map](docs/ARCHITECTURE.md)
+for request, ingestion, and deployment-facing boundaries.
+
+## Local pgvector HTTP run
+
+This is the served-store path a new engineer can run in about 10–15 minutes.
+Before starting, copy `.env.example` to the ignored `.env` and replace the LLM
+placeholders if you will call `/query`. The explicit local `DATABASE_URL` below
+uses the Compose-only
+`deploydesk:deploydesk` credentials; those are never production credentials.
+
+From the repository root, run these three commands:
+
+```bash
+docker compose up -d db
+VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.ingest
+VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk uvicorn src.app:app --reload
+```
+
+The first command starts pgvector, the second replaces the selected store with
+the synthetic corpus, and the third serves the API at `http://localhost:8000`.
+In a second terminal, confirm readiness, then send a support question after
+setting a real LLM key:
+
+```bash
+curl --fail http://localhost:8000/health
+curl --fail --request POST http://localhost:8000/query \
+  --header 'content-type: application/json' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}'
+```
+
+`python -m src.ingest` is the only population command. Eval refreshes through
+that shared implementation for repeatability, but it is not a deployment step.
+See [Running Tests & Checks](#running-tests--checks) for the quality gate.
 
 ## CLI Commands
 
@@ -60,23 +97,7 @@ Useful CLI options:
 - `--chroma-dir <path>` - point the CLI at a different local Chroma directory.
 - `--model <id>` - override `DEPLOYDESK_LLM_MODEL` for the live product path.
 
-## Local pgvector Store
-
-Chroma remains the default local store. To run the Ring 2 pgvector adapter,
-start Postgres with pgvector, select the store through environment variables,
-and run the same ingest/eval path:
-
-```bash
-docker compose up -d db
-export VECTOR_STORE=pgvector
-export DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
-python -m src.ingest
-python -m src.eval --runner product_mock
-```
-
-`python -m src.ingest` is the production population path; eval invokes the
-same shared ingestion implementation before scoring cases, so both stores are
-replace-on-ingest.
+## Local pgvector checks
 
 Run the real pgvector integration tests against the compose service with:
 
@@ -119,6 +140,11 @@ before sending query traffic.
 
 ## Cloud Run Deployment (human-run)
 
+> Assumes the GCP target is already provisioned — project, billing, enabled APIs, the Cloud SQL
+> instance, and the runtime service account's `roles/secretmanager.secretAccessor` +
+> `roles/cloudsql.client` bindings. Provisioning lives in a private operator runbook, not this
+> repo; this section covers deploying and running the code, not account setup.
+
 The local image verification for this command passed on 2026-07-10. The command
 below is prepared for a human to run; it is intentionally not run by the
 implementer because it changes a billable cloud service.
@@ -141,6 +167,28 @@ gcloud run deploy deploydesk --source . \
 - `--set-env-vars` supplies non-secret served-store and model configuration.
 - `--set-secrets` injects the provisioned database URL and primary LLM API key without putting values in source or command history.
 - `--no-allow-unauthenticated` keeps the Ring 2 service private. Public exposure is deferred until an authentication check is in front of `/query` and spend controls are approved.
+
+### Production population before first query
+
+Cloud Run receives the Cloud SQL connection at runtime, but the pgvector table
+must be populated before it can serve `/query`. An authorized operator runs the
+Cloud SQL Auth Proxy locally in one terminal:
+
+```bash
+cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg
+```
+
+Then, in a second terminal, use the Cloud SQL `postgres` account password—not
+the local Compose `deploydesk:deploydesk` credentials—to populate the served
+store:
+
+```bash
+VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.ingest
+```
+
+The command is replace-on-ingest and can be re-run when the synthetic corpus
+changes. Keep the password out of shell history where possible (for example,
+source it from an operator-managed secret mechanism).
 
 After deployment, an IAM-authorized human can find the private service URL and
 verify both endpoints without changing its IAM policy:
@@ -165,6 +213,7 @@ after discarding one cold-start warm-up:
 
 | metric | value | notes |
 | --- | --- | --- |
+| retrieval parity | same top-8 chunk ids | Fixture-query ranking parity between Chroma and pgvector; asserted by `make test-pgvector` with identical hash embeddings. |
 | p50 latency | 3.66 s | steady-state warm; dominated by retrieval + LLM generation. First (cold-start) request excluded. |
 | tokens/run | ~3,535 in / ~541 out | mean over 20 identical queries (Anthropic Console totals ÷ 20). |
 | cost/run | ~$0.0062 | LLM tokens only, at Haiku 4.5 $1 / $5 per MTok. Cloud Run compute is marginal; Cloud SQL is a fixed hourly cost, tracked separately — not per-run. |
@@ -226,6 +275,7 @@ validation, and trace output. They do not claim live model quality yet.
   dunning suppression, duplicate-charge promises, tax advice, and proration
   cash-out requests.
 
-Ring 1 deliberately keeps Chroma local and the agent loop framework-free. The
-next ring can move infrastructure forward once production engineering and
-deployment are in scope.
+The Ring 1 results remain the deterministic product-path regression baseline.
+Ring 2 retains Chroma for a lightweight local path, migrates the served path to
+pgvector, and keeps the agent loop framework-free until write-path branching
+justifies orchestration in a later ring.

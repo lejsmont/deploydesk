@@ -207,3 +207,13 @@ previous trigger was the eval runner's pre-test refresh.
 Lesson: preserve one `ingest_corpus` implementation and expose it through a thin standalone
 command. Evals may call the same operation to keep fixtures repeatable, while deployment and
 operators can populate a configured store without coupling that side effect to an evaluation run.
+
+## 2026-07-11 — Migration evidence needs both parity and operating numbers
+Context: Ring 2 closed the Chroma-to-pgvector migration and Cloud Run service, but the proof was
+split between adapter tests, deployment notes, and a results table.
+Lesson: publish both kinds of evidence at the project entrypoint: fixture-query top-8 parity under
+identical hash embeddings, plus the deployed service's 3.66 s warm p50 and about $0.0062 LLM
+cost per request (20 identical calls; 3,535 input and 541 output tokens on average). Keep Cloud
+SQL as a fixed infrastructure cost rather than implying it is a per-request charge. A production
+runbook must also state the pre-query population action and distinguish the Cloud SQL `postgres`
+credentials from local Compose credentials.

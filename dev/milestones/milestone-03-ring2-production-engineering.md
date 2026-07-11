@@ -243,7 +243,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (new ingest module + its callers)
     - [x] staged for commit (not committed per session request)
 
-- [ ] **T7 — README run path + migration numbers + close**
+- [x] **T7 — README run path + migration numbers + close**
   - Tool: VS Code (+ implementer for the write-up).
   - Steps: make the repo runnable by a stranger, and close the three gaps this ring surfaced — stale intro, missing prod-population step, results table to fold in.
     ```bash
@@ -267,10 +267,10 @@
     git tag -a m3-ring2 -m "Ring 2 complete: served store + HTTP + container + Cloud Run"
     ```
   - Done when:
-    - [ ] intro reflects the Ring 2 end-state, not Ring 1
-    - [ ] local run path uses `python -m src.ingest` (not eval-as-ingest)
-    - [ ] deploy section documents the prod-population step (Cloud SQL Auth Proxy + `python -m src.ingest`, `postgres` creds)
-    - [ ] Ring 2 results table present (parity + latency + cost)
+    - [x] intro reflects the Ring 2 end-state, not Ring 1
+    - [x] local run path uses `python -m src.ingest` (not eval-as-ingest)
+    - [x] deploy section documents the prod-population step (Cloud SQL Auth Proxy + `python -m src.ingest`, `postgres` creds)
+    - [x] Ring 2 results table present (parity + latency + cost)
     - [ ] a fresh engineer runs it in 10–15 min from the README; tagged `m3-ring2`
 
 - [ ] **T8 — Optional hardening (only if T0–T7 are done; never at their expense)**

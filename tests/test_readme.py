@@ -1,4 +1,4 @@
-"""Tests for the project README's Ring 1 exit-criteria summary."""
+"""Regression tests for the project README's runnable Ring 2 documentation."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
     assert "2 expanded-corpus cases" in text
     assert "8 of 8 expected read-only tool calls" in text
     assert "9 of 18 expected" in text
-    assert "Chroma local" in text
+    assert "Chroma remains available as the local default" in text
     assert "framework-free" in text
 
 
@@ -44,3 +44,40 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     )
     assert "DEPLOYDESK_LLM_MODEL" in text
     assert "LLM_API_KEY" in text
+
+
+def test_readme_documents_ring2_pgvector_http_run_path() -> None:
+    """Assert a new engineer can follow the documented served-store API path.
+
+    The guide must name the standalone ingest command because evaluation is not
+    a deployment population mechanism.
+    """
+
+    text = README.read_text(encoding="utf-8")
+
+    assert "Ring 2" in text.split("## Local pgvector HTTP run", maxsplit=1)[0]
+    assert "## Local pgvector HTTP run" in text
+    assert "docker compose up -d db" in text
+    local_database_url = "postgresql://deploydesk:deploydesk@localhost:5432/deploydesk"
+    assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} python -m src.ingest" in text
+    assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} uvicorn src.app:app --reload" in text
+    assert 'curl --fail http://localhost:8000/health' in text
+
+
+def test_readme_documents_cloud_sql_production_population_and_ring2_results() -> None:
+    """Assert Cloud Run population credentials and migration results stay visible."""
+
+    text = README.read_text(encoding="utf-8")
+
+    cloud_run_section = text.split("## Cloud Run Deployment (human-run)", maxsplit=1)[1]
+    assert "### Production population before first query" in cloud_run_section
+    assert "cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg" in cloud_run_section
+    assert "postgres:<password>" in cloud_run_section
+    assert "postgresql://deploydesk:deploydesk@localhost" not in cloud_run_section.split(
+        "### Production population before first query", maxsplit=1
+    )[1].split("###", maxsplit=1)[0]
+    assert "VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk'" in cloud_run_section
+    assert "python -m src.ingest" in cloud_run_section
+    assert "| retrieval parity | same top-8 chunk ids |" in text
+    assert "| p50 latency | 3.66 s |" in text
+    assert "| cost/run | ~$0.0062 |" in text
