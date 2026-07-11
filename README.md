@@ -68,6 +68,17 @@ python -m src.eval --runner product_mock
 `python -m src.eval` refreshes the selected store before running cases, so the
 pgvector table is replace-on-ingest just like the local Chroma collection.
 
+Run the real pgvector integration tests against the compose service with:
+
+```bash
+make test-pgvector
+```
+
+This starts an isolated `db` compose project, then runs the tests marked
+`requires_database_url`, including a direct `PgvectorVectorStore.query()`
+regression test and the Chroma-to-pgvector ranking parity test. It then runs
+the product-mock eval through the served pgvector ingest and retrieval path.
+
 ## Environment & Container Run
 
 Copy `.env.example` to `.env` and replace placeholders before serving live
@@ -94,6 +105,63 @@ The image builds an internal Chroma store from the synthetic corpus for the
 default `VECTOR_STORE=chroma` path without copying local `.chroma` state. For
 `VECTOR_STORE=pgvector`, run Postgres separately and point `DATABASE_URL` at
 that served store; populate it with `VECTOR_STORE=pgvector DATABASE_URL=... python -m src.eval --runner product_mock` before sending query traffic.
+
+## Cloud Run Deployment (human-run)
+
+The local image verification for this command passed on 2026-07-10. The command
+below is prepared for a human to run; it is intentionally not run by the
+implementer because it changes a billable cloud service.
+
+```bash
+gcloud run deploy deploydesk --source . \
+  --project deploydesk \
+  --region europe-central2 \
+  --max-instances 1 \
+  --add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg \
+  --set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,DEPLOYDESK_LLM_MODEL=claude-haiku-4-5-20251001 \
+  --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest \
+  --no-allow-unauthenticated
+```
+
+- `--source .` builds the service from this repository's Dockerfile.
+- `--project` and `--region` select the provisioned DeployDesk GCP target.
+- `--max-instances 1` bounds the Ring 2 demo's concurrent spend.
+- `--add-cloudsql-instances` mounts the Cloud SQL socket referenced by the provisioned database URL.
+- `--set-env-vars` supplies non-secret served-store and model configuration.
+- `--set-secrets` injects the provisioned database URL and primary LLM API key without putting values in source or command history.
+- `--no-allow-unauthenticated` keeps the Ring 2 service private. Public exposure is deferred until an authentication check is in front of `/query` and spend controls are approved.
+
+After deployment, an IAM-authorized human can find the private service URL and
+verify both endpoints without changing its IAM policy:
+
+```bash
+SERVICE_URL="$(gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.url)')"
+AUTHORIZATION="Authorization: Bearer $(gcloud auth print-identity-token)"
+curl --fail --header "$AUTHORIZATION" "$SERVICE_URL/health"
+curl --fail --request POST --header "$AUTHORIZATION" --header 'content-type: application/json' --data '{"question":"What is the refund window for an annual subscription renewal?"}' "$SERVICE_URL/query"
+```
+
+To measure p50 latency, repeat the synthetic `/query` request at least 20 times
+with curl's `--write-out '%{time_total}'` (discarding a cold-start warm-up first)
+and take the median. For cost/run, read the input/output token totals for the
+batch from the Anthropic Console usage view and divide by the call count.
+
+### Ring 2 Results (deployed service)
+
+Measured against the private Cloud Run service (`claude-haiku-4-5`,
+`VECTOR_STORE=pgvector`, `RETRIEVE_K=8`) on 2026-07-10 — 20 warm `/query` calls
+after discarding one cold-start warm-up:
+
+| metric | value | notes |
+| --- | --- | --- |
+| p50 latency | 3.66 s | steady-state warm; dominated by retrieval + LLM generation. First (cold-start) request excluded. |
+| tokens/run | ~3,535 in / ~541 out | mean over 20 identical queries (Anthropic Console totals ÷ 20). |
+| cost/run | ~$0.0062 | LLM tokens only, at Haiku 4.5 $1 / $5 per MTok. Cloud Run compute is marginal; Cloud SQL is a fixed hourly cost, tracked separately — not per-run. |
+
+Cloud SQL (`db-f1-micro`) is a fixed cost while the instance runs and is stopped
+when idle, so it is reported as fixed infrastructure rather than folded into
+cost/run. Retrieval parity (Chroma → pgvector) is asserted by the
+`make test-pgvector` ranking-parity test rather than published as a metric here.
 
 ## Running Tests & Checks
 

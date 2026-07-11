@@ -71,7 +71,6 @@ class PgvectorVectorStore:
 
         with self._connect() as connection:
             try:
-                _register_vector(connection)
                 rows = connection.execute(
                     f"""
                     SELECT doc_id, chunk_id, text, embedding <-> %s AS distance
@@ -79,7 +78,7 @@ class PgvectorVectorStore:
                     ORDER BY distance
                     LIMIT %s
                     """,
-                    (list(embedding), n_results),
+                    (_as_pgvector(embedding), n_results),
                 ).fetchall()
             except Exception as exc:
                 if _is_missing_pgvector_setup_error(exc):
@@ -117,7 +116,6 @@ class PgvectorVectorStore:
             raise ValueError("chunk and embedding counts must match")
 
         with self._connect() as connection:
-            _register_vector(connection)
             self._ensure_schema(connection)
             connection.execute(f"DELETE FROM {self._table_name}")
             if chunks:
@@ -127,7 +125,12 @@ class PgvectorVectorStore:
                         INSERT INTO {self._table_name} (doc_id, chunk_id, text, embedding)
                         VALUES (%s, %s, %s, %s)
                         """,
-                        (chunk["doc_id"], chunk["chunk_id"], chunk["text"], list(embedding)),
+                        (
+                            chunk["doc_id"],
+                            chunk["chunk_id"],
+                            chunk["text"],
+                            _as_pgvector(embedding),
+                        ),
                     )
         return len(chunks)
 
@@ -163,7 +166,17 @@ def _connect(database_url: str) -> PsycopgConnection:
             "psycopg is required for VECTOR_STORE=pgvector; install the project dependencies"
         ) from exc
 
-    return cast(PsycopgConnection, psycopg.connect(database_url))
+    connection = cast(PsycopgConnection, psycopg.connect(database_url))
+    # why: psycopg otherwise adapts Python float lists as float8[], which pgvector's <-> cannot use.
+    try:
+        _register_vector(connection)
+    except psycopg.ProgrammingError as exc:
+        if "vector type not found in the database" not in str(exc):
+            raise
+        # why: Fresh local databases need the extension before psycopg can discover its vector type.
+        connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        _register_vector(connection)
+    return connection
 
 
 def _register_vector(connection: PsycopgConnection) -> None:
@@ -175,6 +188,30 @@ def _register_vector(connection: PsycopgConnection) -> None:
         ) from exc
 
     register_vector(cast(Any, connection))
+
+
+def _as_pgvector(embedding: Sequence[float]) -> Any:
+    """Wrap an embedding in pgvector's psycopg-adapted runtime value.
+
+    Args:
+        embedding: Deterministic query or corpus embedding.
+
+    Returns:
+        pgvector value registered on the active psycopg connection.
+
+    Raises:
+        RuntimeError: If pgvector is not installed.
+    """
+
+    try:
+        from pgvector import Vector
+    except ImportError as exc:
+        raise RuntimeError(
+            "pgvector is required for VECTOR_STORE=pgvector; install the project dependencies"
+        ) from exc
+
+    # why: register_vector adapts Vector, not a bare Python list, which psycopg treats as float8[].
+    return Vector(list(embedding))
 
 
 def _is_missing_pgvector_setup_error(exc: Exception) -> bool:

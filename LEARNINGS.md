@@ -170,3 +170,33 @@ query length plus a short hash, chunk ids, tool names, and tool argument keys, n
 tool argument values. T5 intentionally emits JSON as the log message to satisfy the one-JSON-line
 requirement; a later observability backend should standardize that with the service's
 `logger.info("event", extra={...})` transport/error logs so downstream parsing has one shape.
+
+## 2026-07-11 — Deploy commands are safe only when their external contracts are explicit
+Context: Ring 2 T6 prepared, but did not execute, the Cloud Run deployment after a local
+container verification.
+Lesson: a human-run deploy command should name its project, region, Cloud SQL connection,
+non-secret configuration, and secret-to-environment mapping explicitly. That makes the human
+approval boundary auditable while keeping the database URL and LLM credential out of source and
+shell history. Match the secret mapping to the application's primary environment contract:
+DeployDesk's provisioned LLM secret maps to `LLM_API_KEY`, not the legacy fallback. A socket-based
+database URL also makes `--add-cloudsql-instances` part of the runtime contract; public exposure
+stays deferred until an authentication check and spend controls protect `/query`.
+
+## 2026-07-11 — Preserve durable scope decisions when pruning milestones
+Context: Ring 2 milestone cleanup would otherwise have removed two decisions that continue to
+govern the production path.
+Lesson:
+- T1b's first production-engineering gate stays useful before becoming exhaustive: Ruff enforces
+  correctness, import, and modernization rules while legacy long-line findings remain ignored,
+  and mypy checks `src/` before tests to avoid unrelated cleanup churn.
+- The HTTP transport remains dependency wiring over the same product loop. FastAPI overrides prove
+  `/query` uses `answer_query` and preserves fail-closed escalation without a live model or
+  ambient vector store.
+
+## 2026-07-11 — Vector adaptation belongs at PostgreSQL connection creation
+Context: A served pgvector query sent a Python embedding through psycopg as a `float8[]`, so
+Postgres rejected `vector <-> double precision[]`; mocked tests did not exercise the adapter.
+Lesson: register pgvector immediately after each psycopg connection is created, before any query
+or insert can adapt a Python vector. Keep a compose-backed direct-query regression test alongside
+offline adapter tests, and run it through a named Makefile target so the served path is not only
+optionally assumed to work.

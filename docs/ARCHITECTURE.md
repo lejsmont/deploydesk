@@ -28,8 +28,9 @@ Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, 
 retrieval boundaries for env-var config and runtime data-path discovery; `app.py` also uses
 `config.py` for `/health`; `embeddings.py` supports ingestion, retrieval, and the baseline;
 `src/app.py`, `src/cli.py`, and `src/eval.py` are compatibility shims. The store decision is
-recorded in [ADR-0005](adr/0005-served-pgvector-store.md), and the HTTP surface decision is
-recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
+recorded in [ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence
+is superseded by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP
+surface decision is recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
 
 ## Build / eval map  (offline, developer-facing)
 ```mermaid

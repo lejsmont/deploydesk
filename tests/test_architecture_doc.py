@@ -94,6 +94,15 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     assert '**Example:** *"Can I get a refund after 40 days on a renewal?"*' in text
 
 
+def test_architecture_doc_links_current_cloud_sql_connection_adr() -> None:
+    """Assert the architecture map points readers to the active deployment decision."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    assert "ADR-0007" in text
+    assert "adr/0007-cloud-run-cloud-sql-socket-private-access.md" in text
+
+
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
     """Assert each package module appears in at least one diagram."""
 

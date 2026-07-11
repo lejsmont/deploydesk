@@ -124,6 +124,10 @@ residency matters.
 ## Guardrails
 Never auto-commit or auto-merge. Human approval gate on all PRs and on any
 self-improvement change.
+The implementer prepares deploy/publish commands but does not execute them. Any command that
+publishes a public resource or creates/changes a billable cloud resource (e.g. `gcloud run
+deploy`, resource provisioning) is human-run: the implementer writes the exact command with
+all flags resolved and verifies the artifact locally first; the human reviews and runs it.
 
 ## Review checklist (reviewer applies this to every non-trivial diff)
 Output findings as **blocker / should-fix / nit**.
@@ -133,7 +137,7 @@ Output findings as **blocker / should-fix / nit**.
 - **Simplicity (Pragmatic / Clean Code)** — smallest change that works; no premature abstraction or dead code; names say what things are; functions do one thing; DRY.
 - **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt-injection surface considered.
-- **Operations** — errors handled and logged (structured); config via env vars; reproducible run; `make check` green.
+- **Operations** — errors handled and logged (structured); config via env vars; reproducible run; `make check` green. Deploy/publish or billable-resource commands are *prepared and locally verified, not executed* by the implementer — flag any diff that runs one as a blocker.
 - **Standards & conventions** — matches the AGENTS.md stack/conventions; advances the relevant convention item (eval, metric, or doc) where applicable.
 - **Architecture doc** — if the diff changes module boundaries, cross-module calls, or a
   public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +

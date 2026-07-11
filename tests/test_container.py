@@ -89,3 +89,29 @@ def test_readme_documents_pgvector_container_ingest_step() -> None:
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
 
     assert "VECTOR_STORE=pgvector DATABASE_URL=... python -m src.eval --runner product_mock" in readme
+
+
+def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
+    """Assert the prepared deploy uses the socket connector, primary key, and private access."""
+
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    cloud_run_section = readme.split("## Cloud Run Deployment (human-run)", maxsplit=1)[1]
+    command = cloud_run_section.split("```bash", maxsplit=1)[1].split("```", maxsplit=1)[0]
+
+    for flag in [
+        "gcloud run deploy deploydesk --source .",
+        "--project deploydesk",
+        "--region europe-central2",
+        "--max-instances 1",
+        "--add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg",
+        "--set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,DEPLOYDESK_LLM_MODEL=claude-haiku-4-5-20251001",
+        "--set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest",
+        "--no-allow-unauthenticated",
+    ]:
+        assert flag in command
+    assert "--allow-unauthenticated" not in command
+    assert "Public exposure is deferred until an authentication check is in front of `/query`" in (
+        cloud_run_section
+    )
+    assert "gcloud auth print-identity-token" in cloud_run_section
+    assert "curl --fail --header \"$AUTHORIZATION\" \"$SERVICE_URL/health\"" in cloud_run_section

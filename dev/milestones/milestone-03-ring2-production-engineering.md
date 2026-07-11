@@ -187,25 +187,46 @@
     ```
   - Done when: each request emits one structured line with the trace fields; a test asserts the escalation decision and latency are logged; committed.
 
-- [ ] **T6 — Deploy to GCP Cloud Run; capture latency + cost**
+- [x] **T6 — Prepare the Cloud Run deploy (human runs it); then capture latency + cost**
   - Tool: implementer + VS Code (+ `gcloud`).
-  - Design decision (locked): **the served store is Cloud SQL Postgres (smallest tier) with the pgvector extension** — the deployed container needs a `DATABASE_URL` that exists; `docker compose` is local-only. Connect via public IP + SSL + password auth so `DATABASE_URL` keeps the exact shape the psycopg code already uses; `DATABASE_URL` lives in Secret Manager, never in env-var flags. Cost control: the instance is **stopped by default** and started for demo/eval sessions (stopped = storage-only billing). Record the hardening path (private IP + VPC connector, IAM auth) in the T2a ADR's consequences, not in code.
-  - Steps: push the image, wire env/secrets via the platform, verify live, and record the numbers this ring exists to produce.
+  - Boundary (locked): the implementer prepares and **locally verifies** the deploy, then stops. It does **not** run `gcloud run deploy` — that command publishes a public, billable resource and is human-run (see AGENTS.md guardrail). GCP (project, billing, Cloud SQL, secrets) is already provisioned; do not add setup steps.
+  - Steps — implementer prepares:
     ```bash
-    # Build + push to Artifact Registry, then:
-    gcloud run deploy deploydesk --source . \
-      --set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=... \
-      --set-secrets LLM_API_KEY=...    # via Secret Manager, never inline
-    # Hit the deployed /health and a live /query.
+    # 1. Prove the container serves LOCALLY against the real config surface:
+    docker build -t deploydesk .
+    docker run --env-file .env -p 8080:8080 deploydesk
+    curl localhost:8080/health          # ready incl. store connectivity
+    curl -X POST localhost:8080/query -d '{"question":"..."}'   # cited answer
+    # 2. Write the exact deploy command into the README deploy section (NOT executed),
+    #    with every flag filled in and a one-line note on what each does:
+    #    gcloud run deploy deploydesk --source . \
+    #      --project deploydesk --region europe-central2 --max-instances 1 \
+    #      --add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg \
+    #                                               # the DATABASE_URL secret uses host=/cloudsql/...
+    #      --set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,DEPLOYDESK_LLM_MODEL=claude-haiku-4-5-20251001 \
+    #      --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest \
+    #      --no-allow-unauthenticated               # private. Public access waits for auth + spend controls.
     ```
-  - Done when: a reviewer can hit a URL (or follow a documented deploy) and get a cited answer; **p50 latency + cost/run captured** and noted for the README table; the service URL is **not shared outside the repo** until `/query` requires an API key, Cloud Run `max-instances` is capped, and a billing alert exists (an unauthenticated LLM-backed endpoint is a spend/abuse surface); committed.
+  - Then — human runs the deploy, and hands the results back:
+    ```bash
+    # Human reviews the prepared command (project? secrets? DB host shape matches the flag? private?) and runs it.
+    # Then: hit the deployed /health and a live /query; record p50 latency + cost/run.
+    ```
+  - Done when (implementer):
+    - [x] `docker build` + `docker run` serve `/health` and `/query` locally from env-only config; a refund/write intent still escalates over HTTP
+    - [x] the exact `gcloud run deploy` command is written into the README deploy section, every flag resolved — DB-connection flag matches the secret's host shape and the DB ADR, `LLM_API_KEY` (not the legacy `ANTHROPIC_API_KEY`) is the mapped var, deploy is `--no-allow-unauthenticated` — and is **not executed**
+    - [x] staged for commit (not committed per session request)
+  - Done when (human-run, after deploy):
+    - [x] deploy run by the human; deployed `/health` + a live `/query` return a cited answer
+    - [x] **p50 latency + cost/run captured** and noted for the README results table
 
 - [ ] **T7 — README run path + migration numbers + close**
   - Tool: VS Code (+ implementer for the write-up).
   - Steps: make the repo runnable by a stranger and document the Ring 2 numbers (Chroma→pgvector parity, deploy p50 latency, cost/run).
     ```bash
     # README.md: business-framed problem -> architecture pointer -> ≤3-command local run
-    #   -> env-var table (from .env.example) -> live URL / deploy note -> results table (parity + latency + cost)
+    #   -> env-var table (from .env.example) -> deploy section (the T6-prepared gcloud command +
+    #      live URL once deployed) -> results table (parity + latency + cost)
     #   -> "Running tests & checks" already added in T1b; link, don't restate
     git add -A && git commit -m "ring2: pgvector + service + container + deploy + docs"
     git tag -a m3-ring2 -m "Ring 2 complete: served store + HTTP + container + Cloud Run"
@@ -230,13 +251,12 @@
 - Carried from Ring 1: keep the deterministic extractor baseline row as a regression anchor across the corpus and store changes.
 - Pre-committed for Ring 2: hold embeddings constant across the store swap so metric deltas are attributable to the store, not the embedding model.
 - Found at Ring 2 kickoff: AGENTS.md's DoD promised "lint + type-check clean" with no tool behind it and no documented pytest command — a vacuous gate. Resolution: add ruff + mypy + pytest config in pyproject / Makefile / README (T1b) so the gate is real, rather than recording the gap in a tool file. Commands belong in the canonical surfaces, not `CLAUDE.md`.
-- Found in T1b: keep the first production-engineering gate useful before making it exhaustive. Ruff now enforces correctness/import/modernization rules while explicitly ignoring legacy long-line findings, and mypy checks `src/` before tests so future Ring 2 work has a live gate without a noisy unrelated cleanup diff.
 - Pre-committed for Ring 2: `retrieve()` calls Chroma inline today, so extract the `VectorStore` seam (T2a) *before* adding pgvector (T2b). Put the seam at the embedding boundary — `retrieve()` embeds and passes the vector down — so both stores get the identical query embedding by construction.
 - Watch for Ring 2: the Chroma collection is created via `get_or_create_collection` with no `hnsw:space`, so it's Chroma's default `l2` (**squared** L2). pgvector parity = `vector_l2_ops` / `<->`, but `<->` is Euclidean (non-squared) — square it to match Chroma's scale, or confirm `_combined_score` uses distance only for monotonic ranking. Parity-test top-k chunk ids, not just eval aggregates: an aggregate can stay flat while individual rankings move.
-- Found mid-ring: T6 deployed with `VECTOR_STORE=pgvector` but no served Postgres was provisioned anywhere — `docker compose` is dev-only. A deploy task must name where its stateful dependency lives, or it stalls mid-session. Resolution: Cloud SQL (smallest tier, stop-when-idle), public-IP + SSL to preserve the `DATABASE_URL` contract.
-- 2026-07-09: HTTP transport stays safest when it is dependency wiring over the same product
-  loop. FastAPI overrides let tests prove `/query` uses `answer_query` and preserves
-  fail-closed escalation without requiring a live model or ambient vector store.
+- 2026-07-11: the deploy command's Cloud SQL connector must match the `DATABASE_URL` host shape,
+  secrets map to the application's primary configuration names, and Ring 2 stays private until an
+  authentication gate and spend controls protect `/query`. ADR-0007 supersedes ADR-0005 for the
+  Cloud SQL deployment connection; `gcloud run deploy` remains human-owned.
 
 ## Close checklist
 - [ ] All tasks checked (T8 optional)
