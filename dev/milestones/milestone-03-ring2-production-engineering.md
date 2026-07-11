@@ -308,13 +308,13 @@
   and rate limiting remain an intentionally designed Ring 3 concern.
 
 ## Close checklist
-- [ ] All tasks checked (T8 optional)
-- [ ] Exit criteria met (pgvector parity on a valid corpus; HTTP + container + Cloud Run; fail-closed holds over HTTP)
-- [ ] Ring 2 findings + stack decisions documented (pgvector behind the seam; embeddings held constant; thin FastAPI, no orchestration)
-- [ ] `make check` (lint + type-check + tests) is green and documented — the DoD gate is real, not vacuous
-- [ ] ADRs exist for the ring's eyebrow-raising picks (served pgvector store; thin FastAPI, orchestration deferred), linked from `docs/ARCHITECTURE.md`
-- [ ] Durable lessons in LEARNINGS.md; migration + deploy numbers recorded
-- [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead/false-firing check; record the reviewer-miss and false-positive counts
-- [ ] Tagged `m3-ring2`
-- [ ] `docs/ARCHITECTURE.md` reflects the ring's end-state (store adapter + service module + updated request flow)
-- [ ] Kick off **M4 · Ring 3** in a new planning chat (security, governance + multi-step LangGraph orchestrator; write-path + audit land there)
+- [x] All tasks checked (T8 optional)
+- [x] Exit criteria met (pgvector parity on a valid corpus; HTTP + container + Cloud Run; fail-closed holds over HTTP)
+- [x] Ring 2 findings + stack decisions documented (pgvector behind the seam; embeddings held constant; thin FastAPI, no orchestration)
+- [x] `make check` (lint + type-check + tests) is green and documented — the DoD gate is real, not vacuous
+- [x] ADRs exist for the ring's eyebrow-raising picks (served pgvector store; thin FastAPI, orchestration deferred), linked from `docs/ARCHITECTURE.md`
+- [x] Durable lessons in LEARNINGS.md; migration + deploy numbers recorded
+- [x] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead/false-firing check; record the reviewer-miss and false-positive counts
+- [x] Tagged `m3-ring2`
+- [x] `docs/ARCHITECTURE.md` reflects the ring's end-state (store adapter + service module + updated request flow)
+- [x] Kick off **M4 · Ring 3** in a new planning chat (security, governance + multi-step LangGraph orchestrator; write-path + audit land there)
