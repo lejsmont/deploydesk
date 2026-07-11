@@ -27,7 +27,7 @@ flowchart LR
 Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, ingest, and
 retrieval boundaries for env-var config and runtime data-path discovery; `app.py` also uses
 `config.py` for `/health`; `embeddings.py` supports ingestion, retrieval, and the baseline;
-`src/app.py`, `src/cli.py`, and `src/eval.py` are compatibility shims. The store decision is
+`src/app.py`, `src/cli.py`, `src/eval.py`, and `src/ingest.py` are compatibility shims. The store decision is
 recorded in [ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence
 is superseded by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP
 surface decision is recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
@@ -37,6 +37,7 @@ surface decision is recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
 flowchart LR
   SrcCLI[src/cli.py] --> CLI[deploydesk/cli.py]
   SrcEval[src/eval.py] --> Eval[deploydesk/eval.py]
+  SrcIngest[src/ingest.py] --> Ingest[deploydesk/ingest.py]
   Dockerfile[Dockerfile] --> InstalledApp[installed deploydesk package]
   Dockerfile --> Data[(data/corpus + data/fixtures)]
   Dockerfile --> Ingest
@@ -89,6 +90,7 @@ flowchart LR
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
+- [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
 
 ## Scenarios
 For each scenario: a short sequence diagram, then its worked example directly under it.
@@ -174,7 +176,7 @@ sequenceDiagram
 ```
 **Example:** *"Can you compare DeployDesk against our biggest competitor?"* -> CLI passes the question to `answer_with_trace` -> retrieval cannot provide supporting policy chunks -> the model output cannot be validated against retrieved citations -> CLI renders an escalation instead of an unsupported answer.
 
-### S5 (developer) - Ingest + eval
+### S5 (developer) - Standalone ingest + eval
 ```mermaid
 sequenceDiagram
   participant Dev;
@@ -184,6 +186,8 @@ sequenceDiagram
   participant Baseline as baseline_extract;
   participant Reports as evals/reports;
 
+  Dev->>Ingest: populate selected store;
+  Ingest-->>Dev: refreshed selected vector store;
   Dev->>Eval: run dataset;
   Eval->>Ingest: ingest_corpus;
   Ingest-->>Eval: refreshed selected vector store;
@@ -191,7 +195,7 @@ sequenceDiagram
   Eval->>Baseline: baseline_extract case;
   Eval->>Reports: optional Markdown report;
 ```
-**Example:** offline eval run -> developer starts the eval runner -> eval refreshes the selected vector store -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
+**Example:** `python -m src.ingest` populates the selected store without running tests -> an offline eval run uses the same ingestion implementation to refresh its store -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
 
 ### S6 - Health check
 ```mermaid
@@ -225,4 +229,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m3-ring2 T5 structured request logging (2026-07-10)
+## Reflects: m3-ring2 T6b standalone ingestion command (2026-07-11)

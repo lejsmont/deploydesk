@@ -99,6 +99,59 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
     assert metrics.cost_usd == 0.0
 
 
+def test_eval_refreshes_store_through_shared_ingestion_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert eval refreshes its store through the standalone ingestion implementation.
+
+    Args:
+        tmp_path: Pytest-managed directory for the requested Chroma path.
+        monkeypatch: Pytest fixture for isolating the ingestion and runner boundaries.
+    """
+
+    calls: list[dict[str, Path]] = []
+    case = EvalCase(
+        id="unit",
+        category="answerable",
+        question="What is the refund policy?",
+        expected_docs=[],
+        expects_escalation=False,
+    )
+
+    def ingest_for_eval(*, corpus_dir: Path, chroma_dir: Path) -> int:
+        """Record the shared ingestion call without creating a vector store."""
+
+        calls.append({"corpus_dir": corpus_dir, "chroma_dir": chroma_dir})
+        return 1
+
+    def run_case_for_eval(
+        _case: EvalCase,
+        *,
+        runner: str,
+        chroma_dir: Path,
+        cases: list[EvalCase],
+    ) -> CaseResult:
+        """Return a deterministic result after the refresh boundary is exercised."""
+
+        assert chroma_dir == tmp_path / "chroma"
+        assert cases == [case]
+        return _case_result(
+            f"{runner}-unit",
+            expects_escalation=False,
+            needs_escalation=False,
+        )
+
+    monkeypatch.setattr(eval_module, "ingest_corpus", ingest_for_eval)
+    monkeypatch.setattr(eval_module, "_run_case", run_case_for_eval)
+
+    run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+
+    assert calls == [
+        {"corpus_dir": DEFAULT_CORPUS_DIR, "chroma_dir": tmp_path / "chroma"}
+    ]
+
+
 def test_retrieval_hit_requires_expected_gold_chunks() -> None:
     """Assert retrieval eval fails when only the right document is retrieved."""
 

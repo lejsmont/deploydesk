@@ -11,6 +11,15 @@ requests.
 Use these commands from the repository root.
 
 ```bash
+python -m src.ingest
+```
+
+Populates the configured store from the synthetic policy corpus, replacing its
+existing contents. It uses local Chroma by default; set `VECTOR_STORE=pgvector`
+and `DATABASE_URL=...` for the served store, or use `--store` and
+`--database-url` as one-run overrides.
+
+```bash
 python -m src.eval --runner product_mock
 ```
 
@@ -33,8 +42,7 @@ python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
 
 Runs one question through the offline extractor baseline and prints the answer,
 citations, and trace. The command reads from the existing local Chroma store; if
-`.chroma` is missing, run the eval command first because the repo does not
-define a separate ingest CLI yet.
+`.chroma` is missing, run `python -m src.ingest` first.
 
 ```bash
 python -m src.cli "What plan and renewal date does cus_acme have for this workspace?"
@@ -62,11 +70,13 @@ and run the same ingest/eval path:
 docker compose up -d db
 export VECTOR_STORE=pgvector
 export DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
+python -m src.ingest
 python -m src.eval --runner product_mock
 ```
 
-`python -m src.eval` refreshes the selected store before running cases, so the
-pgvector table is replace-on-ingest just like the local Chroma collection.
+`python -m src.ingest` is the production population path; eval invokes the
+same shared ingestion implementation before scoring cases, so both stores are
+replace-on-ingest.
 
 Run the real pgvector integration tests against the compose service with:
 
@@ -104,7 +114,8 @@ docker run --env-file .env -p 8080:8080 deploydesk
 The image builds an internal Chroma store from the synthetic corpus for the
 default `VECTOR_STORE=chroma` path without copying local `.chroma` state. For
 `VECTOR_STORE=pgvector`, run Postgres separately and point `DATABASE_URL` at
-that served store; populate it with `VECTOR_STORE=pgvector DATABASE_URL=... python -m src.eval --runner product_mock` before sending query traffic.
+that served store; populate it with `VECTOR_STORE=pgvector DATABASE_URL=... python -m src.ingest`
+before sending query traffic.
 
 ## Cloud Run Deployment (human-run)
 

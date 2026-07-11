@@ -6,9 +6,12 @@ local embeddings, and persisted for retrieval tests and demos.
 
 from __future__ import annotations
 
+import argparse
 import logging
+import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TextIO, cast
 
 import chromadb
 from chromadb.config import Settings
@@ -17,6 +20,7 @@ from deploydesk.config import (
     VectorStoreName,
     configured_database_url,
     configured_vector_store,
+    load_local_env,
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
@@ -161,6 +165,70 @@ def ingest_corpus(
     return chunk_count
 
 
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    output: TextIO | None = None,
+    error: TextIO | None = None,
+) -> int:
+    """Populate the configured vector store from the local policy corpus.
+
+    Args:
+        argv: Command-line arguments excluding the executable name.
+        output: Stream for successful ingestion output.
+        error: Stream for configuration or ingestion errors.
+
+    Returns:
+        Process-style exit code: ``0`` on success and ``1`` for an invalid
+        ingestion configuration or corpus.
+    """
+
+    load_local_env()
+    parsed = _parse_args(argv)
+    out = output or sys.stdout
+    err = error or sys.stderr
+
+    try:
+        selected_store = parsed.store or configured_vector_store()
+        chunk_count = ingest_corpus(
+            corpus_dir=parsed.corpus_dir,
+            chroma_dir=parsed.chroma_dir,
+            vector_store=selected_store,
+            database_url=parsed.database_url,
+        )
+    except ValueError as exc:
+        print(str(exc), file=err)
+        return 1
+
+    print(f"Ingested {chunk_count} chunks into {selected_store}.", file=out)
+    return 0
+
+
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Parse arguments for the standalone corpus-ingestion command.
+
+    Args:
+        argv: Command-line arguments excluding the executable name.
+
+    Returns:
+        Parsed command-line options for corpus and store selection.
+    """
+
+    parser = argparse.ArgumentParser(description="Populate a DeployDesk vector store.")
+    parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS_DIR)
+    parser.add_argument("--chroma-dir", type=Path, default=DEFAULT_CHROMA_DIR)
+    parser.add_argument(
+        "--store",
+        choices=("chroma", "pgvector"),
+        help="Override VECTOR_STORE for this ingestion run.",
+    )
+    parser.add_argument(
+        "--database-url",
+        help="Override DATABASE_URL for a pgvector ingestion run.",
+    )
+    return parser.parse_args(argv)
+
+
 def _ingest_chroma(
     chunks: list[dict[str, str]],
     texts: list[str],
@@ -204,3 +272,7 @@ def _make_chunk(doc_id: str, index: int, paragraphs: list[str]) -> dict[str, str
         "chunk_id": chunk_id,
         "text": "\n\n".join(paragraphs),
     }
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

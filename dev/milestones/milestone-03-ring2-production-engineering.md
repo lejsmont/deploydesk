@@ -220,18 +220,58 @@
     - [x] deploy run by the human; deployed `/health` + a live `/query` return a cited answer
     - [x] **p50 latency + cost/run captured** and noted for the README results table
 
+- [x] **T6b — Extract `src.ingest` as a first-class command (separate from eval)**
+  - Tool: implementer + VS Code.
+  - Why: `python -m src.eval` currently doubles as ingest ("refreshes the store before running cases"). T6's prod-population step is a *second, non-eval caller* of ingestion — the real build-then-extract trigger. Coupling "populate the store" with "run the test suite" is a smell: a deploy shouldn't seed prod by running evals. Extract the one shared ingest path; eval calls it, not the reverse.
+  - Steps:
+    ```python
+    # src/ingest.py -> `python -m src.ingest`
+    #   ingest_corpus into the CONFIGURED store (VECTOR_STORE: chroma | pgvector), replace-on-ingest.
+    #   This is the SINGLE ingest implementation.
+    # src/eval.py -> its "refresh store" step now CALLS this path (DRY) — do not keep a second copy.
+    # Config from env (VECTOR_STORE, DATABASE_URL); optional --store / --database-url overrides.
+    ```
+    ```bash
+    python -m src.ingest                                   # local chroma
+    VECTOR_STORE=pgvector DATABASE_URL=... python -m src.ingest   # served pgvector
+    pytest -q   # eval still green via the shared path
+    ```
+  - Done when:
+    - [x] `python -m src.ingest` populates the configured store (chroma + pgvector), replace-on-ingest
+    - [x] `eval` calls the shared ingest path — one implementation, no duplication (DRY)
+    - [x] a test asserts ingest populates the store and replaces on re-run; `make check` green
+    - [x] `docs/ARCHITECTURE.md` updated in-change (new ingest module + its callers)
+    - [x] staged for commit (not committed per session request)
+
 - [ ] **T7 — README run path + migration numbers + close**
   - Tool: VS Code (+ implementer for the write-up).
-  - Steps: make the repo runnable by a stranger and document the Ring 2 numbers (Chroma→pgvector parity, deploy p50 latency, cost/run).
+  - Steps: make the repo runnable by a stranger, and close the three gaps this ring surfaced — stale intro, missing prod-population step, results table to fold in.
     ```bash
-    # README.md: business-framed problem -> architecture pointer -> ≤3-command local run
-    #   -> env-var table (from .env.example) -> deploy section (the T6-prepared gcloud command +
-    #      live URL once deployed) -> results table (parity + latency + cost)
-    #   -> "Running tests & checks" already added in T1b; link, don't restate
+    # README.md, assembled as one coherent run path:
+    #   1. Intro REWRITE: Ring 1 framing is stale — describe the Ring 2 end-state (served pgvector
+    #      + deployed HTTP service on Cloud Run), not "Ring 1 local vertical slice".
+    #   2. business-framed problem -> architecture pointer
+    #   3. ≤3-command local run, now using the T6b command:
+    #        docker compose up -d db  ->  python -m src.ingest  ->  serve / query
+    #   4. env-var table (from .env.example)
+    #   5. deploy section: the T6-prepared gcloud command + live URL once deployed, AND the
+    #      PROD-POPULATION step that is currently missing — before the first /query, ingest into
+    #      Cloud SQL through the Auth Proxy:
+    #        cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg   # terminal A
+    #        VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<pw>@127.0.0.1:5432/deploydesk' \
+    #          python -m src.ingest                                     # terminal B
+    #      (use the `postgres` credentials, NOT the local-compose deploydesk:deploydesk.)
+    #   6. results table: fold in the Ring 2 numbers (parity + p50 latency + cost/run)
+    #   7. "Running tests & checks" already added in T1b; link, don't restate
     git add -A && git commit -m "ring2: pgvector + service + container + deploy + docs"
     git tag -a m3-ring2 -m "Ring 2 complete: served store + HTTP + container + Cloud Run"
     ```
-  - Done when: a fresh engineer runs it in 10–15 min from the README; results table present; tagged `m3-ring2`.
+  - Done when:
+    - [ ] intro reflects the Ring 2 end-state, not Ring 1
+    - [ ] local run path uses `python -m src.ingest` (not eval-as-ingest)
+    - [ ] deploy section documents the prod-population step (Cloud SQL Auth Proxy + `python -m src.ingest`, `postgres` creds)
+    - [ ] Ring 2 results table present (parity + latency + cost)
+    - [ ] a fresh engineer runs it in 10–15 min from the README; tagged `m3-ring2`
 
 - [ ] **T8 — Optional hardening (only if T0–T7 are done; never at their expense)**
   - Tool: implementer + VS Code.

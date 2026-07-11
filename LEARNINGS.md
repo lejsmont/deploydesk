@@ -200,3 +200,10 @@ Lesson: register pgvector immediately after each psycopg connection is created, 
 or insert can adapt a Python vector. Keep a compose-backed direct-query regression test alongside
 offline adapter tests, and run it through a named Makefile target so the served path is not only
 optionally assumed to work.
+
+## 2026-07-11 — Store population must be independently runnable from evaluation
+Context: Cloud Run's served pgvector store needs a production population step, but the only
+previous trigger was the eval runner's pre-test refresh.
+Lesson: preserve one `ingest_corpus` implementation and expose it through a thin standalone
+command. Evals may call the same operation to keep fixtures repeatable, while deployment and
+operators can populate a configured store without coupling that side effect to an evaluation run.

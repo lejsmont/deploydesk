@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m3-ring2 T5 structured request logging (2026-07-10)",
+        "## Reflects: m3-ring2 T6b standalone ingestion command (2026-07-11)",
     ]
 
 
@@ -85,6 +85,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",
         "../src/app.py",
+        "../src/ingest.py",
     ):
         assert module_path in text
 
