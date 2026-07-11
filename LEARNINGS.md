@@ -217,3 +217,10 @@ cost per request (20 identical calls; 3,535 input and 541 output tokens on avera
 SQL as a fixed infrastructure cost rather than implying it is a per-request charge. A production
 runbook must also state the pre-query population action and distinguish the Cloud SQL `postgres`
 credentials from local Compose credentials.
+
+## 2026-07-11 — Hosted checks should reuse the canonical local gate
+Context: T8 added the first GitHub Actions workflow after `make check` had already become the
+repository's Definition of Done gate.
+Lesson: CI should invoke that single named target instead of duplicating lint, type-check, and
+test commands. This prevents local and hosted checks from silently diverging, while rate limiting
+and application authentication remain deliberately deferred to Ring 3 security/governance work.

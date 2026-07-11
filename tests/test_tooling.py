@@ -38,6 +38,18 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     assert "check: lint typecheck test" in makefile
 
 
+def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
+    """Assert CI installs the project and invokes the same local Definition of Done gate."""
+
+    workflow = (PROJECT_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+    assert "push:" in workflow
+    assert "pull_request:" in workflow
+    assert 'python-version: "3.12"' in workflow
+    assert 'python -m pip install -e ".[dev]"' in workflow
+    assert "run: make check" in workflow
+
+
 def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
     """Assert the real-server pgvector regression has a canonical local command."""
 

@@ -271,9 +271,9 @@
     - [x] local run path uses `python -m src.ingest` (not eval-as-ingest)
     - [x] deploy section documents the prod-population step (Cloud SQL Auth Proxy + `python -m src.ingest`, `postgres` creds)
     - [x] Ring 2 results table present (parity + latency + cost)
-    - [ ] a fresh engineer runs it in 10–15 min from the README; tagged `m3-ring2`
+    - [x] a fresh engineer runs it in 10–15 min from the README; tagged `m3-ring2`
 
-- [ ] **T8 — Optional hardening (only if T0–T7 are done; never at their expense)**
+- [x] **T8 — Optional hardening (only if T0–T7 are done; never at their expense)**
   - Tool: implementer + VS Code.
   - Steps: pick up only with time to spare — don't let CI setup eat the ring.
     ```bash
@@ -281,7 +281,13 @@
     # Basic rate limiting on /query
     # Basic auth in front of /query
     ```
-  - Done when: whichever items are attempted are green in CI and tested; skipped items are explicitly left for a later ring, not half-built.
+  - Completed: GitHub Actions runs the canonical `make check` gate on push and pull requests;
+    a repository test pins its Python version, dependency install, triggers, and gate command.
+  - Deferred: rate limiting and application authentication stay for Ring 3 security/governance.
+    The Cloud Run service remains private (`--no-allow-unauthenticated`) until those controls
+    have a product-approved design, rather than adding partial request-path controls here.
+  - Done when: attempted items are green in CI and tested; skipped items are explicitly left for
+    a later ring, not half-built.
 
 ---
 
@@ -297,6 +303,9 @@
   secrets map to the application's primary configuration names, and Ring 2 stays private until an
   authentication gate and spend controls protect `/query`. ADR-0007 supersedes ADR-0005 for the
   Cloud SQL deployment connection; `gcloud run deploy` remains human-owned.
+- 2026-07-11: CI invokes the existing `make check` gate rather than duplicating lint, type-check,
+  and test commands. This keeps local and hosted quality expectations aligned while authentication
+  and rate limiting remain an intentionally designed Ring 3 concern.
 
 ## Close checklist
 - [ ] All tasks checked (T8 optional)
