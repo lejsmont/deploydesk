@@ -10,7 +10,12 @@ CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 DISCOVERY_BRIEF = PROJECT_ROOT / "data" / "discovery-brief.md"
 DATA_SOURCES = PROJECT_ROOT / "data" / "data-sources.md"
 EVAL_RETRIEVAL_K = 8
-MIN_VALID_CORPUS_CHUNKS = 24
+MIN_VALID_CORPUS_CHUNKS = 30
+T0_NEAR_MISS_DOCS = {
+    "refunds-policy-2024-archived.md",
+    "concierge-support-plan.md",
+    "service-credit-redemption.md",
+}
 
 
 def test_corpus_contains_enough_markdown_policy_docs() -> None:
@@ -25,6 +30,7 @@ def test_corpus_contains_enough_markdown_policy_docs() -> None:
         "cancellation.md",
         "invoices.md",
     }
+    assert T0_NEAR_MISS_DOCS <= {doc.name for doc in docs}
 
 
 def test_corpus_docs_include_headings_and_policy_body() -> None:
@@ -73,6 +79,25 @@ def test_corpus_source_log_declares_synthetic_public_data() -> None:
     assert "no proprietary" in text
     assert "private vendor documentation" in text
     assert "escalation" in text
+    assert "near-miss" in text
+    assert "superseded" in text
+
+
+def test_corpus_marks_archived_policy_as_superseded_by_the_current_policy() -> None:
+    """Assert historical policy traps cannot be confused with active policy.
+
+    The corpus intentionally includes a retired refund policy to make retrieval
+    discriminating, so both documents must state which version is authoritative.
+    """
+
+    current_policy = (CORPUS_DIR / "refunds-policy.md").read_text(encoding="utf-8").lower()
+    archived_policy = (CORPUS_DIR / "refunds-policy-2024-archived.md").read_text(
+        encoding="utf-8"
+    ).lower()
+
+    assert "supersedes the archived 2024 refund policy" in current_policy
+    assert "superseded" in archived_policy
+    assert "do not use" in archived_policy
 
 
 def test_discovery_brief_pins_read_only_scope_and_escalation() -> None:

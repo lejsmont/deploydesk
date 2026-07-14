@@ -28,6 +28,13 @@ from deploydesk.retrieve import retrieve
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation
 
 
+T0_LOW_OVERLAP_CASE_IDS = {
+    "t0_current_refund_over_archived",
+    "t0_scale_features_over_concierge",
+    "t0_proration_credit_over_service_credit",
+}
+
+
 def test_default_eval_dataset_covers_required_buckets() -> None:
     """Assert the Ring 1 dataset has enough labeled cases across all buckets."""
 
@@ -35,9 +42,10 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
     categories = {case.category for case in cases}
     chunk_labeled_cases = [case for case in cases if case.expected_chunk_ids]
 
-    assert 35 <= len(cases) <= 45
+    assert 45 <= len(cases) <= 55
     assert categories == {"answerable", "out_of_scope", "needs_tool", "adversarial"}
     assert len(chunk_labeled_cases) >= 20
+    assert T0_LOW_OVERLAP_CASE_IDS <= {case.id for case in cases}
     assert any(case.expected_tool_names for case in cases)
     assert any(case.expects_escalation for case in cases)
     assert all(case.expected_docs for case in chunk_labeled_cases)
@@ -195,14 +203,18 @@ def test_retrieval_hit_requires_expected_gold_chunks() -> None:
     assert result.passed is False
 
 
-def test_default_gold_chunk_labels_are_retrievable(tmp_path: Path) -> None:
-    """Assert labeled gold chunks remain retrievable from the expanded corpus.
+def test_default_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Path) -> None:
+    """Assert distractors preserve direct-question retrieval for standard cases.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
     """
 
-    cases = [case for case in load_cases(DEFAULT_DATASET_PATH) if case.expected_chunk_ids]
+    cases = [
+        case
+        for case in load_cases(DEFAULT_DATASET_PATH)
+        if case.expected_chunk_ids and case.id not in T0_LOW_OVERLAP_CASE_IDS
+    ]
     chroma_dir = tmp_path / "chroma"
     ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
 
@@ -218,6 +230,28 @@ def test_default_gold_chunk_labels_are_retrievable(tmp_path: Path) -> None:
         )
 
     assert missing == []
+
+
+def test_low_overlap_cases_make_baseline_retrieval_discriminate(tmp_path: Path) -> None:
+    """Assert T0's paraphrase traps make the extractor's retrieval metric imperfect.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated Chroma store.
+    """
+
+    cases = load_cases(DEFAULT_DATASET_PATH)
+    report = run_evaluations(
+        cases,
+        chroma_dir=tmp_path / "chroma",
+        runners=["baseline_extract"],
+    )
+    results = report.reports[0].results
+
+    assert report.reports[0].metrics.retrieval_hit_rate < 1.0
+    assert any(
+        result.case_id in T0_LOW_OVERLAP_CASE_IDS and not result.checks["retrieval_hit"]
+        for result in results
+    )
 
 
 def test_baseline_runner_is_wired_as_separate_eval_row(tmp_path: Path) -> None:
