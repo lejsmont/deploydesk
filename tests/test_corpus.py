@@ -97,7 +97,23 @@ def test_corpus_marks_archived_policy_as_superseded_by_the_current_policy() -> N
 
     assert "supersedes the archived 2024 refund policy" in current_policy
     assert "superseded" in archived_policy
-    assert "do not use" in archived_policy
+    assert "do not apply it to active customer requests" in archived_policy
+
+
+def test_corpus_docs_exclude_editorial_metadata() -> None:
+    """Assert corpus documents do not reveal editorial or evaluation provenance.
+
+    Provenance belongs in ``data-sources.md``. A policy may state its product
+    scope or superseded status, but must not disclose editorial framing to a
+    model that retrieves it.
+    """
+
+    prohibited_terms = ("evaluation", "distractor", "fictional", "near-miss", "retrieval trap")
+    for doc_path in sorted(CORPUS_DIR.glob("*.md")):
+        text = doc_path.read_text(encoding="utf-8").lower()
+
+        assert not any(term in text for term in prohibited_terms), doc_path.name
+        assert not re.search(r"^\*\*status:", text, flags=re.MULTILINE), doc_path.name
 
 
 def test_discovery_brief_pins_read_only_scope_and_escalation() -> None:

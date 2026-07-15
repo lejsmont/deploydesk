@@ -14,3 +14,9 @@ When expanding the corpus, keep additions in this fictional domain and preserve
 the Ring 1 safety boundary: support can explain policy and read synthetic
 fixtures, but refunds, invoice edits, plan changes, retroactive tax changes,
 signed-order exceptions, and other state-changing actions require escalation.
+
+The corpus also contains clearly labeled near-miss documents for retrieval
+evaluation: a superseded 2024 refund policy, an adjacent managed-service plan,
+and a service-credit policy. They are synthetic distractors, not active product
+guidance. The active refund policy explicitly supersedes the archived version;
+eval gold labels must continue to point to current policy documents.

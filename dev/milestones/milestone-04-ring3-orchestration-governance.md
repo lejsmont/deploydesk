@@ -22,7 +22,7 @@
 
 ## Tasks
 
-- [ ] **T0 — Distractor corpus + low-overlap eval cases (retrieval must be able to fail; do first)**
+- [x] **T0 — Distractor corpus + low-overlap eval cases (retrieval must be able to fail; do first)**
   - Tool: VS Code (you own the domain; don't outsource corpus authoring to the LLM).
   - Why first: every retrieval hit-rate in the repo is currently 1.00 — including the term-overlap baseline's. If a bag-of-words baseline retrieves perfectly, the corpus/questions cannot discriminate, and neither the T1 embedding deltas nor the T7 live numbers mean anything until they can.
   - Steps: extend the corpus with **near-miss documents** and the eval set with **paraphrase queries**, keeping the traps internally consistent:
@@ -39,9 +39,9 @@
     python -m src.eval --report
     ```
   - Done when:
-    - [ ] `baseline_extract` retrieval hit-rate **< 1.00** on the expanded set (this is the acceptance signal — retrieval can now fail)
-    - [ ] `product_mock` re-baselined; comparisons made **at recorded precision** against the new case count (record a new baseline, don't flag a drop against the smaller set)
-    - [ ] new reference numbers in `LEARNINGS.md`; deprecated-vs-current traps documented as such
+    - [x] `baseline_extract` retrieval hit-rate **< 1.00** on the expanded set (this is the acceptance signal — retrieval can now fail)
+    - [x] `product_mock` re-baselined; comparisons made **at recorded precision** against the new case count (record a new baseline, don't flag a drop against the smaller set)
+    - [x] new reference numbers in `LEARNINGS.md`; deprecated-vs-current traps documented as such
     - [ ] committed
   - Note: hash-embedding retrieval will likely degrade on the paraphrase cases — expected; that headroom is exactly what T1 is measured against.
 

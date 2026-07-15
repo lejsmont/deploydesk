@@ -224,3 +224,52 @@ repository's Definition of Done gate.
 Lesson: CI should invoke that single named target instead of duplicating lint, type-check, and
 test commands. This prevents local and hosted checks from silently diverging, while rate limiting
 and application authentication remain deliberately deferred to Ring 3 security/governance work.
+
+## 2026-07-14 — Retrieval evals need semantically tempting wrong sources
+Context: Ring 3 T0 added a clearly superseded 2024 refund policy, an adjacent managed-service
+plan, and a service-credit look-alike, plus three low-overlap paraphrase cases. The active refund
+policy explicitly names the archive as superseded, while the eval's gold label requires the
+current policy. This keeps the trap internally consistent instead of treating stale policy as a
+second valid answer.
+
+Reference baseline (`evals/reports/2026-07-14.md`, 47 cases): `product_mock` pass/retrieval =
+0.98/0.98; `baseline_extract` pass/retrieval = 0.64/0.98. The archived-versus-current refund
+case is the deliberate retrieval miss: hash embeddings rank the archive from its lexical wording,
+so the label-backed mock cannot cite the missing current source. The changed case count establishes
+a new baseline; it is not compared as a regression against the 44-case report.
+
+Lesson: a larger corpus alone does not make retrieval metrics meaningful. Pair low-overlap wording
+with clearly marked near-miss sources whose obsolete or adjacent rule would sound plausible. Keep
+the unrelated vocabulary narrow enough that distractors challenge their target question without
+crowding out standard-policy retrieval.
+
+## 2026-07-14 — Evaluation provenance must stay outside retrieved policy text
+Context: T0's first distractor corpus described its own evaluation role inside documents that a
+future live model could retrieve. That language would tell the model which policy is a trap,
+artificially improving the live-eval result that the distractors were meant to measure.
+
+Lesson: corpus documents may state in-world status and scope, such as a superseded date or a
+separate product boundary, but they must not mention evaluation, distractors, near-misses, or
+retrieval traps. Keep that provenance in `data/data-sources.md`; a corpus test now enforces the
+boundary for every retrieved T0 policy source.
+
+## 2026-07-15 — Product scope belongs in policy prose, not editorial labels
+Context: T0's corpus cleanup removed `fictional` wording and `Status:` labels from the retrieved
+policy documents. The same scope is clearer as ordinary policy prose: Concierge Support is a
+managed-service add-on for migration partners, while the archived refund policy states the date
+it was superseded.
+
+Lesson: synthetic provenance remains in `data/data-sources.md`; corpus documents describe only
+the product rule and its boundary. The corpus regression now scans every Markdown source for
+editorial provenance terms and the `Status:` label pattern. The refreshed 47-case report
+(`evals/reports/2026-07-15.md`) has no metric delta.
+
+## 2026-07-15 — Fixes need class-wide positive obligations
+Context: review caught editorial provenance in multiple retrieved corpus documents after the
+first correction named only individual phrases. The durable prevention is not another list of
+forbidden examples: every corpus document must read as an in-world source, with provenance kept
+in `data/data-sources.md`.
+
+Lesson: put that positive obligation on the authoring surface and verify it with the corpus gate.
+Reviewers must then verify fixes across the defect class and state the invariant every affected
+artifact must meet, not only the files that first revealed the defect.

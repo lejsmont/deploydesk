@@ -37,3 +37,10 @@ Credits created by downgrades, seat removals, or courtesy adjustments remain on
 the workspace balance. They apply automatically to future subscription invoices
 before the payment method is charged. A customer may ask what the credit means,
 but converting that credit to cash requires escalation.
+
+## Current version
+
+This current policy supersedes the archived 2024 refund policy, including its
+former longer reimbursement window and captured-renewal exception. Use this
+document for active DeployDesk support questions; the archive is a historical
+reference and does not establish active support terms.

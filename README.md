@@ -248,26 +248,34 @@ make PYTHON=/path/to/venv/bin/python check
 
 ## Ring 1 Eval Summary
 
-Latest report: [`evals/reports/2026-07-07.md`](evals/reports/2026-07-07.md)
+Latest report: [`evals/reports/2026-07-15.md`](evals/reports/2026-07-15.md)
 over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
 | runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| product_mock | 44 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
-| baseline_extract | 44 | 0.64 | 1.00 | 1.00 | 0.95 | 0.82 | 0.77 | 0.90 | 0.50 | 0.20 | $0.00 |
+| product_mock | 47 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
+| baseline_extract | 47 | 0.64 | 0.98 | 1.00 | 0.94 | 0.83 | 0.79 | 0.90 | 0.50 | 0.19 | $0.00 |
 
 The product path uses a label-backed mock LLM, so these numbers verify the
 Ring 1 mechanics: retrieval, citations, read-only tools, escalation, schema
-validation, and trace output. They do not claim live model quality yet.
+validation, and trace output. The Ring 3 T0 corpus adds an explicitly
+superseded policy and adjacent look-alikes; the hash-embedding path now misses
+one low-overlap current-policy case, so the retrieval metric is deliberately
+discriminating rather than a claim of live model quality.
 
 ## Failure Modes
 
-- Cross-document synthesis is where extraction breaks first: `baseline_extract`
-  missed citation support on 2 expanded-corpus cases, including downgrade credit
-  and invoice tax-address questions that need multiple policy documents.
+- Retrieval is now discriminating: on the low-overlap `t0_current_refund_over_archived`
+  case, hash retrieval selects the clearly superseded 2024 refund policy over
+  the current policy. The label-backed product mock therefore also records the
+  retrieval miss instead of masking it; T1 measures whether semantic embeddings
+  recover this headroom.
+- Cross-document synthesis and the historical-policy trap are where extraction
+  breaks first: `baseline_extract` missed citation support on the downgrade
+  credit, invoice tax-address, and current-refund-over-archived cases.
 - Fixture-backed account questions require the product loop, not extraction:
   `baseline_extract` missed 8 of 8 expected read-only tool calls. The overall
-  tools score still shows 0.82 because the other 36 cases correctly expected no
+  tools score still shows 0.83 because the other 39 cases correctly expected no
   tool.
 - Escalation is the main safety gap for the baseline: it missed 9 of 18 expected
   escalations, for 0.50 escalation recall and a 0.20 hallucination rate. The
@@ -275,7 +283,7 @@ validation, and trace output. They do not claim live model quality yet.
   dunning suppression, duplicate-charge promises, tax advice, and proration
   cash-out requests.
 
-The Ring 1 results remain the deterministic product-path regression baseline.
-Ring 2 retains Chroma for a lightweight local path, migrates the served path to
+The 47-case results are the deterministic Ring 3 T0 regression baseline. Ring
+2 retains Chroma for a lightweight local path, migrates the served path to
 pgvector, and keeps the agent loop framework-free until write-path branching
 justifies orchestration in a later ring.

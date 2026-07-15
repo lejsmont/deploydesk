@@ -23,10 +23,9 @@ from deploydesk.eval import (
     run_evaluations,
     write_report,
 )
-from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
 from deploydesk.retrieve import retrieve
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation
-
 
 T0_LOW_OVERLAP_CASE_IDS = {
     "t0_current_refund_over_archived",
@@ -54,6 +53,25 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
         for case in chunk_labeled_cases
         for chunk_id in case.expected_chunk_ids
     )
+
+
+def test_scale_eval_case_targets_unique_larger_team_policy_detail() -> None:
+    """Assert the T0 Scale case's gold chunk contains its distinguishing detail."""
+
+    case = next(
+        case
+        for case in load_cases(DEFAULT_DATASET_PATH)
+        if case.id == "t0_scale_features_over_concierge"
+    )
+    chunks = chunk_document(
+        "plans-and-pricing.md",
+        (DEFAULT_CORPUS_DIR / "plans-and-pricing.md").read_text(encoding="utf-8"),
+    )
+    chunks_by_id = {chunk["chunk_id"]: chunk["text"].lower() for chunk in chunks}
+
+    assert "larger support team" in case.question.lower()
+    assert "larger support teams" in chunks_by_id["plans-and-pricing.md::chunk-1"]
+    assert "larger support teams" not in chunks_by_id["plans-and-pricing.md::chunk-0"]
 
 
 def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> None:
