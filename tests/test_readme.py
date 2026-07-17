@@ -47,6 +47,18 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "LLM_API_KEY" in text
 
 
+def test_readme_documents_hash_and_local_embedding_modes() -> None:
+    """Assert operators can warm and select the semantic embedding provider safely."""
+
+    text = README.read_text(encoding="utf-8")
+
+    assert "## Embedding modes" in text
+    assert "`EMBEDDINGS=hash`" in text
+    assert "EMBEDDINGS=local python -m src.ingest" in text
+    assert "query-time local loading is cache-only" in text
+    assert "ADR-0008" in text
+
+
 def test_readme_documents_ring2_pgvector_http_run_path() -> None:
     """Assert a new engineer can follow the documented served-store API path.
 

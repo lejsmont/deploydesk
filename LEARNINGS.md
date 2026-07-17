@@ -273,3 +273,26 @@ in `data/data-sources.md`.
 Lesson: put that positive obligation on the authoring surface and verify it with the corpus gate.
 Reviewers must then verify fixes across the defect class and state the invariant every affected
 artifact must meet, not only the files that first revealed the defect.
+
+## 2026-07-15 — Semantic embeddings need end-to-end measurement, not assumed lift
+Context: Ring 3 T1 replaced the hash test double with the cached CPU ONNX
+`BAAI/bge-small-en-v1.5` model behind the same retrieval seam. The 47-case T0 corpus and both
+eval runners were held fixed; Chroma and the Compose-backed pgvector store were separately
+replace-on-reingested with the local model's 384-dimensional vectors.
+
+| embedding mode | runner | cases | pass-rate | retrieval hit-rate | p50 ms (Chroma) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| hash (96d) | product_mock | 47 | 0.98 | 0.98 | 3.7 |
+| local ONNX (384d) | product_mock | 47 | 0.98 | 0.98 | 8.9 |
+| hash (96d) | baseline_extract | 47 | 0.64 | 0.98 | 4.2 |
+| local ONNX (384d) | baseline_extract | 47 | 0.64 | 0.98 | 9.9 |
+
+The pgvector local-mode `product_mock` check also retained 0.98 pass/retrieval across 47 cases
+(16.9 ms p50), confirming the active `vector(384)` schema was queried rather than a padded or
+truncated hash vector.
+
+Lesson: semantic representation alone did not move the rounded T0 metrics, while local CPU
+inference roughly doubled Chroma p50. DeployDesk's lexical reranker remains part of the product
+ranking behavior, so embedding upgrades must be compared end to end against the same corpus and
+case set. Preserve an honest no-delta result; any reranker adjustment is a separate evaluated
+change, not a retrofit to make the embedding experiment look successful.

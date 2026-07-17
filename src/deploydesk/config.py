@@ -16,7 +16,9 @@ from typing import Literal
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 CHROMA_TELEMETRY_LOGGER = "chromadb.telemetry.product.posthog"
 VectorStoreName = Literal["chroma", "pgvector"]
+EmbeddingMode = Literal["hash", "local"]
 DEFAULT_VECTOR_STORE: VectorStoreName = "chroma"
+DEFAULT_EMBEDDING_MODE: EmbeddingMode = "hash"
 DEFAULT_RETRIEVE_K = 8
 
 
@@ -108,6 +110,47 @@ def configured_vector_store() -> VectorStoreName:
     if value == "pgvector":
         return "pgvector"
     raise ValueError("VECTOR_STORE must be one of: chroma, pgvector")
+
+
+def configured_embedding_mode() -> EmbeddingMode:
+    """Return the configured text-embedding provider mode.
+
+    Returns:
+        ``"hash"`` for the deterministic offline provider, or ``"local"`` for
+        the cached CPU ONNX provider.
+
+    Raises:
+        ValueError: If ``EMBEDDINGS`` names an unsupported provider.
+
+    Assumes:
+        Model download is an ingestion concern; retrieval loads local artifacts
+        from the configured cache only.
+    """
+
+    value = os.environ.get("EMBEDDINGS", DEFAULT_EMBEDDING_MODE).strip().lower()
+    if value == "hash":
+        return "hash"
+    if value == "local":
+        return "local"
+    raise ValueError("EMBEDDINGS must be one of: hash, local")
+
+
+def configured_embedding_model_cache() -> Path:
+    """Return the directory used to cache local ONNX model artifacts.
+
+    Returns:
+        ``EMBEDDING_MODEL_CACHE`` when set, otherwise the ignored repository
+        ``.fastembed`` cache directory.
+
+    Assumes:
+        The cache is writable during local ingestion and is shared with later
+        cache-only retrieval processes.
+    """
+
+    configured_path = os.environ.get("EMBEDDING_MODEL_CACHE", "").strip()
+    if configured_path:
+        return Path(configured_path).expanduser()
+    return PROJECT_ROOT / ".fastembed"
 
 
 def configured_database_url() -> str:

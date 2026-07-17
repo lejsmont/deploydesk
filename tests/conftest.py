@@ -21,5 +21,7 @@ def isolate_vector_store_environment(
     """
 
     monkeypatch.delenv("VECTOR_STORE", raising=False)
+    monkeypatch.delenv("EMBEDDINGS", raising=False)
+    monkeypatch.delenv("EMBEDDING_MODEL_CACHE", raising=False)
     if request.node.get_closest_marker("requires_database_url") is None:
         monkeypatch.delenv("DATABASE_URL", raising=False)

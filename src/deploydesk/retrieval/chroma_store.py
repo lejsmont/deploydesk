@@ -12,7 +12,11 @@ from chromadb.errors import InvalidCollectionException
 
 from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CHROMA_DIR
-from deploydesk.retrieval.store import Candidate, StoreNotIngestedError
+from deploydesk.retrieval.store import (
+    Candidate,
+    EmbeddingDimensionMismatchError,
+    StoreNotIngestedError,
+)
 
 
 class ChromaVectorStore:
@@ -59,6 +63,7 @@ class ChromaVectorStore:
         stored_count = collection.count()
         if stored_count <= 0:
             return []
+        _validate_embedding_dimension(collection.metadata, len(embedding))
 
         result = collection.query(
             # why: Chroma accepts plain Python float vectors at runtime, but its stub prefers numpy.
@@ -87,3 +92,18 @@ def _first_result_list(value: Any) -> list[Any]:
     if not value:
         return []
     return list(value[0])
+
+
+def _validate_embedding_dimension(metadata: dict[str, Any] | None, query_dimension: int) -> None:
+    """Reject Chroma queries whose vector size differs from the ingested collection."""
+
+    stored_dimension = None if metadata is None else metadata.get("embedding_dimension")
+    if not isinstance(stored_dimension, int) or stored_dimension <= 0:
+        raise EmbeddingDimensionMismatchError(
+            "Chroma collection has no valid embedding dimension metadata; re-ingest the corpus"
+        )
+    if stored_dimension != query_dimension:
+        raise EmbeddingDimensionMismatchError(
+            f"embedding dimension mismatch for Chroma collection: expected {stored_dimension}, "
+            f"got {query_dimension}; re-ingest with the selected EMBEDDINGS mode"
+        )

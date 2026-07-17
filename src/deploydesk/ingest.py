@@ -1,7 +1,7 @@
 """Ingest Markdown billing-policy documents into the configured vector store.
 
-Markdown files from ``data/corpus`` are chunked, embedded with deterministic
-local embeddings, and persisted for retrieval tests and demos.
+Markdown files from ``data/corpus`` are chunked, embedded with the selected
+provider, and persisted for retrieval tests and demos.
 """
 
 from __future__ import annotations
@@ -19,12 +19,13 @@ from chromadb.config import Settings
 from deploydesk.config import (
     VectorStoreName,
     configured_database_url,
+    configured_embedding_mode,
     configured_vector_store,
     load_local_env,
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
-from deploydesk.embeddings import embed_texts
+from deploydesk.embeddings import configured_embedder
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 
 logger = logging.getLogger(__name__)
@@ -132,12 +133,15 @@ def ingest_corpus(
         raise ValueError(f"no chunks produced from {corpus_dir}")
 
     texts = [chunk["text"] for chunk in chunks]
-    embeddings = embed_texts(texts)
+    # why: Ingest is the only path allowed to warm a missing local model artifact cache.
+    embedder = configured_embedder(allow_model_download=True)
+    embeddings = embedder.embed_texts(texts)
     selected_store = vector_store or configured_vector_store()
     if selected_store == "pgvector":
         chunk_count = PgvectorVectorStore(database_url or configured_database_url()).replace_chunks(
             chunks,
             embeddings,
+            embedding_dimension=embedder.dimension,
         )
         logger.info(
             "corpus_ingested",
@@ -145,12 +149,14 @@ def ingest_corpus(
                 "chunk_count": chunk_count,
                 "document_count": len(docs),
                 "corpus_dir": str(corpus_dir),
+                "embedding_dimension": embedder.dimension,
+                "embedding_mode": configured_embedding_mode(),
                 "vector_store": selected_store,
             },
         )
         return chunk_count
 
-    chunk_count = _ingest_chroma(chunks, texts, embeddings, chroma_dir)
+    chunk_count = _ingest_chroma(chunks, texts, embeddings, chroma_dir, embedder.dimension)
     logger.info(
         "corpus_ingested",
         extra={
@@ -159,6 +165,8 @@ def ingest_corpus(
             "corpus_dir": str(corpus_dir),
             "chroma_dir": str(chroma_dir),
             "collection_name": COLLECTION_NAME,
+            "embedding_dimension": embedder.dimension,
+            "embedding_mode": configured_embedding_mode(),
             "vector_store": selected_store,
         },
     )
@@ -234,6 +242,7 @@ def _ingest_chroma(
     texts: list[str],
     embeddings: list[list[float]],
     chroma_dir: Path,
+    embedding_dimension: int,
 ) -> int:
     suppress_chroma_telemetry_logging()
     client = chromadb.PersistentClient(
@@ -243,7 +252,10 @@ def _ingest_chroma(
     if _collection_exists(client, COLLECTION_NAME):
         client.delete_collection(COLLECTION_NAME)
 
-    collection = client.get_or_create_collection(COLLECTION_NAME)
+    collection = client.get_or_create_collection(
+        COLLECTION_NAME,
+        metadata={"embedding_dimension": embedding_dimension},
+    )
     collection.add(
         ids=[chunk["chunk_id"] for chunk in chunks],
         documents=texts,

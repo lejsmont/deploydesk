@@ -51,6 +51,7 @@ def test_dockerignore_excludes_local_state_and_secrets() -> None:
     for pattern in [
         ".venv/",
         ".chroma/",
+        ".fastembed/",
         ".env",
         ".env.*",
         ".git/",
@@ -61,6 +62,14 @@ def test_dockerignore_excludes_local_state_and_secrets() -> None:
         assert pattern in dockerignore
     assert "! .env.example" not in dockerignore
     assert "!.env.example" in dockerignore
+
+
+def test_gitignore_excludes_local_model_artifacts() -> None:
+    """Assert downloaded local embedding models cannot enter source control."""
+
+    gitignore = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
+
+    assert ".fastembed/" in gitignore
 
 
 def test_env_example_documents_runtime_env_without_real_secrets() -> None:
@@ -74,6 +83,8 @@ def test_env_example_documents_runtime_env_without_real_secrets() -> None:
         "ANTHROPIC_API_KEY=",
         "DATABASE_URL=",
         "VECTOR_STORE=",
+        "EMBEDDINGS=",
+        "EMBEDDING_MODEL_CACHE=",
         "RETRIEVE_K=",
         "PORT=",
     ]:

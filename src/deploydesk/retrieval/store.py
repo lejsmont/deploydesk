@@ -7,6 +7,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+class EmbeddingDimensionMismatchError(ValueError):
+    """Raised when a query vector cannot safely address stored corpus vectors."""
+
+
 @dataclass(frozen=True)
 class Candidate:
     """Raw vector-store candidate before DeployDesk reranking.

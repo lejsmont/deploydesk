@@ -11,6 +11,28 @@ Cloud Run deployment. Chroma remains available as the local default; pgvector
 is the production-representative path. See the [architecture map](docs/ARCHITECTURE.md)
 for request, ingestion, and deployment-facing boundaries.
 
+## Embedding modes
+
+`EMBEDDINGS=hash` is the default and remains the deterministic CI path. It uses
+96-dimension token hashing and never downloads a model. `EMBEDDINGS=local` uses
+the CPU ONNX FastEmbed implementation of `BAAI/bge-small-en-v1.5` (384 dimensions)
+for semantic retrieval. Its model artifact is cached in `.fastembed` by default,
+or the directory named by `EMBEDDING_MODEL_CACHE`.
+
+Warm the local artifact and replace the selected store before serving or evaluating
+in local mode:
+
+```bash
+EMBEDDINGS=local python -m src.ingest
+EMBEDDINGS=local python -m src.eval --runner product_mock
+```
+
+The ingest command is the only route permitted to download a missing local model;
+query-time local loading is cache-only. Changing between `hash` and `local` requires
+another replace-on-ingest because Chroma and pgvector persist the provider's vector
+dimension. A mismatch fails loudly rather than truncating a query vector. See
+[ADR-0008](docs/adr/0008-local-embedding-model.md) for the tradeoff.
+
 ## Local pgvector HTTP run
 
 This is the served-store path a new engineer can run in about 10–15 minutes.
@@ -121,6 +143,8 @@ traffic. The runtime env surface is:
 | `LLM_API_KEY` | yes for live `/query` | Anthropic API key; preferred over the legacy Anthropic-specific name. |
 | `ANTHROPIC_API_KEY` | optional | Backward-compatible fallback when `LLM_API_KEY` is unset. |
 | `VECTOR_STORE` | no | `chroma` by default, or `pgvector` for served retrieval. |
+| `EMBEDDINGS` | no | `hash` by default for CI, or `local` for cached CPU ONNX embeddings. |
+| `EMBEDDING_MODEL_CACHE` | no | Local ONNX cache directory; defaults to ignored `.fastembed`. |
 | `DATABASE_URL` | when `VECTOR_STORE=pgvector` | Postgres connection string for pgvector. |
 | `RETRIEVE_K` | no | Retrieved context chunk count; defaults to `8`. |
 | `PORT` | no | HTTP listen port inside the container; defaults to `8080`. |

@@ -6,8 +6,11 @@ import re
 from collections.abc import Sequence
 from typing import Any, Protocol, cast
 
-from deploydesk.embeddings import EMBEDDING_DIMENSIONS
-from deploydesk.retrieval.store import Candidate, StoreNotIngestedError
+from deploydesk.retrieval.store import (
+    Candidate,
+    EmbeddingDimensionMismatchError,
+    StoreNotIngestedError,
+)
 
 PGVECTOR_TABLE_NAME = "deploydesk_corpus_chunks"
 PGVECTOR_INDEX_NAME = "deploydesk_corpus_chunks_embedding_hnsw"
@@ -64,6 +67,7 @@ class PgvectorVectorStore:
 
         Raises:
             StoreNotIngestedError: If the pgvector table has not been created yet.
+            EmbeddingDimensionMismatchError: If the query vector has a different size.
         """
 
         if n_results <= 0:
@@ -71,6 +75,14 @@ class PgvectorVectorStore:
 
         with self._connect() as connection:
             try:
+                stored_dimension = self._stored_embedding_dimension(connection)
+                if stored_dimension is None:
+                    return []
+                if stored_dimension != len(embedding):
+                    raise EmbeddingDimensionMismatchError(
+                        f"embedding dimension mismatch for pgvector table: expected {stored_dimension}, "
+                        f"got {len(embedding)}; re-ingest with the selected EMBEDDINGS mode"
+                    )
                 rows = connection.execute(
                     f"""
                     SELECT doc_id, chunk_id, text, embedding <-> %s AS distance
@@ -98,26 +110,40 @@ class PgvectorVectorStore:
             for row in rows
         ]
 
-    def replace_chunks(self, chunks: Sequence[dict[str, str]], embeddings: Sequence[Sequence[float]]) -> int:
+    def replace_chunks(
+        self,
+        chunks: Sequence[dict[str, str]],
+        embeddings: Sequence[Sequence[float]],
+        *,
+        embedding_dimension: int,
+    ) -> int:
         """Replace all corpus rows with the provided chunks and embeddings.
 
         Args:
             chunks: Corpus chunks with ``doc_id``, ``chunk_id``, and ``text`` keys.
             embeddings: Embeddings in the same order as ``chunks``.
+            embedding_dimension: Fixed dimension declared by the active embedder.
 
         Returns:
             Number of chunks written.
 
         Raises:
-            ValueError: If chunk and embedding counts differ.
+            ValueError: If chunk and embedding counts differ or provider output is inconsistent.
         """
 
         if len(chunks) != len(embeddings):
             raise ValueError("chunk and embedding counts must match")
+        actual_dimension = _embedding_dimension(embeddings)
+        if embedding_dimension <= 0:
+            raise ValueError("embedding dimension must be positive")
+        if actual_dimension != embedding_dimension:
+            raise ValueError(
+                f"embedding output dimension {actual_dimension} does not match declared "
+                f"dimension {embedding_dimension}"
+            )
 
         with self._connect() as connection:
-            self._ensure_schema(connection)
-            connection.execute(f"DELETE FROM {self._table_name}")
+            self._ensure_schema(connection, embedding_dimension)
             if chunks:
                 for chunk, embedding in zip(chunks, embeddings, strict=True):
                     connection.execute(
@@ -134,15 +160,17 @@ class PgvectorVectorStore:
                     )
         return len(chunks)
 
-    def _ensure_schema(self, connection: PsycopgConnection) -> None:
+    def _ensure_schema(self, connection: PsycopgConnection, embedding_dimension: int) -> None:
         connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        # why: pgvector dimensions are fixed in DDL, so delete-and-reinsert cannot migrate modes.
+        connection.execute(f"DROP TABLE IF EXISTS {self._table_name}")
         connection.execute(
             f"""
-            CREATE TABLE IF NOT EXISTS {self._table_name} (
+            CREATE TABLE {self._table_name} (
                 chunk_id text PRIMARY KEY,
                 doc_id text NOT NULL,
                 text text NOT NULL,
-                embedding vector({EMBEDDING_DIMENSIONS}) NOT NULL
+                embedding vector({embedding_dimension}) NOT NULL
             )
             """
         )
@@ -156,6 +184,14 @@ class PgvectorVectorStore:
 
     def _connect(self) -> PsycopgConnection:
         return _connect(self._database_url)
+
+    def _stored_embedding_dimension(self, connection: PsycopgConnection) -> int | None:
+        row = connection.execute(
+            f"SELECT vector_dims(embedding) FROM {self._table_name} LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return None
+        return int(row[0])
 
 
 def _connect(database_url: str) -> PsycopgConnection:
@@ -194,7 +230,7 @@ def _as_pgvector(embedding: Sequence[float]) -> Any:
     """Wrap an embedding in pgvector's psycopg-adapted runtime value.
 
     Args:
-        embedding: Deterministic query or corpus embedding.
+        embedding: Query or corpus embedding from the selected provider.
 
     Returns:
         pgvector value registered on the active psycopg connection.
@@ -212,6 +248,19 @@ def _as_pgvector(embedding: Sequence[float]) -> Any:
 
     # why: register_vector adapts Vector, not a bare Python list, which psycopg treats as float8[].
     return Vector(list(embedding))
+
+
+def _embedding_dimension(embeddings: Sequence[Sequence[float]]) -> int:
+    """Validate one fixed vector dimension before creating a pgvector table."""
+
+    if not embeddings:
+        raise ValueError("at least one embedding is required to create a pgvector table")
+    dimension = len(embeddings[0])
+    if dimension <= 0:
+        raise ValueError("embedding dimension must be positive")
+    if any(len(embedding) != dimension for embedding in embeddings):
+        raise ValueError("all embeddings must have the same dimension")
+    return dimension
 
 
 def _is_missing_pgvector_setup_error(exc: Exception) -> bool:

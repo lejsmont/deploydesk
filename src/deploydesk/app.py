@@ -26,7 +26,7 @@ from deploydesk.config import (
     configured_vector_store,
     load_local_env,
 )
-from deploydesk.embeddings import EMBEDDING_DIMENSIONS
+from deploydesk.embeddings import configured_embedder
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
 from deploydesk.obs import log_request_trace
@@ -232,7 +232,9 @@ def check_store_health() -> HealthResponse:
 
     try:
         vector_store_name = configured_vector_store()
-        _store_for_health(vector_store_name).query([0.0] * EMBEDDING_DIMENSIONS, 1)
+        # why: A local-mode store is not ready if a later cache-only query cannot load its model.
+        embedder = configured_embedder()
+        _store_for_health(vector_store_name).query([0.0] * embedder.dimension, 1)
     except Exception as exc:
         logger.info(
             "http_health_probe_failed",

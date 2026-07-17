@@ -397,6 +397,32 @@ def test_check_store_health_degrades_without_exposing_backend_error(
     assert records[-1].detail == "ConnectionError"
 
 
+def test_check_store_health_degrades_when_local_model_is_not_cached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert readiness rejects local mode before routing to a cache-missing query path.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the configured provider.
+    """
+
+    def unavailable_embedder(*, allow_model_download: bool = False) -> object:
+        """Model the cache-only provider's missing-artifact failure."""
+
+        assert allow_model_download is False
+        raise RuntimeError("local embedding model is not cached")
+
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(app_module, "configured_embedder", unavailable_embedder)
+
+    response = app_module.check_store_health()
+
+    assert response.status == "degraded"
+    assert response.ready is False
+    assert response.store_connected is False
+    assert response.detail == "local embedding model is not cached"
+
+
 def test_src_app_shim_exports_fastapi_app_for_uvicorn_command() -> None:
     """Assert the documented ``uvicorn src.app:app`` target resolves."""
 

@@ -42,10 +42,10 @@
     - [x] `baseline_extract` retrieval hit-rate **< 1.00** on the expanded set (this is the acceptance signal — retrieval can now fail)
     - [x] `product_mock` re-baselined; comparisons made **at recorded precision** against the new case count (record a new baseline, don't flag a drop against the smaller set)
     - [x] new reference numbers in `LEARNINGS.md`; deprecated-vs-current traps documented as such
-    - [ ] committed
+    - [x] committed
   - Note: hash-embedding retrieval will likely degrade on the paraphrase cases — expected; that headroom is exactly what T1 is measured against.
 
-- [ ] **T1 — Real local embedding model behind the embed seam (separately-evaluated upgrade)**
+- [x] **T1 — Real local embedding model behind the embed seam (separately-evaluated upgrade)**
   - Tool: implementer + VS Code.
   - Why: hash embeddings are a deterministic test double, not semantic representation; the seam was built so this upgrade could be its own attributable step. Store fixed, embeddings change — the inverse of Ring 2.
   - Steps:
@@ -64,11 +64,11 @@
     make check                                     # suite still green on hash
     ```
   - Done when:
-    - [ ] embedder is env-selectable; `hash` remains the default and CI path (no model download in CI)
-    - [ ] both stores re-ingest cleanly under the new dimension; mismatch fails loudly (tested)
-    - [ ] **hash→local before/after retrieval table** (same T0 cases, both runners) recorded in `LEARNINGS.md`
-    - [ ] ADR added: `docs/adr/0008-local-embedding-model.md` (Context: hash embeddings are a deterministic double, blind to paraphrase · Decision: local ONNX model behind the embed seam, env-selected, CI stays hash · Alternatives: API embeddings (network, cost, data leaves the process), sentence-transformers/torch (image weight) · Consequences: dimension migration on re-ingest; model artifact caching; two embedding modes to document). Link from ARCHITECTURE.md
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (embed seam + mode selection)
+    - [x] embedder is env-selectable; `hash` remains the default and CI path (no model download in CI)
+    - [x] both stores re-ingest cleanly under the new dimension; mismatch fails loudly (tested)
+    - [x] **hash→local before/after retrieval table** (same T0 cases, both runners) recorded in `LEARNINGS.md`
+    - [x] ADR added: `docs/adr/0008-local-embedding-model.md` (Context: hash embeddings are a deterministic double, blind to paraphrase · Decision: local ONNX model behind the embed seam, env-selected, CI stays hash · Alternatives: API embeddings (network, cost, data leaves the process), sentence-transformers/torch (image weight) · Consequences: dimension migration on re-ingest; model artifact caching; two embedding modes to document). Link from ARCHITECTURE.md
+    - [x] `docs/ARCHITECTURE.md` updated in-change (embed seam + mode selection)
     - [ ] committed
 
 - [ ] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**

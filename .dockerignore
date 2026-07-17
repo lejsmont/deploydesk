@@ -12,6 +12,7 @@ build/
 .env.*
 !.env.example
 .chroma/
+.fastembed/
 evals/reports/
 tests/
 dev/

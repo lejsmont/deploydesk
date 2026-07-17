@@ -26,11 +26,13 @@ flowchart LR
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, ingest, and
 retrieval boundaries for env-var config and runtime data-path discovery; `app.py` also uses
-`config.py` for `/health`; `embeddings.py` supports ingestion, retrieval, and the baseline;
-`src/app.py`, `src/cli.py`, `src/eval.py`, and `src/ingest.py` are compatibility shims. The store decision is
-recorded in [ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence
-is superseded by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP
-surface decision is recorded in [ADR-0006](adr/0006-http-surface-fastapi.md).
+`config.py` for `/health`; `embeddings.py` supports ingestion, retrieval, and the baseline with
+the `hash` default or cache-only `local` ONNX mode; `src/app.py`, `src/cli.py`, `src/eval.py`, and
+`src/ingest.py` are compatibility shims. The store decision is recorded in
+[ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence is superseded
+by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP surface decision is
+recorded in [ADR-0006](adr/0006-http-surface-fastapi.md). Embedding-mode selection and its
+re-ingest consequence are recorded in [ADR-0008](adr/0008-local-embedding-model.md).
 
 ## Build / eval map  (offline, developer-facing)
 ```mermaid
@@ -46,7 +48,7 @@ flowchart LR
   Eval --> Dataset[(evals/datasets)]
   Eval --> Ingest[ingest.py]
   Ingest --> Config[config.py]
-  Ingest --> Embeddings[embeddings.py]
+  Ingest --> Embeddings[embeddings.py hash or local]
   Ingest --> Store[(selected vector store)]
   Eval --> Loop[answer.py answer_with_trace]
   Eval --> Baseline[answer.py baseline_extract]
@@ -73,7 +75,7 @@ flowchart LR
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
 - [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, dependency wiring, and store readiness; answer behavior stays in the loop. Contracts: its docstrings.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, and vector-store selection. Contracts: its docstrings.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, vector-store selection, and embedding-mode/cache selection. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter namespace. Contracts: its docstring.
@@ -81,7 +83,7 @@ flowchart LR
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - owns Chroma client setup, candidate query clamping, and Chroma result unpacking. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - owns Postgres + pgvector schema setup, replace-on-ingest, l2 candidate queries, and distance normalization. Contracts: its docstrings.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and selected-store persistence. Contracts: its docstrings.
-- [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns deterministic local embeddings and tokenization. Contracts: its docstrings.
+- [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns hash and cached local ONNX embedding providers, their fixed dimensions, and tokenization. Contracts: its docstrings.
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - owns structured request logging without raw query text or tool argument values. Contracts: its docstrings.
@@ -195,7 +197,7 @@ sequenceDiagram
   Eval->>Baseline: baseline_extract case;
   Eval->>Reports: optional Markdown report;
 ```
-**Example:** `python -m src.ingest` populates the selected store without running tests -> an offline eval run uses the same ingestion implementation to refresh its store -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
+**Example:** `EMBEDDINGS=hash python -m src.ingest` keeps CI deterministic, while `EMBEDDINGS=local python -m src.ingest` warms the local ONNX cache and recreates the selected store for its new vector dimension -> an offline eval run uses that same ingestion implementation to refresh its store -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
 
 ### S6 - Health check
 ```mermaid
@@ -229,4 +231,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m3-ring2 T6b standalone ingestion command (2026-07-11)
+## Reflects: m4-ring3 T1 local embedding mode (2026-07-15)

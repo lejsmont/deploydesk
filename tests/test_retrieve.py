@@ -11,6 +11,8 @@ import deploydesk.retrieval.chroma_store as chroma_store_module
 import deploydesk.retrieve as retrieve_module
 from deploydesk.embeddings import embed_text, embed_texts
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
+from deploydesk.retrieval.chroma_store import ChromaVectorStore
+from deploydesk.retrieval.pgvector_store import EmbeddingDimensionMismatchError
 from deploydesk.retrieval.store import Candidate
 from deploydesk.retrieve import retrieve
 
@@ -80,6 +82,75 @@ def test_ingest_replaces_existing_collection(tmp_path: Path) -> None:
     assert first_count == second_count
 
 
+def test_ingest_chroma_recreates_collection_for_active_embedding_dimension(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a re-ingest replaces Chroma metadata when the embedder dimension changes.
+
+    Args:
+        tmp_path: Pytest-managed directories for corpus and Chroma state.
+        monkeypatch: Pytest fixture for replacing the configured embedder.
+    """
+
+    class ThreeDimensionEmbedder:
+        """Small deterministic substitute for a changed local model dimension."""
+
+        dimension = 3
+
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            """Return a three-value vector per source chunk."""
+
+            return [[0.0, 0.5, 1.0] for _text in texts]
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "refunds.md").write_text("# Refunds\n\nRefunds are limited.", encoding="utf-8")
+    chroma_dir = tmp_path / "chroma"
+
+    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    monkeypatch.setattr(ingest_module, "configured_embedder", lambda **kwargs: ThreeDimensionEmbedder())
+    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+
+    store = ChromaVectorStore(chroma_dir)
+    assert len(store.query([0.0, 0.5, 1.0], n_results=1)) == 1
+
+
+def test_chroma_query_rejects_embedding_dimension_mismatch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a stale Chroma collection cannot be queried with another embedder's vector.
+
+    Args:
+        tmp_path: Pytest-managed directory for a fake Chroma collection.
+        monkeypatch: Pytest fixture for replacing the Chroma client.
+    """
+
+    class Collection:
+        """Minimal populated collection with known embedding metadata."""
+
+        metadata = {"embedding_dimension": 96}
+
+        def count(self) -> int:
+            """Return one row so dimension metadata is mandatory."""
+
+            return 1
+
+    class FakeClient:
+        """Minimal Chroma client returning the populated collection."""
+
+        def get_collection(self, name: str) -> Collection:
+            """Return the collection for the fixed test name."""
+
+            return Collection()
+
+    monkeypatch.setattr(chroma_store_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+
+    with pytest.raises(EmbeddingDimensionMismatchError, match="expected 96, got 3"):
+        ChromaVectorStore(tmp_path / "chroma").query([0.0, 0.5, 1.0], n_results=1)
+
+
 def test_ingest_pgvector_uses_same_chunks_and_embeddings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -108,11 +179,14 @@ def test_ingest_pgvector_uses_same_chunks_and_embeddings(
             self,
             chunks: list[dict[str, str]],
             embeddings: list[list[float]],
+            *,
+            embedding_dimension: int,
         ) -> int:
             """Capture chunks and embeddings that would be persisted."""
 
             captured["chunks"] = chunks
             captured["embeddings"] = embeddings
+            captured["embedding_dimension"] = embedding_dimension
             return len(chunks)
 
     monkeypatch.setattr(ingest_module, "PgvectorVectorStore", FakePgvectorStore)
@@ -129,6 +203,61 @@ def test_ingest_pgvector_uses_same_chunks_and_embeddings(
     assert isinstance(chunks, list)
     assert chunks[0]["chunk_id"] == "refunds.md::chunk-0"
     assert captured["embeddings"] == [embed_text(chunks[0]["text"])]
+    assert captured["embedding_dimension"] == 96
+
+
+def test_ingest_allows_local_model_download_only_while_warming_corpus(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert local artifact downloads are enabled by ingest rather than retrieval.
+
+    Args:
+        tmp_path: Pytest-managed corpus directory.
+        monkeypatch: Pytest fixture for replacing provider and Chroma persistence seams.
+    """
+
+    class FakeLocalEmbedder:
+        """Minimal three-dimension provider returned by the embed seam."""
+
+        dimension = 3
+
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            """Return one fixed-size vector per text."""
+
+            return [[0.0, 0.5, 1.0] for _text in texts]
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "refunds.md").write_text("# Refunds\n\nRefunds are limited.", encoding="utf-8")
+    download_flags: list[bool] = []
+    captured: dict[str, object] = {}
+
+    def configured_local_embedder(*, allow_model_download: bool) -> FakeLocalEmbedder:
+        """Capture whether the ingestion boundary may warm the artifact cache."""
+
+        download_flags.append(allow_model_download)
+        return FakeLocalEmbedder()
+
+    def ingest_without_chroma(
+        chunks: list[dict[str, str]],
+        texts: list[str],
+        embeddings: list[list[float]],
+        chroma_dir: Path,
+        embedding_dimension: int,
+    ) -> int:
+        """Capture local provider output without creating a real collection."""
+
+        captured["embeddings"] = embeddings
+        captured["embedding_dimension"] = embedding_dimension
+        return len(chunks)
+
+    monkeypatch.setattr(ingest_module, "configured_embedder", configured_local_embedder)
+    monkeypatch.setattr(ingest_module, "_ingest_chroma", ingest_without_chroma)
+
+    assert ingest_corpus(corpus_dir=corpus_dir, chroma_dir=tmp_path / "chroma") == 1
+    assert download_flags == [True]
+    assert captured == {"embeddings": [[0.0, 0.5, 1.0]], "embedding_dimension": 3}
 
 
 def test_retrieve_empty_query_returns_no_chunks(tmp_path: Path) -> None:
@@ -215,6 +344,8 @@ def test_retrieve_clamps_chroma_query_to_stored_count(
 
     class SmallCollection:
         """Minimal Chroma collection stub with fewer rows than rerank candidates."""
+
+        metadata = {"embedding_dimension": 96}
 
         def count(self) -> int:
             """Return the fake collection size."""

@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m3-ring2 T6b standalone ingestion command (2026-07-11)",
+        "## Reflects: m4-ring3 T1 local embedding mode (2026-07-15)",
     ]
 
 
@@ -102,6 +102,15 @@ def test_architecture_doc_links_current_cloud_sql_connection_adr() -> None:
 
     assert "ADR-0007" in text
     assert "adr/0007-cloud-run-cloud-sql-socket-private-access.md" in text
+
+
+def test_architecture_doc_links_embedding_mode_decision() -> None:
+    """Assert the system map points to the local embedding tradeoff record."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    assert "ADR-0008" in text
+    assert "adr/0008-local-embedding-model.md" in text
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:

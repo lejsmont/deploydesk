@@ -5,6 +5,7 @@ __pycache__/
 *.log
 .venv/
 .chroma/
+.fastembed/
 *.egg-info/
 build/
 .DS_Store
