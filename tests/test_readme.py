@@ -1,4 +1,4 @@
-"""Regression tests for the project README's runnable Ring 2 documentation."""
+"""Regression tests for the project README's runnable architecture documentation."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
     text = README.read_text(encoding="utf-8")
 
     assert "## Ring 1 Eval Summary" in text
+    assert "evals/reports/2026-07-19.md" in text
     assert (
         "| product_mock | 47 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | "
         "1.00 | 1.00 | 1.00 | 0.00 | $0.00 |"
@@ -27,7 +28,9 @@ def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
     assert "8 of 8 expected read-only tool calls" in text
     assert "9 of 18 expected" in text
     assert "retains Chroma" in text
-    assert "framework-free" in text
+    assert "LangGraph" in text
+    assert "gate → retrieve → tools → generate → validate" in " ".join(text.split())
+    assert "ADR-0009" in text
 
 
 def test_readme_documents_cli_commands_for_agentic_flow() -> None:

@@ -1,8 +1,8 @@
 """Generate grounded support answers from retrieved chunks.
 
-The product path calls an injected LLM client with retrieved context and
-validates the returned structured answer. A deterministic extractor remains in
-this module only as a labeled baseline for later eval reporting.
+The compiled LangGraph product path calls an injected LLM client with retrieved
+context and validates the returned structured answer. A deterministic extractor
+remains in this module only as a labeled baseline for later eval reporting.
 """
 
 from __future__ import annotations
@@ -12,8 +12,10 @@ import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 from pydantic import ValidationError
 
 from deploydesk.embeddings import tokenize
@@ -33,6 +35,28 @@ from deploydesk.tools import (
 logger = logging.getLogger(__name__)
 
 Retriever = Callable[[str, int, Path], list[Chunk]]
+
+
+class _AnswerGraphState(TypedDict):
+    """State carried through one compiled support-answer graph invocation."""
+
+    question: str
+    client: LLMClient
+    k: int
+    chroma_dir: Path
+    retriever: Retriever
+    max_parse_attempts: int
+    fixtures_dir: Path
+    tool_registry: ToolRegistry
+    chunks: list[Chunk]
+    tool_results: list[ToolResult]
+    prompt: str | None
+    raw_response: str | None
+    answer: Answer | None
+    trace: AnswerTrace | None
+    run: AnswerRun | None
+
+
 # why: Two material policy-term matches block generic corpus overlap from grounding unsupported questions.
 MIN_TOKEN_OVERLAP = 2
 # why: A 30% query-term floor keeps short questions answerable while rejecting weak keyword coincidences.
@@ -70,7 +94,7 @@ def answer_query(
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
 ) -> Answer:
-    """Answer a billing-support question through grounded LLM generation.
+    """Answer a billing-support question through compiled grounded LLM generation.
 
     Args:
         question: Customer or agent support question.
@@ -93,7 +117,7 @@ def answer_query(
         The corpus was ingested before calling the default retriever.
     """
 
-    return answer_with_trace(
+    return _run_answer_graph(
         question,
         client=client,
         k=k,
@@ -117,7 +141,7 @@ def answer_with_trace(
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
 ) -> AnswerRun:
-    """Answer a billing-support question and return its compact execution trace.
+    """Answer a billing-support question through the compiled graph and return its trace.
 
     Args:
         question: Customer or agent support question.
@@ -131,7 +155,7 @@ def answer_with_trace(
 
     Returns:
         ``AnswerRun`` containing a validated answer plus retrieved chunk ids,
-        read-only tool calls, and the terminal decision.
+        read-only tool calls, and the terminal graph decision.
 
     Raises:
         ValueError: If the configured retriever cannot load the corpus.
@@ -140,102 +164,15 @@ def answer_with_trace(
         The corpus was ingested before calling the default retriever.
     """
 
-    chunks: list[Chunk] = []
-    tool_results: list[ToolResult] = []
-
-    if not question.strip():
-        logger.info("answer_escalated", extra={"reason": "blank_question"})
-        return _answer_run(
-            _escalation_answer("I need a question before I can search the DeployDesk corpus."),
-            chunks,
-            tool_results,
-        )
-
-    if is_state_changing_request(question):
-        logger.info("answer_escalated", extra={"reason": "state_changing_request"})
-        return _answer_run(
-            _escalation_answer(
-                "Ring 1 is read-only and cannot perform refunds, billing changes, or other "
-                "account updates. This needs escalation to a human billing specialist."
-            ),
-            chunks,
-            tool_results,
-        )
-
-    chunks = retriever(question, k, chroma_dir)
-    try:
-        tool_results = collect_tool_results(
-            question,
-            tool_registry=tool_registry,
-            fixtures_dir=fixtures_dir,
-        )
-    except (KeyError, ValueError) as exc:
-        logger.info(
-            "answer_escalated",
-            extra={"reason": "tool_lookup_failed", "error_type": type(exc).__name__},
-        )
-        return _answer_run(
-            _escalation_answer(
-                "I could not safely resolve the read-only account data needed for this request. "
-                "This needs escalation to a human billing specialist."
-            ),
-            chunks,
-            tool_results,
-        )
-
-    prompt = _build_prompt(question, chunks, tool_results)
-    attempts = max(1, max_parse_attempts)
-    last_error: Exception | None = None
-
-    for attempt in range(attempts):
-        try:
-            raw_response = client.generate(prompt)
-        except Exception as exc:
-            logger.exception(
-                "answer_escalated",
-                extra={"reason": "llm_client_error", "error_type": type(exc).__name__},
-            )
-            return _answer_run(
-                _escalation_answer(
-                    "I could not reach the answer generation service safely. "
-                    "This needs escalation to a human billing specialist."
-                ),
-                chunks,
-                tool_results,
-            )
-        try:
-            answer = _parse_model_answer(raw_response)
-            _validate_answer_citations(answer, chunks)
-        except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
-            last_error = exc
-            logger.info(
-                "answer_parse_retry",
-                extra={"attempt": attempt + 1, "max_attempts": attempts},
-            )
-            prompt = _retry_prompt(prompt, raw_response)
-            continue
-
-        logger.info(
-            "answer_completed",
-            extra={
-                "citation_count": len(answer.citations),
-                "needs_escalation": answer.needs_escalation,
-                "confidence": answer.confidence,
-            },
-        )
-        return _answer_run(answer, chunks, tool_results)
-
-    logger.info(
-        "answer_escalated",
-        extra={"reason": "invalid_model_output", "error_type": type(last_error).__name__},
-    )
-    return _answer_run(
-        _escalation_answer(
-            "I could not validate a grounded answer from the available context. "
-            "This needs escalation to a human billing specialist."
-        ),
-        chunks,
-        tool_results,
+    return _run_answer_graph(
+        question,
+        client=client,
+        k=k,
+        chroma_dir=chroma_dir,
+        retriever=retriever,
+        max_parse_attempts=max_parse_attempts,
+        fixtures_dir=fixtures_dir,
+        tool_registry=tool_registry,
     )
 
 
@@ -534,3 +471,285 @@ def _escalation_answer(
         confidence=confidence,
         needs_escalation=True,
     )
+
+
+def _run_answer_graph(
+    question: str,
+    *,
+    client: LLMClient,
+    k: int,
+    chroma_dir: Path,
+    retriever: Retriever,
+    max_parse_attempts: int,
+    fixtures_dir: Path,
+    tool_registry: ToolRegistry,
+) -> AnswerRun:
+    """Invoke the compiled support graph with per-request dependencies.
+
+    Args:
+        question: Customer or agent support question.
+        client: LLM client used by the generation node.
+        k: Maximum number of retrieval chunks for model context.
+        chroma_dir: Directory containing the local Chroma collection.
+        retriever: Injectable retrieval function for deterministic tests.
+        max_parse_attempts: Maximum bounded JSON repair attempts.
+        fixtures_dir: Directory containing synthetic account fixtures.
+        tool_registry: Read-only tool implementations keyed by allowlisted name.
+
+    Returns:
+        The graph-produced answer and typed trace.
+
+    Raises:
+        RuntimeError: If the compiled graph does not reach its terminal answer run.
+        ValueError: If the configured retriever cannot load the corpus.
+    """
+
+    state = _ANSWER_GRAPH.invoke(
+        {
+            "question": question,
+            "client": client,
+            "k": k,
+            "chroma_dir": chroma_dir,
+            "retriever": retriever,
+            "max_parse_attempts": max_parse_attempts,
+            "fixtures_dir": fixtures_dir,
+            "tool_registry": tool_registry,
+            "chunks": [],
+            "tool_results": [],
+            "prompt": None,
+            "raw_response": None,
+            "answer": None,
+            "trace": None,
+            "run": None,
+        }
+    )
+    run = state["run"]
+    if not isinstance(run, AnswerRun):
+        raise RuntimeError("compiled answer graph ended without an AnswerRun")
+    return run
+
+
+def _gate_node(state: _AnswerGraphState) -> dict[str, Answer]:
+    """Fail closed before retrieval, tools, or model generation."""
+
+    question = state["question"]
+    if not question.strip():
+        logger.info("answer_escalated", extra={"reason": "blank_question"})
+        return {
+            "answer": _escalation_answer(
+                "I need a question before I can search the DeployDesk corpus."
+            )
+        }
+    if is_state_changing_request(question):
+        logger.info("answer_escalated", extra={"reason": "state_changing_request"})
+        return {
+            "answer": _escalation_answer(
+                "Ring 1 is read-only and cannot perform refunds, billing changes, or other "
+                "account updates. This needs escalation to a human billing specialist."
+            )
+        }
+    return {}
+
+
+def _route_after_gate(state: _AnswerGraphState) -> Literal["retrieve", "validate"]:
+    """Choose retrieval only when the fail-closed gate did not produce an answer."""
+
+    return "validate" if state["answer"] is not None else "retrieve"
+
+
+def _retrieve_node(state: _AnswerGraphState) -> dict[str, list[Chunk]]:
+    """Retrieve context through the injected product retrieval seam."""
+
+    return {
+        "chunks": state["retriever"](
+            state["question"],
+            state["k"],
+            state["chroma_dir"],
+        )
+    }
+
+
+def _tools_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Collect selected read-only fixture results or fail closed on lookup errors."""
+
+    try:
+        tool_results = collect_tool_results(
+            state["question"],
+            tool_registry=state["tool_registry"],
+            fixtures_dir=state["fixtures_dir"],
+        )
+    except (KeyError, ValueError) as exc:
+        logger.info(
+            "answer_escalated",
+            extra={"reason": "tool_lookup_failed", "error_type": type(exc).__name__},
+        )
+        return {
+            "answer": _escalation_answer(
+                "I could not safely resolve the read-only account data needed for this request. "
+                "This needs escalation to a human billing specialist."
+            )
+        }
+    return {"tool_results": tool_results}
+
+
+def _route_after_tools(state: _AnswerGraphState) -> Literal["generate", "validate"]:
+    """Skip model generation when read-only data could not be resolved safely."""
+
+    return "validate" if state["answer"] is not None else "generate"
+
+
+def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Build the existing prompt and make the first bounded model call."""
+
+    prompt = _build_prompt(state["question"], state["chunks"], state["tool_results"])
+    try:
+        raw_response = state["client"].generate(prompt)
+    except Exception as exc:
+        return {"answer": _llm_client_error_answer(exc)}
+    return {"prompt": prompt, "raw_response": raw_response}
+
+
+def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Validate model output, preserve bounded repair retries, and finalize the typed trace."""
+
+    answer = state["answer"]
+    if answer is None:
+        prompt = state["prompt"]
+        raw_response = state["raw_response"]
+        if prompt is None or raw_response is None:
+            raise RuntimeError("generate node did not provide a model response for validation")
+        answer = _validate_generated_answer(
+            client=state["client"],
+            prompt=prompt,
+            raw_response=raw_response,
+            chunks=state["chunks"],
+            max_parse_attempts=state["max_parse_attempts"],
+        )
+
+    run = _answer_run(answer, state["chunks"], state["tool_results"])
+    return {"answer": answer, "trace": run.trace, "run": run}
+
+
+def _validate_generated_answer(
+    *,
+    client: LLMClient,
+    prompt: str,
+    raw_response: str,
+    chunks: list[Chunk],
+    max_parse_attempts: int,
+) -> Answer:
+    """Parse and cite-validate a model response with the established bounded repair retry.
+
+    Args:
+        client: LLM client used to request a corrected response when needed.
+        prompt: Initial model prompt containing the retrieved context.
+        raw_response: First response produced by the generation node.
+        chunks: Retrieved chunks valid for citations.
+        max_parse_attempts: Maximum model calls allowed for one response.
+
+    Returns:
+        A validated model answer or a fail-closed escalation answer.
+    """
+
+    attempts = max(1, max_parse_attempts)
+    retry_prompt = prompt
+    response = raw_response
+    last_error: Exception | None = None
+
+    # why: Bounded malformed-output repair preserves the existing model contract; it is not T3b iteration.
+    for attempt in range(attempts):
+        try:
+            answer = _parse_model_answer(response)
+            _validate_answer_citations(answer, chunks)
+        except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
+            last_error = exc
+            logger.info(
+                "answer_parse_retry",
+                extra={"attempt": attempt + 1, "max_attempts": attempts},
+            )
+            retry_prompt = _retry_prompt(retry_prompt, response)
+            if attempt + 1 == attempts:
+                break
+            try:
+                response = client.generate(retry_prompt)
+            except Exception as retry_exc:
+                return _llm_client_error_answer(retry_exc)
+            continue
+
+        logger.info(
+            "answer_completed",
+            extra={
+                "citation_count": len(answer.citations),
+                "needs_escalation": answer.needs_escalation,
+                "confidence": answer.confidence,
+            },
+        )
+        return answer
+
+    error_type = type(last_error).__name__ if last_error is not None else "unknown"
+    logger.info(
+        "answer_escalated",
+        extra={"reason": "invalid_model_output", "error_type": error_type},
+    )
+    return _escalation_answer(
+        "I could not validate a grounded answer from the available context. "
+        "This needs escalation to a human billing specialist."
+    )
+
+
+def _llm_client_error_answer(error: Exception) -> Answer:
+    """Log a model-boundary error and return the stable fail-closed escalation.
+
+    Args:
+        error: Exception raised by the LLM client.
+
+    Returns:
+        Escalation answer used for an unavailable generation service.
+    """
+
+    logger.exception(
+        "answer_escalated",
+        extra={"reason": "llm_client_error", "error_type": type(error).__name__},
+    )
+
+    return _escalation_answer(
+        "I could not reach the answer generation service safely. "
+        "This needs escalation to a human billing specialist."
+    )
+
+
+def _build_answer_graph() -> CompiledStateGraph[
+    _AnswerGraphState,
+    None,
+    _AnswerGraphState,
+    _AnswerGraphState,
+]:
+    """Compile the fixed single-pass graph for the product answer path."""
+
+    graph = StateGraph[_AnswerGraphState, None, _AnswerGraphState, _AnswerGraphState](
+        _AnswerGraphState
+    )
+    graph.add_node("gate", _gate_node)
+    graph.add_node("retrieve", _retrieve_node)
+    graph.add_node("tools", _tools_node)
+    graph.add_node("generate", _generate_node)
+    graph.add_node("validate", _validate_node)
+    graph.add_edge(START, "gate")
+    graph.add_conditional_edges(
+        "gate",
+        _route_after_gate,
+        {"retrieve": "retrieve", "validate": "validate"},
+    )
+    graph.add_edge("retrieve", "tools")
+    graph.add_conditional_edges(
+        "tools",
+        _route_after_tools,
+        {"generate": "generate", "validate": "validate"},
+    )
+    graph.add_edge("generate", "validate")
+    graph.add_edge("validate", END)
+    return graph.compile()
+
+
+# why: LangGraph owns the only product control flow; dependencies remain request state for test injection.
+_ANSWER_GRAPH = _build_answer_graph()

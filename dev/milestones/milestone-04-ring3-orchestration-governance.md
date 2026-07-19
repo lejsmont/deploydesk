@@ -71,7 +71,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (embed seam + mode selection)
     - [x] committed
 
-- [ ] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**
+- [x] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**
   - Tool: implementer + VS Code.
   - Steps:
     ```python
@@ -85,18 +85,18 @@
     - [x] unauthenticated `/query` rejected; rate limit enforced; both tested
     - [x] single-instance limitation of in-process limiting documented where the limiter lives (`# why:`)
     - [x] `.env.example`, README env table, and the prepared `gcloud run deploy` command gain the `API_KEY` secret mapping (command stays human-run)
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T3a — Port the loop onto LangGraph (behavior-preserving)**
+- [x] **T3a — Port the loop onto LangGraph (behavior-preserving)**
   - Tool: implementer + VS Code.
-  - Why: this is the adoption moment ADR-0006 pre-committed to — write-path branching (T4) and tool chaining (T3b) make orchestration real. Parity first, exactly like the store seam: a diff whose whole job is that the numbers don't move.
+  - Why: this is the adoption moment ADR-0002 pre-committed to — write-path branching (T4) and tool chaining (T3b) make orchestration real. Parity first, exactly like the store seam: a diff whose whole job is that the numbers don't move.
   - Design decision (locked): graph nodes **wrap the existing functions** — gate (fail-closed write check, still before retrieval/tools/model) → retrieve → tools → generate → validate — single pass, no iteration yet. Typed graph state **carries the same typed trace** the loop returns today (return-the-trace rule: callers never reconstruct behavior at the edge). `answer_query` becomes a thin call into the compiled graph so CLI, HTTP, and eval callers are untouched.
   - Done when:
-    - [ ] eval report identical **at recorded precision** (acceptance = no metric delta)
-    - [ ] framework-free loop deleted — the graph is the only product path
-    - [ ] fail-closed gate still runs first; trace still typed, returned, and logged
-    - [ ] ADR added: `docs/adr/0009-langgraph-orchestrator.md` (Context: branching becomes real this ring · Decision: LangGraph, parity-port then extend · Alternatives: keep hand-rolled loop + ad-hoc branching, other orchestration frameworks · Consequences: framework dependency; graph state is now the trace's home). Link from ARCHITECTURE.md
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (graph map replaces the loop diagram)
+    - [x] eval report identical **at recorded precision** (acceptance = no metric delta)
+    - [x] framework-free loop deleted — the graph is the only product path
+    - [x] fail-closed gate still runs first; trace still typed, returned, and logged
+    - [x] ADR added: `docs/adr/0009-langgraph-orchestrator.md` (Context: branching becomes real this ring · Decision: LangGraph, parity-port then extend · Alternatives: keep hand-rolled loop + ad-hoc branching, other orchestration frameworks · Consequences: framework dependency; graph state is now the trace's home). Link from ARCHITECTURE.md
+    - [x] `docs/ARCHITECTURE.md` updated in-change (graph map replaces the loop diagram)
     - [ ] committed
 
 - [ ] **T3b — plan → act → observe iteration + tool chaining (new behavior, mechanism-gated)**

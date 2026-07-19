@@ -10,18 +10,18 @@ needs a write action or cannot be grounded, it escalates instead of guessing.
 ```mermaid
 flowchart LR
   User[User] --> Surface[app.py /query + auth.py, or cli.py]
-  Surface --> Loop[answer.py answer_query / answer_with_trace]
-  Loop --> Retrieve[retrieve.py + retrieval/store.py]
+  Surface --> Graph[answer.py compiled LangGraph: gate → retrieve → tools → generate → validate]
+  Graph -. gate returns escalated AnswerRun .-> Surface
+  Graph --> Retrieve[retrieve.py + retrieval/store.py]
   Retrieve --> Store[(retrieval/chroma_store.py or pgvector_store.py)]
   Store --> Retrieve
-  Retrieve --> Loop
-  Loop --> Tools[tools.py + fixtures]
-  Tools --> Loop
-  Loop --> LLM[llm.py LLMClient]
-  LLM --> Loop
-  Loop -. answered or escalated .-> Answer[AnswerRun]
+  Retrieve --> Graph
+  Graph --> Tools[tools.py + fixtures]
+  Tools --> Graph
+  Graph --> LLM[llm.py LLMClient]
+  LLM --> Graph
+  Graph -- AnswerRun --> Surface
   Surface --> Obs[obs.py JSON request log]
-  Answer --> Surface
 ```
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, ingest, and
@@ -33,7 +33,9 @@ the `hash` default or cache-only `local` ONNX mode; `src/app.py`, `src/cli.py`, 
 [ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence is superseded
 by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP surface decision is
 recorded in [ADR-0006](adr/0006-http-surface-fastapi.md). Embedding-mode selection and its
-re-ingest consequence are recorded in [ADR-0008](adr/0008-local-embedding-model.md).
+re-ingest consequence are recorded in [ADR-0008](adr/0008-local-embedding-model.md). The compiled
+graph and its typed trace state are recorded in [ADR-0009](adr/0009-langgraph-orchestrator.md),
+which supersedes the framework-free Ring 1 loop decision.
 
 ## Build / eval map  (offline, developer-facing)
 ```mermaid
@@ -51,7 +53,7 @@ flowchart LR
   Ingest --> Config[config.py]
   Ingest --> Embeddings[embeddings.py hash or local]
   Ingest --> Store[(selected vector store)]
-  Eval --> Loop[answer.py answer_with_trace]
+  Eval --> Graph[answer.py compiled LangGraph]
   Eval --> Baseline[answer.py baseline_extract]
   Eval --> Retrieve[retrieve.py]
   Retrieve --> StoreSeam[retrieval/store.py]
@@ -62,11 +64,11 @@ flowchart LR
   Retrieve --> Config
   Retrieve --> Embeddings
   Baseline --> Embeddings
-  Loop --> Schema[schema.py]
+  Graph --> Schema[schema.py]
   Baseline --> Schema
-  Loop --> Tools[tools.py]
+  Graph --> Tools[tools.py]
   Tools --> Fixtures[(data/fixtures)]
-  Loop --> LLM[llm.py]
+  Graph --> LLM[llm.py]
   LLM --> Config
   Eval --> Reports[(evals/reports)]
   Package[__init__.py + retrieval/__init__.py package namespaces]
@@ -74,11 +76,11 @@ flowchart LR
 
 ## Module responsibilities
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
-- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, dependency wiring, and store readiness; answer behavior stays in the loop. Contracts: its docstrings.
+- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, dependency wiring, and store readiness; answer behavior stays in the compiled graph. Contracts: its docstrings.
 - [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - owns HTTP API-key validation and the process-local, per-key request budget; it does not own product-answer behavior. Contracts: its docstrings.
-- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
+- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the compiled graph. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, vector-store selection, and embedding-mode/cache selection. Contracts: its docstrings.
-- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
+- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the compiled LangGraph product path and the labeled extractor baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter namespace. Contracts: its docstring.
 - [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - owns the vector-store candidate seam and raw candidate value object. Contracts: its docstrings.
@@ -104,83 +106,88 @@ For each scenario: a short sequence diagram, then its worked example directly un
 sequenceDiagram
   actor User;
   participant Surface as app.py /query + auth or deploydesk/cli.py;
-  participant AnswerLoop as answer_with_trace;
+  participant Graph as answer.py compiled LangGraph;
   participant Retrieve as retrieve.py + configured store;
   participant LLM as LLMClient;
   participant Obs as obs.py;
 
   User->>Surface: API key + refund policy question;
   Surface->>Surface: authenticate and reserve request budget;
-  Surface->>AnswerLoop: question and client;
-  AnswerLoop->>Retrieve: query and k;
-  Retrieve-->>AnswerLoop: reranked chunks with ids;
-  AnswerLoop->>LLM: prompt with chunks;
-  LLM-->>AnswerLoop: JSON answer citing retrieved chunks;
-  AnswerLoop-->>Surface: AnswerRun(answered);
+  Surface->>Graph: question and client;
+  Graph->>Graph: gate permits read-only question;
+  Graph->>Retrieve: query and k;
+  Retrieve-->>Graph: reranked chunks with ids;
+  Graph->>LLM: generate prompt with chunks;
+  LLM-->>Graph: JSON answer citing retrieved chunks;
+  Graph->>Graph: validate citations and build typed trace;
+  Graph-->>Surface: AnswerRun(answered);
   Surface->>Obs: JSON request trace without raw query text;
   Surface-->>User: answer and citations;
 ```
-**Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid HTTP API key -> `auth.py` accepts the caller and reserves its request budget -> the HTTP route or CLI passes the question to the same answer loop -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
+**Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid HTTP API key -> `auth.py` accepts the caller and reserves its request budget -> the HTTP route or CLI passes the question to the same compiled graph -> its gate permits the read-only question, retrieval embeds it and reranks refund-policy chunks through the configured store seam, and the LLM returns cited JSON from those chunks -> the validator returns the typed trace with the answer -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
 sequenceDiagram
   actor User;
   participant Surface as app.py /query + auth or deploydesk/cli.py;
-  participant AnswerLoop as answer_with_trace;
+  participant Graph as answer.py compiled LangGraph;
   participant Obs as obs.py;
 
   User->>Surface: API key + "Please issue a refund for customer cus_acme";
   Surface->>Surface: authenticate and reserve request budget;
-  Surface->>AnswerLoop: question and client;
-  AnswerLoop-->>Surface: AnswerRun(needs_escalation);
+  Surface->>Graph: question and client;
+  Graph->>Graph: gate detects write intent;
+  Graph-->>Surface: AnswerRun(needs_escalation);
   Surface->>Obs: JSON request trace with escalated=true;
   Surface-->>User: escalation with no retrieval or tools;
 ```
-**Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the request reaches the shared loop -> the write-intent gate returns escalation before retrieval, tools, or the model -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the escalation.
+**Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the request reaches the shared graph -> its first gate node returns escalation before retrieval, tools, or the model -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the escalation.
 
 ### S3 - Tool-augmented answer
 ```mermaid
 sequenceDiagram
   actor User;
   participant CLI as deploydesk/cli.py;
-  participant AnswerLoop as answer_with_trace;
+  participant Graph as answer.py compiled LangGraph;
   participant Retrieve as retrieve.py;
   participant Tools as tools.py and fixtures;
   participant LLM as LLMClient;
 
   User->>CLI: question with customer id;
-  CLI->>AnswerLoop: question and client;
-  AnswerLoop->>Retrieve: query and k;
-  Retrieve-->>AnswerLoop: chunks with ids;
-  AnswerLoop->>Tools: collect read-only facts;
-  Tools-->>AnswerLoop: fixture facts;
-  AnswerLoop->>LLM: prompt with chunks and facts;
-  LLM-->>AnswerLoop: JSON answer citing retrieved chunks;
-  AnswerLoop-->>CLI: AnswerRun(answered, tool trace);
+  CLI->>Graph: question and client;
+  Graph->>Graph: gate permits read-only question;
+  Graph->>Retrieve: query and k;
+  Retrieve-->>Graph: chunks with ids;
+  Graph->>Tools: collect read-only facts;
+  Tools-->>Graph: fixture facts;
+  Graph->>LLM: generate prompt with chunks and facts;
+  LLM-->>Graph: JSON answer citing retrieved chunks;
+  Graph-->>CLI: AnswerRun(answered, tool trace);
   CLI-->>User: answer, citations, and trace;
 ```
-**Example:** *"What plan and renewal date does cus_acme have for this workspace?"* -> CLI passes the question to `answer_with_trace` -> retrieval returns policy chunks -> tools return the subscription fixture facts -> the LLM answers from chunks plus facts -> CLI renders citations and the tool trace.
+**Example:** *"What plan and renewal date does cus_acme have for this workspace?"* -> CLI passes the question to the compiled graph -> its gate permits the read-only request, retrieval returns policy chunks, and tools return the subscription fixture facts -> the LLM answers from chunks plus facts -> CLI renders citations and the graph's typed tool trace.
 
 ### S4 - Escalation on ungroundable / invalid-citation answer
 ```mermaid
 sequenceDiagram
   actor User;
   participant CLI as deploydesk/cli.py;
-  participant AnswerLoop as answer_with_trace;
+  participant Graph as answer.py compiled LangGraph;
   participant Retrieve as retrieve.py;
   participant LLM as LLMClient;
 
   User->>CLI: out-of-corpus question;
-  CLI->>AnswerLoop: question and client;
-  AnswerLoop->>Retrieve: query and k;
-  Retrieve-->>AnswerLoop: weak or unrelated chunks;
-  AnswerLoop->>LLM: prompt with available chunks;
-  LLM-->>AnswerLoop: missing or invalid citations;
-  AnswerLoop-->>CLI: AnswerRun(needs_escalation);
+  CLI->>Graph: question and client;
+  Graph->>Graph: gate permits read-only question;
+  Graph->>Retrieve: query and k;
+  Retrieve-->>Graph: weak or unrelated chunks;
+  Graph->>LLM: generate prompt with available chunks;
+  LLM-->>Graph: missing or invalid citations;
+  Graph-->>CLI: AnswerRun(needs_escalation);
   CLI-->>User: escalation and trace;
 ```
-**Example:** *"Can you compare DeployDesk against our biggest competitor?"* -> CLI passes the question to `answer_with_trace` -> retrieval cannot provide supporting policy chunks -> the model output cannot be validated against retrieved citations -> CLI renders an escalation instead of an unsupported answer.
+**Example:** *"Can you compare DeployDesk against our biggest competitor?"* -> CLI passes the question to the compiled graph -> retrieval cannot provide supporting policy chunks -> its validator cannot accept the model output against retrieved citations -> CLI renders an escalation instead of an unsupported answer.
 
 ### S5 (developer) - Standalone ingest + eval
 ```mermaid
@@ -188,7 +195,7 @@ sequenceDiagram
   participant Dev;
   participant Eval as deploydesk/eval.py;
   participant Ingest as ingest.py;
-  participant AnswerLoop as answer_with_trace;
+  participant Graph as answer.py compiled LangGraph;
   participant Baseline as baseline_extract;
   participant Reports as evals/reports;
 
@@ -197,11 +204,11 @@ sequenceDiagram
   Dev->>Eval: run dataset;
   Eval->>Ingest: ingest_corpus;
   Ingest-->>Eval: refreshed selected vector store;
-  Eval->>AnswerLoop: product_mock case;
+  Eval->>Graph: product_mock case;
   Eval->>Baseline: baseline_extract case;
   Eval->>Reports: optional Markdown report;
 ```
-**Example:** `EMBEDDINGS=hash python -m src.ingest` keeps CI deterministic, while `EMBEDDINGS=local python -m src.ingest` warms the local ONNX cache and recreates the selected store for its new vector dimension -> an offline eval run uses that same ingestion implementation to refresh its store -> product-mock cases go through `answer_with_trace` -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
+**Example:** `EMBEDDINGS=hash python -m src.ingest` keeps CI deterministic, while `EMBEDDINGS=local python -m src.ingest` warms the local ONNX cache and recreates the selected store for its new vector dimension -> an offline eval run uses that same ingestion implementation to refresh its store -> product-mock cases go through the compiled graph -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
 
 ### S6 - Health check
 ```mermaid
@@ -235,4 +242,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m4-ring3 T2 HTTP auth and rate limiting (2026-07-17)
+## Reflects: m4-ring3 T3a LangGraph parity port (2026-07-19)

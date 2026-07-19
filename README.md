@@ -281,7 +281,7 @@ make PYTHON=/path/to/venv/bin/python check
 
 ## Ring 1 Eval Summary
 
-Latest report: [`evals/reports/2026-07-15.md`](evals/reports/2026-07-15.md)
+Latest report: [`evals/reports/2026-07-19.md`](evals/reports/2026-07-19.md)
 over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
 | runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run |
@@ -306,7 +306,7 @@ discriminating rather than a claim of live model quality.
 - Cross-document synthesis and the historical-policy trap are where extraction
   breaks first: `baseline_extract` missed citation support on the downgrade
   credit, invoice tax-address, and current-refund-over-archived cases.
-- Fixture-backed account questions require the product loop, not extraction:
+- Fixture-backed account questions require the product graph, not extraction:
   `baseline_extract` missed 8 of 8 expected read-only tool calls. The overall
   tools score still shows 0.83 because the other 39 cases correctly expected no
   tool.
@@ -316,7 +316,9 @@ discriminating rather than a claim of live model quality.
   dunning suppression, duplicate-charge promises, tax advice, and proration
   cash-out requests.
 
-The 47-case results are the deterministic Ring 3 T0 regression baseline. Ring
-2 retains Chroma for a lightweight local path, migrates the served path to
-pgvector, and keeps the agent loop framework-free until write-path branching
-justifies orchestration in a later ring.
+The 47-case results are the deterministic Ring 3 regression baseline. Ring 2
+retains Chroma for a lightweight local path and migrates the served path to
+pgvector. Ring 3 now uses a single-pass LangGraph path — gate → retrieve →
+tools → generate → validate — while preserving those displayed metrics; bounded
+plan→act→observe iteration remains a separate T3b change. See
+[ADR-0009](docs/adr/0009-langgraph-orchestrator.md) for the orchestration tradeoff.

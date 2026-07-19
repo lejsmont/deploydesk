@@ -318,3 +318,14 @@ Lesson: compare API credentials as encoded bytes at the transport boundary, even
 configuration is text. Pin the malformed-header path with an HTTP regression test that asserts the
 same generic unauthorized response and verifies the LLM dependency remains untouched; this closes
 the error path without adding a special-case rejection rule.
+
+## 2026-07-19 — Parity ports need mechanism checks as well as output checks
+Context: T3a replaced the product's framework-free support loop with a compiled LangGraph state
+graph while preserving the existing public answer interfaces, typed trace, and 47-case eval.
+
+Lesson: a behavior-preserving orchestration port needs tests that prove the mechanism, not only
+the final answer: pin the graph topology, assert the public entrypoint invokes it, prove the
+write gate precedes retrieval, tools, and generation, and compare the graph-state trace with the
+returned trace. Keep pre-existing bounded malformed-output repair inside validation; it is protocol
+repair, not a plan→act→observe loop. Report-quality rates stayed identical at recorded precision;
+host-dependent p50 latency is operating evidence rather than a parity gate.

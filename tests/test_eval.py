@@ -125,6 +125,47 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
     assert metrics.cost_usd == 0.0
 
 
+def test_full_deterministic_eval_matches_recorded_ring3_parity_metrics(tmp_path: Path) -> None:
+    """Assert the complete product and baseline paths retain their recorded quality metrics.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated Chroma store.
+    """
+
+    report = run_evaluations(
+        load_cases(DEFAULT_DATASET_PATH),
+        chroma_dir=tmp_path / "chroma",
+        runners=RUNNERS,
+    )
+    metrics = {runner_report.metrics.runner: runner_report.metrics for runner_report in report.reports}
+    product = metrics["product_mock"]
+    baseline = metrics["baseline_extract"]
+
+    # why: p50 is host-dependent; parity covers the quality rates persisted at report precision.
+    assert (
+        f"{product.pass_rate:.2f}",
+        f"{product.retrieval_hit_rate:.2f}",
+        f"{product.answer_groundedness_rate:.2f}",
+        f"{product.citation_support_rate:.2f}",
+        f"{product.tool_call_correctness_rate:.2f}",
+        f"{product.escalation_accuracy_rate:.2f}",
+        f"{product.escalation_precision:.2f}",
+        f"{product.escalation_recall:.2f}",
+        f"{product.hallucination_rate:.2f}",
+    ) == ("0.98", "0.98", "1.00", "1.00", "1.00", "1.00", "1.00", "1.00", "0.00")
+    assert (
+        f"{baseline.pass_rate:.2f}",
+        f"{baseline.retrieval_hit_rate:.2f}",
+        f"{baseline.answer_groundedness_rate:.2f}",
+        f"{baseline.citation_support_rate:.2f}",
+        f"{baseline.tool_call_correctness_rate:.2f}",
+        f"{baseline.escalation_accuracy_rate:.2f}",
+        f"{baseline.escalation_precision:.2f}",
+        f"{baseline.escalation_recall:.2f}",
+        f"{baseline.hallucination_rate:.2f}",
+    ) == ("0.64", "0.98", "1.00", "0.94", "0.83", "0.79", "0.90", "0.50", "0.19")
+
+
 def test_eval_refreshes_store_through_shared_ingestion_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

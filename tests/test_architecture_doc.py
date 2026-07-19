@@ -1,4 +1,4 @@
-"""Tests that pin the Ring 1 architecture document contract."""
+"""Tests that pin the Ring 3 architecture document contract."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m4-ring3 T2 HTTP auth and rate limiting (2026-07-17)",
+        "## Reflects: m4-ring3 T3a LangGraph parity port (2026-07-19)",
     ]
 
 
@@ -33,9 +33,11 @@ def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
 
     assert len(mermaid_blocks) == 9
     assert mermaid_blocks[0].startswith("flowchart LR\n")
-    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 9
+    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 8
     assert "config.py" not in mermaid_blocks[0]
     assert "embeddings.py" not in mermaid_blocks[0]
+    assert "LangGraph" in mermaid_blocks[0]
+    assert "gate → retrieve → tools → generate → validate" in mermaid_blocks[0]
     assert mermaid_blocks[1].startswith("flowchart LR\n")
     assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[2:])
     assert "alt " not in "\n".join(mermaid_blocks[2:])
@@ -112,6 +114,15 @@ def test_architecture_doc_links_embedding_mode_decision() -> None:
 
     assert "ADR-0008" in text
     assert "adr/0008-local-embedding-model.md" in text
+
+
+def test_architecture_doc_links_langgraph_orchestration_decision() -> None:
+    """Assert the system map links to the graph-adoption tradeoff record."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    assert "ADR-0009" in text
+    assert "adr/0009-langgraph-orchestrator.md" in text
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
