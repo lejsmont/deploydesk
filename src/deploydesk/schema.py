@@ -76,11 +76,14 @@ class AnswerTrace(BaseModel):
     Attributes:
         retrieved_chunk_ids: Chunk identifiers retrieved for the model context.
         tool_calls: Read-only tool calls executed while answering.
+        act_observe_iterations: Completed retrieval or tool action/observation
+            pairs before generation.
         final_decision: Terminal loop decision: answered or escalated.
     """
 
     retrieved_chunk_ids: list[str]
     tool_calls: list[TraceToolCall]
+    act_observe_iterations: int = Field(default=0, ge=0)
     final_decision: Literal["answered", "escalated"]
 
 

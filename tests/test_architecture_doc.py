@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m4-ring3 T3a LangGraph parity port (2026-07-19)",
+        "## Reflects: m4-ring3 T3b bounded plan-act-observe iteration (2026-07-19)",
     ]
 
 
@@ -37,7 +37,7 @@ def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
     assert "config.py" not in mermaid_blocks[0]
     assert "embeddings.py" not in mermaid_blocks[0]
     assert "LangGraph" in mermaid_blocks[0]
-    assert "gate → retrieve → tools → generate → validate" in mermaid_blocks[0]
+    assert "gate → plan ↔ act/observe → generate → validate" in mermaid_blocks[0]
     assert mermaid_blocks[1].startswith("flowchart LR\n")
     assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[2:])
     assert "alt " not in "\n".join(mermaid_blocks[2:])

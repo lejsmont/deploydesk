@@ -3,14 +3,15 @@
 ## What it does
 DeployDesk answers billing and subscription support questions for a fictional B2B SaaS.
 It searches a fixed support corpus, adds allowed read-only account facts, asks the model to
-answer only from that context, and returns citations plus a compact trace. If the request
-needs a write action or cannot be grounded, it escalates instead of guessing.
+answer only from that context, and returns citations plus a compact trace. The graph observes
+each read-only lookup or retrieval before choosing the next bounded action. If the request needs
+a write action or cannot be grounded, it escalates instead of guessing.
 
 ## Runtime map  (only what a request flows through - collapse plumbing)
 ```mermaid
 flowchart LR
   User[User] --> Surface[app.py /query + auth.py, or cli.py]
-  Surface --> Graph[answer.py compiled LangGraph: gate → retrieve → tools → generate → validate]
+  Surface --> Graph[answer.py compiled LangGraph: gate → plan ↔ act/observe → generate → validate]
   Graph -. gate returns escalated AnswerRun .-> Surface
   Graph --> Retrieve[retrieve.py + retrieval/store.py]
   Retrieve --> Store[(retrieval/chroma_store.py or pgvector_store.py)]
@@ -80,7 +81,7 @@ flowchart LR
 - [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - owns HTTP API-key validation and the process-local, per-key request budget; it does not own product-answer behavior. Contracts: its docstrings.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the compiled graph. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, vector-store selection, and embedding-mode/cache selection. Contracts: its docstrings.
-- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the compiled LangGraph product path and the labeled extractor baseline. Contracts: its docstrings.
+- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the compiled bounded plan-act-observe graph and the labeled extractor baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter namespace. Contracts: its docstring.
 - [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - owns the vector-store candidate seam and raw candidate value object. Contracts: its docstrings.
@@ -114,9 +115,10 @@ sequenceDiagram
   User->>Surface: API key + refund policy question;
   Surface->>Surface: authenticate and reserve request budget;
   Surface->>Graph: question and client;
-  Graph->>Graph: gate permits read-only question;
-  Graph->>Retrieve: query and k;
+  Graph->>Graph: gate permits, then plans retrieval;
+  Graph->>Retrieve: policy query and k;
   Retrieve-->>Graph: reranked chunks with ids;
+  Graph->>Graph: observe retrieval, then plan generation;
   Graph->>LLM: generate prompt with chunks;
   LLM-->>Graph: JSON answer citing retrieved chunks;
   Graph->>Graph: validate citations and build typed trace;
@@ -124,7 +126,7 @@ sequenceDiagram
   Surface->>Obs: JSON request trace without raw query text;
   Surface-->>User: answer and citations;
 ```
-**Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid HTTP API key -> `auth.py` accepts the caller and reserves its request budget -> the HTTP route or CLI passes the question to the same compiled graph -> its gate permits the read-only question, retrieval embeds it and reranks refund-policy chunks through the configured store seam, and the LLM returns cited JSON from those chunks -> the validator returns the typed trace with the answer -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
+**Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid HTTP API key -> `auth.py` accepts the caller and reserves its request budget -> the HTTP route or CLI passes the question to the same compiled graph -> its gate permits the read-only question, then the planner retrieves and observes refund-policy chunks through the configured store seam -> the LLM returns cited JSON from those chunks -> the validator returns the typed trace with the answer -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
@@ -156,17 +158,18 @@ sequenceDiagram
 
   User->>CLI: question with customer id;
   CLI->>Graph: question and client;
-  Graph->>Graph: gate permits read-only question;
-  Graph->>Retrieve: query and k;
-  Retrieve-->>Graph: chunks with ids;
-  Graph->>Tools: collect read-only facts;
+  Graph->>Graph: gate permits, then plans account lookup;
+  Graph->>Tools: get_subscription(cus_acme);
   Tools-->>Graph: fixture facts;
+  Graph->>Graph: observe account facts and plan policy retrieval;
+  Graph->>Retrieve: Growth-specific policy query;
+  Retrieve-->>Graph: policy chunks with ids;
   Graph->>LLM: generate prompt with chunks and facts;
   LLM-->>Graph: JSON answer citing retrieved chunks;
   Graph-->>CLI: AnswerRun(answered, tool trace);
   CLI-->>User: answer, citations, and trace;
 ```
-**Example:** *"What plan and renewal date does cus_acme have for this workspace?"* -> CLI passes the question to the compiled graph -> its gate permits the read-only request, retrieval returns policy chunks, and tools return the subscription fixture facts -> the LLM answers from chunks plus facts -> CLI renders citations and the graph's typed tool trace.
+**Example:** *"Which feature of the current plan for cus_acme provides service-level agreement tracking?"* -> CLI passes the question to the compiled graph -> its gate permits the read-only request, the planner calls `get_subscription`, and the graph observes the returned `Growth` fact -> the next plan retrieves Growth policy chunks -> the LLM answers from those chunks plus the account fact -> CLI renders citations and the typed two-action trace.
 
 ### S4 - Escalation on ungroundable / invalid-citation answer
 ```mermaid
@@ -179,9 +182,10 @@ sequenceDiagram
 
   User->>CLI: out-of-corpus question;
   CLI->>Graph: question and client;
-  Graph->>Graph: gate permits read-only question;
-  Graph->>Retrieve: query and k;
+  Graph->>Graph: gate permits, then plans retrieval;
+  Graph->>Retrieve: policy query and k;
   Retrieve-->>Graph: weak or unrelated chunks;
+  Graph->>Graph: observe retrieval, then plan generation;
   Graph->>LLM: generate prompt with available chunks;
   LLM-->>Graph: missing or invalid citations;
   Graph-->>CLI: AnswerRun(needs_escalation);
@@ -204,7 +208,7 @@ sequenceDiagram
   Dev->>Eval: run dataset;
   Eval->>Ingest: ingest_corpus;
   Ingest-->>Eval: refreshed selected vector store;
-  Eval->>Graph: product_mock case;
+  Eval->>Graph: product_mock case through bounded iteration;
   Eval->>Baseline: baseline_extract case;
   Eval->>Reports: optional Markdown report;
 ```
@@ -242,4 +246,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m4-ring3 T3a LangGraph parity port (2026-07-19)
+## Reflects: m4-ring3 T3b bounded plan-act-observe iteration (2026-07-19)

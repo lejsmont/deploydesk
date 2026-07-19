@@ -26,15 +26,18 @@ from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation, TraceToo
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     READ_ONLY_TOOLS,
+    ToolCall,
     ToolRegistry,
     ToolResult,
-    collect_tool_results,
+    assert_read_only_tool,
     is_state_changing_request,
+    select_tool_calls,
 )
 
 logger = logging.getLogger(__name__)
 
 Retriever = Callable[[str, int, Path], list[Chunk]]
+NextAction = Literal["tool", "retrieve", "generate", "validate"]
 
 
 class _AnswerGraphState(TypedDict):
@@ -46,10 +49,16 @@ class _AnswerGraphState(TypedDict):
     chroma_dir: Path
     retriever: Retriever
     max_parse_attempts: int
+    max_steps: int
     fixtures_dir: Path
     tool_registry: ToolRegistry
     chunks: list[Chunk]
     tool_results: list[ToolResult]
+    has_retrieved: bool
+    next_action: NextAction | None
+    planned_tool_call: ToolCall | None
+    retrieval_query: str | None
+    act_observe_iterations: int
     prompt: str | None
     raw_response: str | None
     answer: Answer | None
@@ -63,6 +72,15 @@ MIN_TOKEN_OVERLAP = 2
 MIN_COVERAGE = 0.30
 # why: Four sentences are enough for the extractor baseline without turning chunks into summaries.
 MAX_BASELINE_SENTENCES = 4
+# why: Ring 3 allows one account lookup, one policy retrieval, and one further lookup at most;
+# this hard ceiling stays below LangGraph's recursion limit and makes runaway tool loops impossible.
+MAX_PLAN_STEPS = 3
+PLAN_CONTEXT_PATTERN = re.compile(
+    r"\b(?:(?:their|the customer's)\s+)?(?:current|existing)\s+plan\b"
+    r"|\btheir\s+plan\b"
+    r"|\bplan\s+(?:they(?:'re| are)|the customer is)\s+on\b",
+    re.IGNORECASE,
+)
 SENTENCE_PATTERN = re.compile(r"(?<=[.!?])\s+")
 GROUNDING_STOPWORDS = {
     "agent",
@@ -91,6 +109,7 @@ def answer_query(
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
     max_parse_attempts: int = 2,
+    max_steps: int = MAX_PLAN_STEPS,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
 ) -> Answer:
@@ -103,6 +122,7 @@ def answer_query(
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function for deterministic tests.
         max_parse_attempts: Number of model calls allowed before fail-closed escalation.
+        max_steps: Maximum retrieval or individual tool actions before the graph escalates.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
 
@@ -111,7 +131,7 @@ def answer_query(
         a fail-closed escalation answer if model output cannot be parsed.
 
     Raises:
-        ValueError: If the configured retriever cannot load the corpus.
+        ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
 
     Assumes:
         The corpus was ingested before calling the default retriever.
@@ -124,6 +144,7 @@ def answer_query(
         chroma_dir=chroma_dir,
         retriever=retriever,
         max_parse_attempts=max_parse_attempts,
+        max_steps=max_steps,
         fixtures_dir=fixtures_dir,
         tool_registry=tool_registry,
     ).answer
@@ -138,6 +159,7 @@ def answer_with_trace(
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
     max_parse_attempts: int = 2,
+    max_steps: int = MAX_PLAN_STEPS,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
 ) -> AnswerRun:
@@ -150,6 +172,7 @@ def answer_with_trace(
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function for deterministic tests.
         max_parse_attempts: Number of model calls allowed before fail-closed escalation.
+        max_steps: Maximum retrieval or individual tool actions before the graph escalates.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
 
@@ -158,7 +181,7 @@ def answer_with_trace(
         read-only tool calls, and the terminal graph decision.
 
     Raises:
-        ValueError: If the configured retriever cannot load the corpus.
+        ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
 
     Assumes:
         The corpus was ingested before calling the default retriever.
@@ -171,6 +194,7 @@ def answer_with_trace(
         chroma_dir=chroma_dir,
         retriever=retriever,
         max_parse_attempts=max_parse_attempts,
+        max_steps=max_steps,
         fixtures_dir=fixtures_dir,
         tool_registry=tool_registry,
     )
@@ -419,7 +443,12 @@ def _confidence(question: str, chunks: list[Chunk]) -> float:
     return round(min((best_coverage * 0.75) + (score_component * 0.25), 1.0), 2)
 
 
-def _answer_run(answer: Answer, chunks: list[Chunk], tool_results: list[ToolResult]) -> AnswerRun:
+def _answer_run(
+    answer: Answer,
+    chunks: list[Chunk],
+    tool_results: list[ToolResult],
+    act_observe_iterations: int,
+) -> AnswerRun:
     final_decision: Literal["answered", "escalated"] = (
         "escalated" if answer.needs_escalation else "answered"
     )
@@ -429,6 +458,7 @@ def _answer_run(answer: Answer, chunks: list[Chunk], tool_results: list[ToolResu
             TraceToolCall(name=result.name, args=result.args)
             for result in tool_results
         ],
+        act_observe_iterations=act_observe_iterations,
         final_decision=final_decision,
     )
     logger.info(
@@ -436,6 +466,7 @@ def _answer_run(answer: Answer, chunks: list[Chunk], tool_results: list[ToolResu
         extra={
             "retrieved_chunk_ids": trace.retrieved_chunk_ids,
             "tool_calls": [tool_call.model_dump() for tool_call in trace.tool_calls],
+            "act_observe_iterations": trace.act_observe_iterations,
             "final_decision": trace.final_decision,
             "needs_escalation": answer.needs_escalation,
             "confidence": answer.confidence,
@@ -481,6 +512,7 @@ def _run_answer_graph(
     chroma_dir: Path,
     retriever: Retriever,
     max_parse_attempts: int,
+    max_steps: int,
     fixtures_dir: Path,
     tool_registry: ToolRegistry,
 ) -> AnswerRun:
@@ -493,6 +525,7 @@ def _run_answer_graph(
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function for deterministic tests.
         max_parse_attempts: Maximum bounded JSON repair attempts.
+        max_steps: Maximum retrieval or individual tool actions before escalation.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
 
@@ -501,9 +534,10 @@ def _run_answer_graph(
 
     Raises:
         RuntimeError: If the compiled graph does not reach its terminal answer run.
-        ValueError: If the configured retriever cannot load the corpus.
+        ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
     """
 
+    _validate_max_steps(max_steps)
     state = _ANSWER_GRAPH.invoke(
         {
             "question": question,
@@ -512,10 +546,16 @@ def _run_answer_graph(
             "chroma_dir": chroma_dir,
             "retriever": retriever,
             "max_parse_attempts": max_parse_attempts,
+            "max_steps": max_steps,
             "fixtures_dir": fixtures_dir,
             "tool_registry": tool_registry,
             "chunks": [],
             "tool_results": [],
+            "has_retrieved": False,
+            "next_action": None,
+            "planned_tool_call": None,
+            "retrieval_query": None,
+            "act_observe_iterations": 0,
             "prompt": None,
             "raw_response": None,
             "answer": None,
@@ -551,32 +591,70 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, Answer]:
     return {}
 
 
-def _route_after_gate(state: _AnswerGraphState) -> Literal["retrieve", "validate"]:
-    """Choose retrieval only when the fail-closed gate did not produce an answer."""
+def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "validate"]:
+    """Choose planning only when the fail-closed gate did not produce an answer."""
 
-    return "validate" if state["answer"] is not None else "retrieve"
+    return "validate" if state["answer"] is not None else "plan"
 
 
-def _retrieve_node(state: _AnswerGraphState) -> dict[str, list[Chunk]]:
-    """Retrieve context through the injected product retrieval seam."""
+def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Choose the next bounded read-only action from observed graph state."""
+
+    next_tool_call = _next_tool_call(state["question"], state["tool_results"])
+    if next_tool_call is not None:
+        if state["act_observe_iterations"] >= state["max_steps"]:
+            return _action_limit_escalation()
+        return {"planned_tool_call": next_tool_call, "next_action": "tool"}
+    if not state["has_retrieved"]:
+        if state["act_observe_iterations"] >= state["max_steps"]:
+            return _action_limit_escalation()
+        return {
+            "retrieval_query": _policy_retrieval_query(state["question"], state["tool_results"]),
+            "next_action": "retrieve",
+        }
+    return {"next_action": "generate"}
+
+
+def _route_after_plan(state: _AnswerGraphState) -> NextAction:
+    """Route the graph to the action chosen by the bounded planner."""
+
+    next_action = state["next_action"]
+    if next_action is None:
+        raise RuntimeError("plan node did not select a next action")
+    return next_action
+
+
+def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Retrieve policy context selected by the planner."""
+
+    retrieval_query = state["retrieval_query"]
+    if retrieval_query is None:
+        raise RuntimeError("retrieve action did not receive a planned query")
 
     return {
         "chunks": state["retriever"](
-            state["question"],
+            retrieval_query,
             state["k"],
             state["chroma_dir"],
-        )
+        ),
+        "has_retrieved": True,
     }
 
 
-def _tools_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Collect selected read-only fixture results or fail closed on lookup errors."""
+def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Run one planned read-only tool call or fail closed on lookup errors."""
+
+    tool_call = state["planned_tool_call"]
+    if tool_call is None:
+        raise RuntimeError("tool action did not receive a planned tool call")
 
     try:
-        tool_results = collect_tool_results(
-            state["question"],
-            tool_registry=state["tool_registry"],
-            fixtures_dir=state["fixtures_dir"],
+        assert_read_only_tool(tool_call.name)
+        tool = state["tool_registry"][tool_call.name]
+        tool_result = ToolResult(
+            name=tool_call.name,
+            args=tool_call.args,
+            data=tool(**tool_call.args, fixtures_dir=state["fixtures_dir"]),
         )
     except (KeyError, ValueError) as exc:
         logger.info(
@@ -589,13 +667,19 @@ def _tools_node(state: _AnswerGraphState) -> dict[str, object]:
                 "This needs escalation to a human billing specialist."
             )
         }
-    return {"tool_results": tool_results}
+    return {"tool_results": [*state["tool_results"], tool_result]}
 
 
-def _route_after_tools(state: _AnswerGraphState) -> Literal["generate", "validate"]:
-    """Skip model generation when read-only data could not be resolved safely."""
+def _route_after_action(state: _AnswerGraphState) -> Literal["observe", "validate"]:
+    """Observe successful actions and validate any fail-closed action result."""
 
-    return "validate" if state["answer"] is not None else "generate"
+    return "validate" if state["answer"] is not None else "observe"
+
+
+def _observe_node(state: _AnswerGraphState) -> dict[str, int]:
+    """Record a completed action before the planner reads its new state."""
+
+    return {"act_observe_iterations": state["act_observe_iterations"] + 1}
 
 
 def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
@@ -626,8 +710,69 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
             max_parse_attempts=state["max_parse_attempts"],
         )
 
-    run = _answer_run(answer, state["chunks"], state["tool_results"])
+    run = _answer_run(
+        answer,
+        state["chunks"],
+        state["tool_results"],
+        state["act_observe_iterations"],
+    )
     return {"answer": answer, "trace": run.trace, "run": run}
+
+
+def _next_tool_call(question: str, completed_results: list[ToolResult]) -> ToolCall | None:
+    """Return the first selected read-only tool call not yet observed."""
+
+    completed_calls = {(result.name, tuple(sorted(result.args.items()))) for result in completed_results}
+    return next(
+        (
+            call
+            for call in select_tool_calls(question)
+            if (call.name, tuple(sorted(call.args.items()))) not in completed_calls
+        ),
+        None,
+    )
+
+
+def _policy_retrieval_query(question: str, tool_results: list[ToolResult]) -> str:
+    """Build a plan-enriched policy query for customer-plan-context questions.
+
+    Generic plan-change and signed-order questions retain their original query
+    because their explicit policy terms already rank the needed source.
+    """
+
+    if PLAN_CONTEXT_PATTERN.search(question) is None:
+        return question
+
+    facts: list[str] = []
+    for result in tool_results:
+        if result.name != "get_subscription":
+            continue
+        plan = result.data.get("plan")
+        if isinstance(plan, str):
+            facts.append(f"plan={plan}")
+    if not facts:
+        return question
+    # why: Only plan-context wording gets enrichment, preserving rankings for explicit plan-change rules.
+    return f"{question}\n\nObserved account facts: {'; '.join(facts)}"
+
+
+def _validate_max_steps(max_steps: int) -> None:
+    """Validate the public action bound before invoking the compiled graph."""
+
+    if not 1 <= max_steps <= MAX_PLAN_STEPS:
+        raise ValueError(f"max_steps must be between 1 and {MAX_PLAN_STEPS}")
+
+
+def _action_limit_escalation() -> dict[str, object]:
+    """Return the terminal planner state when another action would exceed its budget."""
+
+    return {
+        "answer": _escalation_answer(
+            "I could not complete the required read-only support checks within the "
+            "allowed action limit. This needs escalation to a human billing specialist."
+        ),
+        "next_action": "validate",
+    }
 
 
 def _validate_generated_answer(
@@ -724,28 +869,45 @@ def _build_answer_graph() -> CompiledStateGraph[
     _AnswerGraphState,
     _AnswerGraphState,
 ]:
-    """Compile the fixed single-pass graph for the product answer path."""
+    """Compile the bounded plan-act-observe graph for the product answer path."""
 
     graph = StateGraph[_AnswerGraphState, None, _AnswerGraphState, _AnswerGraphState](
         _AnswerGraphState
     )
     graph.add_node("gate", _gate_node)
-    graph.add_node("retrieve", _retrieve_node)
-    graph.add_node("tools", _tools_node)
+    graph.add_node("plan", _plan_node)
+    graph.add_node("act_retrieve", _act_retrieve_node)
+    graph.add_node("act_tool", _act_tool_node)
+    graph.add_node("observe", _observe_node)
     graph.add_node("generate", _generate_node)
     graph.add_node("validate", _validate_node)
     graph.add_edge(START, "gate")
     graph.add_conditional_edges(
         "gate",
         _route_after_gate,
-        {"retrieve": "retrieve", "validate": "validate"},
+        {"plan": "plan", "validate": "validate"},
     )
-    graph.add_edge("retrieve", "tools")
     graph.add_conditional_edges(
-        "tools",
-        _route_after_tools,
-        {"generate": "generate", "validate": "validate"},
+        "plan",
+        _route_after_plan,
+        {
+            "tool": "act_tool",
+            "retrieve": "act_retrieve",
+            "generate": "generate",
+            "validate": "validate",
+        },
     )
+    graph.add_conditional_edges(
+        "act_retrieve",
+        _route_after_action,
+        {"observe": "observe", "validate": "validate"},
+    )
+    graph.add_conditional_edges(
+        "act_tool",
+        _route_after_action,
+        {"observe": "observe", "validate": "validate"},
+    )
+    graph.add_edge("observe", "plan")
     graph.add_edge("generate", "validate")
     graph.add_edge("validate", END)
     return graph.compile()

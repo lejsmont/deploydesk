@@ -174,6 +174,7 @@ def _format_trace_line(run: AnswerRun) -> str:
     tools = ", ".join(_format_tool_call(tool_call) for tool_call in run.trace.tool_calls) or "none"
     return (
         f"Trace: retrieved=[{retrieved}] tools=[{tools}] "
+        f"iterations={run.trace.act_observe_iterations} "
         f"decision={run.trace.final_decision} confidence={run.answer.confidence:.2f}"
     )
 

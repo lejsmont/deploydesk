@@ -97,16 +97,16 @@
     - [x] fail-closed gate still runs first; trace still typed, returned, and logged
     - [x] ADR added: `docs/adr/0009-langgraph-orchestrator.md` (Context: branching becomes real this ring · Decision: LangGraph, parity-port then extend · Alternatives: keep hand-rolled loop + ad-hoc branching, other orchestration frameworks · Consequences: framework dependency; graph state is now the trace's home). Link from ARCHITECTURE.md
     - [x] `docs/ARCHITECTURE.md` updated in-change (graph map replaces the loop diagram)
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T3b — plan → act → observe iteration + tool chaining (new behavior, mechanism-gated)**
+- [x] **T3b — plan → act → observe iteration + tool chaining (new behavior, mechanism-gated)**
   - Tool: implementer + VS Code.
   - Steps: bounded iteration (`max_steps`, e.g. 3, enforced + tested); an *act* is a tool call or a retrieval; *observe* folds the result into state for the next plan. Add eval cases that **require** chaining, e.g. an account question whose grounded answer needs `get_subscription` first, then plan-specific policy retrieval, then generation citing both.
   - Done when (each asserted, not just output-shape — the substitution lesson):
-    - [ ] chained cases pass, and a test asserts **≥ 2 act→observe iterations occurred** on them (mechanism-verified)
-    - [ ] the same cases **fail with iteration disabled** — proves the single-pass substitute cannot satisfy them
-    - [ ] the iteration bound is enforced and tested (runaway loops impossible)
-    - [ ] fail-closed escalation still precedes everything (regression asserted)
+    - [x] chained cases pass, and a test asserts **≥ 2 act→observe iterations occurred** on them (mechanism-verified)
+    - [x] the same cases **fail with iteration disabled** — proves the single-pass substitute cannot satisfy them
+    - [x] the iteration bound is enforced and tested (runaway loops impossible)
+    - [x] fail-closed escalation still precedes everything (regression asserted)
     - [ ] committed
 
 - [ ] **T4a — Write tool + persisted proposals + audit log (nothing executes yet)**

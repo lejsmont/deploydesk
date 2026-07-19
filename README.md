@@ -118,6 +118,12 @@ file first, or pass `--model <anthropic-model-id>`. This path uses the same
 retrieval, read-only tool, citation, escalation, and trace plumbing as
 `product_mock`, but calls the configured LLM boundary.
 
+The product graph fails closed before planning. It can take at most three
+read-only actions per question; every tool call or retrieval is observed before
+the next action is chosen. For a current-plan account question, it looks up the
+subscription first, then uses the observed plan to retrieve the relevant policy
+before generation.
+
 Useful CLI options:
 - `--baseline` - use the offline extractor baseline instead of the live LLM path.
 - `--k <n>` - set the maximum retrieved chunks included as context.
@@ -286,8 +292,8 @@ over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
 | runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| product_mock | 47 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
-| baseline_extract | 47 | 0.64 | 0.98 | 1.00 | 0.94 | 0.83 | 0.79 | 0.90 | 0.50 | 0.19 | $0.00 |
+| product_mock | 48 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
+| baseline_extract | 48 | 0.62 | 0.98 | 1.00 | 0.94 | 0.81 | 0.79 | 0.90 | 0.50 | 0.19 | $0.00 |
 
 The product path uses a label-backed mock LLM, so these numbers verify the
 Ring 1 mechanics: retrieval, citations, read-only tools, escalation, schema
@@ -307,8 +313,8 @@ discriminating rather than a claim of live model quality.
   breaks first: `baseline_extract` missed citation support on the downgrade
   credit, invoice tax-address, and current-refund-over-archived cases.
 - Fixture-backed account questions require the product graph, not extraction:
-  `baseline_extract` missed 8 of 8 expected read-only tool calls. The overall
-  tools score still shows 0.83 because the other 39 cases correctly expected no
+  `baseline_extract` missed 9 of 9 expected read-only tool calls. The overall
+  tools score still shows 0.81 because the other 39 cases correctly expected no
   tool.
 - Escalation is the main safety gap for the baseline: it missed 9 of 18 expected
   escalations, for 0.50 escalation recall and a 0.20 hallucination rate. The
@@ -316,9 +322,9 @@ discriminating rather than a claim of live model quality.
   dunning suppression, duplicate-charge promises, tax advice, and proration
   cash-out requests.
 
-The 47-case results are the deterministic Ring 3 regression baseline. Ring 2
+The 48-case results are the deterministic Ring 3 regression baseline. Ring 2
 retains Chroma for a lightweight local path and migrates the served path to
-pgvector. Ring 3 now uses a single-pass LangGraph path — gate → retrieve →
-tools → generate → validate — while preserving those displayed metrics; bounded
-plan→act→observe iteration remains a separate T3b change. See
+pgvector. Ring 3 uses a bounded LangGraph path — gate → plan → act → observe →
+generate → validate — with at most three retrieval/tool actions before a
+fail-closed escalation. See
 [ADR-0009](docs/adr/0009-langgraph-orchestrator.md) for the orchestration tradeoff.

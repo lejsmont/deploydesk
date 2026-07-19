@@ -32,6 +32,7 @@ T0_LOW_OVERLAP_CASE_IDS = {
     "t0_scale_features_over_concierge",
     "t0_proration_credit_over_service_credit",
 }
+T3B_CHAINED_CASE_ID = "tool_chained_current_plan_features"
 
 
 def test_default_eval_dataset_covers_required_buckets() -> None:
@@ -45,6 +46,7 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
     assert categories == {"answerable", "out_of_scope", "needs_tool", "adversarial"}
     assert len(chunk_labeled_cases) >= 20
     assert T0_LOW_OVERLAP_CASE_IDS <= {case.id for case in cases}
+    assert T3B_CHAINED_CASE_ID in {case.id for case in cases}
     assert any(case.expected_tool_names for case in cases)
     assert any(case.expects_escalation for case in cases)
     assert all(case.expected_docs for case in chunk_labeled_cases)
@@ -53,6 +55,17 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
         for case in chunk_labeled_cases
         for chunk_id in case.expected_chunk_ids
     )
+
+
+def test_chained_eval_case_requires_subscription_then_plan_policy() -> None:
+    """Assert the T3b eval case labels the account lookup and derived policy evidence."""
+
+    case = next(case for case in load_cases(DEFAULT_DATASET_PATH) if case.id == T3B_CHAINED_CASE_ID)
+
+    assert case.category == "needs_tool"
+    assert case.expected_tool_names == ["get_subscription"]
+    assert case.expected_chunk_ids == ["plans-and-pricing.md::chunk-1"]
+    assert "current plan" in case.question
 
 
 def test_scale_eval_case_targets_unique_larger_team_policy_detail() -> None:
@@ -125,8 +138,8 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
     assert metrics.cost_usd == 0.0
 
 
-def test_full_deterministic_eval_matches_recorded_ring3_parity_metrics(tmp_path: Path) -> None:
-    """Assert the complete product and baseline paths retain their recorded quality metrics.
+def test_full_deterministic_eval_matches_recorded_ring3_iteration_metrics(tmp_path: Path) -> None:
+    """Assert the complete product and baseline paths retain their recorded iteration metrics.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
@@ -141,7 +154,7 @@ def test_full_deterministic_eval_matches_recorded_ring3_parity_metrics(tmp_path:
     product = metrics["product_mock"]
     baseline = metrics["baseline_extract"]
 
-    # why: p50 is host-dependent; parity covers the quality rates persisted at report precision.
+    # why: p50 is host-dependent; this pins the T3b 48-case rates at report precision.
     assert (
         f"{product.pass_rate:.2f}",
         f"{product.retrieval_hit_rate:.2f}",
@@ -163,7 +176,7 @@ def test_full_deterministic_eval_matches_recorded_ring3_parity_metrics(tmp_path:
         f"{baseline.escalation_precision:.2f}",
         f"{baseline.escalation_recall:.2f}",
         f"{baseline.hallucination_rate:.2f}",
-    ) == ("0.64", "0.98", "1.00", "0.94", "0.83", "0.79", "0.90", "0.50", "0.19")
+    ) == ("0.62", "0.98", "1.00", "0.94", "0.81", "0.79", "0.90", "0.50", "0.19")
 
 
 def test_eval_refreshes_store_through_shared_ingestion_path(

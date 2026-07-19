@@ -5,7 +5,6 @@ import pytest
 from deploydesk.tools import (
     ToolNotAllowedError,
     assert_read_only_tool,
-    collect_tool_results,
     get_invoice,
     get_subscription,
     is_state_changing_request,
@@ -37,17 +36,6 @@ def test_assert_read_only_tool_rejects_write_tool() -> None:
 
     with pytest.raises(ToolNotAllowedError, match="not allowed"):
         assert_read_only_tool("issue_refund")
-
-
-def test_collect_tool_results_selects_subscription_lookup() -> None:
-    """Assert account questions with customer ids select the subscription tool."""
-
-    results = collect_tool_results("What plan is customer cus_acme on?")
-
-    assert len(results) == 1
-    assert results[0].name == "get_subscription"
-    assert results[0].args == {"customer_id": "cus_acme"}
-    assert results[0].data["plan"] == "Growth"
 
 
 def test_is_state_changing_request_detects_refund_action_not_policy_question() -> None:

@@ -32,6 +32,7 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
                 "query": _query_metadata(query),
                 "retrieved_chunk_ids": run.trace.retrieved_chunk_ids,
                 "tool_calls": [_tool_call_metadata(tool_call) for tool_call in run.trace.tool_calls],
+                "act_observe_iterations": run.trace.act_observe_iterations,
                 "escalated": run.answer.needs_escalation,
                 "latency_ms": round(latency_ms, 2),
             },

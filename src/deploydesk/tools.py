@@ -207,36 +207,6 @@ def select_tool_calls(question: str) -> list[ToolCall]:
     return calls
 
 
-def collect_tool_results(
-    question: str,
-    *,
-    tool_registry: ToolRegistry = READ_ONLY_TOOLS,
-    fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
-) -> list[ToolResult]:
-    """Run selected read-only tools and return their fixture-backed results.
-
-    Args:
-        question: Customer or agent support question.
-        tool_registry: Tool implementations keyed by allowlisted name.
-        fixtures_dir: Directory containing synthetic account fixtures.
-
-    Returns:
-        Tool results in selection order.
-
-    Raises:
-        ToolNotAllowedError: If selection or registry attempts a non-allowlisted tool.
-        ValueError: If a selected fixture record does not exist.
-    """
-
-    results: list[ToolResult] = []
-    for call in select_tool_calls(question):
-        assert_read_only_tool(call.name)
-        tool = tool_registry[call.name]
-        data = tool(**call.args, fixtures_dir=fixtures_dir)
-        results.append(ToolResult(name=call.name, args=call.args, data=data))
-    return results
-
-
 def _load_records(path: Path) -> list[dict[str, Any]]:
     with path.open(encoding="utf-8") as file:
         records = json.load(file)

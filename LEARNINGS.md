@@ -329,3 +329,24 @@ write gate precedes retrieval, tools, and generation, and compare the graph-stat
 returned trace. Keep pre-existing bounded malformed-output repair inside validation; it is protocol
 repair, not a plan→act→observe loop. Report-quality rates stayed identical at recorded precision;
 host-dependent p50 latency is operating evidence rather than a parity gate.
+
+## 2026-07-19 — Bound scheduled actions, not the final response
+Context: Ring 3 T3b added a LangGraph plan→act→observe loop for account questions. A current-plan
+question must observe the allowlisted subscription result before it can retrieve the matching policy,
+while a single-pass run must safely fail instead of guessing.
+
+Lesson: count each completed retrieval/tool action only after its observation reaches graph state;
+model-output repair is a separate protocol bound. Apply the cap when scheduling another action, not
+before generation, so a request that exactly spends its allowed action budget can still validate its
+grounded response. Keep planning deterministic and allowlist-driven: observed tool data may narrow a
+policy query, but it must never select a tool or graph route.
+
+## 2026-07-19 — Routing refactors must remove the old executor and test the intended language set
+Context: Post-T3b review found the retired batch tool executor still lived in `tools.py`, with its
+test making it appear active. The first plan-context matcher also recognized only the exact wording
+used by the new eval case.
+
+Lesson: when a graph node takes ownership of an execution loop, delete the superseded helper in the
+same change so tests do not preserve a misleading second path. For user-language routing heuristics,
+test several phrasings of the supported intent and document deliberate exclusions that protect
+ranking behavior; do not let one eval sentence define the product boundary.
