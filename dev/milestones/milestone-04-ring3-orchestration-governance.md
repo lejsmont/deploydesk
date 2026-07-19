@@ -1,20 +1,22 @@
 # Milestone 04 — Ring 3: Orchestration, write-path governance & live-model evidence
 
-**Ring / deliverable:** Ring 3 — the Ring 2 served agent upgraded to a **multi-step LangGraph orchestrator** with **governed write actions** (propose → persist → human-approve → execute → audit), an **authenticated, rate-limited HTTP surface**, a **prompt-injection test suite** + threat-model table, and **live-model eval numbers** (real embedding model + real LLM) over a corpus where retrieval can actually fail.
+**Ring / deliverable:** Ring 3 — the Ring 2 served agent upgraded to a **multi-step LangGraph orchestrator** with a **runtime answer-validator + bounded retry**, **governed write actions** (propose → persist → human-approve → execute → audit), an **authenticated, rate-limited HTTP surface**, a **prompt-injection test suite** + threat-model table, and **live-model eval numbers** (real embedding model + real LLM) over a corpus where retrieval can actually fail.
 
 **Exit criteria:**
 - The eval report carries a **live-model row** (real embeddings + real LLM) next to the deterministic mock row, produced by a repeatable, documented command — over a corpus where the extractor baseline's retrieval hit-rate is **< 1.00** (retrieval discriminates).
 - The product path runs **plan → act → observe** on LangGraph; at least one eval case **requires tool chaining** (a tool result drives a further retrieval/answer step) and is asserted to be impossible for the single-pass loop.
+- The `validate` node turns the **existing** insufficiency signals into a **validator-driven retry** — an insufficient draft routes back to `plan` (bounded by the existing `act_observe_iterations`/`max_steps`, no new counter) — recovering at least one otherwise-escalated case, while an **unfillable** case abstains with a **typed deficiency report** rather than a hallucinated answer; the node-local JSON-repair budget stays separate — each mechanism-asserted.
 - **Write intent produces a persisted proposal; nothing executes without explicit human approval;** every proposal / approval / rejection / execution is audit-logged — asserted end-to-end **including over HTTP**.
 - `/query` and all mutating routes sit behind an **auth check + basic rate limit** (the Ring 2 deferral, now designed); `/health` stays probe-safe.
 - The **prompt-injection suite** (corpus-, tool-, and query-borne, plus the approval flow) is green in CI; `docs/threat-model.md` maps OWASP LLM Top-10 rows to real mitigations/tests.
 
-**Five decisions I pre-made (override at kickoff if you disagree — you arbitrate):**
+**Six decisions I pre-made (override at kickoff if you disagree — you arbitrate):**
 1. **LangGraph lands now, parity-first.** Branching is finally real (approval path + tool chaining), which is the trigger ADR-0006 named when deferring orchestration. Adopt it the way the store migrated (the proven T2a/T2b pattern): **T3a** ports the existing single-pass flow onto a graph with **no behavior change** — identical eval numbers are the acceptance signal — then **T3b** adds iteration/chaining as new, mechanism-gated behavior. After parity, the framework-free loop is **deleted**, not kept behind a flag: two product paths drift.
 2. **Live evidence is a mode, not the gate.** The deterministic mocked suite (hash embeddings + label-backed mock LLM) remains the CI regression gate. `product_live` (real embeddings + real LLM) is a separate runner, **human-run** (it is a billable command — same boundary as `gcloud run deploy`), executed per milestone and reported in `evals/reports/` + README.
 3. **Real embeddings = a local ONNX-class model behind the existing embed seam** (e.g. fastembed with a small English model), selected via `EMBEDDINGS` env (`hash` default | `local`). No network at query time, CPU-fine, no torch in the image. Dimension is a property of the embedder and flows into ingest: replace-on-reingest recreates the pgvector table with the active embedder's `vector(N)` (and the Chroma collection likewise); a dimension mismatch at query time must **fail loudly**, never truncate. Evaluated as its own step with the store held fixed — the inverse of Ring 2's swap, so metric deltas stay attributable. CI stays on `hash` (no model download in CI).
 4. **Approval surface = persisted proposal + explicit approve/reject.** Write intent yields a `Proposal{id, action, args, rationale, created_at, status=pending}` persisted in Postgres (already running); a human approves via `POST /proposals/{id}/approve` (or the CLI equivalent); only then does the executor run the fixture-backed write **exactly once** and append to the audit log. No auto-execution, no TTL approval; double-approve is idempotent; reject never executes. The audit log is append-only — no update/delete path exists.
 5. **Auth = static API key header; rate limit = in-process per-key.** Single-key `X-API-Key` checked (constant-time compare) against a secret-provided env var, applied to `/query` and every mutating route; `/health` stays open for platform probes. In-process fixed-window/token-bucket limiting is honest at `--max-instances 1`; its single-instance semantics are a documented limitation (shared-state limiting is out of scope). The Cloud Run service stays `--no-allow-unauthenticated`; any exposure change remains a separate human decision after this ring.
+6. **Runtime validation is code-based; the judge stays in Ring 4.** The `Validator` the target architecture names gets a real *retry/abstain* contract now — it reads the **existing** insufficiency signals (the id-subset citation check + non-empty-when-grounded + empty retrieval) and, instead of escalating single-pass, **routes an insufficient draft back to `plan`** for another bounded attempt, or **abstains with a typed `Deficiency`** when the budget is spent or the gap is unfillable. It adds **no new grounding check and no new counter**: the evidence-retry is bounded by the existing `act_observe_iterations`/`max_steps` (re-entering plan→act→observe is what counts it), and the node-local `max_parse_attempts` JSON-repair budget stays **separate by design** — fusing them lets a model that keeps emitting bad JSON burn the action budget. Semantic grading — *does the cited chunk actually entail the claim, was the tool choice actually right* — is **not** run per request: it stays the offline LLM-judge in Ring 4 (the T7 deferral, and the who-validates-the-validator problem). T3a/T3b already shipped, so this is additive: it fills the contract T3a left open on the `validate` node without reimplementing the grounding checks that already exist.
 
 > Read `AGENTS.md` + this file in the implementer. One box = one session; split anything too big at kickoff. Do **T0 first** — no retrieval number this ring reports is meaningful until retrieval can fail.
 
@@ -71,7 +73,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (embed seam + mode selection)
     - [x] committed
 
-- [x] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**
+- [ ] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**
   - Tool: implementer + VS Code.
   - Steps:
     ```python
@@ -89,7 +91,7 @@
 
 - [x] **T3a — Port the loop onto LangGraph (behavior-preserving)**
   - Tool: implementer + VS Code.
-  - Why: this is the adoption moment ADR-0002 pre-committed to — write-path branching (T4) and tool chaining (T3b) make orchestration real. Parity first, exactly like the store seam: a diff whose whole job is that the numbers don't move.
+  - Why: this is the adoption moment ADR-0006 pre-committed to — write-path branching (T4) and tool chaining (T3b) make orchestration real. Parity first, exactly like the store seam: a diff whose whole job is that the numbers don't move.
   - Design decision (locked): graph nodes **wrap the existing functions** — gate (fail-closed write check, still before retrieval/tools/model) → retrieve → tools → generate → validate — single pass, no iteration yet. Typed graph state **carries the same typed trace** the loop returns today (return-the-trace rule: callers never reconstruct behavior at the edge). `answer_query` becomes a thin call into the compiled graph so CLI, HTTP, and eval callers are untouched.
   - Done when:
     - [x] eval report identical **at recorded precision** (acceptance = no metric delta)
@@ -107,6 +109,44 @@
     - [x] the same cases **fail with iteration disabled** — proves the single-pass substitute cannot satisfy them
     - [x] the iteration bound is enforced and tested (runaway loops impossible)
     - [x] fail-closed escalation still precedes everything (regression asserted)
+    - [x] committed
+
+- [ ] **T3c — Validator-driven retry + structured abstain (the reflexion edge; code-based, mechanism-gated)**
+  - Tool: implementer + VS Code.
+  - Why: T3a wired a `validate` node into the graph, but its only current job is bounded JSON-repair (`max_parse_attempts`); the *grounding* signals it could act on already exist yet only ever drive a **single-pass** escalate. T3b's iteration is **planner-driven** (the plan decides it needs more) — nothing re-enters the loop because a *finished, well-formed* draft is judged **insufficient**. This task adds exactly that missing edge: insufficient draft → back to `plan` for another bounded attempt; unrecoverable → abstain with a structured account of what's missing. This is the `Validator` the target architecture names, built without the LLM-judge.
+  - Insufficiency signals (all **already implemented** — reuse, do not reimplement):
+    - `_validate_answer_citations` (`answer.py`): each cited `(doc_id, chunk_id)` ∈ retrieved set — the id-subset grounding check.
+    - `require_citations_when_grounded` (`schema.py`): non-empty citations when not escalating.
+    - empty / no-hit retrieval for the current step.
+    The validator's new job is to **consume** these as a pass/fail verdict and route on it — not to add new checks. What they *don't* cover — **entailment** (does the cited chunk's text actually support the claim) — is a semantic judgment and stays the offline LLM-judge in Ring 4. Do not attempt entailment here.
+  - Design decision (locked): after `generate`/`validate`, three outcomes —
+    - `sufficient` → END.
+    - `insufficient & act_observe_iterations < max_steps` → route to **`plan`** for another iteration. **`validate` decrements nothing** — re-entering plan→act→observe is what increments `act_observe_iterations` (already on `_AnswerGraphState`, incremented in `_observe_node`, read in `_plan_node`), so the retry is bounded by the **existing** action budget for free.
+    - `insufficient & budget spent (or gap unfillable)` → **abstain** with a typed `Deficiency{unmet_subquestion | missing_evidence}` on graph state, surfaced through the existing trace (return-the-trace rule). No execution, no hallucinated answer.
+    - The node-local `max_parse_attempts` (=2) JSON-repair loop in `_validate_generated_answer` is **untouched and kept separate** — malformed-output repair is a different failure class from insufficient-evidence, and unifying the budgets would let bad JSON burn the action budget (the `# why:` already on that loop).
+    - The fail-closed write gate still runs first, before any of this.
+  - Distinguishing the two retry causes (needed for the mechanism-gate): the trace already carries per-iteration state — add a **verdict marker** on the validate→plan edge (validator-rejection vs planner-fetch) so a test can assert *which* cause drove an extra iteration.
+  - Steps:
+    ```python
+    # src/graph.py (or current graph module) ->
+    #   after generate/validate, branch on the reused verdict (no LLM, no new checks):
+    #     sufficient                                        -> END
+    #     insufficient & act_observe_iterations < max_steps -> plan   # existing counter bounds it
+    #     insufficient & budget spent / unfillable          -> abstain(Deficiency)
+    #   record the validator verdict on the trace so the retry cause is inspectable
+    # src/state.py -> typed Deficiency on graph state
+    # DO NOT touch max_parse_attempts; DO NOT add a second counter
+    ```
+  - Done when (each asserted — the substitution lesson; gate the *mechanism*, not the shape):
+    - [ ] the validator adds **no new grounding check and no LLM call** — it routes on the existing `_validate_answer_citations` / `require_citations_when_grounded` / empty-retrieval verdict (spy asserts the judge boundary is untouched)
+    - [ ] **recoverable case:** a first draft is insufficient (needed chunk missed on the first pass), the validator routes back to `plan`, and a later iteration returns a grounded answer — test asserts an **extra iteration occurred carrying a validator-rejection verdict on the trace**, distinct from a planner-driven fetch
+    - [ ] **same case, validator→plan edge disabled → the draft escalates/abstains instead of recovering** (proves the edge is load-bearing, not decorative)
+    - [ ] **unfillable case:** evidence genuinely absent from the corpus → **abstain + typed `Deficiency`** naming the unmet sub-question / missing evidence; no hallucinated answer
+    - [ ] **budget is the existing one:** the validator-driven retry is bounded by `act_observe_iterations`/`max_steps` (no infinite loop — asserted); `validate` decrements no counter; `max_parse_attempts` is unchanged (grep/assert)
+    - [ ] **parity on already-sufficient cases:** cases that passed single-pass are **unchanged** in answer and metrics (previously-*escalated* cases are the ones allowed to change — recover, or gain a `Deficiency` — and are excluded from the parity set)
+    - [ ] fail-closed escalation still precedes everything (regression asserted)
+    - [ ] ADR added: `docs/adr/0011-runtime-validator.md` (Context: target arch names a `Validator`; T3a left its grounding-driven contract open — it only does JSON-repair today; runtime answer-sufficiency is wanted but semantic grading is deferred to Ring 4 · Decision: reuse the existing citation/retrieval signals to drive a bounded, validator-*driven* retry into the existing plan→act→observe loop, then abstain with a typed `Deficiency`; no new checks, no LLM-judge, no new counter · Alternatives: runtime LLM-judge validator [pulls Ring 4 forward; per-request latency + cost; unvalidated judge = hollow gate], planner-driven fetch only [no draft critique], a separate retry counter or fusing with `max_parse_attempts` [second runaway path / lets bad JSON burn the action budget] · Consequences: two pre-existing budgets — action (`act_observe_iterations`) and JSON-repair (`max_parse_attempts`) — stay deliberately distinct; entailment and tool-choice quality remain an **offline** Ring 4 concern the Diagnose step consumes). Link from ARCHITECTURE.md
+    - [ ] `docs/ARCHITECTURE.md` updated in-change (the two conditional edges out of validate; the two distinct budgets noted)
     - [ ] committed
 
 - [ ] **T4a — Write tool + persisted proposals + audit log (nothing executes yet)**
@@ -174,33 +214,35 @@
 
 - [ ] **T8 — README + ARCHITECTURE + close**
   - Tool: VS Code (+ implementer for the write-up).
-  - Steps: README gains the orchestration section (graph shape, iteration bound), the governance section (propose→approve→execute→audit with a sample audit trail), auth/rate-limit usage, the live eval row, and the threat-model link. ARCHITECTURE reflects the ring's end state.
+  - Steps: README gains the orchestration section (graph shape, iteration bound, the validate node + retry/abstain behavior), the governance section (propose→approve→execute→audit with a sample audit trail), auth/rate-limit usage, the live eval row, and the threat-model link. ARCHITECTURE reflects the ring's end state.
     ```bash
-    git add -A && git commit -m "ring3: orchestrator + governed writes + injection suite + live evals"
-    git tag -a m4-ring3 -m "Ring 3 complete: LangGraph, write governance, security, live-model numbers"
+    git add -A && git commit -m "ring3: orchestrator + validator/retry + governed writes + injection suite + live evals"
+    git tag -a m4-ring3 -m "Ring 3 complete: LangGraph, validator/retry, write governance, security, live-model numbers"
     ```
-  - Done when: README current end-to-end; a fresh engineer can run the governed write path from it; tagged `m4-ring3`.
+  - Done when: README current end-to-end; a fresh engineer can run the governed write path and see an abstain-with-deficiency case from it; tagged `m4-ring3`.
 
 ---
 
 ## Learnings (append as you go → copy durable ones to LEARNINGS.md)
-- Carried from Ring 2: done-when must gate the **mechanism**, not the output shape — applied here as T3b's iteration-count assertion and T4b's execute-only-after-approval assertion; a cheaper substitute must have a test it cannot pass.
-- Carried from Ring 2: adopt infrastructure **parity-first** (seam pattern): T3a's whole job is that the numbers don't move; new behavior is a separate diff (T3b). T1 is the same idea inverted — store fixed, embeddings change — so deltas stay attributable.
+- Carried from Ring 2: done-when must gate the **mechanism**, not the output shape — applied here as T3b's iteration-count assertion, T3c's validator-triggered-retry assertion, and T4b's execute-only-after-approval assertion; a cheaper substitute must have a test it cannot pass.
+- Carried from Ring 2: adopt infrastructure **parity-first** (seam pattern): T3a's whole job is that the numbers don't move; new behavior is a separate diff (T3b, T3c). T1 is the same idea inverted — store fixed, embeddings change — so deltas stay attributable.
 - Carried from Ring 2: **billable commands are human-run** — the deploy rule extends to `make eval-live`.
 - Carried from Ring 2: eval-validity precedes metric claims — distractors (T0) before embedding deltas (T1) before live numbers (T7); compare regressions **at recorded precision**, and re-baseline when the case set changes instead of flagging a drop.
-- Carried from Ring 2: return the trace — graph state carries the typed trace; transport and eval callers never reconstruct behavior at the edge.
+- Carried from Ring 2: return the trace — graph state carries the typed trace; transport and eval callers never reconstruct behavior at the edge. T3c extends this: the validator verdict and any `Deficiency` ride the same trace.
 - Watch for Ring 3: pgvector's `vector(N)` is fixed at table creation — replace-on-reingest must recreate the table for the active embedder's dimension, and a query-time mismatch must fail loudly, never truncate or pad.
 - Watch for Ring 3: the approval endpoints are a **new write surface** — they must be born behind T2 auth and covered by T5 injection vectors, not retrofitted.
 - Watch for Ring 3: in-process rate limiting has single-instance semantics — honest at `--max-instances 1`; document the limitation where the limiter lives rather than pretending it scales.
+- Watch for Ring 3: there are **two deliberately-separate budgets** — the action budget (`act_observe_iterations`/`max_steps`, shared graph state) and the node-local JSON-repair budget (`max_parse_attempts`). T3c's evidence-retry rides the **action** budget (it routes back to `plan` and decrements nothing itself); the parse-repair loop stays separate. Fusing them lets a model that keeps emitting bad JSON burn the action budget — the split prevents exactly that.
+- Watch for Ring 3: the T3c validator is **code-based and reuses existing signals** — it catches structural insufficiency (dangling/empty citation, no-hit retrieval), not semantic wrongness. It does **not** check entailment (does the cited chunk actually support the claim) or whether the *right* tool was chosen — both are semantic and belong to the offline judge / Diagnose step in Ring 4. A green validator ≠ a correct answer.
 - 2026-__-__: …
 
 ## Close checklist
 - [ ] All tasks checked
-- [ ] Exit criteria met (live row over a discriminating corpus; chaining mechanism-verified; governed writes end-to-end over HTTP; auth + rate limit live; injection suite green; threat model linked to tests)
-- [ ] ADRs exist for the ring's eyebrow-raising picks (0008 local embeddings · 0009 LangGraph · 0010 write-path governance), linked from `docs/ARCHITECTURE.md`
+- [ ] Exit criteria met (live row over a discriminating corpus; chaining mechanism-verified; validator-driven retry mechanism-verified and bounded by the existing action budget, with JSON-repair kept separate; governed writes end-to-end over HTTP; auth + rate limit live; injection suite green; threat model linked to tests)
+- [ ] ADRs exist for the ring's eyebrow-raising picks (0008 local embeddings · 0009 LangGraph · 0010 write-path governance · 0011 runtime validator), linked from `docs/ARCHITECTURE.md`
 - [ ] `make check` green in CI, including the injection suite
-- [ ] Durable lessons in `LEARNINGS.md`; T0 re-baseline, T1 hash→local deltas, and T7 live numbers all recorded
+- [ ] Durable lessons in `LEARNINGS.md`; T0 re-baseline, T1 hash→local deltas, T3c validator parity/retry notes, and T7 live numbers all recorded
 - [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead/false-firing check; record the reviewer-miss and false-positive counts
 - [ ] Tagged `m4-ring3`
-- [ ] `docs/ARCHITECTURE.md` reflects the ring's end-state (graph, governance flow, embed modes, auth surface)
-- [ ] Kick off **M5 · Ring 4** in a new planning chat (bounded self-improvement loop; live LLM-as-judge stands up there and consumes the T7 live runner)
+- [ ] `docs/ARCHITECTURE.md` reflects the ring's end-state (graph, validate node + retry/abstain edges, governance flow, embed modes, auth surface)
+- [ ] Kick off **M5 · Ring 4** in a new planning chat (bounded self-improvement loop; the live LLM-as-judge stands up there and grades what T3c's **code-based** validator structurally cannot — entailment and tool-choice quality — feeding the offline Diagnose step; it also consumes the T7 live runner)
