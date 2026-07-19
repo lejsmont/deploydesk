@@ -19,6 +19,7 @@ def test_threat_model_maps_private_service_and_secret_controls_to_owasp() -> Non
         "Secret Manager",
         "--no-allow-unauthenticated",
         "--max-instances 1",
-        "authentication check before `/query`",
+        "API_KEY",
+        "RATE_LIMIT_REQUESTS",
     ]:
         assert required_text in threat_model

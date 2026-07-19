@@ -37,7 +37,7 @@ dimension. A mismatch fails loudly rather than truncating a query vector. See
 
 This is the served-store path a new engineer can run in about 10–15 minutes.
 Before starting, copy `.env.example` to the ignored `.env` and replace the LLM
-placeholders if you will call `/query`. The explicit local `DATABASE_URL` below
+and HTTP API-key placeholders if you will call `/query`. The explicit local `DATABASE_URL` below
 uses the Compose-only
 `deploydesk:deploydesk` credentials; those are never production credentials.
 
@@ -51,15 +51,20 @@ VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:
 
 The first command starts pgvector, the second replaces the selected store with
 the synthetic corpus, and the third serves the API at `http://localhost:8000`.
-In a second terminal, confirm readiness, then send a support question after
-setting a real LLM key:
+In a second terminal, confirm readiness, then send a support question. This needs two secrets in your `.env`: a real `LLM_API_KEY` for generation, and `API_KEY` for route auth — the `X-API-Key` header below must equal that `API_KEY` (a verbatim `cp .env.example .env` already makes them match):
 
 ```bash
 curl --fail http://localhost:8000/health
 curl --fail --request POST http://localhost:8000/query \
   --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
+
+`/health` remains unauthenticated for platform probes. `/query` and future mutating
+routes require `X-API-Key` to match `API_KEY`, then use a per-key sliding-window
+budget. The in-process limiter is deliberately scoped to a single Cloud Run instance;
+use a shared limiter before increasing `--max-instances`.
 
 `python -m src.ingest` is the only population command. Eval refreshes through
 that shared implementation for repeatability, but it is not a deployment step.
@@ -142,11 +147,14 @@ traffic. The runtime env surface is:
 | `DEPLOYDESK_LLM_MODEL` | yes for live `/query` | Anthropic model id for grounded answer generation. |
 | `LLM_API_KEY` | yes for live `/query` | Anthropic API key; preferred over the legacy Anthropic-specific name. |
 | `ANTHROPIC_API_KEY` | optional | Backward-compatible fallback when `LLM_API_KEY` is unset. |
+| `API_KEY` | yes for protected HTTP routes | Secret used for constant-time `X-API-Key` authentication on `/query` and future mutating routes. |
 | `VECTOR_STORE` | no | `chroma` by default, or `pgvector` for served retrieval. |
 | `EMBEDDINGS` | no | `hash` by default for CI, or `local` for cached CPU ONNX embeddings. |
 | `EMBEDDING_MODEL_CACHE` | no | Local ONNX cache directory; defaults to ignored `.fastembed`. |
 | `DATABASE_URL` | when `VECTOR_STORE=pgvector` | Postgres connection string for pgvector. |
 | `RETRIEVE_K` | no | Retrieved context chunk count; defaults to `8`. |
+| `RATE_LIMIT_REQUESTS` | no | Per-key requests allowed in a sliding window; defaults to `30`. |
+| `RATE_LIMIT_WINDOW_SECONDS` | no | Per-key rate-limit window duration; defaults to `60` seconds. |
 | `PORT` | no | HTTP listen port inside the container; defaults to `8080`. |
 
 Build and run the HTTP service locally:
@@ -179,18 +187,18 @@ gcloud run deploy deploydesk --source . \
   --region europe-central2 \
   --max-instances 1 \
   --add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg \
-  --set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,DEPLOYDESK_LLM_MODEL=claude-haiku-4-5-20251001 \
-  --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest \
+  --set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-haiku-4-5-20251001 \
+  --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest \
   --no-allow-unauthenticated
 ```
 
 - `--source .` builds the service from this repository's Dockerfile.
 - `--project` and `--region` select the provisioned DeployDesk GCP target.
-- `--max-instances 1` bounds the Ring 2 demo's concurrent spend.
+- `--max-instances 1` bounds concurrent spend and keeps the in-process limiter's per-key budget accurate.
 - `--add-cloudsql-instances` mounts the Cloud SQL socket referenced by the provisioned database URL.
 - `--set-env-vars` supplies non-secret served-store and model configuration.
-- `--set-secrets` injects the provisioned database URL and primary LLM API key without putting values in source or command history.
-- `--no-allow-unauthenticated` keeps the Ring 2 service private. Public exposure is deferred until an authentication check is in front of `/query` and spend controls are approved.
+- `--set-secrets` injects the provisioned database URL, primary LLM API key, and HTTP API key without putting values in source or command history.
+- `--no-allow-unauthenticated` keeps the service private; X-API-Key auth and per-key rate limiting protect `/query` as an additional application boundary.
 
 ### Production population before first query
 
@@ -220,8 +228,9 @@ verify both endpoints without changing its IAM policy:
 ```bash
 SERVICE_URL="$(gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.url)')"
 AUTHORIZATION="Authorization: Bearer $(gcloud auth print-identity-token)"
+QUERY_API_KEY="$(gcloud secrets versions access latest --secret deploydesk-api-key --project deploydesk)"
 curl --fail --header "$AUTHORIZATION" "$SERVICE_URL/health"
-curl --fail --request POST --header "$AUTHORIZATION" --header 'content-type: application/json' --data '{"question":"What is the refund window for an annual subscription renewal?"}' "$SERVICE_URL/query"
+curl --fail --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QUERY_API_KEY" --header 'content-type: application/json' --data '{"question":"What is the refund window for an annual subscription renewal?"}' "$SERVICE_URL/query"
 ```
 
 To measure p50 latency, repeat the synthetic `/query` request at least 20 times

@@ -21,7 +21,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m4-ring3 T1 local embedding mode (2026-07-15)",
+        "## Reflects: m4-ring3 T2 HTTP auth and rate limiting (2026-07-17)",
     ]
 
 
@@ -70,6 +70,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     for module_path in (
         "../src/deploydesk/__init__.py",
         "../src/deploydesk/answer.py",
+        "../src/deploydesk/auth.py",
         "../src/deploydesk/app.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/eval.py",
@@ -122,6 +123,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
     for module_name in (
         "__init__.py",
         "answer.py",
+        "auth.py",
         "app.py",
         "cli.py",
         "config.py",

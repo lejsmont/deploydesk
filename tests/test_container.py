@@ -81,11 +81,14 @@ def test_env_example_documents_runtime_env_without_real_secrets() -> None:
         "DEPLOYDESK_LLM_MODEL=",
         "LLM_API_KEY=",
         "ANTHROPIC_API_KEY=",
+        "API_KEY=",
         "DATABASE_URL=",
         "VECTOR_STORE=",
         "EMBEDDINGS=",
         "EMBEDDING_MODEL_CACHE=",
         "RETRIEVE_K=",
+        "RATE_LIMIT_REQUESTS=",
+        "RATE_LIMIT_WINDOW_SECONDS=",
         "PORT=",
     ]:
         assert variable in env_example
@@ -115,14 +118,12 @@ def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
         "--region europe-central2",
         "--max-instances 1",
         "--add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg",
-        "--set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,DEPLOYDESK_LLM_MODEL=claude-haiku-4-5-20251001",
-        "--set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest",
+        "--set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-haiku-4-5-20251001",
+        "--set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest",
         "--no-allow-unauthenticated",
     ]:
         assert flag in command
     assert "--allow-unauthenticated" not in command
-    assert "Public exposure is deferred until an authentication check is in front of `/query`" in (
-        cloud_run_section
-    )
+    assert "X-API-Key auth and per-key rate limiting protect `/query`" in cloud_run_section
     assert "gcloud auth print-identity-token" in cloud_run_section
     assert "curl --fail --header \"$AUTHORIZATION\" \"$SERVICE_URL/health\"" in cloud_run_section

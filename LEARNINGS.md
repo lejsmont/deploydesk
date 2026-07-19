@@ -296,3 +296,25 @@ inference roughly doubled Chroma p50. DeployDesk's lexical reranker remains part
 ranking behavior, so embedding upgrades must be compared end to end against the same corpus and
 case set. Preserve an honest no-delta result; any reranker adjustment is a separate evaluated
 change, not a retrofit to make the embedding experiment look successful.
+
+## 2026-07-17 — HTTP cost controls must gate dependencies and name their scale boundary
+Context: Ring 3 T2 placed API-key authentication and per-key rate limiting in front of the
+LLM-backed `/query` route, while preserving an unauthenticated `/health` probe. The route must
+reject missing or incorrect credentials before FastAPI constructs the model, retrieval, or tool
+dependencies; otherwise invalid callers can still consume the resources the check is meant to
+protect.
+
+Lesson: make the gate a reusable route dependency, compare the presented key in constant time,
+and retain only a key fingerprint in limiter state. A process-local sliding-window limiter is a
+valid basic control only when deployment remains at one instance; document and test that operating
+assumption beside the limiter and prepare a shared-state replacement before horizontal scaling.
+
+## 2026-07-17 — Authenticate transport data as bytes at the HTTP boundary
+Context: Review found that an `X-API-Key` header carrying a byte above ASCII is decoded by
+Starlette as a non-ASCII string. Passing that string to `hmac.compare_digest` raises `TypeError`,
+turning an invalid credential into a 500 response before the rate limiter.
+
+Lesson: compare API credentials as encoded bytes at the transport boundary, even when application
+configuration is text. Pin the malformed-header path with an HTTP regression test that asserts the
+same generic unauthorized response and verifies the LLM dependency remains untouched; this closes
+the error path without adding a special-case rejection rule.

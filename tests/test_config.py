@@ -10,9 +10,12 @@ import pytest
 
 from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
+    configured_api_key,
     configured_database_url,
     configured_llm_api_key,
     configured_llm_model,
+    configured_rate_limit_requests,
+    configured_rate_limit_window_seconds,
     configured_retrieve_k,
     configured_vector_store,
     load_local_env,
@@ -242,6 +245,23 @@ def test_configured_llm_api_key_requires_secret(monkeypatch: pytest.MonkeyPatch)
         configured_llm_api_key()
 
 
+def test_configured_api_key_requires_nonblank_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert HTTP authentication fails closed when its secret is absent."""
+
+    monkeypatch.delenv("API_KEY", raising=False)
+
+    with pytest.raises(ValueError, match="API_KEY"):
+        configured_api_key()
+
+
+def test_configured_api_key_returns_env_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert the HTTP API key is read from environment configuration."""
+
+    monkeypatch.setenv("API_KEY", "test-api-key")
+
+    assert configured_api_key() == "test-api-key"
+
+
 def test_configured_retrieve_k_defaults_to_ring_value(monkeypatch: pytest.MonkeyPatch) -> None:
     """Assert retrieval context size defaults to the existing Ring 1 value."""
 
@@ -258,6 +278,44 @@ def test_configured_retrieve_k_returns_positive_env_value(
     monkeypatch.setenv("RETRIEVE_K", "5")
 
     assert configured_retrieve_k() == 5
+
+
+def test_configured_rate_limit_values_default_to_safe_http_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert rate limiting has deterministic defaults when no override is set."""
+
+    monkeypatch.delenv("RATE_LIMIT_REQUESTS", raising=False)
+    monkeypatch.delenv("RATE_LIMIT_WINDOW_SECONDS", raising=False)
+
+    assert configured_rate_limit_requests() == 30
+    assert configured_rate_limit_window_seconds() == 60
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "not-int"])
+def test_configured_rate_limit_requests_rejects_nonpositive_values(
+    value: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert invalid request limits cannot silently disable throttling."""
+
+    monkeypatch.setenv("RATE_LIMIT_REQUESTS", value)
+
+    with pytest.raises(ValueError, match="RATE_LIMIT_REQUESTS"):
+        configured_rate_limit_requests()
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "not-int"])
+def test_configured_rate_limit_window_rejects_nonpositive_values(
+    value: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert invalid rate-limit windows cannot silently disable throttling."""
+
+    monkeypatch.setenv("RATE_LIMIT_WINDOW_SECONDS", value)
+
+    with pytest.raises(ValueError, match="RATE_LIMIT_WINDOW_SECONDS"):
+        configured_rate_limit_window_seconds()
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "not-int"])

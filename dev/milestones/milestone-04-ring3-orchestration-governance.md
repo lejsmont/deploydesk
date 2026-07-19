@@ -69,7 +69,7 @@
     - [x] **hash→local before/after retrieval table** (same T0 cases, both runners) recorded in `LEARNINGS.md`
     - [x] ADR added: `docs/adr/0008-local-embedding-model.md` (Context: hash embeddings are a deterministic double, blind to paraphrase · Decision: local ONNX model behind the embed seam, env-selected, CI stays hash · Alternatives: API embeddings (network, cost, data leaves the process), sentence-transformers/torch (image weight) · Consequences: dimension migration on re-ingest; model artifact caching; two embedding modes to document). Link from ARCHITECTURE.md
     - [x] `docs/ARCHITECTURE.md` updated in-change (embed seam + mode selection)
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**
   - Tool: implementer + VS Code.
@@ -82,9 +82,9 @@
     ```
     Tests: missing/wrong key → 401/403; valid key passes; over-limit → 429; `/health` unaffected; the fail-closed escalation test still passes *with* auth in place.
   - Done when:
-    - [ ] unauthenticated `/query` rejected; rate limit enforced; both tested
-    - [ ] single-instance limitation of in-process limiting documented where the limiter lives (`# why:`)
-    - [ ] `.env.example`, README env table, and the prepared `gcloud run deploy` command gain the `API_KEY` secret mapping (command stays human-run)
+    - [x] unauthenticated `/query` rejected; rate limit enforced; both tested
+    - [x] single-instance limitation of in-process limiting documented where the limiter lives (`# why:`)
+    - [x] `.env.example`, README env table, and the prepared `gcloud run deploy` command gain the `API_KEY` secret mapping (command stays human-run)
     - [ ] committed
 
 - [ ] **T3a — Port the loop onto LangGraph (behavior-preserving)**

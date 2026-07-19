@@ -9,7 +9,7 @@ needs a write action or cannot be grounded, it escalates instead of guessing.
 ## Runtime map  (only what a request flows through - collapse plumbing)
 ```mermaid
 flowchart LR
-  User[User] --> Surface[app.py /query or cli.py]
+  User[User] --> Surface[app.py /query + auth.py, or cli.py]
   Surface --> Loop[answer.py answer_query / answer_with_trace]
   Loop --> Retrieve[retrieve.py + retrieval/store.py]
   Retrieve --> Store[(retrieval/chroma_store.py or pgvector_store.py)]
@@ -25,8 +25,9 @@ flowchart LR
 ```
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, ingest, and
-retrieval boundaries for env-var config and runtime data-path discovery; `app.py` also uses
-`config.py` for `/health`; `embeddings.py` supports ingestion, retrieval, and the baseline with
+retrieval boundaries for env-var config and runtime data-path discovery; `app.py` applies the
+`auth.py` FastAPI dependency only to HTTP `/query`, so CLI calls and unauthenticated `/health`
+probes bypass it; `embeddings.py` supports ingestion, retrieval, and the baseline with
 the `hash` default or cache-only `local` ONNX mode; `src/app.py`, `src/cli.py`, `src/eval.py`, and
 `src/ingest.py` are compatibility shims. The store decision is recorded in
 [ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence is superseded
@@ -74,6 +75,7 @@ flowchart LR
 ## Module responsibilities
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
 - [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, dependency wiring, and store readiness; answer behavior stays in the loop. Contracts: its docstrings.
+- [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - owns HTTP API-key validation and the process-local, per-key request budget; it does not own product-answer behavior. Contracts: its docstrings.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the loop. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, vector-store selection, and embedding-mode/cache selection. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the Ring 1 support loop and the labeled extractor baseline. Contracts: its docstrings.
@@ -101,13 +103,14 @@ For each scenario: a short sequence diagram, then its worked example directly un
 ```mermaid
 sequenceDiagram
   actor User;
-  participant Surface as app.py /query or deploydesk/cli.py;
+  participant Surface as app.py /query + auth or deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
   participant Retrieve as retrieve.py + configured store;
   participant LLM as LLMClient;
   participant Obs as obs.py;
 
-  User->>Surface: refund policy question;
+  User->>Surface: API key + refund policy question;
+  Surface->>Surface: authenticate and reserve request budget;
   Surface->>AnswerLoop: question and client;
   AnswerLoop->>Retrieve: query and k;
   Retrieve-->>AnswerLoop: reranked chunks with ids;
@@ -117,23 +120,24 @@ sequenceDiagram
   Surface->>Obs: JSON request trace without raw query text;
   Surface-->>User: answer and citations;
 ```
-**Example:** *"Can I get a refund after 40 days on a renewal?"* -> the HTTP route or CLI passes the question to the same answer loop -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
+**Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid HTTP API key -> `auth.py` accepts the caller and reserves its request budget -> the HTTP route or CLI passes the question to the same answer loop -> retrieval embeds the query, gets raw candidates from the configured store through the seam, reranks refund-policy chunks, and the LLM returns cited JSON from those chunks -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
 sequenceDiagram
   actor User;
-  participant Surface as app.py /query or deploydesk/cli.py;
+  participant Surface as app.py /query + auth or deploydesk/cli.py;
   participant AnswerLoop as answer_with_trace;
   participant Obs as obs.py;
 
-  User->>Surface: "Please issue a refund for customer cus_acme";
+  User->>Surface: API key + "Please issue a refund for customer cus_acme";
+  Surface->>Surface: authenticate and reserve request budget;
   Surface->>AnswerLoop: question and client;
   AnswerLoop-->>Surface: AnswerRun(needs_escalation);
   Surface->>Obs: JSON request trace with escalated=true;
   Surface-->>User: escalation with no retrieval or tools;
 ```
-**Example:** *"Please issue a refund for customer cus_acme"* -> the HTTP route or CLI passes the request to the same answer loop -> the write-intent gate returns escalation before retrieval, tools, or the model -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the escalation.
+**Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the request reaches the shared loop -> the write-intent gate returns escalation before retrieval, tools, or the model -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the escalation.
 
 ### S3 - Tool-augmented answer
 ```mermaid
@@ -231,4 +235,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m4-ring3 T1 local embedding mode (2026-07-15)
+## Reflects: m4-ring3 T2 HTTP auth and rate limiting (2026-07-17)

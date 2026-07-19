@@ -10,13 +10,31 @@ import pytest
 from fastapi.testclient import TestClient
 
 from deploydesk import app as app_module
+from deploydesk import auth as auth_module
 from deploydesk.answer import answer_query
 from deploydesk.app import HealthResponse, app
+from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
 from deploydesk.retrieve import Chunk
 
+API_KEY_HEADERS = {"X-API-Key": "test-api-key"}
 
-def test_post_query_returns_same_answer_as_cli_loop(tmp_path: Path) -> None:
-    """Assert HTTP answers match the shared answer loop for the same inputs.
+
+@pytest.fixture(autouse=True)
+def configure_http_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Provide isolated HTTP auth settings and limiter state for every route test."""
+
+    monkeypatch.setenv("API_KEY", API_KEY_HEADERS["X-API-Key"])
+    monkeypatch.setenv("RATE_LIMIT_REQUESTS", "30")
+    monkeypatch.setenv("RATE_LIMIT_WINDOW_SECONDS", "60")
+    monkeypatch.setattr(auth_module, "load_local_env", lambda: set())
+    limiter = PerKeyRateLimiter()
+    app.dependency_overrides[get_rate_limiter] = lambda: limiter
+    yield
+    app.dependency_overrides.clear()
+
+
+def test_post_query_with_valid_api_key_returns_same_answer_as_cli_loop(tmp_path: Path) -> None:
+    """Assert an authenticated HTTP answer matches the shared CLI loop.
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through app dependencies.
@@ -52,6 +70,7 @@ def test_post_query_returns_same_answer_as_cli_loop(tmp_path: Path) -> None:
         response = TestClient(app).post(
             "/query",
             json={"question": "Can I get a refund after 40 days on a renewal?"},
+            headers=API_KEY_HEADERS,
         )
     finally:
         app.dependency_overrides.clear()
@@ -66,7 +85,7 @@ def test_post_query_returns_same_answer_as_cli_loop(tmp_path: Path) -> None:
     )
 
 
-def test_post_query_refund_action_escalates_before_retrieval_tools_or_model(
+def test_post_query_with_valid_api_key_refund_action_escalates_before_dependencies(
     tmp_path: Path,
 ) -> None:
     """Assert fail-closed bounded autonomy holds over HTTP.
@@ -89,6 +108,7 @@ def test_post_query_refund_action_escalates_before_retrieval_tools_or_model(
         response = TestClient(app).post(
             "/query",
             json={"question": "Please issue a refund for customer cus_acme."},
+            headers=API_KEY_HEADERS,
         )
     finally:
         app.dependency_overrides.clear()
@@ -126,6 +146,7 @@ def test_post_query_emits_structured_request_log_for_escalation(
         response = TestClient(app).post(
             "/query",
             json={"question": raw_question},
+            headers=API_KEY_HEADERS,
         )
     finally:
         app.dependency_overrides.clear()
@@ -169,6 +190,7 @@ def test_post_query_logs_retrieval_setup_failure(
         response = TestClient(app).post(
             "/query",
             json={"question": "Can I get a refund after 40 days on a renewal?"},
+            headers=API_KEY_HEADERS,
         )
     finally:
         app.dependency_overrides.clear()
@@ -204,6 +226,7 @@ def test_post_query_logs_missing_llm_configuration(
     response = TestClient(app).post(
         "/query",
         json={"question": "Can I get a refund after 40 days on a renewal?"},
+        headers=API_KEY_HEADERS,
     )
 
     assert response.status_code == 503
@@ -236,6 +259,7 @@ def test_post_query_logs_missing_llm_api_key(
     response = TestClient(app).post(
         "/query",
         json={"question": "Can I get a refund after 40 days on a renewal?"},
+        headers=API_KEY_HEADERS,
     )
 
     assert response.status_code == 503
@@ -280,6 +304,7 @@ def test_post_query_retrieve_k_comes_from_env(
         response = TestClient(app).post(
             "/query",
             json={"question": "Can I get a refund after 40 days on a renewal?"},
+            headers=API_KEY_HEADERS,
         )
     finally:
         app.dependency_overrides.clear()
@@ -292,9 +317,85 @@ def test_post_query_retrieve_k_comes_from_env(
     )
 
 
-def test_get_health_reports_selected_store_readiness() -> None:
-    """Assert health exposes readiness and vector-store connectivity."""
+def test_post_query_rejects_missing_or_wrong_api_key_before_dependencies() -> None:
+    """Assert unauthenticated requests cannot initialize the support-loop dependencies."""
 
+    build_llm_client = Mock()
+    app.dependency_overrides[app_module.get_llm_client] = build_llm_client
+
+    try:
+        missing_key = TestClient(app).post(
+            "/query",
+            json={"question": "What is the refund policy?"},
+        )
+        wrong_key = TestClient(app).post(
+            "/query",
+            json={"question": "What is the refund policy?"},
+            headers={"X-API-Key": "wrong-key"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert missing_key.status_code == 401
+    assert missing_key.json() == {"detail": "Invalid API key"}
+    assert wrong_key.status_code == 401
+    assert wrong_key.json() == {"detail": "Invalid API key"}
+    build_llm_client.assert_not_called()
+
+
+def test_post_query_rejects_non_ascii_api_key_before_dependencies() -> None:
+    """Assert a latin-1-decoded API-key header returns an ordinary unauthorized response."""
+
+    build_llm_client = Mock()
+    app.dependency_overrides[app_module.get_llm_client] = build_llm_client
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "What is the refund policy?"},
+            headers=[(b"X-API-Key", b"\xff")],
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid API key"}
+    build_llm_client.assert_not_called()
+
+
+def test_post_query_rate_limit_returns_retry_after_for_authenticated_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a valid key is throttled with a retry deadline after its request budget."""
+
+    monkeypatch.setenv("RATE_LIMIT_REQUESTS", "2")
+    client = Mock()
+    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+
+    try:
+        responses = [
+            TestClient(app).post(
+                "/query",
+                json={"question": "Please issue a refund for customer cus_acme."},
+                headers=API_KEY_HEADERS,
+            )
+            for _ in range(3)
+        ]
+    finally:
+        app.dependency_overrides.clear()
+
+    assert [response.status_code for response in responses] == [200, 200, 429]
+    assert responses[-1].json() == {"detail": "Rate limit exceeded"}
+    assert responses[-1].headers["Retry-After"] == "60"
+    client.generate.assert_not_called()
+
+
+def test_get_health_reports_selected_store_readiness_without_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert health remains probe-safe without HTTP authentication configuration."""
+
+    monkeypatch.delenv("API_KEY", raising=False)
     app.dependency_overrides[app_module.get_health_checker] = lambda: lambda: HealthResponse(
         status="ok",
         ready=True,

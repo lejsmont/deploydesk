@@ -20,6 +20,8 @@ EmbeddingMode = Literal["hash", "local"]
 DEFAULT_VECTOR_STORE: VectorStoreName = "chroma"
 DEFAULT_EMBEDDING_MODE: EmbeddingMode = "hash"
 DEFAULT_RETRIEVE_K = 8
+DEFAULT_RATE_LIMIT_REQUESTS = 30
+DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
 
 
 def project_root_from(module_file: Path) -> Path:
@@ -207,6 +209,51 @@ def configured_llm_api_key() -> str:
     raise ValueError("LLM_API_KEY or ANTHROPIC_API_KEY is required for live LLM calls")
 
 
+def configured_api_key() -> str:
+    """Return the API key that protects HTTP query and mutation routes.
+
+    Returns:
+        The nonblank ``API_KEY`` environment value.
+
+    Raises:
+        ValueError: If ``API_KEY`` is unset or blank.
+    """
+
+    api_key = os.environ.get("API_KEY", "").strip()
+    if not api_key:
+        raise ValueError("API_KEY is required for protected HTTP routes")
+    return api_key
+
+
+def configured_rate_limit_requests() -> int:
+    """Return the maximum protected requests per key in one rate-limit window.
+
+    Returns:
+        Positive integer from ``RATE_LIMIT_REQUESTS``, defaulting to 30.
+
+    Raises:
+        ValueError: If ``RATE_LIMIT_REQUESTS`` is not a positive integer.
+    """
+
+    return _configured_positive_int("RATE_LIMIT_REQUESTS", DEFAULT_RATE_LIMIT_REQUESTS)
+
+
+def configured_rate_limit_window_seconds() -> int:
+    """Return the duration of a protected-route rate-limit window in seconds.
+
+    Returns:
+        Positive integer from ``RATE_LIMIT_WINDOW_SECONDS``, defaulting to 60.
+
+    Raises:
+        ValueError: If ``RATE_LIMIT_WINDOW_SECONDS`` is not a positive integer.
+    """
+
+    return _configured_positive_int(
+        "RATE_LIMIT_WINDOW_SECONDS",
+        DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+    )
+
+
 def configured_retrieve_k() -> int:
     """Return the configured retrieval context size.
 
@@ -225,6 +272,17 @@ def configured_retrieve_k() -> int:
     if retrieve_k <= 0:
         raise ValueError("RETRIEVE_K must be a positive integer")
     return retrieve_k
+
+
+def _configured_positive_int(variable_name: str, default: int) -> int:
+    raw_value = os.environ.get(variable_name, str(default)).strip()
+    try:
+        value = int(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"{variable_name} must be a positive integer") from exc
+    if value <= 0:
+        raise ValueError(f"{variable_name} must be a positive integer")
+    return value
 
 
 def _parse_env_line(line: str) -> tuple[str, str] | None:

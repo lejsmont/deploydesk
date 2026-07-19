@@ -77,6 +77,18 @@ def test_readme_documents_ring2_pgvector_http_run_path() -> None:
     assert 'curl --fail http://localhost:8000/health' in text
 
 
+def test_readme_documents_ring3_query_auth_and_rate_limit() -> None:
+    """Assert HTTP callers receive the key and limiter contract with the route guide."""
+
+    text = README.read_text(encoding="utf-8")
+
+    assert "X-API-Key" in text
+    assert "API_KEY" in text
+    assert "RATE_LIMIT_REQUESTS" in text
+    assert "RATE_LIMIT_WINDOW_SECONDS" in text
+    assert "single Cloud Run instance" in text
+
+
 def test_readme_documents_cloud_sql_production_population_and_ring2_results() -> None:
     """Assert Cloud Run population credentials and migration results stay visible."""
 

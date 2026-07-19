@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from deploydesk.answer import Retriever, answer_with_trace
+from deploydesk.auth import require_api_key
 from deploydesk.config import (
     VectorStoreName,
     configured_database_url,
@@ -144,7 +145,7 @@ def get_health_checker() -> Callable[[], HealthResponse]:
     return check_store_health
 
 
-@app.post("/query", response_model=Answer)
+@app.post("/query", response_model=Answer, dependencies=[Depends(require_api_key)])
 def post_query(
     request: QueryRequest,
     client: Annotated[LLMClient, Depends(get_llm_client)],
