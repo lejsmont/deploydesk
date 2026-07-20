@@ -11,6 +11,10 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
+IterationCause = Literal["planner_fetch", "validator_rejection"]
+ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
+
 
 class Citation(BaseModel):
     """Source reference for a grounded answer.
@@ -54,7 +58,7 @@ class Answer(BaseModel):
         """
 
         if not self.needs_escalation and not self.citations:
-            raise ValueError("grounded answers must include at least one citation")
+            raise ValueError(MISSING_GROUNDED_CITATIONS_ERROR)
         return self
 
 
@@ -70,6 +74,19 @@ class TraceToolCall(BaseModel):
     args: dict[str, str]
 
 
+class Deficiency(BaseModel):
+    """Typed evidence gap recorded when the runtime validator abstains.
+
+    Attributes:
+        kind: Whether a sub-question remains unanswered or supporting evidence
+            is absent from retrieved context.
+        detail: Safe operator-facing description of the unresolved gap.
+    """
+
+    kind: Literal["unmet_subquestion", "missing_evidence"]
+    detail: str = Field(min_length=1)
+
+
 class AnswerTrace(BaseModel):
     """Compact execution trace for one support-answer loop.
 
@@ -78,13 +95,21 @@ class AnswerTrace(BaseModel):
         tool_calls: Read-only tool calls executed while answering.
         act_observe_iterations: Completed retrieval or tool action/observation
             pairs before generation.
-        final_decision: Terminal loop decision: answered or escalated.
+        iteration_causes: Why each completed action was scheduled. A
+            ``validator_rejection`` marks a validator-driven retry rather than
+            ordinary planner work.
+        validation_verdicts: Structural validator outcomes in graph order.
+        deficiency: Typed evidence gap when the graph abstains.
+        final_decision: Terminal loop decision: answered, escalated, or abstained.
     """
 
     retrieved_chunk_ids: list[str]
     tool_calls: list[TraceToolCall]
     act_observe_iterations: int = Field(default=0, ge=0)
-    final_decision: Literal["answered", "escalated"]
+    iteration_causes: list[IterationCause] = Field(default_factory=list)
+    validation_verdicts: list[ValidationVerdict] = Field(default_factory=list)
+    deficiency: Deficiency | None = None
+    final_decision: Literal["answered", "escalated", "abstained"]
 
 
 class AnswerRun(BaseModel):

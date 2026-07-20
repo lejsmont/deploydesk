@@ -124,6 +124,15 @@ the next action is chosen. For a current-plan account question, it looks up the
 subscription first, then uses the observed plan to retrieve the relevant policy
 before generation.
 
+After generation, the code-based validator reuses the existing citation and
+empty-retrieval signals. It accepts structurally sufficient answers, or sends an
+insufficient draft back to planning within the same three-action budget. If the
+evidence still cannot be found, the trace records a typed `Deficiency` and the
+agent abstains rather than returning the draft. This evidence retry is separate
+from the two-attempt `max_parse_attempts` JSON-repair loop, so malformed model
+output cannot consume read-only action budget. See
+[ADR-0011](docs/adr/0011-runtime-validator.md) for the tradeoff.
+
 Useful CLI options:
 - `--baseline` - use the offline extractor baseline instead of the live LLM path.
 - `--k <n>` - set the maximum retrieved chunks included as context.
@@ -325,6 +334,7 @@ discriminating rather than a claim of live model quality.
 The 48-case results are the deterministic Ring 3 regression baseline. Ring 2
 retains Chroma for a lightweight local path and migrates the served path to
 pgvector. Ring 3 uses a bounded LangGraph path — gate → plan → act → observe →
-generate → validate — with at most three retrieval/tool actions before a
-fail-closed escalation. See
-[ADR-0009](docs/adr/0009-langgraph-orchestrator.md) for the orchestration tradeoff.
+generate → validate → plan or abstain — with at most three retrieval/tool
+actions before a fail-closed escalation or typed abstention. See
+[ADR-0009](docs/adr/0009-langgraph-orchestrator.md) for orchestration and
+[ADR-0011](docs/adr/0011-runtime-validator.md) for the validator tradeoff.

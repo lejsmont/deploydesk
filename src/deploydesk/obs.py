@@ -33,6 +33,12 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
                 "retrieved_chunk_ids": run.trace.retrieved_chunk_ids,
                 "tool_calls": [_tool_call_metadata(tool_call) for tool_call in run.trace.tool_calls],
                 "act_observe_iterations": run.trace.act_observe_iterations,
+                "iteration_causes": run.trace.iteration_causes,
+                "validation_verdicts": run.trace.validation_verdicts,
+                "deficiency_kind": (
+                    run.trace.deficiency.kind if run.trace.deficiency is not None else None
+                ),
+                "final_decision": run.trace.final_decision,
                 "escalated": run.answer.needs_escalation,
                 "latency_ms": round(latency_ms, 2),
             },

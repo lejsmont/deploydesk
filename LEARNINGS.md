@@ -350,3 +350,26 @@ Lesson: when a graph node takes ownership of an execution loop, delete the super
 same change so tests do not preserve a misleading second path. For user-language routing heuristics,
 test several phrasings of the supported intent and document deliberate exclusions that protect
 ranking behavior; do not let one eval sentence define the product boundary.
+
+## 2026-07-19 — Validator retries must ride the action loop, not the parser loop
+Context: T3c made the LangGraph validator consume the existing structural citation and
+empty-retrieval signals. A missing first retrieval can now re-enter planning and recover on a
+later action; an exhausted retry returns a typed `Deficiency` abstention instead of the model's
+draft. The 48-case deterministic `product_mock` metrics remained 0.98 pass/retrieval with no
+other rounded metric change.
+
+Lesson: record the retry cause only when its new action has been observed, so traces can prove a
+validator rejection — rather than planner work — caused the extra retrieval. Keep JSON repair
+bounded by `max_parse_attempts` and evidence retries bounded by `act_observe_iterations`; they
+answer different failures. A provisional fallback needed to exercise a removed graph edge must not
+emit an operational trace, or a recovered request appears to have both abstained and answered.
+
+## 2026-07-20 — Test a graph edge through its real terminal node
+Context: T3c review found that the retry path pre-built a discarded abstention trace only so an
+edge-disabled test could still return a terminal `AnswerRun`. That avoided duplicate logging but
+left production allocation serving a test topology.
+
+Lesson: when a graph branch has a real terminal behavior, model it as a node and use that node in
+the edge-removal test. The validator now routes terminal deficiencies through `abstain`, while a
+retry clears only the retrievable state. This keeps the production path honest and the mechanism
+test load-bearing without a provisional response.

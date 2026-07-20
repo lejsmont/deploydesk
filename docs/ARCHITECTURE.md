@@ -4,14 +4,15 @@
 DeployDesk answers billing and subscription support questions for a fictional B2B SaaS.
 It searches a fixed support corpus, adds allowed read-only account facts, asks the model to
 answer only from that context, and returns citations plus a compact trace. The graph observes
-each read-only lookup or retrieval before choosing the next bounded action. If the request needs
-a write action or cannot be grounded, it escalates instead of guessing.
+each read-only lookup or retrieval before choosing the next bounded action. Its code-based
+validator can send a structurally insufficient draft back to planning within that same action
+budget; an unfillable gap returns a typed abstention instead of a guess.
 
 ## Runtime map  (only what a request flows through - collapse plumbing)
 ```mermaid
 flowchart LR
   User[User] --> Surface[app.py /query + auth.py, or cli.py]
-  Surface --> Graph[answer.py compiled LangGraph: gate → plan ↔ act/observe → generate → validate]
+  Surface --> Graph[answer.py compiled LangGraph]
   Graph -. gate returns escalated AnswerRun .-> Surface
   Graph --> Retrieve[retrieve.py + retrieval/store.py]
   Retrieve --> Store[(retrieval/chroma_store.py or pgvector_store.py)]
@@ -36,7 +37,47 @@ by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP s
 recorded in [ADR-0006](adr/0006-http-surface-fastapi.md). Embedding-mode selection and its
 re-ingest consequence are recorded in [ADR-0008](adr/0008-local-embedding-model.md). The compiled
 graph and its typed trace state are recorded in [ADR-0009](adr/0009-langgraph-orchestrator.md),
-which supersedes the framework-free Ring 1 loop decision.
+which supersedes the framework-free Ring 1 loop decision. Its runtime structural-validator
+retry and typed-abstention edge are recorded in [ADR-0011](adr/0011-runtime-validator.md).
+
+## Agent graph
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	gate(gate)
+	plan(plan)
+	act_retrieve(act_retrieve)
+	act_tool(act_tool)
+	observe(observe)
+	generate(generate)
+	validate(validate)
+	abstain(abstain)
+	act_retrieve -.-> observe;
+	act_retrieve -.-> validate;
+	act_tool -.-> observe;
+	act_tool -.-> validate;
+	gate -.-> plan;
+	gate -.-> validate;
+	generate --> validate;
+	observe --> plan;
+	plan -. &nbsp;retrieve&nbsp; .-> act_retrieve;
+	plan -. &nbsp;tool&nbsp; .-> act_tool;
+	plan -.-> generate;
+	plan -.-> validate;
+	validate -.-> abstain;
+	validate -.-> plan;
+	classDef default fill:#f2f0ff,line-height:1.2
+```
+
+- `gate`: read-only requests route to `plan`; write-intent or blank requests route to `validate`.
+- `plan`: routes `retrieve`, `tool`, `generate`, or `validate` when the action bound fails closed.
+- `act_retrieve` / `act_tool`: successful actions route to `observe`; caught `act_tool` lookup failures short-circuit to `validate`.
+- `validate`: routes a retry to `plan`, a terminal deficiency to `abstain`, or a completed answer to end.
 
 ## Build / eval map  (offline, developer-facing)
 ```mermaid
@@ -81,7 +122,7 @@ flowchart LR
 - [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - owns HTTP API-key validation and the process-local, per-key request budget; it does not own product-answer behavior. Contracts: its docstrings.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the compiled graph. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, vector-store selection, and embedding-mode/cache selection. Contracts: its docstrings.
-- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the compiled bounded plan-act-observe graph and the labeled extractor baseline. Contracts: its docstrings.
+- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the compiled bounded plan-act-observe graph, its structural validator retry/abstain edge, and the labeled extractor baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter namespace. Contracts: its docstring.
 - [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - owns the vector-store candidate seam and raw candidate value object. Contracts: its docstrings.
@@ -92,7 +133,7 @@ flowchart LR
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - owns structured request logging without raw query text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, and trace models. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, trace, and validator-deficiency models. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns Ring 1 JSONL eval loading, deterministic grading, baseline comparison, and Markdown report output. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI. Contracts: its docstring.
@@ -121,12 +162,13 @@ sequenceDiagram
   Graph->>Graph: observe retrieval, then plan generation;
   Graph->>LLM: generate prompt with chunks;
   LLM-->>Graph: JSON answer citing retrieved chunks;
-  Graph->>Graph: validate citations and build typed trace;
+  Graph->>Graph: validator accepts structural evidence and builds typed trace;
   Graph-->>Surface: AnswerRun(answered);
   Surface->>Obs: JSON request trace without raw query text;
   Surface-->>User: answer and citations;
 ```
 **Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid HTTP API key -> `auth.py` accepts the caller and reserves its request budget -> the HTTP route or CLI passes the question to the same compiled graph -> its gate permits the read-only question, then the planner retrieves and observes refund-policy chunks through the configured store seam -> the LLM returns cited JSON from those chunks -> the validator returns the typed trace with the answer -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
+**Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → END`.
 
 ### S2 - Escalation on write intent (fail-closed before retrieval)
 ```mermaid
@@ -145,6 +187,7 @@ sequenceDiagram
   Surface-->>User: escalation with no retrieval or tools;
 ```
 **Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the request reaches the shared graph -> its first gate node returns escalation before retrieval, tools, or the model -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the escalation.
+**Graph path:** `gate → validate → END`.
 
 ### S3 - Tool-augmented answer
 ```mermaid
@@ -170,8 +213,9 @@ sequenceDiagram
   CLI-->>User: answer, citations, and trace;
 ```
 **Example:** *"Which feature of the current plan for cus_acme provides service-level agreement tracking?"* -> CLI passes the question to the compiled graph -> its gate permits the read-only request, the planner calls `get_subscription`, and the graph observes the returned `Growth` fact -> the next plan retrieves Growth policy chunks -> the LLM answers from those chunks plus the account fact -> CLI renders citations and the typed two-action trace.
+**Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → END`.
 
-### S4 - Escalation on ungroundable / invalid-citation answer
+### S4 - Validator retry and abstention on ungroundable evidence
 ```mermaid
 sequenceDiagram
   actor User;
@@ -184,14 +228,19 @@ sequenceDiagram
   CLI->>Graph: question and client;
   Graph->>Graph: gate permits, then plans retrieval;
   Graph->>Retrieve: policy query and k;
-  Retrieve-->>Graph: weak or unrelated chunks;
+  Retrieve-->>Graph: no supporting chunks;
   Graph->>Graph: observe retrieval, then plan generation;
   Graph->>LLM: generate prompt with available chunks;
-  LLM-->>Graph: missing or invalid citations;
-  Graph-->>CLI: AnswerRun(needs_escalation);
-  CLI-->>User: escalation and trace;
+  LLM-->>Graph: structured draft;
+  Graph->>Graph: validator rejects missing evidence and re-enters plan;
+  Graph->>Retrieve: retry within the same action budget;
+  Retrieve-->>Graph: no supporting chunks;
+  Graph->>Graph: action budget spent -> typed Deficiency abstention;
+  Graph-->>CLI: AnswerRun(abstained, Deficiency);
+  CLI-->>User: escalation and inspectable trace;
 ```
-**Example:** *"Can you compare DeployDesk against our biggest competitor?"* -> CLI passes the question to the compiled graph -> retrieval cannot provide supporting policy chunks -> its validator cannot accept the model output against retrieved citations -> CLI renders an escalation instead of an unsupported answer.
+**Example:** *"Can you compare DeployDesk against our biggest competitor?"* -> CLI passes the question to the compiled graph -> the first empty retrieval makes the validator re-enter planning and spend one more read-only action -> the evidence remains absent, so the action budget ends in an abstention carrying `Deficiency(kind="missing_evidence")`, never the model's unsupported draft. The JSON-repair budget is separate: a malformed response can use `max_parse_attempts` without spending another retrieval or tool action.
+**Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → plan → act_retrieve → observe → plan → generate → validate → abstain → END`.
 
 ### S5 (developer) - Standalone ingest + eval
 ```mermaid
@@ -246,4 +295,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m4-ring3 T3b bounded plan-act-observe iteration (2026-07-19)
+## Reflects: m4-ring3 T3c runtime validator retry + structured abstain (2026-07-19)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from deploydesk.answer import _build_answer_graph
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE_DOC = PROJECT_ROOT / "docs" / "ARCHITECTURE.md"
 
@@ -18,10 +20,11 @@ def test_architecture_doc_follows_required_section_order() -> None:
     assert headings == [
         "## What it does",
         "## Runtime map  (only what a request flows through - collapse plumbing)",
+        "## Agent graph",
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m4-ring3 T3b bounded plan-act-observe iteration (2026-07-19)",
+        "## Reflects: m4-ring3 T3c runtime validator retry + structured abstain (2026-07-19)",
     ]
 
 
@@ -31,20 +34,55 @@ def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
     mermaid_blocks = re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL)
 
-    assert len(mermaid_blocks) == 9
+    assert len(mermaid_blocks) == 10
     assert mermaid_blocks[0].startswith("flowchart LR\n")
     assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 8
     assert "config.py" not in mermaid_blocks[0]
     assert "embeddings.py" not in mermaid_blocks[0]
-    assert "LangGraph" in mermaid_blocks[0]
-    assert "gate → plan ↔ act/observe → generate → validate" in mermaid_blocks[0]
-    assert mermaid_blocks[1].startswith("flowchart LR\n")
-    assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[2:])
-    assert "alt " not in "\n".join(mermaid_blocks[2:])
-    assert "opt " not in "\n".join(mermaid_blocks[2:])
-    for block in mermaid_blocks[2:]:
+    assert "answer.py compiled LangGraph" in mermaid_blocks[0]
+    assert "gate →" not in mermaid_blocks[0]
+    assert mermaid_blocks[2].startswith("flowchart LR\n")
+    assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[3:])
+    assert "alt " not in "\n".join(mermaid_blocks[3:])
+    assert "opt " not in "\n".join(mermaid_blocks[3:])
+    for block in mermaid_blocks[3:]:
         participants = re.findall(r"^\s*(?:actor|participant)\s+", block, flags=re.MULTILINE)
         assert len(participants) <= 6
+
+
+def test_architecture_doc_agent_graph_matches_compiled_topology_and_router_glosses() -> None:
+    """Assert the agent map includes every generated non-boundary graph edge."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    agent_graph_match = re.search(
+        r"^## Agent graph\n\n```mermaid\n(.*?)\n```",
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+
+    assert agent_graph_match is not None
+    generated_lines = _build_answer_graph().get_graph().draw_mermaid().splitlines()
+    trimmed_lines = [
+        line
+        for line in generated_lines
+        if "__start__" not in line
+        and "__end__" not in line
+        and "classDef first" not in line
+        and "classDef last" not in line
+    ]
+    assert agent_graph_match.group(1) == "\n".join(trimmed_lines)
+
+    for gloss in (
+        "`gate`: read-only requests route to `plan`; write-intent or blank requests route to "
+        "`validate`.",
+        "`plan`: routes `retrieve`, `tool`, `generate`, or `validate` when the action bound "
+        "fails closed.",
+        "`act_retrieve` / `act_tool`: successful actions route to `observe`; caught "
+        "`act_tool` lookup failures short-circuit to `validate`.",
+        "`validate`: routes a retry to `plan`, a terminal deficiency to `abstain`, or a "
+        "completed answer to end.",
+    ):
+        assert gloss in text
 
 
 def test_architecture_doc_scenarios_have_aligned_examples() -> None:
@@ -62,6 +100,22 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         assert section.count("```mermaid") == 1
         assert section.count("**Example:**") == 1
         assert section.index("```mermaid") < section.index("**Example:**")
+
+
+def test_architecture_doc_walks_s1_through_s4_examples_through_agent_nodes() -> None:
+    """Assert the worked examples name their concrete compiled-graph routes."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    for graph_path in (
+        "gate → plan → act_retrieve → observe → plan → generate → validate → END",
+        "gate → validate → END",
+        "gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → "
+        "generate → validate → END",
+        "gate → plan → act_retrieve → observe → plan → generate → validate → plan → "
+        "act_retrieve → observe → plan → generate → validate → abstain → END",
+    ):
+        assert f"**Graph path:** `{graph_path}`." in text
 
 
 def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
@@ -123,6 +177,15 @@ def test_architecture_doc_links_langgraph_orchestration_decision() -> None:
 
     assert "ADR-0009" in text
     assert "adr/0009-langgraph-orchestrator.md" in text
+
+
+def test_architecture_doc_links_runtime_validator_decision() -> None:
+    """Assert the system map links the validator retry/abstain tradeoff record."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    assert "ADR-0011" in text
+    assert "adr/0011-runtime-validator.md" in text
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:

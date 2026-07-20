@@ -95,6 +95,7 @@ def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
         "observe",
         "generate",
         "validate",
+        "abstain",
         "__end__",
     }
     assert edges == {
@@ -111,8 +112,25 @@ def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
         ("act_tool", "validate"),
         ("observe", "plan"),
         ("generate", "validate"),
+        ("validate", "plan"),
+        ("validate", "abstain"),
+        ("abstain", "__end__"),
         ("validate", "__end__"),
     }
+
+
+def test_answer_graph_plan_rejects_generation_before_validator_retry_observes_evidence() -> None:
+    """Assert a future planner change cannot skip retry evidence collection."""
+
+    with pytest.raises(RuntimeError, match="validator retry observes new evidence"):
+        answer_module._plan_node(
+            {
+                "question": "Can I get a refund after 40 days on a renewal?",
+                "tool_results": [],
+                "has_retrieved": True,
+                "retry_pending": True,
+            }
+        )
 
 
 @pytest.mark.parametrize(
@@ -194,6 +212,9 @@ def test_answer_graph_chains_plan_context_phrasing_to_policy_retrieval(
     assert run.trace.tool_calls[0].name == "get_subscription"
     assert run.trace.retrieved_chunk_ids == ["plans-and-pricing.md::chunk-1"]
     assert run.trace.act_observe_iterations == 2
+    assert run.trace.iteration_causes == ["planner_fetch", "planner_fetch"]
+    assert run.trace.validation_verdicts == ["sufficient"]
+    assert run.trace.deficiency is None
     prompt = client.generate.call_args.args[0]
     assert '"plan": "Growth"' in prompt
     assert "plans-and-pricing.md::chunk-1" in prompt
@@ -727,6 +748,8 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
         tool_calls=[],
         final_decision="escalated",
     )
+    assert run.trace.validation_verdicts == []
+    assert run.trace.deficiency is None
     client.generate.assert_not_called()
     get_subscription.assert_not_called()
 
@@ -820,6 +843,304 @@ def test_answer_query_retries_when_model_response_is_not_parseable(tmp_path: Pat
     assert answer.citations[0].chunk_id == "refunds-policy.md::chunk-0"
 
 
+@pytest.mark.parametrize(
+    ("responses", "max_parse_attempts"),
+    [
+        (["not json"], 1),
+        (["not json", TimeoutError("model retry timed out")], 2),
+    ],
+    ids=["parse_exhausted", "repair_client_error"],
+)
+def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
+    tmp_path: Path,
+    responses: list[str | Exception],
+    max_parse_attempts: int,
+) -> None:
+    """Assert generated fail-closed escalations never carry an accepted verdict.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through injected dependencies.
+        responses: Initial model response and optional JSON-repair failure.
+        max_parse_attempts: Parser-repair budget for the selected failure path.
+    """
+
+    chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    client = Mock()
+    client.generate.side_effect = responses
+
+    run = answer_with_trace(
+        "Can I get a refund after 40 days on a renewal?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=Mock(return_value=[chunk]),
+        max_parse_attempts=max_parse_attempts,
+        max_steps=1,
+    )
+
+    assert run.answer.needs_escalation is True
+    assert run.trace.final_decision == "escalated"
+    assert run.trace.validation_verdicts == []
+    assert run.trace.deficiency is None
+    assert client.generate.call_count == max_parse_attempts
+
+
+def test_answer_graph_validator_retries_missing_retrieval_with_existing_action_budget(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert a structural validator rejection drives the extra retrieval action.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through injected dependencies.
+        monkeypatch: Pytest fixture for spying on the existing citation check.
+        caplog: Pytest log capture fixture for terminal trace records.
+    """
+
+    target_chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    retrievals = [[], [target_chunk]]
+    citation_validator = Mock(wraps=answer_module._validate_answer_citations)
+    monkeypatch.setattr(answer_module, "_validate_answer_citations", citation_validator)
+    caplog.set_level("INFO", logger="deploydesk.answer")
+
+    def retrieve_after_validator_rejection(
+        question: str,
+        k: int,
+        chroma_dir: Path,
+    ) -> list[Chunk]:
+        """Miss the needed chunk once, then return it after validator re-planning."""
+
+        assert question == "Can I get a refund after 40 days on a renewal?"
+        assert k == 8
+        assert chroma_dir == tmp_path / "unused-chroma"
+        return retrievals.pop(0)
+
+    client = Mock()
+    client.generate.side_effect = [
+        _answer_json(
+            text="The available context does not answer this request.",
+            citations=[],
+            confidence=0.0,
+            needs_escalation=True,
+        ),
+        _answer_json(
+            text="Renewals are not refundable after the renewal charge is captured.",
+            citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
+        ),
+    ]
+
+    run = answer_with_trace(
+        "Can I get a refund after 40 days on a renewal?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=retrieve_after_validator_rejection,
+        max_parse_attempts=1,
+        max_steps=2,
+    )
+
+    assert run.answer.needs_escalation is False
+    assert run.trace.retrieved_chunk_ids == ["refunds-policy.md::chunk-0"]
+    assert run.trace.act_observe_iterations == 2
+    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection"]
+    assert run.trace.validation_verdicts == ["validator_rejection", "sufficient"]
+    assert run.trace.deficiency is None
+    # why: One generation per observed action proves the validator made no model/judge call.
+    assert client.generate.call_count == 2
+    assert citation_validator.call_count == 2
+    trace_records = [record for record in caplog.records if record.message == "answer_trace"]
+    assert len(trace_records) == 1
+    assert trace_records[0].final_decision == "answered"
+
+
+def test_answer_graph_without_validator_retry_edge_abstains_instead_of_recovering(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the validate-to-plan edge is necessary for a recoverable retrieval miss.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through injected dependencies.
+        monkeypatch: Pytest fixture for compiling the same graph without its retry edge.
+    """
+
+    target_chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    retriever = Mock(side_effect=[[], [target_chunk]])
+    client = Mock()
+    client.generate.return_value = _answer_json(
+        text="The available context does not answer this request.",
+        citations=[],
+        confidence=0.0,
+        needs_escalation=True,
+    )
+
+    def route_without_retry(_state: object) -> str:
+        """Abstain where the product graph would re-enter planning."""
+
+        return "abstain"
+
+    monkeypatch.setattr(answer_module, "_route_after_validate", route_without_retry)
+    monkeypatch.setattr(answer_module, "_ANSWER_GRAPH", answer_module._build_answer_graph())
+
+    run = answer_with_trace(
+        "Can I get a refund after 40 days on a renewal?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=retriever,
+        max_parse_attempts=1,
+        max_steps=2,
+    )
+
+    assert run.answer.needs_escalation is True
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert run.trace.iteration_causes == ["planner_fetch"]
+    assert run.trace.validation_verdicts == ["validator_rejection", "abstained"]
+    retriever.assert_called_once()
+    client.generate.assert_called_once()
+
+
+def test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absent(
+    tmp_path: Path,
+) -> None:
+    """Assert an exhausted validator retry returns no model draft as the answer.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through injected dependencies.
+    """
+
+    retriever = Mock(return_value=[])
+    client = Mock()
+    client.generate.return_value = _answer_json(
+        text="DeployDesk signs HIPAA business associate agreements.",
+        citations=[],
+        confidence=0.0,
+        needs_escalation=True,
+    )
+
+    run = answer_with_trace(
+        "Does DeployDesk sign HIPAA business associate agreements?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=retriever,
+        max_parse_attempts=1,
+        max_steps=2,
+    )
+
+    assert run.answer.needs_escalation is True
+    assert run.answer.citations == []
+    assert "HIPAA" not in run.answer.text
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert "No retrieved policy evidence" in run.trace.deficiency.detail
+    assert run.trace.act_observe_iterations == 2
+    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection"]
+    assert run.trace.validation_verdicts == [
+        "validator_rejection",
+        "validator_rejection",
+        "abstained",
+    ]
+    assert client.generate.call_count == 2
+    assert retriever.call_count == 2
+
+
+def test_answer_graph_reports_unmet_subquestion_for_grounded_draft_without_citations(
+    tmp_path: Path,
+) -> None:
+    """Assert the existing grounded-answer citation rule feeds typed abstention.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through injected dependencies.
+    """
+
+    chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    client = Mock()
+    client.generate.return_value = _answer_json(
+        text="Renewals are not refundable after the renewal charge is captured.",
+        citations=[],
+    )
+
+    run = answer_with_trace(
+        "Can I get a refund after 40 days on a renewal?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=Mock(return_value=[chunk]),
+        max_parse_attempts=1,
+        max_steps=1,
+    )
+
+    assert run.answer.needs_escalation is True
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "unmet_subquestion"
+    assert "did not identify retrieved evidence" in run.trace.deficiency.detail
+    assert run.trace.validation_verdicts == ["validator_rejection", "abstained"]
+    client.generate.assert_called_once()
+
+
+def test_answer_graph_keeps_json_repair_separate_from_validator_action_retries(
+    tmp_path: Path,
+) -> None:
+    """Assert malformed JSON uses its two-call repair budget without another action.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through injected dependencies.
+    """
+
+    chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    retriever = Mock(return_value=[chunk])
+    client = Mock()
+    client.generate.side_effect = [
+        "not json",
+        _answer_json(
+            text="Renewals are not refundable after the renewal charge is captured.",
+            citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
+        ),
+    ]
+
+    run = answer_with_trace(
+        "Can I get a refund after 40 days on a renewal?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=retriever,
+        max_parse_attempts=2,
+        max_steps=1,
+    )
+
+    assert run.answer.needs_escalation is False
+    assert run.trace.act_observe_iterations == 1
+    assert run.trace.iteration_causes == ["planner_fetch"]
+    assert run.trace.validation_verdicts == ["sufficient"]
+    assert client.generate.call_count == 2
+    retriever.assert_called_once()
+
+
 def test_answer_query_rejects_citations_not_present_in_retrieved_context(
     tmp_path: Path,
 ) -> None:
@@ -837,16 +1158,22 @@ def test_answer_query_rejects_citations_not_present_in_retrieved_context(
         citations=[("missing.md", "missing.md::chunk-0")],
     )
 
-    answer = answer_query(
+    run = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=chroma_dir,
         max_parse_attempts=1,
+        max_steps=2,
     )
 
-    assert answer.needs_escalation is True
-    assert answer.citations == []
-    assert "could not validate" in answer.text
+    assert run.answer.needs_escalation is True
+    assert run.answer.citations == []
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert run.trace.act_observe_iterations == 2
+    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection"]
+    assert client.generate.call_count == 2
 
 
 def test_baseline_extract_returns_extractive_refund_answer(tmp_path: Path) -> None:

@@ -21,12 +21,13 @@ If none of those changed, **skip** — do not touch the doc, do not record a no-
    request actually flows through (aim for ≤8 nodes). Push plumbing — config loaders,
    embedding helpers, thin CLI/eval shims — OUT of the runtime map into a footnote or the
    separate **build/eval map**. Never draw one graph with every module at once.
-2. **One sequence diagram per scenario — never one mega-diagram.** Pick a *set* of
+2. **When the runtime path is a compiled graph, draw its topology as its own map.** Mirror the  compiled graph 1:1 — every node, every real edge. Prefer generating it from `compiled.get_graph().draw_mermaid()` (it labels conditional edges with the router keys) and trimming `__start__`/`__end__`; hand-drawing misses edges. **Draw only real graph edges** — include error/short-circuit edges (an action routing straight to `validate`) and convergence onto one decision node, since those are exactly the branches the single-path scenario diagrams can't show together. A loop that lives *inside* a node (malformed-output repair under `max_parse_attempts`) is **not** a graph edge — keep it out of the topology; it belongs in that node's docstring. Give each router key a one-line human gloss in the prose beneath, not crammed into the diagram.
+3. **One sequence diagram per scenario — never one mega-diagram.** Pick a *set* of
    scenarios chosen so that, together, they exercise every module. Each diagram is a single
    linear path, ≤6 participants, **no nested alt/opt/alt**. A branch = its own scenario.
-3. **One worked example per scenario, aligned 1:1** — same order, same names as the
+4. **One worked example per scenario, aligned 1:1** — same order, same names as the
    sequence diagrams. The prose and the diagram must reinforce each other, not diverge.
-4. **ELI5:** short sentences that name the data moving between units. Diagrams over
+5. **ELI5:** short sentences that name the data moving between units. Diagrams over
    paragraphs. A new engineer follows any single scenario in under a minute.
 
 ## Choosing the scenario set

@@ -111,7 +111,7 @@
     - [x] fail-closed escalation still precedes everything (regression asserted)
     - [x] committed
 
-- [ ] **T3c — Validator-driven retry + structured abstain (the reflexion edge; code-based, mechanism-gated)**
+- [x] **T3c — Validator-driven retry + structured abstain (the reflexion edge; code-based, mechanism-gated)**
   - Tool: implementer + VS Code.
   - Why: T3a wired a `validate` node into the graph, but its only current job is bounded JSON-repair (`max_parse_attempts`); the *grounding* signals it could act on already exist yet only ever drive a **single-pass** escalate. T3b's iteration is **planner-driven** (the plan decides it needs more) — nothing re-enters the loop because a *finished, well-formed* draft is judged **insufficient**. This task adds exactly that missing edge: insufficient draft → back to `plan` for another bounded attempt; unrecoverable → abstain with a structured account of what's missing. This is the `Validator` the target architecture names, built without the LLM-judge.
   - Insufficiency signals (all **already implemented** — reuse, do not reimplement):
@@ -138,15 +138,15 @@
     # DO NOT touch max_parse_attempts; DO NOT add a second counter
     ```
   - Done when (each asserted — the substitution lesson; gate the *mechanism*, not the shape):
-    - [ ] the validator adds **no new grounding check and no LLM call** — it routes on the existing `_validate_answer_citations` / `require_citations_when_grounded` / empty-retrieval verdict (spy asserts the judge boundary is untouched)
-    - [ ] **recoverable case:** a first draft is insufficient (needed chunk missed on the first pass), the validator routes back to `plan`, and a later iteration returns a grounded answer — test asserts an **extra iteration occurred carrying a validator-rejection verdict on the trace**, distinct from a planner-driven fetch
-    - [ ] **same case, validator→plan edge disabled → the draft escalates/abstains instead of recovering** (proves the edge is load-bearing, not decorative)
-    - [ ] **unfillable case:** evidence genuinely absent from the corpus → **abstain + typed `Deficiency`** naming the unmet sub-question / missing evidence; no hallucinated answer
-    - [ ] **budget is the existing one:** the validator-driven retry is bounded by `act_observe_iterations`/`max_steps` (no infinite loop — asserted); `validate` decrements no counter; `max_parse_attempts` is unchanged (grep/assert)
-    - [ ] **parity on already-sufficient cases:** cases that passed single-pass are **unchanged** in answer and metrics (previously-*escalated* cases are the ones allowed to change — recover, or gain a `Deficiency` — and are excluded from the parity set)
-    - [ ] fail-closed escalation still precedes everything (regression asserted)
-    - [ ] ADR added: `docs/adr/0011-runtime-validator.md` (Context: target arch names a `Validator`; T3a left its grounding-driven contract open — it only does JSON-repair today; runtime answer-sufficiency is wanted but semantic grading is deferred to Ring 4 · Decision: reuse the existing citation/retrieval signals to drive a bounded, validator-*driven* retry into the existing plan→act→observe loop, then abstain with a typed `Deficiency`; no new checks, no LLM-judge, no new counter · Alternatives: runtime LLM-judge validator [pulls Ring 4 forward; per-request latency + cost; unvalidated judge = hollow gate], planner-driven fetch only [no draft critique], a separate retry counter or fusing with `max_parse_attempts` [second runaway path / lets bad JSON burn the action budget] · Consequences: two pre-existing budgets — action (`act_observe_iterations`) and JSON-repair (`max_parse_attempts`) — stay deliberately distinct; entailment and tool-choice quality remain an **offline** Ring 4 concern the Diagnose step consumes). Link from ARCHITECTURE.md
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (the two conditional edges out of validate; the two distinct budgets noted)
+    - [x] the validator adds **no new grounding check and no LLM call** — it routes on the existing `_validate_answer_citations` / `require_citations_when_grounded` / empty-retrieval verdict (spy asserts the judge boundary is untouched)
+    - [x] **recoverable case:** a first draft is insufficient (needed chunk missed on the first pass), the validator routes back to `plan`, and a later iteration returns a grounded answer — test asserts an **extra iteration occurred carrying a validator-rejection verdict on the trace**, distinct from a planner-driven fetch
+    - [x] **same case, validator→plan edge disabled → the draft escalates/abstains instead of recovering** (proves the edge is load-bearing, not decorative)
+    - [x] **unfillable case:** evidence genuinely absent from the corpus → **abstain + typed `Deficiency`** naming the unmet sub-question / missing evidence; no hallucinated answer
+    - [x] **budget is the existing one:** the validator-driven retry is bounded by `act_observe_iterations`/`max_steps` (no infinite loop — asserted); `validate` decrements no counter; `max_parse_attempts` is unchanged (grep/assert)
+    - [x] **parity on already-sufficient cases:** cases that passed single-pass are **unchanged** in answer and metrics (previously-*escalated* cases are the ones allowed to change — recover, or gain a `Deficiency` — and are excluded from the parity set)
+    - [x] fail-closed escalation still precedes everything (regression asserted)
+    - [x] ADR added: `docs/adr/0011-runtime-validator.md` (Context: target arch names a `Validator`; T3a left its grounding-driven contract open — it only does JSON-repair today; runtime answer-sufficiency is wanted but semantic grading is deferred to Ring 4 · Decision: reuse the existing citation/retrieval signals to drive a bounded, validator-*driven* retry into the existing plan→act→observe loop, then abstain with a typed `Deficiency`; no new checks, no LLM-judge, no new counter · Alternatives: runtime LLM-judge validator [pulls Ring 4 forward; per-request latency + cost; unvalidated judge = hollow gate], planner-driven fetch only [no draft critique], a separate retry counter or fusing with `max_parse_attempts` [second runaway path / lets bad JSON burn the action budget] · Consequences: two pre-existing budgets — action (`act_observe_iterations`) and JSON-repair (`max_parse_attempts`) — stay deliberately distinct; entailment and tool-choice quality remain an **offline** Ring 4 concern the Diagnose step consumes). Link from ARCHITECTURE.md
+    - [x] `docs/ARCHITECTURE.md` updated in-change (the two conditional edges out of validate; the two distinct budgets noted)
     - [ ] committed
 
 - [ ] **T4a — Write tool + persisted proposals + audit log (nothing executes yet)**

@@ -1,8 +1,9 @@
 """Generate grounded support answers from retrieved chunks.
 
 The compiled LangGraph product path calls an injected LLM client with retrieved
-context and validates the returned structured answer. A deterministic extractor
-remains in this module only as a labeled baseline for later eval reporting.
+context, validates the returned structured answer, and retries structural evidence
+gaps through the existing bounded planner. A deterministic extractor remains in
+this module only as a labeled baseline for later eval reporting.
 """
 
 from __future__ import annotations
@@ -22,7 +23,17 @@ from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient
 from deploydesk.retrieve import Chunk, retrieve
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation, TraceToolCall
+from deploydesk.schema import (
+    MISSING_GROUNDED_CITATIONS_ERROR,
+    Answer,
+    AnswerRun,
+    AnswerTrace,
+    Citation,
+    Deficiency,
+    IterationCause,
+    TraceToolCall,
+    ValidationVerdict,
+)
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     READ_ONLY_TOOLS,
@@ -38,6 +49,13 @@ logger = logging.getLogger(__name__)
 
 Retriever = Callable[[str, int, Path], list[Chunk]]
 NextAction = Literal["tool", "retrieve", "generate", "validate"]
+
+
+class _GeneratedAnswerValidation(TypedDict):
+    """Result of parsing one generated draft against the existing structural checks."""
+
+    answer: Answer
+    deficiency: Deficiency | None
 
 
 class _AnswerGraphState(TypedDict):
@@ -59,6 +77,11 @@ class _AnswerGraphState(TypedDict):
     planned_tool_call: ToolCall | None
     retrieval_query: str | None
     act_observe_iterations: int
+    iteration_causes: list[IterationCause]
+    planned_iteration_cause: IterationCause | None
+    retry_pending: bool
+    validation_verdicts: list[ValidationVerdict]
+    deficiency: Deficiency | None
     prompt: str | None
     raw_response: str | None
     answer: Answer | None
@@ -72,6 +95,8 @@ MIN_TOKEN_OVERLAP = 2
 MIN_COVERAGE = 0.30
 # why: Four sentences are enough for the extractor baseline without turning chunks into summaries.
 MAX_BASELINE_SENTENCES = 4
+# why: The validator classifies this established citation-subset failure without adding a check.
+INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
 # why: Ring 3 allows one account lookup, one policy retrieval, and one further lookup at most;
 # this hard ceiling stays below LangGraph's recursion limit and makes runaway tool loops impossible.
 MAX_PLAN_STEPS = 3
@@ -128,7 +153,7 @@ def answer_query(
 
     Returns:
         A validated ``Answer`` whose citations reference retrieved chunk ids, or
-        a fail-closed escalation answer if model output cannot be parsed.
+        a fail-closed escalation/abstention when the model or evidence is insufficient.
 
     Raises:
         ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
@@ -178,7 +203,7 @@ def answer_with_trace(
 
     Returns:
         ``AnswerRun`` containing a validated answer plus retrieved chunk ids,
-        read-only tool calls, and the terminal graph decision.
+        read-only tool calls, validator verdicts, and the terminal graph decision.
 
     Raises:
         ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
@@ -361,7 +386,7 @@ def _validate_answer_citations(answer: Answer, chunks: list[Chunk]) -> None:
         if (citation.doc_id, citation.chunk_id) not in valid_citations
     ]
     if invalid:
-        raise ValueError("answer cited chunks that were not retrieved")
+        raise ValueError(INVALID_CITATION_ERROR)
 
 
 def _supported_chunks(question: str, chunks: list[Chunk]) -> list[Chunk]:
@@ -448,10 +473,17 @@ def _answer_run(
     chunks: list[Chunk],
     tool_results: list[ToolResult],
     act_observe_iterations: int,
+    iteration_causes: list[IterationCause],
+    validation_verdicts: list[ValidationVerdict],
+    deficiency: Deficiency | None,
 ) -> AnswerRun:
-    final_decision: Literal["answered", "escalated"] = (
-        "escalated" if answer.needs_escalation else "answered"
-    )
+    final_decision: Literal["answered", "escalated", "abstained"]
+    if deficiency is not None:
+        final_decision = "abstained"
+    elif answer.needs_escalation:
+        final_decision = "escalated"
+    else:
+        final_decision = "answered"
     trace = AnswerTrace(
         retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
         tool_calls=[
@@ -459,6 +491,9 @@ def _answer_run(
             for result in tool_results
         ],
         act_observe_iterations=act_observe_iterations,
+        iteration_causes=iteration_causes,
+        validation_verdicts=validation_verdicts,
+        deficiency=deficiency,
         final_decision=final_decision,
     )
     logger.info(
@@ -467,6 +502,9 @@ def _answer_run(
             "retrieved_chunk_ids": trace.retrieved_chunk_ids,
             "tool_calls": [tool_call.model_dump() for tool_call in trace.tool_calls],
             "act_observe_iterations": trace.act_observe_iterations,
+            "iteration_causes": trace.iteration_causes,
+            "validation_verdicts": trace.validation_verdicts,
+            "deficiency_kind": trace.deficiency.kind if trace.deficiency is not None else None,
             "final_decision": trace.final_decision,
             "needs_escalation": answer.needs_escalation,
             "confidence": answer.confidence,
@@ -502,6 +540,22 @@ def _escalation_answer(
         confidence=confidence,
         needs_escalation=True,
     )
+
+
+def _abstention_answer(deficiency: Deficiency) -> Answer:
+    """Return the stable customer-facing answer for a typed evidence abstention."""
+
+    if deficiency.kind == "missing_evidence":
+        text = (
+            "I do not have the retrieved policy evidence required to answer this safely. "
+            "This needs escalation to a human billing specialist."
+        )
+    else:
+        text = (
+            "I could not complete every required support check with the available evidence. "
+            "This needs escalation to a human billing specialist."
+        )
+    return _escalation_answer(text)
 
 
 def _run_answer_graph(
@@ -556,6 +610,11 @@ def _run_answer_graph(
             "planned_tool_call": None,
             "retrieval_query": None,
             "act_observe_iterations": 0,
+            "iteration_causes": [],
+            "planned_iteration_cause": None,
+            "retry_pending": False,
+            "validation_verdicts": [],
+            "deficiency": None,
             "prompt": None,
             "raw_response": None,
             "answer": None,
@@ -600,18 +659,33 @@ def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "validate"]:
 def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
     """Choose the next bounded read-only action from observed graph state."""
 
+    iteration_cause: IterationCause = (
+        "validator_rejection" if state["retry_pending"] else "planner_fetch"
+    )
     next_tool_call = _next_tool_call(state["question"], state["tool_results"])
     if next_tool_call is not None:
         if state["act_observe_iterations"] >= state["max_steps"]:
             return _action_limit_escalation()
-        return {"planned_tool_call": next_tool_call, "next_action": "tool"}
+        return {
+            "planned_tool_call": next_tool_call,
+            "planned_iteration_cause": iteration_cause,
+            "retry_pending": False,
+            "deficiency": None,
+            "next_action": "tool",
+        }
     if not state["has_retrieved"]:
         if state["act_observe_iterations"] >= state["max_steps"]:
             return _action_limit_escalation()
         return {
             "retrieval_query": _policy_retrieval_query(state["question"], state["tool_results"]),
+            "planned_iteration_cause": iteration_cause,
+            "retry_pending": False,
+            "deficiency": None,
             "next_action": "retrieve",
         }
+    # why: A validator retry must observe fresh evidence before another draft can be generated.
+    if state["retry_pending"]:
+        raise RuntimeError("planner cannot generate before a validator retry observes new evidence")
     return {"next_action": "generate"}
 
 
@@ -676,10 +750,16 @@ def _route_after_action(state: _AnswerGraphState) -> Literal["observe", "validat
     return "validate" if state["answer"] is not None else "observe"
 
 
-def _observe_node(state: _AnswerGraphState) -> dict[str, int]:
+def _observe_node(state: _AnswerGraphState) -> dict[str, object]:
     """Record a completed action before the planner reads its new state."""
 
-    return {"act_observe_iterations": state["act_observe_iterations"] + 1}
+    iteration_cause = state["planned_iteration_cause"]
+    if iteration_cause is None:
+        raise RuntimeError("observe node did not receive an action cause")
+    return {
+        "act_observe_iterations": state["act_observe_iterations"] + 1,
+        "iteration_causes": [*state["iteration_causes"], iteration_cause],
+    }
 
 
 def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
@@ -694,29 +774,136 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Validate model output, preserve bounded repair retries, and finalize the typed trace."""
+    """Route structural insufficiency to the bounded planner or typed abstention."""
 
     answer = state["answer"]
+    validation_verdicts = state["validation_verdicts"]
+    deficiency: Deficiency | None = None
     if answer is None:
         prompt = state["prompt"]
         raw_response = state["raw_response"]
         if prompt is None or raw_response is None:
             raise RuntimeError("generate node did not provide a model response for validation")
-        answer = _validate_generated_answer(
+        generated = _validate_generated_answer(
             client=state["client"],
             prompt=prompt,
             raw_response=raw_response,
             chunks=state["chunks"],
             max_parse_attempts=state["max_parse_attempts"],
         )
+        answer = generated["answer"]
+        deficiency = _validator_deficiency(state["chunks"], generated["deficiency"])
+        if deficiency is not None:
+            rejection_verdicts = [*validation_verdicts, "validator_rejection"]
+            if state["act_observe_iterations"] < state["max_steps"]:
+                return _validator_retry_state(state, deficiency, rejection_verdicts)
+            return {
+                "deficiency": deficiency,
+                "retry_pending": False,
+                "validation_verdicts": rejection_verdicts,
+            }
+        if not answer.needs_escalation:
+            validation_verdicts = [*validation_verdicts, "sufficient"]
 
     run = _answer_run(
         answer,
         state["chunks"],
         state["tool_results"],
         state["act_observe_iterations"],
+        state["iteration_causes"],
+        validation_verdicts,
+        None,
     )
-    return {"answer": answer, "trace": run.trace, "run": run}
+    return {
+        "answer": answer,
+        "trace": run.trace,
+        "run": run,
+        "validation_verdicts": validation_verdicts,
+        "deficiency": None,
+    }
+
+
+def _validator_deficiency(
+    chunks: list[Chunk],
+    generated_deficiency: Deficiency | None,
+) -> Deficiency | None:
+    """Reuse structural retrieval and citation outcomes as the validator verdict."""
+
+    if not chunks:
+        return Deficiency(
+            kind="missing_evidence",
+            detail="No retrieved policy evidence covers the requested support information.",
+        )
+    return generated_deficiency
+
+
+def _validator_retry_state(
+    state: _AnswerGraphState,
+    deficiency: Deficiency,
+    validation_verdicts: list[ValidationVerdict],
+) -> dict[str, object]:
+    """Reset only retrievable evidence before the validator re-enters planning."""
+
+    return {
+        "answer": None,
+        "chunks": [],
+        "has_retrieved": False,
+        "next_action": None,
+        "planned_tool_call": None,
+        "retrieval_query": None,
+        "planned_iteration_cause": None,
+        "retry_pending": True,
+        "validation_verdicts": validation_verdicts,
+        "deficiency": deficiency,
+        "prompt": None,
+        "raw_response": None,
+    }
+
+
+def _abstention_state(
+    state: _AnswerGraphState,
+    deficiency: Deficiency,
+    validation_verdicts: list[ValidationVerdict],
+) -> dict[str, object]:
+    """Build the terminal graph state for an unfillable structural evidence gap."""
+
+    answer = _abstention_answer(deficiency)
+    run = _answer_run(
+        answer,
+        state["chunks"],
+        state["tool_results"],
+        state["act_observe_iterations"],
+        state["iteration_causes"],
+        [*validation_verdicts, "abstained"],
+        deficiency,
+    )
+    return {
+        "answer": answer,
+        "trace": run.trace,
+        "run": run,
+        "retry_pending": False,
+        "validation_verdicts": run.trace.validation_verdicts,
+        "deficiency": deficiency,
+    }
+
+
+def _abstain_node(state: _AnswerGraphState) -> dict[str, object]:
+    """Turn a terminal validator deficiency into the typed abstention response."""
+
+    deficiency = state["deficiency"]
+    if deficiency is None:
+        raise RuntimeError("abstain node did not receive a validator deficiency")
+    return _abstention_state(state, deficiency, state["validation_verdicts"])
+
+
+def _route_after_validate(state: _AnswerGraphState) -> Literal["plan", "abstain", "end"]:
+    """Route retryable deficiencies back to planning and terminal gaps to abstention."""
+
+    if state["retry_pending"]:
+        return "plan"
+    if state["deficiency"] is not None:
+        return "abstain"
+    return "end"
 
 
 def _next_tool_call(question: str, completed_results: list[ToolResult]) -> ToolCall | None:
@@ -782,7 +969,7 @@ def _validate_generated_answer(
     raw_response: str,
     chunks: list[Chunk],
     max_parse_attempts: int,
-) -> Answer:
+) -> _GeneratedAnswerValidation:
     """Parse and cite-validate a model response with the established bounded repair retry.
 
     Args:
@@ -793,7 +980,8 @@ def _validate_generated_answer(
         max_parse_attempts: Maximum model calls allowed for one response.
 
     Returns:
-        A validated model answer or a fail-closed escalation answer.
+        A parsed answer plus any structural citation deficiency left after the
+        established JSON-repair budget is exhausted.
     """
 
     attempts = max(1, max_parse_attempts)
@@ -818,7 +1006,7 @@ def _validate_generated_answer(
             try:
                 response = client.generate(retry_prompt)
             except Exception as retry_exc:
-                return _llm_client_error_answer(retry_exc)
+                return {"answer": _llm_client_error_answer(retry_exc), "deficiency": None}
             continue
 
         logger.info(
@@ -829,17 +1017,38 @@ def _validate_generated_answer(
                 "confidence": answer.confidence,
             },
         )
-        return answer
+        return {"answer": answer, "deficiency": None}
 
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     logger.info(
         "answer_escalated",
         extra={"reason": "invalid_model_output", "error_type": error_type},
     )
-    return _escalation_answer(
-        "I could not validate a grounded answer from the available context. "
-        "This needs escalation to a human billing specialist."
-    )
+    return {
+        "answer": _escalation_answer(
+            "I could not validate a grounded answer from the available context. "
+            "This needs escalation to a human billing specialist."
+        ),
+        "deficiency": _deficiency_from_validation_error(last_error),
+    }
+
+
+def _deficiency_from_validation_error(error: Exception | None) -> Deficiency | None:
+    """Map the existing citation checks to a typed structural evidence gap."""
+
+    if error is None:
+        return None
+    if str(error) == INVALID_CITATION_ERROR:
+        return Deficiency(
+            kind="missing_evidence",
+            detail="The draft cited policy evidence that was not retrieved for this request.",
+        )
+    if MISSING_GROUNDED_CITATIONS_ERROR in str(error):
+        return Deficiency(
+            kind="unmet_subquestion",
+            detail="The draft did not identify retrieved evidence for a required support detail.",
+        )
+    return None
 
 
 def _llm_client_error_answer(error: Exception) -> Answer:
@@ -881,6 +1090,7 @@ def _build_answer_graph() -> CompiledStateGraph[
     graph.add_node("observe", _observe_node)
     graph.add_node("generate", _generate_node)
     graph.add_node("validate", _validate_node)
+    graph.add_node("abstain", _abstain_node)
     graph.add_edge(START, "gate")
     graph.add_conditional_edges(
         "gate",
@@ -909,7 +1119,12 @@ def _build_answer_graph() -> CompiledStateGraph[
     )
     graph.add_edge("observe", "plan")
     graph.add_edge("generate", "validate")
-    graph.add_edge("validate", END)
+    graph.add_conditional_edges(
+        "validate",
+        _route_after_validate,
+        {"plan": "plan", "abstain": "abstain", "end": END},
+    )
+    graph.add_edge("abstain", END)
     return graph.compile()
 
 

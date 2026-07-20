@@ -7,7 +7,7 @@ import json
 import pytest
 
 from deploydesk.obs import log_request_trace
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, TraceToolCall
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Deficiency, TraceToolCall
 
 
 def test_log_request_trace_emits_json_without_raw_query_or_tool_args(
@@ -56,8 +56,52 @@ def test_log_request_trace_emits_json_without_raw_query_or_tool_args(
         "retrieved_chunk_ids": ["subscriptions.md::chunk-0"],
         "tool_calls": [{"name": "get_subscription", "arg_keys": ["customer_id", "email"]}],
         "act_observe_iterations": 0,
+        "iteration_causes": [],
+        "validation_verdicts": [],
+        "deficiency_kind": None,
+        "final_decision": "answered",
         "escalated": False,
         "latency_ms": 12.35,
     }
     assert "ada@example.com" not in records[0].message
     assert "cus_acme" not in records[0].message
+
+
+def test_log_request_trace_records_validator_abstention_without_deficiency_detail(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert HTTP observability exposes abstention state without request details.
+
+    Args:
+        caplog: Pytest log capture fixture for the JSON request event.
+    """
+
+    run = AnswerRun(
+        answer=Answer(
+            text="I do not have the retrieved policy evidence required to answer this safely.",
+            citations=[],
+            confidence=0.0,
+            needs_escalation=True,
+        ),
+        trace=AnswerTrace(
+            retrieved_chunk_ids=[],
+            tool_calls=[],
+            act_observe_iterations=2,
+            iteration_causes=["planner_fetch", "validator_rejection"],
+            validation_verdicts=["validator_rejection", "validator_rejection", "abstained"],
+            deficiency=Deficiency(
+                kind="missing_evidence",
+                detail="No retrieved policy evidence covers the requested support information.",
+            ),
+            final_decision="abstained",
+        ),
+    )
+    caplog.set_level("INFO", logger="deploydesk.obs")
+
+    log_request_trace(query="Does DeployDesk sign a HIPAA agreement?", run=run, latency_ms=4.0)
+
+    payload = json.loads(caplog.records[-1].message)
+    assert payload["final_decision"] == "abstained"
+    assert payload["validation_verdicts"][-1] == "abstained"
+    assert payload["deficiency_kind"] == "missing_evidence"
+    assert "No retrieved policy evidence" not in caplog.records[-1].message

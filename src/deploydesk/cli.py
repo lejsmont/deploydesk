@@ -172,10 +172,12 @@ def _print_run(run: AnswerRun, output: TextIO) -> None:
 def _format_trace_line(run: AnswerRun) -> str:
     retrieved = ", ".join(run.trace.retrieved_chunk_ids) or "none"
     tools = ", ".join(_format_tool_call(tool_call) for tool_call in run.trace.tool_calls) or "none"
+    deficiency = run.trace.deficiency.kind if run.trace.deficiency is not None else "none"
     return (
         f"Trace: retrieved=[{retrieved}] tools=[{tools}] "
         f"iterations={run.trace.act_observe_iterations} "
-        f"decision={run.trace.final_decision} confidence={run.answer.confidence:.2f}"
+        f"decision={run.trace.final_decision} deficiency={deficiency} "
+        f"confidence={run.answer.confidence:.2f}"
     )
 
 

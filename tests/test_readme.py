@@ -31,6 +31,9 @@ def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
     assert "LangGraph" in text
     assert "gate → plan → act → observe → generate → validate" in " ".join(text.split())
     assert "ADR-0009" in text
+    assert "Deficiency" in text
+    assert "max_parse_attempts" in text
+    assert "ADR-0011" in text
 
 
 def test_readme_documents_cli_commands_for_agentic_flow() -> None:
