@@ -156,18 +156,19 @@ def configured_embedding_model_cache() -> Path:
 
 
 def configured_database_url() -> str:
-    """Return the configured Postgres connection string for pgvector.
+    """Return the configured Postgres connection string for persisted features.
 
     Returns:
         The nonblank ``DATABASE_URL`` environment value.
 
     Raises:
-        ValueError: If ``DATABASE_URL`` is unset or blank.
+        ValueError: If ``DATABASE_URL`` is unset or blank when pgvector retrieval
+            or a governed write proposal needs PostgreSQL.
     """
 
     database_url = os.environ.get("DATABASE_URL", "").strip()
     if not database_url:
-        raise ValueError("DATABASE_URL is required when VECTOR_STORE=pgvector")
+        raise ValueError("DATABASE_URL is required for PostgreSQL-backed features")
     return database_url
 
 

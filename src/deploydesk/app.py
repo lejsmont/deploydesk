@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from deploydesk.answer import Retriever, answer_with_trace
+from deploydesk.answer import Retriever, answer_with_trace, terminates_at_gate
 from deploydesk.auth import require_api_key
 from deploydesk.config import (
     VectorStoreName,
@@ -31,6 +31,7 @@ from deploydesk.embeddings import configured_embedder
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
 from deploydesk.obs import log_request_trace
+from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import StoreNotIngestedError, VectorStore
@@ -107,6 +108,17 @@ def get_llm_client() -> LLMClient:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+def get_llm_client_factory() -> Callable[[], LLMClient]:
+    """Return deferred LLM construction for a request that actually needs generation.
+
+    Returns:
+        Callable that validates model configuration and builds the configured
+        client only after the write and blank gates are known not to apply.
+    """
+
+    return get_llm_client
+
+
 def get_retriever() -> Retriever:
     """Return the retrieval dependency used by the HTTP answer route."""
 
@@ -117,6 +129,17 @@ def get_tool_registry() -> ToolRegistry:
     """Return the read-only tool registry used by the HTTP answer route."""
 
     return READ_ONLY_TOOLS
+
+
+def get_proposal_store() -> ProposalStore:
+    """Return the deferred PostgreSQL proposal store for HTTP write intent.
+
+    Returns:
+        Store that resolves ``DATABASE_URL`` only if the answer graph receives a
+        state-changing request.
+    """
+
+    return PostgresProposalStore()
 
 
 def get_chroma_dir() -> Path:
@@ -148,9 +171,10 @@ def get_health_checker() -> Callable[[], HealthResponse]:
 @app.post("/query", response_model=Answer, dependencies=[Depends(require_api_key)])
 def post_query(
     request: QueryRequest,
-    client: Annotated[LLMClient, Depends(get_llm_client)],
+    client_factory: Annotated[Callable[[], LLMClient], Depends(get_llm_client_factory)],
     retriever: Annotated[Retriever, Depends(get_retriever)],
     tool_registry: Annotated[ToolRegistry, Depends(get_tool_registry)],
+    proposal_store: Annotated[ProposalStore, Depends(get_proposal_store)],
     chroma_dir: Annotated[Path, Depends(get_chroma_dir)],
     k: Annotated[int, Depends(get_retrieve_k)],
 ) -> Answer:
@@ -158,9 +182,11 @@ def post_query(
 
     Args:
         request: Validated HTTP request body.
-        client: LLM client dependency.
+        client_factory: Deferred LLM construction dependency for requests that
+            need model generation.
         retriever: Retrieval dependency.
         tool_registry: Read-only tool registry dependency.
+        proposal_store: Deferred persisted-proposal dependency for write intent.
         chroma_dir: Chroma directory passed through for the Chroma adapter.
         k: Maximum number of retrieved chunks to include as context.
 
@@ -173,6 +199,12 @@ def post_query(
 
     try:
         started = time.perf_counter()
+        # why: Writes and blank input finish at the graph gate, so model configuration is unnecessary.
+        client = (
+            None
+            if terminates_at_gate(request.question)
+            else client_factory()
+        )
         run = answer_with_trace(
             request.question,
             client=client,
@@ -180,6 +212,7 @@ def post_query(
             chroma_dir=chroma_dir,
             retriever=retriever,
             tool_registry=tool_registry,
+            proposal_store=proposal_store,
         )
         log_request_trace(
             query=request.question,
@@ -187,7 +220,7 @@ def post_query(
             latency_ms=(time.perf_counter() - started) * 1000,
         )
         return run.answer
-    except ValueError as exc:
+    except (ProposalPersistenceError, ValueError) as exc:
         logger.info(
             "http_query_unavailable",
             extra={"reason": "answer_dependency_failed", "error_type": type(exc).__name__},

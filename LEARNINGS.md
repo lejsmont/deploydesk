@@ -373,3 +373,23 @@ Lesson: when a graph branch has a real terminal behavior, model it as a node and
 the edge-removal test. The validator now routes terminal deficiencies through `abstain`, while a
 retry clears only the retrievable state. This keeps the production path honest and the mechanism
 test load-bearing without a provisional response.
+
+## 2026-07-20 — Persist approval intent atomically, but keep it distinct from execution
+Context: Ring 3 T4a introduced the first write-class tool, `ticket_create`. A write-intent gate
+now records the tool name, request arguments, a pending status, and a `proposal_created` audit
+event before returning the existing escalation response.
+
+Lesson: make a write action inert data until a later, explicit approval path can execute it. The
+proposal row and first audit event must share one database transaction so no durable approval
+candidate lacks its audit trail. Keep write tools out of the read-only registry, test that no
+production call site invokes them, and give offline evals an explicit in-memory proposal boundary
+rather than weakening the PostgreSQL-backed default used by CLI and HTTP callers.
+
+## 2026-07-21 — Let transport shortcuts consult the graph gate
+Context: T4a deferred model construction for blank and write-intent requests, but the CLI and HTTP
+surfaces reimplemented the gate's predicate independently. That made a later routing change able to
+leave a transport without a client even when generation was required.
+
+Lesson: expose one named, tested gate predicate from the product path for transport-level lazy
+dependencies. Keep the graph as the enforcement point, while letting transports reuse its routing
+decision to avoid unnecessary configuration and prevent route drift.

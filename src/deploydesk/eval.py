@@ -14,10 +14,11 @@ import re
 import statistics
 import sys
 from collections.abc import Iterable, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Literal, TextIO
+from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
@@ -25,7 +26,7 @@ from deploydesk.answer import answer_with_trace, baseline_extract
 from deploydesk.config import project_root_from
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.retrieve import Chunk, retrieve
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,31 @@ CHECK_NAMES = (
     "tool_call_correctness",
     "escalation_accuracy",
 )
+
+
+class _EvaluationProposalStore:
+    """Deterministic non-production proposal boundary for offline product evals."""
+
+    def create_pending(
+        self,
+        *,
+        action: str,
+        args: dict[str, str],
+        rationale: str,
+    ) -> Proposal:
+        """Return a stable pending proposal without making an external persistence call."""
+
+        identity = json.dumps(
+            {"action": action, "args": args, "rationale": rationale},
+            sort_keys=True,
+        )
+        return Proposal(
+            id=uuid5(NAMESPACE_URL, identity),
+            action=action,
+            args=args,
+            rationale=rationale,
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
 
 
 class EvalCase(BaseModel):
@@ -386,10 +412,12 @@ def _run_case(
 ) -> CaseResult:
     started = perf_counter()
     if runner == "product_mock":
+        # why: Deterministic CI evaluates the answer path without provisioning a Postgres service.
         answer_run = answer_with_trace(
             case.question,
             client=LabelBackedLLMClient(cases),
             chroma_dir=chroma_dir,
+            proposal_store=_EvaluationProposalStore(),
         )
     elif runner == "baseline_extract":
         answer_run = _baseline_run(case.question, chroma_dir=chroma_dir)

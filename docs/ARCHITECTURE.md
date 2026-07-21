@@ -6,7 +6,8 @@ It searches a fixed support corpus, adds allowed read-only account facts, asks t
 answer only from that context, and returns citations plus a compact trace. The graph observes
 each read-only lookup or retrieval before choosing the next bounded action. Its code-based
 validator can send a structurally insufficient draft back to planning within that same action
-budget; an unfillable gap returns a typed abstention instead of a guess.
+budget; an unfillable gap returns a typed abstention instead of a guess. A write request creates
+a pending ticket proposal and an immutable audit record, but no account change can run yet.
 
 ## Runtime map  (only what a request flows through - collapse plumbing)
 ```mermaid
@@ -14,24 +15,27 @@ flowchart LR
   User[User] --> Surface[app.py /query + auth.py, or cli.py]
   Surface --> Graph[answer.py compiled LangGraph]
   Graph -. gate returns escalated AnswerRun .-> Surface
-  Graph --> Retrieve[retrieve.py + retrieval/store.py]
-  Retrieve --> Store[(retrieval/chroma_store.py or pgvector_store.py)]
-  Store --> Retrieve
+  Graph --> Retrieve[retrieve.py + retrieval adapters]
   Retrieve --> Graph
   Graph --> Tools[tools.py + fixtures]
   Tools --> Graph
+  Graph -. write intent .-> Proposals[proposals.py]
+  Proposals --> Audit[audit.py + PostgreSQL]
+  Audit --> Proposals
+  Proposals --> Graph
   Graph --> LLM[llm.py LLMClient]
   LLM --> Graph
   Graph -- AnswerRun --> Surface
-  Surface --> Obs[obs.py JSON request log]
 ```
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, ingest, and
 retrieval boundaries for env-var config and runtime data-path discovery; `app.py` applies the
 `auth.py` FastAPI dependency only to HTTP `/query`, so CLI calls and unauthenticated `/health`
 probes bypass it; `embeddings.py` supports ingestion, retrieval, and the baseline with
-the `hash` default or cache-only `local` ONNX mode; `src/app.py`, `src/cli.py`, `src/eval.py`, and
-`src/ingest.py` are compatibility shims. The store decision is recorded in
+the `hash` default or cache-only `local` ONNX mode; `obs.py` is the structured HTTP request-logging
+boundary; `src/app.py`, `src/cli.py`, `src/eval.py`, and `src/ingest.py` are compatibility shims. `proposals.py` resolves `DATABASE_URL` only after the
+graph identifies write intent, so ordinary read-only answers do not need the proposal database.
+The retrieval-store decision is recorded in
 [ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence is superseded
 by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP surface decision is
 recorded in [ADR-0006](adr/0006-http-surface-fastapi.md). Embedding-mode selection and its
@@ -74,7 +78,7 @@ graph TD;
 	classDef default fill:#f2f0ff,line-height:1.2
 ```
 
-- `gate`: read-only requests route to `plan`; write-intent or blank requests route to `validate`.
+- `gate`: read-only requests route to `plan`; write intent persists a pending proposal before routing to `validate`, while blank requests route there directly.
 - `plan`: routes `retrieve`, `tool`, `generate`, or `validate` when the action bound fails closed.
 - `act_retrieve` / `act_tool`: successful actions route to `observe`; caught `act_tool` lookup failures short-circuit to `validate`.
 - `validate`: routes a retry to `plan`, a terminal deficiency to `abstain`, or a completed answer to end.
@@ -110,6 +114,9 @@ flowchart LR
   Baseline --> Schema
   Graph --> Tools[tools.py]
   Tools --> Fixtures[(data/fixtures)]
+  Graph --> Proposals[proposals.py]
+  Proposals --> Audit[audit.py]
+  Audit --> GovernanceData[(PostgreSQL proposals + audit log)]
   Graph --> LLM[llm.py]
   LLM --> Config
   Eval --> Reports[(evals/reports)]
@@ -130,7 +137,9 @@ flowchart LR
 - [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - owns Postgres + pgvector schema setup, replace-on-ingest, l2 candidate queries, and distance normalization. Contracts: its docstrings.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and selected-store persistence. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns hash and cached local ONNX embedding providers, their fixed dimensions, and tokenization. Contracts: its docstrings.
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the read-only tool allowlist and synthetic fixture lookups. Contracts: its docstrings.
+- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns read-only lookup execution plus separately classified write-tool proposal selection and synthetic fixtures. Contracts: its docstrings.
+- [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - owns PostgreSQL creation of pending write proposals; it does not approve, reject, or execute them. Contracts: its docstrings.
+- [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - owns append-only audit-table creation and proposal-creation events. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - owns structured request logging without raw query text or tool argument values. Contracts: its docstrings.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, trace, and validator-deficiency models. Contracts: its docstrings.
@@ -176,17 +185,23 @@ sequenceDiagram
   actor User;
   participant Surface as app.py /query + auth or deploydesk/cli.py;
   participant Graph as answer.py compiled LangGraph;
+  participant Proposals as proposals.py;
+  participant Audit as audit.py + PostgreSQL;
   participant Obs as obs.py;
 
   User->>Surface: API key + "Please issue a refund for customer cus_acme";
   Surface->>Surface: authenticate and reserve request budget;
   Surface->>Graph: question and client;
   Graph->>Graph: gate detects write intent;
-  Graph-->>Surface: AnswerRun(needs_escalation);
+  Graph->>Proposals: persist pending ticket_create proposal;
+  Proposals->>Audit: append proposal_created event;
+  Audit-->>Proposals: durable audit row;
+  Proposals-->>Graph: proposal id;
+  Graph-->>Surface: AnswerRun(needs_escalation, proposal id);
   Surface->>Obs: JSON request trace with escalated=true;
-  Surface-->>User: escalation with no retrieval or tools;
+  Surface-->>User: escalation + pending proposal id;
 ```
-**Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the request reaches the shared graph -> its first gate node returns escalation before retrieval, tools, or the model -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the escalation.
+**Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the request reaches the shared graph -> its first gate node persists a pending `ticket_create` proposal and its `proposal_created` audit event before returning escalation -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the proposal id. No ticket tool or account change runs.
 **Graph path:** `gate → validate → END`.
 
 ### S3 - Tool-augmented answer
@@ -295,4 +310,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m4-ring3 T3c runtime validator retry + structured abstain (2026-07-19)
+## Reflects: m4-ring3 T4a pending write proposals + append-only audit (2026-07-20)

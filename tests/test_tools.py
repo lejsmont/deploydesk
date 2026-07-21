@@ -3,11 +3,16 @@
 import pytest
 
 from deploydesk.tools import (
+    READ_ONLY_TOOL_ALLOWLIST,
+    WRITE_TOOL_ALLOWLIST,
     ToolNotAllowedError,
     assert_read_only_tool,
+    assert_write_tool,
     get_invoice,
     get_subscription,
     is_state_changing_request,
+    select_write_tool_call,
+    ticket_create,
 )
 
 
@@ -36,6 +41,43 @@ def test_assert_read_only_tool_rejects_write_tool() -> None:
 
     with pytest.raises(ToolNotAllowedError, match="not allowed"):
         assert_read_only_tool("issue_refund")
+
+
+def test_write_tool_allowlist_classifies_ticket_create_separately_from_reads() -> None:
+    """Assert ticket creation is a proposal-only write capability, never a graph read tool."""
+
+    assert "ticket_create" in WRITE_TOOL_ALLOWLIST
+    assert "ticket_create" not in READ_ONLY_TOOL_ALLOWLIST
+    assert_write_tool("ticket_create")
+
+    with pytest.raises(ToolNotAllowedError, match="not allowed"):
+        assert_write_tool("issue_refund")
+
+
+def test_select_write_tool_call_preserves_request_and_explicit_customer_id() -> None:
+    """Assert write intent selects the later approval action without invoking it."""
+
+    call = select_write_tool_call("Please issue a refund for customer cus_acme.")
+
+    assert call.name == "ticket_create"
+    assert call.args == {
+        "request": "Please issue a refund for customer cus_acme.",
+        "customer_id": "cus_acme",
+    }
+
+
+def test_ticket_create_uses_immutable_fixture_template() -> None:
+    """Assert the future write action has deterministic synthetic ticket defaults."""
+
+    ticket = ticket_create("Please issue a refund for customer cus_acme.", customer_id="cus_acme")
+
+    assert ticket == {
+        "queue": "billing-specialists",
+        "priority": "normal",
+        "source": "deploydesk-support",
+        "request": "Please issue a refund for customer cus_acme.",
+        "customer_id": "cus_acme",
+    }
 
 
 def test_is_state_changing_request_detects_refund_action_not_policy_question() -> None:

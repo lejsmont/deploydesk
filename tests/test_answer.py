@@ -3,17 +3,42 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 
 import deploydesk.answer as answer_module
-from deploydesk.answer import answer_query, answer_with_trace, baseline_extract
+from deploydesk.answer import answer_query, answer_with_trace, baseline_extract, terminates_at_gate
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
 from deploydesk.tools import ToolResult
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("", True),
+        ("   ", True),
+        ("Please issue a refund for customer cus_acme.", True),
+        ("Can I get a refund after 40 days?", False),
+    ],
+)
+def test_terminates_at_gate_matches_blank_and_write_gate_routes(
+    question: str,
+    expected: bool,
+) -> None:
+    """Assert transport lazy setup shares the graph's terminal gate decision.
+
+    Args:
+        question: Request text classified by the answer graph gate.
+        expected: Whether the graph finishes without model generation.
+    """
+
+    assert terminates_at_gate(question) is expected
 
 
 def test_answer_query_invokes_compiled_graph_and_llm_client_for_product_path(
@@ -728,6 +753,15 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
     client = Mock()
     client.generate.side_effect = generate_after_gate
     get_subscription = Mock()
+    proposal_store = Mock()
+    proposal = Proposal(
+        id=uuid4(),
+        action="ticket_create",
+        args={"request": "Please issue a refund for customer cus_acme.", "customer_id": "cus_acme"},
+        rationale="A human must approve this account change.",
+        created_at=datetime.now(UTC),
+    )
+    proposal_store.create_pending.return_value = proposal
 
     run = answer_with_trace(
         "Please issue a refund for customer cus_acme.",
@@ -737,12 +771,14 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
         tool_registry={
             "get_subscription": get_subscription,
         },
+        proposal_store=proposal_store,
     )
 
     assert events == ["gate"]
     assert run.answer.needs_escalation is True
     assert run.answer.citations == []
-    assert "read-only" in run.answer.text
+    assert run.answer.proposal_id == proposal.id
+    assert "No account change" in run.answer.text
     assert run.trace == AnswerTrace(
         retrieved_chunk_ids=[],
         tool_calls=[],
@@ -750,6 +786,11 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
     )
     assert run.trace.validation_verdicts == []
     assert run.trace.deficiency is None
+    proposal_store.create_pending.assert_called_once_with(
+        action="ticket_create",
+        args={"request": "Please issue a refund for customer cus_acme.", "customer_id": "cus_acme"},
+        rationale=answer_module.WRITE_PROPOSAL_RATIONALE,
+    )
     client.generate.assert_not_called()
     get_subscription.assert_not_called()
 

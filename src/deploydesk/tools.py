@@ -1,8 +1,8 @@
-"""Read-only fixture-backed account tools for Ring 1 support answers.
+"""Fixture-backed account tools and explicit write-tool proposal selection.
 
-The tool layer enforces bounded autonomy: only explicit read lookups are
-allowlisted, while refund/write-like requests are escalated before any tool is
-executed.
+The tool layer enforces bounded autonomy: explicit read lookups can run in the
+answer graph, while write requests select a separately classified action that
+must be persisted for human approval before a later ring can execute it.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from deploydesk.config import project_root_from
 PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_FIXTURES_DIR = PROJECT_ROOT / "data" / "fixtures"
 READ_ONLY_TOOL_ALLOWLIST = frozenset({"get_subscription", "get_invoice"})
+WRITE_TOOL_ALLOWLIST = frozenset({"ticket_create"})
 CUSTOMER_ID_PATTERN = re.compile(r"\b(cus_[a-z0-9_]+)\b", re.IGNORECASE)
 INVOICE_ID_PATTERN = re.compile(r"\b(inv_[a-z0-9_]+)\b", re.IGNORECASE)
 ACCOUNT_TERMS = {
@@ -61,7 +62,7 @@ STATE_CHANGING_PATTERNS = (
 
 
 class ToolNotAllowedError(ValueError):
-    """Raised when a requested tool is outside the Ring 1 read-only allowlist."""
+    """Raised when a requested tool is outside its explicit autonomy allowlist."""
 
 
 class ToolCall(BaseModel):
@@ -142,9 +143,44 @@ def get_invoice(
     raise ValueError(f"invoice not found for invoice_id={invoice_id!r}")
 
 
+def ticket_create(
+    request: str,
+    *,
+    customer_id: str | None = None,
+    fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
+) -> dict[str, Any]:
+    """Build the fixture-backed payload a future approved ticket action will use.
+
+    Args:
+        request: Original support request captured in the pending proposal.
+        customer_id: Optional synthetic customer identifier extracted from the request.
+        fixtures_dir: Directory containing the immutable ticket template fixture.
+
+    Returns:
+        Ticket payload assembled from the fixture template and action arguments.
+
+    Raises:
+        ValueError: If the ticket template fixture is malformed.
+
+    Assumes:
+        Ring 3 T4a never invokes this write-class function; it is stored as an
+        approved-action candidate only.
+    """
+
+    template = _load_ticket_template(fixtures_dir / "ticket-create.json")
+    payload = {**template, "request": request}
+    if customer_id is not None:
+        payload["customer_id"] = customer_id
+    return payload
+
+
 READ_ONLY_TOOLS: dict[str, ToolFunction] = {
     "get_subscription": get_subscription,
     "get_invoice": get_invoice,
+}
+
+WRITE_TOOLS: dict[str, ToolFunction] = {
+    "ticket_create": ticket_create,
 }
 
 
@@ -160,6 +196,20 @@ def assert_read_only_tool(tool_name: str) -> None:
 
     if tool_name not in READ_ONLY_TOOL_ALLOWLIST:
         raise ToolNotAllowedError(f"tool {tool_name!r} is not allowed in Ring 1")
+
+
+def assert_write_tool(tool_name: str) -> None:
+    """Validate that a proposal names an explicit write-class tool.
+
+    Args:
+        tool_name: Candidate write-tool name persisted in a proposal.
+
+    Raises:
+        ToolNotAllowedError: If the action is not allowlisted for human approval.
+    """
+
+    if tool_name not in WRITE_TOOL_ALLOWLIST:
+        raise ToolNotAllowedError(f"write tool {tool_name!r} is not allowed")
 
 
 def is_state_changing_request(question: str) -> bool:
@@ -207,10 +257,37 @@ def select_tool_calls(question: str) -> list[ToolCall]:
     return calls
 
 
+def select_write_tool_call(question: str) -> ToolCall:
+    """Select the one persisted write action for a state-changing request.
+
+    Args:
+        question: Customer or agent request already classified as state-changing.
+
+    Returns:
+        ``ticket_create`` with the original request and any explicit customer id.
+    """
+
+    args = {"request": question}
+    customer_ids = _unique_matches(CUSTOMER_ID_PATTERN, question)
+    if customer_ids:
+        args["customer_id"] = customer_ids[0]
+    return ToolCall(name="ticket_create", args=args)
+
+
 def _load_records(path: Path) -> list[dict[str, Any]]:
     with path.open(encoding="utf-8") as file:
         records = json.load(file)
     return [dict(record) for record in records]
+
+
+def _load_ticket_template(path: Path) -> dict[str, Any]:
+    """Load the fixed fields for synthetic ticket creation."""
+
+    with path.open(encoding="utf-8") as file:
+        template = json.load(file)
+    if not isinstance(template, dict):
+        raise ValueError("ticket template must be a JSON object")
+    return dict(template)
 
 
 def _unique_matches(pattern: re.Pattern[str], text: str) -> list[str]:

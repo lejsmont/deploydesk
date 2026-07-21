@@ -24,7 +24,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m4-ring3 T3c runtime validator retry + structured abstain (2026-07-19)",
+        "## Reflects: m4-ring3 T4a pending write proposals + append-only audit (2026-07-20)",
     ]
 
 
@@ -73,8 +73,8 @@ def test_architecture_doc_agent_graph_matches_compiled_topology_and_router_gloss
     assert agent_graph_match.group(1) == "\n".join(trimmed_lines)
 
     for gloss in (
-        "`gate`: read-only requests route to `plan`; write-intent or blank requests route to "
-        "`validate`.",
+        "`gate`: read-only requests route to `plan`; write intent persists a pending proposal "
+        "before routing to `validate`, while blank requests route there directly.",
         "`plan`: routes `retrieve`, `tool`, `generate`, or `validate` when the action bound "
         "fails closed.",
         "`act_retrieve` / `act_tool`: successful actions route to `observe`; caught "
@@ -126,6 +126,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     for module_path in (
         "../src/deploydesk/__init__.py",
         "../src/deploydesk/answer.py",
+        "../src/deploydesk/audit.py",
         "../src/deploydesk/auth.py",
         "../src/deploydesk/app.py",
         "../src/deploydesk/config.py",
@@ -134,6 +135,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/ingest.py",
         "../src/deploydesk/llm.py",
         "../src/deploydesk/obs.py",
+        "../src/deploydesk/proposals.py",
         "../src/deploydesk/retrieve.py",
         "../src/deploydesk/retrieval/__init__.py",
         "../src/deploydesk/retrieval/chroma_store.py",
@@ -150,6 +152,8 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     assert "Returns:" not in text
     assert "Raises:" not in text
     assert '**Example:** *"Can I get a refund after 40 days on a renewal?"*' in text
+    assert "`obs.py` is the structured HTTP request-logging" in text
+    assert "`obs.py`, `src/app.py`" not in text
 
 
 def test_architecture_doc_links_current_cloud_sql_connection_adr() -> None:
@@ -197,6 +201,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
     for module_name in (
         "__init__.py",
         "answer.py",
+        "audit.py",
         "auth.py",
         "app.py",
         "cli.py",
@@ -206,6 +211,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "ingest.py",
         "llm.py",
         "obs.py",
+        "proposals.py",
         "retrieve.py",
         "retrieval/__init__.py",
         "retrieval/chroma_store.py",

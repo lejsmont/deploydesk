@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,13 +17,55 @@ from deploydesk import auth as auth_module
 from deploydesk.answer import answer_query
 from deploydesk.app import HealthResponse, app
 from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
+from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError
 from deploydesk.retrieve import Chunk
+from deploydesk.schema import Proposal
 
 API_KEY_HEADERS = {"X-API-Key": "test-api-key"}
 
 
+class InMemoryProposalStore:
+    """Proposal-store test double that retains proposals and audit events for assertions."""
+
+    def __init__(self) -> None:
+        """Initialize empty persistent-recording collections."""
+
+        self.proposals: list[Proposal] = []
+        self.audit_events: list[tuple[str, str]] = []
+
+    def create_pending(
+        self,
+        *,
+        action: str,
+        args: dict[str, str],
+        rationale: str,
+    ) -> Proposal:
+        """Record a pending proposal and its creation event for HTTP assertions."""
+
+        proposal = Proposal(
+            id=uuid4(),
+            action=action,
+            args=args,
+            rationale=rationale,
+            created_at=datetime.now(UTC),
+        )
+        self.proposals.append(proposal)
+        self.audit_events.append((str(proposal.id), "proposal_created"))
+        return proposal
+
+
+@pytest.fixture
+def proposal_store() -> InMemoryProposalStore:
+    """Provide isolated in-memory persisted proposal records for route tests."""
+
+    return InMemoryProposalStore()
+
+
 @pytest.fixture(autouse=True)
-def configure_http_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+def configure_http_auth(
+    monkeypatch: pytest.MonkeyPatch,
+    proposal_store: InMemoryProposalStore,
+) -> None:
     """Provide isolated HTTP auth settings and limiter state for every route test."""
 
     monkeypatch.setenv("API_KEY", API_KEY_HEADERS["X-API-Key"])
@@ -29,6 +74,7 @@ def configure_http_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(auth_module, "load_local_env", lambda: set())
     limiter = PerKeyRateLimiter()
     app.dependency_overrides[get_rate_limiter] = lambda: limiter
+    app.dependency_overrides[app_module.get_proposal_store] = lambda: proposal_store
     yield
     app.dependency_overrides.clear()
 
@@ -62,7 +108,7 @@ def test_post_query_with_valid_api_key_returns_same_answer_as_cli_loop(tmp_path:
     client.generate.reset_mock()
     retriever.reset_mock(return_value=True)
     retriever.return_value = [chunk]
-    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
 
@@ -95,9 +141,9 @@ def test_post_query_with_valid_api_key_refund_action_escalates_before_dependenci
     """
 
     retriever = Mock()
-    client = Mock()
+    build_llm_client = Mock()
     get_subscription = Mock()
-    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
     app.dependency_overrides[app_module.get_tool_registry] = lambda: {
@@ -117,10 +163,169 @@ def test_post_query_with_valid_api_key_refund_action_escalates_before_dependenci
     payload = response.json()
     assert payload["needs_escalation"] is True
     assert payload["citations"] == []
-    assert "read-only" in payload["text"]
+    assert "No account change" in payload["text"]
     retriever.assert_not_called()
-    client.generate.assert_not_called()
+    build_llm_client.assert_not_called()
     get_subscription.assert_not_called()
+
+
+def test_post_query_write_intent_persists_pending_proposal_and_audit_event(
+    tmp_path: Path,
+    proposal_store: InMemoryProposalStore,
+) -> None:
+    """Assert the authenticated HTTP response exposes a persisted write proposal id.
+
+    Args:
+        tmp_path: Pytest-managed Chroma directory passed through dependencies.
+        proposal_store: Recording persistence boundary used by the HTTP route.
+    """
+
+    retriever = Mock()
+    build_llm_client = Mock()
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "Please issue a refund for customer cus_acme."},
+            headers=API_KEY_HEADERS,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["needs_escalation"] is True
+    assert payload["proposal_id"] == str(proposal_store.proposals[0].id)
+    assert proposal_store.proposals[0].status == "pending"
+    assert proposal_store.proposals[0].action == "ticket_create"
+    assert proposal_store.proposals[0].args == {
+        "request": "Please issue a refund for customer cus_acme.",
+        "customer_id": "cus_acme",
+    }
+    assert proposal_store.audit_events == [
+        (str(proposal_store.proposals[0].id), "proposal_created")
+    ]
+    retriever.assert_not_called()
+    build_llm_client.assert_not_called()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("DATABASE_URL", "").strip(),
+    reason="DATABASE_URL is required for the PostgreSQL proposal HTTP integration test",
+)
+@pytest.mark.requires_database_url
+def test_post_query_write_intent_persists_proposal_and_audit_in_postgres() -> None:
+    """Assert the authenticated HTTP path commits both governed records to PostgreSQL."""
+
+    import psycopg
+
+    database_url = os.environ["DATABASE_URL"]
+    build_llm_client = Mock()
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
+    app.dependency_overrides[app_module.get_proposal_store] = lambda: PostgresProposalStore(
+        database_url_provider=lambda: database_url
+    )
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "Please waive the fee for customer cus_acme."},
+            headers=API_KEY_HEADERS,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    proposal_id = UUID(response.json()["proposal_id"])
+    with psycopg.connect(database_url) as connection:
+        proposal_row = connection.execute(
+            "SELECT action, args, status FROM deploydesk_proposals WHERE id = %s",
+            (proposal_id,),
+        ).fetchone()
+        audit_row = connection.execute(
+            """
+            SELECT event_type, metadata
+            FROM deploydesk_proposal_audit
+            WHERE proposal_id = %s
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (proposal_id,),
+        ).fetchone()
+
+    assert proposal_row == (
+        "ticket_create",
+        {"request": "Please waive the fee for customer cus_acme.", "customer_id": "cus_acme"},
+        "pending",
+    )
+    assert audit_row == ("proposal_created", {"action": "ticket_create"})
+    build_llm_client.assert_not_called()
+
+
+def test_post_query_returns_unavailable_when_proposal_persistence_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert proposal database failures are logged and fail closed over HTTP.
+
+    Args:
+        caplog: Pytest log capture fixture for structured failure records.
+    """
+
+    proposal_store = Mock()
+    proposal_store.create_pending.side_effect = ProposalPersistenceError("database unavailable")
+    build_llm_client = Mock()
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
+    app.dependency_overrides[app_module.get_proposal_store] = lambda: proposal_store
+    caplog.set_level("INFO", logger="deploydesk.app")
+
+    try:
+        response = TestClient(app).post(
+            "/query",
+            json={"question": "Please issue a refund for customer cus_acme."},
+            headers=API_KEY_HEADERS,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "database unavailable"}
+    assert [
+        record
+        for record in caplog.records
+        if record.name == "deploydesk.app" and record.message == "http_query_unavailable"
+    ]
+    build_llm_client.assert_not_called()
+
+
+def test_post_query_does_not_translate_graph_invariants_to_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert unexpected graph failures remain internal errors rather than client unavailability.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the shared graph entrypoint.
+    """
+
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: Mock()
+    monkeypatch.setattr(
+        app_module,
+        "answer_with_trace",
+        Mock(side_effect=RuntimeError("compiled graph invariant failed")),
+    )
+
+    try:
+        response = TestClient(app, raise_server_exceptions=False).post(
+            "/query",
+            json={"question": "Can I get a refund after 40 days?"},
+            headers=API_KEY_HEADERS,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 500
 
 
 def test_post_query_emits_structured_request_log_for_escalation(
@@ -137,7 +342,7 @@ def test_post_query_emits_structured_request_log_for_escalation(
     raw_question = "Please issue a refund for ada@example.com customer cus_acme."
     retriever = Mock()
     client = Mock()
-    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
     caplog.set_level("INFO", logger="deploydesk.obs")
@@ -181,7 +386,7 @@ def test_post_query_logs_retrieval_setup_failure(
 
     retriever = Mock(side_effect=ValueError("Chroma collection has not been created"))
     client = Mock()
-    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
     caplog.set_level("INFO", logger="deploydesk.app")
@@ -296,7 +501,7 @@ def test_post_query_retrieve_k_comes_from_env(
         citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
     )
     monkeypatch.setenv("RETRIEVE_K", "3")
-    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
 
@@ -321,7 +526,7 @@ def test_post_query_rejects_missing_or_wrong_api_key_before_dependencies() -> No
     """Assert unauthenticated requests cannot initialize the support-loop dependencies."""
 
     build_llm_client = Mock()
-    app.dependency_overrides[app_module.get_llm_client] = build_llm_client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
 
     try:
         missing_key = TestClient(app).post(
@@ -347,7 +552,7 @@ def test_post_query_rejects_non_ascii_api_key_before_dependencies() -> None:
     """Assert a latin-1-decoded API-key header returns an ordinary unauthorized response."""
 
     build_llm_client = Mock()
-    app.dependency_overrides[app_module.get_llm_client] = build_llm_client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
 
     try:
         response = TestClient(app).post(
@@ -370,7 +575,7 @@ def test_post_query_rate_limit_returns_retry_after_for_authenticated_key(
 
     monkeypatch.setenv("RATE_LIMIT_REQUESTS", "2")
     client = Mock()
-    app.dependency_overrides[app_module.get_llm_client] = lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
 
     try:
         responses = [

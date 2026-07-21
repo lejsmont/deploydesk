@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 
 import deploydesk.cli as cli
 from deploydesk.cli import main
 from deploydesk.retrieve import Chunk
+from deploydesk.schema import Proposal
 
 
 def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
@@ -103,6 +106,41 @@ def test_src_cli_shim_exposes_deploydesk_cli_main() -> None:
     spec.loader.exec_module(module)
 
     assert module.main is main
+
+
+def test_cli_write_intent_prints_pending_proposal_id_without_model_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert CLI write proposals do not require model construction or model secrets.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the prohibited LLM builder.
+    """
+
+    proposal = Proposal(
+        id=uuid4(),
+        action="ticket_create",
+        args={"request": "Please issue a refund for customer cus_acme.", "customer_id": "cus_acme"},
+        rationale="A human must approve this account change.",
+        created_at=datetime.now(UTC),
+    )
+    proposal_store = Mock()
+    proposal_store.create_pending.return_value = proposal
+    build_llm_client = Mock()
+    monkeypatch.setattr(cli, "_build_llm_client", build_llm_client)
+    output = StringIO()
+
+    exit_code = main(
+        ["Please issue a refund for customer cus_acme."],
+        proposal_store=proposal_store,
+        output=output,
+        error=StringIO(),
+    )
+
+    assert exit_code == 0
+    assert f"Proposal: {proposal.id}" in output.getvalue()
+    build_llm_client.assert_not_called()
+    proposal_store.create_pending.assert_called_once()
 
 
 def test_cli_loads_local_env_before_model_default_is_parsed(

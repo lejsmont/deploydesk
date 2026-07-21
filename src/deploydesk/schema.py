@@ -7,7 +7,9 @@ how answers were generated.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal, Self
+from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -39,12 +41,15 @@ class Answer(BaseModel):
         confidence: Bounded confidence score derived from retrieval support.
         needs_escalation: Whether a human billing specialist should handle the
             request.
+        proposal_id: Persisted pending proposal created for a write request,
+            when one exists.
     """
 
     text: str = Field(min_length=1)
     citations: list[Citation]
     confidence: float = Field(ge=0.0, le=1.0)
     needs_escalation: bool
+    proposal_id: UUID | None = None
 
     @model_validator(mode="after")
     def require_citations_when_grounded(self) -> Self:
@@ -60,6 +65,26 @@ class Answer(BaseModel):
         if not self.needs_escalation and not self.citations:
             raise ValueError(MISSING_GROUNDED_CITATIONS_ERROR)
         return self
+
+
+class Proposal(BaseModel):
+    """A human-approval candidate persisted for a requested write action.
+
+    Attributes:
+        id: Stable identifier used by later human approval or rejection flows.
+        action: Explicit allowlisted write-tool name to run only after approval.
+        args: String-valued arguments the later executor will receive.
+        rationale: Safe operator-facing reason this request needs approval.
+        created_at: UTC creation time assigned before persistence.
+        status: Initial lifecycle state; Ring 3 T4a permits only ``pending``.
+    """
+
+    id: UUID
+    action: str = Field(min_length=1)
+    args: dict[str, str]
+    rationale: str = Field(min_length=1)
+    created_at: datetime
+    status: Literal["pending"] = "pending"
 
 
 class TraceToolCall(BaseModel):

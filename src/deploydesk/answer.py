@@ -14,6 +14,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, TypedDict
+from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -22,6 +23,7 @@ from pydantic import ValidationError
 from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient
+from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import (
     MISSING_GROUNDED_CITATIONS_ERROR,
@@ -43,6 +45,7 @@ from deploydesk.tools import (
     assert_read_only_tool,
     is_state_changing_request,
     select_tool_calls,
+    select_write_tool_call,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,7 +65,7 @@ class _AnswerGraphState(TypedDict):
     """State carried through one compiled support-answer graph invocation."""
 
     question: str
-    client: LLMClient
+    client: LLMClient | None
     k: int
     chroma_dir: Path
     retriever: Retriever
@@ -70,6 +73,7 @@ class _AnswerGraphState(TypedDict):
     max_steps: int
     fixtures_dir: Path
     tool_registry: ToolRegistry
+    proposal_store: ProposalStore
     chunks: list[Chunk]
     tool_results: list[ToolResult]
     has_retrieved: bool
@@ -100,6 +104,10 @@ INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
 # why: Ring 3 allows one account lookup, one policy retrieval, and one further lookup at most;
 # this hard ceiling stays below LangGraph's recursion limit and makes runaway tool loops impossible.
 MAX_PLAN_STEPS = 3
+# why: The proposal says why approval is necessary without copying customer-provided request text into logs.
+WRITE_PROPOSAL_RATIONALE = (
+    "The request asks DeployDesk to make a billing or subscription change and requires human approval."
+)
 PLAN_CONTEXT_PATTERN = re.compile(
     r"\b(?:(?:their|the customer's)\s+)?(?:current|existing)\s+plan\b"
     r"|\btheir\s+plan\b"
@@ -128,7 +136,7 @@ GROUNDING_STOPWORDS = {
 def answer_query(
     question: str,
     *,
-    client: LLMClient,
+    client: LLMClient | None,
     # why: The Ring 1 corpus is tiny; checking all current docs protects answer grounding from hash-vector noise.
     k: int = 8,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
@@ -137,12 +145,14 @@ def answer_query(
     max_steps: int = MAX_PLAN_STEPS,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
+    proposal_store: ProposalStore | None = None,
 ) -> Answer:
     """Answer a billing-support question through compiled grounded LLM generation.
 
     Args:
         question: Customer or agent support question.
-        client: LLM client used for the product generation path.
+        client: LLM client used for the product generation path, or ``None``
+            when a write or blank request will terminate at the gate.
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function for deterministic tests.
@@ -150,6 +160,7 @@ def answer_query(
         max_steps: Maximum retrieval or individual tool actions before the graph escalates.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
+        proposal_store: Pending-proposal persistence boundary for write intent.
 
     Returns:
         A validated ``Answer`` whose citations reference retrieved chunk ids, or
@@ -172,13 +183,14 @@ def answer_query(
         max_steps=max_steps,
         fixtures_dir=fixtures_dir,
         tool_registry=tool_registry,
+        proposal_store=proposal_store,
     ).answer
 
 
 def answer_with_trace(
     question: str,
     *,
-    client: LLMClient,
+    client: LLMClient | None,
     # why: The Ring 1 corpus is tiny; checking all current docs protects answer grounding from hash-vector noise.
     k: int = 8,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
@@ -187,12 +199,14 @@ def answer_with_trace(
     max_steps: int = MAX_PLAN_STEPS,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
+    proposal_store: ProposalStore | None = None,
 ) -> AnswerRun:
     """Answer a billing-support question through the compiled graph and return its trace.
 
     Args:
         question: Customer or agent support question.
-        client: LLM client used for the product generation path.
+        client: LLM client used for the product generation path, or ``None``
+            when a write or blank request will terminate at the gate.
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function for deterministic tests.
@@ -200,6 +214,7 @@ def answer_with_trace(
         max_steps: Maximum retrieval or individual tool actions before the graph escalates.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
+        proposal_store: Pending-proposal persistence boundary for write intent.
 
     Returns:
         ``AnswerRun`` containing a validated answer plus retrieved chunk ids,
@@ -222,6 +237,7 @@ def answer_with_trace(
         max_steps=max_steps,
         fixtures_dir=fixtures_dir,
         tool_registry=tool_registry,
+        proposal_store=proposal_store,
     )
 
 
@@ -533,12 +549,16 @@ def _escalation_answer(
     *,
     citations: list[Citation] | None = None,
     confidence: float = 0.0,
+    proposal_id: UUID | None = None,
 ) -> Answer:
+    """Build a fail-closed answer, optionally identifying a pending proposal."""
+
     return Answer(
         text=text,
         citations=citations or [],
         confidence=confidence,
         needs_escalation=True,
+        proposal_id=proposal_id,
     )
 
 
@@ -561,7 +581,7 @@ def _abstention_answer(deficiency: Deficiency) -> Answer:
 def _run_answer_graph(
     question: str,
     *,
-    client: LLMClient,
+    client: LLMClient | None,
     k: int,
     chroma_dir: Path,
     retriever: Retriever,
@@ -569,12 +589,14 @@ def _run_answer_graph(
     max_steps: int,
     fixtures_dir: Path,
     tool_registry: ToolRegistry,
+    proposal_store: ProposalStore | None,
 ) -> AnswerRun:
     """Invoke the compiled support graph with per-request dependencies.
 
     Args:
         question: Customer or agent support question.
-        client: LLM client used by the generation node.
+        client: LLM client used by the generation node, or ``None`` when the
+            gate must terminate the request without model setup.
         k: Maximum number of retrieval chunks for model context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function for deterministic tests.
@@ -582,6 +604,8 @@ def _run_answer_graph(
         max_steps: Maximum retrieval or individual tool actions before escalation.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
+        proposal_store: Optional injected persistence boundary. The default opens
+            PostgreSQL only when the write gate needs it.
 
     Returns:
         The graph-produced answer and typed trace.
@@ -603,6 +627,7 @@ def _run_answer_graph(
             "max_steps": max_steps,
             "fixtures_dir": fixtures_dir,
             "tool_registry": tool_registry,
+            "proposal_store": proposal_store or PostgresProposalStore(),
             "chunks": [],
             "tool_results": [],
             "has_retrieved": False,
@@ -628,10 +653,26 @@ def _run_answer_graph(
     return run
 
 
+def terminates_at_gate(question: str) -> bool:
+    """Return whether the answer graph finishes before model generation.
+
+    Args:
+        question: Customer or agent support question.
+
+    Returns:
+        ``True`` for blank input or a state-changing request that the gate
+        escalates after creating a pending proposal.
+    """
+
+    return not question.strip() or is_state_changing_request(question)
+
+
 def _gate_node(state: _AnswerGraphState) -> dict[str, Answer]:
     """Fail closed before retrieval, tools, or model generation."""
 
     question = state["question"]
+    if not terminates_at_gate(question):
+        return {}
     if not question.strip():
         logger.info("answer_escalated", extra={"reason": "blank_question"})
         return {
@@ -639,15 +680,28 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, Answer]:
                 "I need a question before I can search the DeployDesk corpus."
             )
         }
-    if is_state_changing_request(question):
-        logger.info("answer_escalated", extra={"reason": "state_changing_request"})
-        return {
-            "answer": _escalation_answer(
-                "Ring 1 is read-only and cannot perform refunds, billing changes, or other "
-                "account updates. This needs escalation to a human billing specialist."
-            )
-        }
-    return {}
+    # why: The shared gate predicate above leaves only recognized write intent after blank input.
+    write_call = select_write_tool_call(question)
+    try:
+        proposal = state["proposal_store"].create_pending(
+            action=write_call.name,
+            args=write_call.args,
+            rationale=WRITE_PROPOSAL_RATIONALE,
+        )
+    except ProposalPersistenceError:
+        logger.info("proposal_persistence_failed", extra={"reason": "database_error"})
+        raise
+    logger.info(
+        "answer_escalated",
+        extra={"reason": "state_changing_request", "proposal_id": str(proposal.id)},
+    )
+    return {
+        "answer": _escalation_answer(
+            "DeployDesk created a pending proposal for a human billing specialist. "
+            "No account change has been made.",
+            proposal_id=proposal.id,
+        )
+    }
 
 
 def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "validate"]:
@@ -766,8 +820,11 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
     """Build the existing prompt and make the first bounded model call."""
 
     prompt = _build_prompt(state["question"], state["chunks"], state["tool_results"])
+    client = state["client"]
+    if client is None:
+        raise RuntimeError("LLM client was not initialized for a request that required generation")
     try:
-        raw_response = state["client"].generate(prompt)
+        raw_response = client.generate(prompt)
     except Exception as exc:
         return {"answer": _llm_client_error_answer(exc)}
     return {"prompt": prompt, "raw_response": raw_response}
@@ -782,10 +839,13 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
     if answer is None:
         prompt = state["prompt"]
         raw_response = state["raw_response"]
+        client = state["client"]
         if prompt is None or raw_response is None:
             raise RuntimeError("generate node did not provide a model response for validation")
+        if client is None:
+            raise RuntimeError("validate node did not receive an LLM client")
         generated = _validate_generated_answer(
-            client=state["client"],
+            client=client,
             prompt=prompt,
             raw_response=raw_response,
             chunks=state["chunks"],

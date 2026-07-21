@@ -2,8 +2,9 @@
 
 DeployDesk is a support-ops agent for a fictional B2B SaaS billing and
 subscription desk. It helps support teams answer policy questions with cited
-evidence and permitted account facts, while escalating write requests and
-unsupported questions instead of taking action or guessing.
+evidence and permitted account facts. Write requests create a pending proposal
+for human approval, while unsupported questions escalate; neither path takes
+action or guesses.
 
 Ring 2 runs that bounded support loop over a served Postgres/pgvector store and
 exposes it through a thin FastAPI service that is containerized for private
@@ -64,7 +65,9 @@ curl --fail --request POST http://localhost:8000/query \
 `/health` remains unauthenticated for platform probes. `/query` and future mutating
 routes require `X-API-Key` to match `API_KEY`, then use a per-key sliding-window
 budget. The in-process limiter is deliberately scoped to a single Cloud Run instance;
-use a shared limiter before increasing `--max-instances`.
+use a shared limiter before increasing `--max-instances`. A write-intent `/query`
+creates a pending proposal in PostgreSQL and returns its id without constructing an
+LLM client; it still needs `DATABASE_URL` and `API_KEY`.
 
 `python -m src.ingest` is the only population command. Eval refreshes through
 that shared implementation for repeatability, but it is not a deployment step.
@@ -159,14 +162,14 @@ traffic. The runtime env surface is:
 
 | variable | required | purpose |
 | --- | --- | --- |
-| `DEPLOYDESK_LLM_MODEL` | yes for live `/query` | Anthropic model id for grounded answer generation. |
-| `LLM_API_KEY` | yes for live `/query` | Anthropic API key; preferred over the legacy Anthropic-specific name. |
+| `DEPLOYDESK_LLM_MODEL` | yes for generated `/query` answers | Anthropic model id for grounded answer generation. |
+| `LLM_API_KEY` | yes for generated `/query` answers | Anthropic API key; preferred over the legacy Anthropic-specific name. |
 | `ANTHROPIC_API_KEY` | optional | Backward-compatible fallback when `LLM_API_KEY` is unset. |
 | `API_KEY` | yes for protected HTTP routes | Secret used for constant-time `X-API-Key` authentication on `/query` and future mutating routes. |
 | `VECTOR_STORE` | no | `chroma` by default, or `pgvector` for served retrieval. |
 | `EMBEDDINGS` | no | `hash` by default for CI, or `local` for cached CPU ONNX embeddings. |
 | `EMBEDDING_MODEL_CACHE` | no | Local ONNX cache directory; defaults to ignored `.fastembed`. |
-| `DATABASE_URL` | when `VECTOR_STORE=pgvector` | Postgres connection string for pgvector. |
+| `DATABASE_URL` | when `VECTOR_STORE=pgvector` or creating a write proposal | Postgres connection string for pgvector and proposal/audit persistence. |
 | `RETRIEVE_K` | no | Retrieved context chunk count; defaults to `8`. |
 | `RATE_LIMIT_REQUESTS` | no | Per-key requests allowed in a sliding window; defaults to `30`. |
 | `RATE_LIMIT_WINDOW_SECONDS` | no | Per-key rate-limit window duration; defaults to `60` seconds. |

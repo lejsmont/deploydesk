@@ -15,10 +15,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from deploydesk.answer import Retriever, answer_with_trace, baseline_extract
+from deploydesk.answer import Retriever, answer_with_trace, baseline_extract, terminates_at_gate
 from deploydesk.config import configured_llm_api_key, load_local_env
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
+from deploydesk.proposals import ProposalStore
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import AnswerRun, AnswerTrace, TraceToolCall
 from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
@@ -30,6 +31,7 @@ def main(
     client: LLMClient | None = None,
     retriever: Retriever = retrieve,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
+    proposal_store: ProposalStore | None = None,
     output: TextIO | None = None,
     error: TextIO | None = None,
 ) -> int:
@@ -40,6 +42,8 @@ def main(
         client: Optional injected LLM client for tests or alternate runtimes.
         retriever: Retrieval dependency used by the answer loop.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
+        proposal_store: Optional pending-proposal persistence boundary for tests
+            or alternate runtimes.
         output: Stream for customer-facing output.
         error: Stream for errors and setup guidance.
 
@@ -63,7 +67,13 @@ def main(
                 retriever=retriever,
             )
         else:
-            llm_client = client or _build_llm_client(parsed.model)
+            # why: Write and blank input finish at the graph gate, so local model secrets are unnecessary.
+            if client is not None:
+                llm_client = client
+            elif terminates_at_gate(parsed.question):
+                llm_client = None
+            else:
+                llm_client = _build_llm_client(parsed.model)
             run = answer_with_trace(
                 parsed.question,
                 client=llm_client,
@@ -71,6 +81,7 @@ def main(
                 chroma_dir=parsed.chroma_dir,
                 retriever=retriever,
                 tool_registry=tool_registry,
+                proposal_store=proposal_store,
             )
     except RuntimeError as exc:
         print(str(exc), file=err)
@@ -165,6 +176,8 @@ def _print_run(run: AnswerRun, output: TextIO) -> None:
             print(f"- {citation.doc_id}#{citation.chunk_id}", file=output)
     else:
         print("- none", file=output)
+    if run.answer.proposal_id is not None:
+        print(f"Proposal: {run.answer.proposal_id}", file=output)
     print("", file=output)
     print(_format_trace_line(run), file=output)
 

@@ -21,5 +21,7 @@ def test_threat_model_maps_private_service_and_secret_controls_to_owasp() -> Non
         "--max-instances 1",
         "API_KEY",
         "RATE_LIMIT_REQUESTS",
+        "deploydesk_proposals",
+        "proposal_created",
     ]:
         assert required_text in threat_model

@@ -149,15 +149,15 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (the two conditional edges out of validate; the two distinct budgets noted)
     - [ ] committed
 
-- [ ] **T4a — Write tool + persisted proposals + audit log (nothing executes yet)**
+- [x] **T4a — Write tool + persisted proposals + audit log (nothing executes yet)**
   - Tool: implementer + VS Code.
   - Steps: add `ticket_create(...)` (fixture-backed) to the allowlist as a **WRITE-class** tool. Write intent no longer ends at bare escalation: it yields a persisted `Proposal` (Postgres table) plus an append-only audit entry (`proposal_created`). The API/CLI response carries the proposal id alongside the existing escalation semantics.
   - Why this half first: it is a strict superset of Ring 1's fail-closed behavior — with no approval path in the codebase, nothing *can* execute, so the safety property is preserved by construction while the data model lands.
   - Done when:
-    - [ ] write intent → persisted `pending` proposal + audit row, asserted over HTTP too
-    - [ ] no execution path exists in the codebase (grep-provable; the executor arrives in T4b)
-    - [ ] audit log is append-only (no update/delete code path)
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (proposal store + audit log modules)
+    - [x] write intent → persisted `pending` proposal + audit row, asserted over HTTP too
+    - [x] no execution path exists in the codebase (grep-provable; the executor arrives in T4b)
+    - [x] audit log is append-only (no update/delete code path)
+    - [x] `docs/ARCHITECTURE.md` updated in-change (proposal store + audit log modules)
     - [ ] committed
 
 - [ ] **T4b — Approval surface + execution + end-to-end governance test**
