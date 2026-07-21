@@ -30,9 +30,10 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
 
     phony_line = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
-    for target in ("test", "lint", "typecheck", "check"):
+    for target in ("test", "migrate-governance", "lint", "typecheck", "check"):
         assert target in phony_line.split()
     assert "test:\n\t$(PYTHON) -m pytest -q" in makefile
+    assert "migrate-governance:\n\t$(PYTHON) -m src.governance" in makefile
     assert "lint:\n\t$(PYTHON) -m ruff check ." in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
     assert "check: lint typecheck test" in makefile
@@ -57,6 +58,7 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
 
     assert "test-pgvector" in makefile
     assert "docker compose --project-name $(PGVECTOR_COMPOSE_PROJECT) up --detach --wait db" in makefile
+    assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.governance" in makefile
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m pytest -q -m requires_database_url" in makefile
     assert "VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.eval --runner product_mock" in makefile
 

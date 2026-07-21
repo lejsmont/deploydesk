@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -31,12 +32,19 @@ from deploydesk.embeddings import configured_embedder
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
 from deploydesk.obs import log_request_trace
-from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
+from deploydesk.proposals import (
+    PostgresProposalStore,
+    ProposalGovernanceStore,
+    ProposalLifecycleError,
+    ProposalNotFoundError,
+    ProposalPersistenceError,
+    ProposalStore,
+)
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import StoreNotIngestedError, VectorStore
 from deploydesk.retrieve import retrieve
-from deploydesk.schema import Answer
+from deploydesk.schema import Answer, Proposal, ProposalDetail
 from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
 
 logger = logging.getLogger(__name__)
@@ -70,6 +78,20 @@ class HealthResponse(BaseModel):
     vector_store: VectorStoreName
     store_connected: bool
     detail: str | None = None
+
+
+class ProposalDecisionRequest(BaseModel):
+    """Operator input required for one proposal approval or rejection.
+
+    Attributes:
+        actor: Bounded operator identifier retained in immutable audit metadata.
+    """
+
+    actor: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+    )
 
 
 def get_llm_client() -> LLMClient:
@@ -137,6 +159,17 @@ def get_proposal_store() -> ProposalStore:
     Returns:
         Store that resolves ``DATABASE_URL`` only if the answer graph receives a
         state-changing request.
+    """
+
+    return PostgresProposalStore()
+
+
+def get_governance_store() -> ProposalGovernanceStore:
+    """Return the PostgreSQL approval, rejection, and audit-read dependency.
+
+    Returns:
+        Governance store that resolves ``DATABASE_URL`` only for protected
+        proposal-management routes.
     """
 
     return PostgresProposalStore()
@@ -224,6 +257,128 @@ def post_query(
         logger.info(
             "http_query_unavailable",
             extra={"reason": "answer_dependency_failed", "error_type": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post(
+    "/proposals/{proposal_id}/approve",
+    response_model=Proposal,
+    dependencies=[Depends(require_api_key)],
+)
+def approve_proposal(
+    proposal_id: UUID,
+    request: ProposalDecisionRequest,
+    governance_store: Annotated[ProposalGovernanceStore, Depends(get_governance_store)],
+) -> Proposal:
+    """Approve one persisted proposal and execute its fixture write exactly once.
+
+    Args:
+        proposal_id: UUID returned by a prior write-intent query.
+        request: Authenticated operator attribution for immutable audit metadata.
+        governance_store: PostgreSQL lifecycle and execution dependency.
+
+    Returns:
+        The executed proposal, or the same executed state for an idempotent replay.
+
+    Raises:
+        HTTPException: If the proposal is unknown, terminally rejected, or its
+            PostgreSQL lifecycle transaction cannot complete.
+    """
+
+    try:
+        proposal = governance_store.approve(proposal_id, actor=request.actor)
+    except ProposalNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Proposal not found") from exc
+    except ProposalLifecycleError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProposalPersistenceError as exc:
+        logger.info(
+            "http_proposal_unavailable",
+            extra={"operation": "approve", "error_type": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    logger.info(
+        "proposal_approved",
+        extra={"action": proposal.action, "status": proposal.status},
+    )
+    return proposal
+
+
+@app.post(
+    "/proposals/{proposal_id}/reject",
+    response_model=Proposal,
+    dependencies=[Depends(require_api_key)],
+)
+def reject_proposal(
+    proposal_id: UUID,
+    request: ProposalDecisionRequest,
+    governance_store: Annotated[ProposalGovernanceStore, Depends(get_governance_store)],
+) -> Proposal:
+    """Reject one pending proposal without invoking its fixture write.
+
+    Args:
+        proposal_id: UUID returned by a prior write-intent query.
+        request: Authenticated operator attribution for immutable audit metadata.
+        governance_store: PostgreSQL lifecycle and execution dependency.
+
+    Returns:
+        The rejected proposal, or the same rejected state for an idempotent replay.
+
+    Raises:
+        HTTPException: If the proposal is unknown, already executed, or its
+            PostgreSQL lifecycle transaction cannot complete.
+    """
+
+    try:
+        proposal = governance_store.reject(proposal_id, actor=request.actor)
+    except ProposalNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Proposal not found") from exc
+    except ProposalLifecycleError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProposalPersistenceError as exc:
+        logger.info(
+            "http_proposal_unavailable",
+            extra={"operation": "reject", "error_type": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    logger.info(
+        "proposal_rejected",
+        extra={"action": proposal.action, "status": proposal.status},
+    )
+    return proposal
+
+
+@app.get(
+    "/proposals/{proposal_id}",
+    response_model=ProposalDetail,
+    dependencies=[Depends(require_api_key)],
+)
+def get_proposal(
+    proposal_id: UUID,
+    governance_store: Annotated[ProposalGovernanceStore, Depends(get_governance_store)],
+) -> ProposalDetail:
+    """Return an authenticated operator view of a proposal and its audit trail.
+
+    Args:
+        proposal_id: UUID of the persisted proposal to inspect.
+        governance_store: PostgreSQL lifecycle and audit-read dependency.
+
+    Returns:
+        Proposal state plus its chronological immutable audit events.
+
+    Raises:
+        HTTPException: If the proposal is unknown or its audit records cannot be read.
+    """
+
+    try:
+        return governance_store.read(proposal_id)
+    except ProposalNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Proposal not found") from exc
+    except ProposalPersistenceError as exc:
+        logger.info(
+            "http_proposal_unavailable",
+            extra={"operation": "read", "error_type": type(exc).__name__},
         )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 

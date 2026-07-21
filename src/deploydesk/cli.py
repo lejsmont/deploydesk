@@ -1,4 +1,4 @@
-"""Command-line entrypoint for the Ring 1 DeployDesk support loop.
+"""Command-line entrypoint for support answers and governed write decisions.
 
 The CLI is intentionally thin: it delegates answering to ``answer_with_trace``,
 then renders the answer, citations, and compact execution trace for local
@@ -14,14 +14,15 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
+from uuid import UUID
 
 from deploydesk.answer import Retriever, answer_with_trace, baseline_extract, terminates_at_gate
 from deploydesk.config import configured_llm_api_key, load_local_env
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
-from deploydesk.proposals import ProposalStore
+from deploydesk.proposals import ProposalGovernanceStore, ProposalNotFoundError, ProposalStore
 from deploydesk.retrieve import Chunk, retrieve
-from deploydesk.schema import AnswerRun, AnswerTrace, TraceToolCall
+from deploydesk.schema import AnswerRun, AnswerTrace, Proposal, TraceToolCall
 from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
 
 
@@ -32,6 +33,7 @@ def main(
     retriever: Retriever = retrieve,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
     proposal_store: ProposalStore | None = None,
+    governance_store: ProposalGovernanceStore | None = None,
     output: TextIO | None = None,
     error: TextIO | None = None,
 ) -> int:
@@ -42,8 +44,10 @@ def main(
         client: Optional injected LLM client for tests or alternate runtimes.
         retriever: Retrieval dependency used by the answer loop.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Optional pending-proposal persistence boundary for tests
-            or alternate runtimes.
+        proposal_store: Optional pending-proposal persistence boundary for answer
+            tests or alternate runtimes.
+        governance_store: Optional approval, rejection, and audit-read boundary
+            for operator commands or alternate runtimes.
         output: Stream for customer-facing output.
         error: Stream for errors and setup guidance.
 
@@ -59,6 +63,20 @@ def main(
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 
     try:
+        if parsed.approve is not None:
+            proposal = (governance_store or _default_governance_store()).approve(
+                parsed.approve,
+                actor=parsed.actor,
+            )
+            _print_proposal_transition(proposal, out)
+            return 0
+        if parsed.reject is not None:
+            proposal = (governance_store or _default_governance_store()).reject(
+                parsed.reject,
+                actor=parsed.actor,
+            )
+            _print_proposal_transition(proposal, out)
+            return 0
         if parsed.baseline:
             run = _baseline_run(
                 parsed.question,
@@ -86,6 +104,9 @@ def main(
     except RuntimeError as exc:
         print(str(exc), file=err)
         return 2
+    except ProposalNotFoundError as exc:
+        print(str(exc), file=err)
+        return 1
     except ValueError as exc:
         print(str(exc), file=err)
         return 1
@@ -96,7 +117,7 @@ def main(
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Answer a DeployDesk billing support question.")
-    parser.add_argument("question", help="Support question to answer.")
+    parser.add_argument("question", nargs="?", help="Support question to answer.")
     parser.add_argument(
         "--chroma-dir",
         type=Path,
@@ -119,7 +140,44 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Use the labeled deterministic baseline instead of the LLM product path.",
     )
-    return parser.parse_args(argv)
+    decision = parser.add_mutually_exclusive_group()
+    decision.add_argument(
+        "--approve",
+        type=UUID,
+        metavar="PROPOSAL_ID",
+        help="Approve and execute one pending proposal exactly once.",
+    )
+    decision.add_argument(
+        "--reject",
+        type=UUID,
+        metavar="PROPOSAL_ID",
+        help="Reject one pending proposal without execution.",
+    )
+    parser.add_argument(
+        "--actor",
+        help="Operator identifier stored in the immutable approval or rejection audit event.",
+    )
+    parsed = parser.parse_args(argv)
+    has_decision = parsed.approve is not None or parsed.reject is not None
+    if has_decision and parsed.question is not None:
+        parser.error("a support question cannot be combined with --approve or --reject")
+    if has_decision and parsed.baseline:
+        parser.error("--baseline cannot be combined with --approve or --reject")
+    if has_decision and parsed.actor is None:
+        parser.error("--actor is required with --approve or --reject")
+    if not has_decision and parsed.question is None:
+        parser.error("a support question is required unless --approve or --reject is used")
+    if not has_decision and parsed.actor is not None:
+        parser.error("--actor is only valid with --approve or --reject")
+    return parsed
+
+
+def _default_governance_store() -> ProposalGovernanceStore:
+    """Create the deferred PostgreSQL governance boundary for an operator command."""
+
+    from deploydesk.proposals import PostgresProposalStore
+
+    return PostgresProposalStore()
 
 
 def _build_llm_client(model: str | None) -> LLMClient:
@@ -180,6 +238,13 @@ def _print_run(run: AnswerRun, output: TextIO) -> None:
         print(f"Proposal: {run.answer.proposal_id}", file=output)
     print("", file=output)
     print(_format_trace_line(run), file=output)
+
+
+def _print_proposal_transition(proposal: Proposal, output: TextIO) -> None:
+    """Render a concise lifecycle result for an approved or rejected proposal."""
+
+    print(f"Proposal: {proposal.id}", file=output)
+    print(f"Status: {proposal.status}", file=output)
 
 
 def _format_trace_line(run: AnswerRun) -> str:

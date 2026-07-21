@@ -7,7 +7,8 @@ answer only from that context, and returns citations plus a compact trace. The g
 each read-only lookup or retrieval before choosing the next bounded action. Its code-based
 validator can send a structurally insufficient draft back to planning within that same action
 budget; an unfillable gap returns a typed abstention instead of a guess. A write request creates
-a pending ticket proposal and an immutable audit record, but no account change can run yet.
+a pending ticket proposal and an immutable audit record; a separately authenticated operator can
+approve it for one fixture execution or reject it permanently.
 
 ## Runtime map  (only what a request flows through - collapse plumbing)
 ```mermaid
@@ -20,8 +21,11 @@ flowchart LR
   Graph --> Tools[tools.py + fixtures]
   Tools --> Graph
   Graph -. write intent .-> Proposals[proposals.py]
+  Surface -. authenticated approval, rejection, or audit read .-> Proposals
   Proposals --> Audit[audit.py + PostgreSQL]
   Audit --> Proposals
+  Proposals -. approved fixture write .-> Tools
+  Tools --> Proposals
   Proposals --> Graph
   Graph --> LLM[llm.py LLMClient]
   LLM --> Graph
@@ -30,11 +34,12 @@ flowchart LR
 
 Plumbing omitted from the runtime map: `config.py` is called at CLI, HTTP, LLM, ingest, and
 retrieval boundaries for env-var config and runtime data-path discovery; `app.py` applies the
-`auth.py` FastAPI dependency only to HTTP `/query`, so CLI calls and unauthenticated `/health`
-probes bypass it; `embeddings.py` supports ingestion, retrieval, and the baseline with
+`auth.py` FastAPI dependency to HTTP `/query` and proposal-management routes, so CLI calls and
+unauthenticated `/health` probes bypass it; `embeddings.py` supports ingestion, retrieval, and the baseline with
 the `hash` default or cache-only `local` ONNX mode; `obs.py` is the structured HTTP request-logging
-boundary; `src/app.py`, `src/cli.py`, `src/eval.py`, and `src/ingest.py` are compatibility shims. `proposals.py` resolves `DATABASE_URL` only after the
-graph identifies write intent, so ordinary read-only answers do not need the proposal database.
+boundary; `src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, and `src/governance.py` are compatibility shims.
+`governance.py` runs the operator migration before governed traffic, while `proposals.py` resolves
+`DATABASE_URL` only after the graph identifies write intent, so ordinary read-only answers do not need the proposal database.
 The retrieval-store decision is recorded in
 [ADR-0005](adr/0005-served-pgvector-store.md); its Cloud SQL connection consequence is superseded
 by [ADR-0007](adr/0007-cloud-run-cloud-sql-socket-private-access.md). The HTTP surface decision is
@@ -42,7 +47,11 @@ recorded in [ADR-0006](adr/0006-http-surface-fastapi.md). Embedding-mode selecti
 re-ingest consequence are recorded in [ADR-0008](adr/0008-local-embedding-model.md). The compiled
 graph and its typed trace state are recorded in [ADR-0009](adr/0009-langgraph-orchestrator.md),
 which supersedes the framework-free Ring 1 loop decision. Its runtime structural-validator
-retry and typed-abstention edge are recorded in [ADR-0011](adr/0011-runtime-validator.md).
+retry and typed-abstention edge are recorded in [ADR-0011](adr/0011-runtime-validator.md). The
+propose-approve-execute audit sequence is recorded in
+[ADR-0010](adr/0010-write-path-governance.md). The migration boundary that
+keeps schema DDL off those request transactions is recorded in
+[ADR-0012](adr/0012-governance-schema-migration.md).
 
 ## Agent graph
 
@@ -89,6 +98,7 @@ flowchart LR
   SrcCLI[src/cli.py] --> CLI[deploydesk/cli.py]
   SrcEval[src/eval.py] --> Eval[deploydesk/eval.py]
   SrcIngest[src/ingest.py] --> Ingest[deploydesk/ingest.py]
+  SrcGovernance[src/governance.py] --> Governance[deploydesk/governance.py]
   Dockerfile[Dockerfile] --> InstalledApp[installed deploydesk package]
   Dockerfile --> Data[(data/corpus + data/fixtures)]
   Dockerfile --> Ingest
@@ -115,6 +125,9 @@ flowchart LR
   Graph --> Tools[tools.py]
   Tools --> Fixtures[(data/fixtures)]
   Graph --> Proposals[proposals.py]
+  Governance --> Config
+  Governance --> Proposals
+  Governance --> Audit
   Proposals --> Audit[audit.py]
   Audit --> GovernanceData[(PostgreSQL proposals + audit log)]
   Graph --> LLM[llm.py]
@@ -125,9 +138,9 @@ flowchart LR
 
 ## Module responsibilities
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package namespace. Contracts: its docstring.
-- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, dependency wiring, and store readiness; answer behavior stays in the compiled graph. Contracts: its docstrings.
+- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - owns FastAPI request parsing, authenticated governance routes, dependency wiring, and store readiness; answer behavior stays in the compiled graph. Contracts: its docstrings.
 - [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - owns HTTP API-key validation and the process-local, per-key request budget; it does not own product-answer behavior. Contracts: its docstrings.
-- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing and terminal rendering; answer behavior stays in the compiled graph. Contracts: its docstrings.
+- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - owns argument parsing, terminal rendering, and local operator approval/rejection commands; answer behavior stays in the compiled graph. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - owns local runtime configuration helpers, runtime data-path discovery, LLM key/model config, retrieval-window config, vector-store selection, and embedding-mode/cache selection. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - owns the compiled bounded plan-act-observe graph, its structural validator retry/abstain edge, and the labeled extractor baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - owns query embedding, candidate over-fetching, reranking, and result logging. Contracts: its docstrings.
@@ -136,10 +149,11 @@ flowchart LR
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - owns Chroma client setup, candidate query clamping, and Chroma result unpacking. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - owns Postgres + pgvector schema setup, replace-on-ingest, l2 candidate queries, and distance normalization. Contracts: its docstrings.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - owns corpus loading, chunking, embedding, and selected-store persistence. Contracts: its docstrings.
+- [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - owns the explicit operator command that initializes PostgreSQL governance storage before proposal traffic. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - owns hash and cached local ONNX embedding providers, their fixed dimensions, and tokenization. Contracts: its docstrings.
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns read-only lookup execution plus separately classified write-tool proposal selection and synthetic fixtures. Contracts: its docstrings.
-- [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - owns PostgreSQL creation of pending write proposals; it does not approve, reject, or execute them. Contracts: its docstrings.
-- [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - owns append-only audit-table creation and proposal-creation events. Contracts: its docstrings.
+- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns read-only lookup execution plus separately classified, approval-only fixture writes. Contracts: its docstrings.
+- [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - owns PostgreSQL proposal lifecycle transitions, execute-once fixture dispatch, and audit-trail reads after governance storage is initialized. Contracts: its docstrings.
+- [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - owns append-only audit-table setup and lifecycle-event inserts. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - owns structured request logging without raw query text or tool argument values. Contracts: its docstrings.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, trace, and validator-deficiency models. Contracts: its docstrings.
@@ -148,6 +162,7 @@ flowchart LR
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
+- [`src/governance.py`](../src/governance.py) - keeps the operator's `python -m src.governance` command pointed at the package governance migration. Contracts: its docstring.
 
 ## Scenarios
 For each scenario: a short sequence diagram, then its worked example directly under it.
@@ -179,7 +194,7 @@ sequenceDiagram
 **Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid HTTP API key -> `auth.py` accepts the caller and reserves its request budget -> the HTTP route or CLI passes the question to the same compiled graph -> its gate permits the read-only question, then the planner retrieves and observes refund-policy chunks through the configured store seam -> the LLM returns cited JSON from those chunks -> the validator returns the typed trace with the answer -> the HTTP surface emits one JSON request log with metadata, trace fields, escalation decision, and latency before returning the cited answer.
 **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → END`.
 
-### S2 - Escalation on write intent (fail-closed before retrieval)
+### S2 - Governed write lifecycle (propose, approve, execute, audit)
 ```mermaid
 sequenceDiagram
   actor User;
@@ -187,7 +202,7 @@ sequenceDiagram
   participant Graph as answer.py compiled LangGraph;
   participant Proposals as proposals.py;
   participant Audit as audit.py + PostgreSQL;
-  participant Obs as obs.py;
+  participant Tools as tools.py + fixtures;
 
   User->>Surface: API key + "Please issue a refund for customer cus_acme";
   Surface->>Surface: authenticate and reserve request budget;
@@ -198,10 +213,18 @@ sequenceDiagram
   Audit-->>Proposals: durable audit row;
   Proposals-->>Graph: proposal id;
   Graph-->>Surface: AnswerRun(needs_escalation, proposal id);
-  Surface->>Obs: JSON request trace with escalated=true;
   Surface-->>User: escalation + pending proposal id;
+  User->>Surface: API key + approve proposal id + actor;
+  Surface->>Surface: authenticate and reserve request budget;
+  Surface->>Proposals: lock pending proposal;
+  Proposals->>Audit: append proposal_approved event;
+  Proposals->>Tools: ticket_create(persisted args);
+  Tools-->>Proposals: fixture result;
+  Proposals->>Audit: set executed + append proposal_executed;
+  Proposals-->>Surface: executed proposal;
+  Surface-->>User: executed status or readable audit trail;
 ```
-**Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the request reaches the shared graph -> its first gate node persists a pending `ticket_create` proposal and its `proposal_created` audit event before returning escalation -> the HTTP surface logs an `escalated=true` request trace with no retrieved chunks or tool calls, then returns the proposal id. No ticket tool or account change runs.
+**Example:** *"Please issue a refund for customer cus_acme"* with a valid HTTP API key -> `auth.py` completes before the shared graph persists a pending `ticket_create` proposal and `proposal_created` event -> it returns the id with no tool call -> an authenticated billing operator submits the id and an audit actor to `/proposals/{id}/approve` or the CLI -> the store row-locks, records approval, runs the fixture once, marks it executed, and records the result. A repeated approval only returns the executed state; rejection instead records `proposal_rejected` and never calls the tool.
 **Graph path:** `gate → validate → END`.
 
 ### S3 - Tool-augmented answer
@@ -310,4 +333,4 @@ sequenceDiagram
 ```
 **Example:** local container build -> Docker installs the package, copies public synthetic data, and creates the default Chroma index without copying a developer `.chroma` directory -> `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on the configured `PORT`.
 
-## Reflects: m4-ring3 T4a pending write proposals + append-only audit (2026-07-20)
+## Reflects: m4-ring3 T4b approval surface + execute-once audit (2026-07-21)

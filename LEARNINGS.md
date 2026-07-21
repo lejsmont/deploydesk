@@ -393,3 +393,23 @@ leave a transport without a client even when generation was required.
 Lesson: expose one named, tested gate predicate from the product path for transport-level lazy
 dependencies. Keep the graph as the enforcement point, while letting transports reuse its routing
 decision to avoid unnecessary configuration and prevent route drift.
+
+## 2026-07-21 — Execute-once needs a durable terminal state under the approval lock
+Context: Ring 3 T4b added approval and rejection for persisted ticket proposals. A second
+approval must not run the fixture twice, while a rejected proposal must remain unable to execute.
+
+Lesson: use one transaction to row-lock the pending proposal, append the approval event, invoke
+the allowlisted action, record the terminal status, and append the result. Later approvals can
+then return the durable `executed` state without a second call; rejected state is terminal. This
+proves execute-once for the transaction-local fixture, but an external provider needs an outbox or
+provider idempotency key before the same claim is safe across a database-commit failure.
+
+## 2026-07-21 — Run schema changes before governance traffic, not inside it
+Context: T4b initially initialized PostgreSQL proposal and audit tables in every
+create, approve, reject, and read transaction. Table DDL takes broad locks, so
+that put migration work and avoidable contention on the governance request path.
+
+Lesson: expose an explicit idempotent migration command and make every request
+path DML-only. Keep any one-time compatibility upgrade in that migration, not
+in a route or store method, and run the same command in real-database test and
+deployment flows. See [ADR-0012](docs/adr/0012-governance-schema-migration.md).

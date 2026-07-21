@@ -51,6 +51,9 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     )
     assert "DEPLOYDESK_LLM_MODEL" in text
     assert "LLM_API_KEY" in text
+    assert "python -m src.governance" in text
+    assert "python -m src.cli --approve <proposal-id> --actor billing-ops" in text
+    assert "python -m src.cli --reject <proposal-id> --actor billing-ops" in text
 
 
 def test_readme_documents_hash_and_local_embedding_modes() -> None:
@@ -78,6 +81,7 @@ def test_readme_documents_ring2_pgvector_http_run_path() -> None:
     assert "## Local pgvector HTTP run" in text
     assert "docker compose up -d db" in text
     local_database_url = "postgresql://deploydesk:deploydesk@localhost:5432/deploydesk"
+    assert f"DATABASE_URL={local_database_url} python -m src.governance" in text
     assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} python -m src.ingest" in text
     assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} uvicorn src.app:app --reload" in text
     assert 'curl --fail http://localhost:8000/health' in text
@@ -108,6 +112,7 @@ def test_readme_documents_cloud_sql_production_population_and_ring2_results() ->
         "### Production population before first query", maxsplit=1
     )[1].split("###", maxsplit=1)[0]
     assert "VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk'" in cloud_run_section
+    assert "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.governance" in cloud_run_section
     assert "python -m src.ingest" in cloud_run_section
     assert "| retrieval parity | same top-8 chunk ids |" in text
     assert "| p50 latency | 3.66 s |" in text

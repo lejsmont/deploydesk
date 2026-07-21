@@ -1,8 +1,8 @@
 """Append-only PostgreSQL audit records for governed support actions.
 
-This module owns the immutable audit-table DDL and insert statement. Proposal
-lifecycle transitions are owned by the proposal store, which calls this narrow
-append boundary inside the same database transaction.
+The operator-run governance migration invokes this module's table setup. The
+proposal store owns lifecycle transitions and calls this narrow append boundary
+inside the same transaction as each transition.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
+
+from deploydesk.schema import ProposalAuditEventType
 
 AUDIT_TABLE_NAME = "deploydesk_proposal_audit"
 
@@ -27,7 +29,8 @@ def ensure_audit_schema(connection: AuditConnection) -> None:
     """Create the immutable audit table when it is not present.
 
     Args:
-        connection: Active PostgreSQL connection sharing the proposal transaction.
+        connection: Active PostgreSQL connection sharing the governance
+            migration transaction.
 
     Returns:
         None.
@@ -65,11 +68,42 @@ def append_proposal_created(
         None.
     """
 
+    append_proposal_event(
+        connection,
+        proposal_id=proposal_id,
+        event_type="proposal_created",
+        created_at=created_at,
+        metadata={"action": action},
+    )
+
+
+def append_proposal_event(
+    connection: AuditConnection,
+    *,
+    proposal_id: UUID,
+    event_type: ProposalAuditEventType,
+    created_at: datetime,
+    metadata: dict[str, str],
+) -> None:
+    """Append one lifecycle event without permitting audit-history mutation.
+
+    Args:
+        connection: Active PostgreSQL connection sharing the lifecycle transaction.
+        proposal_id: Identifier of the governed proposal.
+        event_type: Fixed lifecycle event describing the state transition.
+        created_at: UTC timestamp assigned during the transition.
+        metadata: Safe action, actor, or result fields; raw proposal arguments
+            are excluded to avoid duplicating customer request text in the audit log.
+
+    Returns:
+        None.
+    """
+
     # why: Audit metadata deliberately excludes raw action arguments, which can contain customer text.
     connection.execute(
         f"""
         INSERT INTO {AUDIT_TABLE_NAME} (proposal_id, event_type, created_at, metadata)
         VALUES (%s, %s, %s, %s::jsonb)
         """,
-        (proposal_id, "proposal_created", created_at, json.dumps({"action": action})),
+        (proposal_id, event_type, created_at, json.dumps(metadata, sort_keys=True)),
     )

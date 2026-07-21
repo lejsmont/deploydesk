@@ -23,5 +23,7 @@ def test_threat_model_maps_private_service_and_secret_controls_to_owasp() -> Non
         "RATE_LIMIT_REQUESTS",
         "deploydesk_proposals",
         "proposal_created",
+        "proposal-read, approval, and rejection",
+        "identity-bound authorization",
     ]:
         assert required_text in threat_model

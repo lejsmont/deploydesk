@@ -1,8 +1,8 @@
-"""Fixture-backed account tools and explicit write-tool proposal selection.
+"""Fixture-backed account tools and explicit governed write-tool execution.
 
 The tool layer enforces bounded autonomy: explicit read lookups can run in the
 answer graph, while write requests select a separately classified action that
-must be persisted for human approval before a later ring can execute it.
+must be persisted and human-approved before the governance store can execute it.
 """
 
 from __future__ import annotations
@@ -149,7 +149,7 @@ def ticket_create(
     customer_id: str | None = None,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
 ) -> dict[str, Any]:
-    """Build the fixture-backed payload a future approved ticket action will use.
+    """Build the fixture-backed payload for one approved ticket action.
 
     Args:
         request: Original support request captured in the pending proposal.
@@ -163,8 +163,8 @@ def ticket_create(
         ValueError: If the ticket template fixture is malformed.
 
     Assumes:
-        Ring 3 T4a never invokes this write-class function; it is stored as an
-        approved-action candidate only.
+        Only ``execute_write_tool`` invokes this write-class function after the
+        proposal store has recorded human approval.
     """
 
     template = _load_ticket_template(fixtures_dir / "ticket-create.json")
@@ -210,6 +210,28 @@ def assert_write_tool(tool_name: str) -> None:
 
     if tool_name not in WRITE_TOOL_ALLOWLIST:
         raise ToolNotAllowedError(f"write tool {tool_name!r} is not allowed")
+
+
+def execute_write_tool(tool_name: str, args: dict[str, str]) -> dict[str, Any]:
+    """Run one human-approved fixture write from the explicit write allowlist.
+
+    Args:
+        tool_name: Persisted write-tool name selected at the proposal gate.
+        args: String-valued arguments retained with the approved proposal.
+
+    Returns:
+        Fixture-backed result of the approved write action.
+
+    Raises:
+        ToolNotAllowedError: If the persisted action is not in the write allowlist.
+
+    Assumes:
+        Callers have completed the persisted human-approval transition; this
+        function is deliberately unavailable to the answer graph.
+    """
+
+    assert_write_tool(tool_name)
+    return WRITE_TOOLS[tool_name](**args)
 
 
 def is_state_changing_request(question: str) -> bool:

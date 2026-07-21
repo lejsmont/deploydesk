@@ -17,9 +17,15 @@ from deploydesk import auth as auth_module
 from deploydesk.answer import answer_query
 from deploydesk.app import HealthResponse, app
 from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
-from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError
+from deploydesk.proposals import (
+    PostgresProposalStore,
+    ProposalLifecycleError,
+    ProposalNotFoundError,
+    ProposalPersistenceError,
+    initialize_governance_schema,
+)
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Proposal
+from deploydesk.schema import Proposal, ProposalAuditEvent, ProposalDetail
 
 API_KEY_HEADERS = {"X-API-Key": "test-api-key"}
 
@@ -30,8 +36,9 @@ class InMemoryProposalStore:
     def __init__(self) -> None:
         """Initialize empty persistent-recording collections."""
 
-        self.proposals: list[Proposal] = []
-        self.audit_events: list[tuple[str, str]] = []
+        self.proposals: dict[UUID, Proposal] = {}
+        self.audit_events: list[ProposalAuditEvent] = []
+        self.executed_actions: list[tuple[str, dict[str, str]]] = []
 
     def create_pending(
         self,
@@ -49,9 +56,84 @@ class InMemoryProposalStore:
             rationale=rationale,
             created_at=datetime.now(UTC),
         )
-        self.proposals.append(proposal)
-        self.audit_events.append((str(proposal.id), "proposal_created"))
+        self.proposals[proposal.id] = proposal
+        self.audit_events.append(
+            ProposalAuditEvent(
+                proposal_id=proposal.id,
+                event_type="proposal_created",
+                created_at=proposal.created_at,
+                metadata={"action": action},
+            )
+        )
         return proposal
+
+    def approve(self, proposal_id: UUID, *, actor: str) -> Proposal:
+        """Execute one pending fixture action and append its governance trail."""
+
+        proposal = self._proposal(proposal_id)
+        if proposal.status == "executed":
+            return proposal
+        if proposal.status != "pending":
+            raise ProposalLifecycleError("Rejected proposals cannot be approved.")
+
+        self.audit_events.append(
+            ProposalAuditEvent(
+                proposal_id=proposal.id,
+                event_type="proposal_approved",
+                created_at=datetime.now(UTC),
+                metadata={"actor": actor, "result": "approval_recorded"},
+            )
+        )
+        self.executed_actions.append((proposal.action, proposal.args))
+        executed = proposal.model_copy(update={"status": "executed"})
+        self.proposals[proposal.id] = executed
+        self.audit_events.append(
+            ProposalAuditEvent(
+                proposal_id=proposal.id,
+                event_type="proposal_executed",
+                created_at=datetime.now(UTC),
+                metadata={"actor": actor, "result": "ticket_created"},
+            )
+        )
+        return executed
+
+    def reject(self, proposal_id: UUID, *, actor: str) -> Proposal:
+        """Terminally reject one pending proposal without invoking a write action."""
+
+        proposal = self._proposal(proposal_id)
+        if proposal.status == "rejected":
+            return proposal
+        if proposal.status != "pending":
+            raise ProposalLifecycleError("Executed proposals cannot be rejected.")
+
+        rejected = proposal.model_copy(update={"status": "rejected"})
+        self.proposals[proposal.id] = rejected
+        self.audit_events.append(
+            ProposalAuditEvent(
+                proposal_id=proposal.id,
+                event_type="proposal_rejected",
+                created_at=datetime.now(UTC),
+                metadata={"actor": actor, "result": "rejected"},
+            )
+        )
+        return rejected
+
+    def read(self, proposal_id: UUID) -> ProposalDetail:
+        """Return one proposal with its chronological immutable audit events."""
+
+        proposal = self._proposal(proposal_id)
+        return ProposalDetail(
+            proposal=proposal,
+            audit_events=[event for event in self.audit_events if event.proposal_id == proposal_id],
+        )
+
+    def _proposal(self, proposal_id: UUID) -> Proposal:
+        """Resolve a proposal or reproduce the production store's not-found contract."""
+
+        try:
+            return self.proposals[proposal_id]
+        except KeyError as exc:
+            raise ProposalNotFoundError("Proposal was not found.") from exc
 
 
 @pytest.fixture
@@ -75,6 +157,7 @@ def configure_http_auth(
     limiter = PerKeyRateLimiter()
     app.dependency_overrides[get_rate_limiter] = lambda: limiter
     app.dependency_overrides[app_module.get_proposal_store] = lambda: proposal_store
+    app.dependency_overrides[app_module.get_governance_store] = lambda: proposal_store
     yield
     app.dependency_overrides.clear()
 
@@ -198,18 +281,136 @@ def test_post_query_write_intent_persists_pending_proposal_and_audit_event(
     assert response.status_code == 200
     payload = response.json()
     assert payload["needs_escalation"] is True
-    assert payload["proposal_id"] == str(proposal_store.proposals[0].id)
-    assert proposal_store.proposals[0].status == "pending"
-    assert proposal_store.proposals[0].action == "ticket_create"
-    assert proposal_store.proposals[0].args == {
+    proposal = next(iter(proposal_store.proposals.values()))
+    assert payload["proposal_id"] == str(proposal.id)
+    assert proposal.status == "pending"
+    assert proposal.action == "ticket_create"
+    assert proposal.args == {
         "request": "Please issue a refund for customer cus_acme.",
         "customer_id": "cus_acme",
     }
-    assert proposal_store.audit_events == [
-        (str(proposal_store.proposals[0].id), "proposal_created")
-    ]
+    assert [event.event_type for event in proposal_store.audit_events] == ["proposal_created"]
     retriever.assert_not_called()
     build_llm_client.assert_not_called()
+
+
+def test_proposal_governance_http_path_authenticates_then_executes_once_and_reads_audit(
+    proposal_store: InMemoryProposalStore,
+) -> None:
+    """Assert write intent stays inert until one authenticated approval returns its audit trail."""
+
+    client = TestClient(app)
+    write_response = client.post(
+        "/query",
+        json={"question": "Please issue a refund for customer cus_acme."},
+        headers=API_KEY_HEADERS,
+    )
+
+    assert write_response.status_code == 200
+    proposal_id = write_response.json()["proposal_id"]
+    assert proposal_store.executed_actions == []
+
+    approval_response = client.post(
+        f"/proposals/{proposal_id}/approve",
+        json={"actor": "billing-ops"},
+        headers=API_KEY_HEADERS,
+    )
+    repeated_approval = client.post(
+        f"/proposals/{proposal_id}/approve",
+        json={"actor": "billing-ops"},
+        headers=API_KEY_HEADERS,
+    )
+    trail_response = client.get(f"/proposals/{proposal_id}", headers=API_KEY_HEADERS)
+
+    assert approval_response.status_code == 200
+    assert repeated_approval.status_code == 200
+    assert approval_response.json()["status"] == "executed"
+    assert repeated_approval.json()["status"] == "executed"
+    assert proposal_store.executed_actions == [
+        (
+            "ticket_create",
+            {"request": "Please issue a refund for customer cus_acme.", "customer_id": "cus_acme"},
+        )
+    ]
+    assert trail_response.status_code == 200
+    assert trail_response.json()["proposal"]["status"] == "executed"
+    assert [event["event_type"] for event in trail_response.json()["audit_events"]] == [
+        "proposal_created",
+        "proposal_approved",
+        "proposal_executed",
+    ]
+    assert trail_response.json()["audit_events"][-1]["metadata"] == {
+        "actor": "billing-ops",
+        "result": "ticket_created",
+    }
+
+
+def test_proposal_approval_routes_require_authentication_before_store_access() -> None:
+    """Assert anonymous approval or audit reads cannot reach governance persistence."""
+
+    store = Mock()
+    app.dependency_overrides[app_module.get_governance_store] = lambda: store
+
+    try:
+        approve_response = TestClient(app).post(
+            f"/proposals/{uuid4()}/approve",
+            json={"actor": "billing-ops"},
+        )
+        reject_response = TestClient(app).post(
+            f"/proposals/{uuid4()}/reject",
+            json={"actor": "billing-ops"},
+        )
+        read_response = TestClient(app).get(f"/proposals/{uuid4()}")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert approve_response.status_code == 401
+    assert reject_response.status_code == 401
+    assert read_response.status_code == 401
+    store.approve.assert_not_called()
+    store.reject.assert_not_called()
+    store.read.assert_not_called()
+
+
+def test_rejected_or_never_approved_proposals_never_execute_and_unknown_id_is_not_found(
+    proposal_store: InMemoryProposalStore,
+) -> None:
+    """Assert rejection is terminal, pending work stays inert, and unknown ids return 404."""
+
+    client = TestClient(app)
+    rejected_id = client.post(
+        "/query",
+        json={"question": "Please issue a refund for customer cus_acme."},
+        headers=API_KEY_HEADERS,
+    ).json()["proposal_id"]
+    pending_id = client.post(
+        "/query",
+        json={"question": "Please waive the fee for customer cus_acme."},
+        headers=API_KEY_HEADERS,
+    ).json()["proposal_id"]
+
+    rejection_response = client.post(
+        f"/proposals/{rejected_id}/reject",
+        json={"actor": "billing-ops"},
+        headers=API_KEY_HEADERS,
+    )
+    rejected_approval = client.post(
+        f"/proposals/{rejected_id}/approve",
+        json={"actor": "billing-ops"},
+        headers=API_KEY_HEADERS,
+    )
+    missing_response = client.post(
+        f"/proposals/{uuid4()}/approve",
+        json={"actor": "billing-ops"},
+        headers=API_KEY_HEADERS,
+    )
+
+    assert rejection_response.status_code == 200
+    assert rejection_response.json()["status"] == "rejected"
+    assert rejected_approval.status_code == 409
+    assert missing_response.status_code == 404
+    assert proposal_store.executed_actions == []
+    assert proposal_store.proposals[UUID(pending_id)].status == "pending"
 
 
 @pytest.mark.skipif(
@@ -223,6 +424,7 @@ def test_post_query_write_intent_persists_proposal_and_audit_in_postgres() -> No
     import psycopg
 
     database_url = os.environ["DATABASE_URL"]
+    initialize_governance_schema(database_url_provider=lambda: database_url)
     build_llm_client = Mock()
     app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
     app.dependency_overrides[app_module.get_proposal_store] = lambda: PostgresProposalStore(
@@ -263,6 +465,72 @@ def test_post_query_write_intent_persists_proposal_and_audit_in_postgres() -> No
     )
     assert audit_row == ("proposal_created", {"action": "ticket_create"})
     build_llm_client.assert_not_called()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("DATABASE_URL", "").strip(),
+    reason="DATABASE_URL is required for the PostgreSQL governance HTTP integration test",
+)
+@pytest.mark.requires_database_url
+def test_proposal_governance_http_e2e_executes_once_and_returns_complete_postgres_audit(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert the served PostgreSQL path keeps writes pending until one authenticated approval."""
+
+    database_url = os.environ["DATABASE_URL"]
+    initialize_governance_schema(database_url_provider=lambda: database_url)
+    store = PostgresProposalStore(database_url_provider=lambda: database_url)
+    app.dependency_overrides[app_module.get_proposal_store] = lambda: store
+    app.dependency_overrides[app_module.get_governance_store] = lambda: store
+    caplog.set_level("INFO", logger="deploydesk.proposals")
+    client = TestClient(app)
+
+    try:
+        write_response = client.post(
+            "/query",
+            json={"question": "Please issue a refund for customer cus_acme."},
+            headers=API_KEY_HEADERS,
+        )
+        proposal_id = write_response.json()["proposal_id"]
+        pending_response = client.get(f"/proposals/{proposal_id}", headers=API_KEY_HEADERS)
+        approval_response = client.post(
+            f"/proposals/{proposal_id}/approve",
+            json={"actor": "billing-ops"},
+            headers=API_KEY_HEADERS,
+        )
+        repeated_approval = client.post(
+            f"/proposals/{proposal_id}/approve",
+            json={"actor": "billing-ops"},
+            headers=API_KEY_HEADERS,
+        )
+        trail_response = client.get(f"/proposals/{proposal_id}", headers=API_KEY_HEADERS)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert write_response.status_code == 200
+    assert pending_response.status_code == 200
+    assert pending_response.json()["proposal"]["status"] == "pending"
+    assert [event["event_type"] for event in pending_response.json()["audit_events"]] == [
+        "proposal_created"
+    ]
+    assert approval_response.status_code == 200, (
+        approval_response.json(),
+        [(record.operation, record.error_type) for record in caplog.records],
+    )
+    assert repeated_approval.status_code == 200
+    assert approval_response.json()["status"] == "executed"
+    assert repeated_approval.json()["status"] == "executed"
+    assert trail_response.status_code == 200
+    assert [event["event_type"] for event in trail_response.json()["audit_events"]] == [
+        "proposal_created",
+        "proposal_approved",
+        "proposal_executed",
+    ]
+    assert trail_response.json()["audit_events"][-1]["metadata"] == {
+        "actor": "billing-ops",
+        "queue": "billing-specialists",
+        "result": "ticket_created",
+    }
 
 
 def test_post_query_returns_unavailable_when_proposal_persistence_fails(

@@ -42,16 +42,18 @@ and HTTP API-key placeholders if you will call `/query`. The explicit local `DAT
 uses the Compose-only
 `deploydesk:deploydesk` credentials; those are never production credentials.
 
-From the repository root, run these three commands:
+From the repository root, run these four commands:
 
 ```bash
 docker compose up -d db
+DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.governance
 VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.ingest
 VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk uvicorn src.app:app --reload
 ```
 
-The first command starts pgvector, the second replaces the selected store with
-the synthetic corpus, and the third serves the API at `http://localhost:8000`.
+The first command starts pgvector, the second initializes the governed-write
+tables, the third replaces the selected store with the synthetic corpus, and
+the fourth serves the API at `http://localhost:8000`.
 In a second terminal, confirm readiness, then send a support question. This needs two secrets in your `.env`: a real `LLM_API_KEY` for generation, and `API_KEY` for route auth — the `X-API-Key` header below must equal that `API_KEY` (a verbatim `cp .env.example .env` already makes them match):
 
 ```bash
@@ -62,12 +64,20 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
 
-`/health` remains unauthenticated for platform probes. `/query` and future mutating
+`/health` remains unauthenticated for platform probes. `/query` and proposal-management
 routes require `X-API-Key` to match `API_KEY`, then use a per-key sliding-window
 budget. The in-process limiter is deliberately scoped to a single Cloud Run instance;
 use a shared limiter before increasing `--max-instances`. A write-intent `/query`
 creates a pending proposal in PostgreSQL and returns its id without constructing an
-LLM client; it still needs `DATABASE_URL` and `API_KEY`.
+LLM client; it still needs `DATABASE_URL` and `API_KEY`. An authenticated operator may
+then `POST /proposals/{id}/approve` or `/reject` with a bounded `actor` value, and can
+read its append-only trail at `GET /proposals/{id}`. Approval executes the fixture action
+once; a repeated approval only returns its executed status.
+
+The governance command is an operator migration, not request handling: run it
+before sending a write-intent query or using approval, rejection, or audit-read
+routes. It is idempotent, so deployment automation can run it before every
+release without putting table DDL on the live request path.
 
 `python -m src.ingest` is the only population command. Eval refreshes through
 that shared implementation for repeatability, but it is not a deployment step.
@@ -85,6 +95,14 @@ Populates the configured store from the synthetic policy corpus, replacing its
 existing contents. It uses local Chroma by default; set `VECTOR_STORE=pgvector`
 and `DATABASE_URL=...` for the served store, or use `--store` and
 `--database-url` as one-run overrides.
+
+```bash
+python -m src.governance
+```
+
+Initializes or upgrades the PostgreSQL proposal and append-only audit tables.
+Run this operator command with `DATABASE_URL=...` before governed-write traffic;
+the HTTP and proposal CLI request paths deliberately do not create tables.
 
 ```bash
 python -m src.eval --runner product_mock
@@ -120,6 +138,15 @@ Runs one question through the live product CLI path. Configure
 file first, or pass `--model <anthropic-model-id>`. This path uses the same
 retrieval, read-only tool, citation, escalation, and trace plumbing as
 `product_mock`, but calls the configured LLM boundary.
+
+```bash
+python -m src.cli --approve <proposal-id> --actor billing-ops
+python -m src.cli --reject <proposal-id> --actor billing-ops
+```
+
+These operator commands use `DATABASE_URL` and the same persisted governance store as
+the HTTP approval routes. Approval runs the pending fixture action once; rejection is
+terminal and never runs it.
 
 The product graph fails closed before planning. It can take at most three
 read-only actions per question; every tool call or retrieval is observed before
@@ -169,7 +196,7 @@ traffic. The runtime env surface is:
 | `VECTOR_STORE` | no | `chroma` by default, or `pgvector` for served retrieval. |
 | `EMBEDDINGS` | no | `hash` by default for CI, or `local` for cached CPU ONNX embeddings. |
 | `EMBEDDING_MODEL_CACHE` | no | Local ONNX cache directory; defaults to ignored `.fastembed`. |
-| `DATABASE_URL` | when `VECTOR_STORE=pgvector` or creating a write proposal | Postgres connection string for pgvector and proposal/audit persistence. |
+| `DATABASE_URL` | when `VECTOR_STORE=pgvector`, migrating governance, or handling a write proposal | Postgres connection string for pgvector and proposal/audit persistence. |
 | `RETRIEVE_K` | no | Retrieved context chunk count; defaults to `8`. |
 | `RATE_LIMIT_REQUESTS` | no | Per-key requests allowed in a sliding window; defaults to `30`. |
 | `RATE_LIMIT_WINDOW_SECONDS` | no | Per-key rate-limit window duration; defaults to `60` seconds. |
@@ -185,7 +212,8 @@ docker run --env-file .env -p 8080:8080 deploydesk
 The image builds an internal Chroma store from the synthetic corpus for the
 default `VECTOR_STORE=chroma` path without copying local `.chroma` state. For
 `VECTOR_STORE=pgvector`, run Postgres separately and point `DATABASE_URL` at
-that served store; populate it with `VECTOR_STORE=pgvector DATABASE_URL=... python -m src.ingest`
+that served store; run `DATABASE_URL=... python -m src.governance` before
+governed-write traffic and populate it with `VECTOR_STORE=pgvector DATABASE_URL=... python -m src.ingest`
 before sending query traffic.
 
 ## Cloud Run Deployment (human-run)
@@ -229,16 +257,18 @@ cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg
 ```
 
 Then, in a second terminal, use the Cloud SQL `postgres` account password—not
-the local Compose `deploydesk:deploydesk` credentials—to populate the served
-store:
+the local Compose `deploydesk:deploydesk` credentials—to initialize governance
+and populate the served store:
 
 ```bash
+DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.governance
 VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.ingest
 ```
 
-The command is replace-on-ingest and can be re-run when the synthetic corpus
-changes. Keep the password out of shell history where possible (for example,
-source it from an operator-managed secret mechanism).
+The governance command is idempotent; the ingest command is replace-on-ingest
+and can be re-run when the synthetic corpus changes. Keep the password out of
+shell history where possible (for example, source it from an operator-managed
+secret mechanism).
 
 After deployment, an IAM-authorized human can find the private service URL and
 verify both endpoints without changing its IAM policy:

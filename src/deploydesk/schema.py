@@ -1,4 +1,4 @@
-"""Validated answer contracts for grounded support responses.
+"""Validated answer, trace, and governed-write contracts for support responses.
 
 The schema module is intentionally small: Ring 1 needs typed, cited answers
 that downstream CLI, eval, and observability code can consume without knowing
@@ -16,6 +16,13 @@ from pydantic import BaseModel, Field, model_validator
 MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
 IterationCause = Literal["planner_fetch", "validator_rejection"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
+ProposalStatus = Literal["pending", "rejected", "executed"]
+ProposalAuditEventType = Literal[
+    "proposal_created",
+    "proposal_approved",
+    "proposal_executed",
+    "proposal_rejected",
+]
 
 
 class Citation(BaseModel):
@@ -76,7 +83,8 @@ class Proposal(BaseModel):
         args: String-valued arguments the later executor will receive.
         rationale: Safe operator-facing reason this request needs approval.
         created_at: UTC creation time assigned before persistence.
-        status: Initial lifecycle state; Ring 3 T4a permits only ``pending``.
+        status: Lifecycle state. Only pending proposals can execute; executed
+            and rejected proposals are terminal.
     """
 
     id: UUID
@@ -84,7 +92,35 @@ class Proposal(BaseModel):
     args: dict[str, str]
     rationale: str = Field(min_length=1)
     created_at: datetime
-    status: Literal["pending"] = "pending"
+    status: ProposalStatus = "pending"
+
+
+class ProposalAuditEvent(BaseModel):
+    """One append-only governance event exposed to authorized operators.
+
+    Attributes:
+        proposal_id: Proposal whose state transition the event records.
+        event_type: Immutable lifecycle event name in chronological order.
+        created_at: UTC timestamp assigned by the persistence transition.
+        metadata: Safe action, actor, or result fields; never raw proposal arguments.
+    """
+
+    proposal_id: UUID
+    event_type: ProposalAuditEventType
+    created_at: datetime
+    metadata: dict[str, str]
+
+
+class ProposalDetail(BaseModel):
+    """A proposal together with its complete append-only audit trail.
+
+    Attributes:
+        proposal: Approval candidate and current lifecycle status.
+        audit_events: Chronologically ordered lifecycle events for the proposal.
+    """
+
+    proposal: Proposal
+    audit_events: list[ProposalAuditEvent]
 
 
 class TraceToolCall(BaseModel):

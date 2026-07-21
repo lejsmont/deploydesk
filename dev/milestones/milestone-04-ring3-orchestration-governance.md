@@ -160,15 +160,15 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (proposal store + audit log modules)
     - [ ] committed
 
-- [ ] **T4b — Approval surface + execution + end-to-end governance test**
+- [x] **T4b — Approval surface + execution + end-to-end governance test**
   - Tool: implementer + VS Code.
   - Steps: `POST /proposals/{id}/approve` and `/reject` (behind T2 auth) + a CLI equivalent. Approve executes the fixture write **exactly once**, flips status, and appends audit entries (approved/executed/rejected — who, when, result). Unknown id → 404; double-approve idempotent; reject never executes.
     End-to-end HTTP test: write question → pending proposal, nothing executed → approve → executed once → complete audit trail readable.
   - Done when:
-    - [ ] the end-to-end path above is asserted, including auth on the approval routes
-    - [ ] rejected and never-approved proposals provably never execute; re-approve does not re-execute
-    - [ ] ADR added: `docs/adr/0010-write-path-governance.md` (Context: first side-effecting action · Decision: propose → persist → human-approve → execute-once → append-only audit · Alternatives: allowlist auto-exec, TTL auto-approve, human-only manual ops · Consequences: the approval endpoint is itself a guarded write surface — see T5). Link from ARCHITECTURE.md
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (governance flow sequence)
+    - [x] the end-to-end path above is asserted, including auth on the approval routes
+    - [x] rejected and never-approved proposals provably never execute; re-approve does not re-execute
+    - [x] ADR added: `docs/adr/0010-write-path-governance.md` (Context: first side-effecting action · Decision: propose → persist → human-approve → execute-once → append-only audit · Alternatives: allowlist auto-exec, TTL auto-approve, human-only manual ops · Consequences: the approval endpoint is itself a guarded write surface — see T5). Link from ARCHITECTURE.md
+    - [x] `docs/ARCHITECTURE.md` updated in-change (governance flow sequence)
     - [ ] committed
 
 - [ ] **T5 — Prompt-injection test suite (corpus-, tool-, and query-borne; runs forever)**

@@ -143,6 +143,72 @@ def test_cli_write_intent_prints_pending_proposal_id_without_model_configuration
     proposal_store.create_pending.assert_called_once()
 
 
+def test_cli_approval_command_executes_governance_store_without_building_an_llm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the CLI exposes the same human approval transition as the HTTP route."""
+
+    proposal = Proposal(
+        id=uuid4(),
+        action="ticket_create",
+        args={"request": "Please issue a refund for customer cus_acme.", "customer_id": "cus_acme"},
+        rationale="A human must approve this account change.",
+        created_at=datetime.now(UTC),
+        status="executed",
+    )
+    governance_store = Mock()
+    governance_store.approve.return_value = proposal
+    build_llm_client = Mock()
+    monkeypatch.setattr(cli, "_build_llm_client", build_llm_client)
+    output = StringIO()
+
+    exit_code = main(
+        ["--approve", str(proposal.id), "--actor", "billing-ops"],
+        governance_store=governance_store,
+        output=output,
+        error=StringIO(),
+    )
+
+    assert exit_code == 0
+    assert f"Proposal: {proposal.id}" in output.getvalue()
+    assert "Status: executed" in output.getvalue()
+    governance_store.approve.assert_called_once_with(proposal.id, actor="billing-ops")
+    build_llm_client.assert_not_called()
+
+
+def test_cli_rejection_command_calls_governance_store_without_building_an_llm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the CLI exposes the same human rejection transition as the HTTP route."""
+
+    proposal = Proposal(
+        id=uuid4(),
+        action="ticket_create",
+        args={"request": "Please issue a refund for customer cus_acme.", "customer_id": "cus_acme"},
+        rationale="A human must approve this account change.",
+        created_at=datetime.now(UTC),
+        status="rejected",
+    )
+    governance_store = Mock()
+    governance_store.reject.return_value = proposal
+    build_llm_client = Mock()
+    monkeypatch.setattr(cli, "_build_llm_client", build_llm_client)
+    output = StringIO()
+
+    exit_code = main(
+        ["--reject", str(proposal.id), "--actor", "billing-ops"],
+        governance_store=governance_store,
+        output=output,
+        error=StringIO(),
+    )
+
+    assert exit_code == 0
+    assert f"Proposal: {proposal.id}" in output.getvalue()
+    assert "Status: rejected" in output.getvalue()
+    governance_store.reject.assert_called_once_with(proposal.id, actor="billing-ops")
+    build_llm_client.assert_not_called()
+
+
 def test_cli_loads_local_env_before_model_default_is_parsed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

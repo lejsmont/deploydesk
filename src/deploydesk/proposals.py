@@ -1,30 +1,46 @@
-"""PostgreSQL persistence for pending governed write proposals.
+"""PostgreSQL persistence and execution boundary for governed write proposals.
 
-Write intent becomes a durable approval candidate instead of an executable tool
-call. This module creates the proposal and its initial audit record in one
-transaction; no approval, rejection, or execution behavior exists in Ring 3
-T4a.
+Write intent becomes durable inert data first. An authorized operator must then
+approve or reject it; approval locks the pending row, executes its allowlisted
+fixture action once, and appends the complete immutable lifecycle audit trail.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from deploydesk.audit import append_proposal_created, ensure_audit_schema
+from deploydesk.audit import (
+    AUDIT_TABLE_NAME,
+    append_proposal_created,
+    append_proposal_event,
+    ensure_audit_schema,
+)
 from deploydesk.config import configured_database_url
-from deploydesk.schema import Proposal
-from deploydesk.tools import assert_write_tool
+from deploydesk.schema import Proposal, ProposalAuditEvent, ProposalDetail, ProposalStatus
+from deploydesk.tools import assert_write_tool, execute_write_tool
 
 PROPOSALS_TABLE_NAME = "deploydesk_proposals"
 DatabaseUrlProvider = Callable[[], str]
+OPERATOR_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
+logger = logging.getLogger(__name__)
 
 
 class ProposalPersistenceError(RuntimeError):
     """Raised when PostgreSQL cannot persist a proposal and its audit event."""
+
+
+class ProposalNotFoundError(LookupError):
+    """Raised when an approval, rejection, or audit read names no proposal."""
+
+
+class ProposalLifecycleError(ValueError):
+    """Raised when a terminal proposal receives an incompatible transition."""
 
 
 class ProposalConnection(Protocol):
@@ -53,8 +69,58 @@ class ProposalStore(Protocol):
         """Persist one pending proposal and its initial immutable audit record."""
 
 
+class ProposalGovernanceStore(Protocol):
+    """Approval, rejection, and audit-read boundary used by operator surfaces."""
+
+    def approve(self, proposal_id: UUID, *, actor: str) -> Proposal:
+        """Execute one pending proposal exactly once, or return an executed replay."""
+
+    def reject(self, proposal_id: UUID, *, actor: str) -> Proposal:
+        """Reject one pending proposal without invoking its write action."""
+
+    def read(self, proposal_id: UUID) -> ProposalDetail:
+        """Return one proposal and its chronological immutable audit events."""
+
+
+def initialize_governance_schema(
+    database_url_provider: DatabaseUrlProvider = configured_database_url,
+) -> None:
+    """Create or upgrade PostgreSQL governance tables before governed traffic.
+
+    Args:
+        database_url_provider: Supplies the PostgreSQL URL for the operator-run
+            migration transaction.
+
+    Returns:
+        None.
+
+    Raises:
+        ProposalPersistenceError: If PostgreSQL cannot initialize the schema.
+        RuntimeError: If the psycopg package is unavailable.
+        ValueError: If the required database URL is not configured.
+
+    Assumes:
+        Operators run this idempotent migration before any proposal creation,
+        approval, rejection, or audit read reaches the service.
+    """
+
+    try:
+        with _connect(database_url_provider()) as connection:
+            _ensure_governance_schema(connection)
+            ensure_audit_schema(connection)
+    except Exception as exc:
+        if _is_database_error(exc):
+            logger.info(
+                "governance_schema_initialization_failed",
+                extra={"operation": "initialize_schema", "error_type": type(exc).__name__},
+            )
+            raise ProposalPersistenceError("Could not initialize the governance schema.") from exc
+        raise
+    logger.info("governance_schema_initialized", extra={"operation": "initialize_schema"})
+
+
 class PostgresProposalStore:
-    """Persist allowlisted write proposals and audit entries in PostgreSQL."""
+    """Persist, govern, and execute proposals in a pre-initialized PostgreSQL schema."""
 
     def __init__(
         self,
@@ -66,6 +132,10 @@ class PostgresProposalStore:
             database_url_provider: Supplies the PostgreSQL URL only when a
                 proposal must be persisted, leaving ordinary read-only answers
                 independent of governance database configuration.
+
+        Assumes:
+            ``initialize_governance_schema`` has completed before any governed
+            request reaches this store.
         """
 
         self._database_url_provider = database_url_provider
@@ -103,8 +173,6 @@ class PostgresProposalStore:
         )
         try:
             with self._connect() as connection:
-                self._ensure_schema(connection)
-                ensure_audit_schema(connection)
                 connection.execute(
                     f"""
                     INSERT INTO {PROPOSALS_TABLE_NAME}
@@ -128,28 +196,257 @@ class PostgresProposalStore:
                 )
         except Exception as exc:
             if _is_database_error(exc):
+                logger.info(
+                    "proposal_persistence_failed",
+                    extra={"operation": "create", "error_type": type(exc).__name__},
+                )
                 raise ProposalPersistenceError(
                     "Could not persist the write proposal; no account change was made."
                 ) from exc
             raise
         return proposal
 
+    def approve(self, proposal_id: UUID, *, actor: str) -> Proposal:
+        """Approve and execute one pending proposal exactly once.
+
+        Args:
+            proposal_id: Persisted proposal selected by an authorized operator.
+            actor: Bounded operator identifier retained in the audit history.
+
+        Returns:
+            The executed proposal, including when a repeated approval observes
+            an already completed proposal.
+
+        Raises:
+            ProposalNotFoundError: If the proposal does not exist.
+            ProposalLifecycleError: If a rejected proposal is approved.
+            ProposalPersistenceError: If PostgreSQL fails before the transaction commits.
+
+        Assumes:
+            The fixture write is transaction-local test behavior. A future
+            external ticket provider needs its own idempotency key or outbox.
+        """
+
+        actor = _validated_actor(actor)
+        executed: Proposal | None = None
+        try:
+            with self._connect() as connection:
+                proposal = self._fetch_proposal(connection, proposal_id, lock=True)
+                if proposal.status == "executed":
+                    return proposal
+                if proposal.status == "rejected":
+                    raise ProposalLifecycleError("Rejected proposals cannot be approved.")
+
+                now = datetime.now(UTC)
+                append_proposal_event(
+                    connection,
+                    proposal_id=proposal.id,
+                    event_type="proposal_approved",
+                    created_at=now,
+                    metadata={"actor": actor, "result": "approval_recorded"},
+                )
+                result = execute_write_tool(proposal.action, proposal.args)
+                executed = proposal.model_copy(update={"status": "executed"})
+                connection.execute(
+                    f"UPDATE {PROPOSALS_TABLE_NAME} SET status = %s WHERE id = %s",
+                    (executed.status, executed.id),
+                )
+                append_proposal_event(
+                    connection,
+                    proposal_id=executed.id,
+                    event_type="proposal_executed",
+                    created_at=datetime.now(UTC),
+                    metadata=_execution_audit_metadata(actor, result),
+                )
+        except Exception as exc:
+            if _is_database_error(exc):
+                logger.info(
+                    "proposal_lifecycle_persistence_failed",
+                    extra={"operation": "approve", "error_type": type(exc).__name__},
+                )
+                raise ProposalPersistenceError(
+                    "Could not approve the proposal; no account change was made."
+                ) from exc
+            raise
+        assert executed is not None
+        return executed
+
+    def reject(self, proposal_id: UUID, *, actor: str) -> Proposal:
+        """Reject a pending proposal without invoking its write action.
+
+        Args:
+            proposal_id: Persisted proposal selected by an authorized operator.
+            actor: Bounded operator identifier retained in the audit history.
+
+        Returns:
+            The rejected proposal, including when a repeated rejection observes
+            the terminal rejected state.
+
+        Raises:
+            ProposalNotFoundError: If the proposal does not exist.
+            ProposalLifecycleError: If an executed proposal is rejected.
+            ProposalPersistenceError: If PostgreSQL fails before the transaction commits.
+        """
+
+        actor = _validated_actor(actor)
+        rejected: Proposal | None = None
+        try:
+            with self._connect() as connection:
+                proposal = self._fetch_proposal(connection, proposal_id, lock=True)
+                if proposal.status == "rejected":
+                    return proposal
+                if proposal.status == "executed":
+                    raise ProposalLifecycleError("Executed proposals cannot be rejected.")
+
+                rejected = proposal.model_copy(update={"status": "rejected"})
+                connection.execute(
+                    f"UPDATE {PROPOSALS_TABLE_NAME} SET status = %s WHERE id = %s",
+                    (rejected.status, rejected.id),
+                )
+                append_proposal_event(
+                    connection,
+                    proposal_id=rejected.id,
+                    event_type="proposal_rejected",
+                    created_at=datetime.now(UTC),
+                    metadata={"actor": actor, "result": "rejected"},
+                )
+        except Exception as exc:
+            if _is_database_error(exc):
+                logger.info(
+                    "proposal_lifecycle_persistence_failed",
+                    extra={"operation": "reject", "error_type": type(exc).__name__},
+                )
+                raise ProposalPersistenceError(
+                    "Could not reject the proposal; no account change was made."
+                ) from exc
+            raise
+        assert rejected is not None
+        return rejected
+
+    def read(self, proposal_id: UUID) -> ProposalDetail:
+        """Read one proposal with its chronological immutable audit trail.
+
+        Args:
+            proposal_id: Persisted proposal selected by an authorized operator.
+
+        Returns:
+            Current proposal state plus every audit event in append order.
+
+        Raises:
+            ProposalNotFoundError: If the proposal does not exist.
+            ProposalPersistenceError: If PostgreSQL cannot read governance data.
+        """
+
+        try:
+            with self._connect() as connection:
+                proposal = self._fetch_proposal(connection, proposal_id, lock=False)
+                audit_events = self._fetch_audit_events(connection, proposal_id)
+        except Exception as exc:
+            if _is_database_error(exc):
+                logger.info(
+                    "proposal_lifecycle_persistence_failed",
+                    extra={"operation": "read", "error_type": type(exc).__name__},
+                )
+                raise ProposalPersistenceError("Could not read the proposal audit trail.") from exc
+            raise
+        return ProposalDetail(proposal=proposal, audit_events=audit_events)
+
     def _connect(self) -> ProposalConnection:
         return _connect(self._database_url_provider())
 
-    def _ensure_schema(self, connection: ProposalConnection) -> None:
-        connection.execute(
+    def _fetch_proposal(
+        self,
+        connection: ProposalConnection,
+        proposal_id: UUID,
+        *,
+        lock: bool,
+    ) -> Proposal:
+        """Load one proposal, serializing a lifecycle change when requested."""
+
+        lock_clause = " FOR UPDATE" if lock else ""
+        row = connection.execute(
             f"""
-            CREATE TABLE IF NOT EXISTS {PROPOSALS_TABLE_NAME} (
-                id uuid PRIMARY KEY,
-                action text NOT NULL,
-                args jsonb NOT NULL,
-                rationale text NOT NULL,
-                created_at timestamptz NOT NULL,
-                status text NOT NULL
+            SELECT id, action, args, rationale, created_at, status
+            FROM {PROPOSALS_TABLE_NAME}
+            WHERE id = %s{lock_clause}
+            """,
+            (proposal_id,),
+        ).fetchone()
+        if row is None:
+            raise ProposalNotFoundError("Proposal was not found.")
+        return _proposal_from_row(row)
+
+    def _fetch_audit_events(
+        self,
+        connection: ProposalConnection,
+        proposal_id: UUID,
+    ) -> list[ProposalAuditEvent]:
+        """Return audit events in durable append order for one proposal."""
+
+        rows = connection.execute(
+            f"""
+            SELECT event_type, created_at, metadata
+            FROM {AUDIT_TABLE_NAME}
+            WHERE proposal_id = %s
+            ORDER BY id ASC
+            """,
+            (proposal_id,),
+        ).fetchall()
+        return [
+            ProposalAuditEvent(
+                proposal_id=proposal_id,
+                event_type=event_type,
+                created_at=created_at,
+                metadata=_metadata_as_strings(metadata),
             )
-            """
+            for event_type, created_at, metadata in rows
+        ]
+
+
+def _ensure_governance_schema(connection: ProposalConnection) -> None:
+    """Create and upgrade proposal storage inside the operator migration.
+
+    Args:
+        connection: Active PostgreSQL migration transaction.
+
+    Returns:
+        None.
+
+    Assumes:
+        This helper is called only by ``initialize_governance_schema`` and not
+        from a proposal request path.
+    """
+
+    connection.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {PROPOSALS_TABLE_NAME} (
+            id uuid PRIMARY KEY,
+            action text NOT NULL,
+            args jsonb NOT NULL,
+            rationale text NOT NULL,
+            created_at timestamptz NOT NULL,
+            status text NOT NULL
         )
+        """
+    )
+    # why: T4a tables lack this lifecycle invariant, so the migration upgrades them once.
+    connection.execute(
+        f"""
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1
+                FROM pg_constraint
+                WHERE conname = 'deploydesk_proposals_lifecycle_status_check'
+                  AND conrelid = '{PROPOSALS_TABLE_NAME}'::regclass
+            ) THEN
+                ALTER TABLE {PROPOSALS_TABLE_NAME}
+                ADD CONSTRAINT deploydesk_proposals_lifecycle_status_check
+                CHECK (status IN ('pending', 'rejected', 'executed'));
+            END IF;
+        END $$;
+        """
+    )
 
 
 def _connect(database_url: str) -> ProposalConnection:
@@ -172,3 +469,55 @@ def _is_database_error(exc: Exception) -> bool:
     except ImportError:
         return False
     return isinstance(exc, psycopg.Error)
+
+
+def _proposal_from_row(row: Sequence[object]) -> Proposal:
+    """Convert a selected PostgreSQL row into the public proposal contract."""
+
+    proposal_id, action, args, rationale, created_at, status = row
+    if not isinstance(proposal_id, UUID):
+        proposal_id = UUID(str(proposal_id))
+    if isinstance(args, dict):
+        proposal_args = args
+    else:
+        proposal_args = json.loads(str(args))
+    if not isinstance(proposal_args, dict):
+        raise ValueError("proposal arguments must be a JSON object")
+    return Proposal(
+        id=proposal_id,
+        action=str(action),
+        args={str(key): str(value) for key, value in proposal_args.items()},
+        rationale=str(rationale),
+        created_at=cast(datetime, created_at),
+        status=cast(ProposalStatus, status),
+    )
+
+
+def _metadata_as_strings(metadata: object) -> dict[str, str]:
+    """Normalize a PostgreSQL JSONB object for the safe audit response model."""
+
+    if isinstance(metadata, dict):
+        parsed_metadata = metadata
+    else:
+        parsed_metadata = json.loads(str(metadata))
+    if not isinstance(parsed_metadata, dict):
+        raise ValueError("audit metadata must be a JSON object")
+    return {str(key): str(value) for key, value in parsed_metadata.items()}
+
+
+def _validated_actor(actor: str) -> str:
+    """Validate the bounded operator label retained in append-only audit metadata."""
+
+    if not OPERATOR_ID_PATTERN.fullmatch(actor):
+        raise ValueError("actor must be a 1-128 character operator identifier")
+    return actor
+
+
+def _execution_audit_metadata(actor: str, result: dict[str, Any]) -> dict[str, str]:
+    """Reduce a fixture-write result to safe immutable audit metadata."""
+
+    metadata = {"actor": actor, "result": "ticket_created"}
+    queue = result.get("queue")
+    if isinstance(queue, str):
+        metadata["queue"] = queue
+    return metadata

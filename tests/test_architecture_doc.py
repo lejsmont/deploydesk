@@ -24,7 +24,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
         "## Scenarios",
-        "## Reflects: m4-ring3 T4a pending write proposals + append-only audit (2026-07-20)",
+        "## Reflects: m4-ring3 T4b approval surface + execute-once audit (2026-07-21)",
     ]
 
 
@@ -132,6 +132,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/config.py",
         "../src/deploydesk/eval.py",
         "../src/deploydesk/embeddings.py",
+        "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
         "../src/deploydesk/llm.py",
         "../src/deploydesk/obs.py",
@@ -144,6 +145,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",
         "../src/app.py",
+        "../src/governance.py",
         "../src/ingest.py",
     ):
         assert module_path in text
@@ -192,6 +194,24 @@ def test_architecture_doc_links_runtime_validator_decision() -> None:
     assert "adr/0011-runtime-validator.md" in text
 
 
+def test_architecture_doc_links_write_path_governance_decision() -> None:
+    """Assert the system map links the human approval and execute-once decision."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    assert "ADR-0010" in text
+    assert "adr/0010-write-path-governance.md" in text
+
+
+def test_architecture_doc_links_governance_schema_migration_decision() -> None:
+    """Assert the system map links the request-DDL boundary decision."""
+
+    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    assert "ADR-0012" in text
+    assert "adr/0012-governance-schema-migration.md" in text
+
+
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
     """Assert each package module appears in at least one diagram."""
 
@@ -208,6 +228,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "config.py",
         "embeddings.py",
         "eval.py",
+        "governance.py",
         "ingest.py",
         "llm.py",
         "obs.py",
