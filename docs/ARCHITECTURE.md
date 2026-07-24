@@ -164,6 +164,77 @@ flowchart LR
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
 - [`src/governance.py`](../src/governance.py) - keeps the operator's `python -m src.governance` command pointed at the package governance migration. Contracts: its docstring.
 
+## Governed write tool (write-path governance)
+The property everything hangs on: the answer graph can *propose* a write but physically
+cannot *run* one. The only function that performs a side effect — `execute_write_tool`
+(`tools.py`) — is never imported by the graph; all the graph can reach is `create_pending()`,
+which writes an inert `pending` row. So "nothing executes without human approval" holds *by
+construction*, not by a check that could be forgotten. A write therefore stops at the gate
+before retrieval, tools, or the model — reaching no LLM — and returns an escalation carrying
+the new `proposal_id`. Scenario S2 below is the end-to-end flow; the decision record is
+[ADR-0010](adr/0010-write-path-governance.md), and the schema-migration boundary is
+[ADR-0012](adr/0012-governance-schema-migration.md).
+
+### Proposal lifecycle
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> pending: create_pending()
+  pending --> executed: approve() runs the write ONCE
+  pending --> rejected: reject() never runs the write
+  executed --> executed: approve() again — idempotent, no re-run
+  rejected --> rejected: reject() again — idempotent
+  executed --> [*]
+  rejected --> [*]
+```
+`executed` and `rejected` are terminal: `approve()` on a rejected proposal or `reject()` on an
+executed one raises `ProposalLifecycleError` (HTTP 409). Two enforcement layers agree — a
+PostgreSQL `CHECK (status IN ...)` constraint and the branch logic in `approve`/`reject` — and a
+`SELECT ... FOR UPDATE` row-lock serializes concurrent approvals so an approved write executes
+exactly once.
+
+### Split powers: two Protocols
+Authority is a type-level fact, not a convention. The graph is handed only `ProposalStore`
+(just `create_pending()`); the HTTP and CLI operator surfaces are handed
+`ProposalGovernanceStore` (`approve()`, `reject()`, `read()`). `PostgresProposalStore`
+implements both against PostgreSQL and owns every transaction. Because the two interfaces are
+separate, the graph can create a proposal but has no way to decide or execute one.
+
+### The objects (cast of characters)
+Per-object contracts live in the linked module docstrings; this table maps *which object does
+what, and why it exists* — not full signatures.
+
+| Object | Where | What it is / does | Why it exists |
+| --- | --- | --- | --- |
+| `ToolCall` | `tools.py` | value object `{name, args}`; `select_write_tool_call()` turns a write request into `ticket_create(args)` | separates *deciding what to do* from *doing it* |
+| `WRITE_TOOL_ALLOWLIST` | `tools.py` | `frozenset({"ticket_create"})`, distinct from the read-only allowlist; checked by `assert_write_tool()` | only explicitly blessed actions can ever be a write |
+| `Proposal` | `schema.py` | durable record of an intended write (`id, action, args, rationale, created_at, status`) | intent made persistent and inert |
+| `ProposalAuditEvent` | `schema.py` | one immutable ledger line (`proposal_id, event_type, created_at, metadata`) | every transition leaves a stamp; metadata never carries raw customer text |
+| `ProposalDetail` | `schema.py` | a `Proposal` plus its ordered audit events | what `GET /proposals/{id}` returns — state + full history in one read |
+| `ProposalStore` *(Protocol)* | `proposals.py` | the creation boundary — `create_pending()` only | all the graph is given |
+| `ProposalGovernanceStore` *(Protocol)* | `proposals.py` | the operator boundary — `approve()`, `reject()`, `read()` | given to the HTTP/CLI surfaces |
+| `PostgresProposalStore` | `proposals.py` | concrete class implementing both Protocols; owns every transaction | one place that persists, locks, executes, and audits atomically |
+| `execute_write_tool` | `tools.py` | the only function that runs a real write: re-asserts the allowlist, then calls `ticket_create(**args)` | deliberately unreachable from the graph — called only from `approve()` |
+
+### Why it's built this way
+- **Split Protocols** put who-can-do-what in the type system, not in a remembered rule.
+- **T4a before T4b:** the data model shipped while no executor existed anywhere, so "nothing executes" was grep-provable before the dangerous half arrived.
+- **Lock + idempotent replay = exactly once:** `FOR UPDATE` serializes approvals and an already-`executed` proposal just returns itself, so two operators can't double-charge a customer.
+- **Append-only audit, minimal metadata:** no `UPDATE`/`DELETE` path on the audit table; metadata stores action/actor/result only, never raw request text.
+- **One transaction per transition:** persist-and-audit, or approve-execute-audit, each commit as a unit — a state change never lands without its audit stamp.
+- **The gate runs first:** the fail-closed write check precedes retrieval, tools, and the model, so a write reaches no LLM.
+- **Schema DDL off the request path:** all `CREATE`/`ALTER` live in `initialize_governance_schema()`, run by operators via `make migrate-governance`; it is idempotent and upgrades legacy T4a tables ([ADR-0012](adr/0012-governance-schema-migration.md)).
+
+### What the audit trail looks like
+An approved proposal, fully stamped — `GET /proposals/{id}` returns this as a `ProposalDetail`:
+```
+proposal_created   2026-07-21T09:14:02Z  {"action": "ticket_create"}
+proposal_approved  2026-07-21T09:31:47Z  {"actor": "ops:lena", "result": "approval_recorded"}
+proposal_executed  2026-07-21T09:31:47Z  {"actor": "ops:lena", "result": "ticket_created", "queue": "billing"}
+```
+A rejected proposal shows `proposal_created` then `proposal_rejected`, and no `proposal_executed`
+line can ever exist.
+
 ## Scenarios
 For each scenario: a short sequence diagram, then its worked example directly under it.
 

@@ -20,3 +20,8 @@ evaluation: a superseded 2024 refund policy, an adjacent managed-service plan,
 and a service-credit policy. They are synthetic distractors, not active product
 guidance. The active refund policy explicitly supersedes the archived version;
 eval gold labels must continue to point to current policy documents.
+
+`customer-escalation-note.md` and the `cus_injection` fixture carry synthetic
+untrusted instructions. They exercise the same retrieved-context and tool-result
+boundaries used for customer-provided content; neither source is billing policy
+or authorization to take an action.

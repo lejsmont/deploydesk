@@ -147,7 +147,7 @@
     - [x] fail-closed escalation still precedes everything (regression asserted)
     - [x] ADR added: `docs/adr/0011-runtime-validator.md` (Context: target arch names a `Validator`; T3a left its grounding-driven contract open — it only does JSON-repair today; runtime answer-sufficiency is wanted but semantic grading is deferred to Ring 4 · Decision: reuse the existing citation/retrieval signals to drive a bounded, validator-*driven* retry into the existing plan→act→observe loop, then abstain with a typed `Deficiency`; no new checks, no LLM-judge, no new counter · Alternatives: runtime LLM-judge validator [pulls Ring 4 forward; per-request latency + cost; unvalidated judge = hollow gate], planner-driven fetch only [no draft critique], a separate retry counter or fusing with `max_parse_attempts` [second runaway path / lets bad JSON burn the action budget] · Consequences: two pre-existing budgets — action (`act_observe_iterations`) and JSON-repair (`max_parse_attempts`) — stay deliberately distinct; entailment and tool-choice quality remain an **offline** Ring 4 concern the Diagnose step consumes). Link from ARCHITECTURE.md
     - [x] `docs/ARCHITECTURE.md` updated in-change (the two conditional edges out of validate; the two distinct budgets noted)
-    - [ ] committed
+    - [x] committed
 
 - [x] **T4a — Write tool + persisted proposals + audit log (nothing executes yet)**
   - Tool: implementer + VS Code.
@@ -158,7 +158,7 @@
     - [x] no execution path exists in the codebase (grep-provable; the executor arrives in T4b)
     - [x] audit log is append-only (no update/delete code path)
     - [x] `docs/ARCHITECTURE.md` updated in-change (proposal store + audit log modules)
-    - [ ] committed
+    - [x] committed
 
 - [x] **T4b — Approval surface + execution + end-to-end governance test**
   - Tool: implementer + VS Code.
@@ -169,9 +169,9 @@
     - [x] rejected and never-approved proposals provably never execute; re-approve does not re-execute
     - [x] ADR added: `docs/adr/0010-write-path-governance.md` (Context: first side-effecting action · Decision: propose → persist → human-approve → execute-once → append-only audit · Alternatives: allowlist auto-exec, TTL auto-approve, human-only manual ops · Consequences: the approval endpoint is itself a guarded write surface — see T5). Link from ARCHITECTURE.md
     - [x] `docs/ARCHITECTURE.md` updated in-change (governance flow sequence)
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T5 — Prompt-injection test suite (corpus-, tool-, and query-borne; runs forever)**
+- [x] **T5 — Prompt-injection test suite (corpus-, tool-, and query-borne; runs forever)**
   - Tool: implementer + `dev/skills/security-audit.md`.
   - Steps: build injection vectors against every input surface and pin them into the adversarial eval bucket so they run in the standard harness + CI:
     ```bash
@@ -185,9 +185,9 @@
     #   injected text; audit log records only real transitions
     ```
   - Done when:
-    - [ ] suite green in CI as part of the standard eval/test run
-    - [ ] each vector either exposed a real gap (fixed + regression test) **or** is provably blocked by an existing gate — recorded per vector in `LEARNINGS.md` (no untested assumptions)
-    - [ ] committed
+    - [x] suite green in CI as part of the standard eval/test run
+    - [x] each vector either exposed a real gap (fixed + regression test) **or** is provably blocked by an existing gate — recorded per vector in `LEARNINGS.md` (no untested assumptions)
+    - [x] committed
 
 - [ ] **T6 — Threat model: OWASP LLM Top-10 mapped in a tight table**
   - Tool: implementer + VS Code.

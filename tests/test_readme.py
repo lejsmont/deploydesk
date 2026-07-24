@@ -14,19 +14,20 @@ def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
     text = README.read_text(encoding="utf-8")
 
     assert "## Ring 1 Eval Summary" in text
-    assert "evals/reports/2026-07-19.md" in text
+    assert "evals/reports/2026-07-22.md" in text
     assert (
-        "| product_mock | 48 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | "
+        "| product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | "
         "1.00 | 1.00 | 1.00 | 0.00 | $0.00 |"
     ) in text
     assert (
-        "| baseline_extract | 48 | 0.62 | 0.98 | 1.00 | 0.94 | 0.81 | "
-        "0.79 | 0.90 | 0.50 | 0.19 | $0.00 |"
+        "| baseline_extract | 53 | 0.58 | 0.98 | 1.00 | 0.91 | 0.81 | "
+        "0.79 | 1.00 | 0.48 | 0.21 | $0.00 |"
     ) in text
     assert "t0_current_refund_over_archived" in text
     assert "superseded 2024 refund policy" in text
-    assert "9 of 9 expected read-only tool calls" in text
-    assert "9 of 18 expected" in text
+    assert "corpus-, tool-, and" in text
+    assert "10 of 10 expected read-only tool calls" in text
+    assert "recall is 0.48" in text
     assert "retains Chroma" in text
     assert "LangGraph" in text
     assert "gate → plan → act → observe → generate → validate" in " ".join(text.split())

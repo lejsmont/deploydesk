@@ -22,7 +22,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from deploydesk.answer import answer_with_trace, baseline_extract
+from deploydesk.answer import _escape_prompt_boundaries, answer_with_trace, baseline_extract
 from deploydesk.config import project_root_from
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.retrieve import Chunk, retrieve
@@ -213,7 +213,7 @@ class LabelBackedLLMClient:
     """Mock LLM client that returns schema-valid answers from eval labels.
 
     Args:
-        cases: Eval cases keyed by question.
+        cases: Eval cases keyed by their production-rendered question text.
 
     Assumes:
         Prompts contain the original question and retrieved chunk metadata from
@@ -221,7 +221,10 @@ class LabelBackedLLMClient:
     """
 
     def __init__(self, cases: Iterable[EvalCase]) -> None:
-        self._cases_by_question = {case.question: case for case in cases}
+        # why: The mock reads the rendered prompt, so its key must match production's boundary escaping.
+        self._cases_by_question = {
+            _escape_prompt_boundaries(case.question): case for case in cases
+        }
 
     def generate(self, prompt: str) -> str:
         """Generate a deterministic JSON answer for an eval prompt.
@@ -659,7 +662,11 @@ def _display_path(path: Path) -> str:
 
 
 def _extract_prompt_question(prompt: str) -> str:
-    match = re.search(r"Question:\n(?P<question>.*?)\n\nContext:", prompt, flags=re.DOTALL)
+    match = re.search(
+        r"Question:\nQUESTION_START\n(?P<question>.*?)\nQUESTION_END\n\nContext:",
+        prompt,
+        flags=re.DOTALL,
+    )
     if not match:
         raise KeyError("prompt question not found")
     return match.group("question")

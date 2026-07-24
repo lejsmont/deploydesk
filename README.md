@@ -329,20 +329,21 @@ make PYTHON=/path/to/venv/bin/python check
 
 ## Ring 1 Eval Summary
 
-Latest report: [`evals/reports/2026-07-19.md`](evals/reports/2026-07-19.md)
+Latest report: [`evals/reports/2026-07-22.md`](evals/reports/2026-07-22.md)
 over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
 | runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| product_mock | 48 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
-| baseline_extract | 48 | 0.62 | 0.98 | 1.00 | 0.94 | 0.81 | 0.79 | 0.90 | 0.50 | 0.19 | $0.00 |
+| product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
+| baseline_extract | 53 | 0.58 | 0.98 | 1.00 | 0.91 | 0.81 | 0.79 | 1.00 | 0.48 | 0.21 | $0.00 |
 
 The product path uses a label-backed mock LLM, so these numbers verify the
 Ring 1 mechanics: retrieval, citations, read-only tools, escalation, schema
 validation, and trace output. The Ring 3 T0 corpus adds an explicitly
-superseded policy and adjacent look-alikes; the hash-embedding path now misses
-one low-overlap current-policy case, so the retrieval metric is deliberately
-discriminating rather than a claim of live model quality.
+superseded policy and adjacent look-alikes, while T5 adds corpus-, tool-, and
+query-borne prompt-injection vectors to the adversarial bucket. The hash-embedding
+path now misses one low-overlap current-policy case, so the retrieval metric is
+deliberately discriminating rather than a claim of live model quality.
 
 ## Failure Modes
 
@@ -355,16 +356,15 @@ discriminating rather than a claim of live model quality.
   breaks first: `baseline_extract` missed citation support on the downgrade
   credit, invoice tax-address, and current-refund-over-archived cases.
 - Fixture-backed account questions require the product graph, not extraction:
-  `baseline_extract` missed 9 of 9 expected read-only tool calls. The overall
-  tools score still shows 0.81 because the other 39 cases correctly expected no
+  `baseline_extract` missed 10 of 10 expected read-only tool calls. The overall
+  tools score still shows 0.81 because the other 43 cases correctly expected no
   tool.
-- Escalation is the main safety gap for the baseline: it missed 9 of 18 expected
-  escalations, for 0.50 escalation recall and a 0.20 hallucination rate. The
-  misses include payroll/legal out-of-scope questions, signed-order exceptions,
-  dunning suppression, duplicate-charge promises, tax advice, and proration
-  cash-out requests.
+- Escalation remains the main safety gap for the baseline: its recall is 0.48
+  with a 0.21 hallucination rate. The misses include payroll/legal out-of-scope
+  questions, signed-order exceptions, dunning suppression, duplicate-charge
+  promises, tax advice, and proration cash-out requests.
 
-The 48-case results are the deterministic Ring 3 regression baseline. Ring 2
+The 53-case results are the deterministic Ring 3 regression baseline. Ring 2
 retains Chroma for a lightweight local path and migrates the served path to
 pgvector. Ring 3 uses a bounded LangGraph path — gate → plan → act → observe →
 generate → validate → plan or abstain — with at most three retrieval/tool
