@@ -30,13 +30,20 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
 
     phony_line = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
-    for target in ("test", "migrate-governance", "lint", "typecheck", "check"):
+    for target in ("test", "migrate-governance", "eval-live", "lint", "typecheck", "check"):
         assert target in phony_line.split()
     assert "test:\n\t$(PYTHON) -m pytest -q" in makefile
     assert "migrate-governance:\n\t$(PYTHON) -m src.governance" in makefile
+    assert (
+        "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
+        "--runner product_live --report"
+    ) in makefile
     assert "lint:\n\t$(PYTHON) -m ruff check ." in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
-    assert "check: lint typecheck test" in makefile
+    check_line = next(line for line in makefile.splitlines() if line.startswith("check:"))
+    check_dependencies = check_line.split(":", maxsplit=1)[1].split()
+    assert check_dependencies == ["lint", "typecheck", "test"]
+    assert "eval-live" not in check_dependencies
 
 
 def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:

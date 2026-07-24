@@ -8,6 +8,7 @@ root.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 from pathlib import Path
@@ -210,6 +211,40 @@ def configured_llm_api_key() -> str:
     raise ValueError("LLM_API_KEY or ANTHROPIC_API_KEY is required for live LLM calls")
 
 
+def configured_live_eval_input_cost_per_mtok() -> float:
+    """Return the current live-eval input-token price in USD per million tokens.
+
+    Returns:
+        Positive decimal from ``LIVE_EVAL_INPUT_USD_PER_MTOK``.
+
+    Raises:
+        ValueError: If the variable is blank, non-numeric, or non-positive.
+
+    Assumes:
+        The human running the billable eval supplies the rate for the selected
+        model instead of relying on a hard-coded, potentially stale price.
+    """
+
+    return _configured_positive_float("LIVE_EVAL_INPUT_USD_PER_MTOK")
+
+
+def configured_live_eval_output_cost_per_mtok() -> float:
+    """Return the current live-eval output-token price in USD per million tokens.
+
+    Returns:
+        Positive decimal from ``LIVE_EVAL_OUTPUT_USD_PER_MTOK``.
+
+    Raises:
+        ValueError: If the variable is blank, non-numeric, or non-positive.
+
+    Assumes:
+        The human running the billable eval supplies the rate for the selected
+        model instead of relying on a hard-coded, potentially stale price.
+    """
+
+    return _configured_positive_float("LIVE_EVAL_OUTPUT_USD_PER_MTOK")
+
+
 def configured_api_key() -> str:
     """Return the API key that protects HTTP query and mutation routes.
 
@@ -283,6 +318,17 @@ def _configured_positive_int(variable_name: str, default: int) -> int:
         raise ValueError(f"{variable_name} must be a positive integer") from exc
     if value <= 0:
         raise ValueError(f"{variable_name} must be a positive integer")
+    return value
+
+
+def _configured_positive_float(variable_name: str) -> float:
+    raw_value = os.environ.get(variable_name, "").strip()
+    try:
+        value = float(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"{variable_name} must be a positive number") from exc
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{variable_name} must be a positive number")
     return value
 
 

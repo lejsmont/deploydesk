@@ -3,7 +3,7 @@ PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
 PGVECTOR_COMPOSE_PROJECT ?= deploydesk-pgvector-test
 
-.PHONY: test test-pgvector migrate-governance lint typecheck check
+.PHONY: test test-pgvector migrate-governance eval-live lint typecheck check
 
 test:
 	$(PYTHON) -m pytest -q
@@ -16,6 +16,10 @@ test-pgvector:
 	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.governance
 	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m pytest -q -m requires_database_url
 	VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.eval --runner product_mock
+
+# why: This calls a paid model API, so a human invokes it explicitly and it never enters `check`.
+eval-live:
+	EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval --runner product_live --report
 
 lint:
 	$(PYTHON) -m ruff check .

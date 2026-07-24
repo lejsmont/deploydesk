@@ -45,6 +45,11 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "## CLI Commands" in text
     assert 'python -m src.eval --runner product_mock' in text
     assert 'python -m src.eval --report' in text
+    assert "### Live-model eval (human-run, billable)" in text
+    assert "make eval-live" in text
+    assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
+    assert "LIVE_EVAL_OUTPUT_USD_PER_MTOK" in text
+    assert "YYYY-MM-DD-live.md" in text
     assert 'python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text
     assert (
         'python -m src.cli "What plan and renewal date does cus_acme have for this workspace?"'

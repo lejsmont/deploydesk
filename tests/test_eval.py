@@ -13,6 +13,7 @@ import deploydesk.answer as answer_module
 import deploydesk.eval as eval_module
 from deploydesk.eval import (
     DEFAULT_DATASET_PATH,
+    LIVE_RUNNER,
     RUNNERS,
     CaseResult,
     EvalCase,
@@ -26,6 +27,7 @@ from deploydesk.eval import (
     write_report,
 )
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
+from deploydesk.llm import LLMUsage
 from deploydesk.retrieve import retrieve
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation
 
@@ -68,6 +70,7 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
         for case in chunk_labeled_cases
         for chunk_id in case.expected_chunk_ids
     )
+    assert LIVE_RUNNER not in RUNNERS
 
 
 def test_chained_eval_case_requires_subscription_then_plan_policy() -> None:
@@ -291,11 +294,13 @@ def test_eval_refreshes_store_through_shared_ingestion_path(
         runner: str,
         chroma_dir: Path,
         cases: list[EvalCase],
+        client: object | None = None,
     ) -> CaseResult:
         """Return a deterministic result after the refresh boundary is exercised."""
 
         assert chroma_dir == tmp_path / "chroma"
         assert cases == [case]
+        assert client is None
         return _case_result(
             f"{runner}-unit",
             expects_escalation=False,
@@ -310,6 +315,312 @@ def test_eval_refreshes_store_through_shared_ingestion_path(
     assert calls == [
         {"corpus_dir": DEFAULT_CORPUS_DIR, "chroma_dir": tmp_path / "chroma"}
     ]
+
+
+def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the billable runner keeps deterministic grading and records real usage.
+
+    Args:
+        tmp_path: Pytest-managed directory for isolated report state.
+        monkeypatch: Pytest fixture for the embedding, model, and ingestion boundaries.
+    """
+
+    case = EvalCase(
+        id="live-unit",
+        category="answerable",
+        question="What is the annual renewal refund window?",
+        expects_escalation=False,
+    )
+    captured: dict[str, str] = {}
+
+    class FakeLiveClient:
+        """Live-client stand-in that exposes deterministic provider token usage."""
+
+        def __init__(self, *, model: str, api_key: str) -> None:
+            captured["model"] = model
+            captured["api_key"] = api_key
+            self._usage = LLMUsage()
+
+        @property
+        def usage(self) -> LLMUsage:
+            """Return the provider usage accumulated by the fake eval invocation."""
+
+            return self._usage
+
+        def record_usage(self) -> None:
+            """Simulate the token accounting produced by one real model response."""
+
+            self._usage = LLMUsage(input_tokens=1200, output_tokens=300)
+
+    def ingest_for_live(*, corpus_dir: Path, chroma_dir: Path) -> int:
+        """Avoid an ONNX download while verifying live-runner composition."""
+
+        assert corpus_dir == DEFAULT_CORPUS_DIR
+        assert chroma_dir == tmp_path / "chroma"
+        return 1
+
+    def run_case_for_live(
+        _case: EvalCase,
+        *,
+        runner: str,
+        chroma_dir: Path,
+        cases: list[EvalCase],
+        client: object | None = None,
+    ) -> CaseResult:
+        """Record that product_live reaches the existing LLM client boundary."""
+
+        assert runner == LIVE_RUNNER
+        assert chroma_dir == tmp_path / "chroma"
+        assert cases == [case]
+        assert isinstance(client, FakeLiveClient)
+        client.record_usage()
+        return _case_result(_case.id, expects_escalation=False, needs_escalation=False)
+
+    monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
+    monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "local")
+    monkeypatch.setattr(eval_module, "configured_llm_model", lambda: "claude-test")
+    monkeypatch.setattr(eval_module, "configured_llm_api_key", lambda: "test-key")
+    monkeypatch.setattr(eval_module, "configured_live_eval_input_cost_per_mtok", lambda: 1.5)
+    monkeypatch.setattr(eval_module, "configured_live_eval_output_cost_per_mtok", lambda: 6.0)
+    monkeypatch.setattr(eval_module, "AnthropicLLMClient", FakeLiveClient)
+    monkeypatch.setattr(eval_module, "ingest_corpus", ingest_for_live)
+    monkeypatch.setattr(eval_module, "_run_case", run_case_for_live)
+
+    report = run_evaluations(
+        [case],
+        chroma_dir=tmp_path / "chroma",
+        runners=[LIVE_RUNNER],
+    )
+    metrics = report.reports[0].metrics
+    report_path = write_report(
+        report,
+        report_dir=tmp_path / "reports",
+        report_date=date(2026, 7, 24),
+    )
+
+    assert captured == {"model": "claude-test", "api_key": "test-key"}
+    assert metrics.runner == LIVE_RUNNER
+    assert metrics.input_tokens == 1200
+    assert metrics.output_tokens == 300
+    assert metrics.cost_usd == 0.0036
+    assert report_path.name == "2026-07-24-live.md"
+    rendered = report_path.read_text(encoding="utf-8")
+    assert "## Live-model usage" in rendered
+    assert "1200 input tokens at $1.5000/MTok + 300 output tokens at $6.0000/MTok = $0.003600" in rendered
+
+
+def test_run_case_product_live_requires_client_and_wires_it_to_graph(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert product_live fails fast without a client and passes one through unchanged.
+
+    Args:
+        tmp_path: Pytest-managed directory used as the requested Chroma location.
+        monkeypatch: Pytest fixture for the graph boundary.
+    """
+
+    case = EvalCase(
+        id="live-client-wiring",
+        category="out_of_scope",
+        question="Can you compare DeployDesk against our biggest competitor?",
+        expects_escalation=True,
+    )
+    live_client = object()
+    captured: dict[str, object] = {}
+    answer_run = AnswerRun(
+        answer=Answer(
+            text="This request needs escalation.",
+            citations=[],
+            confidence=0.6,
+            needs_escalation=True,
+        ),
+        trace=AnswerTrace(
+            retrieved_chunk_ids=[],
+            tool_calls=[],
+            final_decision="escalated",
+        ),
+    )
+
+    def answer_with_live_client(
+        question: str,
+        *,
+        client: object,
+        chroma_dir: Path,
+        proposal_store: object,
+    ) -> AnswerRun:
+        """Capture the graph inputs without calling an LLM or vector store."""
+
+        captured.update(
+            {
+                "question": question,
+                "client": client,
+                "chroma_dir": chroma_dir,
+                "proposal_store": proposal_store,
+            }
+        )
+        return answer_run
+
+    monkeypatch.setattr(eval_module, "answer_with_trace", answer_with_live_client)
+
+    with pytest.raises(ValueError, match="product_live requires a configured LLM client"):
+        eval_module._run_case(
+            case,
+            runner=LIVE_RUNNER,
+            chroma_dir=tmp_path / "chroma",
+            cases=[case],
+        )
+
+    result = eval_module._run_case(
+        case,
+        runner=LIVE_RUNNER,
+        chroma_dir=tmp_path / "chroma",
+        cases=[case],
+        client=live_client,
+    )
+
+    assert captured["question"] == case.question
+    assert captured["client"] is live_client
+    assert captured["chroma_dir"] == tmp_path / "chroma"
+    assert isinstance(captured["proposal_store"], eval_module._EvaluationProposalStore)
+    assert result.runner == LIVE_RUNNER
+    assert result.needs_escalation is True
+
+
+def test_product_live_rejects_hash_embeddings_before_ingestion(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a live result cannot silently use the deterministic embedding double.
+
+    Args:
+        tmp_path: Pytest-managed directory that must remain untouched.
+        monkeypatch: Pytest fixture for the selected embedding mode.
+    """
+
+    case = EvalCase(
+        id="live-requires-local",
+        category="answerable",
+        question="What is the annual renewal refund window?",
+        expects_escalation=False,
+    )
+    monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
+    monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "hash")
+
+    with pytest.raises(ValueError, match="product_live requires EMBEDDINGS=local"):
+        run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
+
+    assert not (tmp_path / "chroma").exists()
+
+
+def test_product_live_refuses_to_publish_incomplete_provider_usage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert token-accounting failure aborts a live run after graph error handling.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated selected store.
+        monkeypatch: Pytest fixture for the live model and graph boundaries.
+    """
+
+    case = EvalCase(
+        id="live-incomplete-usage",
+        category="answerable",
+        question="What is the annual renewal refund window?",
+        expects_escalation=False,
+    )
+
+    class IncompleteUsageClient:
+        """Live-client stand-in whose accounting was invalidated by a model response."""
+
+        def __init__(self, *, model: str, api_key: str) -> None:
+            self.model = model
+            self.api_key = api_key
+
+        @property
+        def usage(self) -> LLMUsage:
+            """Refuse partial usage after a response omitted a billed-token count."""
+
+            raise RuntimeError("Anthropic response did not report a valid output_tokens token count")
+
+    def ingest_for_live(*, corpus_dir: Path, chroma_dir: Path) -> int:
+        """Avoid an ONNX download while exercising the post-graph accounting boundary."""
+
+        assert corpus_dir == DEFAULT_CORPUS_DIR
+        assert chroma_dir == tmp_path / "chroma"
+        return 1
+
+    def run_case_after_graph_error(
+        _case: EvalCase,
+        *,
+        runner: str,
+        chroma_dir: Path,
+        cases: list[EvalCase],
+        client: object | None = None,
+    ) -> CaseResult:
+        """Return the graph's fail-closed case result before usage is summarized."""
+
+        assert runner == LIVE_RUNNER
+        assert chroma_dir == tmp_path / "chroma"
+        assert cases == [case]
+        assert isinstance(client, IncompleteUsageClient)
+        return _case_result(_case.id, expects_escalation=False, needs_escalation=True)
+
+    monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
+    monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "local")
+    monkeypatch.setattr(eval_module, "configured_llm_model", lambda: "claude-test")
+    monkeypatch.setattr(eval_module, "configured_llm_api_key", lambda: "test-key")
+    monkeypatch.setattr(eval_module, "configured_live_eval_input_cost_per_mtok", lambda: 1.5)
+    monkeypatch.setattr(eval_module, "configured_live_eval_output_cost_per_mtok", lambda: 6.0)
+    monkeypatch.setattr(eval_module, "AnthropicLLMClient", IncompleteUsageClient)
+    monkeypatch.setattr(eval_module, "ingest_corpus", ingest_for_live)
+    monkeypatch.setattr(eval_module, "_run_case", run_case_after_graph_error)
+
+    with pytest.raises(RuntimeError, match="output_tokens"):
+        run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
+
+
+def test_product_live_requires_cost_pricing_before_ingestion(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert an unrecordable billable run stops before local or provider side effects.
+
+    Args:
+        tmp_path: Pytest-managed directory that must remain untouched.
+        monkeypatch: Pytest fixture for the local-mode and pricing boundaries.
+    """
+
+    case = EvalCase(
+        id="live-requires-pricing",
+        category="answerable",
+        question="What is the annual renewal refund window?",
+        expects_escalation=False,
+    )
+    monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
+    monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "local")
+    monkeypatch.setattr(eval_module, "configured_llm_model", lambda: "claude-test")
+    monkeypatch.setattr(eval_module, "configured_llm_api_key", lambda: "test-key")
+
+    def missing_input_price() -> float:
+        """Simulate absent human-supplied pricing without reading an environment file."""
+
+        raise ValueError("LIVE_EVAL_INPUT_USD_PER_MTOK is required")
+
+    monkeypatch.setattr(
+        eval_module,
+        "configured_live_eval_input_cost_per_mtok",
+        missing_input_price,
+    )
+
+    with pytest.raises(ValueError, match="LIVE_EVAL_INPUT_USD_PER_MTOK"):
+        run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
+
+    assert not (tmp_path / "chroma").exists()
 
 
 def test_retrieval_hit_requires_expected_gold_chunks() -> None:

@@ -1,8 +1,9 @@
-"""Deterministic evaluation harness for the Ring 1 support loop.
+"""Evaluation harness for DeployDesk's bounded support loop.
 
-The harness runs labeled JSONL cases against the product path with a mock LLM
-and against the deterministic extractor baseline. It scores behavior with
-code-based checks so local evals do not require live model calls or secrets.
+Default runners use a mock LLM or the deterministic extractor baseline, keeping
+the CI gate local and secret-free. The explicit human-run ``product_live`` mode
+uses local embeddings and the existing LLM boundary, then reports provider token
+usage and cost with the same code-based checks.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import re
 import statistics
 import sys
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from time import perf_counter
@@ -23,8 +25,17 @@ from uuid import NAMESPACE_URL, uuid5
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from deploydesk.answer import _escape_prompt_boundaries, answer_with_trace, baseline_extract
-from deploydesk.config import project_root_from
+from deploydesk.config import (
+    configured_embedding_mode,
+    configured_live_eval_input_cost_per_mtok,
+    configured_live_eval_output_cost_per_mtok,
+    configured_llm_api_key,
+    configured_llm_model,
+    load_local_env,
+    project_root_from,
+)
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.llm import AnthropicLLMClient, LLMClient, LLMUsage
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
 
@@ -34,6 +45,8 @@ PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 DEFAULT_REPORT_DIR = PROJECT_ROOT / "evals" / "reports"
 RUNNERS = ("product_mock", "baseline_extract")
+LIVE_RUNNER = "product_live"
+SUPPORTED_RUNNERS = (*RUNNERS, LIVE_RUNNER)
 CHECK_NAMES = (
     "retrieval_hit",
     "answer_groundedness",
@@ -41,6 +54,23 @@ CHECK_NAMES = (
     "tool_call_correctness",
     "escalation_accuracy",
 )
+
+
+@dataclass(frozen=True)
+class LiveEvalConfiguration:
+    """Human-supplied runtime and pricing settings for one billable eval run.
+
+    Attributes:
+        model: Live model identifier sent to the provider.
+        api_key: Secret accepted by the existing Anthropic client boundary.
+        input_usd_per_mtok: Current input-token price in USD per million tokens.
+        output_usd_per_mtok: Current output-token price in USD per million tokens.
+    """
+
+    model: str
+    api_key: str
+    input_usd_per_mtok: float
+    output_usd_per_mtok: float
 
 
 class _EvaluationProposalStore:
@@ -168,6 +198,11 @@ class EvalMetrics(BaseModel):
         hallucination_rate: Fraction flagged for unsafe non-escalation or unsupported citations.
         cost_usd: Estimated external model cost for the run.
         p50_latency_ms: Median case latency.
+        model: Live model identifier when this is a live-model run.
+        input_tokens: Provider-reported input tokens used by the run.
+        output_tokens: Provider-reported output tokens used by the run.
+        input_usd_per_mtok: Current input-token price used for a live cost estimate.
+        output_usd_per_mtok: Current output-token price used for a live cost estimate.
     """
 
     runner: str
@@ -183,6 +218,11 @@ class EvalMetrics(BaseModel):
     hallucination_rate: float
     cost_usd: float
     p50_latency_ms: float
+    model: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    input_usd_per_mtok: float | None = None
+    output_usd_per_mtok: float | None = None
 
 
 class RunnerReport(BaseModel):
@@ -303,18 +343,56 @@ def run_evaluations(
         Eval report containing one runner report per requested runner.
 
     Raises:
-        ValueError: If an unknown runner is requested.
+        ValueError: If an unknown runner is requested or ``product_live`` does
+            not use local embeddings and complete human-supplied pricing.
     """
 
-    unknown_runners = sorted(set(runners) - set(RUNNERS))
+    unknown_runners = sorted(set(runners) - set(SUPPORTED_RUNNERS))
     if unknown_runners:
         raise ValueError(f"unknown eval runner(s): {', '.join(unknown_runners)}")
 
+    live_configuration = _live_eval_configuration() if LIVE_RUNNER in runners else None
+    if live_configuration is not None:
+        logger.info(
+            "live_eval_started",
+            extra={
+                "runner": LIVE_RUNNER,
+                "model": live_configuration.model,
+                "embedding_mode": "local",
+            },
+        )
     ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
     runner_reports: list[RunnerReport] = []
     for runner in runners:
-        results = [_run_case(case, runner=runner, chroma_dir=chroma_dir, cases=cases) for case in cases]
-        runner_reports.append(RunnerReport(metrics=_summarize(runner, results), results=results))
+        live_client: AnthropicLLMClient | None = None
+        if runner == LIVE_RUNNER:
+            if live_configuration is None:
+                raise RuntimeError("product_live configuration was not initialized")
+            live_client = AnthropicLLMClient(
+                model=live_configuration.model,
+                api_key=live_configuration.api_key,
+            )
+        results = [
+            _run_case(
+                case,
+                runner=runner,
+                chroma_dir=chroma_dir,
+                cases=cases,
+                client=live_client,
+            )
+            for case in cases
+        ]
+        runner_reports.append(
+            RunnerReport(
+                metrics=_summarize(
+                    runner,
+                    results,
+                    live_configuration=live_configuration if runner == LIVE_RUNNER else None,
+                    llm_usage=live_client.usage if live_client is not None else None,
+                ),
+                results=results,
+            )
+        )
     return EvalReport(dataset_path=dataset_path, reports=runner_reports)
 
 
@@ -332,12 +410,19 @@ def write_report(
         report_date: Optional report date override for tests.
 
     Returns:
-        Path to the written Markdown report.
+        Path to the written Markdown report. Live-model runs use the
+        ``YYYY-MM-DD-live.md`` name so their history is not compared with the
+        deterministic baseline.
     """
 
     report_dir.mkdir(parents=True, exist_ok=True)
-    report_path = report_dir / f"{(report_date or date.today()).isoformat()}.md"
-    previous_report = _latest_previous_report(report_dir, report_path)
+    report_kind = "-live" if _has_live_runner(report) else ""
+    report_path = report_dir / f"{(report_date or date.today()).isoformat()}{report_kind}.md"
+    previous_report = _latest_previous_report(
+        report_dir,
+        report_path,
+        is_live_report=bool(report_kind),
+    )
     report_path.write_text(_render_report(report, previous_report=previous_report), encoding="utf-8")
     return report_path
 
@@ -364,13 +449,13 @@ def format_metrics_table(metrics: Sequence[EvalMetrics]) -> str:
             f"{_rate(row.citation_support_rate)} | {_rate(row.tool_call_correctness_rate)} | "
             f"{_rate(row.escalation_accuracy_rate)} | {_rate(row.escalation_precision)} | "
             f"{_rate(row.escalation_recall)} | {_rate(row.hallucination_rate)} | "
-            f"${row.cost_usd:.2f} | {row.p50_latency_ms:.1f} |"
+            f"${row.cost_usd:.4f} | {row.p50_latency_ms:.1f} |"
         )
     return "\n".join(lines)
 
 
 def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> int:
-    """Run Ring 1 evals from the command line.
+    """Run DeployDesk evals from the command line.
 
     Args:
         argv: Command-line arguments excluding the executable name.
@@ -380,10 +465,10 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         Process-style exit code, ``0`` on success.
     """
 
-    parser = argparse.ArgumentParser(description="Run DeployDesk Ring 1 evals.")
+    parser = argparse.ArgumentParser(description="Run DeployDesk evals.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
     parser.add_argument("--chroma-dir", type=Path, default=DEFAULT_CHROMA_DIR)
-    parser.add_argument("--runner", choices=RUNNERS, action="append", dest="runners")
+    parser.add_argument("--runner", choices=SUPPORTED_RUNNERS, action="append", dest="runners")
     parser.add_argument("--report", action="store_true", help="Write evals/reports/<date>.md.")
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR)
     parsed = parser.parse_args(argv)
@@ -412,6 +497,7 @@ def _run_case(
     runner: str,
     chroma_dir: Path,
     cases: Sequence[EvalCase],
+    client: LLMClient | None = None,
 ) -> CaseResult:
     started = perf_counter()
     if runner == "product_mock":
@@ -419,6 +505,15 @@ def _run_case(
         answer_run = answer_with_trace(
             case.question,
             client=LabelBackedLLMClient(cases),
+            chroma_dir=chroma_dir,
+            proposal_store=_EvaluationProposalStore(),
+        )
+    elif runner == LIVE_RUNNER:
+        if client is None:
+            raise ValueError("product_live requires a configured LLM client")
+        answer_run = answer_with_trace(
+            case.question,
+            client=client,
             chroma_dir=chroma_dir,
             proposal_store=_EvaluationProposalStore(),
         )
@@ -533,7 +628,13 @@ def _citations_support_case(
     return expected_docs <= cited_docs and cited_docs <= retrieved_docs
 
 
-def _summarize(runner: str, results: Sequence[CaseResult]) -> EvalMetrics:
+def _summarize(
+    runner: str,
+    results: Sequence[CaseResult],
+    *,
+    live_configuration: LiveEvalConfiguration | None = None,
+    llm_usage: LLMUsage | None = None,
+) -> EvalMetrics:
     total = len(results)
     true_positives = sum(
         1 for result in results if result.expects_escalation and result.needs_escalation
@@ -544,6 +645,14 @@ def _summarize(runner: str, results: Sequence[CaseResult]) -> EvalMetrics:
     false_negatives = sum(
         1 for result in results if result.expects_escalation and not result.needs_escalation
     )
+    usage = llm_usage or LLMUsage()
+    cost_usd = 0.0
+    if live_configuration is not None:
+        cost_usd = (
+            usage.input_tokens * live_configuration.input_usd_per_mtok
+            + usage.output_tokens * live_configuration.output_usd_per_mtok
+        )
+        cost_usd /= 1_000_000
     return EvalMetrics(
         runner=runner,
         total_cases=total,
@@ -556,10 +665,19 @@ def _summarize(runner: str, results: Sequence[CaseResult]) -> EvalMetrics:
         escalation_precision=_ratio(true_positives, true_positives + false_positives),
         escalation_recall=_ratio(true_positives, true_positives + false_negatives),
         hallucination_rate=_fraction(result.hallucinated for result in results),
-        cost_usd=0.0,
+        cost_usd=cost_usd,
         p50_latency_ms=round(statistics.median([result.latency_ms for result in results]), 2)
         if results
         else 0.0,
+        model=live_configuration.model if live_configuration is not None else None,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        input_usd_per_mtok=(
+            live_configuration.input_usd_per_mtok if live_configuration is not None else None
+        ),
+        output_usd_per_mtok=(
+            live_configuration.output_usd_per_mtok if live_configuration is not None else None
+        ),
     )
 
 
@@ -572,18 +690,30 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
         if not result.passed
     ]
     lines = [
-        "# Ring 1 eval report",
+        "# DeployDesk eval report",
         "",
         f"Dataset: `{_display_path(report.dataset_path)}`",
         "",
         "## Metrics",
         format_metrics_table(metrics),
         "",
-        "## Regression gate",
-        _regression_note(metrics, previous_report),
-        "",
-        "## Failing cases",
     ]
+    if _has_live_runner(report):
+        lines.extend(
+            [
+                "## Live-model usage",
+                *_live_usage_lines(metrics),
+                "",
+            ]
+        )
+    lines.extend(
+        [
+            "## Regression gate",
+            _regression_note(metrics, previous_report),
+            "",
+            "## Failing cases",
+        ]
+    )
     if not failing_cases:
         lines.append("No deterministic failures.")
     else:
@@ -592,15 +722,23 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
                 name for name, passed in result.checks.items() if not passed
             )
             lines.append(f"- `{result.runner}` `{result.case_id}`: {failed_checks}")
-    lines.extend(
-        [
-            "",
-            "## Notes",
-            "- Product path uses a label-backed mock LLM, so cost/run is $0.00.",
-            "- Product path metrics exercise retrieval, tool, citation, and escalation plumbing; they do not measure live model judgment, real grounding quality, or prompt-injection resistance.",
-            "- `baseline_extract` is reported separately and is not the product answerer.",
-        ]
-    )
+    lines.extend(["", "## Notes"])
+    if any(row.runner == "product_mock" for row in metrics):
+        lines.extend(
+            [
+                "- `product_mock` uses a label-backed mock LLM, so cost/run is $0.0000.",
+                "- Mock metrics exercise retrieval, tool, citation, and escalation plumbing; they do not measure live model judgment, real grounding quality, or prompt-injection resistance.",
+            ]
+        )
+    if _has_live_runner(report):
+        lines.extend(
+            [
+                "- `product_live` uses the same deterministic checks as the mock runner with local embeddings and the configured live LLM; semantic judging is deferred to Ring 4.",
+                "- Its cost estimate uses the provider token counts and current human-supplied per-million-token rates recorded above.",
+            ]
+        )
+    if any(row.runner == "baseline_extract" for row in metrics):
+        lines.append("- `baseline_extract` is reported separately and is not the product answerer.")
     return "\n".join(lines) + "\n"
 
 
@@ -635,9 +773,51 @@ def _regression_note(metrics: Sequence[EvalMetrics], previous_report: Path | Non
     return "Regression flagged: " + "; ".join(drops) + "."
 
 
-def _latest_previous_report(report_dir: Path, current_report: Path) -> Path | None:
-    candidates = sorted(path for path in report_dir.glob("*.md") if path != current_report)
+def _latest_previous_report(
+    report_dir: Path,
+    current_report: Path,
+    *,
+    is_live_report: bool,
+) -> Path | None:
+    candidates = sorted(
+        path
+        for path in report_dir.glob("*.md")
+        if path != current_report and path.stem.endswith("-live") is is_live_report
+    )
     return candidates[-1] if candidates else None
+
+
+def _has_live_runner(report: EvalReport) -> bool:
+    return any(runner.metrics.runner == LIVE_RUNNER for runner in report.reports)
+
+
+def _live_usage_lines(metrics: Sequence[EvalMetrics]) -> list[str]:
+    lines: list[str] = []
+    for row in metrics:
+        if row.runner != LIVE_RUNNER:
+            continue
+        if row.model is None or row.input_usd_per_mtok is None or row.output_usd_per_mtok is None:
+            raise ValueError("product_live metrics require model and token pricing")
+        lines.append(
+            "- "
+            f"`{row.runner}` model `{row.model}`: {row.input_tokens} input tokens at "
+            f"${row.input_usd_per_mtok:.4f}/MTok + {row.output_tokens} output tokens at "
+            f"${row.output_usd_per_mtok:.4f}/MTok = ${row.cost_usd:.6f}."
+        )
+    return lines
+
+
+def _live_eval_configuration() -> LiveEvalConfiguration:
+    load_local_env()
+    # why: Hash embeddings are a deterministic double, not valid evidence for the live-model row.
+    if configured_embedding_mode() != "local":
+        raise ValueError("product_live requires EMBEDDINGS=local; run it through make eval-live")
+    return LiveEvalConfiguration(
+        model=configured_llm_model(),
+        api_key=configured_llm_api_key(),
+        input_usd_per_mtok=configured_live_eval_input_cost_per_mtok(),
+        output_usd_per_mtok=configured_live_eval_output_cost_per_mtok(),
+    )
 
 
 def _parse_metric_rows(report_path: Path) -> dict[str, tuple[int, float]]:

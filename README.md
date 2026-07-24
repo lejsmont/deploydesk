@@ -121,6 +121,28 @@ Runs both eval runners: `product_mock` for the product agent flow and
 `baseline_extract` for the labeled extractor baseline. With `--report`, it also
 writes a Markdown report under `evals/reports/`.
 
+### Live-model eval (human-run, billable)
+
+`make eval-live` is intentionally outside `make check`: it uses `EMBEDDINGS=local`,
+refreshes the local Chroma store through the shared ingestion path, and calls the
+configured model once per generation attempt. Before an authorized human runs it,
+set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` (or `ANTHROPIC_API_KEY`), and the model's
+current input/output prices in USD per million tokens:
+
+```bash
+export LIVE_EVAL_INPUT_USD_PER_MTOK=<current-input-price>
+export LIVE_EVAL_OUTPUT_USD_PER_MTOK=<current-output-price>
+make eval-live
+```
+
+The runner refuses hash embeddings before ingest or any API call. It writes
+`evals/reports/YYYY-MM-DD-live.md` with the same deterministic retrieval,
+citation, tool, and escalation checks as `product_mock`, plus the configured model,
+provider-reported input/output tokens, prices, and total estimated token cost. It
+does not perform semantic judge scoring; that remains Ring 4 work. After a human
+reviews the report, publish its row next to the deterministic rows below and update
+the failure-mode numbers—do not substitute mock values for live evidence.
+
 ```bash
 python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
 ```
@@ -192,6 +214,8 @@ traffic. The runtime env surface is:
 | `DEPLOYDESK_LLM_MODEL` | yes for generated `/query` answers | Anthropic model id for grounded answer generation. |
 | `LLM_API_KEY` | yes for generated `/query` answers | Anthropic API key; preferred over the legacy Anthropic-specific name. |
 | `ANTHROPIC_API_KEY` | optional | Backward-compatible fallback when `LLM_API_KEY` is unset. |
+| `LIVE_EVAL_INPUT_USD_PER_MTOK` | yes for `make eval-live` | Current configured-model input price in USD per million tokens; human-supplied so the run cost is reproducible. |
+| `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | yes for `make eval-live` | Current configured-model output price in USD per million tokens; human-supplied so the run cost is reproducible. |
 | `API_KEY` | yes for protected HTTP routes | Secret used for constant-time `X-API-Key` authentication on `/query` and future mutating routes. |
 | `VECTOR_STORE` | no | `chroma` by default, or `pgvector` for served retrieval. |
 | `EMBEDDINGS` | no | `hash` by default for CI, or `local` for cached CPU ONNX embeddings. |
@@ -351,6 +375,10 @@ superseded policy and adjacent look-alikes, while T5 adds corpus-, tool-, and
 query-borne prompt-injection vectors to the adversarial bucket. The hash-embedding
 path now misses one low-overlap current-policy case, so the retrieval metric is
 deliberately discriminating rather than a claim of live model quality.
+
+The billable `product_live` runner is prepared but deliberately has no published
+row until a human runs and reviews it. Its report will use real local embeddings and
+the configured LLM; the deterministic rows above remain the CI regression gate.
 
 ## Failure Modes
 

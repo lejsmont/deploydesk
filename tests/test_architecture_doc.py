@@ -23,6 +23,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Agent graph",
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
+        "## Governed write tool (write-path governance)",
         "## Scenarios",
         "## Reflects: m4-ring3 T4b approval surface + execute-once audit (2026-07-21)",
     ]
@@ -34,7 +35,7 @@ def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
     text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
     mermaid_blocks = re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL)
 
-    assert len(mermaid_blocks) == 10
+    assert len(mermaid_blocks) == 11
     assert mermaid_blocks[0].startswith("flowchart LR\n")
     assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 8
     assert "config.py" not in mermaid_blocks[0]
@@ -42,10 +43,11 @@ def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
     assert "answer.py compiled LangGraph" in mermaid_blocks[0]
     assert "gate →" not in mermaid_blocks[0]
     assert mermaid_blocks[2].startswith("flowchart LR\n")
-    assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[3:])
-    assert "alt " not in "\n".join(mermaid_blocks[3:])
-    assert "opt " not in "\n".join(mermaid_blocks[3:])
-    for block in mermaid_blocks[3:]:
+    assert mermaid_blocks[3].startswith("stateDiagram-v2\n")
+    assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[4:])
+    assert "alt " not in "\n".join(mermaid_blocks[4:])
+    assert "opt " not in "\n".join(mermaid_blocks[4:])
+    for block in mermaid_blocks[4:]:
         participants = re.findall(r"^\s*(?:actor|participant)\s+", block, flags=re.MULTILINE)
         assert len(participants) <= 6
 

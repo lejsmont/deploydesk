@@ -111,6 +111,7 @@ flowchart LR
   Ingest --> Store[(selected vector store)]
   Eval --> Graph[answer.py compiled LangGraph]
   Eval --> Baseline[answer.py baseline_extract]
+  Eval --> LLM
   Eval --> Retrieve[retrieve.py]
   Retrieve --> StoreSeam[retrieval/store.py]
   StoreSeam --> ChromaAdapter[retrieval/chroma_store.py]
@@ -157,7 +158,7 @@ flowchart LR
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the model boundary behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - owns structured request logging without raw query text or tool argument values. Contracts: its docstrings.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - owns typed answer, citation, trace, and validator-deficiency models. Contracts: its docstrings.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns Ring 1 JSONL eval loading, deterministic grading, baseline comparison, and Markdown report output. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - owns JSONL eval loading, deterministic grading, the human-run live-model mode, baseline comparison, and Markdown report output. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
@@ -358,7 +359,7 @@ sequenceDiagram
   participant Eval as deploydesk/eval.py;
   participant Ingest as ingest.py;
   participant Graph as answer.py compiled LangGraph;
-  participant Baseline as baseline_extract;
+  participant LLM as llm.py LLMClient;
   participant Reports as evals/reports;
 
   Dev->>Ingest: populate selected store;
@@ -366,11 +367,13 @@ sequenceDiagram
   Dev->>Eval: run dataset;
   Eval->>Ingest: ingest_corpus;
   Ingest-->>Eval: refreshed selected vector store;
-  Eval->>Graph: product_mock case through bounded iteration;
-  Eval->>Baseline: baseline_extract case;
+  Eval->>Graph: product_mock or human product_live case;
+  Graph->>LLM: product_live prompt after local retrieval;
+  LLM-->>Graph: provider answer + token usage;
+  Eval->>Eval: baseline_extract uses retrieved chunks directly;
   Eval->>Reports: optional Markdown report;
 ```
-**Example:** `EMBEDDINGS=hash python -m src.ingest` keeps CI deterministic, while `EMBEDDINGS=local python -m src.ingest` warms the local ONNX cache and recreates the selected store for its new vector dimension -> an offline eval run uses that same ingestion implementation to refresh its store -> product-mock cases go through the compiled graph -> baseline cases go through `baseline_extract` -> the report writer records the metrics table when requested.
+**Example:** `EMBEDDINGS=hash python -m src.ingest` keeps CI deterministic, while a human runs `make eval-live` with `EMBEDDINGS=local` and current token prices -> the shared ingestion implementation refreshes the local Chroma store -> `product_live` cases go through the compiled graph and its existing LLM boundary -> provider token usage becomes the dated `-live` report's cost evidence. The mock runner still uses the graph, while the extractor works directly from retrieved chunks; both remain the CI gate.
 
 ### S6 - Health check
 ```mermaid

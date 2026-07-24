@@ -12,6 +12,8 @@ from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
     configured_api_key,
     configured_database_url,
+    configured_live_eval_input_cost_per_mtok,
+    configured_live_eval_output_cost_per_mtok,
     configured_llm_api_key,
     configured_llm_model,
     configured_rate_limit_requests,
@@ -243,6 +245,27 @@ def test_configured_llm_api_key_requires_secret(monkeypatch: pytest.MonkeyPatch)
 
     with pytest.raises(ValueError, match="LLM_API_KEY or ANTHROPIC_API_KEY"):
         configured_llm_api_key()
+
+
+def test_configured_live_eval_prices_require_positive_finite_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a billable live run cannot use absent, invalid, or deceptive pricing.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    for value in ("", "0", "-1", "not-a-number", "nan", "inf"):
+        monkeypatch.setenv("LIVE_EVAL_INPUT_USD_PER_MTOK", value)
+        with pytest.raises(ValueError, match="LIVE_EVAL_INPUT_USD_PER_MTOK"):
+            configured_live_eval_input_cost_per_mtok()
+
+    monkeypatch.setenv("LIVE_EVAL_INPUT_USD_PER_MTOK", "1.25")
+    monkeypatch.setenv("LIVE_EVAL_OUTPUT_USD_PER_MTOK", "6.5")
+
+    assert configured_live_eval_input_cost_per_mtok() == 1.25
+    assert configured_live_eval_output_cost_per_mtok() == 6.5
 
 
 def test_configured_api_key_requires_nonblank_value(monkeypatch: pytest.MonkeyPatch) -> None:

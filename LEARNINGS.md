@@ -1,6 +1,17 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-07-24 — Live-eval cost must come from the run, not a remembered model price
+Context: Ring 3 T7 prepared the human-run `product_live` eval over local ONNX
+embeddings and the production LLM boundary, while preserving the mocked runners as
+the CI gate.
+Lesson: a live-eval report needs both provider-reported input/output token counts and
+the exact prices used to calculate its cost. Keep those prices human-supplied at run
+time rather than hard-coding a model-rate table that will silently go stale; fail
+before ingest or any paid call when local embeddings or pricing are absent. Store live
+reports separately from deterministic reports so regression comparison never treats
+mock and live behavior as interchangeable evidence.
+
 ## 2026-06-30
 - Implementer/reviewer split live: Codex implements, Claude Code reviews in Plan Mode.
 - AGENTS.md is the single source of truth; CLAUDE.md imports it via @AGENTS.md.

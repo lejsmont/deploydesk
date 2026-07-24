@@ -202,10 +202,10 @@
     # src/eval.py -> product_live: EMBEDDINGS=local + the real LLM through the existing
     #   LLMClient boundary; same cases, same code-based checks (judge-based scoring is a
     #   later ring); writes evals/reports/<date>-live.md incl. the run's own token cost
-    make eval-live     # human runs; requires LLM_API_KEY + EMBEDDINGS=local ingest
+    make eval-live     # human runs; requires model/API-key + current token-price vars; forces local ingest
     ```
   - Done when (implementer):
-    - [ ] `product_live` + `make eval-live` exist, documented in README; mocked CI gate untouched
+    - [x] `product_live` + `make eval-live` exist, documented in README; mocked CI gate untouched
   - Done when (human-run):
     - [ ] live row published in the README table next to `product_mock` / `baseline_extract`
     - [ ] failure modes rewritten with the **live** numbers; mock-vs-live discrepancies noted in `LEARNINGS.md`
