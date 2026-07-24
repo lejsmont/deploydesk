@@ -1,29 +1,61 @@
-"""Tests for the documented Ring 2 deployment threat controls."""
+"""Tests that keep the OWASP LLM threat model complete with live evidence links.
+
+These checks can establish that a mitigation cites an existing local path, but
+reviewers must assess whether that path substantively supports the stated claim.
+"""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+THREAT_MODEL = PROJECT_ROOT / "docs" / "threat-model.md"
+README = PROJECT_ROOT / "README.md"
+OWASP_2025_RISKS = (
+    "LLM01:2025 Prompt Injection",
+    "LLM02:2025 Sensitive Information Disclosure",
+    "LLM03:2025 Supply Chain",
+    "LLM04:2025 Data and Model Poisoning",
+    "LLM05:2025 Improper Output Handling",
+    "LLM06:2025 Excessive Agency",
+    "LLM07:2025 System Prompt Leakage",
+    "LLM08:2025 Vector and Embedding Weaknesses",
+    "LLM09:2025 Misinformation",
+    "LLM10:2025 Unbounded Consumption",
+)
+LOCAL_EVIDENCE_LINK = re.compile(
+    r"\[[^]]+\]\((?P<path>\.\./(?:(?:src|tests)/[^)#]+|pyproject\.toml))(?:#[^)]+)?\)"
+)
 
 
-def test_threat_model_maps_private_service_and_secret_controls_to_owasp() -> None:
-    """Assert Ring 2 documents the deployment controls introduced by its Cloud Run path."""
+def test_threat_model_maps_every_owasp_2025_risk_to_existing_local_evidence() -> None:
+    """Assert each current OWASP risk mitigation cites a live local evidence path.
 
-    threat_model = (PROJECT_ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8")
+    The test intentionally verifies link existence only; reviewing semantic
+    support for the claim is a required human-review responsibility.
+    """
 
-    for required_text in [
-        "LLM06: Sensitive Information Disclosure",
-        "LLM10: Unbounded Consumption",
-        "LLM01: Prompt Injection",
-        "Secret Manager",
-        "--no-allow-unauthenticated",
-        "--max-instances 1",
-        "API_KEY",
-        "RATE_LIMIT_REQUESTS",
-        "deploydesk_proposals",
-        "proposal_created",
-        "proposal-read, approval, and rejection",
-        "identity-bound authorization",
-    ]:
-        assert required_text in threat_model
+    threat_model = THREAT_MODEL.read_text(encoding="utf-8")
+    risk_rows = [line for line in threat_model.splitlines() if line.startswith("| LLM")]
+
+    assert [row.split("|", maxsplit=2)[1].strip() for row in risk_rows] == list(OWASP_2025_RISKS)
+    for row in risk_rows:
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
+        assert len(cells) == 4, f"{row} must retain the four threat-model columns"
+        evidence_paths = [match.group("path") for match in LOCAL_EVIDENCE_LINK.finditer(cells[2])]
+
+        assert evidence_paths, f"{row} mitigation needs a local source or test evidence link"
+        for evidence_path in evidence_paths:
+            assert (THREAT_MODEL.parent / evidence_path).is_file(), (
+                f"{row} links to missing evidence path {evidence_path}"
+            )
+
+
+def test_readme_security_section_links_to_the_threat_model() -> None:
+    """Assert the project entrypoint exposes the evidence-backed security record."""
+
+    readme = README.read_text(encoding="utf-8")
+
+    assert "## Security" in readme
+    assert "[OWASP LLM Top 10 threat model](docs/threat-model.md)" in readme

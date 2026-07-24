@@ -189,7 +189,7 @@
     - [x] each vector either exposed a real gap (fixed + regression test) **or** is provably blocked by an existing gate — recorded per vector in `LEARNINGS.md` (no untested assumptions)
     - [x] committed
 
-- [ ] **T6 — Threat model: OWASP LLM Top-10 mapped in a tight table**
+- [x] **T6 — Threat model: OWASP LLM Top-10 mapped in a tight table**
   - Tool: implementer + VS Code.
   - Steps: `docs/threat-model.md` — one row per risk: risk → relevance to this system → mitigation → link to the test or code path that enforces it. Argue explicit N/A rows; don't skip them. README security section links the table.
   - Done when: all 10 rows present; **every mitigation links a real test or code path** (no aspirational rows); README links it; committed.

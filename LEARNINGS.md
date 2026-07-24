@@ -448,3 +448,14 @@ Lesson: prompt-boundary wording is necessary but insufficient evidence by itself
 behavior assertions next to each input surface, including terminator-injection cases for every
 delimiter, and re-baseline deterministic metrics whenever those permanent adversarial cases change
 the dataset size.
+
+## 2026-07-24 — Threat models must distinguish evidence from aspiration
+Context: Ring 3 T6 expanded the threat model from three deployment risks to the OWASP 2025 LLM
+Top 10. Each row now links to an existing source or regression test, and the documentation test
+requires every current OWASP identifier plus a resolvable local evidence link.
+
+Lesson: a threat model is useful only when it separates controls that run today from residual risk.
+For non-applicable surfaces, state the narrow N/A boundary and show the code that makes it true;
+do not relabel an unbuilt supply-chain, semantic-validation, or shared-rate-limit control as a
+mitigation. A link-existence test prevents stale evidence paths, but it cannot prove semantic
+support for the claim; that remains a required reviewer check for every threat-model edit.

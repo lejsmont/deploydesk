@@ -327,6 +327,13 @@ If you use a virtual environment outside `.venv`, pass it explicitly:
 make PYTHON=/path/to/venv/bin/python check
 ```
 
+## Security
+
+DeployDesk treats retrieved content and tool output as untrusted data, limits
+agent actions to governed tools, and requires human approval before executing a
+write. The complete, evidence-linked [OWASP LLM Top 10 threat model](docs/threat-model.md)
+also records residual risks and explicit out-of-scope boundaries.
+
 ## Ring 1 Eval Summary
 
 Latest report: [`evals/reports/2026-07-22.md`](evals/reports/2026-07-22.md)
