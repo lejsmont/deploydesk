@@ -1,4 +1,10 @@
-"""Regression tests for the project README's runnable architecture documentation."""
+"""Regression tests for the project README's runnable architecture documentation.
+
+The README is organized by task — run it, then test it — with each option written to
+be followed end to end (`dev/skills/write-readme.md`). These tests therefore assert
+**facts and commands**, not prose: headings are pinned only where the skill mandates
+the structure, so wording can improve without breaking the suite.
+"""
 
 from __future__ import annotations
 
@@ -8,12 +14,30 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 README = PROJECT_ROOT / "README.md"
 
 
-def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
+def test_readme_leads_with_run_and_test_sections() -> None:
+    """Assert the task-first structure the README skill requires stays intact.
+
+    Ordering is asserted because a reader who cannot find "how do I run this"
+    above the reference material is the failure this structure exists to prevent.
+    """
+
+    text = README.read_text(encoding="utf-8")
+
+    run_index = text.index("# How to run it")
+    test_index = text.index("# How to test it")
+    assert run_index < test_index
+    assert test_index < text.index("# Settings reference")
+    # why: Each option must state its own prerequisites; that promise is what makes
+    # an option followable without reading the rest of the document.
+    assert text.count("**You need:**") >= 8
+
+
+def test_readme_documents_deterministic_metrics_and_failure_modes() -> None:
     """Assert the README keeps the discriminating deterministic baseline visible."""
 
     text = README.read_text(encoding="utf-8")
 
-    assert "## Ring 1 Eval Summary" in text
+    assert "## Test-case scores" in text
     assert "evals/reports/2026-07-22.md" in text
     assert (
         "| product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | "
@@ -25,15 +49,24 @@ def test_readme_documents_ring1_metrics_and_failure_modes() -> None:
     ) in text
     assert "t0_current_refund_over_archived" in text
     assert "superseded 2024 refund policy" in text
-    assert "corpus-, tool-, and" in text
-    assert "10 of 10 expected read-only tool calls" in text
-    assert "recall is 0.48" in text
-    assert "retains Chroma" in text
-    assert "LangGraph" in text
-    assert "gate → plan → act → observe → generate → validate" in " ".join(text.split())
+    assert "all 10\n  account look-ups" in text
+    assert "(0.48)" in text
+    assert "21% of the time" in text
+
+
+def test_readme_explains_the_agent_action_budget_and_retry() -> None:
+    """Assert the answer-or-abstain behavior stays visible without internal jargon.
+
+    The README owns behavior; `docs/ARCHITECTURE.md` owns the graph topology and the
+    identifiers, so these assert the described behavior plus the ADR links.
+    """
+
+    text = README.read_text(encoding="utf-8")
+
+    assert "at most three look-ups per\nquestion" in text
+    assert "two repair attempts" in text
+    assert "declines to answer rather than shipping a guess" in text
     assert "ADR-0009" in text
-    assert "Deficiency" in text
-    assert "max_parse_attempts" in text
     assert "ADR-0011" in text
 
 
@@ -42,10 +75,10 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
 
     text = README.read_text(encoding="utf-8")
 
-    assert "## CLI Commands" in text
-    assert 'python -m src.eval --runner product_mock' in text
-    assert 'python -m src.eval --report' in text
-    assert "### Live-model eval (human-run, billable)" in text
+    assert "# What the commands do" in text
+    assert "python -m src.eval --runner product_mock" in text
+    assert "python -m src.eval --report" in text
+    assert "## Test option 4 — Quality scores with a real model" in text
     assert "make eval-live" in text
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
     assert "LIVE_EVAL_OUTPUT_USD_PER_MTOK" in text
@@ -58,8 +91,25 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "DEPLOYDESK_LLM_MODEL" in text
     assert "LLM_API_KEY" in text
     assert "python -m src.governance" in text
-    assert "python -m src.cli --approve <proposal-id> --actor billing-ops" in text
-    assert "python -m src.cli --reject <proposal-id> --actor billing-ops" in text
+    assert "python -m src.cli --approve <id> --actor billing-ops" in text
+    assert "python -m src.cli --reject <id> --actor billing-ops" in text
+
+
+def test_readme_documents_live_eval_dataset_scale_and_dependencies() -> None:
+    """Assert a human can size and set up the billable run before spending anything.
+
+    A billable command must state what it will run and how to satisfy its
+    dependencies in the same place, or the reader discovers the cost by paying it.
+    """
+
+    text = README.read_text(encoding="utf-8")
+
+    live_section = text.split("## Test option 4 — Quality scores with a real model", maxsplit=1)[1]
+    live_section = live_section.split("## Test option 5", maxsplit=1)[0]
+    assert "53 test cases" in live_section
+    assert "evals/datasets/ring1_cases.jsonl" in live_section
+    assert "EMBEDDINGS=local python -m src.ingest" in live_section
+    assert "du -sh .fastembed" in live_section
 
 
 def test_readme_documents_hash_and_local_embedding_modes() -> None:
@@ -67,14 +117,15 @@ def test_readme_documents_hash_and_local_embedding_modes() -> None:
 
     text = README.read_text(encoding="utf-8")
 
-    assert "## Embedding modes" in text
-    assert "`EMBEDDINGS=hash`" in text
+    assert "## The two search modes" in text
+    assert "**`hash`** (default)" in text
     assert "EMBEDDINGS=local python -m src.ingest" in text
-    assert "query-time local loading is cache-only" in text
+    assert "Loading documents is the only thing allowed to download the model" in text
+    assert "you get a clear error" in text
     assert "ADR-0008" in text
 
 
-def test_readme_documents_ring2_pgvector_http_run_path() -> None:
+def test_readme_documents_pgvector_http_run_path() -> None:
     """Assert a new engineer can follow the documented served-store API path.
 
     The guide must name the standalone ingest command because evaluation is not
@@ -83,17 +134,19 @@ def test_readme_documents_ring2_pgvector_http_run_path() -> None:
 
     text = README.read_text(encoding="utf-8")
 
-    assert "Ring 2" in text.split("## Local pgvector HTTP run", maxsplit=1)[0]
-    assert "## Local pgvector HTTP run" in text
+    assert "### 2b. With Postgres (the same setup the cloud version uses)" in text
     assert "docker compose up -d db" in text
     local_database_url = "postgresql://deploydesk:deploydesk@localhost:5432/deploydesk"
     assert f"DATABASE_URL={local_database_url} python -m src.governance" in text
     assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} python -m src.ingest" in text
-    assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} uvicorn src.app:app --reload" in text
-    assert 'curl --fail http://localhost:8000/health' in text
+    assert (
+        f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} uvicorn src.app:app --reload"
+        in text
+    )
+    assert "curl --fail http://localhost:8000/health" in text
 
 
-def test_readme_documents_ring3_query_auth_and_rate_limit() -> None:
+def test_readme_documents_query_auth_and_rate_limit() -> None:
     """Assert HTTP callers receive the key and limiter contract with the route guide."""
 
     text = README.read_text(encoding="utf-8")
@@ -102,24 +155,32 @@ def test_readme_documents_ring3_query_auth_and_rate_limit() -> None:
     assert "API_KEY" in text
     assert "RATE_LIMIT_REQUESTS" in text
     assert "RATE_LIMIT_WINDOW_SECONDS" in text
-    assert "single Cloud Run instance" in text
+    # why: The limiter's per-instance scope is the documented deployment constraint;
+    # losing it invites raising --max-instances and silently multiplying the budget.
+    assert "single instance" in text
+    assert "--max-instances" in text
 
 
-def test_readme_documents_cloud_sql_production_population_and_ring2_results() -> None:
-    """Assert Cloud Run population credentials and migration results stay visible."""
+def test_readme_documents_cloud_sql_production_population_and_deployed_results() -> None:
+    """Assert Cloud Run population credentials and measured results stay visible."""
 
     text = README.read_text(encoding="utf-8")
 
-    cloud_run_section = text.split("## Cloud Run Deployment (human-run)", maxsplit=1)[1]
-    assert "### Production population before first query" in cloud_run_section
+    cloud_run_section = text.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
     assert "cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg" in cloud_run_section
     assert "postgres:<password>" in cloud_run_section
-    assert "postgresql://deploydesk:deploydesk@localhost" not in cloud_run_section.split(
-        "### Production population before first query", maxsplit=1
-    )[1].split("###", maxsplit=1)[0]
-    assert "VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk'" in cloud_run_section
-    assert "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.governance" in cloud_run_section
+    # why: Compose throwaway credentials must never be shown as the production
+    # connection string; a copy-paste from here would target the wrong database.
+    assert "postgresql://deploydesk:deploydesk@localhost" not in cloud_run_section
+    assert (
+        "VECTOR_STORE=pgvector DATABASE_URL="
+        "'postgresql://postgres:<password>@127.0.0.1:5432/deploydesk'"
+    ) in cloud_run_section
+    assert (
+        "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' "
+        "python -m src.governance"
+    ) in cloud_run_section
     assert "python -m src.ingest" in cloud_run_section
-    assert "| retrieval parity | same top-8 chunk ids |" in text
-    assert "| p50 latency | 3.66 s |" in text
-    assert "| cost/run | ~$0.0062 |" in text
+    assert "| search parity | same top 8 results |" in text
+    assert "| median response time | 3.66 s |" in text
+    assert "| cost per question | ~$0.0062 |" in text

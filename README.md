@@ -1,255 +1,389 @@
 # DeployDesk
 
-DeployDesk is a support-ops agent for a fictional B2B SaaS billing and
-subscription desk. It helps support teams answer policy questions with cited
-evidence and permitted account facts. Write requests create a pending proposal
-for human approval, while unsupported questions escalate; neither path takes
-action or guesses.
+DeployDesk is a support agent for a made-up B2B SaaS company that sells
+subscriptions. It answers billing and subscription questions the way a good
+support engineer would: it looks up the company's policy documents, quotes the
+exact source it used, and looks up account facts from a small set of approved
+tools.
 
-Ring 2 runs that bounded support loop over a served Postgres/pgvector store and
-exposes it through a thin FastAPI service that is containerized for private
-Cloud Run deployment. Chroma remains available as the local default; pgvector
-is the production-representative path. See the [architecture map](docs/ARCHITECTURE.md)
-for request, ingestion, and deployment-facing boundaries.
+Three things make it different from a chatbot:
 
-## Embedding modes
+- **It shows its sources.** Every answer points back to the policy document it
+  came from. If it can't find support for an answer, it says so instead of
+  making one up.
+- **It never changes anything on its own.** If a question asks for an action
+  (issue a credit, cancel a plan), the agent writes a request and waits for a
+  person to approve or reject it. Nothing runs until someone says yes.
+- **It hands off when it's out of its depth.** Legal questions, tax advice, and
+  anything outside the billing desk get escalated to a human.
 
-`EMBEDDINGS=hash` is the default and remains the deterministic CI path. It uses
-96-dimension token hashing and never downloads a model. `EMBEDDINGS=local` uses
-the CPU ONNX FastEmbed implementation of `BAAI/bge-small-en-v1.5` (384 dimensions)
-for semantic retrieval. Its model artifact is cached in `.fastembed` by default,
-or the directory named by `EMBEDDING_MODEL_CACHE`.
+Everything here runs on synthetic, made-up data. There is no real customer
+information anywhere in this repository.
 
-Warm the local artifact and replace the selected store before serving or evaluating
-in local mode:
+Want the technical map? See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+# How to run it
+
+Pick **one** option below and follow it top to bottom. Each option is complete
+on its own, so you don't need to read the others.
+
+| Option | What you get | Good for |
+| --- | --- | --- |
+| [1. Ask questions from the terminal](#option-1--ask-questions-from-the-terminal) | A command-line tool | The fastest look at what it does |
+| [2. Run the web API locally](#option-2--run-the-web-api-locally) | An HTTP server on your machine | Trying the real API |
+| [3. Run it in Docker](#option-3--run-it-in-docker) | The same server in a container | Checking the container build |
+| [4. Run it on Google Cloud Run](#option-4--run-it-on-google-cloud-run) | A private cloud service | Deploying it for real |
+
+## What you need before any option
+
+- Python 3 and `pip`
+- Docker Desktop (only for options 2b, 3, and 4)
+- An Anthropic API key, if you want real generated answers. Options 1a and 2
+  can run without one, but the answers will come from the simple offline
+  fallback or will fail at the generation step.
+
+---
+
+## Option 1 — Ask questions from the terminal
+
+The quickest way to see the agent work. No server, no database, no Docker.
+
+### 1a. Without an API key (offline fallback)
+
+This runs a simple text-extraction version of the agent. It doesn't call any
+model, so it's free and works offline. The answers are noticeably worse — that's
+the point, it's the baseline the real agent is measured against.
+
+**You need:** Python 3 and `pip`. No API key, no Docker, no database.
+
+**Step 1.** Install the project. This pulls in everything it needs, including
+the search library and the embedding library:
 
 ```bash
-EMBEDDINGS=local python -m src.ingest
-EMBEDDINGS=local python -m src.eval --runner product_mock
+python3 -m pip install -e ".[dev]"
 ```
 
-The ingest command is the only route permitted to download a missing local model;
-query-time local loading is cache-only. Changing between `hash` and `local` requires
-another replace-on-ingest because Chroma and pgvector persist the provider's vector
-dimension. A mismatch fails loudly rather than truncating a query vector. See
-[ADR-0008](docs/adr/0008-local-embedding-model.md) for the tradeoff.
-
-## Local pgvector HTTP run
-
-This is the served-store path a new engineer can run in about 10–15 minutes.
-Before starting, copy `.env.example` to the ignored `.env` and replace the LLM
-and HTTP API-key placeholders if you will call `/query`. The explicit local `DATABASE_URL` below
-uses the Compose-only
-`deploydesk:deploydesk` credentials; those are never production credentials.
-
-From the repository root, run these four commands:
+**Step 2.** Load the policy documents into a local search index. This creates a
+`.chroma` folder in the project:
 
 ```bash
-docker compose up -d db
-DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.governance
-VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.ingest
-VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk uvicorn src.app:app --reload
+python -m src.ingest
 ```
 
-The first command starts pgvector, the second initializes the governed-write
-tables, the third replaces the selected store with the synthetic corpus, and
-the fourth serves the API at `http://localhost:8000`.
-In a second terminal, confirm readiness, then send a support question. This needs two secrets in your `.env`: a real `LLM_API_KEY` for generation, and `API_KEY` for route auth — the `X-API-Key` header below must equal that `API_KEY` (a verbatim `cp .env.example .env` already makes them match):
+**Step 3.** Ask a question:
+
+```bash
+python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
+```
+
+You'll see the answer, the documents it quoted, and a trace of what it did.
+
+### 1b. With a real model
+
+This is the actual agent: it plans, retrieves documents, calls approved
+look-up tools, generates an answer, and then checks its own answer for support
+before showing it to you.
+
+**You need:** Python 3, `pip`, and an Anthropic API key. No Docker, no database.
+
+**Step 1.** Install the project:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Create your settings file and fill in your key:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set:
+
+- `DEPLOYDESK_LLM_MODEL` — an Anthropic model id, for example
+  `claude-haiku-4-5-20251001`
+- `LLM_API_KEY` — your Anthropic API key
+
+**Step 3.** Load the policy documents:
+
+```bash
+python -m src.ingest
+```
+
+**Step 4.** Ask a question:
+
+```bash
+python -m src.cli "What plan and renewal date does cus_acme have for this workspace?"
+```
+
+That question makes the agent look up the account first, then find the policy
+that applies to the plan it found.
+
+### Useful flags for option 1
+
+- `--baseline` — use the offline fallback instead of the real model
+- `--model <id>` — use a different model than the one in `.env`
+- `--k <n>` — how many document chunks to pull in as context
+- `--chroma-dir <path>` — point at a different local index folder
+
+---
+
+## Option 2 — Run the web API locally
+
+This starts an HTTP server on your machine with two useful endpoints:
+
+- `GET /health` — a health check, no key needed
+- `POST /query` — ask a question, needs an API key header
+
+Choose **2a** if you just want it running quickly, or **2b** if you want the
+same database setup that the deployed version uses.
+
+### 2a. With the built-in local index (simplest)
+
+**You need:** Python 3, `pip`, and an Anthropic API key. No Docker, no database.
+
+**Step 1.** Install the project:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Create your settings file:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set:
+
+- `DEPLOYDESK_LLM_MODEL` — an Anthropic model id
+- `LLM_API_KEY` — your Anthropic API key
+- `API_KEY` — any secret string you make up. This is what protects the `/query`
+  endpoint. Copying `.env.example` as-is already leaves a matching placeholder
+  in there.
+
+**Step 3.** Load the policy documents:
+
+```bash
+python -m src.ingest
+```
+
+**Step 4.** Start the server:
+
+```bash
+uvicorn src.app:app --reload
+```
+
+It's now serving at `http://localhost:8000`.
+
+**Step 5.** In a second terminal, check it's alive and ask a question. Use the
+same value you put in `API_KEY`:
 
 ```bash
 curl --fail http://localhost:8000/health
+
 curl --fail --request POST http://localhost:8000/query \
   --header 'content-type: application/json' \
   --header 'X-API-Key: replace-with-your-http-api-key' \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
 
-`/health` remains unauthenticated for platform probes. `/query` and proposal-management
-routes require `X-API-Key` to match `API_KEY`, then use a per-key sliding-window
-budget. The in-process limiter is deliberately scoped to a single Cloud Run instance;
-use a shared limiter before increasing `--max-instances`. A write-intent `/query`
-creates a pending proposal in PostgreSQL and returns its id without constructing an
-LLM client; it still needs `DATABASE_URL` and `API_KEY`. An authenticated operator may
-then `POST /proposals/{id}/approve` or `/reject` with a bounded `actor` value, and can
-read its append-only trail at `GET /proposals/{id}`. Approval executes the fixture action
-once; a repeated approval only returns its executed status.
+Note: this option can answer questions, but it can't handle requests that ask
+the agent to *change* something — those need the database from option 2b.
 
-The governance command is an operator migration, not request handling: run it
-before sending a write-intent query or using approval, rejection, or audit-read
-routes. It is idempotent, so deployment automation can run it before every
-release without putting table DDL on the live request path.
+### 2b. With Postgres (the same setup the cloud version uses)
 
-`python -m src.ingest` is the only population command. Eval refreshes through
-that shared implementation for repeatability, but it is not a deployment step.
-See [Running Tests & Checks](#running-tests--checks) for the quality gate.
+Takes about 10–15 minutes the first time. This gives you the full feature set,
+including the approval workflow for actions.
 
-## CLI Commands
+**You need:** Python 3, `pip`, an Anthropic API key, and Docker Desktop running
+(it supplies the Postgres database). Check Docker is up with `docker info` — if
+that prints an error, start Docker Desktop and try again.
 
-Use these commands from the repository root.
+**Step 1.** Install the project:
 
 ```bash
-python -m src.ingest
+python3 -m pip install -e ".[dev]"
 ```
 
-Populates the configured store from the synthetic policy corpus, replacing its
-existing contents. It uses local Chroma by default; set `VECTOR_STORE=pgvector`
-and `DATABASE_URL=...` for the served store, or use `--store` and
-`--database-url` as one-run overrides.
+**Step 2.** Create your settings file:
 
 ```bash
-python -m src.governance
+cp .env.example .env
 ```
 
-Initializes or upgrades the PostgreSQL proposal and append-only audit tables.
-Run this operator command with `DATABASE_URL=...` before governed-write traffic;
-the HTTP and proposal CLI request paths deliberately do not create tables.
+Open `.env` and set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY`, and `API_KEY` as
+described in option 2a.
+
+**Step 3.** Start the Postgres database in Docker:
 
 ```bash
-python -m src.eval --runner product_mock
+docker compose up -d db
 ```
 
-Runs the Ring 1 product path with the label-backed mock LLM. This is the
-lowest-friction way to exercise the agentic flow locally: it refreshes the
-local Chroma corpus, runs retrieval, read-only tools, citation validation, and
-escalation checks, then prints the metrics table.
+This uses the throwaway username and password `deploydesk` / `deploydesk`. They
+are for local use only and are never used anywhere real.
+
+**Step 4.** Create the database tables that hold action requests and their
+history:
 
 ```bash
-python -m src.eval --report
+DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.governance
 ```
 
-Runs both eval runners: `product_mock` for the product agent flow and
-`baseline_extract` for the labeled extractor baseline. With `--report`, it also
-writes a Markdown report under `evals/reports/`.
+Run this once before you start using the server. It's safe to run again — it
+won't damage anything that already exists. It's a setup step for operators, not
+something the server does on its own while handling requests.
 
-### Live-model eval (human-run, billable)
-
-`make eval-live` is intentionally outside `make check`: it uses `EMBEDDINGS=local`,
-refreshes the local Chroma store through the shared ingestion path, and calls the
-configured model once per generation attempt. Before an authorized human runs it,
-set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` (or `ANTHROPIC_API_KEY`), and the model's
-current input/output prices in USD per million tokens:
+**Step 5.** Load the policy documents into Postgres:
 
 ```bash
-export LIVE_EVAL_INPUT_USD_PER_MTOK=<current-input-price>
-export LIVE_EVAL_OUTPUT_USD_PER_MTOK=<current-output-price>
-make eval-live
+VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.ingest
 ```
 
-The runner refuses hash embeddings before ingest or any API call. It writes
-`evals/reports/YYYY-MM-DD-live.md` with the same deterministic retrieval,
-citation, tool, and escalation checks as `product_mock`, plus the configured model,
-provider-reported input/output tokens, prices, and total estimated token cost. It
-does not perform semantic judge scoring; that remains Ring 4 work. After a human
-reviews the report, publish its row next to the deterministic rows below and update
-the failure-mode numbers—do not substitute mock values for live evidence.
+This wipes and refills the index each time you run it.
+
+**Step 6.** Start the server:
 
 ```bash
-python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
+VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk uvicorn src.app:app --reload
 ```
 
-Runs one question through the offline extractor baseline and prints the answer,
-citations, and trace. The command reads from the existing local Chroma store; if
-`.chroma` is missing, run `python -m src.ingest` first.
+It's now serving at `http://localhost:8000`.
+
+**Step 7.** In a second terminal, check it's alive and ask a question:
 
 ```bash
-python -m src.cli "What plan and renewal date does cus_acme have for this workspace?"
+curl --fail http://localhost:8000/health
+
+curl --fail --request POST http://localhost:8000/query \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
 
-Runs one question through the live product CLI path. Configure
-`DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY` in the shell or local `.env`
-file first, or pass `--model <anthropic-model-id>`. This path uses the same
-retrieval, read-only tool, citation, escalation, and trace plumbing as
-`product_mock`, but calls the configured LLM boundary.
+**Step 8 (optional).** Try the approval workflow. Ask something that requests an
+action rather than information. Instead of doing it, the agent saves a request
+and returns its id:
 
 ```bash
-python -m src.cli --approve <proposal-id> --actor billing-ops
-python -m src.cli --reject <proposal-id> --actor billing-ops
+curl --fail --request POST http://localhost:8000/query \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
 ```
 
-These operator commands use `DATABASE_URL` and the same persisted governance store as
-the HTTP approval routes. Approval runs the pending fixture action once; rejection is
-terminal and never runs it.
-
-The product graph fails closed before planning. It can take at most three
-read-only actions per question; every tool call or retrieval is observed before
-the next action is chosen. For a current-plan account question, it looks up the
-subscription first, then uses the observed plan to retrieve the relevant policy
-before generation.
-
-After generation, the code-based validator reuses the existing citation and
-empty-retrieval signals. It accepts structurally sufficient answers, or sends an
-insufficient draft back to planning within the same three-action budget. If the
-evidence still cannot be found, the trace records a typed `Deficiency` and the
-agent abstains rather than returning the draft. This evidence retry is separate
-from the two-attempt `max_parse_attempts` JSON-repair loop, so malformed model
-output cannot consume read-only action budget. See
-[ADR-0011](docs/adr/0011-runtime-validator.md) for the tradeoff.
-
-Useful CLI options:
-- `--baseline` - use the offline extractor baseline instead of the live LLM path.
-- `--k <n>` - set the maximum retrieved chunks included as context.
-- `--chroma-dir <path>` - point the CLI at a different local Chroma directory.
-- `--model <id>` - override `DEPLOYDESK_LLM_MODEL` for the live product path.
-
-## Local pgvector checks
-
-Run the real pgvector integration tests against the compose service with:
+Then approve it, reject it, or read its full history. Replace `<id>` with the id
+you got back:
 
 ```bash
-make test-pgvector
+curl --fail --request POST http://localhost:8000/proposals/<id>/approve \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"actor":"billing-ops"}'
+
+curl --fail http://localhost:8000/proposals/<id> \
+  --header 'X-API-Key: replace-with-your-http-api-key'
 ```
 
-This starts an isolated `db` compose project, then runs the tests marked
-`requires_database_url`, including a direct `PgvectorVectorStore.query()`
-regression test and the Chroma-to-pgvector ranking parity test. It then runs
-the product-mock eval through the served pgvector ingest and retrieval path.
+You can do the same thing from the command line instead:
 
-## Environment & Container Run
+```bash
+python -m src.cli --approve <id> --actor billing-ops
+python -m src.cli --reject <id> --actor billing-ops
+```
 
-Copy `.env.example` to `.env` and replace placeholders before serving live
-traffic. The runtime env surface is:
+Approving runs the action exactly once — approving a second time just tells you
+it already ran. Rejecting is final: the action never runs. Every step is written
+to a history log that can't be edited afterwards.
 
-| variable | required | purpose |
-| --- | --- | --- |
-| `DEPLOYDESK_LLM_MODEL` | yes for generated `/query` answers | Anthropic model id for grounded answer generation. |
-| `LLM_API_KEY` | yes for generated `/query` answers | Anthropic API key; preferred over the legacy Anthropic-specific name. |
-| `ANTHROPIC_API_KEY` | optional | Backward-compatible fallback when `LLM_API_KEY` is unset. |
-| `LIVE_EVAL_INPUT_USD_PER_MTOK` | yes for `make eval-live` | Current configured-model input price in USD per million tokens; human-supplied so the run cost is reproducible. |
-| `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | yes for `make eval-live` | Current configured-model output price in USD per million tokens; human-supplied so the run cost is reproducible. |
-| `API_KEY` | yes for protected HTTP routes | Secret used for constant-time `X-API-Key` authentication on `/query` and future mutating routes. |
-| `VECTOR_STORE` | no | `chroma` by default, or `pgvector` for served retrieval. |
-| `EMBEDDINGS` | no | `hash` by default for CI, or `local` for cached CPU ONNX embeddings. |
-| `EMBEDDING_MODEL_CACHE` | no | Local ONNX cache directory; defaults to ignored `.fastembed`. |
-| `DATABASE_URL` | when `VECTOR_STORE=pgvector`, migrating governance, or handling a write proposal | Postgres connection string for pgvector and proposal/audit persistence. |
-| `RETRIEVE_K` | no | Retrieved context chunk count; defaults to `8`. |
-| `RATE_LIMIT_REQUESTS` | no | Per-key requests allowed in a sliding window; defaults to `30`. |
-| `RATE_LIMIT_WINDOW_SECONDS` | no | Per-key rate-limit window duration; defaults to `60` seconds. |
-| `PORT` | no | HTTP listen port inside the container; defaults to `8080`. |
+---
 
-Build and run the HTTP service locally:
+## Option 3 — Run it in Docker
+
+This builds the same server as option 2 into a container image.
+
+**You need:** Docker Desktop running, and an Anthropic API key. You do **not**
+need Python installed for the basic path — the image brings its own. Check
+Docker is up with `docker info` — if that prints an error, start Docker Desktop
+and try again.
+
+**Step 1.** Create your settings file:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY`, and `API_KEY`.
+
+**Step 2.** Build the image:
 
 ```bash
 docker build -t deploydesk .
+```
+
+The build creates its own copy of the search index from the policy documents,
+so you don't need to run `python -m src.ingest` first and it won't pick up your
+local `.chroma` folder.
+
+**Step 3.** Run it:
+
+```bash
 docker run --env-file .env -p 8080:8080 deploydesk
 ```
 
-The image builds an internal Chroma store from the synthetic corpus for the
-default `VECTOR_STORE=chroma` path without copying local `.chroma` state. For
-`VECTOR_STORE=pgvector`, run Postgres separately and point `DATABASE_URL` at
-that served store; run `DATABASE_URL=... python -m src.governance` before
-governed-write traffic and populate it with `VECTOR_STORE=pgvector DATABASE_URL=... python -m src.ingest`
-before sending query traffic.
+**Step 4.** Check it from another terminal:
 
-## Cloud Run Deployment (human-run)
+```bash
+curl --fail http://localhost:8080/health
 
-> Assumes the GCP target is already provisioned — project, billing, enabled APIs, the Cloud SQL
-> instance, and the runtime service account's `roles/secretmanager.secretAccessor` +
-> `roles/cloudsql.client` bindings. Provisioning lives in a private operator runbook, not this
-> repo; this section covers deploying and running the code, not account setup.
+curl --fail --request POST http://localhost:8080/query \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}'
+```
 
-The local image verification for this command passed on 2026-07-10. The command
-below is prepared for a human to run; it is intentionally not run by the
-implementer because it changes a billable cloud service.
+### Using Docker with Postgres instead
+
+**Extra thing you need for this variant:** Python 3 and the project installed
+(`python3 -m pip install -e ".[dev]"`), because the two setup commands below run
+on your machine, not in the container.
+
+If you want the container to use Postgres rather than its built-in index, run
+Postgres separately, then set up and fill it before starting the container:
+
+```bash
+DATABASE_URL=<your-postgres-url> python -m src.governance
+VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python -m src.ingest
+```
+
+Then set `VECTOR_STORE=pgvector` and `DATABASE_URL` in the `.env` file you pass
+to `docker run`.
+
+---
+
+## Option 4 — Run it on Google Cloud Run
+
+> This section assumes the Google Cloud project already exists: billing on, APIs
+> enabled, a Cloud SQL instance created, and the service account allowed to read
+> secrets and connect to Cloud SQL. Setting that up lives in a separate private
+> runbook, not in this repository.
+
+**These commands cost money and create real cloud resources, so a human runs
+them — not the agent.** The container image was verified locally on 2026-07-10.
+
+**You need:**
+
+- The `gcloud` CLI, logged in: `gcloud auth login`, then
+  `gcloud config set project deploydesk`
+- The `cloud-sql-proxy` tool, for step 2
+- Python 3 and the project installed (`python3 -m pip install -e ".[dev]"`),
+  because step 2 runs on your machine against the tunnelled database
+- Permission to deploy to Cloud Run and to read the secrets in Secret Manager
+
+**Step 1.** Deploy the service:
 
 ```bash
 gcloud run deploy deploydesk --source . \
@@ -262,147 +396,561 @@ gcloud run deploy deploydesk --source . \
   --no-allow-unauthenticated
 ```
 
-- `--source .` builds the service from this repository's Dockerfile.
-- `--project` and `--region` select the provisioned DeployDesk GCP target.
-- `--max-instances 1` bounds concurrent spend and keeps the in-process limiter's per-key budget accurate.
-- `--add-cloudsql-instances` mounts the Cloud SQL socket referenced by the provisioned database URL.
-- `--set-env-vars` supplies non-secret served-store and model configuration.
-- `--set-secrets` injects the provisioned database URL, primary LLM API key, and HTTP API key without putting values in source or command history.
-- `--no-allow-unauthenticated` keeps the service private; X-API-Key auth and per-key rate limiting protect `/query` as an additional application boundary.
+What each flag does:
 
-### Production population before first query
+- `--source .` — builds from this repository's Dockerfile
+- `--project` / `--region` — which cloud project and region to deploy into
+- `--max-instances 1` — caps how much it can spend, and keeps the built-in rate
+  limit accurate (the limiter counts requests inside one instance only)
+- `--add-cloudsql-instances` — connects the service to the database
+- `--set-env-vars` — the non-secret settings
+- `--set-secrets` — pulls the database URL and both keys from Secret Manager, so
+  no secret ever appears in the command or in source control
+- `--no-allow-unauthenticated` — keeps the service private. The `X-API-Key`
+  check and the rate limit are a second layer on top of that.
 
-Cloud Run receives the Cloud SQL connection at runtime, but the pgvector table
-must be populated before it can serve `/query`. An authorized operator runs the
-Cloud SQL Auth Proxy locally in one terminal:
+**Step 2.** Fill the database before the first question. Cloud Run connects to
+the database at runtime, but the policy documents still have to be loaded in.
+
+In one terminal, open a local tunnel to the cloud database:
 
 ```bash
 cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg
 ```
 
-Then, in a second terminal, use the Cloud SQL `postgres` account password—not
-the local Compose `deploydesk:deploydesk` credentials—to initialize governance
-and populate the served store:
+In a second terminal, create the tables and load the documents. Use the Cloud
+SQL `postgres` password here — **not** the local `deploydesk` / `deploydesk`
+credentials from option 2b:
 
 ```bash
 DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.governance
 VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.ingest
 ```
 
-The governance command is idempotent; the ingest command is replace-on-ingest
-and can be re-run when the synthetic corpus changes. Keep the password out of
-shell history where possible (for example, source it from an operator-managed
-secret mechanism).
+Keep the password out of your shell history where you can — read it from a
+secret manager rather than typing it inline.
 
-After deployment, an IAM-authorized human can find the private service URL and
-verify both endpoints without changing its IAM policy:
+You can re-run both commands later. The first one is safe to repeat; the second
+one replaces the documents, which is what you want when the policy corpus
+changes.
+
+**Step 3.** Check the deployed service. Anyone with the right cloud permissions
+can do this without opening the service to the public:
 
 ```bash
 SERVICE_URL="$(gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.url)')"
 AUTHORIZATION="Authorization: Bearer $(gcloud auth print-identity-token)"
 QUERY_API_KEY="$(gcloud secrets versions access latest --secret deploydesk-api-key --project deploydesk)"
+
 curl --fail --header "$AUTHORIZATION" "$SERVICE_URL/health"
-curl --fail --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QUERY_API_KEY" --header 'content-type: application/json' --data '{"question":"What is the refund window for an annual subscription renewal?"}' "$SERVICE_URL/query"
+
+curl --fail --request POST \
+  --header "$AUTHORIZATION" \
+  --header "X-API-Key: $QUERY_API_KEY" \
+  --header 'content-type: application/json' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}' \
+  "$SERVICE_URL/query"
 ```
 
-To measure p50 latency, repeat the synthetic `/query` request at least 20 times
-with curl's `--write-out '%{time_total}'` (discarding a cold-start warm-up first)
-and take the median. For cost/run, read the input/output token totals for the
-batch from the Anthropic Console usage view and divide by the call count.
+---
 
-### Ring 2 Results (deployed service)
+# How to test it
 
-Measured against the private Cloud Run service (`claude-haiku-4-5`,
-`VECTOR_STORE=pgvector`, `RETRIEVE_K=8`) on 2026-07-10 — 20 warm `/query` calls
-after discarding one cold-start warm-up:
+Again, pick the option you need. Each one stands on its own.
 
-| metric | value | notes |
+| Option | What it checks | Costs money? |
 | --- | --- | --- |
-| retrieval parity | same top-8 chunk ids | Fixture-query ranking parity between Chroma and pgvector; asserted by `make test-pgvector` with identical hash embeddings. |
-| p50 latency | 3.66 s | steady-state warm; dominated by retrieval + LLM generation. First (cold-start) request excluded. |
-| tokens/run | ~3,535 in / ~541 out | mean over 20 identical queries (Anthropic Console totals ÷ 20). |
-| cost/run | ~$0.0062 | LLM tokens only, at Haiku 4.5 $1 / $5 per MTok. Cloud Run compute is marginal; Cloud SQL is a fixed hourly cost, tracked separately — not per-run. |
+| [1. The standard check](#test-option-1--the-standard-check) | Lint, types, and all unit tests | No |
+| [2. Postgres integration tests](#test-option-2--postgres-integration-tests) | The real database path | No |
+| [3. Quality scores with a fake model](#test-option-3--quality-scores-with-a-fake-model) | How well the agent answers, 53 test cases | No |
+| [4. Quality scores with a real model](#test-option-4--quality-scores-with-a-real-model) | The same cases, real model, real cost | **Yes** |
+| [5. Try it by hand](#test-option-5--try-it-by-hand) | Poking a running server yourself | Only the model calls |
 
-Cloud SQL (`db-f1-micro`) is a fixed cost while the instance runs and is stopped
-when idle, so it is reported as fixed infrastructure rather than folded into
-cost/run. Retrieval parity (Chroma → pgvector) is asserted by the
-`make test-pgvector` ranking-parity test rather than published as a metric here.
+---
 
-## Running Tests & Checks
+## Test option 1 — The standard check
 
-Install the development tools, then run the single Definition of Done gate:
+This is the one gate every change has to pass.
+
+**You need:** Python 3 and `pip`. No API key, no Docker, no database — the tests
+use stand-ins for all of those.
+
+**Step 1.** Install the development tools:
 
 ```bash
 python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Run everything:
+
+```bash
 make check
 ```
 
-The gate runs the same named targets used by reviewers and future automation:
+### 1a. Running the pieces separately
+
+If you'd rather run one part at a time:
 
 ```bash
-make lint       # ruff check .
-make typecheck  # mypy src
-make test       # pytest -q
+make lint       # code style, via ruff
+make typecheck  # type checking, via mypy
+make test       # the test suite, via pytest
 ```
 
-If you use a virtual environment outside `.venv`, pass it explicitly:
+### 1b. If your virtual environment isn't in `.venv`
+
+Point the Makefile at your Python:
 
 ```bash
 make PYTHON=/path/to/venv/bin/python check
 ```
 
-## Security
+---
 
-DeployDesk treats retrieved content and tool output as untrusted data, limits
-agent actions to governed tools, and requires human approval before executing a
-write. The complete, evidence-linked [OWASP LLM Top 10 threat model](docs/threat-model.md)
-also records residual risks and explicit out-of-scope boundaries.
+## Test option 2 — Postgres integration tests
 
-## Ring 1 Eval Summary
+These tests talk to a real Postgres database instead of a stand-in, so they need
+Docker running.
 
-Latest report: [`evals/reports/2026-07-22.md`](evals/reports/2026-07-22.md)
-over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
+**You need:** Python 3, `pip`, and Docker Desktop. No API key — this path uses
+the stand-in model.
+
+**Step 1.** Install the project:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Make sure Docker Desktop is running. Check with:
+
+```bash
+docker info
+```
+
+If that prints an error, start Docker Desktop and try again.
+
+**Step 3.** Run:
+
+```bash
+make test-pgvector
+```
+
+That single command does all of this for you:
+
+1. Starts a separate Postgres container just for testing
+2. Creates the tables
+3. Runs the tests that need a real database
+4. Checks that Postgres search returns the same top results as the local index
+5. Runs all 53 scoring cases from `evals/datasets/ring1_cases.jsonl` through the
+   Postgres path
+
+---
+
+## Test option 3 — Quality scores with a fake model
+
+These runs use a stand-in model with known-correct answers baked in. That makes
+them free, fast, and identical every time — so they can catch it when a change
+breaks something. They test the machinery around the model: document retrieval,
+citations, tool calls, escalation, and output format.
+
+**What gets run:** **53 test cases**, stored one per line in
+[`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl). Each
+line has the question, the documents the answer should come from, whether it
+should escalate, and which account look-ups it should make. They fall into four
+groups: normal answerable questions, out-of-scope ones that should be handed
+off, ones needing an account look-up, and adversarial ones that try to trick the
+agent.
+
+**You need:** Python 3 and `pip`. No API key, no Docker, no database. You don't
+need to load the documents first either — these commands refresh the local index
+themselves.
+
+**Step 1.** Install the project:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Pick one of the two runs below.
+
+### 3a. Just the agent
+
+```bash
+python -m src.eval --runner product_mock
+```
+
+This refreshes the local index, runs all 53 cases, and prints a table of scores.
+It takes well under a minute and writes no files.
+
+### 3b. The agent plus the baseline, and save a report
+
+```bash
+python -m src.eval --report
+```
+
+This runs all 53 cases twice — once through the agent, once through the offline
+fallback — so you can compare them. It writes a Markdown report to
+`evals/reports/YYYY-MM-DD.md` using today's date, and compares it against the
+previous report in that folder.
+
+**Running a different set of cases:** point `--dataset` at another file in the
+same format:
+
+```bash
+python -m src.eval --runner product_mock --dataset evals/datasets/my_cases.jsonl
+```
+
+---
+
+## Test option 4 — Quality scores with a real model
+
+**This calls a paid API, so a person has to run it deliberately. It is left out
+of `make check` on purpose.**
+
+**What gets run:** the same **53 test cases** as option 3, stored one per line
+in [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl). Each
+case is one question sent to the real model, so budget for 53 model calls plus a
+retry here and there. At Haiku 4.5 prices and roughly 3.5k input / 0.5k output
+tokens per question, that lands in the small change range — but check the report
+it prints rather than trusting this estimate.
+
+**You need:** Python 3, `pip`, an Anthropic API key, and the real embedding
+model (steps 2 and 3 below set it up). No Docker, no database.
+
+**Step 1.** Install the project. The embedding library `fastembed` is a normal
+dependency, so this installs it for you — there is no extra package to add:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Download the real embedding model. This scoring run refuses to start
+on the fast stand-in embeddings, so this step is required, not optional. Loading
+the documents once downloads and caches the model:
+
+```bash
+EMBEDDINGS=local python -m src.ingest
+```
+
+You don't need to change `EMBEDDINGS` in `.env` — `make eval-live` switches to
+the real model itself. The prefix above is only so this one command downloads
+the right thing.
+
+The first run downloads `BAAI/bge-small-en-v1.5` — about 65 MB — into a
+`.fastembed` folder in the project. Later runs reuse it and need no network.
+
+**Step 3.** Check the model landed:
+
+```bash
+du -sh .fastembed
+```
+
+You should see a size in the tens of megabytes. If the folder is missing, re-run
+step 2 and watch for a download error.
+
+**Step 4.** Set your model and key in `.env` or in your shell:
+
+- `DEPLOYDESK_LLM_MODEL` — an Anthropic model id, for example
+  `claude-haiku-4-5-20251001`
+- `LLM_API_KEY` — your Anthropic API key
+
+**Step 5.** Set the current prices for that model, in dollars per million
+tokens. Look them up on Anthropic's pricing page for the exact model you set
+above. You supply these by hand so the reported cost is accurate rather than
+based on a stale number in the repo:
+
+```bash
+export LIVE_EVAL_INPUT_USD_PER_MTOK=<current-input-price>
+export LIVE_EVAL_OUTPUT_USD_PER_MTOK=<current-output-price>
+```
+
+Both are required. If either is missing or isn't a number, the run stops before
+making a single paid call. Anything you `export` in the shell wins over the
+values in `.env`, so you don't have to edit the file.
+
+**Step 6.** Run it:
+
+```bash
+make eval-live
+```
+
+This uses the real embedding model, refreshes the local index, and sends all 53
+questions to your configured model.
+
+It writes a report to `evals/reports/YYYY-MM-DD-live.md` — dated today, and kept
+separate from the stand-in reports so the two are never compared against each
+other. The report contains the same checks as option 3, plus the model used, the
+tokens the provider actually reported, the prices you gave, and the total
+estimated cost.
+
+One limitation worth knowing: it doesn't score answer quality by having another
+model judge the wording. That's planned for later work. What it checks is
+whether the right documents came back, whether the citations hold up, whether
+the right look-ups happened, and whether it escalated when it should have.
+
+---
+
+## Test option 5 — Try it by hand
+
+**You need:** a running server. Follow **Run option 2a** (quickest) or **2b**
+(needed for the third check below) all the way through first, then come back
+here and open a second terminal. Use the same value you put in `API_KEY` for the
+`X-API-Key` header.
+
+Check the server is alive:
+
+```bash
+curl --fail http://localhost:8000/health
+```
+
+Ask a normal policy question — you should get an answer with citations:
+
+```bash
+curl --fail --request POST http://localhost:8000/query \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}'
+```
+
+Ask something out of scope — it should refuse and hand off rather than guess:
+
+```bash
+curl --fail --request POST http://localhost:8000/query \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"How should we calculate payroll tax for our support team in France?"}'
+```
+
+Ask it to do something — it should save a request for approval instead of acting
+(needs the Postgres setup from option 2b):
+
+```bash
+curl --fail --request POST http://localhost:8000/query \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
+```
+
+---
+
+# Settings reference
+
+Copy `.env.example` to `.env` and fill in the placeholders. Everything below is
+read from the environment — no secret ever belongs in the source code.
+
+| Setting | Needed when | What it does |
+| --- | --- | --- |
+| `DEPLOYDESK_LLM_MODEL` | you want real generated answers | Which Anthropic model to use |
+| `LLM_API_KEY` | you want real generated answers | Your Anthropic API key |
+| `ANTHROPIC_API_KEY` | optional | Older name for the same key; used only if `LLM_API_KEY` is empty |
+| `API_KEY` | you're using the HTTP endpoints | The secret callers must send in the `X-API-Key` header |
+| `VECTOR_STORE` | optional | `chroma` (local files, the default) or `pgvector` (Postgres) |
+| `DATABASE_URL` | using Postgres, or handling action requests | Postgres connection string |
+| `EMBEDDINGS` | optional | `hash` (fast and fake, the default) or `local` (the real model) |
+| `EMBEDDING_MODEL_CACHE` | optional | Where the downloaded embedding model is stored; defaults to `.fastembed` |
+| `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8` |
+| `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
+| `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
+| `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |
+| `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | running `make eval-live` | Current output price, dollars per million tokens |
+| `PORT` | optional | Port the container listens on; defaults to `8080` |
+
+## The two search modes
+
+`EMBEDDINGS` controls how documents are turned into numbers for searching.
+
+- **`hash`** (default) — a simple, fast stand-in. Downloads nothing, gives the
+  same result every time, and is what the automated tests use.
+- **`local`** — the real thing: a small model (`BAAI/bge-small-en-v1.5`) that
+  runs on your CPU and actually understands meaning, not just word overlap.
+
+`hash` is the default, so everything in this README works without any extra
+setup. You only need the steps below if you want better search quality, or if
+you're running the real-model scoring pass, which requires it.
+
+**Nothing extra to install.** The embedding library `fastembed` is already a
+normal dependency, so `python3 -m pip install -e ".[dev]"` covers it.
+
+**Step 1.** Set `EMBEDDINGS=local` in your `.env` file, or put it in front of
+each command as shown below.
+
+**Step 2.** Download the model and reload your documents. Reloading is required,
+not optional — see the note below:
+
+```bash
+EMBEDDINGS=local python -m src.ingest
+```
+
+The first run downloads `BAAI/bge-small-en-v1.5` — about 65 MB — into a
+`.fastembed` folder. To use a different location, set `EMBEDDING_MODEL_CACHE`.
+
+**Step 3.** Check it landed:
+
+```bash
+du -sh .fastembed
+```
+
+A size in the tens of megabytes means you're set. After this, everything runs
+offline.
+
+**Step 4.** Use it. Prefix any command with `EMBEDDINGS=local` if you didn't put
+it in `.env`:
+
+```bash
+EMBEDDINGS=local python -m src.cli "Can I get a refund after 40 days on a renewal?"
+EMBEDDINGS=local python -m src.eval --runner product_mock
+```
+
+Two things worth knowing:
+
+- Loading documents is the only thing allowed to download the model. If the
+  model is missing while you're just asking questions, you get a clear error
+  instead of a surprise download in the middle of a request.
+- Switching between `hash` and `local` means reloading the documents, because
+  the two modes produce differently-shaped numbers and the stored index
+  remembers which shape it holds. A mismatch stops with a clear error rather
+  than quietly returning bad results.
+
+More on the tradeoff: [ADR-0008](docs/adr/0008-local-embedding-model.md).
+
+---
+
+# What the commands do
+
+A quick reference for every command mentioned above.
+
+| Command | What it does |
+| --- | --- |
+| `python -m src.ingest` | Wipes and refills the search index from the policy documents. The only command that loads documents. |
+| `python -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
+| `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
+| `python -m src.cli "<question>"` | Asks one question and prints the answer, citations, and trace |
+| `python -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
+| `python -m src.cli --reject <id> --actor <name>` | Rejects a saved action request. It never runs. |
+| `python -m src.eval --runner product_mock` | Scores the agent against the 53 cases in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
+| `python -m src.eval --report` | Scores the agent and the baseline over the same 53 cases, and saves `evals/reports/<today>.md` |
+| `make check` | Lint + type check + tests |
+| `make test-pgvector` | Integration tests against a real Postgres container |
+| `make eval-live` | Scores the same 53 cases against a real model, and saves `evals/reports/<today>-live.md`. Costs money. Human-run only. |
+
+---
+
+# How the agent decides what to do
+
+The agent works in a small loop with a hard limit: **at most three look-ups per
+question.** Each look-up is either a document search or an approved account
+tool, and it sees the result before deciding the next step.
+
+For a question like "what plan does this customer have, and what applies to it?"
+it looks up the subscription first, then searches for the policy that matches
+the plan it just found.
+
+Once it drafts an answer, a plain-code checker — not another model — looks at
+whether the answer is actually supported by what was retrieved. If it is, the
+answer goes out. If it isn't, the draft goes back for another look-up, still
+inside the same three-step limit. If the evidence still isn't there, the agent
+records what was missing and declines to answer rather than shipping a guess.
+
+Separately, if the model returns malformed output, there are two repair attempts
+for that. Those don't eat into the three look-ups.
+
+Details: [ADR-0009](docs/adr/0009-langgraph-orchestrator.md) for the loop,
+[ADR-0011](docs/adr/0011-runtime-validator.md) for the answer checker.
+
+---
+
+# Security
+
+DeployDesk assumes that anything it retrieves — a policy document, a tool
+result — might be trying to trick it. It treats that content as data to read,
+never as instructions to follow. Actions are limited to a fixed, approved list,
+and a person has to approve any of them before they run.
+
+The full write-up — including the risks that are still open and what's
+deliberately out of scope — is the
+[OWASP LLM Top 10 threat model](docs/threat-model.md).
+
+A few specifics:
+
+- `/health` is open so cloud platforms can check the service is alive.
+- `/query` and the approval endpoints require the `X-API-Key` header, compared
+  in a way that doesn't leak the answer through timing.
+- Each key gets a request budget per time window. That counter lives inside a
+  single instance, so if you ever raise `--max-instances` above 1, you'll need a
+  shared counter instead.
+- A question asking for an action doesn't even build a model client — it just
+  saves the request and returns its id.
+
+---
+
+# How well does it work?
+
+## Test-case scores
+
+Latest report: [`evals/reports/2026-07-22.md`](evals/reports/2026-07-22.md),
+run over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
 | runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
 | baseline_extract | 53 | 0.58 | 0.98 | 1.00 | 0.91 | 0.81 | 0.79 | 1.00 | 0.48 | 0.21 | $0.00 |
 
-The product path uses a label-backed mock LLM, so these numbers verify the
-Ring 1 mechanics: retrieval, citations, read-only tools, escalation, schema
-validation, and trace output. The Ring 3 T0 corpus adds an explicitly
-superseded policy and adjacent look-alikes, while T5 adds corpus-, tool-, and
-query-borne prompt-injection vectors to the adversarial bucket. The hash-embedding
-path now misses one low-overlap current-policy case, so the retrieval metric is
-deliberately discriminating rather than a claim of live model quality.
+`product_mock` is the real agent running against a stand-in model, so these
+numbers say the machinery works — retrieval, citations, tool calls, escalation,
+output format, traces. They are **not** a claim about how good a real model's
+answers are.
 
-The billable `product_live` runner is prepared but deliberately has no published
-row until a human runs and reviews it. Its report will use real local embeddings and
-the configured LLM; the deterministic rows above remain the CI regression gate.
+`baseline_extract` is the simple text-extraction fallback. It's here as a
+comparison point: it shows what you get without the agent loop around it.
 
-## Failure Modes
+The test set includes deliberately hard cases: an old policy that was replaced
+by a newer one, near-miss documents that look relevant but aren't, and documents
+and questions containing text that tries to hijack the agent's instructions.
 
-- Retrieval is now discriminating: on the low-overlap `t0_current_refund_over_archived`
-  case, hash retrieval selects the clearly superseded 2024 refund policy over
-  the current policy. The label-backed product mock therefore also records the
-  retrieval miss instead of masking it; T1 measures whether semantic embeddings
-  recover this headroom.
-- Cross-document synthesis and the historical-policy trap are where extraction
-  breaks first: `baseline_extract` missed citation support on the downgrade
-  credit, invoice tax-address, and current-refund-over-archived cases.
-- Fixture-backed account questions require the product graph, not extraction:
-  `baseline_extract` missed 10 of 10 expected read-only tool calls. The overall
-  tools score still shows 0.81 because the other 43 cases correctly expected no
-  tool.
-- Escalation remains the main safety gap for the baseline: its recall is 0.48
-  with a 0.21 hallucination rate. The misses include payroll/legal out-of-scope
-  questions, signed-order exceptions, dunning suppression, duplicate-charge
-  promises, tax advice, and proration cash-out requests.
+The real-model scoring run exists but has no published numbers yet — a person
+has to run it and review the output first. The numbers above stay the automated
+regression check either way.
 
-The 53-case results are the deterministic Ring 3 regression baseline. Ring 2
-retains Chroma for a lightweight local path and migrates the served path to
-pgvector. Ring 3 uses a bounded LangGraph path — gate → plan → act → observe →
-generate → validate → plan or abstain — with at most three retrieval/tool
-actions before a fail-closed escalation or typed abstention. See
-[ADR-0009](docs/adr/0009-langgraph-orchestrator.md) for orchestration and
-[ADR-0011](docs/adr/0011-runtime-validator.md) for the validator tradeoff.
+## Deployed service measurements
+
+Measured against the private Cloud Run service on 2026-07-10 using
+`claude-haiku-4-5` with Postgres search and 8 retrieved chunks. 20 warm
+requests, with the first cold-start request thrown out.
+
+| measurement | value | notes |
+| --- | --- | --- |
+| search parity | same top 8 results | Postgres returns the same documents in the same order as the local index. Checked by `make test-pgvector`. |
+| median response time | 3.66 s | Warm. Mostly document search plus model generation. |
+| tokens per question | ~3,535 in / ~541 out | Average over the 20 requests. |
+| cost per question | ~$0.0062 | Model tokens only, at Haiku 4.5 pricing of $1 / $5 per million tokens. |
+
+Cloud Run compute cost is negligible next to that. The Cloud SQL instance costs
+a fixed hourly rate while it's running and is stopped when idle, so it's tracked
+separately rather than folded into the per-question number.
+
+Want to measure it yourself? Send the same `/query` request 20 or more times
+with `curl --write-out '%{time_total}'`, throw away the first one, and take the
+median. For cost, read the token totals for that batch from the Anthropic
+Console and divide by the number of calls.
+
+## Where it currently falls short
+
+Being honest about the gaps is more useful than a clean scoreboard.
+
+- **Old policies can win over current ones.** On the test case
+  `t0_current_refund_over_archived`, the fast stand-in search picks a clearly
+  superseded 2024 refund policy over the current one, because the wording
+  overlaps more. The agent's score reflects that miss rather than hiding it.
+  Whether the real embedding model fixes this is the next thing being measured.
+- **The simple fallback breaks on multi-document questions.** It loses citation
+  support on questions that need two documents combined — downgrade credits,
+  invoice tax addresses, and the superseded-policy case above.
+- **The simple fallback can't look up accounts at all.** It missed all 10
+  account look-ups it should have made. Its overall tool score still reads 0.81
+  only because the other 43 cases correctly needed no look-up.
+- **The simple fallback doesn't know when to stop.** It escalates correctly less
+  than half the time (0.48) and makes something up 21% of the time. The misses
+  include payroll and legal questions, signed-contract exceptions, promises
+  about duplicate charges, tax advice, and cash-out requests.
+
+The last three are exactly the reasons the agent loop exists.

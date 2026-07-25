@@ -108,6 +108,10 @@ adds/removes/renames a module, changes a cross-module interaction, or changes a 
 function's signature/contract — update the module map, the affected flow, and the worked
 example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
 that touches none of these leaves the doc untouched; never record a no-op update.
+Likewise update README.md in the *same change* when a task adds/removes/renames a command,
+adds/changes an env var, or changes how the system is run or tested — update the affected
+option's steps end to end, not just the new flag. A task that touches none of these leaves
+it untouched.
 
 ## Security & governance (always)
 No secrets or proprietary data in code or logs. Validate/allowlist tool calls.
@@ -151,3 +155,4 @@ Output findings as **blocker / should-fix / nit**.
 - Security audit → follow `dev/skills/security-audit.md`
 - Evaluations → follow `dev/skills/eval-runner.md`
 - Architecture → follow `dev/skills/update-architecture.md`
+- README → follow `dev/skills/write-readme.md`

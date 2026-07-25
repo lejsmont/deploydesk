@@ -57,5 +57,5 @@ def test_readme_security_section_links_to_the_threat_model() -> None:
 
     readme = README.read_text(encoding="utf-8")
 
-    assert "## Security" in readme
+    assert "# Security" in readme
     assert "[OWASP LLM Top 10 threat model](docs/threat-model.md)" in readme

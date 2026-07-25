@@ -75,7 +75,7 @@ def test_readme_documents_quality_gate_commands() -> None:
 
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert "## Running Tests & Checks" in readme
+    assert "## Test option 1 — The standard check" in readme
     assert 'python3 -m pip install -e ".[dev]"' in readme
     assert "make check" in readme
     assert "make lint" in readme

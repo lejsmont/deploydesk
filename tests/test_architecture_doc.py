@@ -23,7 +23,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Agent graph",
         "## Build / eval map  (offline, developer-facing)",
         "## Module responsibilities",
-        "## Governed write tool (write-path governance)",
+        "## Write actions: nothing runs without approval",
         "## Scenarios",
         "## Reflects: m4-ring3 T4b approval surface + execute-once audit (2026-07-21)",
     ]
@@ -75,14 +75,15 @@ def test_architecture_doc_agent_graph_matches_compiled_topology_and_router_gloss
     assert agent_graph_match.group(1) == "\n".join(trimmed_lines)
 
     for gloss in (
-        "`gate`: read-only requests route to `plan`; write intent persists a pending proposal "
-        "before routing to `validate`, while blank requests route there directly.",
-        "`plan`: routes `retrieve`, `tool`, `generate`, or `validate` when the action bound "
-        "fails closed.",
-        "`act_retrieve` / `act_tool`: successful actions route to `observe`; caught "
-        "`act_tool` lookup failures short-circuit to `validate`.",
-        "`validate`: routes a retry to `plan`, a terminal deficiency to `abstain`, or a "
-        "completed answer to end.",
+        "`gate`: a read-only question goes to `plan`. A request to change something saves a "
+        "pending proposal first, then goes to `validate`. A blank question goes straight to "
+        "`validate`.",
+        "`plan`: picks `retrieve`, `tool`, or `generate` — or goes to `validate` when the "
+        "three-action limit is used up.",
+        "`act_retrieve` / `act_tool`: an action that works goes to `observe`; a look-up that "
+        "raises is caught and goes straight to `validate`.",
+        "`validate`: sends a retry back to `plan`, a dead end to `abstain`, or a finished "
+        "answer to the end.",
     ):
         assert gloss in text
 
@@ -156,8 +157,11 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     assert "Returns:" not in text
     assert "Raises:" not in text
     assert '**Example:** *"Can I get a refund after 40 days on a renewal?"*' in text
-    assert "`obs.py` is the structured HTTP request-logging" in text
-    assert "`obs.py`, `src/app.py`" not in text
+    # why: Compared against rewrapped text so improving the prose cannot fail the test;
+    # what is pinned is that obs.py is described, not lumped in with the command shims.
+    unwrapped = " ".join(text.split())
+    assert "`obs.py` is the structured HTTP request-logging" in unwrapped
+    assert "`obs.py`, `src/app.py`" not in unwrapped
 
 
 def test_architecture_doc_links_current_cloud_sql_connection_adr() -> None:

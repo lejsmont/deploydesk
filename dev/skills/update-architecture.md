@@ -13,6 +13,8 @@ If none of those changed, **skip** — do not touch the doc, do not record a no-
   one worked example per scenario.
 - **Does NOT own:** per-function contracts. Those live in docstrings (single source of
   truth) — link to them, never restate them. A restated/stale contract is worse than none.
+- **Does NOT own:** how to run or test the system — that's `README.md`. This doc explains how
+  the parts fit together; the README explains how to operate them.
 - Rule of thumb: if a single docstring could carry the fact, it belongs in the docstring.
   If the fact is a *flow between units*, it belongs here as a diagram + the example.
 
@@ -27,8 +29,11 @@ If none of those changed, **skip** — do not touch the doc, do not record a no-
    linear path, ≤6 participants, **no nested alt/opt/alt**. A branch = its own scenario.
 4. **One worked example per scenario, aligned 1:1** — same order, same names as the
    sequence diagrams. The prose and the diagram must reinforce each other, not diverge.
-5. **ELI5:** short sentences that name the data moving between units. Diagrams over
-   paragraphs. A new engineer follows any single scenario in under a minute.
+5. **ELI5 — enforced by vocabulary, not intent.** Short sentences that name the data moving
+   between units. Apply the plain-language rules in [`write-readme.md`](write-readme.md) §
+   Plain language — the banned-word list binds here too, and hardest in **What it does**,
+   which is the only section most readers finish. Diagrams over paragraphs. A new engineer
+   follows any single scenario in under a minute.
 
 ## Choosing the scenario set
 List the modules, then pick the smallest set of scenarios whose union touches all of them.
@@ -51,108 +56,22 @@ drop scenarios so coverage is complete — but resist adding scenarios that touc
 
 ## Template (copy this shape)
 
-```markdown
-# <System> — Architecture
+`docs/ARCHITECTURE.md` is the live worked example — read it for the real thing. Keep this
+skeleton in sync only if the *shape* changes; never restate its content here.
 
-## What it does
-<2–4 plain sentences. No jargon.>
-
-## Runtime map  (only what a request flows through — collapse plumbing)
-```mermaid
-flowchart LR
-  User --> CLI
-  CLI --> Loop[agent loop]
-  Loop -. write/ungroundable .-> Escalate[escalate]
-  Loop --> Retrieve --> Store[(vector store)]
-  Loop --> Tools --> Fixtures[(fixtures)]
-  Loop --> LLM
-  Loop --> Answer[Answer + citations + trace]
-%% plumbing (config load, embeddings, CLI/eval shims) omitted here — see Build/eval map
-```
-
-## Build / eval map  (offline, developer-facing)
-```mermaid
-flowchart LR
-  Ingest --> Embeddings --> Store[(vector store)]
-  Eval --> Loop[agent loop]
-  Eval --> Baseline[extractor baseline]
-  Eval --> Reports[(reports)]
-```
-
-## Module responsibilities
-- `<module>` — <one line: what it owns / what it deliberately does not>. Contracts: its docstrings.
-  <...one per module; link the path...>
-
-## Scenarios
-For each scenario: a short sequence diagram, then its worked example directly under it.
-
-### S1 — Grounded answer (happy path)
-```mermaid
-sequenceDiagram
-  actor User
-  User->>CLI: question
-  CLI->>Loop: question
-  Loop->>Retrieve: query
-  Retrieve->>Store: similarity search
-  Store-->>Retrieve: top-k chunks
-  Retrieve-->>Loop: chunks (ids)
-  Loop->>LLM: context + question
-  LLM-->>Loop: grounded answer + cited ids
-  Loop-->>CLI: Answer
-```
-**Example:** *"<real question>"* → retrieves <doc> chunk → LLM answers only from it, cites the id → returns answered.
-
-### S2 — Escalation on write intent (fail-closed before retrieval)
-```mermaid
-sequenceDiagram
-  actor User
-  User->>CLI: "issue a refund for cus_x"
-  CLI->>Loop: question
-  Loop-->>CLI: needs_escalation (no retrieval, no tools, no model)
-```
-**Example:** *"Please issue a refund for customer cus_acme"* → write-intent gate returns escalation before any retrieval or tool call.
-
-### S3 — Tool-augmented answer
-```mermaid
-sequenceDiagram
-  actor User
-  User->>CLI: question with a fixture id
-  CLI->>Loop: question
-  Loop->>Tools: read-only lookup(id)
-  Tools-->>Loop: fixture facts
-  Loop->>LLM: context + tool facts + question
-  LLM-->>Loop: grounded answer
-  Loop-->>CLI: Answer
-```
-**Example:** *"<question naming an invoice/customer id>"* → tools return the fixture facts → LLM grounds the answer on chunks + facts.
-
-### S4 — Escalation on ungroundable / invalid-citation
-```mermaid
-sequenceDiagram
-  actor User
-  User->>CLI: out-of-corpus question
-  CLI->>Loop: question
-  Loop->>Retrieve: query
-  Retrieve-->>Loop: weak / no chunks
-  Loop->>LLM: context + question
-  LLM-->>Loop: answer fails citation validation
-  Loop-->>CLI: needs_escalation
-```
-**Example:** *"<question the corpus doesn't cover>"* → retrieval returns nothing supporting → answer can't be grounded → escalates instead of guessing.
-
-### S5 (developer) — Ingest + eval
-```mermaid
-sequenceDiagram
-  participant Dev
-  Dev->>Ingest: build corpus
-  Ingest->>Embeddings: embed chunks
-  Ingest->>Store: persist
-  Dev->>Eval: run dataset
-  Eval->>Loop: product path (mocked LLM)
-  Eval->>Baseline: extractor baseline
-  Eval->>Reports: metrics table
-```
-**Example:** offline run — ingest populates the store; eval scores JSONL cases through the mocked product path and the extractor baseline, writing the metrics report.
-
-## Reflects: <ring / git tag>
-```
+- `# <System> — Architecture`
+- `## What it does` — 2-4 plain sentences, no jargon. Hardest section to get right; rule 5
+  binds hardest here.
+- `## Runtime map` — mermaid flowchart, only what a request flows through, aim for ≤8 nodes.
+  Note the omitted plumbing in prose directly beneath it.
+- `## Agent graph` — when the runtime path is a compiled graph: mermaid generated from
+  `compiled.get_graph().draw_mermaid()` and trimmed, mirroring it 1:1. One-line human gloss
+  per router key in the prose beneath, not in the diagram.
+- `## Build / eval map` — offline, developer-facing: ingest → embeddings → store; eval →
+  product path / baseline → reports.
+- `## Module responsibilities` — one line per module: what it owns, what it deliberately does
+  not. End each with "Contracts: its docstrings." and link the path.
+- `## Scenarios` — the smallest set whose union touches every module. For each: a sequence
+  diagram (≤6 participants, one linear path, no nested alt/opt), then its worked example
+  directly under it, aligned 1:1 with the diagram's order and names.
+- `## Reflects: <ring / git tag>`

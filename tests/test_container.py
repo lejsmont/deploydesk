@@ -102,14 +102,14 @@ def test_readme_documents_pgvector_container_ingest_step() -> None:
 
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert "VECTOR_STORE=pgvector DATABASE_URL=... python -m src.ingest" in readme
+    assert "VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python -m src.ingest" in readme
 
 
 def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
     """Assert the prepared deploy uses the socket connector, primary key, and private access."""
 
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    cloud_run_section = readme.split("## Cloud Run Deployment (human-run)", maxsplit=1)[1]
+    cloud_run_section = readme.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
     command = cloud_run_section.split("```bash", maxsplit=1)[1].split("```", maxsplit=1)[0]
 
     for flag in [
@@ -124,6 +124,7 @@ def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
     ]:
         assert flag in command
     assert "--allow-unauthenticated" not in command
-    assert "X-API-Key auth and per-key rate limiting protect `/query`" in cloud_run_section
+    assert "keeps the service private" in cloud_run_section
+    assert "check and the rate limit are a second layer on top of that." in cloud_run_section
     assert "gcloud auth print-identity-token" in cloud_run_section
     assert "curl --fail --header \"$AUTHORIZATION\" \"$SERVICE_URL/health\"" in cloud_run_section
