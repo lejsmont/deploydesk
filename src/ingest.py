@@ -1,4 +1,4 @@
-"""Compatibility module for the milestone's ``python -m src.ingest`` command."""
+"""Compatibility module for the milestone's ``python3 -m src.ingest`` command."""
 
 from __future__ import annotations
 

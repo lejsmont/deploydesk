@@ -1,7 +1,8 @@
 # Ring 4 inbox — findings from the first live-model eval run
 
-**Status:** unaddressed backlog, not yet scoped into a milestone. Fold the useful
-items into the M5 · Ring 4 task list at kickoff; drop the rest.
+**Status:** open backlog, not yet scoped into a milestone. Completed Ring 3
+follow-ups are recorded below; fold the remaining useful items into the M5 · Ring
+4 task list at kickoff and drop the rest.
 
 **Source:** [`evals/reports/2026-07-25-live.md`](../../evals/reports/2026-07-25-live.md) —
 the first human-run `product_live` pass (T7), `claude-haiku-4-5-20251001`,
@@ -10,7 +11,7 @@ the first human-run `product_live` pass (T7), `claude-haiku-4-5-20251001`,
 
 **Measured row:**
 
-| runner | cases | pass | retrieval | grounded | citations | tools | esc acc | esc prec | esc rec | halluc | cost | p50 ms |
+| runner | cases | pass | retrieval | grounded | citations | tools | esc acc | esc prec | esc rec | halluc | total cost | p50 ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | product_live | 53 | 0.81 | 0.98 | 1.00 | 0.98 | 1.00 | 0.83 | 0.80 | 0.76 | 0.09 | $0.1430 | 2324.9 |
 
@@ -61,22 +62,23 @@ green as coverage.
 
 ## F2 — Real embeddings did **not** recover the T0 retrieval trap
 
-**Severity: medium — a documented prediction is now falsified and still published
-as an open question.**
+**Severity: medium — retrieval still cannot prefer current policy when the question
+has little wording in common with it.**
 
 `t0_current_refund_over_archived` still fails `retrieval_hit` under
 `EMBEDDINGS=local` (retrieval 0.98, the same as the hash run). The T0 note
 predicted hash retrieval would degrade on paraphrase cases and that "that
-headroom is exactly what T1 is measured against"; `README.md:388-389` still
-states "T1 measures whether semantic embeddings recover this headroom."
+headroom is exactly what T1 is measured against."
 
 It doesn't. The real embedding model still prefers the superseded 2024 refund
 policy over the current one on the low-overlap paraphrase.
 
-**To do:** replace the prediction with the measured result in `README.md`, and
-record the finding in `LEARNINGS.md`. Whether to chase the case (reranking,
-recency/supersession signal at retrieval time, chunking) is a Ring 4 scoping
-call — but it should stop being described as unmeasured.
+T8 replaced the prediction with this measured result in `README.md` and recorded
+it in `LEARNINGS.md`.
+
+**Remaining work:** decide whether reranking, a recency/supersession signal at
+retrieval time, or changed chunking can make the current policy win. That is Ring
+4 scope.
 
 ---
 
@@ -121,43 +123,21 @@ boundary and confirm nothing in it is worth gitignoring before it lands.
 
 ---
 
-## F4 — The `cost/run` column holds the whole-run total, not per-question cost
+## F4 — Closed: total cost labels the whole run
 
-**Severity: low — harmless today, misleading the moment the live row is published.**
-
-The live row reads `$0.1430`, which is the total for all 53 cases
-(99,802 input + 8,645 output tokens). Per question it's ~$0.0027. The column is
-labelled `cost/run`, which reads naturally as per-run-of-one-question — and the
-mock rows are `$0.00` either way, so the ambiguity has never bitten.
-
-Once this row sits next to the mock rows in the README, a reader will compare
-`$0.1430` against the deployed measurement of ~$0.0062 per question and conclude
-the wrong thing.
-
-**To do:** either rename the column to something unambiguous (`total cost`) or
-report per-case cost. Pick one and make the report and the README agree.
+The live row reads `$0.1430`, the total for all 53 cases (99,802 input + 8,645
+output tokens). T8's review follow-up renamed the report and README column to
+`total cost`, so the live row no longer resembles the per-question measurement
+in the deployed table.
 
 ---
 
-## F5 — The live row is not yet published
+## F5 — Closed: the live row is published
 
-The T7 exit criterion says the eval report carries a live-model row next to the
-deterministic mock row, and that the failure-mode numbers get updated from live
-evidence. The report exists and a human has now reviewed it, but `README.md`
-still shows only the two deterministic rows and still says the live runner "has
-no published row until a human runs and reviews it."
-
-**To do:**
-
-- [ ] Publish the `product_live` row next to the deterministic rows in `README.md`
-- [ ] Update the failure-mode section from live evidence (F1 and F2 replace the
-      current mock-derived text)
-- [ ] Keep the deterministic rows as the CI regression gate — do not substitute
-      live numbers for them
-
-Note: the plain-language README rewrite was adopted on 2026-07-25 and carries both
-claims forward — the live row is still unpublished, and "Where it currently falls
-short" still describes F2 as an open question.
+T8 published the human-reviewed `product_live` row beside `product_mock` and
+`baseline_extract` in `README.md`. It replaced the mock-derived failure summary
+with the live escalation and retrieval findings, while keeping the deterministic
+rows as the CI regression gate.
 
 ---
 

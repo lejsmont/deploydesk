@@ -11,6 +11,18 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE_DOC = PROJECT_ROOT / "docs" / "ARCHITECTURE.md"
 
 
+def test_user_facing_command_references_use_python3() -> None:
+    """Assert architecture and command shims match the README's interpreter spelling."""
+
+    architecture_text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+    assert "python -m src." not in architecture_text
+    for module_name in ("cli", "eval", "ingest", "governance"):
+        shim_text = (PROJECT_ROOT / "src" / f"{module_name}.py").read_text(encoding="utf-8")
+        assert f"python3 -m src.{module_name}" in shim_text
+        assert "python -m src." not in shim_text
+
+
 def test_architecture_doc_follows_required_section_order() -> None:
     """Assert the architecture doc keeps the skill-defined section order."""
 
@@ -25,7 +37,8 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Module responsibilities",
         "## Write actions: nothing runs without approval",
         "## Scenarios",
-        "## Reflects: m4-ring3 T4b approval surface + execute-once audit (2026-07-21)",
+        "## Reflects: m4-ring3 end state — LangGraph answer loop, retrying answer checks, "
+        "human-approved writes, rate limits, injection tests, and live-model evidence (2026-07-25)",
     ]
 
 

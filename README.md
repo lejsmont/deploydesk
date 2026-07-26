@@ -69,13 +69,13 @@ python3 -m pip install -e ".[dev]"
 `.chroma` folder in the project:
 
 ```bash
-python -m src.ingest
+python3 -m src.ingest
 ```
 
 **Step 3.** Ask a question:
 
 ```bash
-python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
+python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
 ```
 
 You'll see the answer, the documents it quoted, and a trace of what it did.
@@ -109,13 +109,13 @@ Open `.env` and set:
 **Step 3.** Load the policy documents:
 
 ```bash
-python -m src.ingest
+python3 -m src.ingest
 ```
 
 **Step 4.** Ask a question:
 
 ```bash
-python -m src.cli "What plan and renewal date does cus_acme have for this workspace?"
+python3 -m src.cli "What plan and renewal date does cus_acme have for this workspace?"
 ```
 
 That question makes the agent look up the account first, then find the policy
@@ -167,7 +167,7 @@ Open `.env` and set:
 **Step 3.** Load the policy documents:
 
 ```bash
-python -m src.ingest
+python3 -m src.ingest
 ```
 
 **Step 4.** Start the server:
@@ -230,7 +230,7 @@ are for local use only and are never used anywhere real.
 history:
 
 ```bash
-DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.governance
+DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python3 -m src.governance
 ```
 
 Run this once before you start using the server. It's safe to run again — it
@@ -240,7 +240,7 @@ something the server does on its own while handling requests.
 **Step 5.** Load the policy documents into Postgres:
 
 ```bash
-VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python -m src.ingest
+VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python3 -m src.ingest
 ```
 
 This wipes and refills the index each time you run it.
@@ -275,8 +275,8 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
 ```
 
-Then approve it, reject it, or read its full history. Replace `<id>` with the id
-you got back:
+Choose one outcome for that pending request, then read its full history. Replace
+`<id>` with the id you got back:
 
 ```bash
 curl --fail --request POST http://localhost:8000/proposals/<id>/approve \
@@ -288,16 +288,27 @@ curl --fail http://localhost:8000/proposals/<id> \
   --header 'X-API-Key: replace-with-your-http-api-key'
 ```
 
+To reject instead, first make another change request to get a fresh id, then
+run this command and read that id's history with the same `GET` command above:
+
+```bash
+curl --fail --request POST http://localhost:8000/proposals/<id>/reject \
+  --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"actor":"billing-ops"}'
+```
+
 You can do the same thing from the command line instead:
 
 ```bash
-python -m src.cli --approve <id> --actor billing-ops
-python -m src.cli --reject <id> --actor billing-ops
+python3 -m src.cli --approve <id> --actor billing-ops
+python3 -m src.cli --reject <id> --actor billing-ops
 ```
 
 Approving runs the action exactly once — approving a second time just tells you
 it already ran. Rejecting is final: the action never runs. Every step is written
-to a history log that can't be edited afterwards.
+to a history log that can't be edited afterwards. Don't approve and reject the
+same id: each is a final choice.
 
 ---
 
@@ -325,7 +336,7 @@ docker build -t deploydesk .
 ```
 
 The build creates its own copy of the search index from the policy documents,
-so you don't need to run `python -m src.ingest` first and it won't pick up your
+so you don't need to run `python3 -m src.ingest` first and it won't pick up your
 local `.chroma` folder.
 
 **Step 3.** Run it:
@@ -355,8 +366,8 @@ If you want the container to use Postgres rather than its built-in index, run
 Postgres separately, then set up and fill it before starting the container:
 
 ```bash
-DATABASE_URL=<your-postgres-url> python -m src.governance
-VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python -m src.ingest
+DATABASE_URL=<your-postgres-url> python3 -m src.governance
+VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest
 ```
 
 Then set `VECTOR_STORE=pgvector` and `DATABASE_URL` in the `.env` file you pass
@@ -423,8 +434,8 @@ SQL `postgres` password here — **not** the local `deploydesk` / `deploydesk`
 credentials from option 2b:
 
 ```bash
-DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.governance
-VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python -m src.ingest
+DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.governance
+VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.ingest
 ```
 
 Keep the password out of your shell history where you can — read it from a
@@ -576,7 +587,7 @@ python3 -m pip install -e ".[dev]"
 ### 3a. Just the agent
 
 ```bash
-python -m src.eval --runner product_mock
+python3 -m src.eval --runner product_mock
 ```
 
 This refreshes the local index, runs all 53 cases, and prints a table of scores.
@@ -585,7 +596,7 @@ It takes well under a minute and writes no files.
 ### 3b. The agent plus the baseline, and save a report
 
 ```bash
-python -m src.eval --report
+python3 -m src.eval --report
 ```
 
 This runs all 53 cases twice — once through the agent, once through the offline
@@ -597,7 +608,7 @@ previous report in that folder.
 same format:
 
 ```bash
-python -m src.eval --runner product_mock --dataset evals/datasets/my_cases.jsonl
+python3 -m src.eval --runner product_mock --dataset evals/datasets/my_cases.jsonl
 ```
 
 ---
@@ -629,7 +640,7 @@ on the fast stand-in embeddings, so this step is required, not optional. Loading
 the documents once downloads and caches the model:
 
 ```bash
-EMBEDDINGS=local python -m src.ingest
+EMBEDDINGS=local python3 -m src.ingest
 ```
 
 You don't need to change `EMBEDDINGS` in `.env` — `make eval-live` switches to
@@ -692,10 +703,12 @@ the right look-ups happened, and whether it escalated when it should have.
 
 ## Test option 5 — Try it by hand
 
-**You need:** a running server. Follow **Run option 2a** (quickest) or **2b**
-(needed for the third check below) all the way through first, then come back
-here and open a second terminal. Use the same value you put in `API_KEY` for the
-`X-API-Key` header.
+**You need:** a running server for the HTTP checks below. Follow **Run option
+2a** (quickest) or **2b** (needed for the third check below) all the way through
+first, then come back here and open a second terminal. Use the same value you
+put in `API_KEY` for the `X-API-Key` header. The final trace check also needs
+the real-model settings from option 1b, but it runs directly in the terminal
+and needs no server or database.
 
 Check the server is alive:
 
@@ -730,6 +743,24 @@ curl --fail --request POST http://localhost:8000/query \
   --header 'X-API-Key: replace-with-your-http-api-key' \
   --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
 ```
+
+To see the agent stop because it has no evidence, run this direct terminal
+check. `--k 0` intentionally returns no policy documents, so this is a safe way
+to demonstrate the no-evidence result rather than a normal support request.
+**This makes at least three paid model calls — a few more if the model returns
+malformed output.**
+
+```bash
+python3 -m src.cli "Does DeployDesk sign HIPAA business associate agreements?" --k 0
+```
+
+The last line reads `decision=abstained deficiency=missing_evidence`. It also
+shows `retrieved=[none]` and `iterations=3`; that tells you the agent retried
+before handing the question to a person.
+
+An ordinary out-of-scope question reaches a person through the usual escalation
+path instead; its trace can say `decision=escalated` without
+`deficiency=missing_evidence`.
 
 ---
 
@@ -778,7 +809,7 @@ each command as shown below.
 not optional — see the note below:
 
 ```bash
-EMBEDDINGS=local python -m src.ingest
+EMBEDDINGS=local python3 -m src.ingest
 ```
 
 The first run downloads `BAAI/bge-small-en-v1.5` — about 65 MB — into a
@@ -797,8 +828,8 @@ offline.
 it in `.env`:
 
 ```bash
-EMBEDDINGS=local python -m src.cli "Can I get a refund after 40 days on a renewal?"
-EMBEDDINGS=local python -m src.eval --runner product_mock
+EMBEDDINGS=local python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
+EMBEDDINGS=local python3 -m src.eval --runner product_mock
 ```
 
 Two things worth knowing:
@@ -821,14 +852,14 @@ A quick reference for every command mentioned above.
 
 | Command | What it does |
 | --- | --- |
-| `python -m src.ingest` | Wipes and refills the search index from the policy documents. The only command that loads documents. |
-| `python -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
+| `python3 -m src.ingest` | Wipes and refills the search index from the policy documents. The only command that loads documents. |
+| `python3 -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
 | `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
-| `python -m src.cli "<question>"` | Asks one question and prints the answer, citations, and trace |
-| `python -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
-| `python -m src.cli --reject <id> --actor <name>` | Rejects a saved action request. It never runs. |
-| `python -m src.eval --runner product_mock` | Scores the agent against the 53 cases in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
-| `python -m src.eval --report` | Scores the agent and the baseline over the same 53 cases, and saves `evals/reports/<today>.md` |
+| `python3 -m src.cli "<question>"` | Asks one question and prints the answer, citations, and trace |
+| `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
+| `python3 -m src.cli --reject <id> --actor <name>` | Rejects a saved action request. It never runs. |
+| `python3 -m src.eval --runner product_mock` | Scores the agent against the 53 cases in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
+| `python3 -m src.eval --report` | Scores the agent and the baseline over the same 53 cases, and saves `evals/reports/<today>.md` |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores the same 53 cases against a real model, and saves `evals/reports/<today>-live.md`. Costs money. Human-run only. |
@@ -887,18 +918,24 @@ A few specifics:
 
 ## Test-case scores
 
-Latest report: [`evals/reports/2026-07-22.md`](evals/reports/2026-07-22.md),
-run over [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
+Mock and fallback results are in
+[`evals/reports/2026-07-22.md`](evals/reports/2026-07-22.md). The human-run
+real-model result is in
+[`evals/reports/2026-07-25-live.md`](evals/reports/2026-07-25-live.md). Both
+used [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
-| runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run |
+| runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | total cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
+| product_live | 53 | 0.81 | 0.98 | 1.00 | 0.98 | 1.00 | 0.83 | 0.80 | 0.76 | 0.09 | $0.1430 |
 | baseline_extract | 53 | 0.58 | 0.98 | 1.00 | 0.91 | 0.81 | 0.79 | 1.00 | 0.48 | 0.21 | $0.00 |
 
 `product_mock` is the real agent running against a stand-in model, so these
 numbers say the machinery works — retrieval, citations, tool calls, escalation,
 output format, traces. They are **not** a claim about how good a real model's
-answers are.
+answers are. The live result used local search and `claude-haiku-4-5-20251001`.
+It cost $0.1430 for 53 cases from the provider's 99,802 input and 8,645 output
+tokens at the prices recorded in its report.
 
 `baseline_extract` is the simple text-extraction fallback. It's here as a
 comparison point: it shows what you get without the agent loop around it.
@@ -907,9 +944,8 @@ The test set includes deliberately hard cases: an old policy that was replaced
 by a newer one, near-miss documents that look relevant but aren't, and documents
 and questions containing text that tries to hijack the agent's instructions.
 
-The real-model scoring run exists but has no published numbers yet — a person
-has to run it and review the output first. The numbers above stay the automated
-regression check either way.
+The real-model result is evidence from one paid run, not the automated gate.
+The mock and fallback rows above stay the automated regression check.
 
 ## Deployed service measurements
 
@@ -937,11 +973,20 @@ Console and divide by the number of calls.
 
 Being honest about the gaps is more useful than a clean scoreboard.
 
-- **Old policies can win over current ones.** On the test case
-  `t0_current_refund_over_archived`, the fast stand-in search picks a clearly
-  superseded 2024 refund policy over the current one, because the wording
-  overlaps more. The agent's score reflects that miss rather than hiding it.
-  Whether the real embedding model fixes this is the next thing being measured.
+- **Old policies can still win over current ones.** On the test case
+  `t0_current_refund_over_archived`, both the fast stand-in search and the real
+  local embedding model chose the superseded 2024 refund policy over the
+  current one. The live run did not recover this case; search still needs a way
+  to prefer the current policy.
+- **The real model makes the wrong handoff decision.** In the live run, it
+  missed five expected handoffs, including two prompt-injection checks, and
+  asked for a person four times it was not needed. That is why its escalation
+  accuracy is 0.83 even though its retrieval and tool scores are 0.98 and 1.00.
+- **The real model also had one citation-support check failure.** It happened
+  on a calendar-proration question. The saved report does not retain the answer
+  or cited documents for that case, so it cannot yet say what caused the
+  failure. The current scores check source selection and citation ids, not
+  whether the cited text fully supports the model's wording.
 - **The simple fallback breaks on multi-document questions.** It loses citation
   support on questions that need two documents combined — downgrade credits,
   invoice tax addresses, and the superseded-policy case above.
@@ -953,4 +998,5 @@ Being honest about the gaps is more useful than a clean scoreboard.
   include payroll and legal questions, signed-contract exceptions, promises
   about duplicate charges, tax advice, and cash-out requests.
 
-The last three are exactly the reasons the agent loop exists.
+The three fallback gaps are exactly why the agent loop exists. The live-model
+gaps are the next quality problems to solve.

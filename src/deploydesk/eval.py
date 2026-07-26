@@ -438,7 +438,7 @@ def format_metrics_table(metrics: Sequence[EvalMetrics]) -> str:
     """
 
     lines = [
-        "| runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | cost/run | p50 ms |",
+        "| runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | total cost | p50 ms |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in metrics:
@@ -726,7 +726,7 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
     if any(row.runner == "product_mock" for row in metrics):
         lines.extend(
             [
-                "- `product_mock` uses a label-backed mock LLM, so cost/run is $0.0000.",
+                "- `product_mock` uses a label-backed mock LLM, so total cost is $0.0000.",
                 "- Mock metrics exercise retrieval, tool, citation, and escalation plumbing; they do not measure live model judgment, real grounding quality, or prompt-injection resistance.",
             ]
         )

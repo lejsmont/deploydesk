@@ -1,4 +1,4 @@
-"""Compatibility module for the milestone's ``python -m src.cli`` command."""
+"""Compatibility module for the milestone's ``python3 -m src.cli`` command."""
 
 from __future__ import annotations
 

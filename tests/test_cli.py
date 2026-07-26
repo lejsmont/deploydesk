@@ -95,6 +95,51 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
     ]
 
 
+def test_cli_with_zero_retrieval_limit_prints_typed_abstention_trace(tmp_path: Path) -> None:
+    """Assert the documented no-evidence walkthrough shows a typed abstention.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through the CLI's retriever.
+    """
+
+    client = Mock()
+    client.generate.return_value = json.dumps(
+        {
+            "text": "I cannot verify that from the available policy evidence.",
+            "citations": [],
+            "confidence": 0.0,
+            "needs_escalation": True,
+        }
+    )
+    retriever = Mock(return_value=[])
+    output = StringIO()
+
+    exit_code = main(
+        [
+            "Does DeployDesk sign HIPAA business associate agreements?",
+            "--k",
+            "0",
+            "--chroma-dir",
+            str(tmp_path / "unused-chroma"),
+        ],
+        client=client,
+        retriever=retriever,
+        output=output,
+        error=StringIO(),
+    )
+
+    assert exit_code == 0
+    assert (
+        "Trace: retrieved=[none] tools=[none] iterations=3 "
+        "decision=abstained deficiency=missing_evidence confidence=0.00"
+    ) in output.getvalue()
+    # why: The safety response must not echo the unsupported question as though it were an answer.
+    assert "HIPAA" not in output.getvalue()
+    assert client.generate.call_count == 3
+    assert retriever.call_count == 3
+    assert all(call.args[1] == 0 for call in retriever.call_args_list)
+
+
 def test_src_cli_shim_exposes_deploydesk_cli_main() -> None:
     """Assert the milestone's ``python -m src.cli`` module uses the package CLI."""
 

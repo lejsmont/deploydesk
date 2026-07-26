@@ -102,7 +102,7 @@ def test_readme_documents_pgvector_container_ingest_step() -> None:
 
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert "VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python -m src.ingest" in readme
+    assert "VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest" in readme
 
 
 def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:

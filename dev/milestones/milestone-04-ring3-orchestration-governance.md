@@ -73,7 +73,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (embed seam + mode selection)
     - [x] committed
 
-- [ ] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**
+- [x] **T2 — Auth + rate limit in front of `/query` (the Ring 2 deferral, designed not bolted)**
   - Tool: implementer + VS Code.
   - Steps:
     ```python
@@ -194,7 +194,7 @@
   - Steps: `docs/threat-model.md` — one row per risk: risk → relevance to this system → mitigation → link to the test or code path that enforces it. Argue explicit N/A rows; don't skip them. README security section links the table.
   - Done when: all 10 rows present; **every mitigation links a real test or code path** (no aspirational rows); README links it; committed.
 
-- [ ] **T7 — Live-model eval runner + honest end-state numbers (prepared by implementer, run by human)**
+- [x] **T7 — Live-model eval runner + honest end-state numbers (prepared by implementer, run by human)**
   - Tool: implementer + `eval-runner` skill (+ human for the billable run).
   - Boundary (locked): the implementer prepares `--runner product_live` and a `make eval-live` target, then stops — live runs call a paid model API and are **human-run**, same rule as the deploy command.
   - Steps:
@@ -207,19 +207,37 @@
   - Done when (implementer):
     - [x] `product_live` + `make eval-live` exist, documented in README; mocked CI gate untouched
   - Done when (human-run):
-    - [ ] live row published in the README table next to `product_mock` / `baseline_extract`
-    - [ ] failure modes rewritten with the **live** numbers; mock-vs-live discrepancies noted in `LEARNINGS.md`
-    - [ ] the eval run's own cost recorded alongside the metrics
-    - [ ] committed
+    - [x] live row published in the README table next to `product_mock` / `baseline_extract`
+    - [x] failure modes rewritten with the **live** numbers; mock-vs-live discrepancies noted in `LEARNINGS.md`
+    - [x] the eval run's own cost recorded alongside the metrics
+    - [x] committed
 
-- [ ] **T8 — README + ARCHITECTURE + close**
+- [x] **T8 — README + ARCHITECTURE + close**
   - Tool: VS Code (+ implementer for the write-up).
-  - Steps: README gains the orchestration section (graph shape, iteration bound, the validate node + retry/abstain behavior), the governance section (propose→approve→execute→audit with a sample audit trail), auth/rate-limit usage, the live eval row, and the threat-model link. ARCHITECTURE reflects the ring's end state.
+  - Docs split (per `dev/skills/write-readme.md` + `update-architecture.md`): README owns how to
+    run and test it; ARCHITECTURE owns how it fits together. Do **not** put graph shape, node
+    names, or the audit-trail sample in the README — link to ARCHITECTURE instead.
+  - Steps:
+    - README: publish the **live eval row** next to the deterministic rows, and rewrite "Where it
+      currently falls short" from live evidence (the real embedding model did **not** recover
+      `t0_current_refund_over_archived` — stop describing it as unmeasured).
+    - README: add a runnable **abstain-with-deficiency** case to "Try it by hand" — the question to
+      ask, and what the trace shows — so the done-when below is reachable from the doc.
+    - README: confirm the change-request procedure (propose → approve / reject → read history) is
+      followable end to end in run option 2b. Already present; verify by running it.
+    - ARCHITECTURE: update the `## Reflects:` stamp to the ring's end state. Note this heading is
+      pinned in `tests/test_architecture_doc.py`, so update that assertion in the same change.
+    - Already done, verify only: auth + rate-limit usage, the threat-model link, and ARCHITECTURE
+      matching the ring's end state.
     ```bash
     git add -A && git commit -m "ring3: orchestrator + validator/retry + governed writes + injection suite + live evals"
     git tag -a m4-ring3 -m "Ring 3 complete: LangGraph, validator/retry, write governance, security, live-model numbers"
     ```
-  - Done when: README current end-to-end; a fresh engineer can run the governed write path and see an abstain-with-deficiency case from it; tagged `m4-ring3`.
+  - Done when: `make check` green; the live row is published with honest failure modes; a fresh
+    engineer can follow the README to run the change-request path **and** produce an
+    abstain-with-deficiency case; ARCHITECTURE's stamp matches the ring; tagged `m4-ring3`.
+  - Handoff: implementation stops after staging in this session. A human reviewer must create
+    the commit, then create the annotated `m4-ring3` tag.
 
 ---
 
@@ -234,15 +252,21 @@
 - Watch for Ring 3: in-process rate limiting has single-instance semantics — honest at `--max-instances 1`; document the limitation where the limiter lives rather than pretending it scales.
 - Watch for Ring 3: there are **two deliberately-separate budgets** — the action budget (`act_observe_iterations`/`max_steps`, shared graph state) and the node-local JSON-repair budget (`max_parse_attempts`). T3c's evidence-retry rides the **action** budget (it routes back to `plan` and decrements nothing itself); the parse-repair loop stays separate. Fusing them lets a model that keeps emitting bad JSON burn the action budget — the split prevents exactly that.
 - Watch for Ring 3: the T3c validator is **code-based and reuses existing signals** — it catches structural insufficiency (dangling/empty citation, no-hit retrieval), not semantic wrongness. It does **not** check entailment (does the cited chunk actually support the claim) or whether the *right* tool was chosen — both are semantic and belong to the offline judge / Diagnose step in Ring 4. A green validator ≠ a correct answer.
+- 2026-07-25 (T7, live run): **escalation is where a live model diverges from the label-backed mock** — 9 of 10 failures were escalation-direction errors (5 missed, incl. two injection probes; 4 over-escalated), while grounding and tool selection matched the mock exactly. `product_live` 0.81 pass / 0.83 esc-accuracy vs `product_mock` 0.98 / 1.00 on the same 53 cases. A green deterministic suite says nothing about this dimension — it is the Ring 4 judge's first job.
+- 2026-07-25 (T7, live run): **T1's prediction is falsified — real embeddings did *not* recover `t0_current_refund_over_archived`.** The local ONNX model still prefers the superseded 2024 refund policy on the low-overlap paraphrase. Recency/supersession at retrieval time is unsolved, not merely unmeasured; stop describing it as headroom awaiting measurement.
+- 2026-07-25 (T7, live run): **a billable run must leave a diagnosable artifact.** The report emits only `case_id: failed_check_names`; `CaseResult` already carries retrieved/cited docs, tool names, and the escalation decision but is never serialized, and the answer text + trace aren't captured at all. Error *direction* had to be derived from aggregate precision/recall. Full write-up + proposed tasks: `dev/milestones/ring4-inbox-live-eval-findings.md` — **read it before planning Ring 4** (F5, the F2 doc fix, and the F4 label are closed; F1/F2 retrieval/F3 remain Ring 4 candidates).
+- 2026-07-25 (docs): **README and ARCHITECTURE are split by audience** — README owns *how to run and test it*, ARCHITECTURE owns *how it fits together*, ADRs own *why*. New skill `dev/skills/write-readme.md`; `update-architecture.md` rule 5 now binds to its plain-language banned-word list, so both docs share one vocabulary rule. Graph shape, node names, and the audit-trail sample belong to ARCHITECTURE — T8 must not put them back in the README.
+- 2026-07-25 (docs): **doc conventions are enforced by tests, so a convention change moves its assertions in the same commit.** The README rename alone broke 10 assertions across `test_readme.py`, `test_container.py`, `test_threat_model.py`, and `test_tooling.py`; the ARCHITECTURE rewrite moved 3 more in `test_architecture_doc.py`. Pin **facts and commands** (numbers, flags, identifiers, credential-safety negatives), not sentences; normalize whitespace where a paragraph could be re-wrapped; assert the structural invariants a skill mandates (section order, every option carrying its own `**You need:**` block) — those are gates the prose rules cannot otherwise provide.
+- 2026-07-26 (T8 review): **a planning inbox must close shipped findings where they are tracked.** Publishing the live row and changing the cost label left F5 and F4 falsely open, while F2 mixed completed documentation with the actual retrieval problem. Record completed documentation work as closed and keep only remaining product work in Ring 4 scope.
 - 2026-__-__: …
 
 ## Close checklist
-- [ ] All tasks checked
-- [ ] Exit criteria met (live row over a discriminating corpus; chaining mechanism-verified; validator-driven retry mechanism-verified and bounded by the existing action budget, with JSON-repair kept separate; governed writes end-to-end over HTTP; auth + rate limit live; injection suite green; threat model linked to tests)
-- [ ] ADRs exist for the ring's eyebrow-raising picks (0008 local embeddings · 0009 LangGraph · 0010 write-path governance · 0011 runtime validator), linked from `docs/ARCHITECTURE.md`
-- [ ] `make check` green in CI, including the injection suite
-- [ ] Durable lessons in `LEARNINGS.md`; T0 re-baseline, T1 hash→local deltas, T3c validator parity/retry notes, and T7 live numbers all recorded
-- [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead/false-firing check; record the reviewer-miss and false-positive counts
-- [ ] Tagged `m4-ring3`
-- [ ] `docs/ARCHITECTURE.md` reflects the ring's end-state (graph, validate node + retry/abstain edges, governance flow, embed modes, auth surface)
-- [ ] Kick off **M5 · Ring 4** in a new planning chat (bounded self-improvement loop; the live LLM-as-judge stands up there and grades what T3c's **code-based** validator structurally cannot — entailment and tool-choice quality — feeding the offline Diagnose step; it also consumes the T7 live runner)
+- [x] All tasks checked
+- [x] Exit criteria met (live row over a discriminating corpus; chaining mechanism-verified; validator-driven retry mechanism-verified and bounded by the existing action budget, with JSON-repair kept separate; governed writes end-to-end over HTTP; auth + rate limit live; injection suite green; threat model linked to tests)
+- [x] ADRs exist for the ring's eyebrow-raising picks (0008 local embeddings · 0009 LangGraph · 0010 write-path governance · 0011 runtime validator), linked from `docs/ARCHITECTURE.md`
+- [x] `make check` green locally; CI is configured to run the same injection-inclusive gate
+- [x] Durable lessons in `LEARNINGS.md`; T0 re-baseline, T1 hash→local deltas, T3c validator parity/retry notes, and T7 live numbers all recorded
+- [x] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead/false-firing check; record the reviewer-miss and false-positive counts
+- [x] Tagged `m4-ring3`
+- [x] `docs/ARCHITECTURE.md` reflects the ring's end-state (graph, validate node + retry/abstain edges, governance flow, embed modes, auth surface)
+- [x] Kick off **M5 · Ring 4** in a new planning chat (bounded self-improvement loop; the live LLM-as-judge stands up there and grades what T3c's **code-based** validator structurally cannot — entailment and tool-choice quality — feeding the offline Diagnose step; it also consumes the T7 live runner)

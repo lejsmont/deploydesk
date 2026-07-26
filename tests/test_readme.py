@@ -32,16 +32,22 @@ def test_readme_leads_with_run_and_test_sections() -> None:
     assert text.count("**You need:**") >= 8
 
 
-def test_readme_documents_deterministic_metrics_and_failure_modes() -> None:
-    """Assert the README keeps the discriminating deterministic baseline visible."""
+def test_readme_documents_published_eval_metrics_and_failure_modes() -> None:
+    """Assert the README keeps mock, live, and fallback results honest and visible."""
 
     text = README.read_text(encoding="utf-8")
 
     assert "## Test-case scores" in text
     assert "evals/reports/2026-07-22.md" in text
+    assert "evals/reports/2026-07-25-live.md" in text
+    assert "| hallucination | total cost |" in text
     assert (
         "| product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | "
         "1.00 | 1.00 | 1.00 | 0.00 | $0.00 |"
+    ) in text
+    assert (
+        "| product_live | 53 | 0.81 | 0.98 | 1.00 | 0.98 | 1.00 | "
+        "0.83 | 0.80 | 0.76 | 0.09 | $0.1430 |"
     ) in text
     assert (
         "| baseline_extract | 53 | 0.58 | 0.98 | 1.00 | 0.91 | 0.81 | "
@@ -52,6 +58,11 @@ def test_readme_documents_deterministic_metrics_and_failure_modes() -> None:
     assert "all 10\n  account look-ups" in text
     assert "(0.48)" in text
     assert "21% of the time" in text
+    assert "five expected handoffs" in text
+    assert "four times it was not needed" in text
+    assert "did not recover" in text
+    assert "one citation-support check failure" in text
+    assert "does not retain the answer" in text
 
 
 def test_readme_explains_the_agent_action_budget_and_retry() -> None:
@@ -76,23 +87,23 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     text = README.read_text(encoding="utf-8")
 
     assert "# What the commands do" in text
-    assert "python -m src.eval --runner product_mock" in text
-    assert "python -m src.eval --report" in text
+    assert "python3 -m src.eval --runner product_mock" in text
+    assert "python3 -m src.eval --report" in text
     assert "## Test option 4 — Quality scores with a real model" in text
     assert "make eval-live" in text
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
     assert "LIVE_EVAL_OUTPUT_USD_PER_MTOK" in text
     assert "YYYY-MM-DD-live.md" in text
-    assert 'python -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text
+    assert 'python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text
     assert (
-        'python -m src.cli "What plan and renewal date does cus_acme have for this workspace?"'
+        'python3 -m src.cli "What plan and renewal date does cus_acme have for this workspace?"'
         in text
     )
     assert "DEPLOYDESK_LLM_MODEL" in text
     assert "LLM_API_KEY" in text
-    assert "python -m src.governance" in text
-    assert "python -m src.cli --approve <id> --actor billing-ops" in text
-    assert "python -m src.cli --reject <id> --actor billing-ops" in text
+    assert "python3 -m src.governance" in text
+    assert "python3 -m src.cli --approve <id> --actor billing-ops" in text
+    assert "python3 -m src.cli --reject <id> --actor billing-ops" in text
 
 
 def test_readme_documents_live_eval_dataset_scale_and_dependencies() -> None:
@@ -108,7 +119,7 @@ def test_readme_documents_live_eval_dataset_scale_and_dependencies() -> None:
     live_section = live_section.split("## Test option 5", maxsplit=1)[0]
     assert "53 test cases" in live_section
     assert "evals/datasets/ring1_cases.jsonl" in live_section
-    assert "EMBEDDINGS=local python -m src.ingest" in live_section
+    assert "EMBEDDINGS=local python3 -m src.ingest" in live_section
     assert "du -sh .fastembed" in live_section
 
 
@@ -119,7 +130,7 @@ def test_readme_documents_hash_and_local_embedding_modes() -> None:
 
     assert "## The two search modes" in text
     assert "**`hash`** (default)" in text
-    assert "EMBEDDINGS=local python -m src.ingest" in text
+    assert "EMBEDDINGS=local python3 -m src.ingest" in text
     assert "Loading documents is the only thing allowed to download the model" in text
     assert "you get a clear error" in text
     assert "ADR-0008" in text
@@ -137,13 +148,39 @@ def test_readme_documents_pgvector_http_run_path() -> None:
     assert "### 2b. With Postgres (the same setup the cloud version uses)" in text
     assert "docker compose up -d db" in text
     local_database_url = "postgresql://deploydesk:deploydesk@localhost:5432/deploydesk"
-    assert f"DATABASE_URL={local_database_url} python -m src.governance" in text
-    assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} python -m src.ingest" in text
+    assert f"DATABASE_URL={local_database_url} python3 -m src.governance" in text
+    assert f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} python3 -m src.ingest" in text
     assert (
         f"VECTOR_STORE=pgvector DATABASE_URL={local_database_url} uvicorn src.app:app --reload"
         in text
     )
     assert "curl --fail http://localhost:8000/health" in text
+    assert "Please issue a refund for the last invoice on cus_acme." in text
+    assert "POST http://localhost:8000/proposals/<id>/approve" in text
+    assert "POST http://localhost:8000/proposals/<id>/reject" in text
+    assert "curl --fail http://localhost:8000/proposals/<id>" in text
+    assert "python3 -m src.cli --approve <id> --actor billing-ops" in text
+    assert "python3 -m src.cli --reject <id> --actor billing-ops" in text
+
+
+def test_readme_documents_runnable_abstention_with_trace() -> None:
+    """Assert readers can deliberately observe a typed no-evidence abstention."""
+
+    text = README.read_text(encoding="utf-8")
+    hand_check_section = text.split("## Test option 5 — Try it by hand", maxsplit=1)[1]
+    hand_check_section = hand_check_section.split("# Settings reference", maxsplit=1)[0]
+
+    assert "Does DeployDesk sign HIPAA business associate agreements?" in hand_check_section
+    assert "python3 -m src.cli" in hand_check_section
+    assert "--k 0" in hand_check_section
+    assert "decision=abstained" in hand_check_section
+    assert "deficiency=missing_evidence" in hand_check_section
+    assert (
+        "**This makes at least three paid model calls — a few more if the model returns\n"
+        "malformed output.**"
+    ) in hand_check_section
+    assert "ordinary out-of-scope question reaches a person" in hand_check_section
+    assert "decision=escalated" in hand_check_section
 
 
 def test_readme_documents_query_auth_and_rate_limit() -> None:
@@ -178,9 +215,9 @@ def test_readme_documents_cloud_sql_production_population_and_deployed_results()
     ) in cloud_run_section
     assert (
         "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' "
-        "python -m src.governance"
+        "python3 -m src.governance"
     ) in cloud_run_section
-    assert "python -m src.ingest" in cloud_run_section
+    assert "python3 -m src.ingest" in cloud_run_section
     assert "| search parity | same top 8 results |" in text
     assert "| median response time | 3.66 s |" in text
     assert "| cost per question | ~$0.0062 |" in text

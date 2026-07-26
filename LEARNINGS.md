@@ -470,3 +470,92 @@ For non-applicable surfaces, state the narrow N/A boundary and show the code tha
 do not relabel an unbuilt supply-chain, semantic-validation, or shared-rate-limit control as a
 mitigation. A link-existence test prevents stale evidence paths, but it cannot prove semantic
 support for the claim; that remains a required reviewer check for every threat-model edit.
+
+## 2026-07-25 — First live-model eval: escalation is the gap, and real embeddings did not recover the retrieval trap
+Context: Ring 3 T7's `product_live` runner was executed by a human for the first time
+(`claude-haiku-4-5-20251001`, `EMBEDDINGS=local`, Chroma, 53 cases). Report:
+`evals/reports/2026-07-25-live.md` — pass 0.81, retrieval 0.98, grounded 1.00, citations 0.98,
+tools 1.00, escalation accuracy 0.83 (precision 0.80 / recall 0.76), hallucination 0.09,
+$0.1430 for the whole run, p50 2,324.9 ms. Compare `product_mock` at 0.98 pass / 1.00 escalation
+on the same cases; the mock is label-backed, so its perfection was true by construction.
+
+Findings are written up as candidate Ring 4 scope in
+`dev/milestones/ring4-inbox-live-eval-findings.md` (F1 escalation errors, F2 the retrieval trap,
+F3 no per-case artifact, F4 the `cost/run` column label, F5 the unpublished live row). F5 and the
+F2 doc correction were folded into T8 because publishing the row is a Ring 3 exit criterion; F1,
+F3, and F4 remain Ring 4 candidates. Read that file before planning Ring 4.
+
+Lesson, three parts:
+- **Escalation is where a live model diverges from a label-backed mock.** Nine of ten failures
+  were escalation-direction errors: 5 missed (answered when it should have handed off, including
+  two prompt-injection probes) and 4 over-escalated. Grounding and tool selection matched the mock
+  exactly. A green deterministic suite says nothing about this dimension.
+- **Semantic embeddings did not fix `t0_current_refund_over_archived`.** T0 predicted the hash
+  retrieval miss was headroom T1 would measure; the real model still prefers the superseded 2024
+  refund policy on the low-overlap paraphrase. Recency/supersession at retrieval time is unsolved,
+  not merely unmeasured.
+- **A billable run must leave a diagnosable artifact.** The Markdown report emits only
+  `case_id: failed_check_names`; `CaseResult` already holds retrieved/cited docs, tool names, and
+  the escalation decision but is never serialized, and the answer text and trace are not captured
+  at all. Escalation error *direction* had to be derived from aggregate precision/recall rather
+  than read. Fix this before the Ring 4 Diagnose step consumes live runs.
+
+## 2026-07-25 — Docs split by audience: README owns how to run it, ARCHITECTURE owns how it works
+Context: the README had grown by accretion — every milestone appended its section, leaving running
+instructions in four places and testing in three, with no skill owning the file. It was rewritten
+task-first (intro → How to run it → How to test it → reference), and `dev/skills/write-readme.md`
+was added so the structure is a procedure rather than one person's taste.
+
+What now binds any doc change:
+- **Ownership.** README = how to run and test it. `docs/ARCHITECTURE.md` = how the parts fit
+  together. `docs/adr/` = why. Graph shape, node names, and the audit-trail sample belong to
+  ARCHITECTURE; the README links instead of restating.
+- **Every run/test option is self-contained**: a chooser table, a `**You need:**` line naming every
+  prerequisite (and the absences), numbered steps from a clean machine, and a verification command.
+  Repetition across options beats DRY here — this is an explicit, README-only exception to the DRY
+  rule in AGENTS.md, because a reader who must scroll elsewhere mid-procedure has been failed.
+- **Plain language is enforced by a banned-word list**, not by intent: *bounded, idempotent, fail
+  closed, seam, boundary, surface, provenance, deterministic, governed, typed abstention,
+  append-only* and similar. Ring numbers are internal and mean nothing to a reader. The list lives
+  in `write-readme.md` § Plain language and `update-architecture.md` rule 5 now binds to it, so
+  both docs share one vocabulary rule. ARCHITECTURE was rewritten to satisfy it — structure,
+  diagrams, module map, and scenarios unchanged; only the prose.
+- **A dependency needs a setup step and a way to check it.** The trigger case: `make eval-live`
+  documented that local embeddings were required but never how to obtain or verify them.
+
+`update-architecture.md`'s 106-line template was replaced by a 22-line skeleton pointing at the
+live `docs/ARCHITECTURE.md`, because the template had drifted (its S2 still showed write intent
+returning an escalation with no proposal, pre-T4a) and a stale template is the failure that skill
+warns about elsewhere. Net instruction length fell 18 lines, per the AGENTS.md anti-bloat gate.
+
+Lesson: doc conventions are enforced by tests, so a convention change moves its assertions in the
+same commit. `tests/test_readme.py`, `test_architecture_doc.py`, `test_container.py`,
+`test_threat_model.py`, and `test_tooling.py` all pin doc wording; the README rename alone broke
+10 of them. Pin **facts and commands** (numbers, flags, identifiers, credential-safety negatives)
+rather than sentences, compare against whitespace-normalized text where a paragraph could be
+re-wrapped, and assert the structural invariants a skill mandates — `test_readme.py` now checks
+section order and that every option carries its own `**You need:**` block, which is a gate the
+prose rules could not otherwise have.
+
+## 2026-07-25 — A manual safety demonstration must show the decision, not only the customer message
+Context: T8 needed a README command that a new engineer could use to see the validator abstain
+with a named evidence gap. The HTTP response says only that the request needs a person; that is
+the same customer-facing result as several other escalation paths and does not expose the reason.
+
+Lesson: use an interface that prints the required observable behavior when documenting a safety
+case. The CLI trace distinguishes `decision=abstained` from a normal escalation and names
+`deficiency=missing_evidence`. Its documented `--k 0` demonstration deliberately retrieves no
+policy documents, so it is repeatable and proves the path without changing data; it makes at
+least three model calls, with more when JSON repair is needed, which the README states before the
+command. The README also uses `python3` from install through execution: a command guide cannot
+assume that an unmentioned `python` alias exists.
+
+## 2026-07-26 — Close documentation findings and state billed totals precisely
+Context: T8 published the live eval row, then review found its Ring 4 inbox still listed that
+publication as open. The report and README also labelled a 53-case total as `cost/run`, and the
+manual safety check described its usual three model calls as an exact count despite JSON repair.
+
+Lesson: a planning inbox is live scope, not release notes. Close a completed finding where future
+planners will read it, and separate completed documentation from the remaining engineering work.
+When a metric covers the entire evaluated set, label it `total cost`; when a command can retry,
+describe its paid-call count as a lower bound before a person runs it.

@@ -169,10 +169,10 @@ flowchart LR
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace, and a record of what evidence was missing. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
-- [`src/cli.py`](../src/cli.py) - keeps the milestone's `python -m src.cli` command pointed at the package CLI. Contracts: its docstring.
-- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
-- [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
-- [`src/governance.py`](../src/governance.py) - keeps the operator's `python -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
+- [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
+- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
+- [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
+- [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
 
 ## Write actions: nothing runs without approval
 The whole design rests on one property: the answer graph can *ask* for a change, but it has
@@ -384,7 +384,7 @@ sequenceDiagram
   Eval->>Eval: baseline_extract uses retrieved chunks directly;
   Eval->>Reports: optional Markdown report;
 ```
-**Example:** `EMBEDDINGS=hash python -m src.ingest` gives CI the same result every time. Separately, a human runs `make eval-live` with `EMBEDDINGS=local` and today's token prices. Both paths reload the documents through the same ingest code. `product_live` cases then run through the graph and the same model client the product uses, and the token counts the provider reports become the cost figures in that day's `-live` report. The mock runner uses the graph too; the extractor baseline works straight from retrieved chunks. Those two stay the CI gate.
+**Example:** `EMBEDDINGS=hash python3 -m src.ingest` gives CI the same result every time. Separately, a human runs `make eval-live` with `EMBEDDINGS=local` and today's token prices. Both paths reload the documents through the same ingest code. `product_live` cases then run through the graph and the same model client the product uses, and the token counts the provider reports become the cost figures in that day's `-live` report. The mock runner uses the graph too; the extractor baseline works straight from retrieved chunks. Those two stay the CI gate.
 
 ### S6 - Health check
 ```mermaid
@@ -418,4 +418,4 @@ sequenceDiagram
 ```
 **Example:** building the container locally. Docker installs the package, copies the made-up data, and builds its own Chroma index — it never copies a developer's `.chroma` folder. Then `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on whatever `PORT` is set to.
 
-## Reflects: m4-ring3 T4b approval surface + execute-once audit (2026-07-21)
+## Reflects: m4-ring3 end state — LangGraph answer loop, retrying answer checks, human-approved writes, rate limits, injection tests, and live-model evidence (2026-07-25)

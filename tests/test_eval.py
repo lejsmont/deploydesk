@@ -961,7 +961,8 @@ def test_metrics_table_contains_eval_runner_columns(tmp_path: Path) -> None:
     assert "esc accuracy" in table
     assert "esc precision" in table
     assert "esc recall" in table
-    assert "cost/run" in table
+    assert "total cost" in table
+    assert "cost/run" not in table
     assert "p50 ms" in table
 
 

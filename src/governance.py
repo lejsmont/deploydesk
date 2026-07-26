@@ -1,4 +1,4 @@
-"""Compatibility module for the operator ``python -m src.governance`` command."""
+"""Compatibility module for the operator ``python3 -m src.governance`` command."""
 
 from __future__ import annotations
 
