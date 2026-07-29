@@ -16,18 +16,93 @@ A request to *change* something never runs on its own. It becomes a saved reques
 permanent record of who asked. An operator with their own credentials then either approves
 it — which runs the action exactly once — or rejects it for good.
 
-## Runtime map  (only what a request flows through - collapse plumbing)
+**How to read this page.** It goes from the outside in. The next section is every moving part
+in one picture; everything after it zooms in on one part of that picture — what runs while a
+user waits, what runs when nobody is waiting, then the agent itself and why each step exists,
+then the approval rules, then seven worked paths end to end, then a one-line reference for
+every file. If you only read two things, read the next picture and then one scenario.
+
+## The whole system on one page
+Every moving part, and who touches what.
+
 ```mermaid
 flowchart LR
-  User[User] --> Surface[app.py /query + auth.py, or cli.py]
-  Surface --> Graph[answer.py compiled LangGraph]
-  Graph -. gate returns escalated AnswerRun .-> Surface
+  Asker([a support agent asks<br/>a billing question])
+  Entry[web API, or the terminal<br/>app.py + auth.py · cli.py]
+
+  subgraph agent [The agent · answer.py]
+    direction TB
+    Loop[plan → act → observe<br/>at most 3 look-ups]
+    Check[answer check<br/>send back, or decline]
+    Loop -- the draft --> Check
+    Check -- not supported, try again --> Loop
+  end
+
+  Docs[(policy documents<br/>retrieve.py + vector store)]
+  Facts[(account facts<br/>tools.py, read-only)]
+  Model[the language model<br/>llm.py]
+  Reply([the answer, its citations<br/>and a trace - or a refusal])
+
+  Pending[a proposed change,<br/>waiting for a person<br/>proposals.py]
+  History[(history, only ever<br/>added to · audit.py)]
+  Ops([a billing operator<br/>approves or rejects it])
+
+  subgraph before [Run beforehand, with nobody waiting]
+    direction TB
+    Ingest[load the documents<br/>ingest.py]
+    Eval[grade the answers<br/>eval.py]
+  end
+
+  Asker -- question --> Entry
+  Entry -- question --> Loop
+  Loop <-- searches --> Docs
+  Loop <-- looks up --> Facts
+  Loop -- drafts from that evidence only --> Model
+  Model -- what it wrote --> Check
+  Check -- returned the way it came in --> Reply
+  Loop -. a change request stops here .-> Pending
+  Ops --> Pending
+  Pending -- every step --> History
+  Pending -. only an approval runs it .-> Facts
+  Ingest -- puts the chunks in --> Docs
+  Eval -. runs this same agent .-> Loop
+```
+
+Rounded ends are people and what they get. Cylinders are things that sit on disk between
+requests. Rectangles are code. A dotted arrow only happens sometimes.
+
+Four things the picture is meant to give away before you read any further:
+
+- **Two different people, two different routes.** The support agent asks questions. The
+  billing operator, using their own credentials, is the only one who can let a change run.
+  Neither can do the other's job.
+- **The agent reads, and that is the whole of it.** Its arrows into stored things are a search
+  and a read-only look-up. There is no arrow from the agent to anything that changes data,
+  and that absence is the safety property the rest of the page keeps returning to.
+- **A change request leaves the conversation.** It becomes a row that waits, plus a history
+  line. Nothing starts it moving again except a person.
+- **The box on the left runs when nobody is waiting.** `eval.py` grades answers by calling the
+  same agent a live question calls — not a copy of it.
+
+The next three sections are this same picture at higher magnification: the request path, the
+offline jobs, then the inside of the agent box.
+
+## What happens while a user waits (the live request map)
+The middle of the picture above, at file level. Everything here runs inside a single request,
+with someone waiting for the answer. Eight boxes, because a request only ever touches eight
+things.
+
+```mermaid
+flowchart LR
+  User[User] --> Entry[app.py /query + auth.py, or cli.py]
+  Entry --> Graph[answer.py compiled LangGraph]
+  Graph -. gate returns escalated AnswerRun .-> Entry
   Graph --> Retrieve[retrieve.py + retrieval adapters]
   Retrieve --> Graph
   Graph --> Tools[tools.py + fixtures]
   Tools --> Graph
   Graph -. write intent .-> Proposals[proposals.py]
-  Surface -. authenticated approval, rejection, or audit read .-> Proposals
+  Entry -. authenticated approval, rejection, or audit read .-> Proposals
   Proposals --> Audit[audit.py + PostgreSQL]
   Audit --> Proposals
   Proposals -. approved fixture write .-> Tools
@@ -35,20 +110,22 @@ flowchart LR
   Proposals --> Graph
   Graph --> LLM[llm.py LLMClient]
   LLM --> Graph
-  Graph -- AnswerRun --> Surface
+  Graph -- AnswerRun --> Entry
 ```
 
-Left out of the runtime map, because a request touches them everywhere and drawing them
-would hide the shape: `config.py` reads environment variables and finds data files for the
-CLI, HTTP, model, ingest, and retrieval code; `app.py` puts the `auth.py` check in front of
-HTTP `/query` and the proposal routes, so CLI calls and `/health` probes skip it;
-`embeddings.py` turns text into vectors for ingest, retrieval, and the baseline, using the
-`hash` default or the cached `local` ONNX model; `obs.py` is the structured HTTP
-request-logging code; and `src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, and
-`src/governance.py` are one-line shims that keep the documented commands working.
-`governance.py` is the operator command that creates the tables before any of this runs, and
-`proposals.py` only reads `DATABASE_URL` once the graph has spotted a change request — so an
-ordinary question never needs the proposal database at all.
+Left off this map, because a request touches them everywhere and drawing them would hide the
+shape: `config.py` reads environment variables and finds data files for the CLI, HTTP, model,
+ingest, and retrieval code; `app.py` puts the `auth.py` check in front of HTTP `/query` and
+the proposal routes, so CLI calls and `/health` probes skip it; `embeddings.py` turns text
+into vectors for ingest, retrieval, and the baseline, using the `hash` default or the cached
+`local` ONNX model; and `obs.py` is the structured HTTP request-logging code. Separately,
+`src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, and `src/governance.py` are
+one-line shims that keep the documented commands working.
+
+Two boxes are quieter than they look. `governance.py` is an operator command that creates the
+tables before any of this runs — it is not on this map at all. And `proposals.py` only reads
+`DATABASE_URL` once the graph has spotted a change request, so an ordinary question never
+needs the proposal database.
 
 Why these pieces were chosen: the vector store in
 [ADR-0005](adr/0005-served-pgvector-store.md), whose Cloud SQL connection consequence is
@@ -62,7 +139,59 @@ loop; the answer check with its retry and its give-up path in
 [ADR-0010](adr/0010-write-path-governance.md); and the rule that keeps table creation out of
 request handling in [ADR-0012](adr/0012-governance-schema-migration.md).
 
-## Agent graph
+## What happens when nobody is waiting (the offline maps)
+The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
+the jobs someone runs beforehand — loading the policy documents into the vector store, and
+grading answers against a fixed list of test questions.
+
+The thing worth noticing is what the eval runner is *not*: it has no copy of the answering
+logic. `eval.py` imports `answer_with_trace` and `baseline_extract` from `answer.py` and
+calls the same compiled graph a live question calls. So a passing eval is evidence about the
+real path, not about a rehearsal of it.
+
+One name shows up on both pages. `ingest.py`'s work — reading documents, splitting them,
+embedding them, writing them — only ever happens offline. But four modules that do serve live
+requests import two constants from it, the default store directory and the collection name.
+So the name appears at request time even though the code never runs then.
+
+### Loading the documents
+```mermaid
+flowchart LR
+  Corpus[(data/corpus - synthetic policy docs)] -- read --> Ingest[ingest.py]
+  Ingest -- asks where things live --> Config[config.py]
+  Ingest -- text to vectors --> Embed[embeddings.py - hash or local ONNX]
+  Ingest -- write chunks --> Port[retrieval/store.py - the one interface]
+  Port -- local default --> Chroma[retrieval/chroma_store.py]
+  Port -- served option --> Pgvector[retrieval/pgvector_store.py]
+  Chroma -- upsert --> Store[(the chosen vector store)]
+  Pgvector -- wipe and refill --> Store
+```
+Both adapters answer to the same interface, so switching stores changes one environment
+variable and nothing else. Switching embedding modes is different: the two modes produce
+vectors of different lengths, so the documents have to be loaded again
+([ADR-0008](adr/0008-local-embedding-model.md)).
+
+### Grading answers
+```mermaid
+flowchart LR
+  Eval[eval.py] -- read cases --> Cases[(evals/datasets/*.jsonl)]
+  Eval -- reload the store first --> Ingest[ingest.py]
+  Eval -- the same graph a live question uses --> Graph[answer.py compiled LangGraph]
+  Eval -- no model at all --> Baseline[answer.py baseline_extract]
+  Graph -- one prompt per case --> LLM[llm.py LLMClient]
+  Graph -- returns --> Schema[schema.py - answer, citation, trace]
+  Eval -- write scores --> Reports[(evals/reports/*.md)]
+```
+Two runners are the CI gate and never call a paid API: the graph against a stand-in model,
+and the extractor baseline, which reads retrieved chunks directly and calls no model at all.
+A third runner uses the real model and real money, so a person runs it by hand. S5 below
+walks the whole thing.
+
+## Inside the graph - what each step decides, and why
+This picture is generated from the compiled graph, so it cannot drift from the code. Solid
+arrows always happen; dotted arrows are choices. Blue nodes reach outside this process — a
+search, an account look-up, the model. Red nodes are checks that can send the work back.
+Green means finished. The plain ones only move state around inside the graph.
 
 ```mermaid
 ---
@@ -79,6 +208,7 @@ graph TD;
 	generate(generate)
 	validate(validate)
 	abstain(abstain)
+	done([answer returned])
 	act_retrieve -.-> observe;
 	act_retrieve -.-> validate;
 	act_tool -.-> observe;
@@ -91,90 +221,155 @@ graph TD;
 	plan -. &nbsp;tool&nbsp; .-> act_tool;
 	plan -.-> generate;
 	plan -.-> validate;
+	validate -. &nbsp;end&nbsp; .-> done;
 	validate -.-> abstain;
 	validate -.-> plan;
-	classDef default fill:#f2f0ff,line-height:1.2
+	abstain --> done;
+	classDef default fill:#eef2ff,stroke:#4f46e5,stroke-width:1px,color:#111827,line-height:1.2
+	classDef doing fill:#dbeafe,stroke:#1d4ed8,color:#111827
+	classDef checking fill:#fee2e2,stroke:#b91c1c,color:#111827
+	classDef ending fill:#dcfce7,stroke:#15803d,color:#111827
+	class act_retrieve,act_tool,generate doing
+	class gate,validate checking
+	class abstain,done ending
 ```
+
+The short version:
 
 - `gate`: a read-only question goes to `plan`. A request to change something saves a pending proposal first, then goes to `validate`. A blank question goes straight to `validate`.
 - `plan`: picks `retrieve`, `tool`, or `generate` — or goes to `validate` when the three-action limit is used up.
 - `act_retrieve` / `act_tool`: an action that works goes to `observe`; a look-up that raises is caught and goes straight to `validate`.
 - `validate`: sends a retry back to `plan`, a dead end to `abstain`, or a finished answer to the end.
 
-## Build / eval map  (offline, developer-facing)
-```mermaid
-flowchart LR
-  SrcCLI[src/cli.py] --> CLI[deploydesk/cli.py]
-  SrcEval[src/eval.py] --> Eval[deploydesk/eval.py]
-  SrcIngest[src/ingest.py] --> Ingest[deploydesk/ingest.py]
-  SrcGovernance[src/governance.py] --> Governance[deploydesk/governance.py]
-  Dockerfile[Dockerfile] --> InstalledApp[installed deploydesk package]
-  Dockerfile --> Data[(data/corpus + data/fixtures)]
-  Dockerfile --> Ingest
-  InstalledApp --> API[deploydesk/app.py]
-  API --> Obs[obs.py]
-  Eval --> Dataset[(evals/datasets)]
-  Eval --> Ingest[ingest.py]
-  Ingest --> Config[config.py]
-  Ingest --> Embeddings[embeddings.py hash or local]
-  Ingest --> Store[(selected vector store)]
-  Eval --> Graph[answer.py compiled LangGraph]
-  Eval --> Baseline[answer.py baseline_extract]
-  Eval --> LLM
-  Eval --> Retrieve[retrieve.py]
-  Retrieve --> StoreSeam[retrieval/store.py]
-  StoreSeam --> ChromaAdapter[retrieval/chroma_store.py]
-  StoreSeam --> PgvectorAdapter[retrieval/pgvector_store.py]
-  ChromaAdapter --> Store
-  PgvectorAdapter --> Store
-  Retrieve --> Config
-  Retrieve --> Embeddings
-  Baseline --> Embeddings
-  Graph --> Schema[schema.py]
-  Baseline --> Schema
-  Graph --> Tools[tools.py]
-  Tools --> Fixtures[(data/fixtures)]
-  Graph --> Proposals[proposals.py]
-  Governance --> Config
-  Governance --> Proposals
-  Governance --> Audit
-  Proposals --> Audit[audit.py]
-  Audit --> GovernanceData[(PostgreSQL proposals + audit log)]
-  Graph --> LLM[llm.py]
-  LLM --> Config
-  Eval --> Reports[(evals/reports)]
-  Package[__init__.py + retrieval/__init__.py package namespaces]
-```
+The rest of this section is the long version: what each step decides it on, and why it is
+built that way.
 
-## Module responsibilities
-- [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package. Contracts: its docstring.
-- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store is reachable. Answering stays in the graph. Contracts: its docstrings.
-- [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - checks the HTTP API key and counts each key's requests inside this one process. It has nothing to do with answering. Contracts: its docstrings.
-- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - parses arguments, prints results to the terminal, and runs the local approve and reject commands. Answering stays in the graph. Contracts: its docstrings.
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: model and key, how many chunks to retrieve, which store to use, which embedding mode, and where the data files live. Contracts: its docstrings.
-- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the simple text-extraction baseline. Contracts: its docstrings.
-- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, re-sorts them, and logs what came back. Contracts: its docstrings.
-- [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter package. Contracts: its docstring.
-- [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - the shared interface every vector store implements, plus the raw candidate it returns. Contracts: its docstrings.
-- [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
-- [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the Postgres and pgvector table, wipes and refills it on each load, runs the distance query, and converts distances to scores. Contracts: its docstrings.
-- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, and writes them to whichever store is selected. Contracts: its docstrings.
-- [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
-- [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - runs the read-only look-ups, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
-- [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its action exactly once, and reads back its history. Contracts: its docstrings.
-- [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
-- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
-- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes one structured log line per request, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace, and a record of what evidence was missing. Contracts: its docstrings.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report. Contracts: its docstrings.
-- [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
-- [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
-- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
-- [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
-- [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
+### `gate` — runs before anything else
+It reads the raw question and decides whether to let it in at all. A blank question stops
+here. A question asking DeployDesk to *change* something — cancel, refund, upgrade, credit —
+also stops here: `gate` saves a pending proposal and hands back an escalation carrying its id.
 
-## Write actions: nothing runs without approval
+**Why it is first.** It runs before any search, any look-up, and any model call. So a request
+to change something never reaches the model, and never spends part of the three-action
+allowance arguing with itself about whether it should.
+
+**Why it matches phrasing, not keywords.** It looks for four shapes of request — a polite
+prefix plus an action verb, an action verb at the start of the sentence, "I need you to…",
+and a refund-specific form. It deliberately does not flag any sentence containing the word
+"refund", because "How do I cancel my plan?" is a question about policy and should be
+answered.
+
+**Why the saved proposal has a canned reason.** The row it writes stores a fixed sentence as
+its rationale, never the customer's own words. That keeps customer text out of the proposal
+table and out of anything printed from it.
+
+### `plan` — picks the next move, and is ordinary code
+There is no planner prompt anywhere in this repository, and `plan` never calls the model. It
+reads what the graph has collected so far and applies three rules, in order:
+
+1. Is there an approved account look-up that fits this question and has not run yet? Run it.
+2. Otherwise, has nothing been retrieved yet? Search the policy documents.
+3. Otherwise there is evidence to work with — draft the answer.
+
+Before rules 1 and 2 it checks how many actions have already happened. At three it stops
+planning and hands over to `validate` with an escalation saying the limit was reached.
+
+**Why code and not a model.** The choice is between three fixed options and depends only on
+facts the graph already holds: what has run, and what came back. A model call here would add
+money, latency, and one more thing that can be wrong, and would decide nothing a rule cannot.
+It also makes the route repeatable, which is why every scenario below can end with an exact
+`**Graph path:**` line and a test can hold it there.
+
+**One extra rule.** After the answer check sends a draft back, `plan` refuses to go straight
+to drafting again — a retry has to fetch something new first. Without that rule the graph
+would hand the model the same question with the same evidence and get the same rejected
+answer, forever.
+
+**One piece of query rewriting.** When a question refers to "their current plan" rather than
+naming one, and an account look-up has already returned the plan name, `plan` appends that
+fact to the search text. Questions that name a plan outright are searched exactly as asked,
+so their rankings are untouched.
+
+### `act_retrieve` and `act_tool` — the only two things this graph can do
+One searches the policy documents. The other runs a single read-only look-up from a fixed
+list of two. If a look-up fails — a name that is not on the list, an argument the tool will
+not take, a customer id with no fixture — the failure is caught right there and turned into
+an escalation that goes straight to `validate`. It is never retried and never guessed around,
+and only the error type is logged, never the message.
+
+**Why there are only two, and neither writes.** The one function that changes anything,
+`execute_write_tool` in `tools.py`, is never imported by `answer.py`. The graph cannot write
+because the code that writes is not reachable from it — not because a check says no. A check
+can be deleted by accident; an import that was never there cannot be.
+
+### `observe` — counts
+Every action that worked passes through `observe`, and `observe` is the only place in the file
+that increases the count. That is why both action nodes point at it instead of returning to
+`plan` directly: one place to count means a fourth kind of action added next year cannot
+quietly skip the limit.
+
+**Why the limit is three.** It fits the shape of question this system answers: one account
+look-up, one policy search, and one more look-up informed by what the first two returned.
+Three also sits well below LangGraph's own recursion limit, so a loop cannot run away even if
+a rule above turned out to be wrong. A caller may ask for fewer. Nothing can ask for more.
+
+### `generate` — the one model call
+It builds the prompt and calls the model once. The question, the retrieved text, and the tool
+results each sit inside their own marked-off block, and the prompt tells the model that all
+three are untrusted data that cannot change its instructions. If a policy document or a tool
+result happens to contain one of those markers, the marker is defaced before it goes in — so
+text pulled out of a document cannot pretend to be an instruction. If the model call itself
+raises, `generate` turns the error into an escalation and lets `validate` finish the job.
+
+### `validate` — checks the draft, and is also ordinary code
+It checks exactly three things:
+
+1. Every citation in the answer is a (document, chunk) pair this run actually retrieved. That
+   is a membership test on ids — nothing is compared as text.
+2. An answer that claims to answer, rather than to escalate, carries at least one citation.
+3. If nothing was retrieved at all, that is recorded as missing evidence.
+
+**What it does not check.** Whether the cited chunk really supports the sentence attached to
+it. That gap is real and it is on purpose. Judging whether text supports a claim is measured
+offline against labelled cases, where a wrong verdict costs a line in a report instead of a
+wrong answer to a customer ([ADR-0011](adr/0011-runtime-validator.md)).
+
+**Why not a model as the judge.** A model asked "is this answer supported?" is itself
+unchecked. Putting an unchecked thing in charge of the safety check moves the problem rather
+than solving it, and adds a second model call to every request. The rule is: checks that are
+cheap and certain run inside the request; checks that are expensive and only usually right
+run offline against a dataset.
+
+**Where it sends the answer.**
+
+- nothing wrong → finished;
+- something wrong, actions left → back to `plan`. The retry throws away the chunks and the
+  draft but keeps the tool results, so it searches again instead of re-running a look-up whose
+  answer it already has;
+- something wrong, no actions left → `abstain`.
+
+**Why every arrow converges here.** Four things can cut the loop short: the gate stopping a
+change request, a look-up that failed, the three-action limit running out, and the model call
+erroring. All four already hold their answer, so there is nothing to check. They still route
+through `validate`, because `validate` is the one place that packs the `AnswerRun` the caller
+receives — answer, citations, trace, how many actions were used. One packer means every path
+comes back in the same shape, including the paths that went wrong. When the answer is already
+set, `validate` skips its three checks and just packs it, and the list of verdicts stays empty.
+
+### `abstain` — says so out loud
+It records what was missing and returns an answer that declines and asks for a human. The
+alternative is returning the model's unsupported draft, which is the exact failure this whole
+design exists to prevent.
+
+### Two allowances, kept apart
+The three-action limit counts evidence gathering: searches and look-ups. Broken model output
+is counted separately — a reply that is not valid JSON can be asked for again up to
+`max_parse_attempts` times, twice by default. That repair loop lives inside `validate`'s own
+code, not as an arrow in the picture above, which is why you cannot find it there. The two
+counters are separate on purpose: a model returning garbage three times in a row must not be
+able to eat the allowance the graph needs to find evidence.
+
+## Write actions - nothing runs without human approval
 The whole design rests on one property: the answer graph can *ask* for a change, but it has
 no way to *make* one. The only function that actually does something — `execute_write_tool`
 in `tools.py` — is never imported by the graph. All the graph can reach is
@@ -234,7 +429,20 @@ it exists* — not its full signature.
 - **The history can only be added to:** there is no `UPDATE` or `DELETE` path on that table, and it stores action, actor, and result only — never the raw request text.
 - **One transaction per step:** save-and-record, or approve-run-record, each commits as a single unit — so a state change can never land without its history line.
 - **The gate runs first:** the change-request check happens before any search, tool, or model call, so a change request never reaches the model.
-- **Creating tables is a separate job:** every `CREATE` and `ALTER` lives in `initialize_governance_schema()`, which operators run via `make migrate-governance`. It is safe to run repeatedly and upgrades older tables ([ADR-0012](adr/0012-governance-schema-migration.md)).
+
+### Creating the tables is a separate job
+Every `CREATE` and `ALTER` lives in `initialize_governance_schema()`, which operators run via
+`make migrate-governance`. It is safe to run repeatedly and upgrades older tables
+([ADR-0012](adr/0012-governance-schema-migration.md)). Nothing in the request path creates a
+table.
+
+```mermaid
+flowchart LR
+  Operator[operator runs make migrate-governance] --> Governance[governance.py]
+  Governance -- every CREATE and ALTER lives here --> Tables[(PostgreSQL - proposals + history)]
+  Proposals[proposals.py] -- reads and updates rows --> Tables
+  Audit[audit.py] -- only ever adds rows --> Tables
+```
 
 ### What the history looks like
 An approved proposal with every step recorded — `GET /proposals/{id}` returns this as a
@@ -247,32 +455,46 @@ proposal_executed  2026-07-21T09:31:47Z  {"actor": "ops:lena", "result": "ticket
 A rejected proposal shows `proposal_created` then `proposal_rejected`. A `proposal_executed`
 line can never appear on it.
 
-## Scenarios
-Each one has a short sequence diagram, then a worked example directly under it.
+## Seven paths through the system, end to end
+Seven, because together they touch every file. Each one is a single path with no branches — a
+branch gets its own scenario. Where a path runs through the agent, each graph node it visits
+gets its own vertical line inside the shaded box, so you can see which node called which
+module. The `**Graph path:**` line under each diagram is the same route written out, and a
+test keeps the two agreeing.
 
 ### S1 - Grounded answer (happy path)
 ```mermaid
 sequenceDiagram
-  actor User;
-  participant Surface as app.py /query + auth or deploydesk/cli.py;
-  participant Graph as answer.py compiled LangGraph;
-  participant Retrieve as retrieve.py + configured store;
-  participant LLM as LLMClient;
-  participant Obs as obs.py;
+  actor User
+  participant Entry as app.py /query + auth.py (or cli.py)
+  box rgba(99,102,241,0.12) answer.py graph
+    participant gate
+    participant plan
+    participant act_retrieve
+    participant observe
+    participant generate
+    participant validate
+  end
+  participant Retrieve as retrieve.py + the configured store
+  participant LLM as llm.py LLMClient
+  participant Obs as obs.py
 
-  User->>Surface: API key + refund policy question;
-  Surface->>Surface: check the API key and count the request;
-  Surface->>Graph: question and client;
-  Graph->>Graph: gate allows it, then plans a search;
-  Graph->>Retrieve: policy query and k;
-  Retrieve-->>Graph: reranked chunks with ids;
-  Graph->>Graph: look at what came back, then plan the answer;
-  Graph->>LLM: generate prompt with chunks;
-  LLM-->>Graph: JSON answer citing retrieved chunks;
-  Graph->>Graph: answer check passes; build the trace;
-  Graph-->>Surface: AnswerRun(answered);
-  Surface->>Obs: JSON request trace without raw query text;
-  Surface-->>User: answer and citations;
+  User->>Entry: API key and a refund-policy question
+  Entry->>Entry: check the API key, count the request
+  Entry->>gate: question and model client
+  gate->>plan: an ordinary question, nothing to approve
+  plan->>act_retrieve: no account look-up fits, nothing retrieved yet
+  act_retrieve->>Retrieve: policy query and k
+  Retrieve-->>act_retrieve: reranked chunks with ids
+  act_retrieve->>observe: chunks stored
+  observe->>plan: 1 of 3 actions used
+  plan->>generate: evidence is in, nothing left to look up
+  generate->>LLM: question and chunks, each in its own marked-off block
+  LLM-->>generate: JSON answer citing chunk ids
+  generate->>validate: the draft and the chunks it was given
+  validate-->>Entry: every citation matches a retrieved id, AnswerRun(answered)
+  Entry->>Obs: one JSON log line, without the question text
+  Entry-->>User: answer, citations, and trace
 ```
 **Example:** *"Can I get a refund after 40 days on a renewal?"* with a valid API key. `auth.py` accepts the caller and counts the request. The HTTP route or the CLI hands the question to the same graph. The gate sees an ordinary question and allows it, so the planner searches for refund-policy chunks and looks at what came back. The model returns JSON quoting those chunks. The answer check confirms the citations point at retrieved text, and the trace goes back with the answer. The HTTP side writes one log line — metadata, trace fields, whether it escalated, and how long it took — then returns the answer and its citations.
 **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → END`.
@@ -280,32 +502,32 @@ sequenceDiagram
 ### S2 - A change request: propose, approve, run, record
 ```mermaid
 sequenceDiagram
-  actor User;
-  participant Surface as app.py /query + auth or deploydesk/cli.py;
-  participant Graph as answer.py compiled LangGraph;
-  participant Proposals as proposals.py;
-  participant Audit as audit.py + PostgreSQL;
-  participant Tools as tools.py + fixtures;
+  actor User
+  participant Entry as app.py /query + auth.py (or cli.py)
+  box rgba(99,102,241,0.12) answer.py graph
+    participant gate
+    participant validate
+  end
+  participant Proposals as proposals.py
+  participant Audit as audit.py + PostgreSQL
+  participant Tools as tools.py + fixtures
 
-  User->>Surface: API key + "Please issue a refund for customer cus_acme";
-  Surface->>Surface: check the API key and count the request;
-  Surface->>Graph: question and client;
-  Graph->>Graph: gate spots a change request;
-  Graph->>Proposals: save a pending ticket_create request;
-  Proposals->>Audit: append proposal_created event;
-  Audit-->>Proposals: saved history row;
-  Proposals-->>Graph: proposal id;
-  Graph-->>Surface: AnswerRun(needs_escalation, proposal id);
-  Surface-->>User: escalation + pending proposal id;
-  User->>Surface: API key + approve proposal id + actor;
-  Surface->>Surface: check the API key and count the request;
-  Surface->>Proposals: lock pending proposal;
-  Proposals->>Audit: append proposal_approved event;
-  Proposals->>Tools: ticket_create(persisted args);
-  Tools-->>Proposals: fixture result;
-  Proposals->>Audit: set executed + append proposal_executed;
-  Proposals-->>Surface: executed proposal;
-  Surface-->>User: executed status or readable audit trail;
+  User->>Entry: API key and "Please issue a refund for customer cus_acme"
+  Entry->>gate: question and model client
+  gate->>Proposals: save a pending ticket_create request
+  Proposals->>Audit: add a proposal_created line
+  Audit-->>Proposals: saved history row
+  Proposals-->>gate: proposal id
+  gate->>validate: nothing to check, an answer already exists
+  validate-->>Entry: AnswerRun(needs_escalation) carrying the proposal id
+  Entry-->>User: escalation and the pending proposal id
+  User->>Entry: API key, the proposal id, and who is approving
+  Entry->>Proposals: lock the pending row, then approve it
+  Proposals->>Tools: ticket_create(the saved arguments)
+  Tools-->>Proposals: fixture result
+  Proposals->>Audit: mark it executed and add a proposal_executed line
+  Proposals-->>Entry: the executed proposal
+  Entry-->>User: executed status, or the readable history
 ```
 **Example:** *"Please issue a refund for customer cus_acme"* with a valid API key. `auth.py` runs first. The graph saves a pending `ticket_create` request and a `proposal_created` history line, then returns the id — no tool ran, and the model was never called. A billing operator sends that id and their own name to `/proposals/{id}/approve`, or uses the CLI. The store locks the row, records the approval, runs the action once, marks it done, and records the result. Approving again just returns the same finished state. Rejecting instead records `proposal_rejected`, and the tool is never called at all.
 **Graph path:** `gate → validate → END`.
@@ -313,25 +535,40 @@ sequenceDiagram
 ### S3 - Tool-augmented answer
 ```mermaid
 sequenceDiagram
-  actor User;
-  participant CLI as deploydesk/cli.py;
-  participant Graph as answer.py compiled LangGraph;
-  participant Retrieve as retrieve.py;
-  participant Tools as tools.py and fixtures;
-  participant LLM as LLMClient;
+  actor User
+  participant CLI as deploydesk/cli.py
+  box rgba(99,102,241,0.12) answer.py graph
+    participant gate
+    participant plan
+    participant act_tool
+    participant observe
+    participant act_retrieve
+    participant generate
+    participant validate
+  end
+  participant Tools as tools.py and fixtures
+  participant Retrieve as retrieve.py
+  participant LLM as llm.py LLMClient
 
-  User->>CLI: question with customer id;
-  CLI->>Graph: question and client;
-  Graph->>Graph: gate allows it, then plans an account look-up;
-  Graph->>Tools: get_subscription(cus_acme);
-  Tools-->>Graph: fixture facts;
-  Graph->>Graph: read the account facts, then plan a policy search;
-  Graph->>Retrieve: Growth-specific policy query;
-  Retrieve-->>Graph: policy chunks with ids;
-  Graph->>LLM: generate prompt with chunks and facts;
-  LLM-->>Graph: JSON answer citing retrieved chunks;
-  Graph-->>CLI: AnswerRun(answered, tool trace);
-  CLI-->>User: answer, citations, and trace;
+  User->>CLI: question naming a customer id
+  CLI->>gate: question and model client
+  gate->>plan: an ordinary question, nothing to approve
+  plan->>act_tool: get_subscription fits and has not run
+  act_tool->>Tools: get_subscription(cus_acme)
+  Tools-->>act_tool: fixture facts, plan is Growth
+  act_tool->>observe: tool result stored
+  observe->>plan: 1 of 3 actions used
+  plan->>act_retrieve: nothing retrieved yet, search using the plan name
+  act_retrieve->>Retrieve: Growth-specific policy query
+  Retrieve-->>act_retrieve: policy chunks with ids
+  act_retrieve->>observe: chunks stored
+  observe->>plan: 2 of 3 actions used
+  plan->>generate: an account fact and policy text are both in
+  generate->>LLM: prompt carrying chunks and tool results
+  LLM-->>generate: JSON answer citing chunk ids
+  generate->>validate: the draft and the chunks it was given
+  validate-->>CLI: AnswerRun(answered) with both look-ups in the trace
+  CLI-->>User: answer, citations, and trace
 ```
 **Example:** *"Which feature of the current plan for cus_acme provides service-level agreement tracking?"* The CLI hands the question to the graph. The gate allows it, the planner calls `get_subscription`, and the graph reads the answer: this customer is on `Growth`. Knowing that, the next step searches for Growth policy chunks. The model answers from those chunks plus the account fact. The CLI prints the citations and a trace showing both look-ups.
 **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → END`.
@@ -339,26 +576,45 @@ sequenceDiagram
 ### S4 - Retry, then decline when the evidence isn't there
 ```mermaid
 sequenceDiagram
-  actor User;
-  participant CLI as deploydesk/cli.py;
-  participant Graph as answer.py compiled LangGraph;
-  participant Retrieve as retrieve.py;
-  participant LLM as LLMClient;
+  actor User
+  participant CLI as deploydesk/cli.py
+  box rgba(99,102,241,0.12) answer.py graph
+    participant gate
+    participant plan
+    participant act_retrieve
+    participant observe
+    participant generate
+    participant validate
+    participant abstain
+  end
+  participant Retrieve as retrieve.py
+  participant LLM as llm.py LLMClient
 
-  User->>CLI: out-of-corpus question;
-  CLI->>Graph: question and client;
-  Graph->>Graph: gate allows it, then plans a search;
-  Graph->>Retrieve: policy query and k;
-  Retrieve-->>Graph: no supporting chunks;
-  Graph->>Graph: look at what came back, then plan the answer;
-  Graph->>LLM: generate prompt with available chunks;
-  LLM-->>Graph: structured draft;
-  Graph->>Graph: answer check finds no support; back to plan;
-  Graph->>Retrieve: retry, using one of the three actions;
-  Retrieve-->>Graph: no supporting chunks;
-  Graph->>Graph: all three actions used; record what was missing;
-  Graph-->>CLI: AnswerRun(abstained, Deficiency);
-  CLI-->>User: escalation plus a trace you can read;
+  User->>CLI: a question the corpus does not cover
+  CLI->>gate: question and model client
+  gate->>plan: an ordinary question, nothing to approve
+  plan->>act_retrieve: nothing retrieved yet
+  act_retrieve->>Retrieve: policy query and k
+  Retrieve-->>act_retrieve: nothing that supports an answer
+  act_retrieve->>observe: 1 of 3 actions used
+  observe->>plan: still no usable evidence
+  plan->>generate: draft from what little there is
+  generate->>LLM: prompt carrying the available chunks
+  LLM-->>generate: a draft with no citation it can keep
+  generate->>validate: the draft and the chunks it was given
+  validate->>plan: nothing supports this, one action left, try again
+  plan->>act_retrieve: a retry must fetch something new
+  act_retrieve->>Retrieve: second policy query
+  Retrieve-->>act_retrieve: still nothing that supports an answer
+  act_retrieve->>observe: 2 of 3 actions used
+  observe->>plan: still no usable evidence
+  plan->>generate: draft again from what little there is
+  generate->>LLM: prompt carrying the available chunks
+  LLM-->>generate: another draft with nothing to cite
+  generate->>validate: the draft and the chunks it was given
+  validate->>abstain: still unsupported, record what was missing
+  abstain-->>CLI: AnswerRun(abstained, missing evidence)
+  CLI-->>User: a refusal, plus a trace you can read
 ```
 **Example:** *"Can you compare DeployDesk against our biggest competitor?"* The CLI hands the question to the graph. The first search finds nothing that supports an answer, so the answer check sends it back to plan and spends one more of the three look-ups. The evidence still isn't there, so instead of returning the model's unsupported draft, the agent stops and records `Deficiency(kind="missing_evidence")`. Fixing malformed model output is counted separately: a bad JSON response can use `max_parse_attempts` retries without costing a search or a tool call.
 **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → plan → act_retrieve → observe → plan → generate → validate → abstain → END`.
@@ -366,56 +622,100 @@ sequenceDiagram
 ### S5 (developer) - Standalone ingest + eval
 ```mermaid
 sequenceDiagram
-  participant Dev;
-  participant Eval as deploydesk/eval.py;
-  participant Ingest as ingest.py;
-  participant Graph as answer.py compiled LangGraph;
-  participant LLM as llm.py LLMClient;
-  participant Reports as evals/reports;
+  participant Dev
+  participant Eval as deploydesk/eval.py
+  participant Ingest as ingest.py
+  participant Graph as answer.py compiled LangGraph
+  participant LLM as llm.py LLMClient
+  participant Reports as evals/reports
 
-  Dev->>Ingest: populate selected store;
-  Ingest-->>Dev: refreshed selected vector store;
-  Dev->>Eval: run dataset;
-  Eval->>Ingest: ingest_corpus;
-  Ingest-->>Eval: refreshed selected vector store;
-  Eval->>Graph: product_mock or human product_live case;
-  Graph->>LLM: product_live prompt after local retrieval;
-  LLM-->>Graph: provider answer + token usage;
-  Eval->>Eval: baseline_extract uses retrieved chunks directly;
-  Eval->>Reports: optional Markdown report;
+  Dev->>Ingest: populate the selected store
+  Ingest-->>Dev: refreshed selected vector store
+  Dev->>Eval: run the dataset
+  Eval->>Ingest: ingest_corpus
+  Ingest-->>Eval: refreshed selected vector store
+  Eval->>Graph: a product_mock case, or a human-run product_live case
+  Graph->>LLM: product_live prompt, after local retrieval
+  LLM-->>Graph: provider answer and token usage
+  Eval->>Eval: baseline_extract works straight from retrieved chunks
+  Eval->>Reports: optional Markdown report
 ```
 **Example:** `EMBEDDINGS=hash python3 -m src.ingest` gives CI the same result every time. Separately, a human runs `make eval-live` with `EMBEDDINGS=local` and today's token prices. Both paths reload the documents through the same ingest code. `product_live` cases then run through the graph and the same model client the product uses, and the token counts the provider reports become the cost figures in that day's `-live` report. The mock runner uses the graph too; the extractor baseline works straight from retrieved chunks. Those two stay the CI gate.
 
 ### S6 - Health check
 ```mermaid
 sequenceDiagram
-  actor Platform;
-  participant API as app.py /health;
-  participant Config as config.py;
-  participant Store as configured VectorStore adapter;
+  actor Platform
+  participant API as app.py /health
+  participant Config as config.py
+  participant Store as the configured VectorStore adapter
 
-  Platform->>API: GET /health;
-  API->>Config: selected vector-store settings;
-  API->>Store: minimal read query;
-  Store-->>API: connected, or an error;
-  API-->>Platform: 200 ready or 503 degraded JSON;
+  Platform->>API: GET /health
+  API->>Config: selected vector-store settings
+  API->>Store: one minimal read query
+  Store-->>API: connected, or an error
+  API-->>Platform: 200 ready, or 503 degraded JSON
 ```
-**Example:** Cloud Run calls `GET /health`. `app.py` reads the store settings from the environment and asks that store to answer one tiny query. If it answers, the route returns 200; if it errors, 503. Either way the body reports `ready` and `store_connected`.
+**Example:** Cloud Run calls `GET /health`. `app.py` reads the store settings from the environment and asks that store to answer one tiny query. If it answers, the route returns 200; if it errors, 503. Either way the body reports `ready` and `store_connected`. The API key check does not apply to this route.
 
 ### S7 (runtime) - Container startup
 ```mermaid
 sequenceDiagram
-  participant Builder as docker build;
-  participant Package as installed deploydesk package;
-  participant Data as copied synthetic data;
-  participant Ingest as ingest.py;
-  participant API as deploydesk.app:app;
+  participant Builder as docker build
+  participant Package as the installed deploydesk package
+  participant Data as copied synthetic data
+  participant Ingest as ingest.py
+  participant API as deploydesk.app:app
 
-  Builder->>Package: pip install .;
-  Builder->>Data: copy public corpus and fixtures;
-  Builder->>Ingest: ingest default Chroma store from copied corpus;
-  Builder-->>API: image command starts uvicorn deploydesk.app:app on PORT;
+  Builder->>Package: pip install .
+  Builder->>Data: copy the public corpus and fixtures
+  Builder->>Ingest: build a Chroma store from the copied corpus
+  Builder-->>API: the image command starts uvicorn on PORT
 ```
 **Example:** building the container locally. Docker installs the package, copies the made-up data, and builds its own Chroma index — it never copies a developer's `.chroma` folder. Then `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on whatever `PORT` is set to.
 
-## Reflects: m4-ring3 end state — LangGraph answer loop, retrying answer checks, human-approved writes, rate limits, injection tests, and live-model evidence (2026-07-25)
+## Module responsibilities - one line each
+Reference, not reading material. Each entry says what the file owns and what it deliberately
+leaves alone. The exact contracts live in the docstrings — this page links to them rather than
+copying them, so they can never disagree.
+
+- [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package. Contracts: its docstring.
+- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store is reachable. Answering stays in the graph. Contracts: its docstrings.
+- [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - checks the HTTP API key and counts each key's requests inside this one process. It has nothing to do with answering. Contracts: its docstrings.
+- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - parses arguments, prints results to the terminal, and runs the local approve and reject commands. Answering stays in the graph. Contracts: its docstrings.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: model and key, how many chunks to retrieve, which store to use, which embedding mode, and where the data files live. Contracts: its docstrings.
+- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the simple text-extraction baseline. Contracts: its docstrings.
+- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, re-sorts them, and logs what came back. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter package. Contracts: its docstring.
+- [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - the shared interface every vector store implements, plus the raw candidate it returns. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the Postgres and pgvector table, wipes and refills it on each load, runs the distance query, and converts distances to scores. Contracts: its docstrings.
+- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, and writes them to whichever store is selected. Contracts: its docstrings.
+- [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
+- [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
+- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - runs the read-only look-ups, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
+- [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its action exactly once, and reads back its history. Contracts: its docstrings.
+- [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
+- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
+- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes one structured log line per request, never including the question text or tool argument values. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace, and a record of what evidence was missing. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report. Contracts: its docstrings.
+- [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
+- [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
+- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
+- [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
+- [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
+
+## Which version of the system this describes
+This document matches the code at git tag `m4-ring3`, dated 2026-07-25. That release is the
+one that added the LangGraph answer loop, the answer check that retries and then declines,
+human approval for anything that changes data, per-key rate limits, prompt-injection tests,
+and the first numbers from a real model rather than a stand-in. Anything merged after that tag
+is not drawn here yet — `git log m4-ring3..HEAD` tells you how far behind this page is.
+
+Keeping it true is a rule, not a habit: when a change adds, removes, or renames a module,
+changes how two modules talk to each other, or changes what a public function promises, the
+map and the affected scenario change in the same commit. The procedure is in
+[`dev/skills/update-architecture.md`](../dev/skills/update-architecture.md), and
+`tests/test_architecture_doc.py` fails the build if the drawn graph stops matching the
+compiled one.

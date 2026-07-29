@@ -559,3 +559,36 @@ Lesson: a planning inbox is live scope, not release notes. Close a completed fin
 planners will read it, and separate completed documentation from the remaining engineering work.
 When a metric covers the entire evaluated set, label it `total cost`; when a command can retry,
 describe its paid-call count as a lower bound before a person runs it.
+
+## 2026-07-28 — A diagram convention needs a gate, not a habit; and say which steps are not model calls
+Context: a human reader reported five faults in `docs/ARCHITECTURE.md`. Two scenario diagrams
+(S1, S4) had not rendered since they were written: mermaid reads a bare `;` as end-of-statement,
+so `Graph->>Graph: answer check passes; build the trace;` killed the whole block. Three inner
+semicolons existed in the file and they were the only three, which is why exactly those two
+diagrams were broken. The agent graph was unreadable on a dark theme because LangGraph's
+`draw_mermaid()` emits `classDef default fill:#f2f0ff` with no `color:`. And a test asserting
+byte equality against that generated output had frozen both faults in place while stripping the
+`__end__` edges, so the drawn graph had no exit at all.
+
+Lesson: `update-architecture.md` already said "confirm it renders" and the doc shipped broken
+twice, so the durable fix is a gate, not a stronger instruction — the scenario test now rejects
+any `;` inside a sequence block. Where a test pins generated output, pin the invariant rather
+than the bytes: comparing the *edge set* both ways is strictly stronger (it catches an omitted
+or invented edge, which byte equality also did) while leaving styling to the document, which
+byte equality had made impossible. Two further checks came from the same reading: scenario
+lifelines must equal the nodes in the stated `**Graph path:**`, and each offline map must stay
+at or under 8 nodes — the old 30-node build/eval map had 22 unlabelled arrows, and an arrow you
+cannot label is the signal to split the map.
+
+Naming: two adjacent maps called "Runtime map" and "Build / eval map" name what is drawn, not
+when it runs, so the reader has to infer the difference; "while a user waits" and "when nobody
+is waiting" state it. The same fault produced `## Reflects: m4-ring3 …` — a git tag and an
+internal ring number offered with no explanation, in a doc whose own plain-language rule bans
+ring numbers.
+
+The content gap was the sharpest finding: nothing said what the planner plans *on the basis of*.
+`plan` and `validate` are both plain code — there is no planner prompt in the repository and the
+answer check is a set-membership test on citation ids — but a reader of an LLM agent's
+architecture assumes the opposite of both, and the doc never corrected them. Where a design's
+value lies in what it deliberately does *not* do, saying so is not optional detail; it is the
+point. The skill now requires it.

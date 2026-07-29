@@ -10,11 +10,89 @@ from deploydesk.answer import _build_answer_graph
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE_DOC = PROJECT_ROOT / "docs" / "ARCHITECTURE.md"
 
+# why: The doc draws LangGraph's `__end__` as a readable node; both sides are renamed before
+# comparison so the picture can be legible without misreporting the compiled topology.
+TERMINAL_NODE = "done"
+
+_EDGE_PATTERN = re.compile(r"^\s*(\w+)\s*(-->|-\.->|-\..*?\.->)\s*(\w+);?\s*$")
+_LIFELINE_PATTERN = re.compile(r"(?:actor|participant)\s+(\w+)")
+_GRAPH_PATH_PATTERN = re.compile(r"\*\*Graph path:\*\* `([^`]+)`\.")
+
+
+def _doc_text() -> str:
+    return ARCHITECTURE_DOC.read_text(encoding="utf-8")
+
+
+def _mermaid_blocks(text: str) -> list[str]:
+    return re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL)
+
+
+def _section(text: str, heading_fragment: str) -> str:
+    """Return the single top-level section whose heading contains ``heading_fragment``.
+
+    Sections are addressed by name rather than by index so that reordering the document
+    cannot silently point an assertion at the wrong diagram.
+    """
+
+    parts = re.split(r"^(?=## )", text, flags=re.MULTILINE)
+    matches = [
+        part
+        for part in parts
+        if part.startswith("## ") and heading_fragment in part.splitlines()[0]
+    ]
+    assert len(matches) == 1, f"expected one section matching {heading_fragment!r}"
+    return matches[0]
+
+
+def _scenario_sections(text: str) -> list[str]:
+    return re.findall(
+        r"^### S\d(?: \((?:developer|runtime)\))? - .+?(?=^### S\d|\n## )",
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+
+
+def _graph_edges(mermaid_text: str) -> set[str]:
+    """Return `source arrow target` statements, ignoring node styling and layout."""
+
+    edges = set()
+    for line in mermaid_text.splitlines():
+        if "__start__" in line:
+            continue
+        match = _EDGE_PATTERN.match(line)
+        if match is None:
+            continue
+        source, arrow, target = match.groups()
+        statement = f"{source} {' '.join(arrow.split())} {target}"
+        edges.add(statement.replace("__end__", TERMINAL_NODE))
+    return edges
+
+
+def _lifelines(block: str, *, inside_box: bool) -> list[str]:
+    """Return participant names declared inside (or outside) a ``box ... end`` group."""
+
+    collected: list[str] = []
+    in_box = False
+    for line in block.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("box "):
+            in_box = True
+            continue
+        if in_box and stripped == "end":
+            in_box = False
+            continue
+        if in_box != inside_box:
+            continue
+        match = _LIFELINE_PATTERN.match(stripped)
+        if match is not None:
+            collected.append(match.group(1))
+    return collected
+
 
 def test_user_facing_command_references_use_python3() -> None:
     """Assert architecture and command shims match the README's interpreter spelling."""
 
-    architecture_text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    architecture_text = _doc_text()
 
     assert "python -m src." not in architecture_text
     for module_name in ("cli", "eval", "ingest", "governance"):
@@ -26,66 +104,104 @@ def test_user_facing_command_references_use_python3() -> None:
 def test_architecture_doc_follows_required_section_order() -> None:
     """Assert the architecture doc keeps the skill-defined section order."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
-    headings = re.findall(r"^## .+$", text, flags=re.MULTILINE)
+    headings = re.findall(r"^## .+$", _doc_text(), flags=re.MULTILINE)
 
     assert headings == [
         "## What it does",
-        "## Runtime map  (only what a request flows through - collapse plumbing)",
-        "## Agent graph",
-        "## Build / eval map  (offline, developer-facing)",
-        "## Module responsibilities",
-        "## Write actions: nothing runs without approval",
-        "## Scenarios",
-        "## Reflects: m4-ring3 end state — LangGraph answer loop, retrying answer checks, "
-        "human-approved writes, rate limits, injection tests, and live-model evidence (2026-07-25)",
+        "## The whole system on one page",
+        "## What happens while a user waits (the live request map)",
+        "## What happens when nobody is waiting (the offline maps)",
+        "## Inside the graph - what each step decides, and why",
+        "## Write actions - nothing runs without human approval",
+        "## Seven paths through the system, end to end",
+        "## Module responsibilities - one line each",
+        "## Which version of the system this describes",
     ]
 
 
-def test_architecture_doc_has_maps_and_one_sequence_per_scenario() -> None:
-    """Assert maps and scenario diagrams are present in renderable fenced blocks."""
+def test_architecture_doc_opens_with_a_whole_system_overview() -> None:
+    """Assert the first picture spans the whole system, not just the request path."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
-    mermaid_blocks = re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL)
+    text = _doc_text()
+    overview = _mermaid_blocks(_section(text, "The whole system on one page"))[0]
 
-    assert len(mermaid_blocks) == 11
-    assert mermaid_blocks[0].startswith("flowchart LR\n")
-    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", mermaid_blocks[0]))) == 8
-    assert "config.py" not in mermaid_blocks[0]
-    assert "embeddings.py" not in mermaid_blocks[0]
-    assert "answer.py compiled LangGraph" in mermaid_blocks[0]
-    assert "gate →" not in mermaid_blocks[0]
-    assert mermaid_blocks[2].startswith("flowchart LR\n")
-    assert mermaid_blocks[3].startswith("stateDiagram-v2\n")
-    assert all(block.startswith("sequenceDiagram\n") for block in mermaid_blocks[4:])
-    assert "alt " not in "\n".join(mermaid_blocks[4:])
-    assert "opt " not in "\n".join(mermaid_blocks[4:])
-    for block in mermaid_blocks[4:]:
-        participants = re.findall(r"^\s*(?:actor|participant)\s+", block, flags=re.MULTILINE)
-        assert len(participants) <= 6
+    assert _mermaid_blocks(text)[0] == overview, "the overview must be the first diagram"
+    # why: At this altitude the grouping is what makes it readable; an ungrouped graph of
+    # every component is the one-big-graph the skill exists to prevent.
+    assert overview.count("subgraph ") >= 2
+    # why: The overview earns its place only by showing what the zoomed-in maps cannot -
+    # both humans, and the offline work, next to the request path.
+    for span in ("support agent", "billing operator", "ingest.py", "eval.py", "proposals.py"):
+        assert span in overview
 
 
-def test_architecture_doc_agent_graph_matches_compiled_topology_and_router_glosses() -> None:
-    """Assert the agent map includes every generated non-boundary graph edge."""
+def test_architecture_doc_live_map_stays_small_and_free_of_plumbing() -> None:
+    """Assert the request map keeps to the modules a request actually flows through."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
-    agent_graph_match = re.search(
-        r"^## Agent graph\n\n```mermaid\n(.*?)\n```",
-        text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
+    live_map = _mermaid_blocks(_section(_doc_text(), "while a user waits"))[0]
 
-    assert agent_graph_match is not None
-    generated_lines = _build_answer_graph().get_graph().draw_mermaid().splitlines()
-    trimmed_lines = [
-        line
-        for line in generated_lines
-        if "__start__" not in line
-        and "__end__" not in line
-        and "classDef first" not in line
-        and "classDef last" not in line
-    ]
-    assert agent_graph_match.group(1) == "\n".join(trimmed_lines)
+    assert live_map.startswith("flowchart LR\n")
+    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", live_map))) == 8
+    assert "config.py" not in live_map
+    assert "embeddings.py" not in live_map
+    assert "answer.py compiled LangGraph" in live_map
+    assert "gate →" not in live_map
+
+
+def test_architecture_doc_splits_offline_work_into_small_labelled_maps() -> None:
+    """Assert the offline section stays two readable maps rather than one large one."""
+
+    offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
+
+    assert len(offline_maps) == 2
+    for offline_map in offline_maps:
+        assert offline_map.startswith("flowchart LR\n")
+        # why: A map only stays readable while every arrow can carry a label; that ceiling
+        # is what keeps the offline view split instead of growing back into one big graph.
+        assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)[\[(]", offline_map))) <= 8
+
+
+def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
+    """Assert every scenario diagram is a single readable linear path."""
+
+    text = _doc_text()
+    scenario_blocks = _mermaid_blocks(_section(text, "Seven paths"))
+
+    assert len(_mermaid_blocks(text)) == 14
+    assert len(scenario_blocks) == 7
+    for block in scenario_blocks:
+        assert block.startswith("sequenceDiagram\n")
+        assert "alt " not in block
+        assert "opt " not in block
+        # why: mermaid treats a bare `;` as end-of-statement, so one inside a message text
+        # silently breaks the whole diagram. This gate is the fix for that class of bug.
+        assert ";" not in block, "encode a literal semicolon as #59; instead"
+        assert len(_lifelines(block, inside_box=False)) <= 6
+
+
+def test_architecture_doc_agent_graph_matches_compiled_topology() -> None:
+    """Assert the drawn graph has exactly the compiled graph's edges - no more, no fewer."""
+
+    block = _mermaid_blocks(_section(_doc_text(), "Inside the graph"))[0]
+    generated = _build_answer_graph().get_graph().draw_mermaid()
+
+    # why: Styling belongs to the document and topology belongs to the code, so only the
+    # edge set is compared. Equality in both directions means the doc can neither omit a
+    # real edge nor invent one.
+    assert _graph_edges(block) == _graph_edges(generated)
+    assert "__start__" not in block
+    assert "__end__" not in block
+    assert TERMINAL_NODE in block
+    # why: The generator emits a fill with no text colour, which is unreadable on a dark
+    # theme; pinning both properties is what keeps the picture legible either way.
+    assert "classDef default fill:" in block
+    assert "color:#111827" in block
+
+
+def test_architecture_doc_glosses_every_router_key() -> None:
+    """Assert each conditional edge keeps its one-line plain-language gloss."""
+
+    text = _doc_text()
 
     for gloss in (
         "`gate`: a read-only question goes to `plan`. A request to change something saves a "
@@ -101,15 +217,33 @@ def test_architecture_doc_agent_graph_matches_compiled_topology_and_router_gloss
         assert gloss in text
 
 
+def test_architecture_doc_explains_how_each_node_decides() -> None:
+    """Assert the graph section says what the planner and the answer check actually do."""
+
+    graph_section = _section(_doc_text(), "Inside the graph")
+
+    for node_heading in (
+        "### `gate`",
+        "### `plan`",
+        "### `act_retrieve` and `act_tool`",
+        "### `observe`",
+        "### `generate`",
+        "### `validate`",
+        "### `abstain`",
+    ):
+        assert node_heading in graph_section
+    # why: Both steps read as model calls unless the doc says otherwise, and that
+    # misreading is what the whole section exists to prevent.
+    assert "There is no planner prompt anywhere in this repository" in graph_section
+    assert "**Why code and not a model.**" in graph_section
+    assert "**Why not a model as the judge.**" in graph_section
+    assert "`max_parse_attempts`" in graph_section
+
+
 def test_architecture_doc_scenarios_have_aligned_examples() -> None:
     """Assert each scenario has exactly one worked example directly below it."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
-    scenario_sections = re.findall(
-        r"^### S\d(?: \((?:developer|runtime)\))? - .+?(?=^### S\d|\n## Reflects:)",
-        text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
+    scenario_sections = _scenario_sections(_doc_text())
 
     assert len(scenario_sections) == 7
     for section in scenario_sections:
@@ -121,7 +255,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
 def test_architecture_doc_walks_s1_through_s4_examples_through_agent_nodes() -> None:
     """Assert the worked examples name their concrete compiled-graph routes."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     for graph_path in (
         "gate → plan → act_retrieve → observe → plan → generate → validate → END",
@@ -134,10 +268,30 @@ def test_architecture_doc_walks_s1_through_s4_examples_through_agent_nodes() -> 
         assert f"**Graph path:** `{graph_path}`." in text
 
 
+def test_architecture_doc_scenario_lifelines_match_their_graph_paths() -> None:
+    """Assert each scenario's drawn graph nodes are the real nodes its route visits."""
+
+    graph_nodes = set(_build_answer_graph().get_graph().nodes)
+
+    for section in _scenario_sections(_doc_text()):
+        block = _mermaid_blocks(section)[0]
+        drawn = set(_lifelines(block, inside_box=True))
+        path_match = _GRAPH_PATH_PATTERN.search(section)
+
+        if path_match is None:
+            # why: A scenario that never enters the graph must not imply it does.
+            assert not drawn, "a scenario without a graph path must draw no graph nodes"
+            continue
+
+        walked = {node for node in path_match.group(1).split(" → ") if node != "END"}
+        assert drawn <= graph_nodes, "every drawn lifeline must be a real compiled-graph node"
+        assert drawn == walked, "drawn lifelines and the stated graph path must agree"
+
+
 def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     """Assert module sections link to source docstrings without copying contract blocks."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     for module_path in (
         "../src/deploydesk/__init__.py",
@@ -177,10 +331,20 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     assert "`obs.py`, `src/app.py`" not in unwrapped
 
 
+def test_architecture_doc_states_which_commit_it_describes() -> None:
+    """Assert the closing section names a git ref a reader can diff against."""
+
+    version_section = _section(_doc_text(), "Which version of the system this describes")
+
+    assert "m4-ring3" in version_section
+    assert "git log m4-ring3..HEAD" in version_section
+    assert "dev/skills/update-architecture.md" in version_section
+
+
 def test_architecture_doc_links_current_cloud_sql_connection_adr() -> None:
     """Assert the architecture map points readers to the active deployment decision."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     assert "ADR-0007" in text
     assert "adr/0007-cloud-run-cloud-sql-socket-private-access.md" in text
@@ -189,7 +353,7 @@ def test_architecture_doc_links_current_cloud_sql_connection_adr() -> None:
 def test_architecture_doc_links_embedding_mode_decision() -> None:
     """Assert the system map points to the local embedding tradeoff record."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     assert "ADR-0008" in text
     assert "adr/0008-local-embedding-model.md" in text
@@ -198,7 +362,7 @@ def test_architecture_doc_links_embedding_mode_decision() -> None:
 def test_architecture_doc_links_langgraph_orchestration_decision() -> None:
     """Assert the system map links to the graph-adoption tradeoff record."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     assert "ADR-0009" in text
     assert "adr/0009-langgraph-orchestrator.md" in text
@@ -207,7 +371,7 @@ def test_architecture_doc_links_langgraph_orchestration_decision() -> None:
 def test_architecture_doc_links_runtime_validator_decision() -> None:
     """Assert the system map links the validator retry/abstain tradeoff record."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     assert "ADR-0011" in text
     assert "adr/0011-runtime-validator.md" in text
@@ -216,7 +380,7 @@ def test_architecture_doc_links_runtime_validator_decision() -> None:
 def test_architecture_doc_links_write_path_governance_decision() -> None:
     """Assert the system map links the human approval and execute-once decision."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     assert "ADR-0010" in text
     assert "adr/0010-write-path-governance.md" in text
@@ -225,20 +389,21 @@ def test_architecture_doc_links_write_path_governance_decision() -> None:
 def test_architecture_doc_links_governance_schema_migration_decision() -> None:
     """Assert the system map links the request-DDL boundary decision."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
+    text = _doc_text()
 
     assert "ADR-0012" in text
     assert "adr/0012-governance-schema-migration.md" in text
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
-    """Assert each package module appears in at least one diagram."""
+    """Assert each module that does work appears in at least one diagram."""
 
-    text = ARCHITECTURE_DOC.read_text(encoding="utf-8")
-    mermaid_text = "\n".join(re.findall(r"```mermaid\n(.*?)\n```", text, flags=re.DOTALL))
+    mermaid_text = "\n".join(_mermaid_blocks(_doc_text()))
 
+    # why: The two package markers are omitted deliberately - they carry no flow, and the
+    # orphan node that used to satisfy this list existed only for the test. Both stay
+    # pinned by test_architecture_doc_links_contracts_instead_of_repeating_them.
     for module_name in (
-        "__init__.py",
         "answer.py",
         "audit.py",
         "auth.py",
@@ -253,7 +418,6 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "obs.py",
         "proposals.py",
         "retrieve.py",
-        "retrieval/__init__.py",
         "retrieval/chroma_store.py",
         "retrieval/pgvector_store.py",
         "retrieval/store.py",
