@@ -60,6 +60,7 @@ def test_log_request_trace_emits_json_without_raw_query_or_tool_args(
         "validation_verdicts": [],
         "deficiency_kind": None,
         "final_decision": "answered",
+        "escalation_reason": None,
         "escalated": False,
         "latency_ms": 12.35,
     }
@@ -102,6 +103,7 @@ def test_log_request_trace_records_validator_abstention_without_deficiency_detai
 
     payload = json.loads(caplog.records[-1].message)
     assert payload["final_decision"] == "abstained"
+    assert payload["escalation_reason"] is None
     assert payload["validation_verdicts"][-1] == "abstained"
     assert payload["deficiency_kind"] == "missing_evidence"
     assert "No retrieved policy evidence" not in caplog.records[-1].message

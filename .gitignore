@@ -9,3 +9,5 @@ __pycache__/
 *.egg-info/
 build/
 .DS_Store
+evals/results/*
+!evals/results/sample-case-result.jsonl

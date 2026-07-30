@@ -237,6 +237,9 @@ def test_answer_graph_chains_plan_context_phrasing_to_policy_retrieval(
     assert run.answer.needs_escalation is False
     assert run.trace.tool_calls[0].name == "get_subscription"
     assert run.trace.retrieved_chunk_ids == ["plans-and-pricing.md::chunk-1"]
+    assert run.trace.retrieval_steps[0].query.endswith("Observed account facts: plan=Growth")
+    assert run.trace.retrieval_steps[0].hits[0].rank == 1
+    assert run.trace.retrieval_steps[0].hits[0].score == 1.0
     assert run.trace.act_observe_iterations == 2
     assert run.trace.iteration_causes == ["planner_fetch", "planner_fetch"]
     assert run.trace.validation_verdicts == ["sufficient"]
@@ -284,6 +287,7 @@ def test_answer_graph_chained_case_escalates_when_iteration_is_disabled(tmp_path
     assert run.answer.needs_escalation is True
     assert "action limit" in run.answer.text
     assert run.trace.act_observe_iterations == 1
+    assert run.trace.escalation_reason == "action_limit"
 
 
 @pytest.mark.parametrize(
@@ -730,6 +734,7 @@ def test_answer_graph_tool_lookup_error_fails_closed_without_model_call(
     assert "could not safely resolve" in run.answer.text
     assert run.trace.tool_calls == []
     assert run.trace.final_decision == "escalated"
+    assert run.trace.escalation_reason == "tool_lookup_failed"
 
 
 def test_answer_query_account_question_runs_subscription_tool(tmp_path: Path) -> None:
@@ -939,6 +944,7 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
         retrieved_chunk_ids=[],
         tool_calls=[],
         final_decision="escalated",
+        escalation_reason="gate",
     )
     assert run.trace.validation_verdicts == []
     assert run.trace.deficiency is None
@@ -949,6 +955,38 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
     )
     client.generate.assert_not_called()
     get_subscription.assert_not_called()
+
+
+def test_answer_graph_records_model_chosen_escalation_reason(tmp_path: Path) -> None:
+    """Assert a valid model escalation retains its distinct trace cause.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through the injected retriever.
+    """
+
+    chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+    client = Mock()
+    client.generate.return_value = _answer_json(
+        text="I need a human billing specialist to review this request.",
+        citations=[],
+        needs_escalation=True,
+        confidence=0.4,
+    )
+
+    run = answer_with_trace(
+        "Can I get a refund after 40 days on a renewal?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=Mock(return_value=[chunk]),
+    )
+
+    assert run.trace.final_decision == "escalated"
+    assert run.trace.escalation_reason == "model_chosen"
 
 
 def test_answer_query_informational_cancellation_question_does_not_escalate(
@@ -1083,6 +1121,9 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
     assert run.trace.final_decision == "escalated"
     assert run.trace.validation_verdicts == []
     assert run.trace.deficiency is None
+    assert run.trace.escalation_reason == (
+        "parse_budget_exhausted" if len(responses) == 1 else "llm_client_error"
+    )
     assert client.generate.call_count == max_parse_attempts
 
 

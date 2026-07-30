@@ -21,7 +21,7 @@ from deploydesk.config import configured_llm_api_key, load_local_env
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import AnthropicLLMClient, LLMClient
 from deploydesk.proposals import ProposalGovernanceStore, ProposalNotFoundError, ProposalStore
-from deploydesk.retrieve import Chunk, retrieve
+from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 from deploydesk.schema import AnswerRun, AnswerTrace, Proposal, TraceToolCall
 from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
 
@@ -219,6 +219,7 @@ def _baseline_run(
         answer=answer,
         trace=AnswerTrace(
             retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
+            retrieval_steps=[retrieval_step(question, chunks)],
             tool_calls=[],
             final_decision="escalated" if answer.needs_escalation else "answered",
         ),

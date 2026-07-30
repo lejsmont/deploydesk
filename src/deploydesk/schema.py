@@ -16,6 +16,14 @@ from pydantic import BaseModel, Field, model_validator
 MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
 IterationCause = Literal["planner_fetch", "validator_rejection"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
+EscalationReason = Literal[
+    "gate",
+    "tool_lookup_failed",
+    "action_limit",
+    "parse_budget_exhausted",
+    "llm_client_error",
+    "model_chosen",
+]
 ProposalStatus = Literal["pending", "rejected", "executed"]
 ProposalAuditEventType = Literal[
     "proposal_created",
@@ -135,6 +143,35 @@ class TraceToolCall(BaseModel):
     args: dict[str, str]
 
 
+class RetrievedChunk(BaseModel):
+    """One ranked corpus hit recorded in a retrieval step.
+
+    Attributes:
+        doc_id: Corpus document that supplied the hit.
+        chunk_id: Stable identifier of the retrieved chunk.
+        rank: One-based position in the ranked retrieval result.
+        score: Product ranking score assigned to the hit.
+    """
+
+    doc_id: str
+    chunk_id: str
+    rank: int = Field(ge=1)
+    score: float = Field(ge=0.0)
+
+
+class RetrievalStep(BaseModel):
+    """One policy retrieval issued by the answer graph.
+
+    Attributes:
+        query: Exact query sent to retrieval after observed account facts may
+            have rewritten the original customer question.
+        hits: Ranked policy chunks returned for that query.
+    """
+
+    query: str
+    hits: list[RetrievedChunk]
+
+
 class Deficiency(BaseModel):
     """Typed evidence gap recorded when the runtime validator abstains.
 
@@ -153,6 +190,9 @@ class AnswerTrace(BaseModel):
 
     Attributes:
         retrieved_chunk_ids: Chunk identifiers retrieved for the model context.
+        retrieval_steps: Issued retrieval queries and their ranked hits. This
+            preserves query rewrites and ranks without changing the legacy
+            ``retrieved_chunk_ids`` field used by retrieval parity checks.
         tool_calls: Read-only tool calls executed while answering.
         act_observe_iterations: Completed retrieval or tool action/observation
             pairs before generation.
@@ -162,15 +202,20 @@ class AnswerTrace(BaseModel):
         validation_verdicts: Structural validator outcomes in graph order.
         deficiency: Typed evidence gap when the graph abstains.
         final_decision: Terminal loop decision: answered, escalated, or abstained.
+        escalation_reason: Stable discriminator for a gate, tool, limit, parse,
+            client, or model-selected escalation. ``None`` means the completed
+            path did not have one of those escalation causes.
     """
 
     retrieved_chunk_ids: list[str]
+    retrieval_steps: list[RetrievalStep] = Field(default_factory=list)
     tool_calls: list[TraceToolCall]
     act_observe_iterations: int = Field(default=0, ge=0)
     iteration_causes: list[IterationCause] = Field(default_factory=list)
     validation_verdicts: list[ValidationVerdict] = Field(default_factory=list)
     deficiency: Deficiency | None = None
     final_decision: Literal["answered", "escalated", "abstained"]
+    escalation_reason: EscalationReason | None = None
 
 
 class AnswerRun(BaseModel):

@@ -602,7 +602,16 @@ python3 -m src.eval --report
 This runs all 53 cases twice — once through the agent, once through the offline
 fallback — so you can compare them. It writes a Markdown report to
 `evals/reports/YYYY-MM-DD.md` using today's date, and compares it against the
-previous report in that folder.
+previous report in that folder. It also writes one JSONL record per case and
+runner to `evals/results/YYYY-MM-DD.jsonl`. The JSONL file keeps the returned
+answer, citations, trace, and pass/fail checks so you can inspect a failure
+without running the model again. Generated result files are ignored by Git.
+
+To save the JSONL evidence somewhere else, choose the path explicitly:
+
+```bash
+python3 -m src.eval --report --results-json /tmp/deploydesk-results.jsonl
+```
 
 **Running a different set of cases:** point `--dataset` at another file in the
 same format:
@@ -688,7 +697,8 @@ make eval-live
 This uses the real embedding model, refreshes the local index, and sends all 53
 questions to your configured model.
 
-It writes a report to `evals/reports/YYYY-MM-DD-live.md` — dated today, and kept
+It writes a report to `evals/reports/YYYY-MM-DD-live.md` and a per-case JSONL
+evidence file to `evals/results/YYYY-MM-DD-live.jsonl` — dated today, and kept
 separate from the stand-in reports so the two are never compared against each
 other. The report contains the same checks as option 3, plus the model used, the
 tokens the provider actually reported, the prices you gave, and the total
@@ -859,10 +869,10 @@ A quick reference for every command mentioned above.
 | `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
 | `python3 -m src.cli --reject <id> --actor <name>` | Rejects a saved action request. It never runs. |
 | `python3 -m src.eval --runner product_mock` | Scores the agent against the 53 cases in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
-| `python3 -m src.eval --report` | Scores the agent and the baseline over the same 53 cases, and saves `evals/reports/<today>.md` |
+| `python3 -m src.eval --report` | Scores the agent and the baseline over the same 53 cases, and saves `evals/reports/<today>.md` plus inspectable per-case JSONL in `evals/results/` |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |
-| `make eval-live` | Scores the same 53 cases against a real model, and saves `evals/reports/<today>-live.md`. Costs money. Human-run only. |
+| `make eval-live` | Scores the same 53 cases against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
 
 ---
 

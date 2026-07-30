@@ -39,6 +39,7 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
                     run.trace.deficiency.kind if run.trace.deficiency is not None else None
                 ),
                 "final_decision": run.trace.final_decision,
+                "escalation_reason": run.trace.escalation_reason,
                 "escalated": run.answer.needs_escalation,
                 "latency_ms": round(latency_ms, 2),
             },

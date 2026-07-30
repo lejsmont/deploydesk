@@ -7,6 +7,7 @@ reranks those candidates for Ring 1 grounded-answer workflows.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -17,6 +18,7 @@ from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import VectorStore
+from deploydesk.schema import RetrievalStep, RetrievedChunk
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,31 @@ class Chunk(BaseModel):
     chunk_id: str
     text: str
     score: float = Field(ge=0.0)
+
+
+def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
+    """Record the ranked chunks returned for one issued retrieval query.
+
+    Args:
+        query: Exact text sent to the retrieval layer.
+        chunks: Retrieved chunks in their returned ranking order.
+
+    Returns:
+        A trace-ready retrieval step with one-based ranks and product scores.
+    """
+
+    return RetrievalStep(
+        query=query,
+        hits=[
+            RetrievedChunk(
+                doc_id=chunk.doc_id,
+                chunk_id=chunk.chunk_id,
+                rank=rank,
+                score=chunk.score,
+            )
+            for rank, chunk in enumerate(chunks, start=1)
+        ],
+    )
 
 
 def retrieve(

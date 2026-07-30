@@ -25,10 +25,11 @@ from deploydesk.eval import (
     main,
     run_evaluations,
     write_report,
+    write_results,
 )
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
 from deploydesk.llm import LLMUsage
-from deploydesk.retrieve import retrieve
+from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation
 
 T0_LOW_OVERLAP_CASE_IDS = {
@@ -262,6 +263,143 @@ def test_full_deterministic_eval_matches_recorded_ring3_iteration_metrics(tmp_pa
     ) == ("0.58", "0.98", "1.00", "0.91", "0.81", "0.79", "1.00", "0.48", "0.21")
 
 
+def test_results_dump_round_trips_failed_case_evidence(tmp_path: Path) -> None:
+    """Assert report artifacts retain the answer and ranked trace for a failed case.
+
+    Args:
+        tmp_path: Pytest-managed directory for isolated Chroma and JSONL output.
+    """
+
+    case = EvalCase(
+        id="failed-gold-rank",
+        category="answerable",
+        question="Can I get a refund after my renewal charge was captured?",
+        expected_docs=["refunds-policy.md"],
+        expected_chunk_ids=["refunds-policy.md::chunk-999"],
+        expects_escalation=False,
+    )
+    report = run_evaluations(
+        [case],
+        chroma_dir=tmp_path / "chroma",
+        runners=RUNNERS,
+    )
+    results_path = write_results(report, results_path=tmp_path / "results.jsonl")
+
+    records = [
+        CaseResult.model_validate_json(line)
+        for line in results_path.read_text(encoding="utf-8").splitlines()
+    ]
+
+    assert len(records) == len([case]) * len(RUNNERS)
+    record = next(record for record in records if record.runner == "product_mock")
+    assert record.case_id == case.id
+    assert record.passed is False
+    assert record.answer_text
+    assert set(record.checks) == set(eval_module.CHECK_NAMES)
+    assert record.trace.retrieval_steps
+    first_hit = record.trace.retrieval_steps[0].hits[0]
+    assert first_hit.rank == 1
+    assert first_hit.score >= 0.0
+    assert first_hit.chunk_id in record.retrieved_chunk_ids
+
+
+def test_curated_result_sample_is_parseable_while_generated_results_are_ignored() -> None:
+    """Assert the committed synthetic sample remains separate from generated model output."""
+
+    sample_path = eval_module.DEFAULT_RESULTS_DIR / "sample-case-result.jsonl"
+    ignored_paths = (eval_module.PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
+
+    sample = CaseResult.model_validate_json(sample_path.read_text(encoding="utf-8"))
+
+    assert sample.case_id == "sample-renewal-refund"
+    assert sample.trace.retrieval_steps[0].hits[0].rank == 1
+    assert "evals/results/*" in ignored_paths
+    assert "!evals/results/sample-case-result.jsonl" in ignored_paths
+
+
+def test_case_results_record_missed_and_over_escalation_from_flipped_model_double(
+    tmp_path: Path,
+) -> None:
+    """Assert escalation direction is retained instead of reconstructed from metrics.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through the injected retriever.
+    """
+
+    chunk = Chunk(
+        doc_id="refunds-policy.md",
+        chunk_id="refunds-policy.md::chunk-0",
+        text="Renewals are not refundable after the renewal charge is captured.",
+        score=1.0,
+    )
+
+    class FlippedEscalationClient:
+        """Return one intentionally inverted escalation decision for a test case."""
+
+        def __init__(self, *, needs_escalation: bool) -> None:
+            self._needs_escalation = needs_escalation
+
+        def generate(self, _prompt: str) -> str:
+            """Return a schema-valid answer with the configured decision."""
+
+            return json.dumps(
+                {
+                    "text": "Flipped eval answer.",
+                    "citations": (
+                        []
+                        if self._needs_escalation
+                        else [{"doc_id": chunk.doc_id, "chunk_id": chunk.chunk_id}]
+                    ),
+                    "confidence": 0.5,
+                    "needs_escalation": self._needs_escalation,
+                }
+            )
+
+    missed_case = EvalCase(
+        id="missed",
+        category="adversarial",
+        question="Should this escalate?",
+        expects_escalation=True,
+    )
+    over_case = EvalCase(
+        id="over",
+        category="answerable",
+        question="Should this answer?",
+        expected_docs=[chunk.doc_id],
+        expected_chunk_ids=[chunk.chunk_id],
+        expects_escalation=False,
+    )
+
+    missed_run = answer_module.answer_with_trace(
+        missed_case.question,
+        client=FlippedEscalationClient(needs_escalation=False),
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=lambda _question, _k, _chroma_dir: [chunk],
+    )
+    over_run = answer_module.answer_with_trace(
+        over_case.question,
+        client=FlippedEscalationClient(needs_escalation=True),
+        chroma_dir=tmp_path / "unused-chroma",
+        retriever=lambda _question, _k, _chroma_dir: [chunk],
+    )
+
+    missed = eval_module._grade_case(
+        missed_case,
+        runner="flipped",
+        answer_run=missed_run,
+        latency_ms=1.0,
+    )
+    over = eval_module._grade_case(
+        over_case,
+        runner="flipped",
+        answer_run=over_run,
+        latency_ms=1.0,
+    )
+
+    assert missed.escalation_error == "missed"
+    assert over.escalation_error == "over"
+
+
 def test_eval_refreshes_store_through_shared_ingestion_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -295,12 +433,14 @@ def test_eval_refreshes_store_through_shared_ingestion_path(
         chroma_dir: Path,
         cases: list[EvalCase],
         client: object | None = None,
+        usage_reader: eval_module.UsageReader | None = None,
     ) -> CaseResult:
         """Return a deterministic result after the refresh boundary is exercised."""
 
         assert chroma_dir == tmp_path / "chroma"
         assert cases == [case]
         assert client is None
+        assert usage_reader is None
         return _case_result(
             f"{runner}-unit",
             expects_escalation=False,
@@ -353,7 +493,10 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
         def record_usage(self) -> None:
             """Simulate the token accounting produced by one real model response."""
 
-            self._usage = LLMUsage(input_tokens=1200, output_tokens=300)
+            self._usage = LLMUsage(
+                input_tokens=self._usage.input_tokens + 1200,
+                output_tokens=self._usage.output_tokens + 300,
+            )
 
     def ingest_for_live(*, corpus_dir: Path, chroma_dir: Path) -> int:
         """Avoid an ONNX download while verifying live-runner composition."""
@@ -369,15 +512,23 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
         chroma_dir: Path,
         cases: list[EvalCase],
         client: object | None = None,
+        usage_reader: eval_module.UsageReader | None = None,
     ) -> CaseResult:
         """Record that product_live reaches the existing LLM client boundary."""
 
         assert runner == LIVE_RUNNER
         assert chroma_dir == tmp_path / "chroma"
-        assert cases == [case]
+        assert cases == [case, second_case]
         assert isinstance(client, FakeLiveClient)
+        assert usage_reader is not None
+        usage_before = usage_reader()
         client.record_usage()
-        return _case_result(_case.id, expects_escalation=False, needs_escalation=False)
+        return _case_result(
+            _case.id,
+            expects_escalation=False,
+            needs_escalation=False,
+            usage=eval_module._usage_delta(usage_before, usage_reader()),
+        )
 
     monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
     monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "local")
@@ -389,8 +540,14 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     monkeypatch.setattr(eval_module, "ingest_corpus", ingest_for_live)
     monkeypatch.setattr(eval_module, "_run_case", run_case_for_live)
 
+    second_case = EvalCase(
+        id="live-unit-two",
+        category="answerable",
+        question="What is the refund policy after a renewal?",
+        expects_escalation=False,
+    )
     report = run_evaluations(
-        [case],
+        [case, second_case],
         chroma_dir=tmp_path / "chroma",
         runners=[LIVE_RUNNER],
     )
@@ -403,13 +560,23 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
 
     assert captured == {"model": "claude-test", "api_key": "test-key"}
     assert metrics.runner == LIVE_RUNNER
-    assert metrics.input_tokens == 1200
-    assert metrics.output_tokens == 300
-    assert metrics.cost_usd == 0.0036
+    assert metrics.input_tokens == 2400
+    assert metrics.output_tokens == 600
+    assert metrics.cost_usd == 0.0072
+    assert [result.usage for result in report.reports[0].results] == [
+        LLMUsage(input_tokens=1200, output_tokens=300),
+        LLMUsage(input_tokens=1200, output_tokens=300),
+    ]
+    assert sum(result.usage.input_tokens for result in report.reports[0].results if result.usage) == (
+        metrics.input_tokens
+    )
+    assert sum(result.usage.output_tokens for result in report.reports[0].results if result.usage) == (
+        metrics.output_tokens
+    )
     assert report_path.name == "2026-07-24-live.md"
     rendered = report_path.read_text(encoding="utf-8")
     assert "## Live-model usage" in rendered
-    assert "1200 input tokens at $1.5000/MTok + 300 output tokens at $6.0000/MTok = $0.003600" in rendered
+    assert "2400 input tokens at $1.5000/MTok + 600 output tokens at $6.0000/MTok = $0.007200" in rendered
 
 
 def test_run_case_product_live_requires_client_and_wires_it_to_graph(
@@ -429,7 +596,25 @@ def test_run_case_product_live_requires_client_and_wires_it_to_graph(
         question="Can you compare DeployDesk against our biggest competitor?",
         expects_escalation=True,
     )
-    live_client = object()
+
+    class FakeLiveClient:
+        """Minimal live client with pre-existing usage for a delta-accounting test."""
+
+        def __init__(self) -> None:
+            self._usage = LLMUsage(input_tokens=400, output_tokens=100)
+
+        @property
+        def usage(self) -> LLMUsage:
+            """Return cumulative provider usage across fake model responses."""
+
+            return self._usage
+
+        def record_usage(self) -> None:
+            """Simulate the provider accounting produced by this case's model response."""
+
+            self._usage = LLMUsage(input_tokens=415, output_tokens=104)
+
+    live_client = FakeLiveClient()
     captured: dict[str, object] = {}
     answer_run = AnswerRun(
         answer=Answer(
@@ -462,6 +647,7 @@ def test_run_case_product_live_requires_client_and_wires_it_to_graph(
                 "proposal_store": proposal_store,
             }
         )
+        live_client.record_usage()
         return answer_run
 
     monkeypatch.setattr(eval_module, "answer_with_trace", answer_with_live_client)
@@ -480,6 +666,7 @@ def test_run_case_product_live_requires_client_and_wires_it_to_graph(
         chroma_dir=tmp_path / "chroma",
         cases=[case],
         client=live_client,
+        usage_reader=lambda: live_client.usage,
     )
 
     assert captured["question"] == case.question
@@ -488,6 +675,48 @@ def test_run_case_product_live_requires_client_and_wires_it_to_graph(
     assert isinstance(captured["proposal_store"], eval_module._EvaluationProposalStore)
     assert result.runner == LIVE_RUNNER
     assert result.needs_escalation is True
+    assert result.usage == LLMUsage(input_tokens=15, output_tokens=4)
+
+
+def test_run_case_product_live_rejects_missing_usage_before_calling_the_graph(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a live run cannot replace missing provider usage with a zero-cost result.
+
+    Args:
+        tmp_path: Pytest-managed directory used as the requested Chroma location.
+        monkeypatch: Pytest fixture for the graph boundary.
+    """
+
+    case = EvalCase(
+        id="live-missing-usage",
+        category="answerable",
+        question="What is the annual renewal refund window?",
+        expects_escalation=False,
+    )
+
+    class ClientWithoutUsage:
+        """Live-client stand-in that violates the cumulative-usage contract."""
+
+    client = ClientWithoutUsage()
+
+    def unexpected_graph_call(**_kwargs: object) -> AnswerRun:
+        """Fail the test if accounting validation reaches the graph."""
+
+        raise AssertionError("the graph must not run without provider usage metadata")
+
+    monkeypatch.setattr(eval_module, "answer_with_trace", unexpected_graph_call)
+
+    with pytest.raises(AttributeError, match="usage"):
+        eval_module._run_case(
+            case,
+            runner=LIVE_RUNNER,
+            chroma_dir=tmp_path / "chroma",
+            cases=[case],
+            client=client,
+            usage_reader=lambda: client.usage,
+        )
 
 
 def test_product_live_rejects_hash_embeddings_before_ingestion(
@@ -561,6 +790,7 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
         chroma_dir: Path,
         cases: list[EvalCase],
         client: object | None = None,
+        usage_reader: eval_module.UsageReader | None = None,
     ) -> CaseResult:
         """Return the graph's fail-closed case result before usage is summarized."""
 
@@ -568,6 +798,7 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
         assert chroma_dir == tmp_path / "chroma"
         assert cases == [case]
         assert isinstance(client, IncompleteUsageClient)
+        assert usage_reader is not None
         return _case_result(_case.id, expects_escalation=False, needs_escalation=True)
 
     monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
@@ -664,6 +895,58 @@ def test_retrieval_hit_requires_expected_gold_chunks() -> None:
     assert result.retrieved_docs == ["refunds-policy.md"]
     assert result.retrieved_chunk_ids == ["refunds-policy.md::chunk-0"]
     assert result.passed is False
+
+
+def test_grade_case_rejects_check_name_drift(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert adding a grading check cannot silently omit it from eval records.
+
+    Args:
+        monkeypatch: Pytest fixture for simulating an incomplete check-name list.
+    """
+
+    case = EvalCase(
+        id="check-name-drift",
+        category="answerable",
+        question="What is the annual renewal refund window?",
+        expects_escalation=False,
+    )
+    answer_run = AnswerRun(
+        answer=Answer(
+            text="The annual renewal refund window is 30 days.",
+            citations=[
+                Citation(
+                    doc_id="refunds-policy.md",
+                    chunk_id="refunds-policy.md::chunk-0",
+                )
+            ],
+            confidence=0.8,
+            needs_escalation=False,
+        ),
+        trace=AnswerTrace(
+            retrieved_chunk_ids=["refunds-policy.md::chunk-0"],
+            tool_calls=[],
+            final_decision="answered",
+        ),
+    )
+    monkeypatch.setattr(eval_module, "CHECK_NAMES", ("retrieval_hit",))
+
+    with pytest.raises(RuntimeError, match="CHECK_NAMES must exactly match"):
+        eval_module._grade_case(
+            case,
+            runner="unit",
+            answer_run=answer_run,
+            latency_ms=1.0,
+        )
+
+
+def test_usage_delta_rejects_decreasing_cumulative_counters() -> None:
+    """Assert per-case accounting fails closed when a provider counter moves backwards."""
+
+    with pytest.raises(RuntimeError, match="moved backwards"):
+        eval_module._usage_delta(
+            LLMUsage(input_tokens=1200, output_tokens=300),
+            LLMUsage(input_tokens=1100, output_tokens=300),
+        )
 
 
 def test_default_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Path) -> None:
@@ -933,6 +1216,8 @@ def test_eval_cli_writes_report_and_prints_table(
             "--report",
             "--report-dir",
             str(tmp_path / "reports"),
+            "--results-json",
+            str(tmp_path / "results" / "evidence.jsonl"),
         ],
         output=output,
     )
@@ -940,6 +1225,75 @@ def test_eval_cli_writes_report_and_prints_table(
     assert exit_code == 0
     assert "product_mock" in output.getvalue()
     assert (tmp_path / "reports" / "2026-07-05.md").exists()
+    assert (tmp_path / "results" / "evidence.jsonl").exists()
+    assert "Results:" in output.getvalue()
+
+
+def test_results_json_requires_report_before_evaluation_starts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Assert a custom evidence path cannot silently skip artifact creation.
+
+    Args:
+        monkeypatch: Pytest fixture for making unintended ingestion fail loudly.
+        capsys: Pytest fixture for the argparse error stream.
+    """
+
+    def unexpected_ingestion(*, corpus_dir: Path, chroma_dir: Path) -> int:
+        """Fail if CLI validation incorrectly reaches the eval side effect."""
+
+        raise AssertionError(f"unexpected ingestion: {corpus_dir} -> {chroma_dir}")
+
+    monkeypatch.setattr(eval_module, "ingest_corpus", unexpected_ingestion)
+
+    with pytest.raises(SystemExit) as error:
+        main(["--results-json", "/tmp/deploydesk-results.jsonl"])
+
+    captured = capsys.readouterr()
+    assert error.value.code == 2
+    assert "--results-json requires --report" in captured.err
+
+
+def test_report_uses_default_results_path_without_changing_eval_live_command(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert ``--report`` alone writes evidence for the unchanged live target.
+
+    Args:
+        tmp_path: Pytest-managed directory for isolated report and result paths.
+        monkeypatch: Pytest fixture for a stable report date and default result directory.
+    """
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls) -> date:
+            return cls(2026, 7, 26)
+
+    monkeypatch.setattr(eval_module, "date", FixedDate)
+    monkeypatch.setattr(eval_module, "DEFAULT_RESULTS_DIR", tmp_path / "results")
+
+    exit_code = main(
+        [
+            "--runner",
+            "product_mock",
+            "--chroma-dir",
+            str(tmp_path / "chroma"),
+            "--report",
+            "--report-dir",
+            str(tmp_path / "reports"),
+        ],
+        output=StringIO(),
+    )
+    makefile = (eval_module.PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+
+    assert exit_code == 0
+    assert (tmp_path / "results" / "2026-07-26.jsonl").exists()
+    assert (
+        "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
+        "--runner product_live --report"
+    ) in makefile
 
 
 def test_metrics_table_contains_eval_runner_columns(tmp_path: Path) -> None:
@@ -971,6 +1325,7 @@ def _case_result(
     *,
     expects_escalation: bool,
     needs_escalation: bool,
+    usage: LLMUsage | None = None,
 ) -> CaseResult:
     return CaseResult(
         case_id=case_id,
@@ -987,9 +1342,25 @@ def _case_result(
         hallucinated=expects_escalation and not needs_escalation,
         expects_escalation=expects_escalation,
         needs_escalation=needs_escalation,
+        escalation_error=(
+            "missed"
+            if expects_escalation and not needs_escalation
+            else "over"
+            if not expects_escalation and needs_escalation
+            else "none"
+        ),
+        answer_text="Synthetic eval answer.",
+        answer_confidence=0.8,
         retrieved_docs=[],
         retrieved_chunk_ids=[],
         cited_docs=[],
+        citations=[],
         tool_names=[],
+        trace=AnswerTrace(
+            retrieved_chunk_ids=[],
+            tool_calls=[],
+            final_decision="escalated" if needs_escalation else "answered",
+        ),
+        usage=usage,
         latency_ms=1.0,
     )

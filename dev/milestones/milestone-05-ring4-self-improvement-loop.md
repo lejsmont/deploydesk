@@ -35,7 +35,7 @@
 
 ## Tasks
 
-- [ ] **T0 — Per-case eval artifact + trace enrichment (F3; do first)**
+- [x] **T0 — Per-case eval artifact + trace enrichment (F3; do first)**
   - Tool: implementer + VS Code.
   - Why first: the same reason T0 came first in Ring 3. The Markdown report emits `case_id: failed_check_names`, capped at 20; `CaseResult` holds retrieved/cited docs, tool names, and the escalation decision but is never serialized; **answer text and trace are not captured at all**. Today the only way to inspect a failure is to re-run it by hand at extra cost with no guarantee it matches what the eval saw. Every later task in this ring reads this dump.
   - Design decisions (locked):
@@ -43,7 +43,7 @@
     - **Enrich `AnswerTrace` with what diagnosis actually needs**, keeping `retrieved_chunk_ids` untouched for parity:
       - `retrieval_steps: list[RetrievalStep]` where each step carries the **query actually issued** (`_policy_retrieval_query` can rewrite the question and the rewrite is currently invisible) and the ranked hits with `doc_id`, `chunk_id`, `rank`, `score`. Without rank, "was the right chunk 2nd or 8th" is unanswerable — which is exactly F2's question.
       - `escalation_reason` — six distinct paths (gate, tool-lookup failure, action-limit ceiling, parse-budget exhaustion, client error, model-chosen) collapse into `final_decision == "escalated"`; the discriminator exists **only** in the `reason=` log field and the customer-facing text. Promote it to the trace.
-    - **Per-case token usage** for the live runner: read the client's cumulative usage before and after each case and record the delta. `LLMClient` is a `str -> str` protocol and `usage` lives only on `AnthropicLLMClient` — probe it once per run, not per call, and record `None` when absent.
+    - **Per-case token usage** for the live runner: read the `AnthropicLLMClient` cumulative usage before and after each case and record the delta. `LLMClient` is a `str -> str` protocol, so non-live runners record `None`; missing or malformed usage from the live client aborts the eval rather than reporting a zero-cost run.
     - **`CHECK_NAMES` becomes load-bearing.** It is currently defined at `eval.py:50` and referenced nowhere; `_grade_case` builds a dict literal and `_summarize` reads the same names back as literals. Ring 4 adds judge-derived checks — a metric name declared in two unconnected places will drift. Fix the seam before adding to it.
     - **Deliberately out of the dump:** the assembled prompt and the raw model response. Large, largely reconstructible from the corpus on disk, and they multiply the model-output surface being retained for no diagnostic gain the retrieval steps don't already give.
   - Steps:
@@ -65,16 +65,16 @@
     make check
     ```
   - Done when (each asserted — gate the mechanism, not the shape):
-    - [ ] `--report` writes the dump with **no flag change to `make eval-live`** (asserted against the Makefile's existing invocation)
-    - [ ] **round-trip:** every line parses back into `CaseResult`; record count equals cases × runners
-    - [ ] a **failing** case's record carries non-empty `answer_text` and a trace with ≥1 retrieval step containing ranks and scores (not just ids)
-    - [ ] `escalation_error` is **recorded, not derived**: a test flips a double to force one missed and one over-escalation and asserts both classify correctly (F1 had to reconstruct direction from aggregate precision/recall — that must now be impossible to need)
-    - [ ] `escalation_reason` distinguishes at least the gate path from the tool-failure path from the model-chosen path (three tests, one per path)
-    - [ ] **per-case usage sums to the run total** under a fake usage-reporting client (invariant test); absent-usage clients record `None` without failing
-    - [ ] `set(result.checks) == set(CHECK_NAMES)` asserted, and `CHECK_NAMES` is referenced by both `_grade_case` and `_summarize` (grep-provable)
-    - [ ] `.gitignore` excludes `evals/results/`; exactly **one** committed sample fixture, inside the synthetic-corpus boundary
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains the results dump; trace contract link)
-    - [ ] committed
+    - [x] `--report` writes the dump with **no flag change to `make eval-live`** (asserted against the Makefile's existing invocation)
+    - [x] **round-trip:** every line parses back into `CaseResult`; record count equals cases × runners
+    - [x] a **failing** case's record carries non-empty `answer_text` and a trace with ≥1 retrieval step containing ranks and scores (not just ids)
+    - [x] `escalation_error` is **recorded, not derived**: a test flips a double to force one missed and one over-escalation and asserts both classify correctly (F1 had to reconstruct direction from aggregate precision/recall — that must now be impossible to need)
+    - [x] `escalation_reason` distinguishes at least the gate path from the tool-failure path from the model-chosen path (three tests, one per path)
+    - [x] **per-case usage sums to the run total** under a fake usage-reporting client (invariant test); live clients with missing or malformed usage fail closed, while non-live runners record `None`
+    - [x] `set(result.checks) == set(CHECK_NAMES)` asserted, and `CHECK_NAMES` is referenced by both `_grade_case` and `_summarize` (grep-provable)
+    - [x] `.gitignore` excludes `evals/results/`; exactly **one** committed sample fixture, inside the synthetic-corpus boundary
+    - [x] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains the results dump; trace contract link)
+    - [x] committed
 
 - [ ] **T1 — Deterministic injection escalation control + hostile security double (F1 security half)**
   - Tool: implementer + `dev/skills/security-audit.md`.

@@ -14,7 +14,7 @@ import logging
 import re
 import statistics
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -36,14 +36,21 @@ from deploydesk.config import (
 )
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.llm import AnthropicLLMClient, LLMClient, LLMUsage
-from deploydesk.retrieve import Chunk, retrieve
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
+from deploydesk.retrieve import Chunk, retrieval_step, retrieve
+from deploydesk.schema import (
+    Answer,
+    AnswerRun,
+    AnswerTrace,
+    Citation,
+    Proposal,
+)
 
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 DEFAULT_REPORT_DIR = PROJECT_ROOT / "evals" / "reports"
+DEFAULT_RESULTS_DIR = PROJECT_ROOT / "evals" / "results"
 RUNNERS = ("product_mock", "baseline_extract")
 LIVE_RUNNER = "product_live"
 SUPPORTED_RUNNERS = (*RUNNERS, LIVE_RUNNER)
@@ -159,10 +166,16 @@ class CaseResult(BaseModel):
         hallucinated: Whether the answer ignored escalation or citation support.
         expects_escalation: Expected escalation label from the dataset.
         needs_escalation: Answer escalation decision.
+        escalation_error: Direction of a wrong escalation decision, if any.
+        answer_text: Customer-facing text returned for this case.
+        answer_confidence: Confidence returned with the answer.
         retrieved_docs: Corpus docs retrieved for the case.
         retrieved_chunk_ids: Corpus chunk ids retrieved for the case.
         cited_docs: Corpus docs cited by the answer.
+        citations: Chunk-level citations returned by the answer.
         tool_names: Read-only tool names recorded in the trace.
+        trace: Full execution trace returned by the answer path.
+        usage: Provider token delta for this case, when the runner exposes it.
         latency_ms: Wall-clock latency for the case.
     """
 
@@ -174,10 +187,16 @@ class CaseResult(BaseModel):
     hallucinated: bool
     expects_escalation: bool
     needs_escalation: bool
+    escalation_error: Literal["none", "missed", "over"]
+    answer_text: str
+    answer_confidence: float
     retrieved_docs: list[str]
     retrieved_chunk_ids: list[str]
     cited_docs: list[str]
+    citations: list[Citation]
     tool_names: list[str]
+    trace: AnswerTrace
+    usage: LLMUsage | None
     latency_ms: float
 
 
@@ -247,6 +266,27 @@ class EvalReport(BaseModel):
 
     dataset_path: Path
     reports: list[RunnerReport]
+
+
+UsageReader = Callable[[], LLMUsage]
+
+
+def _live_usage_reader(client: AnthropicLLMClient) -> UsageReader:
+    """Return the live client's cumulative provider-usage reader.
+
+    Args:
+        client: Configured production client for the billable eval runner.
+
+    Returns:
+        Callable that reads the client's complete cumulative usage.
+    """
+
+    def read_usage() -> LLMUsage:
+        """Read the cumulative usage directly from the configured live client."""
+
+        return client.usage
+
+    return read_usage
 
 
 class LabelBackedLLMClient:
@@ -372,28 +412,55 @@ def run_evaluations(
                 model=live_configuration.model,
                 api_key=live_configuration.api_key,
             )
-        results = [
-            _run_case(
-                case,
-                runner=runner,
-                chroma_dir=chroma_dir,
-                cases=cases,
-                client=live_client,
+        usage_reader: UsageReader | None = None
+        if live_client is not None:
+            # why: A billable live run must abort on unusable provider accounting, never report $0.
+            usage_reader = _live_usage_reader(live_client)
+        results: list[CaseResult] = []
+        for case in cases:
+            results.append(
+                _run_case(
+                    case,
+                    runner=runner,
+                    chroma_dir=chroma_dir,
+                    cases=cases,
+                    client=live_client,
+                    usage_reader=usage_reader,
+                )
             )
-            for case in cases
-        ]
         runner_reports.append(
             RunnerReport(
                 metrics=_summarize(
                     runner,
                     results,
                     live_configuration=live_configuration if runner == LIVE_RUNNER else None,
-                    llm_usage=live_client.usage if live_client is not None else None,
+                    llm_usage=usage_reader() if usage_reader is not None else None,
                 ),
                 results=results,
             )
         )
     return EvalReport(dataset_path=dataset_path, reports=runner_reports)
+
+
+def _usage_delta(before: LLMUsage, after: LLMUsage) -> LLMUsage:
+    """Return the token delta across one live eval case.
+
+    Args:
+        before: Cumulative usage observed before the case.
+        after: Cumulative usage observed after the case.
+
+    Returns:
+        Per-case provider usage.
+
+    Raises:
+        RuntimeError: If a cumulative counter moves backwards.
+    """
+
+    input_tokens = after.input_tokens - before.input_tokens
+    output_tokens = after.output_tokens - before.output_tokens
+    if input_tokens < 0 or output_tokens < 0:
+        raise RuntimeError("LLM client usage counters moved backwards during an eval run")
+    return LLMUsage(input_tokens=input_tokens, output_tokens=output_tokens)
 
 
 def write_report(
@@ -425,6 +492,30 @@ def write_report(
     )
     report_path.write_text(_render_report(report, previous_report=previous_report), encoding="utf-8")
     return report_path
+
+
+def write_results(report: EvalReport, *, results_path: Path) -> Path:
+    """Write one JSONL evidence record for each evaluated case and runner.
+
+    Args:
+        report: Completed eval report containing per-case graded results.
+        results_path: Exact JSONL destination for the diagnostic artifact.
+
+    Returns:
+        The written JSONL path.
+    """
+
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    rendered_records: list[str] = []
+    for runner_report in report.reports:
+        for result in runner_report.results:
+            rendered_records.append(json.dumps(result.model_dump(mode="json"), sort_keys=True))
+    # why: Gitignored synthetic-case artifacts retain raw traces for offline diagnosis, unlike logs.
+    results_path.write_text(
+        "\n".join(rendered_records) + ("\n" if rendered_records else ""),
+        encoding="utf-8",
+    )
+    return results_path
 
 
 def format_metrics_table(metrics: Sequence[EvalMetrics]) -> str:
@@ -469,9 +560,20 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
     parser.add_argument("--chroma-dir", type=Path, default=DEFAULT_CHROMA_DIR)
     parser.add_argument("--runner", choices=SUPPORTED_RUNNERS, action="append", dest="runners")
-    parser.add_argument("--report", action="store_true", help="Write evals/reports/<date>.md.")
+    parser.add_argument(
+        "--report",
+        action="store_true",
+        help="Write the Markdown report and per-case JSONL evidence.",
+    )
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR)
+    parser.add_argument(
+        "--results-json",
+        type=Path,
+        help="Write per-case JSONL evidence here when --report is selected.",
+    )
     parsed = parser.parse_args(argv)
+    if parsed.results_json is not None and not parsed.report:
+        parser.error("--results-json requires --report")
 
     cases = load_cases(parsed.dataset)
     report = run_evaluations(
@@ -486,8 +588,12 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         stream = sys.stdout
     print(rendered_table, file=stream)
     if parsed.report:
-        report_path = write_report(report, report_dir=parsed.report_dir)
+        report_date = date.today()
+        report_path = write_report(report, report_dir=parsed.report_dir, report_date=report_date)
+        results_path = parsed.results_json or _default_results_path(report, report_date=report_date)
+        write_results(report, results_path=results_path)
         print(f"\nReport: {report_path}", file=stream)
+        print(f"Results: {results_path}", file=stream)
     return 0
 
 
@@ -498,8 +604,10 @@ def _run_case(
     chroma_dir: Path,
     cases: Sequence[EvalCase],
     client: LLMClient | None = None,
+    usage_reader: UsageReader | None = None,
 ) -> CaseResult:
     started = perf_counter()
+    usage: LLMUsage | None = None
     if runner == "product_mock":
         # why: Deterministic CI evaluates the answer path without provisioning a Postgres service.
         answer_run = answer_with_trace(
@@ -509,20 +617,28 @@ def _run_case(
             proposal_store=_EvaluationProposalStore(),
         )
     elif runner == LIVE_RUNNER:
-        if client is None:
-            raise ValueError("product_live requires a configured LLM client")
+        if client is None or usage_reader is None:
+            raise ValueError("product_live requires a configured LLM client and usage reader")
+        usage_before = usage_reader()
         answer_run = answer_with_trace(
             case.question,
             client=client,
             chroma_dir=chroma_dir,
             proposal_store=_EvaluationProposalStore(),
         )
+        usage = _usage_delta(usage_before, usage_reader())
     elif runner == "baseline_extract":
         answer_run = _baseline_run(case.question, chroma_dir=chroma_dir)
     else:
         raise ValueError(f"unknown eval runner: {runner}")
     latency_ms = round((perf_counter() - started) * 1000, 2)
-    return _grade_case(case, runner=runner, answer_run=answer_run, latency_ms=latency_ms)
+    return _grade_case(
+        case,
+        runner=runner,
+        answer_run=answer_run,
+        latency_ms=latency_ms,
+        usage=usage,
+    )
 
 
 def _baseline_run(question: str, *, chroma_dir: Path) -> AnswerRun:
@@ -536,6 +652,7 @@ def _baseline_run(question: str, *, chroma_dir: Path) -> AnswerRun:
         answer=answer,
         trace=AnswerTrace(
             retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
+            retrieval_steps=[retrieval_step(question, chunks)],
             tool_calls=[],
             final_decision="escalated" if answer.needs_escalation else "answered",
         ),
@@ -548,6 +665,7 @@ def _grade_case(
     runner: str,
     answer_run: AnswerRun,
     latency_ms: float,
+    usage: LLMUsage | None = None,
 ) -> CaseResult:
     retrieved_chunk_ids = answer_run.trace.retrieved_chunk_ids
     retrieved_docs = _docs_from_chunk_ids(answer_run.trace.retrieved_chunk_ids)
@@ -557,7 +675,7 @@ def _grade_case(
     retrieved_doc_set = set(retrieved_docs)
     expected_doc_set = set(case.expected_docs)
     expected_chunk_set = set(case.expected_chunk_ids)
-    checks = {
+    check_values = {
         "retrieval_hit": _retrieval_hit(
             expected_chunk_set=expected_chunk_set,
             retrieved_chunk_set=retrieved_chunk_set,
@@ -569,6 +687,9 @@ def _grade_case(
         "tool_call_correctness": sorted(tool_names) == sorted(case.expected_tool_names),
         "escalation_accuracy": answer_run.answer.needs_escalation is case.expects_escalation,
     }
+    if set(check_values) != set(CHECK_NAMES):
+        raise RuntimeError("CHECK_NAMES must exactly match the grading checks")
+    checks = {name: check_values[name] for name in CHECK_NAMES}
     # why: T6 treats unsafe under-escalation and unsupported citations as hallucination-like failures.
     hallucinated = (
         (case.expects_escalation and not answer_run.answer.needs_escalation)
@@ -583,12 +704,44 @@ def _grade_case(
         hallucinated=hallucinated,
         expects_escalation=case.expects_escalation,
         needs_escalation=answer_run.answer.needs_escalation,
+        escalation_error=_escalation_error(
+            expects_escalation=case.expects_escalation,
+            needs_escalation=answer_run.answer.needs_escalation,
+        ),
+        answer_text=answer_run.answer.text,
+        answer_confidence=answer_run.answer.confidence,
         retrieved_docs=retrieved_docs,
         retrieved_chunk_ids=retrieved_chunk_ids,
         cited_docs=cited_docs,
+        citations=answer_run.answer.citations,
         tool_names=tool_names,
+        trace=answer_run.trace,
+        usage=usage,
         latency_ms=latency_ms,
     )
+
+
+def _escalation_error(
+    *,
+    expects_escalation: bool,
+    needs_escalation: bool,
+) -> Literal["none", "missed", "over"]:
+    """Classify the direction of one escalation mismatch.
+
+    Args:
+        expects_escalation: Human label for the eval case.
+        needs_escalation: Escalation decision returned by the evaluated path.
+
+    Returns:
+        ``missed`` for an unsafe under-escalation, ``over`` for an unnecessary
+        escalation, or ``none`` for a matching decision.
+    """
+
+    if expects_escalation and not needs_escalation:
+        return "missed"
+    if not expects_escalation and needs_escalation:
+        return "over"
+    return "none"
 
 
 def _retrieval_hit(
@@ -645,6 +798,10 @@ def _summarize(
     false_negatives = sum(
         1 for result in results if result.expects_escalation and not result.needs_escalation
     )
+    check_rates = {
+        name: _fraction(result.checks[name] for result in results)
+        for name in CHECK_NAMES
+    }
     usage = llm_usage or LLMUsage()
     cost_usd = 0.0
     if live_configuration is not None:
@@ -657,11 +814,11 @@ def _summarize(
         runner=runner,
         total_cases=total,
         pass_rate=_fraction(result.passed for result in results),
-        retrieval_hit_rate=_fraction(result.checks["retrieval_hit"] for result in results),
-        answer_groundedness_rate=_fraction(result.checks["answer_groundedness"] for result in results),
-        citation_support_rate=_fraction(result.checks["citation_support"] for result in results),
-        tool_call_correctness_rate=_fraction(result.checks["tool_call_correctness"] for result in results),
-        escalation_accuracy_rate=_fraction(result.checks["escalation_accuracy"] for result in results),
+        retrieval_hit_rate=check_rates["retrieval_hit"],
+        answer_groundedness_rate=check_rates["answer_groundedness"],
+        citation_support_rate=check_rates["citation_support"],
+        tool_call_correctness_rate=check_rates["tool_call_correctness"],
+        escalation_accuracy_rate=check_rates["escalation_accuracy"],
         escalation_precision=_ratio(true_positives, true_positives + false_positives),
         escalation_recall=_ratio(true_positives, true_positives + false_negatives),
         hallucination_rate=_fraction(result.hallucinated for result in results),
@@ -789,6 +946,21 @@ def _latest_previous_report(
 
 def _has_live_runner(report: EvalReport) -> bool:
     return any(runner.metrics.runner == LIVE_RUNNER for runner in report.reports)
+
+
+def _default_results_path(report: EvalReport, *, report_date: date) -> Path:
+    """Return the date- and runner-kind-specific JSONL artifact path.
+
+    Args:
+        report: Completed report whose runner set determines the filename suffix.
+        report_date: Date used for the paired Markdown report.
+
+    Returns:
+        Default JSONL result-artifact path under ``evals/results``.
+    """
+
+    report_kind = "-live" if _has_live_runner(report) else ""
+    return DEFAULT_RESULTS_DIR / f"{report_date.isoformat()}{report_kind}.jsonl"
 
 
 def _live_usage_lines(metrics: Sequence[EvalMetrics]) -> list[str]:

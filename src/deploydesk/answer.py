@@ -24,7 +24,7 @@ from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient
 from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
-from deploydesk.retrieve import Chunk, retrieve
+from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 from deploydesk.schema import (
     MISSING_GROUNDED_CITATIONS_ERROR,
     Answer,
@@ -32,7 +32,9 @@ from deploydesk.schema import (
     AnswerTrace,
     Citation,
     Deficiency,
+    EscalationReason,
     IterationCause,
+    RetrievalStep,
     TraceToolCall,
     ValidationVerdict,
 )
@@ -59,6 +61,7 @@ class _GeneratedAnswerValidation(TypedDict):
 
     answer: Answer
     deficiency: Deficiency | None
+    escalation_reason: EscalationReason | None
 
 
 class _AnswerGraphState(TypedDict):
@@ -80,12 +83,14 @@ class _AnswerGraphState(TypedDict):
     next_action: NextAction | None
     planned_tool_call: ToolCall | None
     retrieval_query: str | None
+    retrieval_steps: list[RetrievalStep]
     act_observe_iterations: int
     iteration_causes: list[IterationCause]
     planned_iteration_cause: IterationCause | None
     retry_pending: bool
     validation_verdicts: list[ValidationVerdict]
     deficiency: Deficiency | None
+    escalation_reason: EscalationReason | None
     prompt: str | None
     raw_response: str | None
     answer: Answer | None
@@ -505,11 +510,13 @@ def _confidence(question: str, chunks: list[Chunk]) -> float:
 def _answer_run(
     answer: Answer,
     chunks: list[Chunk],
+    retrieval_steps: list[RetrievalStep],
     tool_results: list[ToolResult],
     act_observe_iterations: int,
     iteration_causes: list[IterationCause],
     validation_verdicts: list[ValidationVerdict],
     deficiency: Deficiency | None,
+    escalation_reason: EscalationReason | None,
 ) -> AnswerRun:
     final_decision: Literal["answered", "escalated", "abstained"]
     if deficiency is not None:
@@ -520,6 +527,7 @@ def _answer_run(
         final_decision = "answered"
     trace = AnswerTrace(
         retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
+        retrieval_steps=retrieval_steps,
         tool_calls=[
             TraceToolCall(name=result.name, args=result.args)
             for result in tool_results
@@ -529,6 +537,7 @@ def _answer_run(
         validation_verdicts=validation_verdicts,
         deficiency=deficiency,
         final_decision=final_decision,
+        escalation_reason=escalation_reason,
     )
     logger.info(
         "answer_trace",
@@ -540,6 +549,7 @@ def _answer_run(
             "validation_verdicts": trace.validation_verdicts,
             "deficiency_kind": trace.deficiency.kind if trace.deficiency is not None else None,
             "final_decision": trace.final_decision,
+            "escalation_reason": trace.escalation_reason,
             "needs_escalation": answer.needs_escalation,
             "confidence": answer.confidence,
         },
@@ -652,12 +662,14 @@ def _run_answer_graph(
             "next_action": None,
             "planned_tool_call": None,
             "retrieval_query": None,
+            "retrieval_steps": [],
             "act_observe_iterations": 0,
             "iteration_causes": [],
             "planned_iteration_cause": None,
             "retry_pending": False,
             "validation_verdicts": [],
             "deficiency": None,
+            "escalation_reason": None,
             "prompt": None,
             "raw_response": None,
             "answer": None,
@@ -685,7 +697,7 @@ def terminates_at_gate(question: str) -> bool:
     return not question.strip() or is_state_changing_request(question)
 
 
-def _gate_node(state: _AnswerGraphState) -> dict[str, Answer]:
+def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
     """Fail closed before retrieval, tools, or model generation."""
 
     question = state["question"]
@@ -696,7 +708,8 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, Answer]:
         return {
             "answer": _escalation_answer(
                 "I need a question before I can search the DeployDesk corpus."
-            )
+            ),
+            "escalation_reason": "gate",
         }
     # why: The shared gate predicate above leaves only recognized write intent after blank input.
     write_call = select_write_tool_call(question)
@@ -718,7 +731,8 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, Answer]:
             "DeployDesk created a pending proposal for a human billing specialist. "
             "No account change has been made.",
             proposal_id=proposal.id,
-        )
+        ),
+        "escalation_reason": "gate",
     }
 
 
@@ -777,12 +791,17 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
     if retrieval_query is None:
         raise RuntimeError("retrieve action did not receive a planned query")
 
+    chunks = state["retriever"](
+        retrieval_query,
+        state["k"],
+        state["chroma_dir"],
+    )
     return {
-        "chunks": state["retriever"](
-            retrieval_query,
-            state["k"],
-            state["chroma_dir"],
-        ),
+        "chunks": chunks,
+        "retrieval_steps": [
+            *state["retrieval_steps"],
+            retrieval_step(retrieval_query, chunks),
+        ],
         "has_retrieved": True,
     }
 
@@ -811,7 +830,8 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
             "answer": _escalation_answer(
                 "I could not safely resolve the read-only account data needed for this request. "
                 "This needs escalation to a human billing specialist."
-            )
+            ),
+            "escalation_reason": "tool_lookup_failed",
         }
     return {"tool_results": [*state["tool_results"], tool_result]}
 
@@ -844,7 +864,10 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
     try:
         raw_response = client.generate(prompt)
     except Exception as exc:
-        return {"answer": _llm_client_error_answer(exc)}
+        return {
+            "answer": _llm_client_error_answer(exc),
+            "escalation_reason": "llm_client_error",
+        }
     return {"prompt": prompt, "raw_response": raw_response}
 
 
@@ -853,6 +876,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
 
     answer = state["answer"]
     validation_verdicts = state["validation_verdicts"]
+    escalation_reason = state["escalation_reason"]
     deficiency: Deficiency | None = None
     if answer is None:
         prompt = state["prompt"]
@@ -870,6 +894,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
             max_parse_attempts=state["max_parse_attempts"],
         )
         answer = generated["answer"]
+        escalation_reason = generated["escalation_reason"]
         deficiency = _validator_deficiency(state["chunks"], generated["deficiency"])
         if deficiency is not None:
             rejection_verdicts = [*validation_verdicts, "validator_rejection"]
@@ -879,18 +904,23 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
                 "deficiency": deficiency,
                 "retry_pending": False,
                 "validation_verdicts": rejection_verdicts,
+                "escalation_reason": escalation_reason,
             }
         if not answer.needs_escalation:
             validation_verdicts = [*validation_verdicts, "sufficient"]
+        elif escalation_reason is None:
+            escalation_reason = "model_chosen"
 
     run = _answer_run(
         answer,
         state["chunks"],
+        state["retrieval_steps"],
         state["tool_results"],
         state["act_observe_iterations"],
         state["iteration_causes"],
         validation_verdicts,
         None,
+        escalation_reason,
     )
     return {
         "answer": answer,
@@ -898,6 +928,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
         "run": run,
         "validation_verdicts": validation_verdicts,
         "deficiency": None,
+        "escalation_reason": escalation_reason,
     }
 
 
@@ -949,11 +980,13 @@ def _abstention_state(
     run = _answer_run(
         answer,
         state["chunks"],
+        state["retrieval_steps"],
         state["tool_results"],
         state["act_observe_iterations"],
         state["iteration_causes"],
         [*validation_verdicts, "abstained"],
         deficiency,
+        state["escalation_reason"],
     )
     return {
         "answer": answer,
@@ -1037,6 +1070,7 @@ def _action_limit_escalation() -> dict[str, object]:
             "allowed action limit. This needs escalation to a human billing specialist."
         ),
         "next_action": "validate",
+        "escalation_reason": "action_limit",
     }
 
 
@@ -1084,7 +1118,11 @@ def _validate_generated_answer(
             try:
                 response = client.generate(retry_prompt)
             except Exception as retry_exc:
-                return {"answer": _llm_client_error_answer(retry_exc), "deficiency": None}
+                return {
+                    "answer": _llm_client_error_answer(retry_exc),
+                    "deficiency": None,
+                    "escalation_reason": "llm_client_error",
+                }
             continue
 
         logger.info(
@@ -1095,7 +1133,7 @@ def _validate_generated_answer(
                 "confidence": answer.confidence,
             },
         )
-        return {"answer": answer, "deficiency": None}
+        return {"answer": answer, "deficiency": None, "escalation_reason": None}
 
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     logger.info(
@@ -1108,6 +1146,7 @@ def _validate_generated_answer(
             "This needs escalation to a human billing specialist."
         ),
         "deficiency": _deficiency_from_validation_error(last_error),
+        "escalation_reason": "parse_budget_exhausted",
     }
 
 

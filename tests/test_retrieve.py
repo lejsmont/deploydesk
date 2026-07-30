@@ -14,7 +14,7 @@ from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import EmbeddingDimensionMismatchError
 from deploydesk.retrieval.store import Candidate
-from deploydesk.retrieve import retrieve
+from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 
 
 def test_chunk_document_returns_source_identifiers() -> None:
@@ -32,6 +32,34 @@ def test_chunk_document_returns_source_identifiers() -> None:
         "refunds-policy.md::chunk-2",
     ]
     assert all(chunk["doc_id"] == "refunds-policy.md" for chunk in chunks)
+
+
+def test_retrieval_step_preserves_ranks_and_scores() -> None:
+    """Assert the shared trace helper records the retrieval ordering unchanged."""
+
+    step = retrieval_step(
+        "What is the refund window?",
+        [
+            Chunk(
+                doc_id="refunds-policy.md",
+                chunk_id="refunds-policy.md::chunk-1",
+                text="Renewal refunds have a 30-day window.",
+                score=0.9,
+            ),
+            Chunk(
+                doc_id="billing-faq.md",
+                chunk_id="billing-faq.md::chunk-2",
+                text="Invoice questions are answered by support.",
+                score=0.4,
+            ),
+        ],
+    )
+
+    assert step.query == "What is the refund window?"
+    assert [(hit.chunk_id, hit.rank, hit.score) for hit in step.hits] == [
+        ("refunds-policy.md::chunk-1", 1, 0.9),
+        ("billing-faq.md::chunk-2", 2, 0.4),
+    ]
 
 
 def test_ingest_persists_and_refund_query_retrieves_refund_policy(tmp_path: Path) -> None:

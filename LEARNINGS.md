@@ -1,6 +1,23 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-07-30 — Persisted trace schemas must evolve additively
+Context: Ring 4 per-case JSONL artifacts embed the live answer trace, so they remain useful after
+the code that wrote them has changed.
+Lesson: add trace fields with defaults so historical artifacts still parse as `CaseResult`; a
+required field turns retained evaluation evidence into unreadable data. Keep the committed sample
+fixture parseable in `make check` to catch compatibility breaks before new artifacts are written.
+
+## 2026-07-29 — An eval summary cannot replace per-case execution evidence
+Context: Ring 4 T0 added an automatic JSONL record beside each eval report because the existing
+Markdown table retained only aggregate rates and a short failed-check list.
+Lesson: preserve the answer, chunk-level citations, full execution trace, escalation mismatch
+direction, and per-case usage at the time of evaluation. Recording the issued retrieval query
+and ranked hits is especially important: a final chunk-id list cannot tell whether a gold source
+was absent or simply ranked too low. Keep generated result dumps ignored and commit only a
+synthetic sample fixture, because billable model output is inspectable evidence rather than
+source configuration.
+
 ## 2026-07-24 — Live-eval cost must come from the run, not a remembered model price
 Context: Ring 3 T7 prepared the human-run `product_live` eval over local ONNX
 embeddings and the production LLM boundary, while preserving the mocked runners as

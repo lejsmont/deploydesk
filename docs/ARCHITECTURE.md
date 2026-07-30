@@ -180,12 +180,15 @@ flowchart LR
   Eval -- no model at all --> Baseline[answer.py baseline_extract]
   Graph -- one prompt per case --> LLM[llm.py LLMClient]
   Graph -- returns --> Schema[schema.py - answer, citation, trace]
-  Eval -- write scores --> Reports[(evals/reports/*.md)]
+  Eval -- write scores and per-case evidence --> Reports[(evals/reports/*.md + evals/results/*.jsonl)]
 ```
 Two runners are the CI gate and never call a paid API: the graph against a stand-in model,
 and the extractor baseline, which reads retrieved chunks directly and calls no model at all.
-A third runner uses the real model and real money, so a person runs it by hand. S5 below
-walks the whole thing.
+A third runner uses the real model and real money, so a person runs it by hand. When `--report`
+is selected, the runner writes the Markdown summary and a JSONL record for every case and
+runner. Each record keeps the returned answer and citations plus the full trace, including the
+actual retrieval query, ranked hits, and escalation reason, using the
+[`AnswerTrace` contract](../src/deploydesk/schema.py). S5 below walks the whole thing.
 
 ## Inside the graph - what each step decides, and why
 This picture is generated from the compiled graph, so it cannot drift from the code. Solid
@@ -627,7 +630,7 @@ sequenceDiagram
   participant Ingest as ingest.py
   participant Graph as answer.py compiled LangGraph
   participant LLM as llm.py LLMClient
-  participant Reports as evals/reports
+  participant Reports as evals/reports + evals/results
 
   Dev->>Ingest: populate the selected store
   Ingest-->>Dev: refreshed selected vector store
@@ -638,9 +641,9 @@ sequenceDiagram
   Graph->>LLM: product_live prompt, after local retrieval
   LLM-->>Graph: provider answer and token usage
   Eval->>Eval: baseline_extract works straight from retrieved chunks
-  Eval->>Reports: optional Markdown report
+  Eval->>Reports: optional Markdown report and per-case JSONL evidence
 ```
-**Example:** `EMBEDDINGS=hash python3 -m src.ingest` gives CI the same result every time. Separately, a human runs `make eval-live` with `EMBEDDINGS=local` and today's token prices. Both paths reload the documents through the same ingest code. `product_live` cases then run through the graph and the same model client the product uses, and the token counts the provider reports become the cost figures in that day's `-live` report. The mock runner uses the graph too; the extractor baseline works straight from retrieved chunks. Those two stay the CI gate.
+**Example:** `EMBEDDINGS=hash python3 -m src.ingest` gives CI the same result every time. Separately, a human runs `make eval-live` with `EMBEDDINGS=local` and today's token prices. Both paths reload the documents through the same ingest code. `product_live` cases then run through the graph and the same model client the product uses, and the token counts the provider reports become the cost figures in that day's `-live` report. The paired JSONL file keeps the answer, citations, and trace from each paid case, so a failure can be inspected without paying to repeat it. The mock runner uses the graph too; the extractor baseline works straight from retrieved chunks. Those two stay the CI gate.
 
 ### S6 - Health check
 ```mermaid
@@ -685,7 +688,7 @@ copying them, so they can never disagree.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - parses arguments, prints results to the terminal, and runs the local approve and reject commands. Answering stays in the graph. Contracts: its docstrings.
 - [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: model and key, how many chunks to retrieve, which store to use, which embedding mode, and where the data files live. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the simple text-extraction baseline. Contracts: its docstrings.
-- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, re-sorts them, and logs what came back. Contracts: its docstrings.
+- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, re-sorts them, logs what came back, and makes the shared ranked retrieval trace step. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter package. Contracts: its docstring.
 - [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - the shared interface every vector store implements, plus the raw candidate it returns. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
@@ -698,8 +701,8 @@ copying them, so they can never disagree.
 - [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes one structured log line per request, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace, and a record of what evidence was missing. Contracts: its docstrings.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and escalation reason, and a record of what evidence was missing. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report with per-case JSONL evidence. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
