@@ -1,6 +1,22 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-07-30 — A writing rule only holds where it is written down, and only when a test reads it
+Context: the banned-vocabulary rule lived in `dev/skills/write-readme.md` and named only
+`README.md` and `docs/ARCHITECTURE.md`. Measured before changing anything: those two files had
+0 and 1 occurrences of the listed words. Everything the rule did not name had 216 — 72 in `src/`
+comments and docstrings, 52 in `tests/`, and the rest across `dev/`, `docs/`, and `AGENTS.md`
+itself.
+Lesson: the rule was never weak, it was just narrow. Moving it to `AGENTS.md` and letting
+`tests/test_plain_language.py` read the word list straight out of that section makes the list
+the single definition and puts it behind `make check`, where it cannot be forgotten. Two
+consequences worth keeping: prose checks must skip code (backticked spans, fenced blocks, link
+targets, and identifiers are not writing, which is why an ADR filename inside a link stays
+legal), and records nobody may rewrite have to be sealed by an explicit cutoff rather than
+exempted by a pattern — ADRs through 0012, the log entries below this one, and the finished
+Ring 1-3 task guides. A seal is a named constant someone has to move on purpose; an exemption
+quietly grows.
+
 ## 2026-07-30 — Persisted trace schemas must evolve additively
 Context: Ring 4 per-case JSONL artifacts embed the live answer trace, so they remain useful after
 the code that wrote them has changed.

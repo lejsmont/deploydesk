@@ -33,7 +33,7 @@ class StoreNotIngestedError(ValueError):
 
 
 class VectorStore(Protocol):
-    """Candidate retrieval boundary for vector-backed corpus stores."""
+    """The interface every vector store implements to return candidate chunks."""
 
     def query(self, embedding: Sequence[float], n_results: int) -> list[Candidate]:
         """Return raw candidates nearest to ``embedding``.

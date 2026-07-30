@@ -1,4 +1,4 @@
-"""Tests for the LLM client boundary."""
+"""Tests for the one module that calls the model API."""
 
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def test_anthropic_client_accumulates_usage_for_every_successful_generation(
     """Assert an eval retry records every model response in its total cost.
 
     Args:
-        monkeypatch: Pytest fixture for the Anthropic SDK boundary.
+        monkeypatch: Pytest fixture for the Anthropic SDK call.
     """
 
     responses = iter(
@@ -150,7 +150,7 @@ def test_anthropic_client_rejects_response_without_billed_token_usage(
     """Assert live evals cannot publish a zero-cost result when usage is missing.
 
     Args:
-        monkeypatch: Pytest fixture for the Anthropic SDK boundary.
+        monkeypatch: Pytest fixture for the Anthropic SDK call.
     """
 
     class FakeMessages:

@@ -1,7 +1,7 @@
-"""LLM client boundary for grounded answer generation.
+"""The one place the product calls a model API.
 
-All model calls for the product answerer go through this module so tests can
-mock the boundary and production code has one integration point to audit.
+Every model call for the answerer goes through this module, so tests can replace it with
+a stand-in and production code has a single integration point to audit.
 """
 
 from __future__ import annotations

@@ -22,11 +22,11 @@ def main(
     output: TextIO | None = None,
     error: TextIO | None = None,
 ) -> int:
-    """Run the idempotent governance-schema migration.
+    """Create or upgrade the approval tables; safe to run twice.
 
     Args:
-        initializer: Database migration boundary, injectable for deterministic
-            command tests.
+        initializer: The migration function, injectable so command tests can
+            replace it.
         output: Stream for successful migration output.
         error: Stream for expected configuration or persistence failures.
 

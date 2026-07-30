@@ -8,7 +8,7 @@
    - **Scope creep** — the diff does *more* than the milestone task asks (unrelated changes,
      extra features). Blocker.
    - **Scope substitution** — the diff meets the task's outputs by a *different core mechanism*
-     than the task specifies (e.g. deterministic extraction where the task calls for
+     than the task specifies (e.g. pulling sentences out of text where the task calls for
      model-generated output; a lookup table where it calls for a computed result). Blocker
      **even if tests pass and the exit criterion is nominally met** — passing checks do not
      license swapping the mechanism. Name the substituted mechanism vs. the specified one;

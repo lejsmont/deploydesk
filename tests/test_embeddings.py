@@ -44,14 +44,14 @@ def test_configured_embedding_mode_accepts_local(monkeypatch: pytest.MonkeyPatch
 def test_configured_embedder_selects_local_provider_without_download(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert local mode reaches the embed seam without constructing a network client.
+    """Assert local mode reaches the embedding provider without building a network client.
 
     Args:
         monkeypatch: Pytest fixture for environment and provider-factory replacement.
     """
 
     class FakeLocalEmbedder:
-        """Minimal local provider selected through the configured seam."""
+        """Minimal local provider chosen through the configured embedding mode."""
 
         dimension = LOCAL_EMBEDDING_DIMENSIONS
 

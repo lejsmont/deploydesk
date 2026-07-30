@@ -163,7 +163,7 @@ def test_configured_vector_store_accepts_pgvector(monkeypatch: pytest.MonkeyPatc
 
 
 def test_configured_vector_store_rejects_unknown_value(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Assert unsupported adapter names fail closed during configuration.
+    """Assert an unsupported adapter name stops startup instead of guessing.
 
     Args:
         monkeypatch: Pytest fixture for isolated environment mutation.
@@ -269,7 +269,7 @@ def test_configured_live_eval_prices_require_positive_finite_values(
 
 
 def test_configured_api_key_requires_nonblank_value(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Assert HTTP authentication fails closed when its secret is absent."""
+    """Assert HTTP authentication rejects every request when its secret is absent."""
 
     monkeypatch.delenv("API_KEY", raising=False)
 
@@ -306,7 +306,7 @@ def test_configured_retrieve_k_returns_positive_env_value(
 def test_configured_rate_limit_values_default_to_safe_http_limits(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert rate limiting has deterministic defaults when no override is set."""
+    """Assert rate limiting has fixed defaults when no override is set."""
 
     monkeypatch.delenv("RATE_LIMIT_REQUESTS", raising=False)
     monkeypatch.delenv("RATE_LIMIT_WINDOW_SECONDS", raising=False)
@@ -346,7 +346,7 @@ def test_configured_retrieve_k_rejects_invalid_value(
     value: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert invalid retrieval sizes fail closed during configuration."""
+    """Assert an invalid retrieval size stops startup instead of guessing."""
 
     monkeypatch.setenv("RETRIEVE_K", value)
 

@@ -96,7 +96,7 @@ def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(
 
 
 def test_cli_with_zero_retrieval_limit_prints_typed_abstention_trace(tmp_path: Path) -> None:
-    """Assert the documented no-evidence walkthrough shows a typed abstention.
+    """Assert the documented no-evidence walkthrough names the missing evidence.
 
     Args:
         tmp_path: Pytest-managed directory passed through the CLI's retriever.

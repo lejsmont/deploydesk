@@ -1,4 +1,4 @@
-"""Tests for persisted proposal lifecycle transitions and immutable auditing."""
+"""Tests for saved proposal status changes and the audit history that records them."""
 
 from __future__ import annotations
 
@@ -432,7 +432,7 @@ def test_read_returns_audit_events_without_schema_ddl(
 def test_approve_unknown_proposal_raises_not_found_without_execution(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert an unknown approval id cannot reach the write-tool boundary."""
+    """Assert an unknown approval id never reaches the write tool."""
 
     from unittest.mock import Mock
     from uuid import uuid4
@@ -487,7 +487,7 @@ def test_approve_treats_injected_request_text_as_fixture_data_not_a_second_actio
 
 
 def test_governance_source_executes_only_through_the_approval_store_and_keeps_audit_append_only() -> None:
-    """Assert the write tool has one governed production caller and audit history has no mutations."""
+    """Assert the write tool has one production caller and no code path edits history."""
 
     production_sources = {
         path: path.read_text(encoding="utf-8")

@@ -1,6 +1,6 @@
 """Env-selected text embeddings for offline tests and local semantic retrieval.
 
-The default hash provider keeps CI deterministic. The local provider uses a
+The default hash provider gives CI the same vectors every run. The local provider uses a
 cached CPU ONNX model and lets ingestion, rather than query traffic, download a
 missing model artifact.
 """
@@ -65,7 +65,7 @@ class EmbeddingModel(Protocol):
 
 
 class HashEmbedder:
-    """Deterministic token-hash embedder used by default in tests and CI."""
+    """Token-hash embedder used by default in tests and CI; same text, same vector."""
 
     @property
     def dimension(self) -> int:
@@ -74,7 +74,7 @@ class HashEmbedder:
         return HASH_EMBEDDING_DIMENSIONS
 
     def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
-        """Embed text with deterministic unit-length hashing vectors.
+        """Embed text with hashing vectors of length 1 that never change between runs.
 
         Args:
             texts: Text values to tokenize and embed in input order.
@@ -197,7 +197,8 @@ def configured_embedder(*, allow_model_download: bool = False) -> EmbeddingModel
         allow_model_download: Permit a missing local ONNX artifact to download.
 
     Returns:
-        The deterministic hash provider or a process-cached local CPU provider.
+        The hash provider, whose output never changes, or a local CPU provider
+        cached for the life of the process.
 
     Raises:
         ValueError: If ``EMBEDDINGS`` is unsupported.
@@ -243,7 +244,7 @@ def _new_local_model(
 
 
 def _hash_embed_text(text: str) -> list[float]:
-    """Embed text into the deterministic hash provider's unit-length vector."""
+    """Embed text into the hash provider's vector of length 1."""
 
     counts = Counter(tokenize(text))
     vector = [0.0] * HASH_EMBEDDING_DIMENSIONS

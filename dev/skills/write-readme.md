@@ -35,17 +35,12 @@ changes a command, an env var, or a way to run or test the system.
    live in, where output lands, what it will spend. A billable command says so in bold
    before it appears.
 
-## Plain language (applies to `docs/ARCHITECTURE.md` too)
-- Write for a competent engineer who does not know this project. Assume zero patience.
-- **Ban the in-group vocabulary.** *bounded, idempotent, fail closed, seam, boundary,
-  surface, provenance, deterministic, discriminating, attributable, governed, typed
-  abstention, replace-on-ingest, append-only.* Each names something real — say the real
-  thing instead: "at most three look-ups", "safe to run twice", "stops instead of guessing",
-  "the history can't be edited afterwards".
-- **Ring numbers are internal.** A reader has no idea what Ring 2 is. Say what changed.
-- Test every sentence: could you say it out loud to a new hire without them asking a
-  follow-up? If not, rewrite it. Shorter and plainer always wins.
+## Plain language
+- Follow **AGENTS.md § Plain language** — the word list and the new-hire test live there and
+  bind every file. Do not restate them here.
 - Honesty over polish: publish the gaps, and say what a number does *not* prove.
+- A README earns extra scrutiny on this: it is the first thing a stranger reads, and the
+  words it uses set the vocabulary for everything else they read afterwards.
 
 ## Procedure
 1. Diff the change against the doc: which option's steps, which settings-table row, which

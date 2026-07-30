@@ -46,7 +46,7 @@ class PerKeyRateLimiter:
     """Track protected requests by a one-way API-key fingerprint in a sliding window.
 
     Args:
-        clock: Monotonic clock returning seconds; injectable for deterministic tests.
+        clock: Monotonic clock returning seconds; injectable so tests can control time.
 
     Assumes:
         One process owns the service's request budget. A multi-instance deployment

@@ -10,9 +10,9 @@
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
   Tool-specific agent files (e.g. `CLAUDE.md`) stay thin: import this file and add only
   their tool-specific role. Never duplicate AGENTS.md content into them.
-- `LEARNINGS.md` — append-only decision log; read before planning, update after non-trivial
-  changes. Engineering decisions only — no proof-gate, career, or job-search language
-  (that lives in the requalification repo).
+- `LEARNINGS.md` — decision log; add entries, never edit or delete old ones. Read before
+  planning, update after non-trivial changes. Engineering decisions only — no proof-gate,
+  career, or job-search language (that lives in the requalification repo).
 - `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
 - `dev/milestones/` — current milestone task guide(s).  `dev/mcp/` — placeholder.
 - `docs/adr/` — architecture decision records + ADR template.
@@ -27,10 +27,11 @@ The gate must be defined in the Makefile and pass on every change (see Definitio
 ## Project
 DeployDesk: an enterprise support-ops agent built as one concrete vertical — a
 fictional B2B SaaS billing/subscription support desk — on PUBLIC/synthetic data.
-RAG + tools + evals + observability + bounded autonomy (side-effecting actions
-require human approval, every action audit-logged) + a bounded self-improvement
-loop. A reusable engine sits underneath but is infrastructure, not the headline —
-lead with the customer problem, baseline metrics, and failure modes. Portfolio-grade.
+RAG + tools + evals + observability + limited autonomy (any action that changes an
+account waits for human approval, and every action is written to the audit log) + a
+self-improvement loop that also stops at a human. A reusable engine sits underneath
+but is infrastructure, not the headline — lead with the customer problem, baseline
+metrics, and failure modes. Portfolio-grade.
 
 ## Architecture (target end-state — built incrementally in rings)
 Target: FastAPI service → LangGraph agent (Planner → Executor → Validator) → tools
@@ -47,9 +48,10 @@ When a task makes an architectural choice a public reader would question — a s
 a pattern, a deliberate non-obvious tradeoff — add a short ADR in `docs/adr/`
 (NNNN-title.md): Context / Decision / Alternatives considered / Consequences. Bar: would
 a skeptical senior engineer raise an eyebrow? If there was no real alternative, skip it.
-ADRs are immutable — when a decision changes, add a new ADR that supersedes the old one
-(don't edit the original). Keep the *why* here, not in ARCHITECTURE.md (owns structure)
-or LEARNINGS.md (private working log); link to the ADR from both.
+Nobody rewrites an ADR — when a decision changes, add a new ADR that supersedes the old one
+(don't edit the original). Write it under § Plain language, same as every other file. Keep the
+*why* here, not in ARCHITECTURE.md (owns structure) or LEARNINGS.md (private working log);
+link to the ADR from both.
 
 ## How to work (compound loop)
 1. PLAN: read the codebase + /LEARNINGS.md + relevant best practices; produce a
@@ -63,13 +65,13 @@ or LEARNINGS.md (private working log); link to the ADR from both.
    reviewer *miss* (human caught what review didn't), reviewer *false-positive* (human
    overrode a finding as noise), or implementer *miss* (human fixed an implementer error);
    a bug that escapes to a later ring is a miss for everyone who saw it. Anyone may propose
-   a fix, and the reviewer especially should — finding gaps is its job, so it proposes across
-   surfaces, not only its own checklist. Land each fix where the cheapest *durable prevention*
+   a fix, and the reviewer especially should — finding gaps is its job, so it proposes changes
+   in any file, not only its own checklist. Land each fix where the cheapest *durable prevention*
    lives, preferring upstream over more detection:
      1. AUTOMATE — a test, a ruff/mypy rule, or a `make check`/CI gate. Nothing to remember;
         strongest fix. Prefer it even when the reviewer caught the miss — a gate can't be missed.
      2. FIX THE SOURCE — one positive-obligation rule (assert a required presence, not "don't
-        do X") on the implementer surface (engineering standards / `write-tests` /
+        do X") in the instructions the implementer reads (engineering standards / `write-tests` /
         `security-audit`) so the error isn't produced in the first place.
      3. ADD A REVIEWER CHECK (review checklist / `review-pr.md`) only when prevention isn't
         feasible — a check is one more thing that can itself be missed.
@@ -80,7 +82,7 @@ or LEARNINGS.md (private working log); link to the ADR from both.
    added; prune dead checks so net instruction length stays roughly flat. Human approves every
    instruction change; a rule set that only grows degrades the agents as surely as missing rules do.
 
-## Tooling surface
+## Tools we work in
 Use VS Code as the stable development environment. Use AI tools through VS Code
 extensions or the integrated terminal. Do not switch IDEs casually.
 
@@ -88,7 +90,7 @@ extensions or the integrated terminal. Do not switch IDEs casually.
 - Pragmatic Programmer: DRY, orthogonality/decoupling, tracer-bullet increments,
   no broken windows, prototype before committing to a design.
 - Clean Code (the durable parts): meaningful names; small, single-purpose units;
-  tests first-class (F.I.R.S.T.); clear module boundaries. Do NOT cargo-cult
+  tests first-class (F.I.R.S.T.); every module owns one clear job. Do NOT cargo-cult
   function-length dogma or "comments are always failure."
 - Comments & docstrings (Pragmatic Programmer stance): explain *why*, never *what*.
   - Every module and every public function/class gets a docstring: purpose, contract
@@ -98,6 +100,25 @@ extensions or the integrated terminal. Do not switch IDEs casually.
   - DRY applies to comments: never restate the code. A redundant or stale comment is worse
     than none — omit it.
 - Type hints where they aid clarity (enforced by mypy). No notebook-only code in the flagship.
+
+## Plain language (every file)
+Binds everything written here: `README.md`, `docs/`, `dev/`, `AGENTS.md`, `LEARNINGS.md`, and
+every docstring and `# why:` comment in `src/` and `tests/`. No file is exempt.
+- Write for a competent engineer who does not know this project. Assume zero patience.
+- **Name the concrete thing.** Every sentence gives the count, the file, the behavior, or the
+  failure — never the category word standing in for it: *bounded, idempotent, fail closed, seam,
+  boundary, surface, provenance, deterministic, discriminating, attributable, governed,
+  immutable, predicate, typed abstention, replace-on-ingest, append-only*. Say "at most three
+  look-ups", "safe to run twice", "stops instead of guessing", "the history can't be edited
+  afterwards".
+- Ring numbers are internal. A reader has no idea what Ring 2 is. Say what changed.
+- Test every sentence: could you say it out loud to a new hire without them asking a follow-up?
+  If not, rewrite it. Shorter and plainer always wins.
+- `tests/test_plain_language.py` enforces this and reads the italic list above, so that list is
+  the only place the words are defined. Wording written before this rule is sealed rather than
+  exempt, because it lives in records nobody may rewrite: ADRs 0001-0012, `LEARNINGS.md` from
+  the "Persisted trace schemas" entry downwards, and the finished Ring 1-3 task guides. Each
+  seal is a named constant in that test. Everything written after them is checked.
 
 ## Definition of done (per task)
 Tests pass (unit + integration + regression for any fixed bug); `make check` clean
@@ -139,11 +160,11 @@ Output findings as **blocker / should-fix / nit**.
 - **Correctness & scope** — solves the milestone task, and *only* that task; no scope creep. Edge/failure paths handled (empty input, timeouts, tool/LLM errors).
 - **Tests** — new/changed logic has tests that assert real behavior, not just "it runs"; any fixed bug has a regression test.
 - **Simplicity (Pragmatic / Clean Code)** — smallest change that works; no premature abstraction or dead code; names say what things are; functions do one thing; DRY.
-- **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments.
-- **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt-injection surface considered.
+- **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments, and any wording § Plain language rules out.
+- **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt injection considered.
 - **Operations** — errors handled and logged (structured); config via env vars; reproducible run; `make check` green. Deploy/publish or billable-resource commands are *prepared and locally verified, not executed* by the implementer — flag any diff that runs one as a blocker.
 - **Standards & conventions** — matches the AGENTS.md stack/conventions; advances the relevant convention item (eval, metric, or doc) where applicable.
-- **Architecture doc** — if the diff changes module boundaries, cross-module calls, or a
+- **Architecture doc** — if the diff changes what a module owns, cross-module calls, or a
   public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +
   affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a
   function's docstring contract → nit (DRY: link, don't duplicate).

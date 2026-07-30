@@ -118,8 +118,8 @@ guarantees the re-run matches what the eval saw.
       `make eval-live`, so a billable run is never wasted
 - [ ] Tests assert the dump round-trips and contains a failing case's trace
 
-**Note:** the dump contains model output. Keep it inside the synthetic-corpus
-boundary and confirm nothing in it is worth gitignoring before it lands.
+**Note:** the dump contains model output. Keep it inside the synthetic corpus
+and confirm nothing in it is worth gitignoring before it lands.
 
 ---
 
@@ -136,8 +136,8 @@ in the deployed table.
 
 T8 published the human-reviewed `product_live` row beside `product_mock` and
 `baseline_extract` in `README.md`. It replaced the mock-derived failure summary
-with the live escalation and retrieval findings, while keeping the deterministic
-rows as the CI regression gate.
+with the live escalation and retrieval findings, while keeping the rows that call
+no paid model as the CI regression gate.
 
 ---
 
@@ -151,7 +151,7 @@ Recorded so they don't get re-investigated:
   the first one.
 - **p50 2,324.9 ms** vs 3.66 s on the deployed service is plausible — local run,
   no Cloud SQL round-trip.
-- **Cost provenance** is recorded as intended: model id, provider-reported token
+- **Where the cost figures came from** is recorded as intended: model id, provider-reported token
   counts, and the human-supplied prices all appear in the report.
 - **`grounded` 1.00 / `tools` 1.00** — the live model matched the mock on
   citation grounding and read-only tool selection. The gap really is escalation

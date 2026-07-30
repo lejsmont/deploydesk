@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for deterministic test environment setup."""
+"""Shared pytest fixtures that give every test the same environment."""
 
 from __future__ import annotations
 

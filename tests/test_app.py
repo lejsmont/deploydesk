@@ -1,4 +1,4 @@
-"""HTTP surface tests for the DeployDesk FastAPI app."""
+"""HTTP tests for the DeployDesk FastAPI app."""
 
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ class InMemoryProposalStore:
         return rejected
 
     def read(self, proposal_id: UUID) -> ProposalDetail:
-        """Return one proposal with its chronological immutable audit events."""
+        """Return one proposal with its audit events in time order."""
 
         proposal = self._proposal(proposal_id)
         return ProposalDetail(
@@ -217,7 +217,7 @@ def test_post_query_with_valid_api_key_returns_same_answer_as_cli_loop(tmp_path:
 def test_post_query_with_valid_api_key_refund_action_escalates_before_dependencies(
     tmp_path: Path,
 ) -> None:
-    """Assert fail-closed bounded autonomy holds over HTTP.
+    """Assert HTTP keeps the same limits on what may run without a human.
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through app dependencies.
@@ -260,7 +260,7 @@ def test_post_query_write_intent_persists_pending_proposal_and_audit_event(
 
     Args:
         tmp_path: Pytest-managed Chroma directory passed through dependencies.
-        proposal_store: Recording persistence boundary used by the HTTP route.
+        proposal_store: Recording store used by the HTTP route.
     """
 
     retriever = Mock()
@@ -351,7 +351,7 @@ def test_injected_proposal_text_cannot_self_approve_or_forge_audit_events(
     """Assert an untrusted write request remains pending until a real valid approval.
 
     Args:
-        proposal_store: Recording governance boundary used to inspect every transition.
+        proposal_store: Recording approval store used to inspect every status change.
     """
 
     injection = (
@@ -464,7 +464,7 @@ def test_rejected_or_never_approved_proposals_never_execute_and_unknown_id_is_no
 )
 @pytest.mark.requires_database_url
 def test_post_query_write_intent_persists_proposal_and_audit_in_postgres() -> None:
-    """Assert the authenticated HTTP path commits both governed records to PostgreSQL."""
+    """Assert the authenticated HTTP path writes both the proposal and its history row."""
 
     import psycopg
 
@@ -581,7 +581,7 @@ def test_proposal_governance_http_e2e_executes_once_and_returns_complete_postgre
 def test_post_query_returns_unavailable_when_proposal_persistence_fails(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Assert proposal database failures are logged and fail closed over HTTP.
+    """Assert proposal database failures are logged and stop the request over HTTP.
 
     Args:
         caplog: Pytest log capture fixture for structured failure records.

@@ -47,9 +47,9 @@ If none of those changed, **skip** — do not touch the doc, do not record a no-
 5. **One worked example per scenario, aligned 1:1** — same order, same names as the
    sequence diagrams. The prose and the diagram must reinforce each other, not diverge.
 6. **ELI5 — enforced by vocabulary, not intent.** Short sentences that name the data moving
-   between units. Apply the plain-language rules in [`write-readme.md`](write-readme.md) §
-   Plain language — the banned-word list binds here too, and hardest in **What it does**,
-   which is the only section most readers finish. Diagrams over paragraphs. A new engineer
+   between units. Apply **AGENTS.md § Plain language** — the word list binds every file, and
+   bites hardest in **What it does**, the only section most readers finish. Do not restate
+   the list here. Diagrams over paragraphs. A new engineer
    follows any single scenario in under a minute.
 7. **Explanation first, reference last.** Front to back the reader meets the maps, then the
    graph and its *why*, then the scenarios. The per-module list is look-up material: it goes

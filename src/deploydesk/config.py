@@ -119,7 +119,7 @@ def configured_embedding_mode() -> EmbeddingMode:
     """Return the configured text-embedding provider mode.
 
     Returns:
-        ``"hash"`` for the deterministic offline provider, or ``"local"`` for
+        ``"hash"`` for the offline provider whose vectors never change, or ``"local"`` for
         the cached CPU ONNX provider.
 
     Raises:
@@ -164,7 +164,7 @@ def configured_database_url() -> str:
 
     Raises:
         ValueError: If ``DATABASE_URL`` is unset or blank when pgvector retrieval
-            or a governed write proposal needs PostgreSQL.
+            or a proposed account change needs PostgreSQL.
     """
 
     database_url = os.environ.get("DATABASE_URL", "").strip()

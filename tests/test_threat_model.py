@@ -37,9 +37,13 @@ def test_threat_model_maps_every_owasp_2025_risk_to_existing_local_evidence() ->
     """
 
     threat_model = THREAT_MODEL.read_text(encoding="utf-8")
-    risk_rows = [line for line in threat_model.splitlines() if line.startswith("| LLM")]
+    # why: The risk labels are backticked so the plain-language check reads them as identifiers
+    # from an external standard rather than as our own wording.
+    risk_rows = [line for line in threat_model.splitlines() if line.startswith("| `LLM")]
 
-    assert [row.split("|", maxsplit=2)[1].strip() for row in risk_rows] == list(OWASP_2025_RISKS)
+    assert [row.split("|", maxsplit=2)[1].strip(" `") for row in risk_rows] == list(
+        OWASP_2025_RISKS
+    )
     for row in risk_rows:
         cells = [cell.strip() for cell in row.strip("|").split("|")]
         assert len(cells) == 4, f"{row} must retain the four threat-model columns"

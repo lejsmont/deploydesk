@@ -1,8 +1,8 @@
-"""PostgreSQL persistence and execution boundary for governed write proposals.
+"""Saves proposed account changes in PostgreSQL and runs the approved ones.
 
-Write intent becomes durable inert data first. An authorized operator must then
-approve or reject it; approval locks the pending row, executes its allowlisted
-fixture action once, and appends the complete immutable lifecycle audit trail.
+A request to change an account is first stored as data that does nothing. An authorized
+operator then approves or rejects it; approval locks the pending row, runs its allowlisted
+fixture action once, and adds a full history that nobody can edit afterwards.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ class ProposalConnection(Protocol):
 
 
 class ProposalStore(Protocol):
-    """Creation boundary used by the answer graph for pending write actions."""
+    """What the answer graph calls to save a pending account change."""
 
     def create_pending(
         self,
@@ -66,11 +66,11 @@ class ProposalStore(Protocol):
         args: dict[str, str],
         rationale: str,
     ) -> Proposal:
-        """Persist one pending proposal and its initial immutable audit record."""
+        """Persist one pending proposal and its first audit record."""
 
 
 class ProposalGovernanceStore(Protocol):
-    """Approval, rejection, and audit-read boundary used by operator surfaces."""
+    """What the CLI and HTTP operator commands call to approve, reject, and read history."""
 
     def approve(self, proposal_id: UUID, *, actor: str) -> Proposal:
         """Execute one pending proposal exactly once, or return an executed replay."""
@@ -79,13 +79,13 @@ class ProposalGovernanceStore(Protocol):
         """Reject one pending proposal without invoking its write action."""
 
     def read(self, proposal_id: UUID) -> ProposalDetail:
-        """Return one proposal and its chronological immutable audit events."""
+        """Return one proposal and its audit events in time order."""
 
 
 def initialize_governance_schema(
     database_url_provider: DatabaseUrlProvider = configured_database_url,
 ) -> None:
-    """Create or upgrade PostgreSQL governance tables before governed traffic.
+    """Create or upgrade the PostgreSQL approval tables before any request needs them.
 
     Args:
         database_url_provider: Supplies the PostgreSQL URL for the operator-run
@@ -100,7 +100,7 @@ def initialize_governance_schema(
         ValueError: If the required database URL is not configured.
 
     Assumes:
-        Operators run this idempotent migration before any proposal creation,
+        Operators run this migration, which is safe to repeat, before any proposal is saved,
         approval, rejection, or audit read reaches the service.
     """
 
@@ -126,16 +126,16 @@ class PostgresProposalStore:
         self,
         database_url_provider: DatabaseUrlProvider = configured_database_url,
     ) -> None:
-        """Configure deferred database access for write-intent requests.
+        """Set up database access that only opens when a proposal must be saved.
 
         Args:
             database_url_provider: Supplies the PostgreSQL URL only when a
-                proposal must be persisted, leaving ordinary read-only answers
-                independent of governance database configuration.
+                proposal must be saved, so ordinary read-only answers work
+                without any approval-database settings.
 
         Assumes:
-            ``initialize_governance_schema`` has completed before any governed
-            request reaches this store.
+            ``initialize_governance_schema`` has completed before any request
+            to change an account reaches this store.
         """
 
         self._database_url_provider = database_url_provider
@@ -211,7 +211,7 @@ class PostgresProposalStore:
 
         Args:
             proposal_id: Persisted proposal selected by an authorized operator.
-            actor: Bounded operator identifier retained in the audit history.
+            actor: Operator name, 1-128 characters, kept in the audit history.
 
         Returns:
             The executed proposal, including when a repeated approval observes
@@ -276,7 +276,7 @@ class PostgresProposalStore:
 
         Args:
             proposal_id: Persisted proposal selected by an authorized operator.
-            actor: Bounded operator identifier retained in the audit history.
+            actor: Operator name, 1-128 characters, kept in the audit history.
 
         Returns:
             The rejected proposal, including when a repeated rejection observes
@@ -324,7 +324,7 @@ class PostgresProposalStore:
         return rejected
 
     def read(self, proposal_id: UUID) -> ProposalDetail:
-        """Read one proposal with its chronological immutable audit trail.
+        """Read one proposal with its audit history in time order.
 
         Args:
             proposal_id: Persisted proposal selected by an authorized operator.
@@ -506,7 +506,7 @@ def _metadata_as_strings(metadata: object) -> dict[str, str]:
 
 
 def _validated_actor(actor: str) -> str:
-    """Validate the bounded operator label retained in append-only audit metadata."""
+    """Check the operator name kept in audit rows that are never edited or deleted."""
 
     if not OPERATOR_ID_PATTERN.fullmatch(actor):
         raise ValueError("actor must be a 1-128 character operator identifier")
@@ -514,7 +514,7 @@ def _validated_actor(actor: str) -> str:
 
 
 def _execution_audit_metadata(actor: str, result: dict[str, Any]) -> dict[str, str]:
-    """Reduce a fixture-write result to safe immutable audit metadata."""
+    """Reduce a fixture-write result to the safe fields kept in the audit history."""
 
     metadata = {"actor": actor, "result": "ticket_created"}
     queue = result.get("queue")

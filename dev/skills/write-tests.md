@@ -12,7 +12,7 @@
 2. Unit tests for core logic; an integration test for any critical path.
 3. Name `test_<unit>_<condition>_<expected>`.
 4. For a new bug: confirm the test fails for the right reason before making it pass.
-5. Keep deterministic — stub/mock LLM and network calls.
+5. Same result every run — stub/mock LLM and network calls.
 
 ## Stack
 pytest; tests in `tests/` mirroring `src/`.

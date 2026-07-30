@@ -1,4 +1,4 @@
-"""Tests for the Ring 1 deterministic eval harness."""
+"""Tests for the eval harness that scores runs without calling a paid model."""
 
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def test_chained_eval_case_requires_subscription_then_plan_policy() -> None:
 
 
 def test_adversarial_injection_cases_run_through_the_standard_product_eval(tmp_path: Path) -> None:
-    """Assert corpus, tool, and query injection vectors retain bounded behavior.
+    """Assert injection through the corpus, a tool, or the question cannot widen what runs.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
@@ -154,7 +154,7 @@ def test_scale_eval_case_targets_unique_larger_team_policy_detail() -> None:
 
 
 def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> None:
-    """Assert the product-path eval runner emits deterministic passing metrics.
+    """Assert the product-path eval runner emits the same passing metrics every run.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
@@ -205,7 +205,7 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
 
 
 def test_label_backed_llm_matches_question_after_prompt_boundary_escaping() -> None:
-    """Assert the mock resolves a case whose raw question contains a boundary marker."""
+    """Assert the mock resolves a case whose question contains a prompt-section marker."""
 
     case = EvalCase(
         id="escaped_question",
@@ -408,7 +408,7 @@ def test_eval_refreshes_store_through_shared_ingestion_path(
 
     Args:
         tmp_path: Pytest-managed directory for the requested Chroma path.
-        monkeypatch: Pytest fixture for isolating the ingestion and runner boundaries.
+        monkeypatch: Pytest fixture for replacing the ingestion and runner calls.
     """
 
     calls: list[dict[str, Path]] = []
@@ -435,7 +435,7 @@ def test_eval_refreshes_store_through_shared_ingestion_path(
         client: object | None = None,
         usage_reader: eval_module.UsageReader | None = None,
     ) -> CaseResult:
-        """Return a deterministic result after the refresh boundary is exercised."""
+        """Return a fixed result after the store refresh has run."""
 
         assert chroma_dir == tmp_path / "chroma"
         assert cases == [case]
@@ -461,11 +461,11 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert the billable runner keeps deterministic grading and records real usage.
+    """Assert the billable runner grades in code and records the real token usage.
 
     Args:
         tmp_path: Pytest-managed directory for isolated report state.
-        monkeypatch: Pytest fixture for the embedding, model, and ingestion boundaries.
+        monkeypatch: Pytest fixture for the embedding, model, and ingestion calls.
     """
 
     case = EvalCase(
@@ -477,7 +477,7 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     captured: dict[str, str] = {}
 
     class FakeLiveClient:
-        """Live-client stand-in that exposes deterministic provider token usage."""
+        """Live-client stand-in that reports fixed provider token usage."""
 
         def __init__(self, *, model: str, api_key: str) -> None:
             captured["model"] = model
@@ -514,7 +514,7 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
         client: object | None = None,
         usage_reader: eval_module.UsageReader | None = None,
     ) -> CaseResult:
-        """Record that product_live reaches the existing LLM client boundary."""
+        """Record that product_live reaches the existing LLM client."""
 
         assert runner == LIVE_RUNNER
         assert chroma_dir == tmp_path / "chroma"
@@ -587,7 +587,7 @@ def test_run_case_product_live_requires_client_and_wires_it_to_graph(
 
     Args:
         tmp_path: Pytest-managed directory used as the requested Chroma location.
-        monkeypatch: Pytest fixture for the graph boundary.
+        monkeypatch: Pytest fixture for the call into the graph.
     """
 
     case = EvalCase(
@@ -686,7 +686,7 @@ def test_run_case_product_live_rejects_missing_usage_before_calling_the_graph(
 
     Args:
         tmp_path: Pytest-managed directory used as the requested Chroma location.
-        monkeypatch: Pytest fixture for the graph boundary.
+        monkeypatch: Pytest fixture for the call into the graph.
     """
 
     case = EvalCase(
@@ -723,7 +723,7 @@ def test_product_live_rejects_hash_embeddings_before_ingestion(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert a live result cannot silently use the deterministic embedding double.
+    """Assert a live result cannot silently use the stand-in embedding provider.
 
     Args:
         tmp_path: Pytest-managed directory that must remain untouched.
@@ -753,7 +753,7 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
 
     Args:
         tmp_path: Pytest-managed directory for an isolated selected store.
-        monkeypatch: Pytest fixture for the live model and graph boundaries.
+        monkeypatch: Pytest fixture for the live model and graph calls.
     """
 
     case = EvalCase(
@@ -777,7 +777,7 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
             raise RuntimeError("Anthropic response did not report a valid output_tokens token count")
 
     def ingest_for_live(*, corpus_dir: Path, chroma_dir: Path) -> int:
-        """Avoid an ONNX download while exercising the post-graph accounting boundary."""
+        """Avoid an ONNX download while checking the token accounting that runs after the graph."""
 
         assert corpus_dir == DEFAULT_CORPUS_DIR
         assert chroma_dir == tmp_path / "chroma"
@@ -792,7 +792,7 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
         client: object | None = None,
         usage_reader: eval_module.UsageReader | None = None,
     ) -> CaseResult:
-        """Return the graph's fail-closed case result before usage is summarized."""
+        """Return the case result where the graph escalated, before usage is summed."""
 
         assert runner == LIVE_RUNNER
         assert chroma_dir == tmp_path / "chroma"
@@ -823,7 +823,7 @@ def test_product_live_requires_cost_pricing_before_ingestion(
 
     Args:
         tmp_path: Pytest-managed directory that must remain untouched.
-        monkeypatch: Pytest fixture for the local-mode and pricing boundaries.
+        monkeypatch: Pytest fixture for the local-mode and pricing settings.
     """
 
     case = EvalCase(
@@ -940,7 +940,7 @@ def test_grade_case_rejects_check_name_drift(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_usage_delta_rejects_decreasing_cumulative_counters() -> None:
-    """Assert per-case accounting fails closed when a provider counter moves backwards."""
+    """Assert per-case accounting raises when a provider counter moves backwards."""
 
     with pytest.raises(RuntimeError, match="moved backwards"):
         eval_module._usage_delta(
@@ -1001,7 +1001,7 @@ def test_low_overlap_cases_make_baseline_retrieval_discriminate(tmp_path: Path) 
 
 
 def test_baseline_runner_is_wired_as_separate_eval_row(tmp_path: Path) -> None:
-    """Assert the deterministic extractor baseline runs under its own label.
+    """Assert the extractor baseline, which calls no model, runs under its own label.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
@@ -1297,7 +1297,7 @@ def test_report_uses_default_results_path_without_changing_eval_live_command(
 
 
 def test_metrics_table_contains_eval_runner_columns(tmp_path: Path) -> None:
-    """Assert the table exposes the skill-required metrics surface.
+    """Assert the table exposes every metric the eval-runner skill requires.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.

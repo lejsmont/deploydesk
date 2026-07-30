@@ -1,4 +1,4 @@
-"""Postgres + pgvector implementation of the vector-store candidate seam."""
+"""Postgres + pgvector implementation of the shared vector-store interface."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class PsycopgConnection(Protocol):
-    """Minimal connection surface used by the pgvector adapter."""
+    """The few connection methods the pgvector adapter needs."""
 
     def __enter__(self) -> PsycopgConnection:
         """Return the connection from its context manager."""

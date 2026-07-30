@@ -49,7 +49,7 @@ def test_answer_query_invokes_compiled_graph_and_llm_client_for_product_path(
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
-        monkeypatch: Pytest fixture for observing the compiled graph boundary.
+        monkeypatch: Pytest fixture for observing calls into the compiled graph.
     """
 
     graph = answer_module._ANSWER_GRAPH
@@ -651,7 +651,7 @@ def test_answer_query_client_error_fails_closed_to_escalation(tmp_path: Path) ->
 
 
 def test_answer_query_retry_client_error_fails_closed_to_escalation(tmp_path: Path) -> None:
-    """Assert a validator-repair model failure fails closed after two calls.
+    """Assert a validator-repair model failure escalates after two calls.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
@@ -878,7 +878,7 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through injected dependencies.
-        monkeypatch: Pytest fixture for recording the gate and downstream boundaries.
+        monkeypatch: Pytest fixture for recording the gate and everything after it.
     """
 
     events: list[str] = []
@@ -1091,7 +1091,7 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
     responses: list[str | Exception],
     max_parse_attempts: int,
 ) -> None:
-    """Assert generated fail-closed escalations never carry an accepted verdict.
+    """Assert an escalation the graph produced never carries an accepted verdict.
 
     Args:
         tmp_path: Pytest-managed directory passed through injected dependencies.
@@ -1301,7 +1301,7 @@ def test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absen
 def test_answer_graph_reports_unmet_subquestion_for_grounded_draft_without_citations(
     tmp_path: Path,
 ) -> None:
-    """Assert the existing grounded-answer citation rule feeds typed abstention.
+    """Assert the existing citation rule is what makes the graph say it cannot answer.
 
     Args:
         tmp_path: Pytest-managed directory passed through injected dependencies.
@@ -1415,7 +1415,7 @@ def test_answer_query_rejects_citations_not_present_in_retrieved_context(
 
 
 def test_baseline_extract_returns_extractive_refund_answer(tmp_path: Path) -> None:
-    """Assert the deterministic extractor remains available only as baseline.
+    """Assert the extractor that calls no model stays available only as the baseline.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.

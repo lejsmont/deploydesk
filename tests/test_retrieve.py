@@ -122,7 +122,7 @@ def test_ingest_chroma_recreates_collection_for_active_embedding_dimension(
     """
 
     class ThreeDimensionEmbedder:
-        """Small deterministic substitute for a changed local model dimension."""
+        """Small fixed substitute for a local model with a different vector size."""
 
         dimension = 3
 
@@ -183,7 +183,7 @@ def test_ingest_pgvector_uses_same_chunks_and_embeddings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert pgvector ingestion writes deterministic chunks behind the same seam.
+    """Assert pgvector ingestion writes the same chunks through the shared store interface.
 
     Args:
         tmp_path: Pytest-managed directory for a small isolated corpus.
@@ -242,11 +242,11 @@ def test_ingest_allows_local_model_download_only_while_warming_corpus(
 
     Args:
         tmp_path: Pytest-managed corpus directory.
-        monkeypatch: Pytest fixture for replacing provider and Chroma persistence seams.
+        monkeypatch: Pytest fixture for replacing the provider and the Chroma writes.
     """
 
     class FakeLocalEmbedder:
-        """Minimal three-dimension provider returned by the embed seam."""
+        """Minimal three-number provider returned by the embedding selector."""
 
         dimension = 3
 
@@ -262,7 +262,7 @@ def test_ingest_allows_local_model_download_only_while_warming_corpus(
     captured: dict[str, object] = {}
 
     def configured_local_embedder(*, allow_model_download: bool) -> FakeLocalEmbedder:
-        """Capture whether the ingestion boundary may warm the artifact cache."""
+        """Capture whether ingestion is allowed to warm the model-file cache."""
 
         download_flags.append(allow_model_download)
         return FakeLocalEmbedder()
@@ -431,7 +431,7 @@ def test_retrieve_embeds_query_then_reranks_store_candidates(
     captured: dict[str, object] = {}
 
     class FakeStore:
-        """Minimal vector-store seam implementation returning raw candidates."""
+        """Minimal vector-store implementation returning raw candidates."""
 
         def query(self, embedding: list[float], n_results: int) -> list[Candidate]:
             """Capture the vector query and return candidates for reranking."""

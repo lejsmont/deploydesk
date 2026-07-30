@@ -64,11 +64,11 @@ def load_corpus_docs(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> dict[str, str]:
 
 
 def chunk_document(doc_id: str, text: str, max_words: int = MAX_CHUNK_WORDS) -> list[dict[str, str]]:
-    """Split a document into source-identifiable paragraph chunks.
+    """Split a document into paragraph chunks that each name their source document.
 
     Args:
         doc_id: Stable source identifier, usually the Markdown filename.
-        text: Full document text to split on blank-line paragraph boundaries.
+        text: Full document text, split wherever a blank line ends a paragraph.
         max_words: Soft maximum number of words per chunk.
 
     Returns:

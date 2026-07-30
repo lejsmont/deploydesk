@@ -1,8 +1,8 @@
-"""Append-only PostgreSQL audit records for governed support actions.
+"""PostgreSQL history rows for approved support actions; nothing here edits or deletes one.
 
-The operator-run governance migration invokes this module's table setup. The
-proposal store owns lifecycle transitions and calls this narrow append boundary
-inside the same transaction as each transition.
+The operator-run migration calls this module's table setup. The proposal store owns the
+status changes and calls this narrow add-a-row function inside the same transaction as
+each change.
 """
 
 from __future__ import annotations
@@ -19,14 +19,14 @@ AUDIT_TABLE_NAME = "deploydesk_proposal_audit"
 
 
 class AuditConnection(Protocol):
-    """Minimal PostgreSQL execution surface needed for audit persistence."""
+    """The one PostgreSQL method this module needs in order to write history rows."""
 
     def execute(self, query: str, params: Sequence[object] | None = None) -> Any:
         """Execute one parameterized SQL statement."""
 
 
 def ensure_audit_schema(connection: AuditConnection) -> None:
-    """Create the immutable audit table when it is not present.
+    """Create the audit table when it is not present.
 
     Args:
         connection: Active PostgreSQL connection sharing the governance
@@ -89,7 +89,7 @@ def append_proposal_event(
 
     Args:
         connection: Active PostgreSQL connection sharing the lifecycle transaction.
-        proposal_id: Identifier of the governed proposal.
+        proposal_id: Identifier of the proposed account change.
         event_type: Fixed lifecycle event describing the state transition.
         created_at: UTC timestamp assigned during the transition.
         metadata: Safe action, actor, or result fields; raw proposal arguments

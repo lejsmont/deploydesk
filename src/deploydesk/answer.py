@@ -2,8 +2,8 @@
 
 The compiled LangGraph product path calls an injected LLM client with retrieved
 context, validates the returned structured answer, and retries structural evidence
-gaps through the existing bounded planner. A deterministic extractor remains in
-this module only as a labeled baseline for later eval reporting.
+gaps through the existing planner, which stops after its action limit. An extractor that
+calls no model remains in this module only as a labeled baseline for later eval reporting.
 """
 
 from __future__ import annotations
@@ -168,16 +168,19 @@ def answer_query(
             when a write or blank request will terminate at the gate.
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
-        retriever: Injectable retrieval function for deterministic tests.
-        max_parse_attempts: Number of model calls allowed before fail-closed escalation.
+        retriever: Injectable retrieval function so tests can return fixed chunks.
+        max_parse_attempts: Number of model calls allowed before the graph gives up
+            and escalates.
         max_steps: Maximum retrieval or individual tool actions before the graph escalates.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Pending-proposal persistence boundary for write intent.
+        proposal_store: Where a pending proposal is saved when the question asks to
+            change an account.
 
     Returns:
-        A validated ``Answer`` whose citations reference retrieved chunk ids, or
-        a fail-closed escalation/abstention when the model or evidence is insufficient.
+        A validated ``Answer`` whose citations reference retrieved chunk ids. When the
+        model or the evidence falls short, the answer instead asks for a human or says
+        what evidence was missing.
 
     Raises:
         ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
@@ -222,12 +225,14 @@ def answer_with_trace(
             when a write or blank request will terminate at the gate.
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
-        retriever: Injectable retrieval function for deterministic tests.
-        max_parse_attempts: Number of model calls allowed before fail-closed escalation.
+        retriever: Injectable retrieval function so tests can return fixed chunks.
+        max_parse_attempts: Number of model calls allowed before the graph gives up
+            and escalates.
         max_steps: Maximum retrieval or individual tool actions before the graph escalates.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Pending-proposal persistence boundary for write intent.
+        proposal_store: Where a pending proposal is saved when the question asks to
+            change an account.
 
     Returns:
         ``AnswerRun`` containing a validated answer plus retrieved chunk ids,
@@ -262,13 +267,13 @@ def baseline_extract(
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
 ) -> Answer:
-    """Return the deterministic extractor baseline answer.
+    """Return the baseline answer, built by pulling sentences out of retrieved chunks.
 
     Args:
         question: Customer or agent support question.
         k: Maximum number of retrieval chunks to consider.
         chroma_dir: Directory containing the local Chroma collection.
-        retriever: Injectable retrieval function for deterministic tests.
+        retriever: Injectable retrieval function so tests can return fixed chunks.
 
     Returns:
         A schema-valid extractive ``Answer`` labeled by call site as baseline,
@@ -355,7 +360,7 @@ def _build_prompt(question: str, chunks: list[Chunk], tool_results: list[ToolRes
 
 
 def _escape_prompt_boundaries(value: str) -> str:
-    """Render boundary sentinels inert when they occur in untrusted prompt data."""
+    """Break up the markers that separate prompt sections, so untrusted text cannot fake one."""
 
     escaped = value
     for marker in PROMPT_BOUNDARY_MARKERS:
@@ -501,7 +506,7 @@ def _confidence(question: str, chunks: list[Chunk]) -> float:
         len(question_terms & _grounding_terms(chunk.text)) / len(question_terms)
         for chunk in chunks
     )
-    # why: Retrieval scores are unbounded after lexical reranking; cap them so coverage stays dominant.
+    # why: Word-overlap reranking can push a score above 1; cap it so coverage stays the bigger factor.
     score_component = min(max(chunks[0].score, 0.0), 3.0) / 3.0
     # why: Confidence should mostly reflect grounded term coverage, with retrieval rank as a tie-breaker.
     return round(min((best_coverage * 0.75) + (score_component * 0.25), 1.0), 2)
@@ -579,7 +584,7 @@ def _escalation_answer(
     confidence: float = 0.0,
     proposal_id: UUID | None = None,
 ) -> Answer:
-    """Build a fail-closed answer, optionally identifying a pending proposal."""
+    """Build an answer that stops and asks for a human, optionally naming a pending proposal."""
 
     return Answer(
         text=text,
@@ -627,13 +632,14 @@ def _run_answer_graph(
             gate must terminate the request without model setup.
         k: Maximum number of retrieval chunks for model context.
         chroma_dir: Directory containing the local Chroma collection.
-        retriever: Injectable retrieval function for deterministic tests.
-        max_parse_attempts: Maximum bounded JSON repair attempts.
+        retriever: Injectable retrieval function so tests can return fixed chunks.
+        max_parse_attempts: Number of model calls allowed before the graph gives up
+            and escalates.
         max_steps: Maximum retrieval or individual tool actions before escalation.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Optional injected persistence boundary. The default opens
-            PostgreSQL only when the write gate needs it.
+        proposal_store: Where a pending proposal is saved. The default opens
+            PostgreSQL only when a question asks to change an account.
 
     Returns:
         The graph-produced answer and typed trace.
@@ -698,7 +704,7 @@ def terminates_at_gate(question: str) -> bool:
 
 
 def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Fail closed before retrieval, tools, or model generation."""
+    """Stop the request before retrieval, tools, or the model when it must not run."""
 
     question = state["question"]
     if not terminates_at_gate(question):
@@ -711,7 +717,8 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
             ),
             "escalation_reason": "gate",
         }
-    # why: The shared gate predicate above leaves only recognized write intent after blank input.
+    # why: The check above already returned for a blank question, so only a recognized request
+    # to change an account is left here.
     write_call = select_write_tool_call(question)
     try:
         proposal = state["proposal_store"].create_pending(
@@ -737,13 +744,13 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "validate"]:
-    """Choose planning only when the fail-closed gate did not produce an answer."""
+    """Choose planning only when the gate did not already answer."""
 
     return "validate" if state["answer"] is not None else "plan"
 
 
 def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Choose the next bounded read-only action from observed graph state."""
+    """Choose the next read-only action, within ``max_steps``, from what the graph has seen."""
 
     iteration_cause: IterationCause = (
         "validator_rejection" if state["retry_pending"] else "planner_fetch"
@@ -776,7 +783,7 @@ def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _route_after_plan(state: _AnswerGraphState) -> NextAction:
-    """Route the graph to the action chosen by the bounded planner."""
+    """Route the graph to the action the planner chose."""
 
     next_action = state["next_action"]
     if next_action is None:
@@ -807,7 +814,7 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Run one planned read-only tool call or fail closed on lookup errors."""
+    """Run one planned read-only tool call, or stop and escalate if the look-up raises."""
 
     tool_call = state["planned_tool_call"]
     if tool_call is None:
@@ -837,7 +844,7 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _route_after_action(state: _AnswerGraphState) -> Literal["observe", "validate"]:
-    """Observe successful actions and validate any fail-closed action result."""
+    """Observe an action that worked; send one that already escalated straight to validation."""
 
     return "validate" if state["answer"] is not None else "observe"
 
@@ -855,7 +862,7 @@ def _observe_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Build the existing prompt and make the first bounded model call."""
+    """Build the existing prompt and make the first model call."""
 
     prompt = _build_prompt(state["question"], state["chunks"], state["tool_results"])
     client = state["client"]
@@ -872,7 +879,7 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Route structural insufficiency to the bounded planner or typed abstention."""
+    """Send an answer missing evidence back to the planner, or stop and say it cannot answer."""
 
     answer = state["answer"]
     validation_verdicts = state["validation_verdicts"]
@@ -999,7 +1006,7 @@ def _abstention_state(
 
 
 def _abstain_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Turn a terminal validator deficiency into the typed abstention response."""
+    """Turn a final validator objection into the answer that says why it cannot answer."""
 
     deficiency = state["deficiency"]
     if deficiency is None:
@@ -1082,7 +1089,7 @@ def _validate_generated_answer(
     chunks: list[Chunk],
     max_parse_attempts: int,
 ) -> _GeneratedAnswerValidation:
-    """Parse and cite-validate a model response with the established bounded repair retry.
+    """Parse a model response and check its citations, retrying a fixed number of times.
 
     Args:
         client: LLM client used to request a corrected response when needed.
@@ -1101,7 +1108,7 @@ def _validate_generated_answer(
     response = raw_response
     last_error: Exception | None = None
 
-    # why: Bounded malformed-output repair preserves the existing model contract; it is not T3b iteration.
+    # why: Retrying malformed output keeps the existing model contract; it is not T3b iteration.
     for attempt in range(attempts):
         try:
             answer = _parse_model_answer(response)
@@ -1169,7 +1176,7 @@ def _deficiency_from_validation_error(error: Exception | None) -> Deficiency | N
 
 
 def _llm_client_error_answer(error: Exception) -> Answer:
-    """Log a model-boundary error and return the stable fail-closed escalation.
+    """Log an error raised by the model client and return the standard escalation answer.
 
     Args:
         error: Exception raised by the LLM client.
@@ -1195,7 +1202,7 @@ def _build_answer_graph() -> CompiledStateGraph[
     _AnswerGraphState,
     _AnswerGraphState,
 ]:
-    """Compile the bounded plan-act-observe graph for the product answer path."""
+    """Compile the plan-act-observe graph used by the product answer path."""
 
     graph = StateGraph[_AnswerGraphState, None, _AnswerGraphState, _AnswerGraphState](
         _AnswerGraphState

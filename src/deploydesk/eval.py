@@ -1,9 +1,9 @@
-"""Evaluation harness for DeployDesk's bounded support loop.
+"""Evaluation harness for the DeployDesk support loop.
 
-Default runners use a mock LLM or the deterministic extractor baseline, keeping
-the CI gate local and secret-free. The explicit human-run ``product_live`` mode
-uses local embeddings and the existing LLM boundary, then reports provider token
-usage and cost with the same code-based checks.
+Default runners use a mock LLM or the extractor baseline, which calls no model, so the
+CI gate stays local and needs no secrets. The human-run ``product_live`` mode uses local
+embeddings and the same LLM client the product uses, then reports the tokens the provider
+charged for and their cost, graded by the same code-based checks.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ class LiveEvalConfiguration:
 
     Attributes:
         model: Live model identifier sent to the provider.
-        api_key: Secret accepted by the existing Anthropic client boundary.
+        api_key: Secret passed to the existing Anthropic client.
         input_usd_per_mtok: Current input-token price in USD per million tokens.
         output_usd_per_mtok: Current output-token price in USD per million tokens.
     """
@@ -81,7 +81,7 @@ class LiveEvalConfiguration:
 
 
 class _EvaluationProposalStore:
-    """Deterministic non-production proposal boundary for offline product evals."""
+    """Stand-in proposal store for offline evals; it never touches a database."""
 
     def create_pending(
         self,
@@ -161,7 +161,7 @@ class CaseResult(BaseModel):
         case_id: Stable eval case identifier.
         category: Eval bucket copied from the case.
         runner: Runner label.
-        checks: Deterministic pass/fail checks.
+        checks: Pass/fail checks decided in code, not by a model.
         passed: Whether every check passed and no hallucination was flagged.
         hallucinated: Whether the answer ignored escalation or citation support.
         expects_escalation: Expected escalation label from the dataset.
@@ -206,7 +206,7 @@ class EvalMetrics(BaseModel):
     Attributes:
         runner: Runner label.
         total_cases: Number of evaluated cases.
-        pass_rate: Fraction of cases passing all deterministic checks.
+        pass_rate: Fraction of cases passing every check.
         retrieval_hit_rate: Fraction whose expected chunks or docs were retrieved.
         answer_groundedness_rate: Fraction with citations grounded in retrieved chunks.
         citation_support_rate: Fraction citing the expected supporting docs when required.
@@ -301,13 +301,14 @@ class LabelBackedLLMClient:
     """
 
     def __init__(self, cases: Iterable[EvalCase]) -> None:
-        # why: The mock reads the rendered prompt, so its key must match production's boundary escaping.
+        # why: The mock reads the rendered prompt, so its key must match how production escapes
+        # the markers between prompt sections.
         self._cases_by_question = {
             _escape_prompt_boundaries(case.question): case for case in cases
         }
 
     def generate(self, prompt: str) -> str:
-        """Generate a deterministic JSON answer for an eval prompt.
+        """Generate the same JSON answer every time for a given eval prompt.
 
         Args:
             prompt: Fully assembled grounded-answer prompt.
@@ -478,8 +479,8 @@ def write_report(
 
     Returns:
         Path to the written Markdown report. Live-model runs use the
-        ``YYYY-MM-DD-live.md`` name so their history is not compared with the
-        deterministic baseline.
+        ``YYYY-MM-DD-live.md`` name so their history is never compared against the
+        runs that call no paid model.
     """
 
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -609,7 +610,7 @@ def _run_case(
     started = perf_counter()
     usage: LLMUsage | None = None
     if runner == "product_mock":
-        # why: Deterministic CI evaluates the answer path without provisioning a Postgres service.
+        # why: CI evaluates the answer path without standing up a Postgres service.
         answer_run = answer_with_trace(
             case.question,
             client=LabelBackedLLMClient(cases),
@@ -872,7 +873,7 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
         ]
     )
     if not failing_cases:
-        lines.append("No deterministic failures.")
+        lines.append("No failed checks.")
     else:
         for result in failing_cases[:20]:
             failed_checks = ", ".join(
@@ -890,7 +891,7 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
     if _has_live_runner(report):
         lines.extend(
             [
-                "- `product_live` uses the same deterministic checks as the mock runner with local embeddings and the configured live LLM; semantic judging is deferred to Ring 4.",
+                "- `product_live` uses the same code-based checks as the mock runner with local embeddings and the configured live LLM; judging meaning is deferred to Ring 4.",
                 "- Its cost estimate uses the provider token counts and current human-supplied per-million-token rates recorded above.",
             ]
         )
@@ -981,7 +982,7 @@ def _live_usage_lines(metrics: Sequence[EvalMetrics]) -> list[str]:
 
 def _live_eval_configuration() -> LiveEvalConfiguration:
     load_local_env()
-    # why: Hash embeddings are a deterministic double, not valid evidence for the live-model row.
+    # why: Hash embeddings are a stand-in, not valid evidence for the live-model row.
     if configured_embedding_mode() != "local":
         raise ValueError("product_live requires EMBEDDINGS=local; run it through make eval-live")
     return LiveEvalConfiguration(
@@ -1058,7 +1059,7 @@ def _fraction(values: Iterable[bool]) -> float:
 
 def _ratio(numerator: int, denominator: int) -> float:
     if denominator == 0:
-        # why: Filtered runs with no escalation positives should not fail the deterministic gate.
+        # why: A filtered run with no cases that should escalate must not fail the CI gate.
         return 0.0
     return round(numerator / denominator, 4)
 

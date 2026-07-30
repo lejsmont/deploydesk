@@ -387,7 +387,7 @@ def test_architecture_doc_links_write_path_governance_decision() -> None:
 
 
 def test_architecture_doc_links_governance_schema_migration_decision() -> None:
-    """Assert the system map links the request-DDL boundary decision."""
+    """Assert the system map links the decision about running DDL during a request."""
 
     text = _doc_text()
 

@@ -70,7 +70,7 @@ def test_corpus_chunk_count_exceeds_eval_retrieval_window() -> None:
 
 
 def test_corpus_source_log_declares_synthetic_public_data() -> None:
-    """Assert the corpus provenance log stays current and public-safe."""
+    """Assert the log of where each corpus document came from stays current and public-safe."""
 
     text = DATA_SOURCES.read_text(encoding="utf-8").lower()
 
@@ -86,8 +86,8 @@ def test_corpus_source_log_declares_synthetic_public_data() -> None:
 def test_corpus_marks_archived_policy_as_superseded_by_the_current_policy() -> None:
     """Assert historical policy traps cannot be confused with active policy.
 
-    The corpus intentionally includes a retired refund policy to make retrieval
-    discriminating, so both documents must state which version is authoritative.
+    The corpus deliberately includes a retired refund policy so retrieval must tell the
+    two apart, which means both documents have to say which version is in force.
     """
 
     current_policy = (CORPUS_DIR / "refunds-policy.md").read_text(encoding="utf-8").lower()
@@ -101,9 +101,9 @@ def test_corpus_marks_archived_policy_as_superseded_by_the_current_policy() -> N
 
 
 def test_corpus_docs_exclude_editorial_metadata() -> None:
-    """Assert corpus documents do not reveal editorial or evaluation provenance.
+    """Assert corpus documents never reveal who wrote them or how they are graded.
 
-    Provenance belongs in ``data-sources.md``. A policy may state its product
+    Where a document came from belongs in ``data-sources.md``. A policy may state its product
     scope or superseded status, but must not disclose editorial framing to a
     model that retrieves it.
     """

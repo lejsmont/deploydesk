@@ -1,4 +1,4 @@
-"""Command-line entrypoint for support answers and governed write decisions.
+"""Command-line entrypoint for support answers and for approving account changes.
 
 The CLI is intentionally thin: it delegates answering to ``answer_with_trace``,
 then renders the answer, citations, and compact execution trace for local
@@ -44,10 +44,10 @@ def main(
         client: Optional injected LLM client for tests or alternate runtimes.
         retriever: Retrieval dependency used by the answer loop.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Optional pending-proposal persistence boundary for answer
-            tests or alternate runtimes.
-        governance_store: Optional approval, rejection, and audit-read boundary
-            for operator commands or alternate runtimes.
+        proposal_store: Optional store for pending proposals, for answer tests or
+            alternate runtimes.
+        governance_store: Optional store for approving, rejecting, and reading
+            history, for operator commands or alternate runtimes.
         output: Stream for customer-facing output.
         error: Stream for errors and setup guidance.
 
@@ -155,7 +155,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--actor",
-        help="Operator identifier stored in the immutable approval or rejection audit event.",
+        help="Operator identifier stored in the approval or rejection audit event.",
     )
     parsed = parser.parse_args(argv)
     has_decision = parsed.approve is not None or parsed.reject is not None
@@ -173,7 +173,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _default_governance_store() -> ProposalGovernanceStore:
-    """Create the deferred PostgreSQL governance boundary for an operator command."""
+    """Create the PostgreSQL approval store, opened only when an operator command runs."""
 
     from deploydesk.proposals import PostgresProposalStore
 

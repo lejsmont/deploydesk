@@ -1,8 +1,8 @@
-"""Fixture-backed account tools and explicit governed write-tool execution.
+"""Account tools backed by fixtures, plus the account changes an operator must approve.
 
-The tool layer enforces bounded autonomy: explicit read lookups can run in the
-answer graph, while write requests select a separately classified action that
-must be persisted and human-approved before the governance store can execute it.
+The tool layer decides what may run on its own: named read-only look-ups can run inside the
+answer graph, while a request to change an account picks a separately classified action that
+must be saved and approved by a person before the approval store runs it.
 """
 
 from __future__ import annotations
@@ -154,7 +154,7 @@ def ticket_create(
     Args:
         request: Original support request captured in the pending proposal.
         customer_id: Optional synthetic customer identifier extracted from the request.
-        fixtures_dir: Directory containing the immutable ticket template fixture.
+        fixtures_dir: Directory containing the ticket template fixture, which is only read.
 
     Returns:
         Ticket payload assembled from the fixture template and action arguments.

@@ -1,4 +1,4 @@
-"""Validated answer, trace, and governed-write contracts for support responses.
+"""Validated shapes for an answer, a trace, and a proposed account change.
 
 The schema module is intentionally small: Ring 1 needs typed, cited answers
 that downstream CLI, eval, and observability code can consume without knowing
@@ -53,7 +53,8 @@ class Answer(BaseModel):
             escalation explanation when support is insufficient.
         citations: Source chunks that support ``text``. Escalation-only answers
             may omit citations when no relevant policy is available.
-        confidence: Bounded confidence score derived from retrieval support.
+        confidence: Score from 0.0 to 1.0, derived from how well retrieval supports
+            the answer.
         needs_escalation: Whether a human billing specialist should handle the
             request.
         proposal_id: Persisted pending proposal created for a write request,
@@ -104,11 +105,11 @@ class Proposal(BaseModel):
 
 
 class ProposalAuditEvent(BaseModel):
-    """One append-only governance event exposed to authorized operators.
+    """One history row shown to authorized operators; it is never edited or deleted.
 
     Attributes:
         proposal_id: Proposal whose state transition the event records.
-        event_type: Immutable lifecycle event name in chronological order.
+        event_type: Fixed status-change name; events are returned in time order.
         created_at: UTC timestamp assigned by the persistence transition.
         metadata: Safe action, actor, or result fields; never raw proposal arguments.
     """
@@ -120,7 +121,7 @@ class ProposalAuditEvent(BaseModel):
 
 
 class ProposalDetail(BaseModel):
-    """A proposal together with its complete append-only audit trail.
+    """A proposal together with its full audit history.
 
     Attributes:
         proposal: Approval candidate and current lifecycle status.

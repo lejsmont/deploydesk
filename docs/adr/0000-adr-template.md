@@ -1,5 +1,10 @@
 # ADR-NNNN: <short decision title>
 
+> Write this under **AGENTS.md § Plain language** — the word list there binds ADRs, and an ADR
+> is read by strangers more often than any other file here. `tests/test_plain_language.py`
+> checks every ADR from 0013 on; the earlier ones keep their wording because nobody rewrites
+> a decision after the fact.
+
 - **Status:** Accepted | Superseded by ADR-XXXX | Deprecated
 - **Date:** YYYY-MM-DD
 - **Ring:** <ring where decided>

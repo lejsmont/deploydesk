@@ -66,8 +66,8 @@ def test_select_write_tool_call_preserves_request_and_explicit_customer_id() -> 
     }
 
 
-def test_ticket_create_uses_immutable_fixture_template() -> None:
-    """Assert the future write action has deterministic synthetic ticket defaults."""
+def test_ticket_create_returns_fixed_fixture_template_defaults() -> None:
+    """Assert the future write action has fixed synthetic ticket defaults."""
 
     ticket = ticket_create("Please issue a refund for customer cus_acme.", customer_id="cus_acme")
 

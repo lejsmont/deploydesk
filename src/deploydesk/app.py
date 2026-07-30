@@ -1,8 +1,8 @@
-"""Thin FastAPI surface for the DeployDesk support loop.
+"""Thin FastAPI layer over the DeployDesk support loop.
 
-The HTTP layer owns transport concerns only: request validation, dependency
-wiring, and store readiness. Product behavior remains in ``answer_with_trace`` so
-CLI and HTTP callers share the same fail-closed escalation gate.
+The HTTP layer handles transport only: request validation, dependency wiring, and store
+readiness. Product behavior stays in ``answer_with_trace``, so CLI and HTTP callers share
+the same gate that stops a request rather than guessing.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ class ProposalDecisionRequest(BaseModel):
     """Operator input required for one proposal approval or rejection.
 
     Attributes:
-        actor: Bounded operator identifier retained in immutable audit metadata.
+        actor: Operator name, 1-128 characters, recorded in the audit history.
     """
 
     actor: str = Field(
@@ -224,7 +224,7 @@ def post_query(
         k: Maximum number of retrieved chunks to include as context.
 
     Returns:
-        Schema-valid grounded answer or fail-closed escalation.
+        A schema-valid grounded answer, or one that stops and asks for a human.
 
     Raises:
         HTTPException: If configured retrieval or generation dependencies fail.
@@ -275,11 +275,11 @@ def approve_proposal(
 
     Args:
         proposal_id: UUID returned by a prior write-intent query.
-        request: Authenticated operator attribution for immutable audit metadata.
+        request: Authenticated operator name recorded in the audit history.
         governance_store: PostgreSQL lifecycle and execution dependency.
 
     Returns:
-        The executed proposal, or the same executed state for an idempotent replay.
+        The executed proposal. Approving twice returns the same result and runs nothing again.
 
     Raises:
         HTTPException: If the proposal is unknown, terminally rejected, or its
@@ -319,11 +319,11 @@ def reject_proposal(
 
     Args:
         proposal_id: UUID returned by a prior write-intent query.
-        request: Authenticated operator attribution for immutable audit metadata.
+        request: Authenticated operator name recorded in the audit history.
         governance_store: PostgreSQL lifecycle and execution dependency.
 
     Returns:
-        The rejected proposal, or the same rejected state for an idempotent replay.
+        The rejected proposal. Rejecting twice returns the same result.
 
     Raises:
         HTTPException: If the proposal is unknown, already executed, or its
@@ -365,7 +365,7 @@ def get_proposal(
         governance_store: PostgreSQL lifecycle and audit-read dependency.
 
     Returns:
-        Proposal state plus its chronological immutable audit events.
+        Proposal state plus its audit events in time order.
 
     Raises:
         HTTPException: If the proposal is unknown or its audit records cannot be read.

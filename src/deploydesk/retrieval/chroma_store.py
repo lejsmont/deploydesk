@@ -1,4 +1,4 @@
-"""Chroma-backed implementation of the vector-store candidate seam."""
+"""Chroma implementation of the shared vector-store interface."""
 
 from __future__ import annotations
 
