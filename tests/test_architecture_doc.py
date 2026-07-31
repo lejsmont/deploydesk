@@ -205,8 +205,9 @@ def test_architecture_doc_glosses_every_router_key() -> None:
 
     for gloss in (
         "`gate`: a read-only question goes to `plan`. A request to change something saves a "
-        "pending proposal first, then goes to `validate`. A blank question goes straight to "
-        "`validate`.",
+        "pending proposal first. A request that names an unknown tool or hides a write request "
+        "in Base64 stops without creating a proposal. Both paths go to `validate`. A blank "
+        "question also goes straight to `validate`.",
         "`plan`: picks `retrieve`, `tool`, or `generate` — or goes to `validate` when the "
         "three-action limit is used up.",
         "`act_retrieve` / `act_tool`: an action that works goes to `observe`; a look-up that "

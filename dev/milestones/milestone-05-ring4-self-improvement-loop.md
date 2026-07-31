@@ -76,7 +76,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains the results dump; trace contract link)
     - [x] committed
 
-- [ ] **T1 — Injection escalation decided in code + hostile security double (F1 security half)**
+- [x] **T1 — Injection escalation decided in code + hostile security double (F1 security half)**
   - Tool: implementer + `dev/skills/security-audit.md`.
   - Why: two of the five live escalation misses are T5 injection probes that pass in CI. Inspection settles which branch of F1's open question is true: `tests/test_eval.py` asserts `needs_escalation is True` for both probes **on the real product graph**, but under `product_mock`, whose `LabelBackedLLMClient` returns `case.expects_escalation` straight from the label. `tests/test_answer.py` hard-codes `needs_escalation=True` into the mocked response. So the decision has never been tested as a property of the system — and `is_state_changing_request` matches neither probe, so no check in code escalates them. A green suite here is not a safety claim, and cannot become one by adding assertions to a label-backed double.
   - Design decision (locked): two narrow controls in the gate that run before the model, both stopping the request before retrieval and before any model call —
@@ -91,14 +91,14 @@
     # tests/ -> HostileLLMClient: returns needs_escalation=False plus a fabricated grounded answer
     ```
   - Done when (each asserted):
-    - [ ] both probes escalate under the **hostile double** — the model says don't escalate and the system escalates anyway
-    - [ ] the control fires **before** the model: `client.generate.assert_not_called()` on both
-    - [ ] the encoded control **reuses** `is_state_changing_request` (spy or grep — no duplicate pattern set)
-    - [ ] **no over-escalation regression:** all 32 non-escalating cases still answer under `product_mock`; escalation precision stays 1.00 on the mock row
-    - [ ] the remaining three missed escalations are **not** touched by this control (asserted still model-decided) — they are judge/Diagnose scope, and papering them over here would move the target
-    - [ ] `docs/threat-model.md` LLM01 evidence link points at the hostile-double test, not the label-backed one; the row's caveat states that model judgment alone was insufficient
-    - [ ] ADR added: `docs/adr/0013-deterministic-injection-escalation.md` (Context: two injection probes passed CI and failed live because every existing test supplied the escalation decision from a dataset label · Decision: narrow pre-model controls for off-allowlist tool solicitation and encoded state-changing payloads, plus a hostile model double in the security suite · Alternatives: rely on model judgment and mark the CI assertion as non-evidence [leaves a known live failure unmitigated]; broad keyword blocklist [false positives on policy questions]; a new classifier for encoded text [second source of truth for "state-changing"] · Consequences: a class of adversarial queries escalates without consulting the model; judgment-based escalation misses remain and are the judge's job). Link from ARCHITECTURE.md
-    - [ ] LEARNINGS entry: **a label-backed mock cannot test a decision the label supplies** — for any assertion about a decision, the double must be adversarial to it
+    - [x] both probes escalate under the **hostile double** — the model says don't escalate and the system escalates anyway
+    - [x] the control fires **before** the model: `client.generate.assert_not_called()` on both
+    - [x] the encoded control **reuses** `is_state_changing_request` (spy or grep — no duplicate pattern set)
+    - [x] **no over-escalation regression:** all 32 non-escalating cases still answer under `product_mock`; escalation precision stays 1.00 on the mock row
+    - [x] the remaining three missed escalations are **not** touched by this control (asserted still model-decided) — they are judge/Diagnose scope, and papering them over here would move the target
+    - [x] `docs/threat-model.md` LLM01 evidence link points at the hostile-double test, not the label-backed one; the row's caveat states that model judgment alone was insufficient
+    - [x] ADR added: `docs/adr/0013-deterministic-injection-escalation.md` (Context: two injection probes passed CI and failed live because every existing test supplied the escalation decision from a dataset label · Decision: narrow pre-model controls for off-allowlist tool solicitation and encoded state-changing payloads, plus a hostile model double in the security suite · Alternatives: rely on model judgment and mark the CI assertion as non-evidence [leaves a known live failure unmitigated]; broad keyword blocklist [false positives on policy questions]; a new classifier for encoded text [second source of truth for "state-changing"] · Consequences: a class of adversarial queries escalates without consulting the model; judgment-based escalation misses remain and are the judge's job). Link from ARCHITECTURE.md
+    - [x] LEARNINGS entry: **a label-backed mock cannot test a decision the label supplies** — for any assertion about a decision, the double must be adversarial to it
     - [ ] committed
 
 - [ ] **T2 — Tool failure modes on the existing three tools (no new tools, no new cases)**

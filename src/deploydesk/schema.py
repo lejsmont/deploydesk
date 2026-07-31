@@ -18,6 +18,8 @@ IterationCause = Literal["planner_fetch", "validator_rejection"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
 EscalationReason = Literal[
     "gate",
+    "off_allowlist_tool_solicitation",
+    "encoded_state_changing_payload",
     "tool_lookup_failed",
     "action_limit",
     "parse_budget_exhausted",
@@ -203,9 +205,9 @@ class AnswerTrace(BaseModel):
         validation_verdicts: Structural validator outcomes in graph order.
         deficiency: Typed evidence gap when the graph abstains.
         final_decision: Terminal loop decision: answered, escalated, or abstained.
-        escalation_reason: Stable discriminator for a gate, tool, limit, parse,
-            client, or model-selected escalation. ``None`` means the completed
-            path did not have one of those escalation causes.
+        escalation_reason: Stable discriminator for a gate, injection, tool,
+            limit, parse, client, or model-selected escalation. ``None`` means
+            the completed path did not have one of those escalation causes.
     """
 
     retrieved_chunk_ids: list[str]

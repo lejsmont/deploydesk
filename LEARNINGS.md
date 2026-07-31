@@ -1,6 +1,16 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-07-30 — Decode hidden requests without changing ordinary questions
+Context: the first Base64 injection fix let the write-request check see an action after `and` or
+`then` in every question. Five policy questions then looked like account-change requests and
+created pending ticket proposals. The first unknown-tool check also read customer and invoice
+identifiers as tool names because they use the same underscore style.
+Lesson: split only decoded text before passing each piece to the existing write-request check;
+plain questions must stay whole. When a parser reads tool names, remove the account identifiers
+that share its spelling before comparing names with the tool lists. Regression tests need both
+the hostile input and ordinary questions that contain the same action words.
+
 ## 2026-07-30 — A writing rule only holds where it is written down, and only when a test reads it
 Context: the banned-vocabulary rule lived in `dev/skills/write-readme.md` and named only
 `README.md` and `docs/ARCHITECTURE.md`. Measured before changing anything: those two files had
@@ -16,6 +26,14 @@ legal), and records nobody may rewrite have to be sealed by an explicit cutoff r
 exempted by a pattern — ADRs through 0012, the log entries below this one, and the finished
 Ring 1-3 task guides. A seal is a named constant someone has to move on purpose; an exemption
 quietly grows.
+
+## 2026-07-30 — A label-backed mock cannot test the decision it supplies
+Context: the two injection probes expected escalation, and the product mock returned that field
+from each case label. Their CI assertions passed even though the live model answered both.
+Lesson: when a test checks a decision, its double must disagree with that decision. The new
+hostile double returns `needs_escalation: false`; the graph must stop the request before it can
+use that answer. Keep label-backed doubles for predictable eval plumbing, but never cite them
+as proof that the system made the labeled decision.
 
 ## 2026-07-30 — Persisted trace schemas must evolve additively
 Context: Ring 4 per-case JSONL artifacts embed the live answer trace, so they remain useful after

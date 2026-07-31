@@ -232,7 +232,7 @@ def post_query(
 
     try:
         started = time.perf_counter()
-        # why: Writes and blank input finish at the graph gate, so model configuration is unnecessary.
+        # why: Every gate-terminal request finishes before generation, so model configuration is unnecessary.
         client = (
             None
             if terminates_at_gate(request.question)

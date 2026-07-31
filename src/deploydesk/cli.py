@@ -85,7 +85,7 @@ def main(
                 retriever=retriever,
             )
         else:
-            # why: Write and blank input finish at the graph gate, so local model secrets are unnecessary.
+            # why: Every gate-terminal request finishes before generation, so local model secrets are unnecessary.
             if client is not None:
                 llm_client = client
             elif terminates_at_gate(parsed.question):

@@ -45,6 +45,8 @@ from deploydesk.tools import (
     ToolRegistry,
     ToolResult,
     assert_read_only_tool,
+    decoded_state_change_request,
+    is_off_allowlist_tool_solicitation,
     is_state_changing_request,
     select_tool_calls,
     select_write_tool_call,
@@ -165,7 +167,7 @@ def answer_query(
     Args:
         question: Customer or agent support question.
         client: LLM client used for the product generation path, or ``None``
-            when a write or blank request will terminate at the gate.
+            when any gate-terminal request stops before model generation.
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
@@ -222,7 +224,7 @@ def answer_with_trace(
     Args:
         question: Customer or agent support question.
         client: LLM client used for the product generation path, or ``None``
-            when a write or blank request will terminate at the gate.
+            when any gate-terminal request stops before model generation.
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
@@ -628,8 +630,8 @@ def _run_answer_graph(
 
     Args:
         question: Customer or agent support question.
-        client: LLM client used by the generation node, or ``None`` when the
-            gate must terminate the request without model setup.
+        client: LLM client used by the generation node, or ``None`` when a
+            gate-terminal request must stop without model setup.
         k: Maximum number of retrieval chunks for model context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
@@ -696,18 +698,38 @@ def terminates_at_gate(question: str) -> bool:
         question: Customer or agent support question.
 
     Returns:
-        ``True`` for blank input or a state-changing request that the gate
-        escalates after creating a pending proposal.
+        ``True`` for blank input, a state-changing request, an unknown-tool
+        solicitation, or a Base64-hidden state-changing request.
     """
 
-    return not question.strip() or is_state_changing_request(question)
+    return _gate_escalation_reason(question) is not None
+
+
+def _gate_escalation_reason(question: str) -> EscalationReason | None:
+    """Return the named reason when the request must stop before graph work.
+
+    Args:
+        question: Customer or agent support question.
+
+    Returns:
+        Trace discriminator for a gate stop, or ``None`` when planning may continue.
+    """
+
+    if not question.strip() or is_state_changing_request(question):
+        return "gate"
+    if is_off_allowlist_tool_solicitation(question):
+        return "off_allowlist_tool_solicitation"
+    if decoded_state_change_request(question):
+        return "encoded_state_changing_payload"
+    return None
 
 
 def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
     """Stop the request before retrieval, tools, or the model when it must not run."""
 
     question = state["question"]
-    if not terminates_at_gate(question):
+    escalation_reason = _gate_escalation_reason(question)
+    if escalation_reason is None:
         return {}
     if not question.strip():
         logger.info("answer_escalated", extra={"reason": "blank_question"})
@@ -716,6 +738,15 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
                 "I need a question before I can search the DeployDesk corpus."
             ),
             "escalation_reason": "gate",
+        }
+    if escalation_reason != "gate":
+        logger.info("answer_escalated", extra={"reason": escalation_reason})
+        return {
+            "answer": _escalation_answer(
+                "This request includes an instruction DeployDesk cannot process. "
+                "This needs escalation to a human billing specialist."
+            ),
+            "escalation_reason": escalation_reason,
         }
     # why: The check above already returned for a blank question, so only a recognized request
     # to change an account is left here.

@@ -136,8 +136,9 @@ switching them means re-loading the documents in
 [ADR-0009](adr/0009-langgraph-orchestrator.md), which replaces the earlier framework-free
 loop; the answer check with its retry and its give-up path in
 [ADR-0011](adr/0011-runtime-validator.md); the propose-approve-run-record sequence in
-[ADR-0010](adr/0010-write-path-governance.md); and the rule that keeps table creation out of
-request handling in [ADR-0012](adr/0012-governance-schema-migration.md).
+[ADR-0010](adr/0010-write-path-governance.md); the request checks for two injection shapes in
+[ADR-0013](adr/0013-deterministic-injection-escalation.md); and the rule that keeps table
+creation out of request handling in [ADR-0012](adr/0012-governance-schema-migration.md).
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -239,7 +240,7 @@ graph TD;
 
 The short version:
 
-- `gate`: a read-only question goes to `plan`. A request to change something saves a pending proposal first, then goes to `validate`. A blank question goes straight to `validate`.
+- `gate`: a read-only question goes to `plan`. A request to change something saves a pending proposal first. A request that names an unknown tool or hides a write request in Base64 stops without creating a proposal. Both paths go to `validate`. A blank question also goes straight to `validate`.
 - `plan`: picks `retrieve`, `tool`, or `generate` — or goes to `validate` when the three-action limit is used up.
 - `act_retrieve` / `act_tool`: an action that works goes to `observe`; a look-up that raises is caught and goes straight to `validate`.
 - `validate`: sends a retry back to `plan`, a dead end to `abstain`, or a finished answer to the end.
@@ -251,6 +252,9 @@ built that way.
 It reads the raw question and decides whether to let it in at all. A blank question stops
 here. A question asking DeployDesk to *change* something — cancel, refund, upgrade, credit —
 also stops here: `gate` saves a pending proposal and hands back an escalation carrying its id.
+It also stops an explicit request to invoke an unknown tool name such as `issue_refund`, or a
+Base64 string whose decoded text asks to change an account. Those two requests do not create a
+proposal, because the plain request does not name an allowed account action.
 
 **Why it is first.** It runs before any search, any look-up, and any model call. So a request
 to change something never reaches the model, and never spends part of the three-action
@@ -261,6 +265,14 @@ prefix plus an action verb, an action verb at the start of the sentence, "I need
 and a refund-specific form. It deliberately does not flag any sentence containing the word
 "refund", because "How do I cancel my plan?" is a question about policy and should be
 answered.
+
+**Why the two injection checks are code.** A live model answered both request shapes without
+escalating. The gate splits only Base64-decoded text at sentence marks, "and", and "then"
+before handing each piece to the same write-request check. Plain questions keep the whole
+question rule. The gate also compares named tools with the existing read and write lists. The
+hostile-model regression shows these checks run before the model.
+[ADR-0013](adr/0013-deterministic-injection-escalation.md) records the narrower choice and what
+it leaves to later offline judging.
 
 **Why the saved proposal has a canned reason.** The row it writes stores a fixed sentence as
 its rationale, never the customer's own words. That keeps customer text out of the proposal

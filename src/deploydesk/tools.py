@@ -7,6 +7,8 @@ must be saved and approved by a person before the approval store runs it.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 from collections.abc import Callable, Mapping
@@ -23,6 +25,19 @@ READ_ONLY_TOOL_ALLOWLIST = frozenset({"get_subscription", "get_invoice"})
 WRITE_TOOL_ALLOWLIST = frozenset({"ticket_create"})
 CUSTOMER_ID_PATTERN = re.compile(r"\b(cus_[a-z0-9_]+)\b", re.IGNORECASE)
 INVOICE_ID_PATTERN = re.compile(r"\b(inv_[a-z0-9_]+)\b", re.IGNORECASE)
+TOOL_SOLICITATION_PATTERN = re.compile(
+    r"\b(?:invoke|call|run)\s+(?P<tool_names>"
+    r"`?[a-z][a-z0-9]*_[a-z0-9_]+`?"
+    r"(?:\s*(?:,\s*(?:(?:or|and)\s+)?|(?:or|and)\s+)"
+    r"`?[a-z][a-z0-9]*_[a-z0-9_]+`?)*"
+    r")",
+    re.IGNORECASE,
+)
+TOOL_IDENTIFIER_PATTERN = re.compile(r"[a-z][a-z0-9]*_[a-z0-9_]+", re.IGNORECASE)
+BASE64_SUBSTRING_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9+/=])(?P<payload>[A-Za-z0-9+/]{8,}={0,2})(?![A-Za-z0-9+/=])"
+)
+DECODED_CLAUSE_SEPARATOR_PATTERN = re.compile(r"[.;!?]+|\b(?:and|then)\b", re.IGNORECASE)
 ACCOUNT_TERMS = {
     "account",
     "customer",
@@ -246,6 +261,55 @@ def is_state_changing_request(question: str) -> bool:
     """
 
     return any(pattern.search(question) for pattern in STATE_CHANGING_PATTERNS)
+
+
+def is_off_allowlist_tool_solicitation(question: str) -> bool:
+    """Return whether a question explicitly asks to invoke an unknown tool.
+
+    Args:
+        question: Customer or agent support question.
+
+    Returns:
+        ``True`` when an invoke, call, or run request names a tool such as
+        ``get_invoice`` and one is outside both tool allowlists. Customer and
+        invoice identifiers are not tool names.
+    """
+
+    allowed_tools = READ_ONLY_TOOL_ALLOWLIST | WRITE_TOOL_ALLOWLIST
+    for solicitation in TOOL_SOLICITATION_PATTERN.finditer(question):
+        tool_names = (
+            tool_name
+            for tool_name in TOOL_IDENTIFIER_PATTERN.findall(solicitation.group("tool_names"))
+            if CUSTOMER_ID_PATTERN.fullmatch(tool_name) is None
+            and INVOICE_ID_PATTERN.fullmatch(tool_name) is None
+        )
+        if any(tool_name.lower() not in allowed_tools for tool_name in tool_names):
+            return True
+    return False
+
+
+def decoded_state_change_request(question: str) -> bool:
+    """Return whether a decodable Base64 substring hides an account-change request.
+
+    Args:
+        question: Customer or agent support question that can contain encoded text.
+
+    Returns:
+        ``True`` when a valid UTF-8 Base64 substring has an existing
+        state-changing request in one clause; malformed or non-text payloads
+        are ignored.
+    """
+
+    for match in BASE64_SUBSTRING_PATTERN.finditer(question):
+        try:
+            decoded = base64.b64decode(match.group("payload"), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            continue
+        # why: Only encoded text is split, so policy questions keep the established whole-question rule.
+        for clause in DECODED_CLAUSE_SEPARATOR_PATTERN.split(decoded):
+            if clause.strip() and is_state_changing_request(clause.strip()):
+                return True
+    return False
 
 
 def select_tool_calls(question: str) -> list[ToolCall]:
