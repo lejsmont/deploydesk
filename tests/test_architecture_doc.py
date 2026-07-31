@@ -263,6 +263,7 @@ def test_architecture_doc_walks_s1_through_s4_examples_through_agent_nodes() -> 
         "gate → validate → END",
         "gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → "
         "generate → validate → END",
+        "gate → plan → act_tool → validate → END",
         "gate → plan → act_retrieve → observe → plan → generate → validate → plan → "
         "act_retrieve → observe → plan → generate → validate → abstain → END",
     ):
@@ -326,9 +327,12 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     assert "Raises:" not in text
     assert '**Example:** *"Can I get a refund after 40 days on a renewal?"*' in text
     # why: Compared against rewrapped text so improving the prose cannot fail the test;
-    # what is pinned is that obs.py is described, not lumped in with the command shims.
+    # what is pinned is that obs.py owns log fields for both log lines, not command shims.
     unwrapped = " ".join(text.split())
-    assert "`obs.py` is the structured HTTP request-logging" in unwrapped
+    assert (
+        "`obs.py` owns the approved log fields for the HTTP request line and the "
+        "answer-graph trace line." in unwrapped
+    )
     assert "`obs.py`, `src/app.py`" not in unwrapped
 
 
@@ -394,6 +398,15 @@ def test_architecture_doc_links_governance_schema_migration_decision() -> None:
 
     assert "ADR-0012" in text
     assert "adr/0012-governance-schema-migration.md" in text
+
+
+def test_architecture_doc_links_stale_account_data_decision() -> None:
+    """Assert the system map links the fixture-date comparison decision."""
+
+    text = _doc_text()
+
+    assert "ADR-0014" in text
+    assert "adr/0014-stale-account-data.md" in text
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:

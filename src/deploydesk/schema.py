@@ -20,12 +20,19 @@ EscalationReason = Literal[
     "gate",
     "off_allowlist_tool_solicitation",
     "encoded_state_changing_payload",
+    # why: Data dumps stored outside this repository may use this legacy reason, so keep parsing it.
     "tool_lookup_failed",
+    "tool_timeout",
+    "tool_unavailable",
+    "tool_not_found",
+    "tool_ambiguous",
+    "tool_data_stale",
     "action_limit",
     "parse_budget_exhausted",
     "llm_client_error",
     "model_chosen",
 ]
+ToolOutcome = Literal["ok", "not_found", "ambiguous", "stale", "unavailable", "timeout"]
 ProposalStatus = Literal["pending", "rejected", "executed"]
 ProposalAuditEventType = Literal[
     "proposal_created",
@@ -138,12 +145,14 @@ class TraceToolCall(BaseModel):
     """Read-only tool invocation recorded for proto-observability.
 
     Attributes:
-        name: Allowlisted tool name that ran.
+        name: Allowlisted tool name that the graph attempted to run.
         args: String arguments supplied to the tool.
+        outcome: Whether the look-up returned data or the named failure that stopped it.
     """
 
     name: str
     args: dict[str, str]
+    outcome: ToolOutcome = "ok"
 
 
 class RetrievedChunk(BaseModel):
@@ -196,7 +205,7 @@ class AnswerTrace(BaseModel):
         retrieval_steps: Issued retrieval queries and their ranked hits. This
             preserves query rewrites and ranks without changing the legacy
             ``retrieved_chunk_ids`` field used by retrieval parity checks.
-        tool_calls: Read-only tool calls executed while answering.
+        tool_calls: Read-only tool calls attempted while answering, with each outcome.
         act_observe_iterations: Completed retrieval or tool action/observation
             pairs before generation.
         iteration_causes: Why each completed action was scheduled. A

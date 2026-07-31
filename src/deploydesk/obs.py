@@ -58,7 +58,17 @@ def _query_metadata(query: str) -> dict[str, int | str]:
 
 
 def _tool_call_metadata(tool_call: TraceToolCall) -> dict[str, object]:
+    """Return safe log fields for one attempted read-only tool call.
+
+    Args:
+        tool_call: Trace entry whose argument values must remain out of logs.
+
+    Returns:
+        Tool name, argument keys, and the safe lookup outcome.
+    """
+
     return {
         "name": tool_call.name,
         "arg_keys": sorted(tool_call.args),
+        "outcome": tool_call.outcome,
     }

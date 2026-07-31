@@ -15,7 +15,14 @@ from deploydesk.answer import answer_query, answer_with_trace, baseline_extract,
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
-from deploydesk.tools import ToolResult
+from deploydesk.tools import (
+    DEFAULT_FIXTURES_DIR,
+    ToolCall,
+    ToolResult,
+    ToolTimeoutError,
+    ToolUnavailableError,
+    get_subscription,
+)
 
 
 class HostileLLMClient:
@@ -653,19 +660,26 @@ def test_answer_query_retry_client_error_fails_closed_to_escalation(tmp_path: Pa
 
 
 @pytest.mark.parametrize(
-    "lookup_error",
-    [KeyError("missing subscription fixture"), ValueError("missing subscription fixture")],
-    ids=["key_error", "value_error"],
+    ("lookup_error", "expected_outcome", "expected_reason"),
+    [
+        (KeyError("missing subscription fixture"), "unavailable", "tool_unavailable"),
+        (ValueError("missing subscription fixture"), "not_found", "tool_not_found"),
+    ],
+    ids=["unmapped_key_error", "not_found"],
 )
 def test_answer_graph_tool_lookup_error_fails_closed_without_model_call(
     tmp_path: Path,
     lookup_error: Exception,
+    expected_outcome: str,
+    expected_reason: str,
 ) -> None:
     """Assert selected read-only tool lookup failures bypass model generation.
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through injected dependencies.
         lookup_error: Registered tool failure that must trigger escalation.
+        expected_outcome: Trace outcome that makes the failed attempt inspectable.
+        expected_reason: Named escalation reason for this failure type.
     """
 
     def retrieve_policy_context(question: str, k: int, chroma_dir: Path) -> list[Chunk]:
@@ -709,9 +723,187 @@ def test_answer_graph_tool_lookup_error_fails_closed_without_model_call(
     assert run.answer.needs_escalation is True
     assert run.answer.citations == []
     assert "could not safely resolve" in run.answer.text
-    assert run.trace.tool_calls == []
+    assert run.trace.tool_calls[0].outcome == expected_outcome
     assert run.trace.final_decision == "escalated"
-    assert run.trace.escalation_reason == "tool_lookup_failed"
+    assert run.trace.escalation_reason == expected_reason
+
+
+def test_answer_graph_timeout_error_fails_closed_and_records_the_attempt(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert a timed-out lookup cannot escape the graph or disappear from its trace.
+
+    Args:
+        tmp_path: Pytest-managed directory passed through the injected tool.
+        caplog: Pytest log capture fixture for the safe failed-call trace record.
+    """
+
+    timed_out_tool = Mock(side_effect=TimeoutError("billing API timed out"))
+    client = Mock()
+    caplog.set_level("INFO", logger="deploydesk.answer")
+
+    run = answer_with_trace(
+        "What plan is customer cus_acme on?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        fixtures_dir=tmp_path / "fixtures",
+        retriever=Mock(),
+        tool_registry={"get_subscription": timed_out_tool},
+    )
+
+    timed_out_tool.assert_called_once_with(
+        customer_id="cus_acme",
+        fixtures_dir=tmp_path / "fixtures",
+    )
+    client.generate.assert_not_called()
+    assert run.answer.needs_escalation is True
+    assert run.trace.escalation_reason == "tool_timeout"
+    assert run.trace.tool_calls[0].outcome == "timeout"
+    trace_records = [record for record in caplog.records if record.message == "answer_trace"]
+    assert len(trace_records) == 1
+    assert trace_records[0].tool_calls == [
+        {"name": "get_subscription", "arg_keys": ["customer_id"], "outcome": "timeout"}
+    ]
+
+
+def test_answer_graph_missing_fixture_source_fails_closed_and_records_unavailable(
+    tmp_path: Path,
+) -> None:
+    """Assert an unreadable fixture source becomes a visible unavailable tool outcome.
+
+    Args:
+        tmp_path: Pytest-managed parent directory without the requested fixture file.
+    """
+
+    client = Mock()
+
+    run = answer_with_trace(
+        "What plan is customer cus_acme on?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        fixtures_dir=tmp_path / "missing-fixtures",
+        retriever=Mock(),
+        tool_registry={"get_subscription": get_subscription},
+    )
+
+    client.generate.assert_not_called()
+    assert run.answer.needs_escalation is True
+    assert run.trace.escalation_reason == "tool_unavailable"
+    assert run.trace.tool_calls[0].outcome == "unavailable"
+
+
+@pytest.mark.parametrize(
+    (
+        "question",
+        "tool",
+        "fixtures_dir",
+        "planned_tool_call",
+        "expected_outcome",
+        "expected_reason",
+    ),
+    [
+        (
+            "What plan is customer cus_acme on?",
+            Mock(side_effect=ToolTimeoutError("billing API timed out")),
+            DEFAULT_FIXTURES_DIR,
+            None,
+            "timeout",
+            "tool_timeout",
+        ),
+        (
+            "What plan is customer cus_acme on?",
+            Mock(side_effect=ToolUnavailableError("billing API is unavailable")),
+            DEFAULT_FIXTURES_DIR,
+            None,
+            "unavailable",
+            "tool_unavailable",
+        ),
+        (
+            "What plan is customer cus_missing on?",
+            get_subscription,
+            DEFAULT_FIXTURES_DIR,
+            None,
+            "not_found",
+            "tool_not_found",
+        ),
+        (
+            "What plan is customer cus_ambiguous on?",
+            get_subscription,
+            DEFAULT_FIXTURES_DIR / "tool-failures" / "ambiguous",
+            None,
+            "ambiguous",
+            "tool_ambiguous",
+        ),
+        (
+            "What plan is customer cus_stale on?",
+            get_subscription,
+            DEFAULT_FIXTURES_DIR / "tool-failures" / "stale",
+            None,
+            "stale",
+            "tool_data_stale",
+        ),
+        (
+            "What plan is customer cus_acme on?",
+            Mock(side_effect=AssertionError("the rejected tool must not run")),
+            DEFAULT_FIXTURES_DIR,
+            ToolCall(name="issue_refund", args={}),
+            "unavailable",
+            "tool_unavailable",
+        ),
+    ],
+    ids=["timeout", "unavailable", "not_found", "ambiguous", "stale", "off_allowlist"],
+)
+def test_answer_graph_tool_failure_modes_escalate_with_a_visible_attempt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    question: str,
+    tool: object,
+    fixtures_dir: Path,
+    planned_tool_call: ToolCall | None,
+    expected_outcome: str,
+    expected_reason: str,
+) -> None:
+    """Assert every required lookup failure stops before model-generated account claims.
+
+    Args:
+        tmp_path: Pytest-managed path that the injected retriever must not use.
+        monkeypatch: Pytest fixture that selects a rejected tool for the allowlist case.
+        question: Support question that selects the fixture identifier for this mode.
+        tool: Read-only subscription tool implementation for this failure mode.
+        fixtures_dir: Committed fixture variant backing the lookup when it reads data.
+        planned_tool_call: Rejected call injected for the off-allowlist case.
+        expected_outcome: Outcome recorded for the attempted call.
+        expected_reason: Named reason recorded for the terminal escalation.
+    """
+
+    if planned_tool_call is not None:
+        monkeypatch.setattr(answer_module, "select_tool_calls", lambda _: [planned_tool_call])
+    client = Mock()
+
+    run = answer_with_trace(
+        question,
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        fixtures_dir=fixtures_dir,
+        retriever=Mock(),
+        tool_registry={
+            planned_tool_call.name if planned_tool_call is not None else "get_subscription": tool
+        },  # type: ignore[dict-item]
+    )
+
+    client.generate.assert_not_called()
+    if planned_tool_call is not None:
+        assert isinstance(tool, Mock)
+        tool.assert_not_called()
+    assert run.answer.needs_escalation is True
+    assert "could not safely resolve" in run.answer.text
+    assert run.trace.tool_calls[0].name == (
+        planned_tool_call.name if planned_tool_call is not None else "get_subscription"
+    )
+    assert run.trace.tool_calls[0].outcome == expected_outcome
+    assert run.trace.escalation_reason == expected_reason
+    assert run.trace.final_decision == "escalated"
 
 
 def test_answer_query_account_question_runs_subscription_tool(tmp_path: Path) -> None:
@@ -842,7 +1034,7 @@ def test_answer_with_trace_records_retrieval_tools_and_final_decision(
     assert len(trace_records) == 1
     assert trace_records[0].retrieved_chunk_ids == ["plans-and-pricing.md::chunk-0"]
     assert trace_records[0].tool_calls == [
-        {"name": "get_subscription", "args": {"customer_id": "cus_acme"}}
+        {"name": "get_subscription", "arg_keys": ["customer_id"], "outcome": "ok"}
     ]
     assert trace_records[0].final_decision == "answered"
 

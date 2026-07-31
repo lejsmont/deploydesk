@@ -74,6 +74,18 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
     assert LIVE_RUNNER not in RUNNERS
 
 
+def test_case_result_parses_legacy_tool_lookup_failure_reason() -> None:
+    """Assert an external dump from before named tool outcomes remains readable."""
+
+    sample_path = eval_module.DEFAULT_RESULTS_DIR / "sample-case-result.jsonl"
+    legacy_record = json.loads(sample_path.read_text(encoding="utf-8").splitlines()[0])
+    legacy_record["trace"]["escalation_reason"] = "tool_lookup_failed"
+
+    parsed = CaseResult.model_validate(legacy_record)
+
+    assert parsed.trace.escalation_reason == "tool_lookup_failed"
+
+
 def test_chained_eval_case_requires_subscription_then_plan_policy() -> None:
     """Assert the T3b eval case labels the account lookup and derived policy evidence."""
 

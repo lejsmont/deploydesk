@@ -12,6 +12,7 @@ import binascii
 import json
 import re
 from collections.abc import Callable, Mapping
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,28 @@ STATE_CHANGING_PATTERNS = (
         re.IGNORECASE,
     ),
 )
+# why: A record that lags its fixture file by more than one quarter cannot safely describe an account.
+MAX_FIXTURE_AGE_DAYS = 90
+
+
+class ToolError(Exception):
+    """Base class for a read-only tool failure the answer graph can classify safely."""
+
+
+class ToolTimeoutError(ToolError, TimeoutError):
+    """Raised when a read-only look-up exceeds its allowed response time."""
+
+
+class ToolUnavailableError(ToolError):
+    """Raised when a read-only tool cannot reach or read its backing fixture source."""
+
+
+class ToolAmbiguousError(ToolError):
+    """Raised when one fixture identifier matches more than one current record."""
+
+
+class ToolDataStaleError(ToolError):
+    """Raised when a fixture record is older than the configured data-age limit."""
 
 
 class ToolNotAllowedError(ValueError):
@@ -125,13 +148,19 @@ def get_subscription(
         Matching subscription record.
 
     Raises:
+        ToolAmbiguousError: If more than one fixture record has the customer identifier.
+        ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
+            older than the newest ``as_of`` date in its fixture file.
+        ToolUnavailableError: If the fixture cannot be read or lacks a usable ``as_of`` date.
         ValueError: If no matching subscription exists.
     """
 
-    for subscription in _load_records(fixtures_dir / "subscriptions.json"):
-        if str(subscription["customer_id"]).lower() == customer_id.lower():
-            return subscription
-    raise ValueError(f"subscription not found for customer_id={customer_id!r}")
+    return _get_fixture_record(
+        fixtures_dir / "subscriptions.json",
+        identifier_field="customer_id",
+        identifier=customer_id,
+        record_kind="subscription",
+    )
 
 
 def get_invoice(
@@ -149,13 +178,19 @@ def get_invoice(
         Matching invoice record.
 
     Raises:
+        ToolAmbiguousError: If more than one fixture record has the invoice identifier.
+        ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
+            older than the newest ``as_of`` date in its fixture file.
+        ToolUnavailableError: If the fixture cannot be read or lacks a usable ``as_of`` date.
         ValueError: If no matching invoice exists.
     """
 
-    for invoice in _load_records(fixtures_dir / "invoices.json"):
-        if str(invoice["invoice_id"]).lower() == invoice_id.lower():
-            return invoice
-    raise ValueError(f"invoice not found for invoice_id={invoice_id!r}")
+    return _get_fixture_record(
+        fixtures_dir / "invoices.json",
+        identifier_field="invoice_id",
+        identifier=invoice_id,
+        record_kind="invoice",
+    )
 
 
 def ticket_create(
@@ -361,9 +396,165 @@ def select_write_tool_call(question: str) -> ToolCall:
 
 
 def _load_records(path: Path) -> list[dict[str, Any]]:
-    with path.open(encoding="utf-8") as file:
-        records = json.load(file)
+    """Load one fixture record list, translating unreadable data into a tool failure.
+
+    Args:
+        path: JSON file containing the records for one read-only tool.
+
+    Returns:
+        Copied fixture records ready for identifier and data-age checks.
+
+    Raises:
+        ToolUnavailableError: If the file cannot be read or is not a JSON list of objects.
+    """
+
+    try:
+        with path.open(encoding="utf-8") as file:
+            records = json.load(file)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ToolUnavailableError("read-only fixture source is unavailable") from exc
+    if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
+        raise ToolUnavailableError("read-only fixture records must be JSON objects")
     return [dict(record) for record in records]
+
+
+def _get_fixture_record(
+    path: Path,
+    *,
+    identifier_field: str,
+    identifier: str,
+    record_kind: str,
+) -> dict[str, Any]:
+    """Load, date-check, and return one record from a read-only fixture file.
+
+    Args:
+        path: JSON fixture file holding records of one kind.
+        identifier_field: Record key that identifies the requested record.
+        identifier: Customer or invoice identifier requested by the graph.
+        record_kind: Safe record label used in error messages only.
+
+    Returns:
+        The one matching fresh fixture record.
+
+    Raises:
+        ToolAmbiguousError: If the identifier matches multiple fixture records.
+        ToolDataStaleError: If the matching record is more than ``MAX_FIXTURE_AGE_DAYS``
+            older than the newest ``as_of`` date in the file.
+        ToolUnavailableError: If the file or any record's ``as_of`` date is unusable.
+        ValueError: If the fixture is empty or has no matching record.
+    """
+
+    records = _load_records(path)
+    # why: Check every source date before the identifier so a bad fixture cannot look absent.
+    reference_as_of = _newest_fixture_as_of(records)
+    record = _find_record(
+        records,
+        identifier_field=identifier_field,
+        identifier=identifier,
+        record_kind=record_kind,
+    )
+    _ensure_record_is_fresh(record, reference_as_of=reference_as_of)
+    return record
+
+
+def _find_record(
+    records: list[dict[str, Any]],
+    *,
+    identifier_field: str,
+    identifier: str,
+    record_kind: str,
+) -> dict[str, Any]:
+    """Return the one fixture record for an identifier, or raise its safe failure type.
+
+    Args:
+        records: Records already loaded from one read-only fixture.
+        identifier_field: Record key that identifies the requested record.
+        identifier: Customer or invoice identifier requested by the graph.
+        record_kind: Safe record label used in error messages only.
+
+    Returns:
+        The one matching fixture record.
+
+    Raises:
+        ToolAmbiguousError: If the identifier matches multiple fixture records.
+        ValueError: If no fixture record matches the identifier.
+    """
+
+    matches = [
+        record
+        for record in records
+        if str(record.get(identifier_field, "")).lower() == identifier.lower()
+    ]
+    if not matches:
+        raise ValueError(f"{record_kind} not found for {identifier_field}={identifier!r}")
+    if len(matches) > 1:
+        raise ToolAmbiguousError(
+            f"multiple {record_kind} records found for {identifier_field}={identifier!r}"
+        )
+    return matches[0]
+
+
+def _newest_fixture_as_of(records: list[dict[str, Any]]) -> date:
+    """Return the fixture-owned date against which every record's age is measured.
+
+    Args:
+        records: Records loaded from one read-only fixture file.
+
+    Returns:
+        Latest valid ``as_of`` date carried by that fixture file.
+
+    Raises:
+        ToolUnavailableError: If a record has no usable ``as_of`` date.
+
+    Assumes:
+        One fixture file is a snapshot from one source, so its latest record date
+        is the only repeatable date reference available to every lookup in that file.
+    """
+
+    return max(_record_as_of(record) for record in records)
+
+
+def _ensure_record_is_fresh(record: dict[str, Any], *, reference_as_of: date) -> None:
+    """Reject a record whose ``as_of`` date lags the rest of its fixture file.
+
+    Args:
+        record: One fixture record selected for a requested identifier.
+        reference_as_of: Newest date from the fixture file holding ``record``.
+
+    Raises:
+        ToolDataStaleError: If the record is more than ``MAX_FIXTURE_AGE_DAYS`` older
+            than the newest ``as_of`` date in its fixture file.
+        ToolUnavailableError: If the freshness date is absent or not an ISO date.
+    """
+
+    if reference_as_of - _record_as_of(record) > timedelta(days=MAX_FIXTURE_AGE_DAYS):
+        raise ToolDataStaleError(
+            "read-only fixture record is more than "
+            f"{MAX_FIXTURE_AGE_DAYS} days older than the newest as_of date in its fixture file"
+        )
+
+
+def _record_as_of(record: dict[str, Any]) -> date:
+    """Parse one record's source date or reject an unusable fixture field.
+
+    Args:
+        record: Fixture record whose source date must be read.
+
+    Returns:
+        Parsed ISO calendar date from the record's ``as_of`` field.
+
+    Raises:
+        ToolUnavailableError: If the record has no usable ``as_of`` date.
+    """
+
+    as_of_value = record.get("as_of")
+    if not isinstance(as_of_value, str):
+        raise ToolUnavailableError("read-only fixture record has no as_of date")
+    try:
+        as_of = date.fromisoformat(as_of_value)
+    except ValueError as exc:
+        raise ToolUnavailableError("read-only fixture record has an invalid as_of date") from exc
+    return as_of
 
 
 def _load_ticket_template(path: Path) -> dict[str, Any]:

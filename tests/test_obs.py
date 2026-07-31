@@ -54,7 +54,9 @@ def test_log_request_trace_emits_json_without_raw_query_or_tool_args(
         "event": "request_completed",
         "query": {"length": len(normalized_query), "sha256_16": payload["query"]["sha256_16"]},
         "retrieved_chunk_ids": ["subscriptions.md::chunk-0"],
-        "tool_calls": [{"name": "get_subscription", "arg_keys": ["customer_id", "email"]}],
+        "tool_calls": [
+            {"name": "get_subscription", "arg_keys": ["customer_id", "email"], "outcome": "ok"}
+        ],
         "act_observe_iterations": 0,
         "iteration_causes": [],
         "validation_verdicts": [],

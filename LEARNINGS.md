@@ -1,6 +1,35 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-07-31 — Keep customer identifiers out of answer-graph logs
+Context: `TraceToolCall.model_dump()` wrote `customer_id` values into the answer-graph log even
+though the request-log documentation promised only tool argument keys.
+
+Lesson: when two log lines report the same tool call, send both through the one function that
+returns approved fields. Test each full tool-call log dictionary with an argument value that must
+be absent.
+
+## 2026-07-31 — Fixture freshness needs a fixture-owned clock
+Context: the first stale-data check compared every record date with the computer date. The
+committed account fixtures all use `2026-07-31`, so a future test run would turn every look-up
+into an escalation even when no repository file had changed.
+
+Lesson: compare a record date with the newest date in its own fixture file when the fixture is a
+source snapshot. That keeps test and eval behavior stable while still catching one record that
+lags the rest of its source. [ADR-0014](docs/adr/0014-stale-account-data.md) records the 90-day
+limit and the separate work needed to detect a whole source snapshot that is old in the real
+world.
+
+## 2026-07-31 — Record a failed lookup before handing the request to a person
+Context: a read-only tool failure returned an escalation but left `trace.tool_calls` empty. The
+per-case eval record would then claim that no tool had run, even though the graph had tried one.
+
+Lesson: create the trace entry at the tool call site for both success and failure. Give each
+failure a small fixed label, so later diagnosis can distinguish a timeout, unavailable source,
+missing record, duplicate record, and old data without reading an exception message. Catch a new
+exception type as unavailable until its meaning has an explicit label, because an unhandled tool
+error turns an account lookup into a server error.
+
 ## 2026-07-30 — Decode hidden requests without changing ordinary questions
 Context: the first Base64 injection fix let the write-request check see an action after `and` or
 `then` in every question. Five policy questions then looked like account-change requests and

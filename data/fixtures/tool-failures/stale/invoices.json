@@ -1,0 +1,22 @@
+[
+  {
+    "invoice_id": "inv_stale",
+    "customer_id": "cus_acme",
+    "as_of": "2026-04-01",
+    "status": "paid",
+    "billing_period": "2026-07",
+    "amount_due_cents": 120000,
+    "credits_applied_cents": 25000,
+    "finalized": true
+  },
+  {
+    "invoice_id": "inv_stale_reference",
+    "customer_id": "cus_acme",
+    "as_of": "2026-07-31",
+    "status": "paid",
+    "billing_period": "2026-07",
+    "amount_due_cents": 120000,
+    "credits_applied_cents": 25000,
+    "finalized": true
+  }
+]

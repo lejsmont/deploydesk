@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient
+from deploydesk.obs import _tool_call_metadata
 from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
 from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 from deploydesk.schema import (
@@ -35,15 +36,20 @@ from deploydesk.schema import (
     EscalationReason,
     IterationCause,
     RetrievalStep,
+    ToolOutcome,
     TraceToolCall,
     ValidationVerdict,
 )
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     READ_ONLY_TOOLS,
+    ToolAmbiguousError,
     ToolCall,
+    ToolDataStaleError,
+    ToolNotAllowedError,
     ToolRegistry,
     ToolResult,
+    ToolUnavailableError,
     assert_read_only_tool,
     decoded_state_change_request,
     is_off_allowlist_tool_solicitation,
@@ -81,6 +87,7 @@ class _AnswerGraphState(TypedDict):
     proposal_store: ProposalStore
     chunks: list[Chunk]
     tool_results: list[ToolResult]
+    tool_calls: list[TraceToolCall]
     has_retrieved: bool
     next_action: NextAction | None
     planned_tool_call: ToolCall | None
@@ -518,7 +525,7 @@ def _answer_run(
     answer: Answer,
     chunks: list[Chunk],
     retrieval_steps: list[RetrievalStep],
-    tool_results: list[ToolResult],
+    tool_calls: list[TraceToolCall],
     act_observe_iterations: int,
     iteration_causes: list[IterationCause],
     validation_verdicts: list[ValidationVerdict],
@@ -535,10 +542,7 @@ def _answer_run(
     trace = AnswerTrace(
         retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
         retrieval_steps=retrieval_steps,
-        tool_calls=[
-            TraceToolCall(name=result.name, args=result.args)
-            for result in tool_results
-        ],
+        tool_calls=tool_calls,
         act_observe_iterations=act_observe_iterations,
         iteration_causes=iteration_causes,
         validation_verdicts=validation_verdicts,
@@ -550,7 +554,7 @@ def _answer_run(
         "answer_trace",
         extra={
             "retrieved_chunk_ids": trace.retrieved_chunk_ids,
-            "tool_calls": [tool_call.model_dump() for tool_call in trace.tool_calls],
+            "tool_calls": [_tool_call_metadata(tool_call) for tool_call in trace.tool_calls],
             "act_observe_iterations": trace.act_observe_iterations,
             "iteration_causes": trace.iteration_causes,
             "validation_verdicts": trace.validation_verdicts,
@@ -666,6 +670,7 @@ def _run_answer_graph(
             "proposal_store": proposal_store or PostgresProposalStore(),
             "chunks": [],
             "tool_results": [],
+            "tool_calls": [],
             "has_retrieved": False,
             "next_action": None,
             "planned_tool_call": None,
@@ -859,19 +864,57 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
             args=tool_call.args,
             data=tool(**tool_call.args, fixtures_dir=state["fixtures_dir"]),
         )
-    except (KeyError, ValueError) as exc:
+    except Exception as exc:
+        outcome, escalation_reason = _tool_failure_details(exc)
         logger.info(
             "answer_escalated",
-            extra={"reason": "tool_lookup_failed", "error_type": type(exc).__name__},
+            extra={"reason": escalation_reason, "error_type": type(exc).__name__},
         )
         return {
             "answer": _escalation_answer(
                 "I could not safely resolve the read-only account data needed for this request. "
                 "This needs escalation to a human billing specialist."
             ),
-            "escalation_reason": "tool_lookup_failed",
+            "tool_calls": [
+                *state["tool_calls"],
+                TraceToolCall(name=tool_call.name, args=tool_call.args, outcome=outcome),
+            ],
+            "escalation_reason": escalation_reason,
         }
-    return {"tool_results": [*state["tool_results"], tool_result]}
+    return {
+        "tool_results": [*state["tool_results"], tool_result],
+        "tool_calls": [
+            *state["tool_calls"],
+            TraceToolCall(name=tool_call.name, args=tool_call.args),
+        ],
+    }
+
+
+def _tool_failure_details(error: Exception) -> tuple[ToolOutcome, EscalationReason]:
+    """Map one tool error to the trace outcome and escalation reason the graph records.
+
+    Args:
+        error: Exception raised while the graph invokes an allowlisted read-only tool.
+
+    Returns:
+        Trace outcome and terminal escalation reason for the attempted look-up.
+    """
+
+    if isinstance(error, ToolNotAllowedError):
+        # why: A rejected tool name is a graph configuration fault, not a missing account record.
+        return "unavailable", "tool_unavailable"
+    if isinstance(error, TimeoutError):
+        return "timeout", "tool_timeout"
+    if isinstance(error, ToolUnavailableError):
+        return "unavailable", "tool_unavailable"
+    if isinstance(error, ToolAmbiguousError):
+        return "ambiguous", "tool_ambiguous"
+    if isinstance(error, ToolDataStaleError):
+        return "stale", "tool_data_stale"
+    if isinstance(error, ValueError):
+        return "not_found", "tool_not_found"
+    # why: A new tool exception must stop safely until its concrete semantics are reviewed.
+    return "unavailable", "tool_unavailable"
 
 
 def _route_after_action(state: _AnswerGraphState) -> Literal["observe", "validate"]:
@@ -953,7 +996,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
         answer,
         state["chunks"],
         state["retrieval_steps"],
-        state["tool_results"],
+        state["tool_calls"],
         state["act_observe_iterations"],
         state["iteration_causes"],
         validation_verdicts,
@@ -1019,7 +1062,7 @@ def _abstention_state(
         answer,
         state["chunks"],
         state["retrieval_steps"],
-        state["tool_results"],
+        state["tool_calls"],
         state["act_observe_iterations"],
         state["iteration_causes"],
         [*validation_verdicts, "abstained"],

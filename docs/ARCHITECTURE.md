@@ -118,7 +118,8 @@ shape: `config.py` reads environment variables and finds data files for the CLI,
 ingest, and retrieval code; `app.py` puts the `auth.py` check in front of HTTP `/query` and
 the proposal routes, so CLI calls and `/health` probes skip it; `embeddings.py` turns text
 into vectors for ingest, retrieval, and the baseline, using the `hash` default or the cached
-`local` ONNX model; and `obs.py` is the structured HTTP request-logging code. Separately,
+`local` ONNX model; and `obs.py` owns the approved log fields for the HTTP request line and the
+answer-graph trace line. Separately,
 `src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, and `src/governance.py` are
 one-line shims that keep the documented commands working.
 
@@ -138,7 +139,9 @@ loop; the answer check with its retry and its give-up path in
 [ADR-0011](adr/0011-runtime-validator.md); the propose-approve-run-record sequence in
 [ADR-0010](adr/0010-write-path-governance.md); the request checks for two injection shapes in
 [ADR-0013](adr/0013-deterministic-injection-escalation.md); and the rule that keeps table
-creation out of request handling in [ADR-0012](adr/0012-governance-schema-migration.md).
+creation out of request handling in [ADR-0012](adr/0012-governance-schema-migration.md); and the
+fixture-date comparison that stops old account data in
+[ADR-0014](adr/0014-stale-account-data.md).
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -307,10 +310,11 @@ so their rankings are untouched.
 
 ### `act_retrieve` and `act_tool` — the only two things this graph can do
 One searches the policy documents. The other runs a single read-only look-up from a fixed
-list of two. If a look-up fails — a name that is not on the list, an argument the tool will
-not take, a customer id with no fixture — the failure is caught right there and turned into
-an escalation that goes straight to `validate`. It is never retried and never guessed around,
-and only the error type is logged, never the message.
+list of two. If a look-up times out, cannot read its source, finds no record, finds two records,
+or finds a record more than 90 days older than the newest date in that fixture file, the graph
+records that attempted call and its result before it sends an escalation straight to `validate`.
+It is never retried or guessed around, and the logs keep only the tool name, argument keys, and
+result — never the error message or account values.
 
 **Why there are only two, and neither writes.** The one function that changes anything,
 `execute_write_tool` in `tools.py`, is never imported by `answer.py`. The graph cannot write
@@ -588,6 +592,11 @@ sequenceDiagram
 **Example:** *"Which feature of the current plan for cus_acme provides service-level agreement tracking?"* The CLI hands the question to the graph. The gate allows it, the planner calls `get_subscription`, and the graph reads the answer: this customer is on `Growth`. Knowing that, the next step searches for Growth policy chunks. The model answers from those chunks plus the account fact. The CLI prints the citations and a trace showing both look-ups.
 **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → END`.
 
+If the subscription look-up times out instead, `act_tool` stores `get_subscription` with the
+`timeout` result in the trace and stops before the policy search or model call. The customer gets
+the same human handoff without a made-up plan, and the trace says why the data was unavailable.
+**Graph path:** `gate → plan → act_tool → validate → END`.
+
 ### S4 - Retry, then decline when the evidence isn't there
 ```mermaid
 sequenceDiagram
@@ -708,12 +717,12 @@ copying them, so they can never disagree.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, and writes them to whichever store is selected. Contracts: its docstrings.
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - runs the read-only look-ups, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
+- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - runs the read-only look-ups, checks their fixture dates, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
 - [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its action exactly once, and reads back its history. Contracts: its docstrings.
 - [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
-- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes one structured log line per request, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and escalation reason, and a record of what evidence was missing. Contracts: its docstrings.
+- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, and escalation reason, and a record of what evidence was missing. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report with per-case JSONL evidence. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.

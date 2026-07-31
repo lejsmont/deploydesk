@@ -2,6 +2,7 @@
   {
     "invoice_id": "inv_acme_2026_07",
     "customer_id": "cus_acme",
+    "as_of": "2026-07-31",
     "status": "paid",
     "billing_period": "2026-07",
     "amount_due_cents": 120000,
@@ -11,6 +12,7 @@
   {
     "invoice_id": "inv_globex_2026_01",
     "customer_id": "cus_globex",
+    "as_of": "2026-07-31",
     "status": "open",
     "billing_period": "2026-01",
     "amount_due_cents": 980000,

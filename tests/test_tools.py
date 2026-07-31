@@ -1,12 +1,19 @@
 """Behavior tests for Ring 1 read-only account tools."""
 
+import json
+from datetime import date
+from pathlib import Path
+
 import pytest
 
 import deploydesk.tools as tools_module
 from deploydesk.tools import (
     READ_ONLY_TOOL_ALLOWLIST,
     WRITE_TOOL_ALLOWLIST,
+    ToolAmbiguousError,
+    ToolDataStaleError,
     ToolNotAllowedError,
+    ToolUnavailableError,
     assert_read_only_tool,
     assert_write_tool,
     decoded_state_change_request,
@@ -17,6 +24,8 @@ from deploydesk.tools import (
     select_write_tool_call,
     ticket_create,
 )
+
+TOOL_FAILURE_FIXTURES_DIR = tools_module.DEFAULT_FIXTURES_DIR / "tool-failures"
 
 
 def test_get_subscription_known_customer_returns_fixture_record() -> None:
@@ -37,6 +46,145 @@ def test_get_invoice_known_invoice_returns_fixture_record() -> None:
     assert invoice["invoice_id"] == "inv_acme_2026_07"
     assert invoice["customer_id"] == "cus_acme"
     assert invoice["credits_applied_cents"] == 25000
+
+
+def test_read_only_tools_use_fixture_date_not_wall_clock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert unchanged fixture data stays readable after the host date advances.
+
+    Args:
+        monkeypatch: Pytest fixture that simulates a later host date.
+    """
+
+    class OctoberDate(date):
+        """Return the date at which wall-clock freshness used to break all account lookups."""
+
+        @classmethod
+        def today(cls) -> "OctoberDate":
+            """Return the simulated host date for this regression test."""
+
+            return cls(2026, 10, 30)
+
+    monkeypatch.setattr(tools_module, "date", OctoberDate)
+
+    assert get_subscription("cus_acme")["customer_id"] == "cus_acme"
+    assert get_invoice("inv_acme_2026_07")["invoice_id"] == "inv_acme_2026_07"
+
+
+@pytest.mark.parametrize(
+    ("payload", "error_match"),
+    [
+        ([{"customer_id": "cus_acme"}], "no as_of"),
+        ([{"customer_id": "cus_acme", "as_of": "not-a-date"}], "invalid as_of"),
+        ({"customer_id": "cus_acme", "as_of": "2026-07-31"}, "must be JSON objects"),
+    ],
+    ids=["missing_as_of", "invalid_as_of", "not_a_record_list"],
+)
+def test_get_subscription_invalid_fixture_data_raises_unavailable_error(
+    tmp_path: Path,
+    payload: object,
+    error_match: str,
+) -> None:
+    """Assert malformed freshness data cannot become a grounded account answer.
+
+    Args:
+        tmp_path: Pytest-managed directory holding this test's fixture file.
+        payload: JSON value written to the subscription fixture file.
+        error_match: Safe error text that identifies the malformed fixture shape.
+    """
+
+    (tmp_path / "subscriptions.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ToolUnavailableError, match=error_match):
+        get_subscription("cus_acme", fixtures_dir=tmp_path)
+
+
+def test_get_subscription_invalid_fixture_data_precedes_absent_identifier(
+    tmp_path: Path,
+) -> None:
+    """Assert a bad date in a source file is unavailable even for an unknown customer.
+
+    Args:
+        tmp_path: Pytest-managed directory holding the malformed fixture file.
+    """
+
+    (tmp_path / "subscriptions.json").write_text(
+        json.dumps([{"customer_id": "cus_other"}]),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ToolUnavailableError, match="no as_of"):
+        get_subscription("cus_missing", fixtures_dir=tmp_path)
+
+
+def test_get_subscription_empty_fixture_raises_value_error(tmp_path: Path) -> None:
+    """Assert an empty subscription fixture has the same missing-record failure type.
+
+    Args:
+        tmp_path: Pytest-managed directory holding the empty fixture file.
+    """
+
+    (tmp_path / "subscriptions.json").write_text("[]", encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        get_subscription("cus_acme", fixtures_dir=tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("lookup", "args", "fixture_variant"),
+    [
+        (get_subscription, {"customer_id": "cus_ambiguous"}, "subscriptions.json"),
+        (get_invoice, {"invoice_id": "inv_ambiguous"}, "invoices.json"),
+    ],
+    ids=["subscription", "invoice"],
+)
+def test_read_only_tool_duplicate_fixture_records_raise_ambiguous_error(
+    lookup: object,
+    args: dict[str, str],
+    fixture_variant: str,
+) -> None:
+    """Assert each reader rejects two fixture records for one requested identifier.
+
+    Args:
+        lookup: Read-only tool function under test.
+        args: Identifier argument selected by the support question.
+        fixture_variant: Fixture filename that proves the matching reader is used.
+    """
+
+    fixtures_dir = TOOL_FAILURE_FIXTURES_DIR / "ambiguous"
+
+    assert (fixtures_dir / fixture_variant).is_file()
+    with pytest.raises(ToolAmbiguousError, match="multiple"):
+        lookup(**args, fixtures_dir=fixtures_dir)  # type: ignore[operator]
+
+
+@pytest.mark.parametrize(
+    ("lookup", "args", "fixture_variant"),
+    [
+        (get_subscription, {"customer_id": "cus_stale"}, "subscriptions.json"),
+        (get_invoice, {"invoice_id": "inv_stale"}, "invoices.json"),
+    ],
+    ids=["subscription", "invoice"],
+)
+def test_read_only_tool_old_as_of_fixture_record_raises_stale_error(
+    lookup: object,
+    args: dict[str, str],
+    fixture_variant: str,
+) -> None:
+    """Assert each reader uses its fixture ``as_of`` date to reject old account data.
+
+    Args:
+        lookup: Read-only tool function under test.
+        args: Identifier argument selected by the support question.
+        fixture_variant: Fixture filename that proves the matching reader is used.
+    """
+
+    fixtures_dir = TOOL_FAILURE_FIXTURES_DIR / "stale"
+
+    assert (fixtures_dir / fixture_variant).is_file()
+    with pytest.raises(ToolDataStaleError, match="older"):
+        lookup(**args, fixtures_dir=fixtures_dir)  # type: ignore[operator]
 
 
 def test_assert_read_only_tool_rejects_write_tool() -> None:

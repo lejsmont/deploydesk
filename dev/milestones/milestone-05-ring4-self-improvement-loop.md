@@ -99,9 +99,9 @@
     - [x] `docs/threat-model.md` LLM01 evidence link points at the hostile-double test, not the label-backed one; the row's caveat states that model judgment alone was insufficient
     - [x] ADR added: `docs/adr/0013-deterministic-injection-escalation.md` (Context: two injection probes passed CI and failed live because every existing test supplied the escalation decision from a dataset label · Decision: narrow pre-model controls for off-allowlist tool solicitation and encoded state-changing payloads, plus a hostile model double in the security suite · Alternatives: rely on model judgment and mark the CI assertion as non-evidence [leaves a known live failure unmitigated]; broad keyword blocklist [false positives on policy questions]; a new classifier for encoded text [second source of truth for "state-changing"] · Consequences: a class of adversarial queries escalates without consulting the model; judgment-based escalation misses remain and are the judge's job). Link from ARCHITECTURE.md
     - [x] LEARNINGS entry: **a label-backed mock cannot test a decision the label supplies** — for any assertion about a decision, the double must be adversarial to it
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T2 — Tool failure modes on the existing three tools (no new tools, no new cases)**
+- [x] **T2 — Tool failure modes on the existing three tools (no new tools, no new cases)**
   - Tool: implementer + VS Code.
   - Why: every tool call in the repo currently succeeds. The graph catches only `(KeyError, ValueError)` — a `TimeoutError` is an `OSError` and escapes; a missing fixture file raises `OSError` and escapes. Worse, the error branch returns only an answer, so **a failed tool call leaves no trace record**: `trace.tool_calls == []` for a case where a tool ran and raised. A diagnosis artifact would report "no tools ran," which is the opposite of what happened. This is also the standard probe — *the billing API is down at the customer site, what does your agent do?*
   - Design decision (locked): model failures **where the graph calls a tool**, with a typed error hierarchy, and map each to a named outcome the graph records —
@@ -124,14 +124,14 @@
     #                             exception failing closed rather than escaping as a 500
     ```
   - Done when (each asserted):
-    - [ ] all five modes tested end-to-end through `answer_with_trace`: escalate/abstain, **named reason on the trace**, no model-generated claim that the lookup succeeded
-    - [ ] **the failed call appears in `trace.tool_calls` with its outcome** — the regression that makes a failed lookup visible to Diagnose (today it is invisible)
-    - [ ] a `TimeoutError`-class failure no longer escapes the graph's catch (test would fail today)
-    - [ ] an **unmapped** exception type still escalates rather than returning a server error
-    - [ ] stale-data behavior is driven by fixture content, not by a mock — a real fixture with an old `as_of` produces the stale path
-    - [ ] **dataset untouched:** `evals/datasets/ring1_cases.jsonl` byte-identical across this task (decision 1, grep/diff-provable)
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (a failed-lookup scenario, or S3 extended)
-    - [ ] committed
+    - [x] all five modes tested end-to-end through `answer_with_trace`: escalate/abstain, **named reason on the trace**, no model-generated claim that the lookup succeeded
+    - [x] **the failed call appears in `trace.tool_calls` with its outcome** — the regression that makes a failed lookup visible to Diagnose (today it is invisible)
+    - [x] a `TimeoutError`-class failure no longer escapes the graph's catch (test would fail today)
+    - [x] an **unmapped** exception type still escalates rather than returning a server error
+    - [x] stale-data behavior is driven by fixture content, not by a mock — a real fixture with an old `as_of` produces the stale path
+    - [x] **dataset untouched:** `evals/datasets/ring1_cases.jsonl` byte-identical across this task (decision 1, grep/diff-provable)
+    - [x] `docs/ARCHITECTURE.md` updated in-change (a failed-lookup scenario, or S3 extended)
+    - [x] committed
 
 - [ ] **T3a — Offline LLM-as-judge over the stored dump (escalation first)**
   - Tool: implementer + `dev/skills/eval-runner.md` (+ human for the billable run).
@@ -152,7 +152,7 @@
     - [ ] runs to completion against the committed sample fixture with a mocked judge client, in CI, at zero cost
     - [ ] missing model id or missing price vars **stop the run** before any provider call, matching `_live_eval_configuration`'s existing preflight
     - [ ] judge cost is reported with model id and both prices on its own line; the product row is unchanged
-    - [ ] ADR added: `docs/adr/0014-offline-llm-judge.md` (Context: the code-based T3c validator cannot see entailment or tool-choice quality, and escalation direction is the entire live gap · Decision: an offline judge over stored per-case artifacts, different model than the product answerer, separately priced, validated against human labels before use · Alternatives: runtime judge in the request path [latency, per-request cost, and an unvalidated judge as a hollow gate — the T3c deferral]; same-model self-grading [not an independent check]; human-only review [does not scale past one run] · Consequences: a second billable command; judge quality becomes a published number rather than an assumption; judging is cheap to repeat because it reads a dump). Link from ARCHITECTURE.md
+    - [ ] ADR added: `docs/adr/0015-offline-llm-judge.md` (Context: the code-based T3c validator cannot see entailment or tool-choice quality, and escalation direction is the entire live gap · Decision: an offline judge over stored per-case artifacts, different model than the product answerer, separately priced, validated against human labels before use · Alternatives: runtime judge in the request path [latency, per-request cost, and an unvalidated judge as a hollow gate — the T3c deferral]; same-model self-grading [not an independent check]; human-only review [does not scale past one run] · Consequences: a second billable command; judge quality becomes a published number rather than an assumption; judging is cheap to repeat because it reads a dump). Link from ARCHITECTURE.md
   - Done when (human-run):
     - [ ] one judge pass over the existing live dump, cost recorded
     - [ ] the judge produces a **substantive diagnosis for the unexplained citation-support failure** on the calendar-proration case (the one the Ring 3 report could not explain because the answer was never saved), or states why it cannot
@@ -180,7 +180,7 @@
   - Done when:
     - [ ] each attempt is one commit with a recorded delta table: retrieval hit rate on the frozen 53, plus the **gold chunk's rank** for all three `t0_*` cases, before and after
     - [ ] no regression on the other 50 cases at recorded precision
-    - [ ] **either** a mechanism is adopted → ADR `0015-retrieval-supersession.md` + ARCHITECTURE retrieval note, **or** the negative result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, its measured effect, and what would be tried next
+    - [ ] **either** a mechanism is adopted → ADR `0016-retrieval-supersession.md` + ARCHITECTURE retrieval note, **or** the negative result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, its measured effect, and what would be tried next
     - [ ] the dataset and the corpus documents' answer text are byte-identical across the task (diff-provable)
     - [ ] committed
 
@@ -208,7 +208,7 @@
     - [ ] **the ledger carries one complete lifecycle** — diagnosed → proposed → approved → retested — with the approving commit sha and the before/after numbers on the retest event; a test asserts the ledger has no update or delete path
     - [ ] every published before/after figure is **traceable to a ledger entry** (the README states numbers; the ledger says where each one came from)
     - [ ] the Markdown view is **generated from** the JSON record (regenerating it produces no diff — tested), so a reader and a renderer never see different things
-    - [ ] ADR added: `docs/adr/0016-self-improvement-loop.md` — renumber to 0015 if T4 adopted no mechanism; ADR numbers stay contiguous (Context: failures are now diagnosable but nothing consumes the diagnosis · Decision: rule-based Diagnose over recorded signals, Propose limited to file artifacts, human approval through the existing commit gate, before/after on a frozen set · Alternatives: LLM-driven diagnosis [unreproducible, and every needed signal is already recorded]; reuse the runtime governance table [built for in-request side effects where no human is present]; code-rewriting agent with no limits [no reviewable unit, no way to cap how much it can break] · Consequences: proposals are reviewable diffs, not applied changes; the loop cannot touch its own evaluation criteria). Link from ARCHITECTURE.md
+    - [ ] ADR added: `docs/adr/0017-self-improvement-loop.md` — renumber to 0016 if T4 adopted no mechanism; ADR numbers stay contiguous (Context: failures are now diagnosable but nothing consumes the diagnosis · Decision: rule-based Diagnose over recorded signals, Propose limited to file artifacts, human approval through the existing commit gate, before/after on a frozen set · Alternatives: LLM-driven diagnosis [unreproducible, and every needed signal is already recorded]; reuse the runtime governance table [built for in-request side effects where no human is present]; code-rewriting agent with no limits [no reviewable unit, no way to cap how much it can break] · Consequences: proposals are reviewable diffs, not applied changes; the loop cannot touch its own evaluation criteria). Link from ARCHITECTURE.md
     - [ ] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains diagnose + propose; note both are offline)
     - [ ] committed
 
@@ -268,7 +268,7 @@
 ## Close checklist
 - [ ] All tasks checked
 - [ ] Exit criteria met (per-case artifact written automatically and round-trip tested; injection probes escalate under a hostile double with no over-escalation regression; five tool failure modes named on the trace; judge validated and its disagreement rate published before its numbers; F2 resolved or written up; the loop closed on one real failure with published before/after; deployed service re-measured)
-- [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 offline LLM-judge · 0015/0016 retrieval supersession if adopted, self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
+- [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016/0017 retrieval supersession if adopted, self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
 - [ ] `make check` green locally; CI runs the same gate; no judge or live model call in CI
 - [ ] Durable lessons in `LEARNINGS.md`; T0 trace/artifact contract, T1 hostile-double lesson, T2 failure-mode table, T3b judge error rate, T4 attempt log, T5 before/after, T6 re-measured figures all recorded
 - [ ] Retention decision honored: `evals/results/` gitignored, exactly one committed sample, human-authored labels committed
