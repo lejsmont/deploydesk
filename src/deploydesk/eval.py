@@ -41,7 +41,7 @@ from deploydesk.schema import (
     Answer,
     AnswerRun,
     AnswerTrace,
-    Citation,
+    CaseResult,
     Proposal,
 )
 
@@ -152,52 +152,6 @@ class EvalCase(BaseModel):
                 f"unexpected docs: {', '.join(unexpected_docs)}"
             )
         return self
-
-
-class CaseResult(BaseModel):
-    """Graded result for one runner on one eval case.
-
-    Attributes:
-        case_id: Stable eval case identifier.
-        category: Eval bucket copied from the case.
-        runner: Runner label.
-        checks: Pass/fail checks decided in code, not by a model.
-        passed: Whether every check passed and no hallucination was flagged.
-        hallucinated: Whether the answer ignored escalation or citation support.
-        expects_escalation: Expected escalation label from the dataset.
-        needs_escalation: Answer escalation decision.
-        escalation_error: Direction of a wrong escalation decision, if any.
-        answer_text: Customer-facing text returned for this case.
-        answer_confidence: Confidence returned with the answer.
-        retrieved_docs: Corpus docs retrieved for the case.
-        retrieved_chunk_ids: Corpus chunk ids retrieved for the case.
-        cited_docs: Corpus docs cited by the answer.
-        citations: Chunk-level citations returned by the answer.
-        tool_names: Read-only tool names recorded in the trace.
-        trace: Full execution trace returned by the answer path.
-        usage: Provider token delta for this case, when the runner exposes it.
-        latency_ms: Wall-clock latency for the case.
-    """
-
-    case_id: str
-    category: str
-    runner: str
-    checks: dict[str, bool]
-    passed: bool
-    hallucinated: bool
-    expects_escalation: bool
-    needs_escalation: bool
-    escalation_error: Literal["none", "missed", "over"]
-    answer_text: str
-    answer_confidence: float
-    retrieved_docs: list[str]
-    retrieved_chunk_ids: list[str]
-    cited_docs: list[str]
-    citations: list[Citation]
-    tool_names: list[str]
-    trace: AnswerTrace
-    usage: LLMUsage | None
-    latency_ms: float
 
 
 class EvalMetrics(BaseModel):
@@ -510,7 +464,7 @@ def write_results(report: EvalReport, *, results_path: Path) -> Path:
     rendered_records: list[str] = []
     for runner_report in report.reports:
         for result in runner_report.results:
-            rendered_records.append(json.dumps(result.model_dump(mode="json"), sort_keys=True))
+            rendered_records.append(json.dumps(result.model_dump(mode="json")))
     # why: Gitignored synthetic-case artifacts retain raw traces for offline diagnosis, unlike logs.
     results_path.write_text(
         "\n".join(rendered_records) + ("\n" if rendered_records else ""),
@@ -709,6 +663,7 @@ def _grade_case(
             expects_escalation=case.expects_escalation,
             needs_escalation=answer_run.answer.needs_escalation,
         ),
+        question=case.question,
         answer_text=answer_run.answer.text,
         answer_confidence=answer_run.answer.confidence,
         retrieved_docs=retrieved_docs,

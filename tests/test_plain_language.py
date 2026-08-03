@@ -5,7 +5,7 @@ the only place the words are defined and the two can never drift apart. Markdown
 prose only: fenced blocks, backticked spans, and link targets are code, not writing.
 
 Two records are sealed rather than exempt, because AGENTS.md forbids rewriting either one:
-ADRs up to `SEALED_ADR_THROUGH`, and `LEARNINGS.md` from `SEALED_LEARNINGS_FROM` downwards.
+ADRs up to `SEALED_ADR_THROUGH`, and the named `LEARNINGS.md` entry plus entries dated before it.
 """
 
 from __future__ import annotations
@@ -15,13 +15,16 @@ import io
 import re
 import tokenize
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
+
+import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 AGENTS_DOC = PROJECT_ROOT / "AGENTS.md"
 RULE_HEADING = "## Plain language"
 
-# why: AGENTS.md says nobody rewrites an ADR or an old log entry, so the check starts after them.
+# why: AGENTS.md says nobody rewrites an ADR or an old log entry, so the check omits those records.
 SEALED_ADR_THROUGH = 12
 SEALED_LEARNINGS_FROM = "## 2026-07-30 — Persisted trace schemas must evolve additively"
 # why: Finished task guides are a record of work already done, read the same way as an old ADR.
@@ -34,6 +37,7 @@ SEALED_MILESTONES = (
 # why: Single-star italics only; the rule text also uses ** for bold, which must not match.
 ITALIC_SPAN = re.compile(r"(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)")
 ADR_NUMBER = re.compile(r"^(\d{4})-")
+LEARNINGS_ENTRY_HEADING = re.compile(r"^## (?P<date>\d{4}-\d{2}-\d{2})(?:\s.*)?$")
 
 
 def _rule_section() -> str:
@@ -196,19 +200,61 @@ def _readable_text(path: Path) -> str:
         path: Markdown file.
 
     Returns:
-        The whole file, except that `LEARNINGS.md` stops at the sealed entry and `AGENTS.md`
-        drops the word list itself — the list defines the rule, so it cannot break it.
+        The whole file, except that `LEARNINGS.md` hides the named sealed entry and older entries,
+        while `AGENTS.md` drops the word list itself — the list defines the rule, so it cannot
+        break it.
     """
 
     text = path.read_text(encoding="utf-8")
     if path == PROJECT_ROOT / "LEARNINGS.md":
-        sealed = text.find(SEALED_LEARNINGS_FROM)
-        return text[:sealed] if sealed >= 0 else text
+        return _readable_learnings_text(text)
     if path == AGENTS_DOC:
         listed = ITALIC_SPAN.search(_rule_section())
         assert listed is not None
         return text.replace(listed.group(0), " ")
     return text
+
+
+def _readable_learnings_text(text: str) -> str:
+    """Hide the sealed learning entry and entries written before its date.
+
+    Args:
+        text: Whole ``LEARNINGS.md`` text.
+
+    Returns:
+        Text with sealed entries replaced by blank lines to keep report line numbers accurate.
+
+    Raises:
+        AssertionError: If an entry heading lacks an ISO date or the named seal is absent.
+    """
+
+    lines = text.splitlines(keepends=True)
+    heading_indexes = [index for index, line in enumerate(lines) if line.startswith("## ")]
+    entries: list[tuple[str, date, int, str]] = []
+    for position, start in enumerate(heading_indexes):
+        end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(lines)
+        heading = lines[start].rstrip("\n")
+        match = LEARNINGS_ENTRY_HEADING.fullmatch(heading)
+        assert match is not None, f"LEARNINGS.md:{start + 1} has an entry heading without a date"
+        try:
+            entry_date = date.fromisoformat(match.group("date"))
+        except ValueError as exc:
+            raise AssertionError(
+                f"LEARNINGS.md:{start + 1} has an invalid entry date: {match.group('date')}"
+            ) from exc
+        entries.append((heading, entry_date, start, "".join(lines[start:end])))
+
+    sealed_entries = [entry for entry in entries if entry[0] == SEALED_LEARNINGS_FROM]
+    assert len(sealed_entries) == 1, f"LEARNINGS.md has no unique '{SEALED_LEARNINGS_FROM}' entry"
+    sealed_date = sealed_entries[0][1]
+    first_heading = heading_indexes[0] if heading_indexes else len(lines)
+    rendered = ["".join(lines[:first_heading])]
+    for heading, entry_date, _start, entry_text in entries:
+        if heading == SEALED_LEARNINGS_FROM or entry_date < sealed_date:
+            rendered.append("\n" * entry_text.count("\n"))
+        else:
+            rendered.append(entry_text)
+    return "".join(rendered)
 
 
 _PATTERNS = [(word, _word_pattern(word)) for word in _listed_words()]
@@ -230,6 +276,48 @@ def test_learnings_seal_still_points_at_a_real_entry() -> None:
     text = (PROJECT_ROOT / "LEARNINGS.md").read_text(encoding="utf-8")
 
     assert SEALED_LEARNINGS_FROM in text
+
+
+def test_learnings_entries_require_a_date_in_every_heading() -> None:
+    """Assert an undated learning entry cannot silently escape the prose check."""
+
+    text = "\n".join(
+        [
+            "# LEARNINGS — code",
+            "## not-a-date — invalid entry",
+            "Context: A test fixture.",
+            "## 2026-07-30 — Persisted trace schemas must evolve additively",
+            "Context: The sealed entry.",
+        ]
+    )
+
+    with pytest.raises(AssertionError, match=r"LEARNINGS.md:2 has an entry heading without a date"):
+        _readable_learnings_text(text)
+
+
+def test_learnings_seal_uses_dates_not_file_position() -> None:
+    """Assert older appended entries stay sealed while newer entries remain checked."""
+
+    text = "\n".join(
+        [
+            "# LEARNINGS — code",
+            "## 2026-07-30 — Newer same-day entry",
+            "Context: same_day_marker",
+            SEALED_LEARNINGS_FROM,
+            "Context: seal_marker",
+            "## 2026-07-25 — Older appended entry",
+            "Context: older_marker",
+            "## 2026-08-03 — New appended entry",
+            "Context: newer_marker",
+        ]
+    )
+
+    readable = _readable_learnings_text(text)
+
+    assert "same_day_marker" in readable
+    assert "newer_marker" in readable
+    assert "seal_marker" not in readable
+    assert "older_marker" not in readable
 
 
 def test_every_file_names_the_concrete_thing() -> None:

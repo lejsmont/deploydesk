@@ -93,6 +93,12 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "make eval-live" in text
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
     assert "LIVE_EVAL_OUTPUT_USD_PER_MTOK" in text
+    assert "python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl" in text
+    assert "2026-07-31-live.jsonl` was made before questions were saved" in text
+    assert "export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>" in text
+    assert "JUDGE_MODEL" in text
+    assert "JUDGE_INPUT_USD_PER_MTOK" in text
+    assert "JUDGE_OUTPUT_USD_PER_MTOK" in text
     assert "YYYY-MM-DD-live.md" in text
     assert 'python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text
     assert (
@@ -121,6 +127,8 @@ def test_readme_documents_live_eval_dataset_scale_and_dependencies() -> None:
     assert "evals/datasets/ring1_cases.jsonl" in live_section
     assert "EMBEDDINGS=local python3 -m src.ingest" in live_section
     assert "du -sh .fastembed" in live_section
+    assert "different model id" in live_section
+    assert "does not run the agent again" in live_section
 
 
 def test_readme_documents_hash_and_local_embedding_modes() -> None:

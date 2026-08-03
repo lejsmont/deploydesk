@@ -245,6 +245,60 @@ def configured_live_eval_output_cost_per_mtok() -> float:
     return _configured_positive_float("LIVE_EVAL_OUTPUT_USD_PER_MTOK")
 
 
+def configured_judge_model() -> str:
+    """Return the model identifier for an offline judge run.
+
+    Returns:
+        The nonblank ``JUDGE_MODEL`` environment value.
+
+    Raises:
+        ValueError: If ``JUDGE_MODEL`` is unset or blank.
+
+    Assumes:
+        The judge uses a different model from the product answerer so that one
+        model does not grade its own answers.
+    """
+
+    model = os.environ.get("JUDGE_MODEL", "").strip()
+    if not model:
+        raise ValueError("JUDGE_MODEL is required for offline judge runs")
+    return model
+
+
+def configured_judge_input_cost_per_mtok() -> float:
+    """Return the current input-token price for an offline judge run.
+
+    Returns:
+        Positive decimal from ``JUDGE_INPUT_USD_PER_MTOK``.
+
+    Raises:
+        ValueError: If the variable is blank, non-numeric, or non-positive.
+
+    Assumes:
+        A human supplies the selected judge model's current price before a
+        paid run, rather than relying on a stored price that can age out.
+    """
+
+    return _configured_positive_float("JUDGE_INPUT_USD_PER_MTOK")
+
+
+def configured_judge_output_cost_per_mtok() -> float:
+    """Return the current output-token price for an offline judge run.
+
+    Returns:
+        Positive decimal from ``JUDGE_OUTPUT_USD_PER_MTOK``.
+
+    Raises:
+        ValueError: If the variable is blank, non-numeric, or non-positive.
+
+    Assumes:
+        A human supplies the selected judge model's current price before a
+        paid run, rather than relying on a stored price that can age out.
+    """
+
+    return _configured_positive_float("JUDGE_OUTPUT_USD_PER_MTOK")
+
+
 def configured_api_key() -> str:
     """Return the API key that protects HTTP query and mutation routes.
 

@@ -13,6 +13,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from deploydesk.llm import LLMUsage
+
 MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
 IterationCause = Literal["planner_fetch", "validator_rejection"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
@@ -240,3 +242,58 @@ class AnswerRun(BaseModel):
 
     answer: Answer
     trace: AnswerTrace
+
+
+# why: ``eval.py`` imports the answer graph, so the offline judge reads this
+# record from ``schema.py`` instead of importing the eval module.
+class CaseResult(BaseModel):
+    """Graded result retained for one eval case and runner.
+
+    The same record feeds the Markdown eval report and the JSONL evidence dump.
+    ``question`` has an empty default so dumps created before offline judging
+    remain readable; an offline judge refuses those records because it cannot
+    judge escalation or tool choice without the original question.
+
+    Attributes:
+        case_id: Stable eval case identifier.
+        category: Eval bucket copied from the source case.
+        question: Original support question supplied to the evaluated path.
+        answer_text: Customer-facing answer text.
+        answer_confidence: Confidence returned with the answer.
+        runner: Runner label that produced the answer.
+        checks: Code-based checks and their pass/fail values.
+        passed: Whether every code-based check passed.
+        hallucinated: Whether the answer missed escalation or lacked grounding.
+        expects_escalation: Human escalation label from the eval case.
+        needs_escalation: Escalation decision made by the evaluated path.
+        escalation_error: Direction of an escalation mismatch, if present.
+        retrieved_docs: Corpus documents retrieved for the case.
+        retrieved_chunk_ids: Corpus chunk ids retrieved for the case.
+        cited_docs: Corpus documents cited by the answer.
+        citations: Chunk-level citations returned by the answer.
+        tool_names: Read-only tool names recorded in the trace.
+        trace: Full execution trace returned by the answer path.
+        usage: Provider token delta for this case, when available.
+        latency_ms: Wall-clock time for the case.
+    """
+
+    case_id: str
+    category: str
+    question: str = ""
+    answer_text: str
+    answer_confidence: float
+    runner: str
+    checks: dict[str, bool]
+    passed: bool
+    hallucinated: bool
+    expects_escalation: bool
+    needs_escalation: bool
+    escalation_error: Literal["none", "missed", "over"]
+    retrieved_docs: list[str]
+    retrieved_chunk_ids: list[str]
+    cited_docs: list[str]
+    citations: list[Citation]
+    tool_names: list[str]
+    trace: AnswerTrace
+    usage: LLMUsage | None
+    latency_ms: float

@@ -24,6 +24,7 @@ from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient
 from deploydesk.obs import _tool_call_metadata
+from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
 from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 from deploydesk.schema import (
@@ -368,13 +369,12 @@ def _build_prompt(question: str, chunks: list[Chunk], tool_results: list[ToolRes
     )
 
 
+# why: ``eval.py`` imports this private wrapper for its label-backed prompt
+# double, so preserving it avoids a second escape path at that caller.
 def _escape_prompt_boundaries(value: str) -> str:
-    """Break up the markers that separate prompt sections, so untrusted text cannot fake one."""
+    """Apply the shared prompt escape to answer-graph section markers."""
 
-    escaped = value
-    for marker in PROMPT_BOUNDARY_MARKERS:
-        escaped = escaped.replace(marker, marker.replace("_", " "))
-    return escaped
+    return escape_prompt_boundaries(value, markers=PROMPT_BOUNDARY_MARKERS)
 
 
 def _format_context(chunks: list[Chunk]) -> str:

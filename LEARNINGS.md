@@ -672,3 +672,77 @@ answer check is a set-membership test on citation ids — but a reader of an LLM
 architecture assumes the opposite of both, and the doc never corrected them. Where a design's
 value lies in what it deliberately does *not* do, saying so is not optional detail; it is the
 point. The skill now requires it.
+
+## 2026-07-31 — Save the question with the answer when later review needs both
+Context: the per-case JSONL dump kept the answer, citations, and trace, but not the customer
+question. An offline judge could compare labels already in the dump, but it could not independently
+decide whether a person should handle the question or whether a read-only tool call fit it.
+
+Lesson: include the original question in each new per-case record whenever later review will judge
+the decision. Give the new field an empty default so old dumps remain readable, then stop a judge
+that receives an old record without a question instead of inventing missing context.
+
+## 2026-07-31 — Keep each paid review result when one model reply fails
+Context: an offline judge originally ended its whole pass when one reply could not be parsed, a
+stored result lacked a question, or provider token counters went backwards. A 53-case command
+could therefore spend money on earlier cases and leave no judge JSONL for them.
+
+Lesson: save one failed record with a concrete reason, then continue with the remaining cases.
+Withhold the run's token total and cost when any case has unusable provider accounting, and write
+the JSONL before the Markdown report. A missing cited chunk must also become a named failure,
+because a placeholder cannot support a useful citation judgment.
+
+## 2026-07-31 — A local judge failure has zero model tokens
+Context: the first accounting rule treated every failed case as missing provider usage. A saved
+record with no question or a cited chunk absent from the policy files makes no model request, so
+it hid the cost of other cases that did call the judge.
+
+Lesson: count no-request failures as zero tokens. Suppress the run-wide cost only when provider
+usage cannot be read or its counters move backwards, because those two cases could have consumed
+an unknown number of tokens.
+
+## 2026-08-01 — Put paid-client order in code and test it
+Context: the judge command loaded its dump before creating a paid model client, but only a comment
+and tests that never reached the command stated that order. A later edit could move construction
+up without any test failure.
+
+Lesson: let the function that owns a paid client construct it only after local input checks pass.
+When a test names a guarantee such as a refusal or order of operations, remove that guarantee once
+and see the test fail before treating it as proof.
+
+## 2026-08-01 — A reply limit belongs to the caller that knows the reply shape
+Context: the judge inherited the answerer's 700-token reply limit, cutting long JSON verdicts in
+half before the parser could read them. Its failure records named the parser error but discarded
+the reply, so a length limit on the reason field and a five-token reply could not be investigated.
+
+Lesson: keep an unchanged default for existing callers and let a caller with a different reply
+shape request its own limit. When parsing fails, save a capped copy of the reply in the ignored
+artifact and keep it out of logs, so the next repair starts from the text that actually failed.
+
+## 2026-08-03 — Name a model refusal in the module that calls the model API
+Context: the Anthropic adapter turned a billed reply with no text block into an empty string. The
+next parser then reported malformed JSON, even though the model had declined before any parser
+could run.
+
+Lesson: raise in the one module that calls the model API, where the vendor block type and stop
+reason remain available, after recording billed usage. Returning an empty string moves a refusal
+to the next component and makes its error report point at the wrong cause.
+
+## 2026-08-03 — Empty model replies still say why they stopped
+Context: an Anthropic safety refusal returned no content blocks, yet its stop reason and policy
+category named why the model stopped. The adapter returned an empty string, so the judge blamed
+JSON parsing instead. The same request inherited the model's thinking choice because it sent no
+thinking setting.
+
+Lesson: a reply with no blocks can still carry a reason in `stop_reason`. Omitting a model setting
+has not chosen its default; it lets the selected model choose one. Pass the setting when its cost
+or returned reasoning matters.
+
+## 2026-08-03 — A diagnostic survives only when every layer keeps its reason
+Context: the model adapter named a refusal in a safe message, but the judge replaced it with the
+exception class name before writing its artifact. Three paid runs therefore retained the failure
+at each layer while dropping the one detail needed to explain it.
+
+Lesson: a diagnostic reaches an artifact only when each layer that handles it keeps the reason.
+Mark messages written by the adapter, save only those messages, and reduce arbitrary provider
+errors to their class names so a stored question or policy text cannot leak into an artifact.

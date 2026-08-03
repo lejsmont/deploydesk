@@ -4,15 +4,14 @@
 - Test **behavior, not implementation** — a behavior-preserving refactor must not break tests.
 - **F.I.R.S.T.**: Fast, Isolated, Repeatable, Self-validating, Timely.
 - Clear arrange/act/assert; failure messages explain the "why".
-- Every fixed bug gets a **regression test** that fails before the fix, passes after.
+- Every fixed bug gets a **regression test** that fails before the fix, passes after. A test that names a guarantee — a guard, an ordering, a refusal — must be shown to fail when that guarantee is removed, bug or not. If it passes both ways, it is not testing what its name says.
 - Cover unhappy paths: empty input, timeouts, tool/LLM errors, malformed output.
 
 ## Procedure
 1. Identify the unit / critical path changed.
 2. Unit tests for core logic; an integration test for any critical path.
 3. Name `test_<unit>_<condition>_<expected>`.
-4. For a new bug: confirm the test fails for the right reason before making it pass.
-5. Same result every run — stub/mock LLM and network calls.
+4. Same result every run — stub/mock LLM and network calls.
 
 ## Stack
 pytest; tests in `tests/` mirroring `src/`.

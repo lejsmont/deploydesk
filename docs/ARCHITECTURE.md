@@ -51,6 +51,7 @@ flowchart LR
     direction TB
     Ingest[load the documents<br/>ingest.py]
     Eval[grade the answers<br/>eval.py]
+    Judge[review saved eval results<br/>judge.py]
   end
 
   Asker -- question --> Entry
@@ -66,6 +67,8 @@ flowchart LR
   Pending -. only an approval runs it .-> Facts
   Ingest -- puts the chunks in --> Docs
   Eval -. runs this same agent .-> Loop
+  Eval -- saves finished cases --> Judge
+  Judge -- reads policy text --> Docs
 ```
 
 Rounded ends are people and what they get. Cylinders are things that sit on disk between
@@ -82,7 +85,8 @@ Four things the picture is meant to give away before you read any further:
 - **A change request leaves the conversation.** It becomes a row that waits, plus a history
   line. Nothing starts it moving again except a person.
 - **The box on the left runs when nobody is waiting.** `eval.py` grades answers by calling the
-  same agent a live question calls — not a copy of it.
+  same agent a live question calls — not a copy of it. `judge.py` later reads that saved work;
+  it never joins a customer request.
 
 The next three sections are this same picture at higher magnification: the request path, the
 offline jobs, then the inside of the agent box.
@@ -141,7 +145,8 @@ loop; the answer check with its retry and its give-up path in
 [ADR-0013](adr/0013-deterministic-injection-escalation.md); and the rule that keeps table
 creation out of request handling in [ADR-0012](adr/0012-governance-schema-migration.md); and the
 fixture-date comparison that stops old account data in
-[ADR-0014](adr/0014-stale-account-data.md).
+[ADR-0014](adr/0014-stale-account-data.md); and the offline review model in
+[ADR-0015](adr/0015-offline-llm-judge.md).
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -180,7 +185,7 @@ vectors of different lengths, so the documents have to be loaded again
 flowchart LR
   Eval[eval.py] -- read cases --> Cases[(evals/datasets/*.jsonl)]
   Eval -- reload the store first --> Ingest[ingest.py]
-  Eval -- the same graph a live question uses --> Graph[answer.py compiled LangGraph]
+  Eval -- the same graph a live question uses --> Graph[answer.py + prompting.py compiled LangGraph]
   Eval -- no model at all --> Baseline[answer.py baseline_extract]
   Graph -- one prompt per case --> LLM[llm.py LLMClient]
   Graph -- returns --> Schema[schema.py - answer, citation, trace]
@@ -193,6 +198,20 @@ is selected, the runner writes the Markdown summary and a JSONL record for every
 runner. Each record keeps the returned answer and citations plus the full trace, including the
 actual retrieval query, ranked hits, and escalation reason, using the
 [`AnswerTrace` contract](../src/deploydesk/schema.py). S5 below walks the whole thing.
+
+### Reviewing saved eval evidence
+```mermaid
+flowchart LR
+  Results[(evals/results/*-live.jsonl)] -- read saved cases --> Judge[judge.py + prompting.py]
+  Corpus[(data/corpus - synthetic policy docs)] -- rebuild cited chunks --> Judge
+  Judge -- one review prompt per case --> LLM[llm.py LLMClient]
+  LLM -- typed JSON verdict --> Judge
+  Judge -- write cost and verdicts --> Output[(evals/reports/*-judge.md + evals/results/*-judge.jsonl)]
+```
+`judge.py` reads a completed live result dump, not the answer graph. It rebuilds only the cited
+policy chunks, then asks a separately configured model about escalation, citation support, and
+tool choice. A person runs the paid command. The first report records only the model and cost;
+the later human-label step publishes how often the judge disagrees.
 
 ## Inside the graph - what each step decides, and why
 This picture is generated from the compiled graph, so it cannot drift from the code. Solid
@@ -721,12 +740,15 @@ copying them, so they can never disagree.
 - [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its action exactly once, and reads back its history. Contracts: its docstrings.
 - [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
+- [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, and escalation reason, and a record of what evidence was missing. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, escalation reason, and each saved eval record. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report with per-case JSONL evidence. Contracts: its docstrings.
+- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump and cited policy text, then writes a separately priced typed review. It never calls the answer graph. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
+- [`src/judge.py`](../src/judge.py) - keeps the human-run `python3 -m src.judge` command pointed at the package judge runner. Contracts: its docstring.
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
 - [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
 

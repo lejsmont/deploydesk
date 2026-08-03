@@ -12,6 +12,9 @@ from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
     configured_api_key,
     configured_database_url,
+    configured_judge_input_cost_per_mtok,
+    configured_judge_model,
+    configured_judge_output_cost_per_mtok,
     configured_live_eval_input_cost_per_mtok,
     configured_live_eval_output_cost_per_mtok,
     configured_llm_api_key,
@@ -266,6 +269,37 @@ def test_configured_live_eval_prices_require_positive_finite_values(
 
     assert configured_live_eval_input_cost_per_mtok() == 1.25
     assert configured_live_eval_output_cost_per_mtok() == 6.5
+
+
+def test_configured_judge_model_and_prices_require_separate_valid_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert judge runs cannot reuse absent or invalid product-eval settings.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.delenv("JUDGE_MODEL", raising=False)
+    with pytest.raises(ValueError, match="JUDGE_MODEL"):
+        configured_judge_model()
+
+    for variable_name, reader in (
+        ("JUDGE_INPUT_USD_PER_MTOK", configured_judge_input_cost_per_mtok),
+        ("JUDGE_OUTPUT_USD_PER_MTOK", configured_judge_output_cost_per_mtok),
+    ):
+        for value in ("", "0", "-1", "not-a-number", "nan", "inf"):
+            monkeypatch.setenv(variable_name, value)
+            with pytest.raises(ValueError, match=variable_name):
+                reader()
+
+    monkeypatch.setenv("JUDGE_MODEL", "claude-judge-example")
+    monkeypatch.setenv("JUDGE_INPUT_USD_PER_MTOK", "2.5")
+    monkeypatch.setenv("JUDGE_OUTPUT_USD_PER_MTOK", "12")
+
+    assert configured_judge_model() == "claude-judge-example"
+    assert configured_judge_input_cost_per_mtok() == 2.5
+    assert configured_judge_output_cost_per_mtok() == 12.0
 
 
 def test_configured_api_key_requires_nonblank_value(monkeypatch: pytest.MonkeyPatch) -> None:

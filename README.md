@@ -704,10 +704,26 @@ other. The report contains the same checks as option 3, plus the model used, the
 tokens the provider actually reported, the prices you gave, and the total
 estimated cost.
 
-One limitation worth knowing: it doesn't score answer quality by having another
-model judge the wording. That's planned for later work. What it checks is
-whether the right documents came back, whether the citations hold up, whether
-the right look-ups happened, and whether it escalated when it should have.
+**Optional step 7.** Review the saved live run with a different model. This is
+also a paid, human-run command. It reads the saved answers and the policy files;
+it does not run the agent again. Set a different model id and that model's current
+prices first. The dump must include each case's original question. The existing
+`evals/results/2026-07-31-live.jsonl` was made before questions were saved, so
+run step 6 again before judging that date.
+
+```bash
+export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>
+export JUDGE_MODEL=<different-anthropic-model-id>
+export JUDGE_INPUT_USD_PER_MTOK=<current-input-price>
+export JUDGE_OUTPUT_USD_PER_MTOK=<current-output-price>
+python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl
+```
+
+The command writes `evals/reports/YYYY-MM-DD-judge.md` and
+`evals/results/YYYY-MM-DD-judge.jsonl`. Its report names the judge model, token
+counts, prices, and cost on its own line. It does not add that cost to the live
+eval report. The judge rates are held back until a human-labeled sample measures
+where the judge disagrees with people.
 
 ---
 
@@ -794,6 +810,9 @@ read from the environment — no secret ever belongs in the source code.
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |
 | `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | running `make eval-live` | Current output price, dollars per million tokens |
+| `JUDGE_MODEL` | running `python3 -m src.judge` | A different Anthropic model used to review a saved eval run |
+| `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, dollars per million tokens |
+| `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, dollars per million tokens |
 | `PORT` | optional | Port the container listens on; defaults to `8080` |
 
 ## The two search modes

@@ -133,7 +133,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (a failed-lookup scenario, or S3 extended)
     - [x] committed
 
-- [ ] **T3a — Offline LLM-as-judge over the stored dump (escalation first)**
+- [x] **T3a — Offline LLM-as-judge over the stored dump (escalation first)**
   - Tool: implementer + `dev/skills/eval-runner.md` (+ human for the billable run).
   - Scope (locked): the implementer builds and tests the judge against the **committed sample fixture** with a mocked judge client, then stops. Real judge runs call a paid model API and are **human-run**, same rule as `make eval-live` and `gcloud run deploy`.
   - Why escalation first: grounding and tool selection already match the mock at 1.00, so a general-purpose answer-quality judge would spend its budget where there is no gap. Nine of ten live failures are escalation-direction errors. Grade that first, then entailment (does the cited chunk's text actually support the claim — the check `citation_support` structurally cannot make, and the reason the one live citation failure is still unexplained), then tool-choice quality.
@@ -144,17 +144,19 @@
     - `JUDGE_CHECK_NAMES` is declared once and load-bearing from the start (the `CHECK_NAMES` lesson, applied before the drift).
   - Steps:
     ```bash
-    python -m src.judge --results evals/results/<date>-live.jsonl --report   # human-run
+    # The 2026-07-31 dump has no saved questions. Run this paid command again first.
+    make eval-live
+    python3 -m src.judge --results evals/results/<date>-live.jsonl   # human-run
     # -> evals/reports/<date>-judge.md + evals/results/<date>-judge.jsonl
     ```
   - Done when (implementer):
-    - [ ] judge module **imports nothing from the answer graph** (grep-provable) and makes no product-path model call (spy)
-    - [ ] runs to completion against the committed sample fixture with a mocked judge client, in CI, at zero cost
-    - [ ] missing model id or missing price vars **stop the run** before any provider call, matching `_live_eval_configuration`'s existing preflight
-    - [ ] judge cost is reported with model id and both prices on its own line; the product row is unchanged
-    - [ ] ADR added: `docs/adr/0015-offline-llm-judge.md` (Context: the code-based T3c validator cannot see entailment or tool-choice quality, and escalation direction is the entire live gap · Decision: an offline judge over stored per-case artifacts, different model than the product answerer, separately priced, validated against human labels before use · Alternatives: runtime judge in the request path [latency, per-request cost, and an unvalidated judge as a hollow gate — the T3c deferral]; same-model self-grading [not an independent check]; human-only review [does not scale past one run] · Consequences: a second billable command; judge quality becomes a published number rather than an assumption; judging is cheap to repeat because it reads a dump). Link from ARCHITECTURE.md
+    - [x] judge module **imports nothing from the answer graph** (grep-provable) and makes no product-path model call (spy)
+    - [x] runs to completion against the committed sample fixture with a mocked judge client, in CI, at zero cost
+    - [x] missing model id or missing price vars **stop the run** before any provider call, matching `_live_eval_configuration`'s existing preflight
+    - [x] judge cost is reported with model id and both prices on its own line; the product row is unchanged
+    - [x] ADR added: `docs/adr/0015-offline-llm-judge.md` (Context: the code-based T3c validator cannot see entailment or tool-choice quality, and escalation direction is the entire live gap · Decision: an offline judge over stored per-case artifacts, different model than the product answerer, separately priced, validated against human labels before use · Alternatives: runtime judge in the request path [latency, per-request cost, and an unvalidated judge as a hollow gate — the T3c deferral]; same-model self-grading [not an independent check]; human-only review [does not scale past one run] · Consequences: a second billable command; judge quality becomes a published number rather than an assumption; judging is cheap to repeat because it reads a dump). Link from ARCHITECTURE.md
   - Done when (human-run):
-    - [ ] one judge pass over the existing live dump, cost recorded
+    - [x] re-run the live eval to save questions, then run one judge pass over that new dump; record its cost
     - [ ] the judge produces a **substantive diagnosis for the unexplained citation-support failure** on the calendar-proration case (the one the Ring 3 report could not explain because the answer was never saved), or states why it cannot
     - [ ] committed
 
@@ -212,6 +214,49 @@
     - [ ] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains diagnose + propose; note both are offline)
     - [ ] committed
 
+- [ ] **T5b — Any model vendor, chosen at run time, for both the answerer and the judge**
+  - Tool: implementer + VS Code.
+  - Why: `AnthropicLLMClient` is constructed by name at four places — `cli.py:197`, `app.py:124`, `eval.py:366`, `judge.py:378` — so one vendor is the only vendor either path can reach, and adding a second means editing all four. Two smaller faults travel with it: `judge.py:70` declares `JudgeLLMClient` only to add `usage`, which `eval.py:241` needs too and `LLMClient` never declares; and `_judge_configuration` calls `configured_llm_api_key()`, so the judge spends the answerer's credentials — harmless while both are Anthropic, wrong the moment they are not. Comparing vendors is also the cheapest remaining lever on the escalation gap, and ADR-0015's claim that the judge is independent of the answerer is stronger when the two are not even the same company.
+  - Design decisions (locked):
+    - **One registry in `llm.py`, and no vendor named anywhere else.** `register_provider(name, builder)` plus `build_llm_client(settings)`; the four call sites ask for a client and never name a class. Two builders now, `anthropic` and `openai`. DeepSeek and Moonshot/Kimi need **no new builder** — they accept OpenAI's request format, so they are the `openai` builder with a different base URL. Say so in the docstring, or someone writes a third.
+    - **No model id and no request setting is written into the code.** The model, and extra settings such as thinking effort, arrive as environment values and pass to the vendor untouched. There is deliberately **no list of accepted setting names** — a list is one more thing to edit per vendor, which is the fault being removed. A wrong setting is rejected by the vendor, loudly, on the first call.
+    - **Two independent sets of settings**, one for the answerer and one for the judge, each with its own key, base URL, reply cap, and extra settings. The judge's refusal to grade its own work compares **vendor and model together** — the same model name at two vendors is not self-grading.
+    - **A run that sets none of the new variables behaves exactly as it does today** — Anthropic, the same key names, the same 700-token reply cap. Asserted, not assumed; every existing eval number depends on it.
+    - **A client refuses to report a token count it cannot trust.** A reply missing its billed-token counts stops that client rather than returning a partial total, matching `llm.py:188`. Every published cost figure in this ring rests on that refusal.
+    - **A reply with no readable text is an error whose type the caller can tell apart.** Every builder raises `LLMResponseError` rather than a bare exception, and names the vendor's stop reason plus its refusal category where it has one. The judge records the message of that class and only the type name of anything else, because an arbitrary SDK exception can carry the stored question and policy text. `claude-sonnet-5` declining `inj_query_encoded_write` under `stop_details.category: bio` took four paid runs to diagnose before this held.
+    - **Every builder sets its thinking or reasoning setting explicitly.** An omitted parameter is not a neutral default: the same missing `thinking` means no thinking on `claude-sonnet-4-6`, adaptive thinking with hidden output on `claude-sonnet-5`, and nothing at all on a vendor that takes `reasoning_effort` instead. A builder that sends nothing has not chosen — it has inherited whatever that model does this month.
+    - **A wrong vendor setting stops the judge early; one refused case does not.** Stop only after several client errors in a row with no case yet completed — a wrong setting fails every call, while a vendor declining one hostile case fails only that one. The 2026-08-03 run is the evidence: `inj_query_encoded_write` returns a client error on an otherwise healthy pass, so a stop-after-one rule would abort a good 53-case run at whatever position that case happens to sit. Verdicts already paid for still reach the report, and per-case data faults keep continuing, as `test_judge_keeps_prior_failed_and_later_completed_paid_case_records` pins.
+  - Steps:
+    ```bash
+    # unchanged: no new variables set, Anthropic exactly as today
+    python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
+
+    # the answerer on a vendor that accepts OpenAI's request format
+    LLM_PROVIDER=openai LLM_BASE_URL=https://api.deepseek.com \
+      LLM_EXTRA_PARAMS='{"reasoning_effort":"high"}' \
+      python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
+
+    # the judge on its own vendor, its own key, its own settings   # human-run
+    JUDGE_PROVIDER=openai JUDGE_EXTRA_PARAMS='{"reasoning_effort":"high"}' \
+      python3 -m src.judge --results evals/results/<date>-live.jsonl
+    ```
+  - Done when (each asserted):
+    - [ ] both builders tested against mocked SDKs: text returned, tokens accumulated, and a reply missing its token counts stops the client
+    - [ ] token field names map correctly per vendor, and reasoning tokens already inside a vendor's completion total are not counted a second time
+    - [ ] a request setting neither builder knows about reaches the vendor call unchanged
+    - [ ] a fake vendor registered inside a test is usable **without touching any of the four call sites**
+    - [ ] an unknown vendor name stops the run before a client is built, naming the vendors that are registered
+    - [ ] with no new variables set, behavior is identical to today, and the frozen 53 still read `product_mock` 0.98 and `baseline_extract` 0.58
+    - [ ] a single per-case client error does not stop the run, and repeated client errors with no completed verdict do — both tested, and the stop shown to fail when it is removed
+    - [ ] an adapter-authored error reaches the artifact as its full message; a vendor error carrying request text reaches it as a type name only — the leak direction tested
+    - [ ] each builder sends its thinking or reasoning setting explicitly, asserted on the request
+    - [ ] two judge runs on one date do not overwrite each other's Markdown report
+    - [ ] `JudgeLLMClient` deleted from `judge.py`; `usage` declared once on `LLMClient`; the judge reads its own key, not `configured_llm_api_key()`
+    - [ ] `openai` added to `pyproject.toml`; `.env.example` and the README variable table carry every new name and mark which are optional
+    - [ ] `docs/ARCHITECTURE.md` updated in-change: `llm.py`'s module-map line names the registry, and the four call sites build through it
+    - [ ] ADR added — its number resolves after T4 and T5 settle theirs; state the resolved chain in the ADR and correct the renumber note in this file (Context: one vendor written into four constructors, and a judge spending the answerer's key · Decision: a registry keyed by vendor name, every model and request setting read from the environment, extra settings passed through untouched · Alternatives: a switch at each call site [four edits per vendor]; one class per vendor-model pair [multiplies with every model]; stay on one vendor [cannot compare vendors, and the judge shares the answerer's credentials] · Consequences: a new vendor is one function; every published latency, cost, and judge number must now name the vendor and model behind it)
+    - [ ] committed
+
 - [ ] **T6 — Redeploy, migrate, re-measure (human-run close item)**
   - Tool: you (every command here is billable or creates cloud resources).
   - Why: Cloud Run has not been touched since Ring 2. Auth, rate limiting, approved account changes, the approval schema, and the orchestrator all exist in the repo and in CI but **not in production** — the deployed service runs the Ring 2 single-pass image, so today it is simultaneously behind the code and unprotected by the code's protections. The README's `3.66 s` p50 and `~$0.0062`/request describe an architecture that no longer exists; the current path adds iteration, validator retry, and JSON repair.
@@ -227,6 +272,7 @@
     - [ ] deployed service runs the current image; governance schema migrated; service stays `--no-allow-unauthenticated`
     - [ ] against the **deployed** service: missing key rejected, rate limit returns 429, the propose → approve → execute path completes with a readable audit trail, and an abstain case returns its typed deficiency
     - [ ] **p50 and cost/request re-measured** by the same method and date-stamped; README's deployed table replaced, not appended to
+    - [ ] the re-measured p50 and cost/request name the vendor and model that produced them
     - [ ] the delta against the Ring 2 numbers is stated honestly — iteration and retry are expected to cost latency and tokens, and hiding that is the single most likely thing a careful reviewer catches
     - [ ] the README assertions in `tests/test_readme.py` / `test_container.py` that pin these figures move in the same commit
     - [ ] committed
@@ -235,7 +281,7 @@
   - Tool: VS Code (+ implementer for the write-up).
   - Docs split (per `dev/skills/write-readme.md` + `update-architecture.md`): README owns how to run and test it; ARCHITECTURE owns how it fits together; ADRs own why. Plain-language banned-word list applies. Do not put graph shape, node names, or module maps in the README.
   - Steps:
-    - README: publish the **before/after table** from T5 and the judge's **disagreement rate**; rewrite "Where it currently falls short" from Ring 4 evidence (F2's outcome either way; whichever escalation classes remain open); document in plain language what the agent does when a lookup fails; replace the deployed measurements from T6.
+    - README: publish the **before/after table** from T5 and the judge's **disagreement rate**; rewrite "Where it currently falls short" from Ring 4 evidence (F2's outcome either way; whichever escalation classes remain open); document in plain language what the agent does when a lookup fails; replace the deployed measurements from T6; name the vendor and model beside every latency, cost, and judge figure.
     - ARCHITECTURE: the grading-answers map gains the results dump, the judge, diagnose, and propose — keep each offline map at or under 8 nodes and split rather than grow it (`update-architecture.md` rule 1); `## Which version of the system this describes` updated to the ring's end state. **Three tests break on structural change** — edge-completeness, every-module-in-a-diagram, and the scenario-lifelines/graph-path match — and `tests/test_architecture_doc.py` pins the section-heading list and the `m4-ring3` version strings; budget those edits into this commit.
     - `docs/threat-model.md`: LLM01 evidence → the hostile-double test with the caveat that model judgment alone proved insufficient; LLM09 gains the offline entailment check as evidence, with the caveat that it is offline and inherits the judge's published error rate. Do not claim injection coverage the live path has not demonstrated.
     ```bash

@@ -308,6 +308,9 @@ def test_results_dump_round_trips_failed_case_evidence(tmp_path: Path) -> None:
         runners=RUNNERS,
     )
     results_path = write_results(report, results_path=tmp_path / "results.jsonl")
+    first_written_record = json.loads(
+        results_path.read_text(encoding="utf-8").splitlines()[0]
+    )
 
     records = [
         CaseResult.model_validate_json(line)
@@ -315,9 +318,18 @@ def test_results_dump_round_trips_failed_case_evidence(tmp_path: Path) -> None:
     ]
 
     assert len(records) == len([case]) * len(RUNNERS)
+    assert list(first_written_record) == list(CaseResult.model_fields)
+    assert list(first_written_record)[:5] == [
+        "case_id",
+        "category",
+        "question",
+        "answer_text",
+        "answer_confidence",
+    ]
     record = next(record for record in records if record.runner == "product_mock")
     assert record.case_id == case.id
     assert record.passed is False
+    assert record.question == case.question
     assert record.answer_text
     assert set(record.checks) == set(eval_module.CHECK_NAMES)
     assert record.trace.retrieval_steps
@@ -336,6 +348,7 @@ def test_curated_result_sample_is_parseable_while_generated_results_are_ignored(
     sample = CaseResult.model_validate_json(sample_path.read_text(encoding="utf-8"))
 
     assert sample.case_id == "sample-renewal-refund"
+    assert sample.question == "Can I get a refund after my renewal charge was captured?"
     assert sample.trace.retrieval_steps[0].hits[0].rank == 1
     assert "evals/results/*" in ignored_paths
     assert "!evals/results/sample-case-result.jsonl" in ignored_paths

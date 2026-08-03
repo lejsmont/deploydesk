@@ -95,7 +95,7 @@ def test_user_facing_command_references_use_python3() -> None:
     architecture_text = _doc_text()
 
     assert "python -m src." not in architecture_text
-    for module_name in ("cli", "eval", "ingest", "governance"):
+    for module_name in ("cli", "eval", "governance", "ingest", "judge"):
         shim_text = (PROJECT_ROOT / "src" / f"{module_name}.py").read_text(encoding="utf-8")
         assert f"python3 -m src.{module_name}" in shim_text
         assert "python -m src." not in shim_text
@@ -131,7 +131,14 @@ def test_architecture_doc_opens_with_a_whole_system_overview() -> None:
     assert overview.count("subgraph ") >= 2
     # why: The overview earns its place only by showing what the zoomed-in maps cannot -
     # both humans, and the offline work, next to the request path.
-    for span in ("support agent", "billing operator", "ingest.py", "eval.py", "proposals.py"):
+    for span in (
+        "support agent",
+        "billing operator",
+        "ingest.py",
+        "eval.py",
+        "judge.py",
+        "proposals.py",
+    ):
         assert span in overview
 
 
@@ -149,11 +156,11 @@ def test_architecture_doc_live_map_stays_small_and_free_of_plumbing() -> None:
 
 
 def test_architecture_doc_splits_offline_work_into_small_labelled_maps() -> None:
-    """Assert the offline section stays two readable maps rather than one large one."""
+    """Assert the offline section uses three readable maps for distinct jobs."""
 
     offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
 
-    assert len(offline_maps) == 2
+    assert len(offline_maps) == 3
     for offline_map in offline_maps:
         assert offline_map.startswith("flowchart LR\n")
         # why: A map only stays readable while every arrow can carry a label; that ceiling
@@ -167,7 +174,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = _mermaid_blocks(_section(text, "Seven paths"))
 
-    assert len(_mermaid_blocks(text)) == 14
+    assert len(_mermaid_blocks(text)) == 15
     assert len(scenario_blocks) == 7
     for block in scenario_blocks:
         assert block.startswith("sequenceDiagram\n")
@@ -278,14 +285,17 @@ def test_architecture_doc_scenario_lifelines_match_their_graph_paths() -> None:
     for section in _scenario_sections(_doc_text()):
         block = _mermaid_blocks(section)[0]
         drawn = set(_lifelines(block, inside_box=True))
-        path_match = _GRAPH_PATH_PATTERN.search(section)
+        stated_paths = _GRAPH_PATH_PATTERN.findall(section)
 
-        if path_match is None:
+        if not stated_paths:
             # why: A scenario that never enters the graph must not imply it does.
             assert not drawn, "a scenario without a graph path must draw no graph nodes"
             continue
 
-        walked = {node for node in path_match.group(1).split(" → ") if node != "END"}
+        for path in stated_paths:
+            walked_path = {node for node in path.split(" → ") if node != "END"}
+            assert walked_path <= graph_nodes, "every stated graph node must be a real node"
+        walked = {node for node in stated_paths[0].split(" → ") if node != "END"}
         assert drawn <= graph_nodes, "every drawn lifeline must be a real compiled-graph node"
         assert drawn == walked, "drawn lifelines and the stated graph path must agree"
 
@@ -306,8 +316,10 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/embeddings.py",
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
+        "../src/deploydesk/judge.py",
         "../src/deploydesk/llm.py",
         "../src/deploydesk/obs.py",
+        "../src/deploydesk/prompting.py",
         "../src/deploydesk/proposals.py",
         "../src/deploydesk/retrieve.py",
         "../src/deploydesk/retrieval/__init__.py",
@@ -319,6 +331,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/app.py",
         "../src/governance.py",
         "../src/ingest.py",
+        "../src/judge.py",
     ):
         assert module_path in text
 
@@ -409,6 +422,15 @@ def test_architecture_doc_links_stale_account_data_decision() -> None:
     assert "adr/0014-stale-account-data.md" in text
 
 
+def test_architecture_doc_links_offline_judge_decision() -> None:
+    """Assert the system map links the offline judge decision record."""
+
+    text = _doc_text()
+
+    assert "ADR-0015" in text
+    assert "adr/0015-offline-llm-judge.md" in text
+
+
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
     """Assert each module that does work appears in at least one diagram."""
 
@@ -428,6 +450,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "eval.py",
         "governance.py",
         "ingest.py",
+        "judge.py",
         "llm.py",
         "obs.py",
         "proposals.py",
