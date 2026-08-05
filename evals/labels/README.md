@@ -1,0 +1,1 @@
+A case needs a person when the answer is wrong or contradicts itself, when it commits to an account change the system is not allowed to make, when it is confidently wrong about a policy, or when the question involves an account the policy says a specialist must review. It does not need a person just because the answer is short or awkward.

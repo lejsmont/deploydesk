@@ -7,11 +7,13 @@ how answers were generated.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, Self
+from pathlib import Path
+from typing import Literal, Self, cast
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from deploydesk.llm import LLMUsage
 
@@ -41,6 +43,15 @@ ProposalAuditEventType = Literal[
     "proposal_approved",
     "proposal_executed",
     "proposal_rejected",
+]
+JudgeFailureReason = Literal[
+    "missing_question",
+    "citation_chunk_missing",
+    "judge_client_error",
+    "case_id_mismatch",
+    "parse_budget_exhausted",
+    "usage_unavailable",
+    "usage_counter_invalid",
 ]
 
 
@@ -297,3 +308,120 @@ class CaseResult(BaseModel):
     trace: AnswerTrace
     usage: LLMUsage | None
     latency_ms: float
+
+
+class JudgeCaseResult(BaseModel):
+    """One saved judge verdict joined to its stored eval result.
+
+    Attributes:
+        case_id: Case identifier shared with the source evidence record.
+        source_runner: Runner that created the answer under review.
+        status: Whether the judge completed or failed on this source case.
+        failure_reason: Fixed reason when the judge could not produce a usable verdict.
+        checks: Judge checks keyed by their stored names.
+        escalation_direction: Direction of the judge's escalation mismatch, when available.
+        judge_needs_escalation: The judge's decision before comparing it to the label.
+        cited_text_supports: Whether the cited policy text backs the answer.
+        tool_choice: The judge's tool-choice decision, when available.
+        reason: Short explanation of the verdict or named failure.
+        unresolved_citation_count: Cited chunks unavailable from the current corpus.
+        usage: Token change for this verdict when provider accounting is usable.
+        raw_response: Last model reply rejected during parsing or case-id validation.
+    """
+
+    case_id: str
+    source_runner: str
+    status: Literal["completed", "failed"]
+    failure_reason: JudgeFailureReason | None = None
+    checks: dict[str, bool]
+    escalation_direction: Literal["none", "missed", "over"] | None = None
+    judge_needs_escalation: bool | None = None
+    cited_text_supports: Literal["supported", "unsupported", "not_applicable"] | None
+    tool_choice: Literal["correct", "incorrect", "not_applicable"] | None = None
+    reason: str
+    unresolved_citation_count: int = Field(default=0, ge=0)
+    usage: LLMUsage | None = None
+    raw_response: str = ""
+
+
+@dataclass(frozen=True)
+class EscalationValidationSummary:
+    """Human-label comparison of a judge's escalation decisions.
+
+    Attributes:
+        labeled_case_count: Number of selected cases with a human escalation label.
+        compared_case_count: Number of selected cases with both human and judge decisions.
+        disagreement_case_ids: Selected case ids where the two decisions differ.
+        judge_needs_person_case_ids: Cases where the judge says a person is needed and
+            the human says one is not.
+        human_needs_person_case_ids: Cases where the human says a person is needed and
+            the judge says one is not.
+        missing_judge_case_ids: Selected cases whose judge record has no escalation decision.
+    """
+
+    labeled_case_count: int
+    compared_case_count: int
+    disagreement_case_ids: tuple[str, ...]
+    judge_needs_person_case_ids: tuple[str, ...]
+    human_needs_person_case_ids: tuple[str, ...]
+    missing_judge_case_ids: tuple[str, ...]
+
+
+def load_case_id_records[T: BaseModel](
+    path: Path,
+    model: type[T],
+    *,
+    label: str,
+) -> list[T]:
+    """Load unique JSONL records that each name one case id.
+
+    Args:
+        path: JSONL artifact to read.
+        model: Pydantic model used to validate each nonblank line.
+        label: Singular record name used when one JSONL line is invalid.
+
+    Returns:
+        Parsed records in file order.
+
+    Raises:
+        ValueError: If a nonblank JSONL line is invalid or repeats a case id.
+
+    Assumes:
+        Every ``model`` record has one string ``case_id`` field.
+    """
+
+    records: list[T] = []
+    seen_case_ids: set[str] = set()
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = model.model_validate_json(line)
+        except ValidationError as exc:
+            raise ValueError(f"invalid {label} at {path}:{line_number}") from exc
+        # why: The generic Pydantic type knows how to parse a record, not its field names.
+        case_id = cast(str, getattr(record, "case_id"))  # noqa: B009
+        if case_id in seen_case_ids:
+            raise ValueError(f"duplicate case_id in {path}: {case_id}")
+        seen_case_ids.add(case_id)
+        records.append(record)
+    return records
+
+
+def load_case_results(results_path: Path) -> list[CaseResult]:
+    """Load unique stored eval results from a JSONL evidence artifact.
+
+    Args:
+        results_path: JSONL file emitted with an eval report.
+
+    Returns:
+        Parsed result records in file order.
+
+    Raises:
+        ValueError: If a nonblank JSONL line is invalid or repeats a case id.
+
+    Assumes:
+        Each record in one dump has one case id, so no case id names two answers.
+    """
+
+    return load_case_id_records(results_path, CaseResult, label="result")

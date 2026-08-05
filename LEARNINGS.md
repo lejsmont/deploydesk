@@ -1,6 +1,26 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-05 — Refresh a changing judge input without replacing human labels
+Context: a new judge run writes different JSONL bytes and replaces the dated Markdown report.
+The validation metadata correctly rejected those new bytes, but regenerating the sample to record
+them would replace the completed human-label file.
+
+Lesson: keep the hash check on ordinary reports. Give the person an explicit refresh option that
+first confirms every labelled case id appears in the new judge dump, then changes only the
+metadata hash after the report was written. State that a new judge run needs a new validation
+report, because its Markdown output starts without the human-label section.
+
+## 2026-08-05 — A missing judge decision is not an agreement
+Context: the human-label report needs to compare 25 selected escalation decisions, but a saved
+judge record can exist without a usable escalation value after a model or parser failure. A label
+file can also name a case that the supplied judge dump does not contain.
+
+Lesson: reject every unfilled or misspelled human value before counting anything. Stop when a
+labelled case has no judge record, but list a judge record whose escalation value is absent on its
+own line and leave it out of the comparison. Keep citation labels checked while their question is
+being redesigned, so a bad handwritten value cannot become accepted data later.
+
 ## 2026-07-31 — Keep customer identifiers out of answer-graph logs
 Context: `TraceToolCall.model_dump()` wrote `customer_id` values into the answer-graph log even
 though the request-log documentation promised only tool argument keys.
@@ -746,3 +766,40 @@ at each layer while dropping the one detail needed to explain it.
 Lesson: a diagnostic reaches an artifact only when each layer that handles it keeps the reason.
 Mark messages written by the adapter, save only those messages, and reduce arbitrary provider
 errors to their class names so a stored question or policy text cannot leak into an artifact.
+
+## 2026-08-03 — Human labels need the exact source dump and a recorded draw
+Context: live result dumps stay out of version control, but a label file has to say which saved
+answers a reviewer saw. A date in the label filename cannot tell a later reader whether they have
+the same ignored dump, and a sample of passing cases cannot be repeated without its seed.
+
+Lesson: store the SHA-256 hash of the input bytes, every failed case id, the seed, and the drawn
+passing ids beside blank human labels. Sort passing ids before drawing them so a JSONL reorder
+cannot change the sample. Keep questions and model-written answers in an ignored worksheet, not
+in the committed label file, and leave every decision as `null` until a person writes it.
+
+## 2026-08-03 — Citation labels need cited policy text and a flat human list
+Context: a reviewer could read a saved answer but could not decide whether its cited policy text
+backed that answer. The first label order also put failed cases before sampled passing cases, which
+showed a reviewer that a case had failed before they wrote either label.
+
+Lesson: put each cited chunk's id, document id, and full text in the ignored worksheet. Name a
+missing chunk instead of dropping it. Keep every human-facing case list sorted by case id, even
+when an optional judge file adds citation-check contradictions. Record the sampled ids and extra
+ids only in metadata, because the later report needs the split and the reviewer does not.
+
+## 2026-08-03 — Shared offline helpers sit below both offline jobs
+Context: the label sampler imported the judge to read a saved verdict and render cited policy text.
+The later judge report needs the sampler's saved labels, so those two imports would prevent either
+module from loading.
+
+Lesson: put the saved judge record in `schema.py` and cited-policy helpers in a smaller module.
+Both offline jobs can then use the same JSON shape and chunk lookup without importing each other.
+
+## 2026-08-04 — JSONL dumps share one case-id check
+Context: the eval-result loader and the judge-result loader each parsed nonblank JSONL lines and
+then rejected a repeated case id. Their error text differed, so a repair in one could leave the
+other loader wrong.
+
+Lesson: keep the parsing loop in `schema.py`, with the Pydantic model and invalid-row label passed
+by the caller. Each reader still names its own invalid record, while every dump rejects a repeated
+case id by naming the file that contains it.

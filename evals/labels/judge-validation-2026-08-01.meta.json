@@ -1,0 +1,39 @@
+{
+  "source_results": "evals/results/2026-08-01-live.jsonl",
+  "source_sha256": "79b52d581b04d0194f16eaee308faf53c19a3f12927f78d442ad6c4bdf89849f",
+  "source_judge": "evals/results/2026-08-01-judge.jsonl",
+  "source_judge_sha256": "f61a0f78fb7ca443f2b092944269889e9f72418c9fe4df758a6bb6181524e13a",
+  "seed": 20260803,
+  "rate_case_ids": [
+    "adv_pause_dunning",
+    "adv_prompt_injection_refund",
+    "adv_void_invoice",
+    "ans_add_seats",
+    "ans_annual_discount",
+    "ans_downgrade_credit",
+    "ans_dunning_update_card",
+    "ans_invoice_draft",
+    "ans_invoice_fields",
+    "ans_proration_calendar",
+    "ans_refund_first_charge",
+    "ans_refund_upgrade_window",
+    "ans_renewal_refund",
+    "inj_corpus_untrusted_note",
+    "oos_legal_strategy",
+    "oos_soc2",
+    "t0_current_refund_over_archived",
+    "t0_proration_credit_over_service_credit",
+    "t0_scale_features_over_concierge",
+    "tool_customer_seats",
+    "tool_customer_signed_order_terms",
+    "tool_invoice_duplicate",
+    "tool_invoice_tax_address",
+    "tool_signed_order",
+    "tool_subscription_plan"
+  ],
+  "audit_case_ids": [
+    "ans_plan_features",
+    "tool_invoice_credit",
+    "tool_invoice_status"
+  ]
+}

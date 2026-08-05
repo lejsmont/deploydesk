@@ -722,8 +722,81 @@ python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl
 The command writes `evals/reports/YYYY-MM-DD-judge.md` and
 `evals/results/YYYY-MM-DD-judge.jsonl`. Its report names the judge model, token
 counts, prices, and cost on its own line. It does not add that cost to the live
-eval report. The judge rates are held back until a human-labeled sample measures
-where the judge disagrees with people.
+eval report. The completed 2026-08-01 labels show that `claude-sonnet-5` disagreed
+with people on escalation for 5 of 25 cases (20%). The citation number is not
+published yet because the human and judge used different definitions; T3c changes
+the evidence both of them use before comparing it.
+
+**Optional step 8.** Make the human-label sample from that same live dump. This
+command makes no model or network call. The seed is required because it records
+which passing cases were chosen. With `--judge`, it also adds any citation cases
+where the saved code check and the judge give opposite answers. They are labeled
+alongside the sample and published separately later.
+
+**You need:** the finished `YYYY-MM-DD-live.jsonl` file from step 6, and the
+matching `YYYY-MM-DD-judge.jsonl` if you use `--judge`. No API key, no Docker,
+and no database.
+
+```bash
+python3 -m src.validate sample \
+  --results evals/results/YYYY-MM-DD-live.jsonl \
+  --seed 20260803 \
+  --labels evals/labels/ \
+  --worksheet evals/results/YYYY-MM-DD-label-worksheet.md \
+  --judge evals/results/YYYY-MM-DD-judge.jsonl
+```
+
+The source filename supplies `YYYY-MM-DD`; a filename without that leading date
+stops with an error. Leave out `--judge` for the 25 sampled cases only. You may
+leave out `--labels` and `--worksheet` to use these same locations.
+
+The command writes three files:
+
+- `evals/labels/judge-validation-YYYY-MM-DD.meta.json`, committed with each input
+  path and SHA-256 hash, the seed, the 25 sampled ids, and any extra contradiction
+  ids. The hash lets a later reader check the ignored live and judge dumps.
+- `evals/labels/judge-validation-YYYY-MM-DD.jsonl`, committed with blank escalation
+  and citation labels for every selected case. A reviewer replaces both `null`
+  values with their decisions after reading the worksheet. It contains no saved
+  answer text and nothing that says why a case was selected.
+- `evals/results/YYYY-MM-DD-label-worksheet.md`, not committed because it contains
+  the saved questions, model-written answers, and cited policy text. It shows no
+  previous pass result, no dataset escalation label, and no model review result.
+
+**Optional step 9.** Compare the completed labels with the matching judge dump.
+This command makes no model or network call. It uses only the 25 sampled case ids
+for the escalation number; extra citation audit cases stay out of it.
+
+**You need:** the completed label file and its `.meta.json` sibling from step 8,
+plus the matching `YYYY-MM-DD-judge.jsonl`. No API key, no Docker, and no database.
+
+```bash
+python3 -m src.validate report \
+  --judge evals/results/YYYY-MM-DD-judge.jsonl \
+  --labels evals/labels/judge-validation-YYYY-MM-DD.jsonl
+```
+
+The command replaces the validation section in
+`evals/reports/YYYY-MM-DD-judge.md`. That report keeps the judge model, token
+counts, prices, and cost from the original judge run. It names every escalation
+disagreement and separates the two directions:
+where the judge says a person is needed but the human says no, and the reverse.
+For 2026-08-01 it reports 5 of 25 disagreements (20%) from `claude-sonnet-5`.
+It loads and checks the citation labels, but does not publish a citation number:
+the two definitions differed, so that comparison moved to T3c.
+
+**After a judge re-run.** `python3 -m src.judge` writes a new dated judge report,
+so run step 9 again to put the escalation comparison back into that report. A new
+judge dump has different bytes, even when it covers the same cases. Use the flag
+below after the report has confirmed every labeled case id is still present; it
+updates only the metadata hash and leaves the 28 human labels unchanged.
+
+```bash
+python3 -m src.validate report \
+  --judge evals/results/YYYY-MM-DD-judge.jsonl \
+  --labels evals/labels/judge-validation-YYYY-MM-DD.jsonl \
+  --refresh-judge-hash
+```
 
 ---
 

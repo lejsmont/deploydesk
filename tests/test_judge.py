@@ -20,8 +20,10 @@ from deploydesk.judge import (
     run_judgments,
     write_judge_report,
     write_judge_results,
+    write_judge_validation_status,
 )
 from deploydesk.llm import LLMResponseError, LLMUsage
+from deploydesk.schema import EscalationValidationSummary, load_case_results
 
 SAMPLE_RESULTS_PATH = judge_module.DEFAULT_RESULTS_DIR / "sample-case-result.jsonl"
 
@@ -83,7 +85,7 @@ def _verdict(
         {
             "case_id": case_id,
             "needs_escalation": needs_escalation,
-            "citation_entailment": "supported",
+            "cited_text_supports": "supported",
             "tool_choice": "not_applicable",
             "reason": "The cited refund policy supports the recorded renewal answer.",
         }
@@ -115,7 +117,7 @@ def test_judge_runs_committed_sample_with_mock_at_zero_cost(tmp_path: Path) -> N
     assert report.results[0].case_id == "sample-renewal-refund"
     assert report.results[0].checks == {
         "escalation_direction": True,
-        "citation_entailment": True,
+        "cited_text_supports": True,
         "tool_choice": True,
     }
     assert "question: Can I get a refund after my renewal charge was captured?" in client.prompts[0]
@@ -124,7 +126,9 @@ def test_judge_runs_committed_sample_with_mock_at_zero_cost(tmp_path: Path) -> N
     assert "expects_escalation" not in client.prompts[0]
     assert "JUDGE_CASE_START" in client.prompts[0]
     assert report_path.read_text(encoding="utf-8").count("$0.000000") == 1
-    assert "Quality rates" in report_path.read_text(encoding="utf-8")
+    rendered_report = report_path.read_text(encoding="utf-8")
+    assert "No linked human-label file" in rendered_report
+    assert "Escalation disagreement" not in rendered_report
     assert "product_live" not in report_path.read_text(encoding="utf-8")
     written_record = json.loads(results_path.read_text(encoding="utf-8"))
     assert list(written_record) == list(JudgeCaseResult.model_fields)
@@ -165,6 +169,66 @@ def test_judge_report_keeps_its_model_prices_and_cost_on_a_separate_line(tmp_pat
     assert "product_mock" not in rendered
 
 
+def test_judge_report_renders_human_label_escalation_numbers_only_when_supplied(
+    tmp_path: Path,
+) -> None:
+    """Assert a human-label summary adds escalation numbers to the judge report.
+
+    Args:
+        tmp_path: Pytest-managed directory for the rendered report.
+    """
+
+    client = MockJudgeClient([_verdict()])
+    report = run_judgments(
+        SAMPLE_RESULTS_PATH,
+        client_factory=lambda: client,
+        usage_reader=lambda: client.usage,
+        configuration=_configuration(),
+    )
+    summary = EscalationValidationSummary(
+        labeled_case_count=25,
+        compared_case_count=25,
+        disagreement_case_ids=("case-a", "case-b", "case-c", "case-d", "case-e"),
+        judge_needs_person_case_ids=("case-a", "case-b", "case-c"),
+        human_needs_person_case_ids=("case-d", "case-e"),
+        missing_judge_case_ids=(),
+    )
+    report_path = write_judge_report(
+        report,
+        report_dir=tmp_path,
+        report_date=date(2026, 7, 31),
+        validation_summary=summary,
+    )
+
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert "5 of 25 disagree (20%)" in rendered
+    assert "case-a, case-b, case-c" in rendered
+    assert "case-d, case-e" in rendered
+    assert "The citation definitions differed" in rendered
+
+
+def test_judge_validation_status_names_a_missing_report(tmp_path: Path) -> None:
+    """Assert a missing judge report raises a named error.
+
+    Args:
+        tmp_path: Pytest-managed directory for a missing report path.
+    """
+
+    report_path = tmp_path / "2026-08-01-judge.md"
+    summary = EscalationValidationSummary(
+        labeled_case_count=1,
+        compared_case_count=1,
+        disagreement_case_ids=(),
+        judge_needs_person_case_ids=(),
+        human_needs_person_case_ids=(),
+        missing_judge_case_ids=(),
+    )
+
+    with pytest.raises(ValueError, match=rf"cannot read judge report: {report_path}"):
+        write_judge_validation_status(report_path, validation_summary=summary)
+
+
 def test_judge_repairs_invalid_json_before_recording_a_verdict() -> None:
     """Assert the judge uses the answerer's fixed JSON repair budget.
 
@@ -183,7 +247,7 @@ def test_judge_repairs_invalid_json_before_recording_a_verdict() -> None:
 
     assert len(client.prompts) == 2
     assert "Previous response:\nnot JSON" in client.prompts[1]
-    assert report.results[0].citation_entailment == "supported"
+    assert report.results[0].cited_text_supports == "supported"
 
 
 def test_judge_parses_a_fenced_json_verdict() -> None:
@@ -463,7 +527,7 @@ def test_load_case_results_rejects_duplicate_case_ids(tmp_path: Path) -> None:
     duplicate_path.write_text(record + record, encoding="utf-8")
 
     with pytest.raises(ValueError, match="duplicate case_id"):
-        judge_module.load_case_results(duplicate_path)
+        load_case_results(duplicate_path)
 
 
 def test_load_case_results_rejects_malformed_jsonl(tmp_path: Path) -> None:
@@ -477,7 +541,7 @@ def test_load_case_results_rejects_malformed_jsonl(tmp_path: Path) -> None:
     malformed_path.write_text("{not-json}\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="invalid result"):
-        judge_module.load_case_results(malformed_path)
+        load_case_results(malformed_path)
 
 
 def test_judge_records_case_id_mismatch_after_repair_budget() -> None:
@@ -716,9 +780,10 @@ def test_judge_artifact_without_raw_response_remains_parseable(tmp_path: Path) -
         "failure_reason": "parse_budget_exhausted",
         "checks": {
             "escalation_direction": False,
-            "citation_entailment": False,
+            "cited_text_supports": False,
             "tool_choice": False,
         },
+        "cited_text_supports": None,
         "reason": "The old artifact has no saved raw reply.",
         "unresolved_citation_count": 0,
         "usage": None,

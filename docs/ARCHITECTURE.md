@@ -52,7 +52,11 @@ flowchart LR
     Ingest[load the documents<br/>ingest.py]
     Eval[grade the answers<br/>eval.py]
     Judge[review saved eval results<br/>judge.py]
+    Validate[choose cases for people<br/>validation.py]
   end
+
+  Reviewer([a reviewer labels<br/>saved answers])
+  Labels[(human labels<br/>evals/labels)]
 
   Asker -- question --> Entry
   Entry -- question --> Loop
@@ -69,6 +73,11 @@ flowchart LR
   Eval -. runs this same agent .-> Loop
   Eval -- saves finished cases --> Judge
   Judge -- reads policy text --> Docs
+  Eval -- saves finished cases --> Validate
+  Judge -- saved verdicts, when supplied --> Validate
+  Validate -- makes a worksheet --> Reviewer
+  Reviewer -- fills decisions --> Labels
+  Labels -- completed decisions --> Validate
 ```
 
 Rounded ends are people and what they get. Cylinders are things that sit on disk between
@@ -86,7 +95,9 @@ Four things the picture is meant to give away before you read any further:
   line. Nothing starts it moving again except a person.
 - **The box on the left runs when nobody is waiting.** `eval.py` grades answers by calling the
   same agent a live question calls — not a copy of it. `judge.py` later reads that saved work;
-  it never joins a customer request.
+  it never joins a customer request. `validation.py` chooses 25 cases from the saved work and
+  later reads the completed labels. When given a judge dump, it adds citation-check contradictions
+  by case id without showing a judge decision to the person who labels the cases.
 
 The next three sections are this same picture at higher magnification: the request path, the
 offline jobs, then the inside of the agent box.
@@ -124,8 +135,8 @@ the proposal routes, so CLI calls and `/health` probes skip it; `embeddings.py` 
 into vectors for ingest, retrieval, and the baseline, using the `hash` default or the cached
 `local` ONNX model; and `obs.py` owns the approved log fields for the HTTP request line and the
 answer-graph trace line. Separately,
-`src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, and `src/governance.py` are
-one-line shims that keep the documented commands working.
+`src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, `src/governance.py`, and
+`src/validate.py` are one-line shims that keep the documented commands working.
 
 Two boxes are quieter than they look. `governance.py` is an operator command that creates the
 tables before any of this runs — it is not on this map at all. And `proposals.py` only reads
@@ -212,6 +223,30 @@ flowchart LR
 policy chunks, then asks a separately configured model about escalation, citation support, and
 tool choice. A person runs the paid command. The first report records only the model and cost;
 the later human-label step publishes how often the judge disagrees.
+
+### Preparing human labels
+```mermaid
+flowchart LR
+  Results[(evals/results/*-live.jsonl)] -- read saved cases --> Validate[validation.py]
+  Judge[(evals/results/*-judge.jsonl)] -- optional case ids only --> Validate
+  CitedChunks[cited policy text<br/>cited_chunks.py] -- rebuild cited chunks --> Validate
+  Validate -- write hash, seed, and blank labels --> Labels[(evals/labels/judge-validation-*)]
+  Validate -- write question and answer --> Worksheet[(evals/results/*-label-worksheet.md)]
+  Worksheet -- read --> Reviewer[a reviewer]
+  Reviewer -- fill escalation decisions --> Labels
+  Labels -- read completed labels --> Validate
+  Validate -- replace validation section --> Report[dated judge report]
+```
+`validation.py` reads the completed eval dump and rebuilds each cited policy chunk. It takes every
+failed case, draws enough passing cases from a recorded seed to reach 25, and writes the hash of
+the ignored source dump. An optional judge dump adds only the ids where its citation result and
+the saved code check disagree. The worksheet shows the case id, category, question, answer text,
+and cited policy text. It omits the prior pass result, the dataset escalation label, every judge
+verdict, and the reason a case was selected. Its `report` command reads the completed labels and
+the judge dump, then replaces the validation section of the dated judge report for the 25 sampled
+ids. It reads and checks the citation labels without publishing a citation number. This job calls
+neither a model nor the network. After a judge re-run, an explicit report option checks every
+labelled case id before recording the new judge-dump hash; it does not rewrite human labels.
 
 ## Inside the graph - what each step decides, and why
 This picture is generated from the compiled graph, so it cannot drift from the code. Solid
@@ -742,13 +777,16 @@ copying them, so they can never disagree.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, escalation reason, and each saved eval record. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, escalation reason, saved eval and judge records, and the human-label escalation summary, plus the shared JSONL case-id loader. Contracts: its docstrings.
+- [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - rebuilds cited policy chunks for the judge prompt and the label worksheet without making either module import the other. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report with per-case JSONL evidence. Contracts: its docstrings.
-- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump and cited policy text, then writes a separately priced typed review. It never calls the answer graph. Contracts: its docstrings.
+- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump and cited policy text, then writes a separately priced typed review. It renders the human-label escalation section only when the caller supplies one. It never calls the answer graph. Contracts: its docstrings.
+- [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for two human labels, adds optional judge-versus-code citation contradictions without exposing them, writes the hashes, blank labels, and policy-text worksheet, then compares completed escalation labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
 - [`src/judge.py`](../src/judge.py) - keeps the human-run `python3 -m src.judge` command pointed at the package judge runner. Contracts: its docstring.
+- [`src/validate.py`](../src/validate.py) - keeps the human-run `python3 -m src.validate` command pointed at the package validation runner. Contracts: its docstring.
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
 - [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
 

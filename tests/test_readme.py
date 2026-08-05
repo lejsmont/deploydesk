@@ -100,6 +100,12 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "JUDGE_INPUT_USD_PER_MTOK" in text
     assert "JUDGE_OUTPUT_USD_PER_MTOK" in text
     assert "YYYY-MM-DD-live.md" in text
+    assert "python3 -m src.validate sample" in text
+    assert "evals/labels/judge-validation-YYYY-MM-DD.meta.json" in text
+    assert "evals/labels/judge-validation-YYYY-MM-DD.jsonl" in text
+    assert "YYYY-MM-DD-label-worksheet.md" in text
+    assert "--judge evals/results/YYYY-MM-DD-judge.jsonl" in text
+    assert "blank escalation\n  and citation labels" in text
     assert 'python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text
     assert (
         'python3 -m src.cli "What plan and renewal date does cus_acme have for this workspace?"'

@@ -95,7 +95,7 @@ def test_user_facing_command_references_use_python3() -> None:
     architecture_text = _doc_text()
 
     assert "python -m src." not in architecture_text
-    for module_name in ("cli", "eval", "governance", "ingest", "judge"):
+    for module_name in ("cli", "eval", "governance", "ingest", "judge", "validate"):
         shim_text = (PROJECT_ROOT / "src" / f"{module_name}.py").read_text(encoding="utf-8")
         assert f"python3 -m src.{module_name}" in shim_text
         assert "python -m src." not in shim_text
@@ -137,6 +137,7 @@ def test_architecture_doc_opens_with_a_whole_system_overview() -> None:
         "ingest.py",
         "eval.py",
         "judge.py",
+        "validation.py",
         "proposals.py",
     ):
         assert span in overview
@@ -160,7 +161,7 @@ def test_architecture_doc_splits_offline_work_into_small_labelled_maps() -> None
 
     offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
 
-    assert len(offline_maps) == 3
+    assert len(offline_maps) == 4
     for offline_map in offline_maps:
         assert offline_map.startswith("flowchart LR\n")
         # why: A map only stays readable while every arrow can carry a label; that ceiling
@@ -174,7 +175,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = _mermaid_blocks(_section(text, "Seven paths"))
 
-    assert len(_mermaid_blocks(text)) == 15
+    assert len(_mermaid_blocks(text)) == 16
     assert len(scenario_blocks) == 7
     for block in scenario_blocks:
         assert block.startswith("sequenceDiagram\n")
@@ -311,12 +312,14 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/audit.py",
         "../src/deploydesk/auth.py",
         "../src/deploydesk/app.py",
+        "../src/deploydesk/cited_chunks.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/eval.py",
         "../src/deploydesk/embeddings.py",
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
         "../src/deploydesk/judge.py",
+        "../src/deploydesk/validation.py",
         "../src/deploydesk/llm.py",
         "../src/deploydesk/obs.py",
         "../src/deploydesk/prompting.py",
@@ -332,6 +335,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/governance.py",
         "../src/ingest.py",
         "../src/judge.py",
+        "../src/validate.py",
     ):
         assert module_path in text
 
@@ -444,6 +448,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "audit.py",
         "auth.py",
         "app.py",
+        "cited_chunks.py",
         "cli.py",
         "config.py",
         "embeddings.py",
@@ -451,6 +456,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "governance.py",
         "ingest.py",
         "judge.py",
+        "validation.py",
         "llm.py",
         "obs.py",
         "proposals.py",

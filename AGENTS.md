@@ -108,7 +108,7 @@ every docstring and `# why:` comment in `src/` and `tests/`. No file is exempt.
 - **Name the concrete thing.** Every sentence gives the count, the file, the behavior, or the
   failure — never the category word standing in for it: *bounded, idempotent, fail closed, seam,
   boundary, surface, provenance, deterministic, discriminating, attributable, governed,
-  immutable, predicate, typed abstention, replace-on-ingest, append-only*. Say "at most three
+  immutable, predicate, entailment, typed abstention, replace-on-ingest, append-only*. Say "at most three
   look-ups", "safe to run twice", "stops instead of guessing", "the history can't be edited
   afterwards".
 - Ring numbers are internal. A reader has no idea what Ring 2 is. Say what changed.
