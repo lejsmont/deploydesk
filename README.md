@@ -705,8 +705,9 @@ tokens the provider actually reported, the prices you gave, and the total
 estimated cost.
 
 **Optional step 7.** Review the saved live run with a different model. This is
-also a paid, human-run command. It reads the saved answers and the policy files;
-it does not run the agent again. Set a different model id and that model's current
+also a paid, human-run command. It reads the saved answers, every chunk the agent
+retrieved, and matching successful tool records from `data/fixtures`; it does not run the agent again,
+and it does not run a tool. Set a different model id and that model's current
 prices first. The dump must include each case's original question. The existing
 `evals/results/2026-07-31-live.jsonl` was made before questions were saved, so
 run step 6 again before judging that date.
@@ -716,22 +717,26 @@ export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>
 export JUDGE_MODEL=<different-anthropic-model-id>
 export JUDGE_INPUT_USD_PER_MTOK=<current-input-price>
 export JUDGE_OUTPUT_USD_PER_MTOK=<current-output-price>
-python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl
+python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl --fixtures-dir data/fixtures
 ```
 
 The command writes `evals/reports/YYYY-MM-DD-judge.md` and
 `evals/results/YYYY-MM-DD-judge.jsonl`. Its report names the judge model, token
 counts, prices, and cost on its own line. It does not add that cost to the live
 eval report. The completed 2026-08-01 labels show that `claude-sonnet-5` disagreed
-with people on escalation for 5 of 25 cases (20%). The citation number is not
-published yet because the human and judge used different definitions; T3c changes
-the evidence both of them use before comparing it.
+with people on escalation for 5 of 25 cases (20%). T3c replaces the old
+`cited_text_supports` and `tool_choice` verdicts with
+`retrieved_text_supports_answer` and `tool_supports_answer`: the judge sees every
+retrieved chunk, marks the chunks the agent cited, and sees the fixture record for
+each successful tool call.
 
 **Optional step 8.** Make the human-label sample from that same live dump. This
 command makes no model or network call. The seed is required because it records
-which passing cases were chosen. With `--judge`, it also adds any citation cases
-where the saved code check and the judge give opposite answers. They are labeled
-alongside the sample and published separately later.
+which remaining passing cases were chosen. The 25-case rate sample includes every
+failed case and every case with at least one recorded tool call, then draws from
+the other passing cases until it reaches 25. With `--judge`, it also adds any
+evidence cases where the saved code check and the judge give opposite answers.
+They are labeled alongside the sample and published separately later.
 
 **You need:** the finished `YYYY-MM-DD-live.jsonl` file from step 6, and the
 matching `YYYY-MM-DD-judge.jsonl` if you use `--judge`. No API key, no Docker,
@@ -743,29 +748,41 @@ python3 -m src.validate sample \
   --seed 20260803 \
   --labels evals/labels/ \
   --worksheet evals/results/YYYY-MM-DD-label-worksheet.md \
-  --judge evals/results/YYYY-MM-DD-judge.jsonl
+  --judge evals/results/YYYY-MM-DD-judge.jsonl \
+  --fixtures-dir data/fixtures
 ```
 
 The source filename supplies `YYYY-MM-DD`; a filename without that leading date
 stops with an error. Leave out `--judge` for the 25 sampled cases only. You may
-leave out `--labels` and `--worksheet` to use these same locations.
+leave out `--labels` and `--worksheet` to use these same locations. Keep
+`--fixtures-dir` equal to the directory used by the judge command so the person
+labeling the worksheet sees the same tool record.
+
+If the dated label file already exists, sampling carries its completed
+`needs_escalation` values and notes for cases that stay selected, adds blank rows
+for cases that join, drops cases that leave, drops the retired citation value,
+and leaves the retrieved-text and tool decisions blank. A later sample can
+change which cases are in the 25-case rate sample; labels for cases that stay
+follow those case ids. It refuses to overwrite a non-null new evidence decision,
+even when that case is leaving the sample.
 
 The command writes three files:
 
 - `evals/labels/judge-validation-YYYY-MM-DD.meta.json`, committed with each input
   path and SHA-256 hash, the seed, the 25 sampled ids, and any extra contradiction
   ids. The hash lets a later reader check the ignored live and judge dumps.
-- `evals/labels/judge-validation-YYYY-MM-DD.jsonl`, committed with blank escalation
-  and citation labels for every selected case. A reviewer replaces both `null`
-  values with their decisions after reading the worksheet. It contains no saved
-  answer text and nothing that says why a case was selected.
+- `evals/labels/judge-validation-YYYY-MM-DD.jsonl`, committed with escalation
+  labels carried forward for cases that stay and blank retrieved-text and tool
+  labels for every selected case. New cases have blank escalation too. A reviewer
+  fills the blank values after reading the worksheet. It contains no saved answer
+  text and nothing that says why a case was selected.
 - `evals/results/YYYY-MM-DD-label-worksheet.md`, not committed because it contains
   the saved questions, model-written answers, and cited policy text. It shows no
   previous pass result, no dataset escalation label, and no model review result.
 
 **Optional step 9.** Compare the completed labels with the matching judge dump.
 This command makes no model or network call. It uses only the 25 sampled case ids
-for the escalation number; extra citation audit cases stay out of it.
+for the three published rates; extra evidence audit cases stay out of them.
 
 **You need:** the completed label file and its `.meta.json` sibling from step 8,
 plus the matching `YYYY-MM-DD-judge.jsonl`. No API key, no Docker, and no database.
@@ -781,9 +798,18 @@ The command replaces the validation section in
 counts, prices, and cost from the original judge run. It names every escalation
 disagreement and separates the two directions:
 where the judge says a person is needed but the human says no, and the reverse.
-For 2026-08-01 it reports 5 of 25 disagreements (20%) from `claude-sonnet-5`.
-It loads and checks the citation labels, but does not publish a citation number:
-the two definitions differed, so that comparison moved to T3c.
+For 2026-08-01 it reports 5 of 25 escalation disagreements (20%) from
+`claude-sonnet-5`. A T3c report also publishes retrieved-text support and tool-result
+support disagreement counts, names every disagreement by case id, and separates
+the exact supported-versus-unsupported directions from disagreements involving
+`not_applicable`. It renders the three audit cases in a separate table. These two
+rates require a human to relabel the worksheet after the paid judge pass; they are
+not inferred from the code checks.
+
+The checked-in labels still have blank retrieved-text and tool decisions, so this
+comparison cannot run until those columns are filled. The 5-of-25 escalation figure
+already recorded in `evals/reports/2026-08-01-judge.md` remains the published result
+until that relabeling is complete.
 
 **After a judge re-run.** `python3 -m src.judge` writes a new dated judge report,
 so run step 9 again to put the escalation comparison back into that report. A new

@@ -1,7 +1,7 @@
-"""Rebuild and render cited policy chunks for offline readers.
+"""Rebuild and render retrieved policy chunks for offline readers.
 
-The judge puts cited chunks in a model prompt. The label worksheet puts the
-same chunks in Markdown. Each caller chooses whether its text needs escaping.
+The judge and label worksheet put the same retrieved chunks in their evidence.
+Each caller chooses whether its text needs escaping.
 """
 
 from __future__ import annotations
@@ -63,6 +63,48 @@ def render_cited_chunks(
         rendered_chunks.append(
             f"[{renderer(citation.chunk_id)}]\n"
             f"doc_id: {renderer(citation.doc_id)}\n"
+            f"text:\n{renderer(text)}"
+        )
+    return "\n\n".join(rendered_chunks)
+
+
+def render_retrieved_chunks(
+    retrieved_chunk_ids: Sequence[str],
+    *,
+    citations: Sequence[Citation],
+    chunks_by_id: dict[str, tuple[str, str]],
+    render_text: Callable[[str], str] | None = None,
+) -> str:
+    """Render every retrieved chunk and mark the chunks the answer cited.
+
+    Args:
+        retrieved_chunk_ids: Chunks present in the agent's retrieved context, in rank order.
+        citations: Chunks the saved answer named as support.
+        chunks_by_id: Current policy chunks keyed by chunk id.
+        render_text: Optional text change for a model prompt's reserved markers.
+
+    Returns:
+        The retrieved chunks with a ``cited_by_agent`` marker beside each one.
+
+    Raises:
+        KeyError: If a retrieved chunk is absent from ``chunks_by_id``.
+    """
+
+    if not retrieved_chunk_ids:
+        return "(no retrieved policy chunks)"
+    renderer = render_text or _identity
+    cited_ids = {citation.chunk_id for citation in citations}
+    rendered_chunks: list[str] = []
+    seen_ids: set[str] = set()
+    for chunk_id in retrieved_chunk_ids:
+        if chunk_id in seen_ids:
+            continue
+        seen_ids.add(chunk_id)
+        doc_id, text = chunks_by_id[chunk_id]
+        rendered_chunks.append(
+            f"[{renderer(chunk_id)}]\n"
+            f"doc_id: {renderer(doc_id)}\n"
+            f"cited_by_agent: {'yes' if chunk_id in cited_ids else 'no'}\n"
             f"text:\n{renderer(text)}"
         )
     return "\n\n".join(rendered_chunks)

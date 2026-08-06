@@ -72,7 +72,8 @@ flowchart LR
   Ingest -- puts the chunks in --> Docs
   Eval -. runs this same agent .-> Loop
   Eval -- saves finished cases --> Judge
-  Judge -- reads policy text --> Docs
+  Judge -- reads retrieved policy text --> Docs
+  Judge -- resolves saved tool calls --> Facts
   Eval -- saves finished cases --> Validate
   Judge -- saved verdicts, when supplied --> Validate
   Validate -- makes a worksheet --> Reviewer
@@ -95,9 +96,11 @@ Four things the picture is meant to give away before you read any further:
   line. Nothing starts it moving again except a person.
 - **The box on the left runs when nobody is waiting.** `eval.py` grades answers by calling the
   same agent a live question calls — not a copy of it. `judge.py` later reads that saved work;
-  it never joins a customer request. `validation.py` chooses 25 cases from the saved work and
-  later reads the completed labels. When given a judge dump, it adds citation-check contradictions
-  by case id without showing a judge decision to the person who labels the cases.
+  it never joins a customer request. It gives the judge every retrieved chunk, marks the chunks
+  the agent cited, and resolves successful saved tool calls from the local fixture snapshot.
+  `validation.py` chooses 25 cases from the saved work and later reads the completed labels. When
+  given a judge dump, it adds evidence-check audit cases by case id without showing a judge
+  decision to the person who labels the cases.
 
 The next three sections are this same picture at higher magnification: the request path, the
 offline jobs, then the inside of the agent box.
@@ -157,7 +160,8 @@ loop; the answer check with its retry and its give-up path in
 creation out of request handling in [ADR-0012](adr/0012-governance-schema-migration.md); and the
 fixture-date comparison that stops old account data in
 [ADR-0014](adr/0014-stale-account-data.md); and the offline review model in
-[ADR-0015](adr/0015-offline-llm-judge.md).
+[ADR-0015](adr/0015-offline-llm-judge.md), whose input choice is superseded by the retrieved-set
+and fixture-evidence decision in [ADR-0016](adr/0016-retrieved-set-judge.md).
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -214,39 +218,49 @@ actual retrieval query, ranked hits, and escalation reason, using the
 ```mermaid
 flowchart LR
   Results[(evals/results/*-live.jsonl)] -- read saved cases --> Judge[judge.py + prompting.py]
-  Corpus[(data/corpus - synthetic policy docs)] -- rebuild cited chunks --> Judge
+  Corpus[(data/corpus - synthetic policy docs)] -- rebuild retrieved chunks --> Judge
+  Fixtures[(data/fixtures - synthetic account records)] -- resolve saved calls --> Judge
   Judge -- one review prompt per case --> LLM[llm.py LLMClient]
   LLM -- typed JSON verdict --> Judge
   Judge -- write cost and verdicts --> Output[(evals/reports/*-judge.md + evals/results/*-judge.jsonl)]
 ```
-`judge.py` reads a completed live result dump, not the answer graph. It rebuilds only the cited
-policy chunks, then asks a separately configured model about escalation, citation support, and
-tool choice. A person runs the paid command. The first report records only the model and cost;
-the later human-label step publishes how often the judge disagrees.
+`judge.py` reads a completed live result dump, not the answer graph. It rebuilds the retrieved
+policy chunks and marks the chunks the agent cited. For successful saved tool calls it resolves
+the recorded arguments against the matching local fixture record; it never executes a tool.
+It then asks a separately configured model about escalation, retrieved-text support, and tool
+evidence support. A person runs the paid command. The report records the model and cost, and a
+later human-label step publishes all three disagreement rates after checking the judge.
 
 ### Preparing human labels
 ```mermaid
 flowchart LR
   Results[(evals/results/*-live.jsonl)] -- read saved cases --> Validate[validation.py]
   Judge[(evals/results/*-judge.jsonl)] -- optional case ids only --> Validate
-  CitedChunks[cited policy text<br/>cited_chunks.py] -- rebuild cited chunks --> Validate
-  Validate -- write hash, seed, and blank labels --> Labels[(evals/labels/judge-validation-*)]
+  Evidence[retrieved policy text + fixture evidence<br/>cited_chunks.py + evidence.py] -- rebuild saved evidence --> Validate
+  Validate -- write hash, seed, and labels --> Labels[(evals/labels/judge-validation-*)]
   Validate -- write question and answer --> Worksheet[(evals/results/*-label-worksheet.md)]
   Worksheet -- read --> Reviewer[a reviewer]
-  Reviewer -- fill escalation decisions --> Labels
+  Reviewer -- fill escalation + evidence decisions --> Labels
   Labels -- read completed labels --> Validate
   Validate -- replace validation section --> Report[dated judge report]
 ```
-`validation.py` reads the completed eval dump and rebuilds each cited policy chunk. It takes every
-failed case, draws enough passing cases from a recorded seed to reach 25, and writes the hash of
-the ignored source dump. An optional judge dump adds only the ids where its citation result and
-the saved code check disagree. The worksheet shows the case id, category, question, answer text,
-and cited policy text. It omits the prior pass result, the dataset escalation label, every judge
-verdict, and the reason a case was selected. Its `report` command reads the completed labels and
-the judge dump, then replaces the validation section of the dated judge report for the 25 sampled
-ids. It reads and checks the citation labels without publishing a citation number. This job calls
-neither a model nor the network. After a judge re-run, an explicit report option checks every
-labelled case id before recording the new judge-dump hash; it does not rewrite human labels.
+`validation.py` reads the completed eval dump and rebuilds every retrieved policy chunk, marking
+the chunks the agent cited. It also resolves the same saved tool calls from the fixture snapshot.
+It includes every failed case and every case with at least one recorded tool call, then draws
+remaining passing cases from a recorded seed until the rate sample reaches 25. An optional judge
+dump adds only evidence audit ids outside that rate sample. If the dated label file already
+exists, it carries the old escalation decision and note for cases that stay selected, adds blank
+rows for cases that join, and drops cases that leave. It refuses a completed new evidence value,
+including one on a case that leaves the sample. The worksheet shows the case id, category,
+question, and answer text,
+retrieved policy text, and resolved tool evidence. It omits the prior pass result, the dataset
+escalation label, every judge verdict, and the reason a case was selected. Its `sample` command
+accepts `--fixtures-dir`, so the worksheet can use the exact fixture directory passed to the
+judge. Its `report` command reads the completed labels and judge dump, then replaces the
+validation section of the dated judge report with escalation, retrieved-text, and tool
+disagreement rates plus the excluded audit table. This job calls neither a model nor the network.
+After a judge re-run, an explicit report option checks every labelled case id before recording the
+new judge-dump hash; it does not rewrite human labels.
 
 ## Inside the graph - what each step decides, and why
 This picture is generated from the compiled graph, so it cannot drift from the code. Solid
@@ -771,17 +785,18 @@ copying them, so they can never disagree.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, and writes them to whichever store is selected. Contracts: its docstrings.
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - runs the read-only look-ups, checks their fixture dates, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
+- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the live fixture directory, runs the read-only look-ups, checks their fixture dates, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
 - [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its action exactly once, and reads back its history. Contracts: its docstrings.
 - [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, escalation reason, saved eval and judge records, and the human-label escalation summary, plus the shared JSONL case-id loader. Contracts: its docstrings.
-- [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - rebuilds cited policy chunks for the judge prompt and the label worksheet without making either module import the other. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, escalation reason, saved eval and judge records, and the human-label escalation and evidence summaries, plus the shared JSONL case-id loader. Contracts: its docstrings.
+- [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - rebuilds retrieved policy chunks and marks agent citations for the judge prompt and label worksheet. Contracts: its docstrings.
+- [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report with per-case JSONL evidence. Contracts: its docstrings.
-- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump and cited policy text, then writes a separately priced typed review. It renders the human-label escalation section only when the caller supplies one. It never calls the answer graph. Contracts: its docstrings.
-- [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for two human labels, adds optional judge-versus-code citation contradictions without exposing them, writes the hashes, blank labels, and policy-text worksheet, then compares completed escalation labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
+- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
+- [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.

@@ -47,6 +47,8 @@ ProposalAuditEventType = Literal[
 JudgeFailureReason = Literal[
     "missing_question",
     "citation_chunk_missing",
+    "retrieved_chunk_missing",
+    "tool_fixture_missing",
     "judge_client_error",
     "case_id_mismatch",
     "parse_budget_exhausted",
@@ -321,8 +323,8 @@ class JudgeCaseResult(BaseModel):
         checks: Judge checks keyed by their stored names.
         escalation_direction: Direction of the judge's escalation mismatch, when available.
         judge_needs_escalation: The judge's decision before comparing it to the label.
-        cited_text_supports: Whether the cited policy text backs the answer.
-        tool_choice: The judge's tool-choice decision, when available.
+        retrieved_text_supports_answer: Whether the retrieved policy text backs the answer.
+        tool_supports_answer: Whether the recorded tool result backs the answer.
         reason: Short explanation of the verdict or named failure.
         unresolved_citation_count: Cited chunks unavailable from the current corpus.
         usage: Token change for this verdict when provider accounting is usable.
@@ -336,8 +338,10 @@ class JudgeCaseResult(BaseModel):
     checks: dict[str, bool]
     escalation_direction: Literal["none", "missed", "over"] | None = None
     judge_needs_escalation: bool | None = None
-    cited_text_supports: Literal["supported", "unsupported", "not_applicable"] | None
-    tool_choice: Literal["correct", "incorrect", "not_applicable"] | None = None
+    retrieved_text_supports_answer: Literal[
+        "supported", "unsupported", "not_applicable"
+    ] | None = None
+    tool_supports_answer: Literal["supported", "unsupported", "not_applicable"] | None = None
     reason: str
     unresolved_citation_count: int = Field(default=0, ge=0)
     usage: LLMUsage | None = None
@@ -365,6 +369,63 @@ class EscalationValidationSummary:
     judge_needs_person_case_ids: tuple[str, ...]
     human_needs_person_case_ids: tuple[str, ...]
     missing_judge_case_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EvidenceValidationMetric:
+    """Human comparison for one semantic evidence verdict.
+
+    Attributes:
+        compared_case_count: Number with both a human and judge verdict.
+        disagreement_case_ids: Cases where the two verdicts differ.
+        judge_unsupported_case_ids: Cases where the judge says unsupported and the human says supported.
+        human_unsupported_case_ids: Cases where the human says unsupported and the judge says supported.
+        other_disagreement_case_ids: Cases where at least one side says not_applicable.
+        missing_judge_case_ids: Selected cases without a usable judge verdict.
+    """
+
+    compared_case_count: int
+    disagreement_case_ids: tuple[str, ...]
+    judge_unsupported_case_ids: tuple[str, ...]
+    human_unsupported_case_ids: tuple[str, ...]
+    other_disagreement_case_ids: tuple[str, ...]
+    missing_judge_case_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AuditValidationRecord:
+    """One deliberately excluded case shown in the validation audit table.
+
+    Attributes:
+        case_id: Case selected because two existing checks disagree.
+        human_retrieved_text_supports_answer: Human retrieved-text verdict.
+        judge_retrieved_text_supports_answer: Judge retrieved-text verdict.
+        human_tool_supports_answer: Human tool verdict.
+        judge_tool_supports_answer: Judge tool verdict.
+    """
+
+    case_id: str
+    human_retrieved_text_supports_answer: str
+    judge_retrieved_text_supports_answer: str | None
+    human_tool_supports_answer: str
+    judge_tool_supports_answer: str | None
+
+
+@dataclass(frozen=True)
+class JudgeValidationSummary:
+    """All human comparisons used to qualify one offline judge pass.
+
+    Attributes:
+        escalation: Existing T3b escalation comparison, carried unchanged.
+        retrieved_text: Retrieved-policy comparison for the T3c rate sample.
+        tool: Tool-result comparison for the T3c rate sample.
+        audit_results: Cases shown separately and excluded from both T3c rates.
+    """
+
+    escalation: EscalationValidationSummary
+    retrieved_text: EvidenceValidationMetric
+    tool: EvidenceValidationMetric
+    audit_results: tuple[AuditValidationRecord, ...]
 
 
 def load_case_id_records[T: BaseModel](

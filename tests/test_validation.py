@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import socket
 import subprocess
 import sys
+from datetime import date
 from io import StringIO
 from pathlib import Path
 
@@ -26,10 +28,14 @@ def _result_record(
     case_id: str | None = None,
     citations: list[dict[str, str]] | None = None,
     citation_support: bool = True,
+    tool_calls: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Return one schema-valid stored eval record with visible worksheet text."""
 
     active_case_id = case_id or f"case-{index:02d}"
+    active_citations = citations or []
+    active_retrieved_chunk_ids = [str(citation["chunk_id"]) for citation in active_citations]
+    active_tool_calls = tool_calls or []
     return {
         "case_id": active_case_id,
         "category": "review-needed",
@@ -47,10 +53,10 @@ def _result_record(
         "needs_escalation": index % 2 == 0,
         "escalation_error": "none",
         "retrieved_docs": [],
-        "retrieved_chunk_ids": [],
+        "retrieved_chunk_ids": active_retrieved_chunk_ids,
         "cited_docs": [],
-        "citations": citations or [],
-        "tool_names": [],
+        "citations": active_citations,
+        "tool_names": [str(tool_call["name"]) for tool_call in active_tool_calls],
         "trace": {
             "act_observe_iterations": 0,
             "deficiency": None,
@@ -58,12 +64,22 @@ def _result_record(
             "final_decision": "answered",
             "iteration_causes": [],
             "retrieval_steps": [],
-            "retrieved_chunk_ids": [],
-            "tool_calls": [],
+            "retrieved_chunk_ids": active_retrieved_chunk_ids,
+            "tool_calls": active_tool_calls,
             "validation_verdicts": ["sufficient"],
         },
         "usage": None,
         "latency_ms": 1.0,
+    }
+
+
+def _tool_call() -> dict[str, object]:
+    """Return one successful fixture-backed tool call for a synthetic result."""
+
+    return {
+        "name": "get_subscription",
+        "args": {"customer_id": "cus_acme"},
+        "outcome": "ok",
     }
 
 
@@ -106,6 +122,7 @@ def _judge_record(
     *,
     cited_text_supports: str,
     judge_needs_escalation: bool | None = False,
+    tool_supports_answer: str = "not_applicable",
     status: str = "completed",
     reason: str = "A judge-only verdict sentence.",
 ) -> dict[str, object]:
@@ -118,13 +135,13 @@ def _judge_record(
         "failure_reason": None,
         "checks": {
             "escalation_direction": True,
-            "cited_text_supports": True,
-            "tool_choice": True,
+            "retrieved_text_supports_answer": True,
+            "tool_supports_answer": True,
         },
         "escalation_direction": "none",
         "judge_needs_escalation": judge_needs_escalation,
-        "cited_text_supports": cited_text_supports,
-        "tool_choice": "not_applicable",
+        "retrieved_text_supports_answer": cited_text_supports,
+        "tool_supports_answer": tool_supports_answer,
         "reason": reason,
         "unresolved_citation_count": 0,
         "usage": None,
@@ -157,6 +174,26 @@ def _human_label(
         "escalation_note": "A human review note.",
         "cited_text_supports": cited_text_supports,
         "cited_text_note": "A human citation note.",
+    }
+
+
+def _t3c_human_label(
+    case_id: str,
+    *,
+    needs_escalation: bool,
+    retrieved_text_supports_answer: str,
+    tool_supports_answer: str,
+) -> dict[str, object]:
+    """Return one completed T3c label row for all three verdicts."""
+
+    return {
+        "case_id": case_id,
+        "needs_escalation": needs_escalation,
+        "escalation_note": "A human escalation decision.",
+        "retrieved_text_supports_answer": retrieved_text_supports_answer,
+        "retrieved_text_note": "A human retrieved-text decision.",
+        "tool_supports_answer": tool_supports_answer,
+        "tool_note": "A human tool decision.",
     }
 
 
@@ -262,6 +299,354 @@ def test_validation_sample_same_seed_rewrites_identical_metadata_and_labels(
 
     assert second.metadata_path.read_bytes() == first_metadata
     assert second.labels_path.read_bytes() == first_labels
+
+
+def test_validation_sample_includes_a_tool_case_outside_the_seed_draw(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert every recorded tool case enters the 25-case rate sample."""
+
+    _patch_empty_corpus(monkeypatch)
+    records = [
+        _result_record(index, passed=index >= 7)
+        for index in range(53)
+    ]
+    records[7] = _result_record(7, passed=True, tool_calls=[_tool_call()])
+    results_path = _write_records(tmp_path, records)
+
+    artifacts = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=tmp_path / "labels",
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+
+    rate_case_ids = _metadata(artifacts)["rate_case_ids"]
+    assert len(rate_case_ids) == 25
+    assert "case-07" in rate_case_ids
+
+
+def test_validation_sample_counts_a_failed_tool_case_once_while_filling_the_sample(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a failed tool case is one required case, not two sample entries."""
+
+    _patch_empty_corpus(monkeypatch)
+    records = [
+        _result_record(
+            index,
+            passed=index >= 7,
+            tool_calls=[_tool_call()] if index < 25 else None,
+        )
+        for index in range(53)
+    ]
+    results_path = _write_records(tmp_path, records)
+
+    artifacts = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=tmp_path / "labels",
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+
+    rate_case_ids = _metadata(artifacts)["rate_case_ids"]
+    assert len(rate_case_ids) == 25
+    assert len(set(rate_case_ids)) == 25
+    assert {f"case-{index:02d}" for index in range(25)} <= set(rate_case_ids)
+    assert rate_case_ids.count("case-00") == 1
+
+
+def test_validation_sample_keeps_a_tool_contradiction_out_of_the_audit_ids(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a tool contradiction already required by the rate stays out of the audit set."""
+
+    _patch_empty_corpus(monkeypatch)
+    records = [
+        _result_record(index, passed=index >= 7)
+        for index in range(53)
+    ]
+    records[7] = _result_record(7, passed=True, tool_calls=[_tool_call()])
+    results_path = _write_records(tmp_path, records)
+    judge_path = _write_judge_dump(
+        tmp_path,
+        [_judge_record("case-07", cited_text_supports="unsupported")],
+    )
+
+    artifacts = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=tmp_path / "labels",
+        worksheet_path=tmp_path / "worksheet.md",
+        judge_path=judge_path,
+    )
+
+    metadata = _metadata(artifacts)
+    assert "case-07" in metadata["rate_case_ids"]
+    assert "case-07" not in metadata["audit_case_ids"]
+    assert set(metadata["rate_case_ids"]).isdisjoint(metadata["audit_case_ids"])
+
+
+def test_validation_sample_rejects_more_required_cases_than_the_sample_size(
+    tmp_path: Path,
+) -> None:
+    """Assert the sample names both the required-case count and the 25-case limit."""
+
+    records = [
+        _result_record(
+            index,
+            passed=True,
+            tool_calls=[_tool_call()] if index < 26 else None,
+        )
+        for index in range(30)
+    ]
+    results_path = _write_records(tmp_path, records)
+
+    with pytest.raises(ValueError, match=r"26 required cases.*25 required cases"):
+        write_validation_sample(results_path, seed=20260803, labels_dir=tmp_path / "labels")
+
+
+def test_validation_sample_repeats_tool_case_selection_for_the_same_seed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the same seed and dump produce the same required cases and draw."""
+
+    _patch_empty_corpus(monkeypatch)
+    records = [
+        _result_record(index, passed=index >= 7)
+        for index in range(53)
+    ]
+    records[7] = _result_record(7, passed=True, tool_calls=[_tool_call()])
+    results_path = _write_records(tmp_path, records)
+
+    first = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=tmp_path / "first-labels",
+        worksheet_path=tmp_path / "first-worksheet.md",
+    )
+    second = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=tmp_path / "second-labels",
+        worksheet_path=tmp_path / "second-worksheet.md",
+    )
+
+    assert _metadata(first)["rate_case_ids"] == _metadata(second)["rate_case_ids"]
+
+
+def test_validation_sample_migrates_escalation_labels_without_old_citation_values(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a new worksheet keeps old escalation decisions and clears old evidence labels."""
+
+    _patch_empty_corpus(monkeypatch)
+    results_path, _ = _write_result_dump(tmp_path)
+    labels_dir = tmp_path / "labels"
+    initial = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=labels_dir,
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+    old_rows = _labels(initial)
+    for row in old_rows:
+        row["needs_escalation"] = row["case_id"] == old_rows[0]["case_id"]
+        row["escalation_note"] = "Existing human escalation decision."
+        row["cited_text_supports"] = "supported"
+    initial.labels_path.write_text(
+        "\n".join(json.dumps(row) for row in old_rows) + "\n",
+        encoding="utf-8",
+    )
+
+    migrated = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=labels_dir,
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+
+    rows_by_case_id = {str(row["case_id"]): row for row in _labels(migrated)}
+    first_case_id = str(old_rows[0]["case_id"])
+    assert rows_by_case_id[first_case_id]["needs_escalation"] is True
+    assert rows_by_case_id[first_case_id]["escalation_note"] == (
+        "Existing human escalation decision."
+    )
+    assert all(row["retrieved_text_supports_answer"] is None for row in rows_by_case_id.values())
+    assert all(row["tool_supports_answer"] is None for row in rows_by_case_id.values())
+    assert all("cited_text_supports" not in row for row in rows_by_case_id.values())
+
+
+def test_validation_sample_migrates_escalation_labels_by_case_when_selection_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Assert selection changes carry stayers, blank joiners, and drop leavers."""
+
+    _patch_empty_corpus(monkeypatch)
+    records = [
+        _result_record(index, passed=index >= 7)
+        for index in range(53)
+    ]
+    results_path = _write_records(tmp_path, records)
+    labels_dir = tmp_path / "labels"
+    initial = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=labels_dir,
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+    old_rows = _labels(initial)
+    for row in old_rows:
+        row["needs_escalation"] = row["case_id"] == "case-00"
+        row["escalation_note"] = f"Keep {row['case_id']} decision."
+    initial.labels_path.write_text(
+        "\n".join(json.dumps(row) for row in old_rows) + "\n",
+        encoding="utf-8",
+    )
+
+    records[7] = _result_record(7, passed=True, tool_calls=[_tool_call()])
+    _write_records(tmp_path, records)
+    caplog.set_level(logging.INFO, logger=validation_module.logger.name)
+
+    migrated = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=labels_dir,
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+
+    old_ids = {str(row["case_id"]) for row in old_rows}
+    new_rows = _labels(migrated)
+    new_by_case_id = {str(row["case_id"]): row for row in new_rows}
+    new_ids = set(new_by_case_id)
+    carried_ids = old_ids & new_ids
+    joined_ids = new_ids - old_ids
+    dropped_ids = old_ids - new_ids
+    old_by_case_id = {str(row["case_id"]): row for row in old_rows}
+
+    assert carried_ids
+    assert joined_ids
+    assert dropped_ids
+    for case_id in carried_ids:
+        assert new_by_case_id[case_id]["needs_escalation"] == old_by_case_id[case_id][
+            "needs_escalation"
+        ]
+        assert new_by_case_id[case_id]["escalation_note"] == old_by_case_id[case_id][
+            "escalation_note"
+        ]
+    for case_id in joined_ids:
+        assert new_by_case_id[case_id]["needs_escalation"] is None
+        assert new_by_case_id[case_id]["escalation_note"] == ""
+    assert not dropped_ids & new_ids
+
+    migration_log = [
+        record
+        for record in caplog.records
+        if record.message == "judge_validation_labels_migrated"
+    ][-1]
+    assert migration_log.carried_escalation_label_count == len(carried_ids)
+    assert migration_log.joined_blank_case_count == len(joined_ids)
+    assert migration_log.dropped_case_ids == sorted(dropped_ids)
+
+
+def test_validation_sample_refuses_to_replace_a_completed_t3c_label(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert sampling cannot erase an evidence decision a person already entered."""
+
+    _patch_empty_corpus(monkeypatch)
+    results_path, _ = _write_result_dump(tmp_path)
+    labels_dir = tmp_path / "labels"
+    initial = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=labels_dir,
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+    rows = _labels(initial)
+    rows[0]["retrieved_text_supports_answer"] = "supported"
+    initial.labels_path.write_text(
+        "\n".join(json.dumps(row) for row in rows) + "\n",
+        encoding="utf-8",
+    )
+    original_labels = initial.labels_path.read_bytes()
+
+    with pytest.raises(
+        ValueError,
+        match=rf"refusing to overwrite non-null retrieved_text_supports_answer label for case {rows[0]['case_id']}",
+    ):
+        write_validation_sample(
+            results_path,
+            seed=20260803,
+            labels_dir=labels_dir,
+            worksheet_path=tmp_path / "worksheet.md",
+        )
+
+    assert initial.labels_path.read_bytes() == original_labels
+
+
+def test_validation_sample_refuses_a_completed_evidence_label_on_a_dropped_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a completed evidence label cannot disappear when its case leaves the sample."""
+
+    _patch_empty_corpus(monkeypatch)
+    records = [
+        _result_record(index, passed=index >= 7)
+        for index in range(53)
+    ]
+    results_path = _write_records(tmp_path, records)
+    labels_dir = tmp_path / "labels"
+    initial = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=labels_dir,
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+    old_rows = _labels(initial)
+
+    records[7] = _result_record(7, passed=True, tool_calls=[_tool_call()])
+    _write_records(tmp_path, records)
+    new_selection = validation_module._select_validation_case_ids(
+        results_path=results_path,
+        source_results=validation_module.load_case_results(results_path),
+        seed=20260803,
+        judge_path=None,
+    )
+    old_ids = {str(row["case_id"]) for row in old_rows}
+    dropped_case_id = sorted(old_ids - set(new_selection.rate_case_ids))[0]
+    target_row = next(row for row in old_rows if row["case_id"] == dropped_case_id)
+    target_row["tool_supports_answer"] = "unsupported"
+    initial.labels_path.write_text(
+        "\n".join(json.dumps(row) for row in old_rows) + "\n",
+        encoding="utf-8",
+    )
+    original_labels = initial.labels_path.read_bytes()
+
+    with pytest.raises(
+        ValueError,
+        match=(
+            rf"refusing to overwrite non-null tool_supports_answer label for case "
+            rf"{re.escape(dropped_case_id)}"
+        ),
+    ):
+        write_validation_sample(
+            results_path,
+            seed=20260803,
+            labels_dir=labels_dir,
+            worksheet_path=tmp_path / "worksheet.md",
+        )
+
+    assert initial.labels_path.read_bytes() == original_labels
 
 
 def test_validation_sample_sorts_passes_before_drawing(
@@ -382,7 +767,45 @@ def test_validation_sample_writes_sorted_labels_without_marking_failed_cases(
     assert _metadata(artifacts)["audit_case_ids"] == [audit_case_id]
 
 
-def test_validation_sample_writes_both_unfilled_label_classes(
+def test_validation_sample_rejects_a_pre_t3c_judge_dump_with_a_clear_message(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a retired judge schema is named before sampling can misreport cases."""
+
+    _patch_empty_corpus(monkeypatch)
+    results_path, _ = _write_result_dump(tmp_path)
+    judge_path = _write_judge_dump(
+        tmp_path,
+        [_judge_record("case-00", cited_text_supports="unsupported")],
+    )
+    old_record = json.loads(judge_path.read_text(encoding="utf-8"))
+    old_record["cited_text_supports"] = old_record.pop("retrieved_text_supports_answer")
+    old_record["checks"] = {
+        "escalation_direction": True,
+        "cited_text_supports": True,
+        "tool_choice": True,
+    }
+    old_record["tool_choice"] = old_record.pop("tool_supports_answer")
+    judge_path.write_text(json.dumps(old_record) + "\n", encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match=(
+            "judge dump has no retrieved-text verdicts, so it predates the T3c rename "
+            rf"or every case failed: {re.escape(str(judge_path))}"
+        ),
+    ):
+        write_validation_sample(
+            results_path,
+            seed=20260803,
+            labels_dir=tmp_path / "labels",
+            worksheet_path=tmp_path / "worksheet.md",
+            judge_path=judge_path,
+        )
+
+
+def test_validation_sample_writes_all_three_unfilled_label_classes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -405,17 +828,21 @@ def test_validation_sample_writes_both_unfilled_label_classes(
     labels = _labels(artifacts)
     assert len(labels) == 25
     assert all(label["needs_escalation"] is None for label in labels)
-    assert all(label["cited_text_supports"] is None for label in labels)
+    assert all(label["retrieved_text_supports_answer"] is None for label in labels)
+    assert all(label["tool_supports_answer"] is None for label in labels)
     assert all(label["escalation_note"] == "" for label in labels)
-    assert all(label["cited_text_note"] == "" for label in labels)
+    assert all(label["retrieved_text_note"] == "" for label in labels)
+    assert all(label["tool_note"] == "" for label in labels)
     assert all(
         set(label)
         == {
             "case_id",
             "needs_escalation",
             "escalation_note",
-            "cited_text_supports",
-            "cited_text_note",
+            "retrieved_text_supports_answer",
+            "retrieved_text_note",
+            "tool_supports_answer",
+            "tool_note",
         }
         for label in labels
     )
@@ -874,6 +1301,89 @@ def test_validation_command_accepts_an_optional_judge_path(
     )["source_judge"] == str(judge_path)
 
 
+def test_validation_worksheet_uses_the_supplied_fixture_directory(tmp_path: Path) -> None:
+    """Assert the worksheet shows the same custom fixture record as the judge run."""
+
+    records = [_result_record(index, passed=index >= 7) for index in range(53)]
+    records[0]["trace"] = {
+        **dict(records[0]["trace"]),
+        "tool_calls": [
+            {
+                "name": "get_subscription",
+                "args": {"customer_id": "cus_custom"},
+                "outcome": "ok",
+            }
+        ],
+    }
+    results_path = _write_records(tmp_path, records)
+    fixtures_dir = tmp_path / "custom-fixtures"
+    fixtures_dir.mkdir()
+    (fixtures_dir / "subscriptions.json").write_text(
+        json.dumps([{"customer_id": "cus_custom", "plan": "Custom"}]) + "\n",
+        encoding="utf-8",
+    )
+    (fixtures_dir / "invoices.json").write_text("[]\n", encoding="utf-8")
+
+    artifacts = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=tmp_path / "labels",
+        worksheet_path=tmp_path / "worksheet.md",
+        fixtures_dir=fixtures_dir,
+    )
+
+    worksheet = artifacts.worksheet_path.read_text(encoding="utf-8")
+    assert '"plan": "Custom"' in worksheet
+
+
+def test_validation_report_rejects_a_mixed_t3b_and_t3c_label_file(tmp_path: Path) -> None:
+    """Assert one label file cannot switch comparison definitions halfway through."""
+
+    labels_path = _write_completed_labels(
+        tmp_path,
+        [
+            _human_label("old-row", needs_escalation=False),
+            _t3c_human_label(
+                "new-row",
+                needs_escalation=False,
+                retrieved_text_supports_answer="supported",
+                tool_supports_answer="not_applicable",
+            ),
+        ],
+        rate_case_ids=["old-row", "new-row"],
+    )
+    judge_path = _write_judge_dump(
+        tmp_path,
+        [
+            _judge_record("old-row", cited_text_supports="supported"),
+            _judge_record("new-row", cited_text_supports="supported"),
+        ],
+    )
+
+    with pytest.raises(ValueError, match=rf"mixed T3b and T3c label file: {labels_path}"):
+        validation_module.main(
+            ["report", "--judge", str(judge_path), "--labels", str(labels_path)]
+        )
+
+
+def test_validation_report_names_invalid_json_with_the_label_line(tmp_path: Path) -> None:
+    """Assert malformed labels use the shared path-and-line error."""
+
+    labels_path = tmp_path / "judge-validation-2026-08-01.jsonl"
+    labels_path.write_text("{not-json}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=rf"invalid human label at {labels_path}:1"):
+        validation_module.main(
+            [
+                "report",
+                "--judge",
+                str(tmp_path / "2026-08-01-judge.jsonl"),
+                "--labels",
+                str(labels_path),
+            ]
+        )
+
+
 def test_validation_sample_makes_no_model_or_network_call(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1223,6 +1733,136 @@ def test_validation_report_uses_only_the_metadata_rate_case_ids(tmp_path: Path) 
     assert summary.labeled_case_count == 1
     assert summary.disagreement_case_ids == (rate_case_id,)
     assert audit_case_id not in summary.disagreement_case_ids
+
+
+def test_t3c_validation_publishes_both_evidence_rates_and_excludes_audit_cases(
+    tmp_path: Path,
+) -> None:
+    """Assert T3c compares retrieved text and tools on the rate sample only.
+
+    Args:
+        tmp_path: Pytest-managed directory for labels, judge records, and report output.
+    """
+
+    rate_case_ids = ["rate-retrieved", "rate-tool"]
+    audit_case_id = "audit-case"
+    labels_path = _write_completed_labels(
+        tmp_path,
+        [
+            _t3c_human_label(
+                rate_case_ids[0],
+                needs_escalation=False,
+                retrieved_text_supports_answer="not_applicable",
+                tool_supports_answer="not_applicable",
+            ),
+            _t3c_human_label(
+                rate_case_ids[1],
+                needs_escalation=False,
+                retrieved_text_supports_answer="supported",
+                tool_supports_answer="supported",
+            ),
+            _t3c_human_label(
+                audit_case_id,
+                needs_escalation=False,
+                retrieved_text_supports_answer="unsupported",
+                tool_supports_answer="not_applicable",
+            ),
+        ],
+        rate_case_ids=rate_case_ids,
+        audit_case_ids=[audit_case_id],
+    )
+    judge_path = _write_judge_dump(
+        tmp_path,
+        [
+            _judge_record(
+                rate_case_ids[0],
+                cited_text_supports="supported",
+                tool_supports_answer="not_applicable",
+            ),
+            _judge_record(
+                rate_case_ids[1],
+                cited_text_supports="supported",
+                tool_supports_answer="unsupported",
+            ),
+            _judge_record(
+                audit_case_id,
+                cited_text_supports="supported",
+                tool_supports_answer="supported",
+            ),
+        ],
+    )
+
+    summary = validation_module.calculate_judge_validation(
+        judge_path,
+        labels_path=labels_path,
+    )
+    report = judge_module.JudgeReport(
+        results_path=judge_path,
+        corpus_dir=Path("data/corpus"),
+        metrics=judge_module.JudgeMetrics(
+            total_cases=3,
+            completed_cases=3,
+            failed_cases=0,
+            unresolved_citation_count=0,
+            cost_usd=0.1,
+            model="fixture-judge",
+            input_tokens=100,
+            output_tokens=20,
+            input_usd_per_mtok=1.0,
+            output_usd_per_mtok=2.0,
+        ),
+        results=[],
+    )
+    report_path = judge_module.write_judge_report(
+        report,
+        report_dir=tmp_path,
+        report_date=date(2026, 8, 5),
+        validation_summary=summary,
+    )
+
+    assert summary.retrieved_text.disagreement_case_ids == (rate_case_ids[0],)
+    assert summary.retrieved_text.judge_unsupported_case_ids == ()
+    assert summary.retrieved_text.human_unsupported_case_ids == ()
+    assert summary.retrieved_text.other_disagreement_case_ids == (rate_case_ids[0],)
+    assert summary.tool.disagreement_case_ids == (rate_case_ids[1],)
+    assert [item.case_id for item in summary.audit_results] == [audit_case_id]
+    rendered = report_path.read_text(encoding="utf-8")
+    assert "Retrieved-text support disagreement (judge model `fixture-judge`): 1 of 2" in rendered
+    assert "Tool-result support disagreement (judge model `fixture-judge`): 1 of 2" in rendered
+    assert "rate-retrieved" in rendered
+    assert "rate-tool" in rendered
+    assert "Other verdict disagreements involving not_applicable: rate-retrieved." in rendered
+    assert "The citation definitions differed" not in rendered
+    assert "| audit-case |" in rendered
+
+
+def test_t3c_validation_rejects_an_unfilled_tool_label(tmp_path: Path) -> None:
+    """Assert a missing tool decision cannot become an apparent agreement.
+
+    Args:
+        tmp_path: Pytest-managed directory for the T3c label and judge fixtures.
+    """
+
+    case_id = "unfilled-tool"
+    label = _t3c_human_label(
+        case_id,
+        needs_escalation=False,
+        retrieved_text_supports_answer="supported",
+        tool_supports_answer="not_applicable",
+    )
+    label["tool_supports_answer"] = None
+    labels_path = _write_completed_labels(
+        tmp_path,
+        [label],
+        rate_case_ids=[case_id],
+    )
+    judge_path = _write_judge_dump(
+        tmp_path,
+        [_judge_record(case_id, cited_text_supports="supported")],
+    )
+
+    with pytest.raises(ValueError, match=rf"unfilled tool_supports_answer label for case {case_id}"):
+        validation_module.calculate_judge_validation(judge_path, labels_path=labels_path)
 
 
 def test_validation_report_makes_no_model_or_network_call(

@@ -105,7 +105,17 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "evals/labels/judge-validation-YYYY-MM-DD.jsonl" in text
     assert "YYYY-MM-DD-label-worksheet.md" in text
     assert "--judge evals/results/YYYY-MM-DD-judge.jsonl" in text
-    assert "blank escalation\n  and citation labels" in text
+    assert "every\nfailed case and every case with at least one recorded tool call" in text
+    assert "draws from\nthe other passing cases until it reaches 25" in text
+    assert "`needs_escalation` values and notes for cases that stay selected" in text
+    assert "change which cases are in the 25-case rate sample" in text
+    assert "--fixtures-dir data/fixtures" in text
+    assert "comparison cannot run until those columns are filled" in text
+    assert (
+        "5-of-25 escalation figure\n"
+        "already recorded in `evals/reports/2026-08-01-judge.md` remains the published result"
+        in text
+    )
     assert 'python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text
     assert (
         'python3 -m src.cli "What plan and renewal date does cus_acme have for this workspace?"'

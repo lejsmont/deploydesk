@@ -315,6 +315,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/cited_chunks.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/eval.py",
+        "../src/deploydesk/evidence.py",
         "../src/deploydesk/embeddings.py",
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
@@ -433,6 +434,8 @@ def test_architecture_doc_links_offline_judge_decision() -> None:
 
     assert "ADR-0015" in text
     assert "adr/0015-offline-llm-judge.md" in text
+    assert "ADR-0016" in text
+    assert "adr/0016-retrieved-set-judge.md" in text
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
@@ -453,6 +456,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "config.py",
         "embeddings.py",
         "eval.py",
+        "evidence.py",
         "governance.py",
         "ingest.py",
         "judge.py",

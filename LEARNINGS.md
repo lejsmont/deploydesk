@@ -1,6 +1,17 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-05 — Judge the evidence the agent had, not only the evidence it cited
+Context: the first judge saw only cited chunks, so a case where retrieval found the right policy
+but the answer cited another chunk looked supported. Tool calls had names and arguments but no
+returned payload in the saved trace, so their answers could not be checked either.
+
+Lesson: reconstruct the judge prompt from the saved retrieved set and mark the chunks the agent
+cited. Resolve successful calls from the same synthetic fixture snapshots without running a tool.
+Give the human worksheet that same evidence, rename the verdicts to the questions they answer,
+and keep cases selected because two graders disagree in a separate table instead of folding them
+into either published rate.
+
 ## 2026-08-05 — Refresh a changing judge input without replacing human labels
 Context: a new judge run writes different JSONL bytes and replaces the dated Markdown report.
 The validation metadata correctly rejected those new bytes, but regenerating the sample to record
@@ -803,3 +814,43 @@ other loader wrong.
 Lesson: keep the parsing loop in `schema.py`, with the Pydantic model and invalid-row label passed
 by the caller. Each reader still names its own invalid record, while every dump rejects a repeated
 case id by naming the file that contains it.
+
+## 2026-08-06 — Three evidence labels need exact disagreement directions
+Context: the new evidence comparison allowed `supported`, `unsupported`, and `not_applicable`,
+but its two report buckets treated every value other than `unsupported` as the opposite side.
+That placed a real `not_applicable` disagreement under a claim neither side made. The sample
+writer also regenerated the label file without carrying the 28 completed escalation decisions.
+
+Lesson: name the two exact supported-versus-unsupported pairs and keep every disagreement that
+involves `not_applicable` in a separate bucket. A label migration must carry completed decisions,
+discard only the retired field, and stop before writing when the new fields already contain a value.
+
+## 2026-08-06 — Keep shared fixture paths with the live owner
+Context: a DRY refactor put `DEFAULT_FIXTURES_DIR` in the offline evidence helper, which made
+the request-path tools import code that should only read saved calls.
+
+Lesson: keep a shared constant in the module that owns the live behavior. Offline helpers should
+import that owner, so reuse does not reverse the dependency between request code and offline code.
+
+## 2026-08-06 — Do not re-export live constants from offline helpers
+Context: after the fixture path moved back to `tools.py`, offline callers still imported it from
+`evidence.py`, so the helper had to publish a name it did not use.
+
+Lesson: consumers should import a shared constant from the module that owns it. Helper modules
+should publish only the behavior they own, which leaves one public home for each shared name.
+
+## 2026-08-06 — Validate judge schema before selecting audit cases
+Context: a pre-T3c judge dump had no retrieved-text verdicts, but the sampler treated that as
+zero contradictions and later blamed a label-file case mismatch.
+
+Lesson: validate the required verdict shape when the sampler loads a judge dump. State whether
+the dump predates the rename or every judge case failed before selecting audit cases.
+
+## 2026-08-06 — Tool cases need a required place in the label sample
+Context: only six of the ten tool-call cases landed in the old 25-case sample, and changing the
+selection would otherwise either lose escalation labels or refuse to regenerate the worksheet.
+
+Lesson: require every tool-call case alongside every failure, draw only the remaining passing
+cases from the seed, and migrate labels by case id. Cases that stay keep escalation decisions,
+new cases start blank, and a completed evidence decision blocks the migration even when its case
+leaves the sample.
