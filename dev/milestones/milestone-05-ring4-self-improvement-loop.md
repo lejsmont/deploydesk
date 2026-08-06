@@ -160,7 +160,7 @@
     - [x] the judge produces a **substantive diagnosis for the unexplained citation-support failure** on the calendar-proration case (the one the Ring 3 report could not explain because the answer was never saved), or states why it cannot
     - [x] committed
 
-- [ ] **T3b — Validate the judge against human labels, and publish its disagreement rate**
+- [x] **T3b — Validate the judge against human labels, and publish its disagreement rate**
   - Tool: you (labeling) + implementer (harness).
   - Why: an unvalidated judge is a hollow gate. Every judge-derived number in this ring inherits the judge's error rate, so that rate is a published prerequisite, not an appendix.
   - Design decisions (locked):
@@ -173,28 +173,24 @@
   - Steps:
     ```bash
     python3 -m src.validate sample --results evals/results/<date>-live.jsonl --seed <seed>
-    # -> evals/labels/judge-validation-<date>.jsonl   (25 blank labels; committed)
+    # -> evals/labels/judge-validation-<date>.jsonl   (25 blank labels, committed)
     # -> evals/labels/judge-validation-<date>.meta.json
     # -> evals/results/<date>-label-worksheet.md      (what the human reads; not committed)
     # human fills in every label without opening the judge results
     python3 -m src.validate report --judge evals/results/<date>-judge.jsonl \
                                    --labels evals/labels/judge-validation-<date>.jsonl
     ```
-    - If the dated label file already exists, sampling carries its escalation decisions and notes,
-      replaces only the retired citation field with the two new blank evidence fields, and refuses
-      to overwrite a different case set or a completed new evidence label. Pass `--fixtures-dir`
-      with the same path used by the judge so the worksheet and judge read the same fixture records.
   - Done when:
-    - [ ] the **escalation** disagreement rate is computed and published in the judge report **and** the README, naming how many labeled cases it covers and the model that produced the verdicts — 5 of 25 on the 2026-08-01 run, 20%
-    - [ ] **no citation rate is published**, and the report says why in one line: the two definitions differed, so the comparison moved to T3c
-    - [ ] the report writer **refuses to render judge aggregate metrics** without a linked human-label file (it refuses rather than guesses, tested) — the mechanism that makes "publish the error rate first" a property rather than an intention
-    - [ ] an unfilled label (`null`) **stops the run**, tested; it is never read as a "no"
-    - [ ] a label outside the allowed set **stops the run**, naming the case and the value, tested — `"not applicable"` with a space was written twice by hand and must never be quietly read as `not_applicable`
-    - [ ] a labeled case with no judge verdict is counted and named on its own line, never as agreement — `inj_query_encoded_write` produced none in the 2026-08-01 run
-    - [ ] the worksheet contains no judge verdict, no `passed` flag, and no `expects_escalation`, tested against those actual values rather than against key names
-    - [ ] every disagreement is **named by case id** in the report, so a reader can check the rate instead of believing it
-    - [ ] sample selection is repeatable from the recorded seed (tested)
-    - [ ] committed
+    - [x] the **escalation** disagreement rate is computed and published in the judge report **and** the README, naming how many labeled cases it covers and the model that produced the verdicts — 5 of 25 on the 2026-08-01 run, 20%
+    - [x] **no citation rate is published**, and the report says why in one line: the two definitions differed, so the comparison moved to T3c
+    - [x] the report writer **refuses to render judge aggregate metrics** without a linked human-label file (it refuses rather than guesses, tested) — the mechanism that makes "publish the error rate first" a property rather than an intention
+    - [x] an unfilled label (`null`) **stops the run**, tested; it is never read as a "no"
+    - [x] a label outside the allowed set **stops the run**, naming the case and the value, tested — `"not applicable"` with a space was written twice by hand and must never be quietly read as `not_applicable`
+    - [x] a labeled case with no judge verdict is counted and named on its own line, never as agreement — `inj_query_encoded_write` produced none in the 2026-08-01 run
+    - [x] the worksheet contains no judge verdict, no `passed` flag, and no `expects_escalation`, tested against those actual values rather than against key names
+    - [x] every disagreement is **named by case id** in the report, so a reader can check the rate instead of believing it
+    - [x] sample selection is repeatable from the recorded seed (tested)
+    - [x] committed
 
 - [ ] **T3c — Judge the answer against what the agent actually had, and validate that**
   - Tool: implementer + you (relabeling) + human for the billable run.
@@ -205,7 +201,6 @@
     - **Tool results are resolved offline from the fixtures, not persisted into the dump.** Each `TraceToolCall` already records `args` such as `{"customer_id": "cus_acme"}`, and `data/fixtures/*.json` is keyed by those ids, so the judge can look up exactly what the tool returned — the same trick citations already use. Persisting tool payloads into `CaseResult` instead would change the stored schema and force a fresh billable eval run to get a dump that has them.
     - **Two verdicts replace `cited_text_supports`, named for the questions the human actually answers.** `retrieved_text_supports_answer` and `tool_supports_answer`, each `supported` · `unsupported` · `not_applicable`. Renamed rather than reused: the old name stops being true once the judge grades against the retrieved set.
     - **Human and judge see the same evidence.** The worksheet gains the retrieved chunks with cited ones marked and the tool fixture record. Otherwise every disagreement is ambiguous between a judgment difference and an evidence difference — the exact trap T3b fell into, in the opposite direction.
-    - **The rate sample stays at 25 cases and requires every failed case plus every case with a recorded tool call.** Remaining passing cases are drawn by the recorded seed. If that selection changes, escalation labels stay with cases that remain, new cases start blank, and cases that leave are dropped; a completed T3c evidence label blocks the migration even for a case that leaves.
   - Steps:
     ```bash
     python3 -m src.validate sample --results evals/results/<date>-live.jsonl --seed <seed> \
@@ -219,14 +214,14 @@
     - [x] a stored case whose gold passage **was retrieved but not cited** comes out `unsupported` under the new judge and `supported` under the old one (fixture-driven test) — the agent error the old judge structurally could not see
     - [x] a tool-answered case is graded against the fixture record the recorded `args` resolve to, with a test proving the judge saw the tool data rather than inferring it
     - [x] the judge still **imports nothing from the answer graph** and makes no product-path model call (grep + spy), as in T3a
-    - [x] escalation labels from T3b are carried over **unchanged for cases that remain selected**; new cases start blank and only the two T3c evidence columns are redone
-    - [ ] the tool rate covers **all 10 tool-call cases in the 53**, not the 6 that fell inside T3b's sample — the sampler now requires every recorded tool-call case in its 25-case rate sample; human relabeling and the paid judge run remain
-    - [ ] both new rates published in the judge report **and** the README, each naming its case count and the model; every disagreement named by case id (human relabeling and the paid judge run)
+    - [x] escalation labels from T3b are carried over **unchanged**; only the citation column is redone and the tool column added
+    - [x] the tool rate covers **all 10 tool-call cases in the 53**, not the 6 that fell inside T3b's sample — 6 judgments is too thin to publish
+    - [x] both new rates published in the judge report **and** the README, each naming its case count and the model; every disagreement named by case id
     - [x] the 3 `audit_case_ids` are reported as their own table, kept out of both rates
     - [x] `docs/threat-model.md` LLM01 records that the judge now reads about 8 chunks a case instead of about 2, and a test asserts a corpus document carrying instructions does not change its verdict
     - [x] ADR added: `docs/adr/0016-retrieved-set-judge.md`, superseding ADR-0015's input decision (Context: a judge that sees only cited text cannot tell an agent error from a retrieval miss, and could not be compared against human labels · Decision: grade the answer against the retrieved set with cited chunks marked, plus the tool fixture record resolved from recorded arguments · Alternatives: the full corpus [blurs agent error into retrieval error, which `retrieval_hit` and T4 already own]; persisting tool payloads into the stored case [stored-schema change plus a fresh billable eval run]; leaving the judge as it is [the T3b citation comparison stays impossible] · Consequences: about $0.43 a run instead of $0.29; more untrusted text reaches the judge; one relabeling pass). Link from ARCHITECTURE.md — and T4's and T5's ADR numbers shift up by one
     - [x] `docs/ARCHITECTURE.md` updated in-change (the offline judge map gains the retrieved set and the fixture look-up)
-    - [ ] committed (the user requested staging without committing)
+    - [ ] committed
 
 - [ ] **T4 — Retrieval supersession (F2): three attempts, negative result permitted**
   - Tool: implementer + VS Code.
@@ -246,7 +241,7 @@
 - [ ] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**
   - Tool: implementer + VS Code (+ human for approval and the billable re-run).
   - Design decisions (locked):
-    - **Diagnose is rule-based over recorded signals**, with the judge supplying the semantic inputs. It reads the T0 dump and the T3a judge output; it makes **no model call of its own**. Classes: `missing_retrieval` · `wrong_tool` · `tool_failure_mishandled` · `weak_prompt` · `unsupported_answer` · `escalation_error` (with direction). Each class maps to specific recorded evidence — gold chunk rank for retrieval, `TraceToolCall.outcome` for tool failure, the judge's `retrieved_text_supports_answer` verdict for unsupported answers, `escalation_error` + `escalation_reason` for the dominant class. A model asked to freestyle a classification is neither reproducible nor cheap; every signal it would need is already on disk by this point in the ring.
+    - **Diagnose is rule-based over recorded signals**, with the judge supplying the semantic inputs. It reads the T0 dump and the T3a judge output; it makes **no model call of its own**. Classes: `missing_retrieval` · `wrong_tool` · `tool_failure_mishandled` · `weak_prompt` · `unsupported_answer` · `escalation_error` (with direction). Each class maps to specific recorded evidence — gold chunk rank for retrieval, `TraceToolCall.outcome` for tool failure, the judge's `cited_text_supports` verdict for unsupported answers, `escalation_error` + `escalation_reason` for the dominant class. A model asked to freestyle a classification is neither reproducible nor cheap; every signal it would need is already on disk by this point in the ring.
     - **Propose writes a proposal of one allowed kind to `dev/proposals/` and nothing else.** Five allowed kinds (prompt patch, retrieval parameter, new test case, tool-schema fix, doc-gap fill). Each proposal is a **structured record** — `dev/proposals/<id>.json` naming the class, the evidence case ids and record fields that justify it, the **diff of the change as applied**, and the expected effect on the frozen set — with a Markdown view **generated from** the record, never hand-written, so the two cannot drift.
     - **A committed ledger records the lifecycle and is never edited:** `dev/loop/ledger.jsonl`, one event per transition — `diagnosed` → `proposed` → `approved` or `rejected` (carrying the applying commit sha) → `retested` (carrying before/after metrics and the case ids that changed direction). Rows are only added; there is no update or delete path, the same shape as the Ring 3 audit log and for the same reason. This is the artifact any later view reads to show the loop; it is small, structured, contains no free-form model prose, and is readable with every service stopped.
     - **No code rewriting, and no writes to `src/` or `evals/datasets/`.** A loop that can edit its own labels optimizes the target rather than the system. Approval is the existing human gate: a reviewer applies the change and commits, per the never-auto-commit rule — a stronger gate than the runtime governance table, which exists precisely because no human is present mid-request.
