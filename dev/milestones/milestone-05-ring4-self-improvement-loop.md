@@ -192,7 +192,7 @@
     - [x] sample selection is repeatable from the recorded seed (tested)
     - [x] committed
 
-- [ ] **T3c — Judge the answer against what the agent actually had, and validate that**
+- [x] **T3c — Judge the answer against what the agent actually had, and validate that**
   - Tool: implementer + you (relabeling) + human for the billable run.
   - Why: today the judge sees the answer and the chunks the agent **cited** — about 225 tokens a case. So it can only ask "does this claim match this chunk". It cannot see that the right passage was fetched and the agent cited a different one: claim and citation agree, so it says supported. It also cannot check a tool-backed answer at all, because the recorded call carries a name, arguments, and an outcome but no returned data. T3b showed the cost of that narrow view — the human's citation labels and the judge's could not be compared, because the human was grading whether the material answers the question and the judge was grading claim-against-citation.
   - Design decisions (locked):
@@ -201,7 +201,8 @@
     - **Tool results are resolved offline from the fixtures, not persisted into the dump.** Each `TraceToolCall` already records `args` such as `{"customer_id": "cus_acme"}`, and `data/fixtures/*.json` is keyed by those ids, so the judge can look up exactly what the tool returned — the same trick citations already use. Persisting tool payloads into `CaseResult` instead would change the stored schema and force a fresh billable eval run to get a dump that has them.
     - **Two verdicts replace `cited_text_supports`, named for the questions the human actually answers.** `retrieved_text_supports_answer` and `tool_supports_answer`, each `supported` · `unsupported` · `not_applicable`. Renamed rather than reused: the old name stops being true once the judge grades against the retrieved set.
     - **Human and judge see the same evidence.** The worksheet gains the retrieved chunks with cited ones marked and the tool fixture record. Otherwise every disagreement is ambiguous between a judgment difference and an evidence difference — the exact trap T3b fell into, in the opposite direction.
-    - **The one allowed judge-prompt revision is spent on the first measured definition gap.** The first prompt treated `not_applicable` as missing policy chunks or missing tool results, although the human labels use it when that evidence source is not the right source for the question. The revised prompt makes those meanings match; the original rates stay recorded and the after-rates wait for the human's paid rerun.
+    - **The one allowed judge-prompt revision is spent on the first measured definition gap.** The first prompt treated `not_applicable` as missing policy chunks or missing tool results, although the human labels use it when that evidence source is not the right source for the question. The revised prompt makes those meanings match; the original rates stay recorded, and the after-rates are published only after the human reruns the judge and validation report.
+    - **Measured numbers live in `evals/reports/` and `LEARNINGS.md`, never in `README.md`.** The README has to stay correct after someone adds eval cases, edits a corpus document, or changes a tool fixture, so it says how to produce a number and how to read it and names no case id, no rate, and no dated file. The dated reports are the raw artifacts; `LEARNINGS.md` says what a run meant and what it did not prove. `tests/test_readme.py` reads the case ids straight out of `evals/datasets/ring1_cases.jsonl` and fails if any of them, a rate, or a dated path appears in the README, so this cannot drift back by hand.
   - Steps:
     ```bash
     python3 -m src.validate sample --results evals/results/<date>-live.jsonl --seed <seed> \
@@ -217,12 +218,12 @@
     - [x] the judge still **imports nothing from the answer graph** and makes no product-path model call (grep + spy), as in T3a
     - [x] escalation labels from T3b are carried over **unchanged**; only the citation column is redone and the tool column added
     - [x] the tool rate covers **all 10 tool-call cases in the 53**, not the 6 that fell inside T3b's sample — 6 judgments is too thin to publish
-    - [x] both new rates published in the judge report **and** the README, each naming its case count and the model; every disagreement named by case id
-    - [x] the 3 `audit_case_ids` are reported as their own table, kept out of both rates
+    - [x] both new rates published in the judge report, each naming its case count and the model, with every disagreement named by case id; the run and what it means recorded in `LEARNINGS.md` (the README documents how to produce and read the numbers, never the numbers themselves — see the design decision below)
+    - [x] the excluded `audit_case_ids` are reported as their own table, kept out of both rates
     - [x] `docs/threat-model.md` LLM01 records that the judge now reads about 8 chunks a case instead of about 2, and a test asserts a corpus document carrying instructions does not change its verdict
     - [x] ADR added: `docs/adr/0016-retrieved-set-judge.md`, superseding ADR-0015's input decision (Context: a judge that sees only cited text cannot tell an agent error from a retrieval miss, and could not be compared against human labels · Decision: grade the answer against the retrieved set with cited chunks marked, plus the tool fixture record resolved from recorded arguments · Alternatives: the full corpus [blurs agent error into retrieval error, which `retrieval_hit` and T4 already own]; persisting tool payloads into the stored case [stored-schema change plus a fresh billable eval run]; leaving the judge as it is [the T3b citation comparison stays impossible] · Consequences: about $0.43 a run instead of $0.29; more untrusted text reaches the judge; one relabeling pass). Link from ARCHITECTURE.md — and T4's and T5's ADR numbers shift up by one
     - [x] `docs/ARCHITECTURE.md` updated in-change (the offline judge map gains the retrieved set and the fixture look-up)
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T4 — Retrieval supersession (F2): three attempts, negative result permitted**
   - Tool: implementer + VS Code.

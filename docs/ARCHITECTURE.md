@@ -229,7 +229,9 @@ policy chunks and marks the chunks the agent cited. For successful saved tool ca
 the recorded arguments against the matching local fixture record; it never executes a tool.
 It then asks a separately configured model about escalation, retrieved-text support, and tool
 evidence support. A person runs the paid command. The report records the model and cost, and a
-later human-label step publishes all three disagreement rates after checking the judge.
+later human-label step publishes all three disagreement rates after checking the judge. The report
+also names failed cases, says whether failures continue through the final case, and shows how much
+of the human-label sample each rate compared.
 
 ### Preparing human labels
 ```mermaid

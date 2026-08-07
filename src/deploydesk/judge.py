@@ -246,7 +246,7 @@ def write_judge_report(
     report_date: date | None = None,
     validation_summary: EscalationValidationSummary | JudgeValidationSummary | None = None,
 ) -> Path:
-    """Write the separately priced report for one offline judge pass.
+    """Write model accounting, completion status, and optional validation for one judge pass.
 
     Args:
         report: Completed judge report to render.
@@ -829,9 +829,7 @@ def _render_report(
         [
             "",
             "## Result status",
-            f"- {metrics.completed_cases} of {metrics.total_cases} cases produced usable verdicts.",
-            f"- {metrics.failed_cases} {'case has' if metrics.failed_cases == 1 else 'cases have'} "
-            "a named failure in the judge JSONL.",
+            *_render_result_status(report),
             f"- {metrics.unresolved_citation_count} cited chunks were unavailable from the current policy corpus.",
             "",
             "## Validation status",
@@ -840,6 +838,50 @@ def _render_report(
         ]
     )
     return "\n".join(lines)
+
+
+def _render_result_status(report: JudgeReport) -> list[str]:
+    """Render counts, named failures, and whether failures reach the final case."""
+
+    metrics = report.metrics
+    lines = [
+        f"- {metrics.completed_cases} of {metrics.total_cases} cases produced usable verdicts.",
+        f"- {metrics.failed_cases} {'case has' if metrics.failed_cases == 1 else 'cases have'} "
+        "a named failure in the judge JSONL.",
+    ]
+    failed_results = [result for result in report.results if result.status == "failed"]
+    if not failed_results:
+        lines.append("- Completion pattern: every case produced a usable verdict.")
+        return lines
+
+    rendered_failures = ", ".join(
+        f"`{result.case_id}` (`{result.failure_reason}`)" for result in failed_results
+    )
+    lines.append(f"- Failed cases: {rendered_failures}.")
+
+    last_completed_index = max(
+        (index for index, result in enumerate(report.results) if result.status == "completed"),
+        default=-1,
+    )
+    last_failed_index = max(
+        index for index, result in enumerate(report.results) if result.status == "failed"
+    )
+    if last_completed_index > last_failed_index:
+        lines.append(
+            "- Completion pattern: isolated failure or failures; a later case produced a "
+            "usable verdict."
+        )
+        return lines
+
+    # why: A final run of failures is how exhausted API credit appeared in the saved passes.
+    failed_tail_start = last_failed_index
+    while failed_tail_start > 0 and report.results[failed_tail_start - 1].status == "failed":
+        failed_tail_start -= 1
+    lines.append(
+        f"- Completion pattern: failed tail from `{report.results[failed_tail_start].case_id}` "
+        "through the final case; no later case produced a usable verdict."
+    )
+    return lines
 
 
 def render_report_validation_summary(
@@ -863,6 +905,13 @@ def render_judge_validation_summary(
 
     lines = [
         f"- Judge model for these comparisons: `{model}`.",
+        "- Human-label rate sample coverage: "
+        f"escalation {validation_summary.escalation.compared_case_count} of "
+        f"{validation_summary.escalation.labeled_case_count}; retrieved-text "
+        f"{validation_summary.retrieved_text.compared_case_count} of "
+        f"{validation_summary.escalation.labeled_case_count}; tool-result "
+        f"{validation_summary.tool.compared_case_count} of "
+        f"{validation_summary.escalation.labeled_case_count}.",
         _render_escalation_validation_summary(
             validation_summary.escalation,
             include_definition_note=False,

@@ -8,10 +8,78 @@ the structure, so wording can improve without breaking the suite.
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
+
+import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 README = PROJECT_ROOT / "README.md"
+CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+_PERCENTAGE_PATTERN = re.compile(r"\b\d+(?:\.\d+)?%")
+_ISO_DATE_PATTERN = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_DATED_EVAL_ARTIFACT_PATTERN = re.compile(
+    r"evals/(?:reports|results)/[^\s`|)]*\d{4}-\d{2}-\d{2}[^\s`|)]*"
+)
+_DOLLAR_AMOUNT_PATTERN = re.compile(r"\$\d+(?:\.\d+)?")
+_DECIMAL_NUMBER_PATTERN = re.compile(r"(?<![\w.-])\d+\.\d+(?![\w.-])")
+_MEASURED_DURATION_PATTERN = re.compile(r"\b\d+\.\d+\s*(?:ms|s)\b")
+_COUNTED_RATE_PATTERN = re.compile(r"\b\d+\s+of\s+\d+\b")
+_FIXED_CASE_COUNT_PATTERN = re.compile(r"\b\d+\s+(?:test\s+)?cases\b")
+
+
+def _eval_case_ids() -> tuple[str, ...]:
+    """Return the current eval case ids in stable error-message order."""
+
+    return tuple(
+        sorted(
+            json.loads(line)["id"]
+            for line in CASES.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        )
+    )
+
+
+def _readme_run_result_findings(text: str) -> list[str]:
+    """Return run-specific README findings with their line numbers."""
+
+    findings: list[str] = []
+    case_ids = _eval_case_ids()
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        for case_id in case_ids:
+            if case_id in line:
+                findings.append(f"line {line_number}: eval case id `{case_id}`")
+
+        for match in _DATED_EVAL_ARTIFACT_PATTERN.finditer(line):
+            findings.append(f"line {line_number}: dated eval artifact `{match.group()}`")
+        for match in _PERCENTAGE_PATTERN.finditer(line):
+            findings.append(f"line {line_number}: percentage `{match.group()}`")
+        for match in _ISO_DATE_PATTERN.finditer(line):
+            findings.append(f"line {line_number}: date `{match.group()}`")
+        for match in _DOLLAR_AMOUNT_PATTERN.finditer(line):
+            findings.append(f"line {line_number}: dollar amount `{match.group()}`")
+        for match in _MEASURED_DURATION_PATTERN.finditer(line):
+            findings.append(f"line {line_number}: measured duration `{match.group()}`")
+        for match in _COUNTED_RATE_PATTERN.finditer(line):
+            findings.append(f"line {line_number}: counted rate `{match.group()}`")
+        for match in _FIXED_CASE_COUNT_PATTERN.finditer(line):
+            findings.append(f"line {line_number}: fixed case count `{match.group()}`")
+
+        decimal_numbers = _DECIMAL_NUMBER_PATTERN.findall(line)
+        if line.lstrip().startswith("|") and len(decimal_numbers) >= 2:
+            findings.append(
+                f"line {line_number}: numeric result table row with "
+                f"{', '.join(decimal_numbers)}"
+            )
+    return findings
+
+
+def _assert_readme_carries_no_run_result(text: str) -> None:
+    """Assert README text contains no result from one particular run."""
+
+    findings = _readme_run_result_findings(text)
+    assert not findings, "README carries run-specific results:\n" + "\n".join(findings)
 
 
 def test_readme_leads_with_run_and_test_sections() -> None:
@@ -32,37 +100,30 @@ def test_readme_leads_with_run_and_test_sections() -> None:
     assert text.count("**You need:**") >= 8
 
 
-def test_readme_documents_published_eval_metrics_and_failure_modes() -> None:
-    """Assert the README keeps mock, live, and fallback results honest and visible."""
+def test_readme_says_what_each_scored_run_proves_and_where_it_falls_short() -> None:
+    """Assert the README explains the runners and the gaps without quoting a run.
+
+    The scores themselves live in ``evals/reports/`` and are read in ``LEARNINGS.md``.
+    What the README still owes a reader is which runner proves what — the stand-in
+    model proves the machinery, not answer quality — and where the system is known
+    to be weak, so neither is lost when the numbers move out.
+    """
 
     text = README.read_text(encoding="utf-8")
 
-    assert "## Test-case scores" in text
-    assert "evals/reports/2026-07-22.md" in text
-    assert "evals/reports/2026-07-25-live.md" in text
-    assert "| hallucination | total cost |" in text
-    assert (
-        "| product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | "
-        "1.00 | 1.00 | 1.00 | 0.00 | $0.00 |"
-    ) in text
-    assert (
-        "| product_live | 53 | 0.81 | 0.98 | 1.00 | 0.98 | 1.00 | "
-        "0.83 | 0.80 | 0.76 | 0.09 | $0.1430 |"
-    ) in text
-    assert (
-        "| baseline_extract | 53 | 0.58 | 0.98 | 1.00 | 0.91 | 0.81 | "
-        "0.79 | 1.00 | 0.48 | 0.21 | $0.00 |"
-    ) in text
-    assert "t0_current_refund_over_archived" in text
-    assert "superseded 2024 refund policy" in text
-    assert "all 10\n  account look-ups" in text
-    assert "(0.48)" in text
-    assert "21% of the time" in text
-    assert "five expected handoffs" in text
-    assert "four times it was not needed" in text
-    assert "did not recover" in text
-    assert "one citation-support check failure" in text
-    assert "does not retain the answer" in text
+    assert "## Where it currently falls short" in text
+    assert "evals/reports/" in text
+    for runner in ("product_mock", "product_live", "baseline_extract"):
+        assert f"**`{runner}`**" in text
+    assert "not** a claim about how good a real model's answers are" in text
+    assert "the row the automated gate checks" in text
+    assert "never the gate" in text
+    # why: These four gaps are the honest part of the page; losing one to an edit
+    # would leave a scoreboard with no failure modes beside it.
+    assert "Old policies can still win over current ones" in text
+    assert "wrong handoff decision in both directions" in text
+    assert "code checks cannot read cited text" in text
+    assert "simple fallback breaks on multi-document questions" in text
 
 
 def test_readme_explains_the_agent_action_budget_and_retry() -> None:
@@ -94,23 +155,19 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
     assert "LIVE_EVAL_OUTPUT_USD_PER_MTOK" in text
     assert "python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl" in text
-    assert "2026-07-31-live.jsonl` was made before questions were saved" in text
     assert "export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>" in text
     assert "JUDGE_MODEL" in text
     assert "JUDGE_INPUT_USD_PER_MTOK" in text
     assert "JUDGE_OUTPUT_USD_PER_MTOK" in text
     assert "YYYY-MM-DD-live.md" in text
-    assert "6 of 25 (24%)" in text
-    assert "1 of 25 (4%)" in text
-    assert "oos_payroll_tax" in text
-    assert "tool_invoice_status" in text
-    assert "python3 -m src.judge --results evals/results/2026-08-01-live.jsonl" in text
-    assert "--labels evals/labels/judge-validation-2026-08-01.jsonl" in text
     assert "--refresh-judge-hash" in text
-    assert "The checked-in labels contain all retrieved-text and tool decisions." in text
-    assert "the after-rates\nwait for the revised prompt's human-run judge pass" in text
-    assert "commit the completed labels, metadata, and\nreport before rerunning" in text
     assert "comparison cannot run until those columns are filled" not in text
+    # why: A raw case failure does not invalidate a complete human-label comparison, while a
+    # failed tail can make both the overall coverage and the labelled sample incomplete.
+    assert 'the "Human-label rate sample coverage" line must show the same count' in text
+    assert 'read the "Result status" completion pattern' in text
+    assert "Re-run a failed-tail pass" in text
+    assert "commit the first one before re-running" in text
     assert "python3 -m src.validate sample" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.meta.json" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.jsonl" in text
@@ -121,16 +178,6 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "`needs_escalation` values and notes for cases that stay selected" in text
     assert "change which cases are in the 25-case rate sample" in text
     assert "--fixtures-dir data/fixtures" in text
-    assert (
-        "For the 2026-08-01 earlier cited-text prompt, it reports 5 of 25 escalation\n"
-        "disagreements (20%) from `claude-sonnet-5`. A T3c report also publishes"
-        in text
-    )
-    assert (
-        "5-of-25 escalation figure from that earlier cited-text prompt, already recorded\n"
-        "in `evals/reports/2026-08-01-judge.md`, remains the earlier published result"
-        in text
-    )
     assert 'python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text
     assert (
         'python3 -m src.cli "What plan and renewal date does cus_acme have for this workspace?"'
@@ -141,6 +188,83 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "python3 -m src.governance" in text
     assert "python3 -m src.cli --approve <id> --actor billing-ops" in text
     assert "python3 -m src.cli --reject <id> --actor billing-ops" in text
+
+
+def test_readme_carries_no_result_from_any_particular_run() -> None:
+    """Assert the README stays correct when cases, corpus, or fixtures change.
+
+    Results belong in ``evals/reports/`` and are explained in ``LEARNINGS.md``
+    (`dev/skills/write-readme.md`). A README that names a case id, a measured rate,
+    or a dated file goes stale the moment someone edits the dataset, and a reader
+    following it cannot tell which parts still apply.
+    """
+
+    text = README.read_text(encoding="utf-8")
+
+    _assert_readme_carries_no_run_result(text)
+    assert "LEARNINGS.md" in text
+
+
+@pytest.mark.parametrize(
+    ("example", "expected_finding"),
+    [
+        (
+            "Escalation disagreement: 4 of 25 disagree (16%).",
+            "percentage `16%`",
+        ),
+        ("Escalation disagreement was 6 of 25.", "counted rate `6 of 25`"),
+        ("The suite runs 53 test cases.", "fixed case count `53 test cases`"),
+        ("The suite runs 53 cases.", "fixed case count `53 cases`"),
+        (
+            "| product_live | 53 | 0.81 | 0.98 | $0.1430 |",
+            "numeric result table row with 0.81, 0.98, 0.1430",
+        ),
+        ("Median response time was 3.66 s.", "measured duration `3.66 s`"),
+        ("The 2026-08-07 judge report", "date `2026-08-07`"),
+        ("verified locally on 2026-07-10", "date `2026-07-10`"),
+        (
+            "Report: evals/reports/2026-08-07-judge.md",
+            "dated eval artifact `evals/reports/2026-08-07-judge.md`",
+        ),
+        ("The run cost $0.1430.", "dollar amount `$0.1430`"),
+        (f"The failing case was {_eval_case_ids()[0]}.", "eval case id"),
+    ],
+    ids=[
+        "rate-with-words",
+        "counted-rate-without-percentage",
+        "fixed-test-case-count",
+        "fixed-case-count",
+        "numeric-score-table",
+        "measured-latency",
+        "judge-report-date",
+        "verification-date",
+        "dated-eval-path",
+        "dollar-amount",
+        "eval-case-id",
+    ],
+)
+def test_readme_result_guard_rejects_run_specific_examples(
+    example: str,
+    expected_finding: str,
+) -> None:
+    """Assert each known stale-result shape fails with its location and value."""
+
+    current_readme = README.read_text(encoding="utf-8")
+    injected_line = len(current_readme.splitlines()) + 1
+    with pytest.raises(AssertionError) as error:
+        _assert_readme_carries_no_run_result(f"{current_readme.rstrip()}\n{example}\n")
+
+    message = str(error.value)
+    assert f"line {injected_line}" in message
+    assert expected_finding in message
+
+
+def test_readme_result_guard_allows_date_placeholders() -> None:
+    """Assert reusable dated output paths remain valid README instructions."""
+
+    _assert_readme_carries_no_run_result(
+        "Reports go to evals/reports/YYYY-MM-DD-judge.md."
+    )
 
 
 def test_readme_documents_live_eval_dataset_scale_and_dependencies() -> None:
@@ -154,12 +278,14 @@ def test_readme_documents_live_eval_dataset_scale_and_dependencies() -> None:
 
     live_section = text.split("## Test option 4 — Quality scores with a real model", maxsplit=1)[1]
     live_section = live_section.split("## Test option 5", maxsplit=1)[0]
-    assert "53 test cases" in live_section
     assert "evals/datasets/ring1_cases.jsonl" in live_section
+    assert "wc -l < evals/datasets/ring1_cases.jsonl" in live_section
+    assert not _FIXED_CASE_COUNT_PATTERN.search(live_section)
     assert "EMBEDDINGS=local python3 -m src.ingest" in live_section
     assert "du -sh .fastembed" in live_section
     assert "different model id" in live_section
-    assert "does not run the agent again" in live_section
+    assert "does not run the agent\nagain" in live_section
+    assert "it does not run a tool" in live_section
 
 
 def test_readme_documents_hash_and_local_embedding_modes() -> None:
@@ -238,7 +364,7 @@ def test_readme_documents_query_auth_and_rate_limit() -> None:
 
 
 def test_readme_documents_cloud_sql_production_population_and_deployed_results() -> None:
-    """Assert Cloud Run population credentials and measured results stay visible."""
+    """Assert Cloud Run population credentials and the way to measure the service stay visible."""
 
     text = README.read_text(encoding="utf-8")
 
@@ -257,6 +383,9 @@ def test_readme_documents_cloud_sql_production_population_and_deployed_results()
         "python3 -m src.governance"
     ) in cloud_run_section
     assert "python3 -m src.ingest" in cloud_run_section
-    assert "| search parity | same top 8 results |" in text
-    assert "| median response time | 3.66 s |" in text
-    assert "| cost per question | ~$0.0062 |" in text
+    # why: The measured latency and cost moved to LEARNINGS.md, so what the README owes
+    # a reader is the procedure that reproduces them against their own deployment.
+    assert "## Measuring the deployed service yourself" in text
+    assert "curl --write-out '%{time_total}'" in text
+    assert "throw the first one away because it pays the" in text
+    assert "make test-pgvector" in text

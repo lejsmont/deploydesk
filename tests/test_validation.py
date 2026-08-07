@@ -1827,6 +1827,10 @@ def test_t3c_validation_publishes_both_evidence_rates_and_excludes_audit_cases(
     assert summary.tool.disagreement_case_ids == (rate_case_ids[1],)
     assert [item.case_id for item in summary.audit_results] == [audit_case_id]
     rendered = report_path.read_text(encoding="utf-8")
+    assert (
+        "Human-label rate sample coverage: escalation 2 of 2; retrieved-text 2 of 2; "
+        "tool-result 2 of 2"
+    ) in rendered
     assert "Retrieved-text support disagreement (judge model `fixture-judge`): 1 of 2" in rendered
     assert "Tool-result support disagreement (judge model `fixture-judge`): 1 of 2" in rendered
     assert "rate-retrieved" in rendered

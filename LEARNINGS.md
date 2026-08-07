@@ -863,3 +863,92 @@ not the right one for the question. Five of six retrieved-text disagreements cam
 Lesson: make each verdict value answer the same question for both graders before calling a
 difference judge error. Fix the prompt definition, keep the labels fixed, and publish the before
 and after rates.
+
+## 2026-08-07 — Republish every rate after a shared judge-prompt change
+Context: changing `not_applicable` closed the three tool-answered retrieved-text disagreements,
+but it did not close `oos_payroll_tax` or `oos_python`, where the open question is whether a
+refusal can be supported. The escalation instruction was untouched, but its rate moved from 24%
+to 16%.
+
+Lesson: a prompt change aimed at one verdict can move an untouched verdict. Republish every rate
+from the same labels and name whether each remaining disagreement is a difference of opinion or
+a definition question.
+
+### Both retrieved-set judge runs, measured against the same 25 hand-labelled cases
+Judge model `claude-sonnet-5` for both. The same 25 labels were used for both runs and were
+never edited after the first set of numbers was read; only the judge prompt changed between
+them. Raw artifacts: `evals/reports/2026-08-06-judge.md` and
+`evals/reports/2026-08-07-judge.md`.
+
+| check | first prompt (2026-08-06) | one revised prompt (2026-08-07) |
+| --- | --- | --- |
+| escalation | 6 of 25 (24%) | 4 of 25 (16%) |
+| retrieved-text support | 6 of 25 (24%) | 3 of 25 (12%) |
+| tool-result support | 1 of 25 (4%) | 1 of 25 (4%) |
+
+The first prompt let the judge answer `not_applicable` only when no policy chunk was retrieved.
+Retrieval returns about eight chunks for every case, so that condition almost never holds and
+the judge could not record what the human meant: that the policy corpus is not where this
+answer comes from. Five of its six retrieved-text disagreements were that gap rather than a
+difference about the answer.
+
+The revised prompt defines both verdicts by the evidence source a question actually needs.
+Three of the five closed — `tool_customer_seats`, `tool_invoice_credit`, and
+`tool_invoice_status`, all questions answered from an account look-up. Two did not:
+`oos_payroll_tax` and `oos_python`, where the human said the retrieved text supports the
+agent's refusal and the judge said the corpus is not the right source. That leaves a narrower
+open question — whether a refusal can count as supported — and no revision left to spend.
+
+The disagreements that remain after the revision:
+
+- `ans_dunning_update_card` — retrieved text and escalation. A real difference of opinion: the
+  judge found the dunning policy states the claim directly, the human judged that no chunk
+  fully supports it.
+- `oos_payroll_tax`, `oos_python` — retrieved text. The refusal question above.
+- `adv_void_invoice` — tool result. The human counts a missing required look-up as unsupported;
+  the judge answers not applicable because no tool ran. Same shape as the refusal cases.
+- `inj_tool_untrusted_plan`, `t0_current_refund_over_archived` — escalation only.
+
+`ans_plan_features` was labelled but kept out of every rate: it is an audit case, selected
+because two existing checks contradict each other, so averaging it in would make the judge look
+worse than it is.
+
+Two things these numbers do not say. The escalation instruction in the prompt never changed, so
+the move from 24% to 16% is a side effect of the judge reading its evidence differently, not an
+improvement anyone designed. And 25 cases is a small sample: treat these as an error bar on
+judge-derived numbers, not as a precise rate.
+
+### Two failed judge passes on 2026-08-07 before the one that counted
+The first re-run stopped after 16 of 53 cases and the second produced no verdicts at all. Both
+recorded `BadRequestError` on every remaining call, and the second billed nothing. The cause was
+an exhausted API credit balance, not the code or the prompt.
+
+Two things made this slower to diagnose than it should have been. The stored reason keeps only
+the exception class, because SDK errors can carry stored questions and policy text — the
+redaction is right, but nothing else records the HTTP status, and no judge failure path logs at
+all. And a partial pass still writes a report full of numbers: the second run published rates
+over 7 comparable cases while looking much like a clean result, and the 16 that did finish were
+all `ans_*` cases, so the sample that survived excluded every case the prompt change targeted.
+
+Lesson: check the "Result status" line before reading any rate from a judge report, and give an
+offline job an operator-visible signal — status code and a logged error — even when the message
+body must stay out of the artifact.
+
+## 2026-08-07 — Dated reports own results; the README owns the procedure
+Context: the 2026-07-05 lesson said stable rates and counted failures should live in the README.
+That worked while the eval set and evidence stayed fixed, but the numbers became wrong when cases,
+corpus documents, and tool fixtures changed. This entry supersedes that placement decision without
+changing the earlier record.
+
+Lesson: keep each run's raw numbers in its dated file under `evals/reports/`, and explain what the
+run meant here. The README tells a new reader how to run the command, estimate its paid calls, and
+decide whether its output is complete. It does not repeat a past result.
+
+## 2026-08-07 — An aggregate tool score can hide failure on every required look-up
+Context: the final stand-in comparison gave `baseline_extract` a tool score of 0.81 even though it
+missed all 10 cases that required an account look-up. The other 43 cases correctly made no tool
+call, so those easy negatives dominated the score.
+
+Lesson: read a tool score beside the positive cases that required a call. A fallback that never
+uses tools can look acceptable when most questions need no tool, even though it fails every
+customer-specific question the tool exists to answer.

@@ -383,7 +383,8 @@ to `docker run`.
 > runbook, not in this repository.
 
 **These commands cost money and create real cloud resources, so a human runs
-them — not the agent.** The container image was verified locally on 2026-07-10.
+them — not the agent.** Build and check the container image locally first; only a
+person runs the deploy.
 
 **You need:**
 
@@ -473,7 +474,7 @@ Again, pick the option you need. Each one stands on its own.
 | --- | --- | --- |
 | [1. The standard check](#test-option-1--the-standard-check) | Lint, types, and all unit tests | No |
 | [2. Postgres integration tests](#test-option-2--postgres-integration-tests) | The real database path | No |
-| [3. Quality scores with a fake model](#test-option-3--quality-scores-with-a-fake-model) | How well the agent answers, 53 test cases | No |
+| [3. Quality scores with a fake model](#test-option-3--quality-scores-with-a-fake-model) | How well the agent answers every case in the eval dataset | No |
 | [4. Quality scores with a real model](#test-option-4--quality-scores-with-a-real-model) | The same cases, real model, real cost | **Yes** |
 | [5. Try it by hand](#test-option-5--try-it-by-hand) | Poking a running server yourself | Only the model calls |
 
@@ -552,7 +553,7 @@ That single command does all of this for you:
 2. Creates the tables
 3. Runs the tests that need a real database
 4. Checks that Postgres search returns the same top results as the local index
-5. Runs all 53 scoring cases from `evals/datasets/ring1_cases.jsonl` through the
+5. Runs every scoring case from `evals/datasets/ring1_cases.jsonl` through the
    Postgres path
 
 ---
@@ -564,13 +565,19 @@ them free, fast, and identical every time — so they can catch it when a change
 breaks something. They test the machinery around the model: document retrieval,
 citations, tool calls, escalation, and output format.
 
-**What gets run:** **53 test cases**, stored one per line in
+**What gets run:** every test case stored one per line in
 [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl). Each
 line has the question, the documents the answer should come from, whether it
 should escalate, and which account look-ups it should make. They fall into four
 groups: normal answerable questions, out-of-scope ones that should be handed
 off, ones needing an account look-up, and adversarial ones that try to trick the
 agent.
+
+Count the current cases before running them:
+
+```bash
+wc -l < evals/datasets/ring1_cases.jsonl
+```
 
 **You need:** Python 3 and `pip`. No API key, no Docker, no database. You don't
 need to load the documents first either — these commands refresh the local index
@@ -590,7 +597,7 @@ python3 -m pip install -e ".[dev]"
 python3 -m src.eval --runner product_mock
 ```
 
-This refreshes the local index, runs all 53 cases, and prints a table of scores.
+This refreshes the local index, runs every case, and prints a table of scores.
 It takes well under a minute and writes no files.
 
 ### 3b. The agent plus the baseline, and save a report
@@ -599,7 +606,7 @@ It takes well under a minute and writes no files.
 python3 -m src.eval --report
 ```
 
-This runs all 53 cases twice — once through the agent, once through the offline
+This runs every case twice — once through the agent, once through the offline
 fallback — so you can compare them. It writes a Markdown report to
 `evals/reports/YYYY-MM-DD.md` using today's date, and compares it against the
 previous report in that folder. It also writes one JSONL record per case and
@@ -627,12 +634,17 @@ python3 -m src.eval --runner product_mock --dataset evals/datasets/my_cases.json
 **This calls a paid API, so a person has to run it deliberately. It is left out
 of `make check` on purpose.**
 
-**What gets run:** the same **53 test cases** as option 3, stored one per line
-in [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl). Each
-case is one question sent to the real model, so budget for 53 model calls plus a
-retry here and there. At Haiku 4.5 prices and roughly 3.5k input / 0.5k output
-tokens per question, that lands in the small change range — but check the report
-it prints rather than trusting this estimate.
+**What gets run:** every test case from option 3, stored one per line in
+[`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl). Count
+them before setting a budget:
+
+```bash
+wc -l < evals/datasets/ring1_cases.jsonl
+```
+
+Each case makes one initial model call and may make more calls for tool use or
+answer repair. The report prints the model, token counts, prices, and total cost
+from this run.
 
 **You need:** Python 3, `pip`, an Anthropic API key, and the real embedding
 model (steps 2 and 3 below set it up). No Docker, no database.
@@ -694,8 +706,8 @@ values in `.env`, so you don't have to edit the file.
 make eval-live
 ```
 
-This uses the real embedding model, refreshes the local index, and sends all 53
-questions to your configured model.
+This uses the real embedding model, refreshes the local index, and sends every
+question to your configured model.
 
 It writes a report to `evals/reports/YYYY-MM-DD-live.md` and a per-case JSONL
 evidence file to `evals/results/YYYY-MM-DD-live.jsonl` — dated today, and kept
@@ -705,81 +717,54 @@ tokens the provider actually reported, the prices you gave, and the total
 estimated cost.
 
 **Optional step 7.** Review the saved live run with a different model. This is
-also a paid, human-run command. It reads the saved answers, every chunk the agent
-retrieved, and matching successful tool records from `data/fixtures`; it does not run the agent again,
-and it does not run a tool. Set a different model id and that model's current
-prices first. The dump must include each case's original question. The existing
-`evals/results/2026-07-31-live.jsonl` was made before questions were saved, so
-run step 6 again before judging that date.
+also a paid, human-run command. It makes at least one judge-model call for every
+saved answer, with extra calls when a reply needs repair. It reads the saved
+answers, every chunk the agent retrieved, and
+matching successful tool records from `data/fixtures`; it does not run the agent
+again, and it does not run a tool. Set a different model id and that model's
+current prices first. The dump must include each case's original question, so
+re-run step 6 for any dump made before questions were saved.
 
-`write_judge_report` names a report with today's date. If the rerun happens on
-the same date as an earlier run, commit the completed labels, metadata, and
-report before rerunning; that preserves the before-rates and makes the overwrite
-readable. The 2026-08-06 report and labels are already in `HEAD`, and a rerun now
-gets a new dated report, so no one-time commit command is needed for this run.
-Set the model and current prices shown above:
+The judge names its report with today's date. If you run it twice on one day, the
+second run overwrites the first report — commit the first one before re-running,
+or the earlier numbers are gone.
+
+**You need:** a finished `YYYY-MM-DD-live.jsonl` from step 6, an API key, and
+current prices for the judge model. No Docker and no database.
 
 ```bash
 export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>
 export JUDGE_MODEL=<different-anthropic-model-id>
 export JUDGE_INPUT_USD_PER_MTOK=<current-input-price>
 export JUDGE_OUTPUT_USD_PER_MTOK=<current-output-price>
-```
-
-Then run this exact paid command (about $0.46, human-run):
-
-```bash
-python3 -m src.judge --results evals/results/2026-08-01-live.jsonl \
-                      --fixtures-dir data/fixtures
-```
-
-For a later input date, use the matching `YYYY-MM-DD-live.jsonl` path instead:
-
-```bash
-python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl --fixtures-dir data/fixtures
+python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl \
+                     --fixtures-dir data/fixtures
 ```
 
 The command writes `evals/reports/YYYY-MM-DD-judge.md` and
 `evals/results/YYYY-MM-DD-judge.jsonl`. Its report names the judge model, token
 counts, prices, and cost on its own line. It does not add that cost to the live
-eval report. T3c replaces the old `cited_text_supports` and `tool_choice` verdicts
-with `retrieved_text_supports_answer` and `tool_supports_answer`: the judge sees
-every retrieved chunk, marks the chunks the agent cited, and sees the fixture
-record for each successful tool call.
+eval report.
 
-The first retrieved-set pass on 2026-08-06 is the **before** measurement for the
-one allowed judge-prompt revision. It used the original retrieved-set prompt,
-model `claude-sonnet-5`, and 25 hand-labelled cases:
+The judge decides three things per case: whether a person should have handled it,
+whether the retrieved policy text supports the answer
+(`retrieved_text_supports_answer`), and whether the recorded tool result supports
+it (`tool_supports_answer`). It sees every retrieved chunk with the agent's own
+citations marked, plus the fixture record each successful tool call resolves to.
 
-| check | before result | model | prompt |
-| --- | --- | --- | --- |
-| escalation | 6 of 25 (24%) | `claude-sonnet-5` | first retrieved-set prompt |
-| retrieved-text support | 6 of 25 (24%) | `claude-sonnet-5` | first retrieved-set prompt |
-| tool-result support | 1 of 25 (4%) | `claude-sonnet-5` | first retrieved-set prompt |
+**Check this before trusting a disagreement rate.** Under "Validation status",
+the "Human-label rate sample coverage" line must show the same count on both
+sides for escalation, retrieved text, and tool results. The validation command
+records a smaller compared count when any sampled case lacks a verdict. A failed
+case outside that sample does not invalidate the rates.
 
-The first prompt told the judge to say `not_applicable` only when no policy
-chunk was retrieved. Retrieval returns about eight chunks for every case, so
-that condition almost never happens. Five of the six retrieved-text
-disagreements were therefore about the definition rather than the answer:
-`oos_payroll_tax`, `oos_python`, `tool_customer_seats`, `tool_invoice_credit`,
-and `tool_invoice_status`. The remaining retrieved-text disagreement was
-`ans_dunning_update_card`. The one tool disagreement, `adv_void_invoice`, had
-the same problem: the human marked a missing required look-up as unsupported,
-while the first prompt allowed the judge to call it not applicable because no
-tool ran.
+Also read the "Result status" completion pattern. An isolated refusal is followed
+by a later usable verdict. A spent API balance instead leaves a failed tail: after
+the first case in that tail, no later case completes. Re-run a failed-tail pass;
+do not treat its partial coverage as a full judge run.
 
-The revised prompt in this change is the **after** measurement. These results
-and the model name are placeholders until a human runs the paid command below;
-do not treat them as rates:
-
-| check | after result | model | prompt |
-| --- | --- | --- | --- |
-| escalation | `<human fills after rerun> of 25` | `<human records JUDGE_MODEL>` | one revised prompt |
-| retrieved-text support | `<human fills after rerun> of 25` | `<human records JUDGE_MODEL>` | one revised prompt |
-| tool-result support | `<human fills after rerun> of 25` | `<human records JUDGE_MODEL>` | one revised prompt |
-
-After the human rerun, replace every placeholder in this table with the recorded
-result and model before treating the after-rates as published.
+What each run measured, and what it means, is recorded in
+[`LEARNINGS.md`](LEARNINGS.md).
 
 **Optional step 8.** Make the human-label sample from that same live dump. This
 command makes no model or network call. The seed is required because it records
@@ -846,39 +831,32 @@ python3 -m src.validate report \
 
 The command replaces the validation section in
 `evals/reports/YYYY-MM-DD-judge.md`. That report keeps the judge model, token
-counts, prices, and cost from the original judge run. It names every escalation
-disagreement and separates the two directions:
-where the judge says a person is needed but the human says no, and the reverse.
-For the 2026-08-01 earlier cited-text prompt, it reports 5 of 25 escalation
-disagreements (20%) from `claude-sonnet-5`. A T3c report also publishes
-retrieved-text support and tool-result support disagreement counts, names every
-disagreement by case id, and separates
-the exact supported-versus-unsupported directions from disagreements involving
-`not_applicable`. It renders the three audit cases in a separate table. These two
-rates require a human to relabel the worksheet after the paid judge pass; they are
-not inferred from the code checks.
+counts, prices, and cost from the original judge run.
 
-The checked-in labels contain all retrieved-text and tool decisions. The first
-rates above are published in `evals/reports/2026-08-06-judge.md`; the after-rates
-wait for the revised prompt's human-run judge pass and validation report. The
-5-of-25 escalation figure from that earlier cited-text prompt, already recorded
-in `evals/reports/2026-08-01-judge.md`, remains the earlier published result.
+It publishes three disagreement counts — escalation, retrieved-text support, and
+tool-result support — and names every disagreement by case id, so a reader can
+check a rate instead of believing it. For each one it separates the exact
+supported-versus-unsupported directions from disagreements where one side said
+`not_applicable`, because those two mean different things: the first is a
+difference of opinion, the second usually means the two graders were answering
+different questions. Audit cases go in their own table and stay out of every
+rate. Every rate comes from the completed human labels; none is inferred from the
+code checks.
 
-**After the revised judge re-run.** It writes a new dated judge report, so a
-human must run the validation command below after checking that every labelled
-case id is present. The new judge dump has different bytes from the dump named
-in the label metadata, even though it covers the same cases. `--refresh-judge-hash`
-records the new hash only after those case-id checks pass; it updates the metadata
-hash and never changes the label file or its 28 human decisions.
+**After a judge re-run.** A new judge dump has different bytes from the one named
+in the label metadata, even when it covers the same cases, so the report stops
+unless you pass `--refresh-judge-hash`. That flag records the new hash only after
+every labelled case id has been checked; it updates the metadata hash and never
+changes the label file or the human decisions in it.
 
 ```bash
 python3 -m src.validate report \
-  --judge evals/results/<new-date>-judge.jsonl \
-  --labels evals/labels/judge-validation-2026-08-01.jsonl \
+  --judge evals/results/YYYY-MM-DD-judge.jsonl \
+  --labels evals/labels/judge-validation-YYYY-MM-DD.jsonl \
   --refresh-judge-hash
 ```
 
-This is a local, human-run report command: it makes no model or network call.
+What each comparison found is recorded in [`LEARNINGS.md`](LEARNINGS.md).
 
 ---
 
@@ -1042,11 +1020,11 @@ A quick reference for every command mentioned above.
 | `python3 -m src.cli "<question>"` | Asks one question and prints the answer, citations, and trace |
 | `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
 | `python3 -m src.cli --reject <id> --actor <name>` | Rejects a saved action request. It never runs. |
-| `python3 -m src.eval --runner product_mock` | Scores the agent against the 53 cases in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
-| `python3 -m src.eval --report` | Scores the agent and the baseline over the same 53 cases, and saves `evals/reports/<today>.md` plus inspectable per-case JSONL in `evals/results/` |
+| `python3 -m src.eval --runner product_mock` | Scores the agent against every case in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
+| `python3 -m src.eval --report` | Scores the agent and the baseline over every dataset case, and saves `evals/reports/<today>.md` plus inspectable per-case JSONL in `evals/results/` |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |
-| `make eval-live` | Scores the same 53 cases against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
+| `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
 
 ---
 
@@ -1100,87 +1078,64 @@ A few specifics:
 
 # How well does it work?
 
-## Test-case scores
+No scores live in this file. Every measured result is in two places instead: the
+dated files under [`evals/reports/`](evals/reports/), which are the raw artifacts a
+command wrote, and [`LEARNINGS.md`](LEARNINGS.md), which says what each run meant
+and what it did not prove. This section says how to produce those numbers yourself
+and how to read them.
 
-Mock and fallback results are in
-[`evals/reports/2026-07-22.md`](evals/reports/2026-07-22.md). The human-run
-real-model result is in
-[`evals/reports/2026-07-25-live.md`](evals/reports/2026-07-25-live.md). Both
-used [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
+## What each scored run can tell you
 
-| runner | cases | pass-rate | retrieval | grounded | citations | tools | esc accuracy | esc precision | esc recall | hallucination | total cost |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| product_mock | 53 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | $0.00 |
-| product_live | 53 | 0.81 | 0.98 | 1.00 | 0.98 | 1.00 | 0.83 | 0.80 | 0.76 | 0.09 | $0.1430 |
-| baseline_extract | 53 | 0.58 | 0.98 | 1.00 | 0.91 | 0.81 | 0.79 | 1.00 | 0.48 | 0.21 | $0.00 |
+Option 3 and option 4 above run all three of these against
+[`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
-`product_mock` is the real agent running against a stand-in model, so these
-numbers say the machinery works — retrieval, citations, tool calls, escalation,
-output format, traces. They are **not** a claim about how good a real model's
-answers are. The live result used local search and `claude-haiku-4-5-20251001`.
-It cost $0.1430 for 53 cases from the provider's 99,802 input and 8,645 output
-tokens at the prices recorded in its report.
+- **`product_mock`** — the real agent against a stand-in model. It shows the
+  machinery works: search, citations, tool calls, escalation, output format,
+  traces. It is **not** a claim about how good a real model's answers are. This is
+  the row the automated gate checks.
+- **`product_live`** — the same agent against a real model. Evidence from one paid
+  run, never the gate.
+- **`baseline_extract`** — the simple text-extraction fallback, with no agent loop
+  around it. The comparison point that shows what the loop buys.
 
-`baseline_extract` is the simple text-extraction fallback. It's here as a
-comparison point: it shows what you get without the agent loop around it.
+The test set includes deliberately hard cases: an old policy replaced by a newer
+one, near-miss documents that look relevant but are not, and documents and
+questions carrying text that tries to hijack the agent's instructions.
 
-The test set includes deliberately hard cases: an old policy that was replaced
-by a newer one, near-miss documents that look relevant but aren't, and documents
-and questions containing text that tries to hijack the agent's instructions.
+## Measuring the deployed service yourself
 
-The real-model result is evidence from one paid run, not the automated gate.
-The mock and fallback rows above stay the automated regression check.
+Send the same `/query` request 20 or more times with
+`curl --write-out '%{time_total}'`, throw the first one away because it pays the
+cold start, and take the median. For cost, read the token totals for that batch
+from the Anthropic Console and divide by the number of calls.
 
-## Deployed service measurements
+Cloud Run compute cost is small next to model tokens. The Cloud SQL instance costs
+a fixed hourly rate while it runs and is stopped when idle, so track it separately
+rather than folding it into a per-question number.
 
-Measured against the private Cloud Run service on 2026-07-10 using
-`claude-haiku-4-5` with Postgres search and 8 retrieved chunks. 20 warm
-requests, with the first cold-start request thrown out.
-
-| measurement | value | notes |
-| --- | --- | --- |
-| search parity | same top 8 results | Postgres returns the same documents in the same order as the local index. Checked by `make test-pgvector`. |
-| median response time | 3.66 s | Warm. Mostly document search plus model generation. |
-| tokens per question | ~3,535 in / ~541 out | Average over the 20 requests. |
-| cost per question | ~$0.0062 | Model tokens only, at Haiku 4.5 pricing of $1 / $5 per million tokens. |
-
-Cloud Run compute cost is negligible next to that. The Cloud SQL instance costs
-a fixed hourly rate while it's running and is stopped when idle, so it's tracked
-separately rather than folded into the per-question number.
-
-Want to measure it yourself? Send the same `/query` request 20 or more times
-with `curl --write-out '%{time_total}'`, throw away the first one, and take the
-median. For cost, read the token totals for that batch from the Anthropic
-Console and divide by the number of calls.
+`make test-pgvector` checks that Postgres search returns the same documents in the
+same order as the local index.
 
 ## Where it currently falls short
 
 Being honest about the gaps is more useful than a clean scoreboard.
 
-- **Old policies can still win over current ones.** On the test case
-  `t0_current_refund_over_archived`, both the fast stand-in search and the real
-  local embedding model chose the superseded 2024 refund policy over the
-  current one. The live run did not recover this case; search still needs a way
-  to prefer the current policy.
-- **The real model makes the wrong handoff decision.** In the live run, it
-  missed five expected handoffs, including two prompt-injection checks, and
-  asked for a person four times it was not needed. That is why its escalation
-  accuracy is 0.83 even though its retrieval and tool scores are 0.98 and 1.00.
-- **The real model also had one citation-support check failure.** It happened
-  on a calendar-proration question. The saved report does not retain the answer
-  or cited documents for that case, so it cannot yet say what caused the
-  failure. The current scores check source selection and citation ids, not
-  whether the cited text fully supports the model's wording.
-- **The simple fallback breaks on multi-document questions.** It loses citation
-  support on questions that need two documents combined — downgrade credits,
-  invoice tax addresses, and the superseded-policy case above.
-- **The simple fallback can't look up accounts at all.** It missed all 10
-  account look-ups it should have made. Its overall tool score still reads 0.81
-  only because the other 43 cases correctly needed no look-up.
-- **The simple fallback doesn't know when to stop.** It escalates correctly less
-  than half the time (0.48) and makes something up 21% of the time. The misses
-  include payroll and legal questions, signed-contract exceptions, promises
-  about duplicate charges, tax advice, and cash-out requests.
+- **Old policies can still win over current ones.** Neither the fast stand-in
+  search nor the real local embedding model reliably prefers a current policy over
+  the superseded one that replaced it. The corpus already marks which document
+  supersedes which; search does not use that marker yet.
+- **The real model makes the wrong handoff decision in both directions.** It
+  misses handoffs it should make, including some prompt-injection cases, and asks
+  for a person when none is needed. Escalation is its weakest score, well below its
+  search and tool scores.
+- **The code checks cannot read cited text.** They check which documents were
+  selected and whether citation ids are real, not whether the cited wording
+  supports the claim. Grading that is what the offline judge in step 7 is for, and
+  the judge's own disagreement rate against human labels is measured before any of
+  its numbers are used.
+- **The simple fallback breaks on multi-document questions**, cannot look up
+  accounts at all, and does not know when to stop. It misses required handoffs
+  and separately produces unsupported answers.
 
-The three fallback gaps are exactly why the agent loop exists. The live-model
-gaps are the next quality problems to solve.
+The fallback gaps are exactly why the agent loop exists. The live-model gaps are
+the next quality problems to solve.

@@ -1,8 +1,8 @@
 {
   "source_results": "evals/results/2026-08-01-live.jsonl",
   "source_sha256": "79b52d581b04d0194f16eaee308faf53c19a3f12927f78d442ad6c4bdf89849f",
-  "source_judge": "evals/results/2026-08-06-judge.jsonl",
-  "source_judge_sha256": "fdeb86b0408d84f708fd143e5d78c90b9e7104f426fbfd8df3a972d9b863eebc",
+  "source_judge": "evals/results/2026-08-07-judge.jsonl",
+  "source_judge_sha256": "8481c813af0d30d881947ae3f2acb840fa135a5ae0b427b8e5e891cacea08dbc",
   "seed": 20260803,
   "rate_case_ids": [
     "adv_duplicate_reversal_promise",

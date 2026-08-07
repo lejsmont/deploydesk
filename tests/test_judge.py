@@ -854,6 +854,26 @@ def test_judge_records_a_client_error_and_continues_to_the_next_case(tmp_path: P
     assert report.results[0].usage == LLMUsage(input_tokens=100, output_tokens=5)
     assert len(client.prompts) == 2
 
+    isolated_path = write_judge_report(
+        report,
+        report_dir=tmp_path,
+        report_date=date(2026, 8, 7),
+    )
+    isolated_report = isolated_path.read_text(encoding="utf-8")
+    assert "Failed cases: `refused` (`judge_client_error`)" in isolated_report
+    assert "isolated failure or failures; a later case produced a usable verdict" in isolated_report
+
+    failed_tail_report = report.model_copy(update={"results": list(reversed(report.results))})
+    failed_tail_path = write_judge_report(
+        failed_tail_report,
+        report_dir=tmp_path,
+        report_date=date(2026, 8, 8),
+    )
+    assert (
+        "failed tail from `refused` through the final case; no later case produced a usable verdict"
+        in failed_tail_path.read_text(encoding="utf-8")
+    )
+
 
 @pytest.mark.parametrize(
     ("error", "expected_reason", "hidden_message"),
