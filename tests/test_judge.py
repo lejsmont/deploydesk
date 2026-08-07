@@ -243,6 +243,31 @@ def test_judge_prompt_includes_fixture_data_for_a_recorded_tool_call(tmp_path: P
     assert "TOOL_EVIDENCE_START" in client.prompts[0]
 
 
+def test_judge_prompt_defines_not_applicable_by_the_required_evidence_source() -> None:
+    """Assert verdict meanings match the source a question actually needs."""
+
+    client = MockJudgeClient([_verdict()])
+
+    run_judgments(
+        SAMPLE_RESULTS_PATH,
+        client_factory=lambda: client,
+        usage_reader=lambda: client.usage,
+        configuration=_configuration(),
+    )
+
+    prompt = client.prompts[0]
+    assert (
+        "Judge retrieved_text_supports_answer only when the billing policy corpus is the right "
+        "source for this question. Set it to not_applicable when it is not — an account look-up "
+        "question, or a question outside billing support"
+    ) in prompt
+    assert (
+        "Judge tool_supports_answer only when the question needs an account look-up. Set it to "
+        "not_applicable when the question does not need one."
+    ) in prompt
+    assert "even if the agent cited a different retrieved chunk." in prompt
+
+
 def test_fixture_specs_cover_every_read_only_tool() -> None:
     """Assert every tool allowed in the answer graph has an offline fixture join."""
 

@@ -854,3 +854,12 @@ Lesson: require every tool-call case alongside every failure, draw only the rema
 cases from the seed, and migrate labels by case id. Cases that stay keep escalation decisions,
 new cases start blank, and a completed evidence decision blocks the migration even when its case
 leaves the sample.
+
+## 2026-08-06 — Define judge verdicts before measuring disagreement
+Context: the judge and a human graded the same retrieved chunks and tool evidence, but the
+judge's `not_applicable` meant that no result existed while the human's meant that the source was
+not the right one for the question. Five of six retrieved-text disagreements came from that gap.
+
+Lesson: make each verdict value answer the same question for both graders before calling a
+difference judge error. Fix the prompt definition, keep the labels fixed, and publish the before
+and after rates.

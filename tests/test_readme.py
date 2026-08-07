@@ -100,6 +100,17 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "JUDGE_INPUT_USD_PER_MTOK" in text
     assert "JUDGE_OUTPUT_USD_PER_MTOK" in text
     assert "YYYY-MM-DD-live.md" in text
+    assert "6 of 25 (24%)" in text
+    assert "1 of 25 (4%)" in text
+    assert "oos_payroll_tax" in text
+    assert "tool_invoice_status" in text
+    assert "python3 -m src.judge --results evals/results/2026-08-01-live.jsonl" in text
+    assert "--labels evals/labels/judge-validation-2026-08-01.jsonl" in text
+    assert "--refresh-judge-hash" in text
+    assert "The checked-in labels contain all retrieved-text and tool decisions." in text
+    assert "the after-rates\nwait for the revised prompt's human-run judge pass" in text
+    assert "commit the completed labels, metadata, and\nreport before rerunning" in text
+    assert "comparison cannot run until those columns are filled" not in text
     assert "python3 -m src.validate sample" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.meta.json" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.jsonl" in text
@@ -110,10 +121,14 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "`needs_escalation` values and notes for cases that stay selected" in text
     assert "change which cases are in the 25-case rate sample" in text
     assert "--fixtures-dir data/fixtures" in text
-    assert "comparison cannot run until those columns are filled" in text
     assert (
-        "5-of-25 escalation figure\n"
-        "already recorded in `evals/reports/2026-08-01-judge.md` remains the published result"
+        "For the 2026-08-01 earlier cited-text prompt, it reports 5 of 25 escalation\n"
+        "disagreements (20%) from `claude-sonnet-5`. A T3c report also publishes"
+        in text
+    )
+    assert (
+        "5-of-25 escalation figure from that earlier cited-text prompt, already recorded\n"
+        "in `evals/reports/2026-08-01-judge.md`, remains the earlier published result"
         in text
     )
     assert 'python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline' in text

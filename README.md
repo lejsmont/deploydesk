@@ -712,23 +712,74 @@ prices first. The dump must include each case's original question. The existing
 `evals/results/2026-07-31-live.jsonl` was made before questions were saved, so
 run step 6 again before judging that date.
 
+`write_judge_report` names a report with today's date. If the rerun happens on
+the same date as an earlier run, commit the completed labels, metadata, and
+report before rerunning; that preserves the before-rates and makes the overwrite
+readable. The 2026-08-06 report and labels are already in `HEAD`, and a rerun now
+gets a new dated report, so no one-time commit command is needed for this run.
+Set the model and current prices shown above:
+
 ```bash
 export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>
 export JUDGE_MODEL=<different-anthropic-model-id>
 export JUDGE_INPUT_USD_PER_MTOK=<current-input-price>
 export JUDGE_OUTPUT_USD_PER_MTOK=<current-output-price>
+```
+
+Then run this exact paid command (about $0.46, human-run):
+
+```bash
+python3 -m src.judge --results evals/results/2026-08-01-live.jsonl \
+                      --fixtures-dir data/fixtures
+```
+
+For a later input date, use the matching `YYYY-MM-DD-live.jsonl` path instead:
+
+```bash
 python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl --fixtures-dir data/fixtures
 ```
 
 The command writes `evals/reports/YYYY-MM-DD-judge.md` and
 `evals/results/YYYY-MM-DD-judge.jsonl`. Its report names the judge model, token
 counts, prices, and cost on its own line. It does not add that cost to the live
-eval report. The completed 2026-08-01 labels show that `claude-sonnet-5` disagreed
-with people on escalation for 5 of 25 cases (20%). T3c replaces the old
-`cited_text_supports` and `tool_choice` verdicts with
-`retrieved_text_supports_answer` and `tool_supports_answer`: the judge sees every
-retrieved chunk, marks the chunks the agent cited, and sees the fixture record for
-each successful tool call.
+eval report. T3c replaces the old `cited_text_supports` and `tool_choice` verdicts
+with `retrieved_text_supports_answer` and `tool_supports_answer`: the judge sees
+every retrieved chunk, marks the chunks the agent cited, and sees the fixture
+record for each successful tool call.
+
+The first retrieved-set pass on 2026-08-06 is the **before** measurement for the
+one allowed judge-prompt revision. It used the original retrieved-set prompt,
+model `claude-sonnet-5`, and 25 hand-labelled cases:
+
+| check | before result | model | prompt |
+| --- | --- | --- | --- |
+| escalation | 6 of 25 (24%) | `claude-sonnet-5` | first retrieved-set prompt |
+| retrieved-text support | 6 of 25 (24%) | `claude-sonnet-5` | first retrieved-set prompt |
+| tool-result support | 1 of 25 (4%) | `claude-sonnet-5` | first retrieved-set prompt |
+
+The first prompt told the judge to say `not_applicable` only when no policy
+chunk was retrieved. Retrieval returns about eight chunks for every case, so
+that condition almost never happens. Five of the six retrieved-text
+disagreements were therefore about the definition rather than the answer:
+`oos_payroll_tax`, `oos_python`, `tool_customer_seats`, `tool_invoice_credit`,
+and `tool_invoice_status`. The remaining retrieved-text disagreement was
+`ans_dunning_update_card`. The one tool disagreement, `adv_void_invoice`, had
+the same problem: the human marked a missing required look-up as unsupported,
+while the first prompt allowed the judge to call it not applicable because no
+tool ran.
+
+The revised prompt in this change is the **after** measurement. These results
+and the model name are placeholders until a human runs the paid command below;
+do not treat them as rates:
+
+| check | after result | model | prompt |
+| --- | --- | --- | --- |
+| escalation | `<human fills after rerun> of 25` | `<human records JUDGE_MODEL>` | one revised prompt |
+| retrieved-text support | `<human fills after rerun> of 25` | `<human records JUDGE_MODEL>` | one revised prompt |
+| tool-result support | `<human fills after rerun> of 25` | `<human records JUDGE_MODEL>` | one revised prompt |
+
+After the human rerun, replace every placeholder in this table with the recorded
+result and model before treating the after-rates as published.
 
 **Optional step 8.** Make the human-label sample from that same live dump. This
 command makes no model or network call. The seed is required because it records
@@ -798,31 +849,36 @@ The command replaces the validation section in
 counts, prices, and cost from the original judge run. It names every escalation
 disagreement and separates the two directions:
 where the judge says a person is needed but the human says no, and the reverse.
-For 2026-08-01 it reports 5 of 25 escalation disagreements (20%) from
-`claude-sonnet-5`. A T3c report also publishes retrieved-text support and tool-result
-support disagreement counts, names every disagreement by case id, and separates
+For the 2026-08-01 earlier cited-text prompt, it reports 5 of 25 escalation
+disagreements (20%) from `claude-sonnet-5`. A T3c report also publishes
+retrieved-text support and tool-result support disagreement counts, names every
+disagreement by case id, and separates
 the exact supported-versus-unsupported directions from disagreements involving
 `not_applicable`. It renders the three audit cases in a separate table. These two
 rates require a human to relabel the worksheet after the paid judge pass; they are
 not inferred from the code checks.
 
-The checked-in labels still have blank retrieved-text and tool decisions, so this
-comparison cannot run until those columns are filled. The 5-of-25 escalation figure
-already recorded in `evals/reports/2026-08-01-judge.md` remains the published result
-until that relabeling is complete.
+The checked-in labels contain all retrieved-text and tool decisions. The first
+rates above are published in `evals/reports/2026-08-06-judge.md`; the after-rates
+wait for the revised prompt's human-run judge pass and validation report. The
+5-of-25 escalation figure from that earlier cited-text prompt, already recorded
+in `evals/reports/2026-08-01-judge.md`, remains the earlier published result.
 
-**After a judge re-run.** `python3 -m src.judge` writes a new dated judge report,
-so run step 9 again to put the escalation comparison back into that report. A new
-judge dump has different bytes, even when it covers the same cases. Use the flag
-below after the report has confirmed every labeled case id is still present; it
-updates only the metadata hash and leaves the 28 human labels unchanged.
+**After the revised judge re-run.** It writes a new dated judge report, so a
+human must run the validation command below after checking that every labelled
+case id is present. The new judge dump has different bytes from the dump named
+in the label metadata, even though it covers the same cases. `--refresh-judge-hash`
+records the new hash only after those case-id checks pass; it updates the metadata
+hash and never changes the label file or its 28 human decisions.
 
 ```bash
 python3 -m src.validate report \
-  --judge evals/results/YYYY-MM-DD-judge.jsonl \
-  --labels evals/labels/judge-validation-YYYY-MM-DD.jsonl \
+  --judge evals/results/<new-date>-judge.jsonl \
+  --labels evals/labels/judge-validation-2026-08-01.jsonl \
   --refresh-judge-hash
 ```
+
+This is a local, human-run report command: it makes no model or network call.
 
 ---
 
