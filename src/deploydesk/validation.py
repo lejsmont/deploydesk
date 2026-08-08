@@ -46,6 +46,8 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_LABELS_DIR = PROJECT_ROOT / "evals" / "labels"
 DEFAULT_RESULTS_DIR = PROJECT_ROOT / "evals" / "results"
+# why: Re-measure disagreement-rate changes across repeated draws and the time needed to label
+# one worksheet before changing this count.
 SAMPLE_SIZE = 25
 _RESULTS_DATE_PATTERN = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 _SUPPORT_VALUES = frozenset({"supported", "unsupported", "not_applicable"})

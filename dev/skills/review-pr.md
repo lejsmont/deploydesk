@@ -13,6 +13,11 @@
      **even if tests pass and the exit criterion is nominally met** — passing checks do not
      license swapping the mechanism. Name the substituted mechanism vs. the specified one;
      defer the keep/replace decision to the human.
+     **Worked example — data written into code:** a filename, an id, or a pair of documents is
+     a literal in `src/`; a number was tuned until one case passed; or a table grows by one source
+     edit per new item. Ask whether a tenth item of this kind needs a data edit or a code edit.
+     A code edit is a blocker whatever the measured result. A list may stay in code when adding
+     an item must be reviewed, because needing a reviewed code edit is the point.
 5. Verify an applied fix by defect class, not only the quoted instances: state
    the class and its positive obligation, then inspect or test every applicable
    occurrence before closing the finding.

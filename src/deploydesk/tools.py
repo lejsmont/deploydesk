@@ -141,7 +141,7 @@ def get_subscription(
     """Return a synthetic subscription record for a customer.
 
     Args:
-        customer_id: Stable fixture customer identifier such as ``cus_acme``.
+        customer_id: A customer id in the form ``cus_<name>``.
         fixtures_dir: Directory containing ``subscriptions.json``.
 
     Returns:
@@ -171,7 +171,7 @@ def get_invoice(
     """Return a synthetic invoice record.
 
     Args:
-        invoice_id: Stable fixture invoice identifier such as ``inv_acme_2026_07``.
+        invoice_id: An invoice id in the form ``inv_<name>_<year>_<month>``.
         fixtures_dir: Directory containing ``invoices.json``.
 
     Returns:

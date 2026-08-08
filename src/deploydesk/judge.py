@@ -73,6 +73,8 @@ PROMPT_BOUNDARY_MARKERS = (
     "TOOL_EVIDENCE_START",
     "TOOL_EVIDENCE_END",
 )
+# why: Re-measure first-reply parse failures, second-call repairs, and judge token cost before
+# changing this attempt count.
 MAX_PARSE_ATTEMPTS = 2
 # why: The answerer's 700-token reply limit cut long judge verdict JSON before it could close.
 JUDGE_MAX_OUTPUT_TOKENS = 2_000

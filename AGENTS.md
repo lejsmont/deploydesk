@@ -99,6 +99,20 @@ extensions or the integrated terminal. Do not switch IDEs casually.
     a deviation from the obvious approach, or a subtle edge case. Prefix rationale with `# why:`.
   - DRY applies to comments: never restate the code. A redundant or stale comment is worse
     than none — omit it.
+- Which things exist is data; the rule over them is code. Names of corpus documents, eval cases,
+  and fixture ids used by `src/` are read from data at run time; a reviewed code list may
+  name the data file it reads.
+  Decide where a fact belongs by asking three questions:
+  1. Who owns it, and would changing it need an engineer?
+  2. Does it already exist somewhere else?
+  3. When the tenth case arrives, is that a data edit or another source edit?
+  One more source edit for each new case is the defect.
+- A list stays in code when adding an item must be reviewed. Changing that list needs a reviewed
+  diff and a test.
+- A done-when that names a metric also requires the rule to name no case id and no document from
+  the eval set.
+- Every numeric constant in `src/` carries a `# why:` comment naming what must be re-measured to
+  change it.
 - Type hints where they aid clarity (enforced by mypy). No notebook-only code in the flagship.
 
 ## Plain language (every file)

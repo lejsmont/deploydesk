@@ -1,6 +1,22 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-08 — A test can keep the wrong copy in sync
+Context: the undone ranking attempt put `refunds-policy-2024-archived.md` and
+`refunds-policy.md` in `src/deploydesk/retrieve.py`. It added `0.15` to the current policy's
+score and took `0.15` from the retired policy's score. Retrieval hit rate over the frozen 53
+rose from 0.98 to 1.00, with the wanted refund chunk at rank 7. The report from that run was
+discarded with the change, so there is no file to link. The change also had a test that checked
+its pair of filenames against the replacement marker in the corpus.
+
+Lesson: the attempt was turned down because the same replacement fact lived in the corpus and
+in `retrieve.py`. Every future policy replacement would therefore cost a source edit. The test
+made the copy safe, not maintainable: it could catch disagreement, but it preserved two places
+that had to agree. The defect reached human review because the change was never put through
+`dev/skills/review-pr.md`. If a second numeric constant reaches review without a `# why:` comment,
+build the scan then, because one repeat is the evidence that the written rule is not holding on
+its own.
+
 ## 2026-08-05 — Judge the evidence the agent had, not only the evidence it cited
 Context: the first judge saw only cited chunks, so a case where retrieval found the right policy
 but the answer cited another chunk looked supported. Tool calls had names and arguments but no
