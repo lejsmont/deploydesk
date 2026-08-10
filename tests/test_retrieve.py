@@ -65,6 +65,10 @@ def test_retrieval_step_preserves_ranks_and_scores() -> None:
         ("refunds-policy.md::chunk-1", 1, 0.9),
         ("billing-faq.md::chunk-2", 2, 0.4),
     ]
+    assert [hit.score_method for hit in step.hits] == [
+        "reciprocal_rank_fusion",
+        "reciprocal_rank_fusion",
+    ]
     assert [hit.base_rank for hit in step.hits] == [None, None]
 
 

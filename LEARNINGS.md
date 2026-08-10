@@ -1,6 +1,26 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-10 — Retrieval traces identify their score method
+
+Context: attempt 2 changed `RetrievedChunk.score` from the old vector score to a reciprocal-rank
+fusion value, while the committed sample remains an older dump with `score: 1.0`.
+
+Lesson: write the scoring method beside every new trace score. Let an absent marker identify older
+dumps that must not be compared with current values; a Python docstring is not present in JSONL.
+
+## 2026-08-10 — Full-rank evidence keeps retrieval comparisons honest
+
+Context: the first attempt-2 report discarded its per-case dumps and had no mean gold-chunk rank.
+Rerunning attempt 1 from `1fd7a68` and attempt 2 from `18cbe81` with
+`BAAI/bge-small-en-v1.5` and `EMBEDDINGS=local` gave a case-weighted mean rank of 2.410256
+before and 1.987179 after across 39 chunk-labeled cases. The plan-features case moved from rank
+1 to rank 2; the wanted refund chunk moved from rank 10 to rank 5.
+
+Lesson: when the answer window hides a gold chunk, measure all 32 candidates and keep the rank
+evidence. The raw eval dumps remain ignored, so the tracked rank sidecar keeps one row per
+chunk-labeled case for later comparisons.
+
 ## 2026-08-10 — Reciprocal positions make the word list count
 
 Context: attempt 1 left the wanted refund chunk outside the eight-chunk answer window. Adding the

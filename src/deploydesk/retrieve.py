@@ -78,6 +78,7 @@ def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
                 chunk_id=chunk.chunk_id,
                 rank=rank,
                 score=chunk.score,
+                score_method="reciprocal_rank_fusion",
                 status=chunk.status,
                 base_rank=chunk.base_rank,
             )
@@ -239,13 +240,8 @@ def _combined_score(*, vector_rank: int, lexical_rank: int) -> float:
 
     Returns:
         Reciprocal-rank fusion value used as ``Chunk.score``.
-
-    Raises:
-        ValueError: If either position is not one-based.
     """
 
-    if vector_rank < 1 or lexical_rank < 1:
-        raise ValueError("ranking positions must be one-based")
     return (
         1.0 / (RRF_K + vector_rank)
         + 1.0 / (RRF_K + lexical_rank)
@@ -284,6 +280,8 @@ def _lexical_scores(query: str, texts: Sequence[str]) -> list[float]:
     document_count = len(tokenized_texts)
     return [
         sum(
+            # why: Sublinear term frequency keeps repetition from overpowering corpus rarity;
+            # remeasure the frozen retrieval set before changing this tradeoff.
             math.log1p(text_terms.count(term)) * _inverse_document_frequency(
                 document_count=document_count,
                 document_frequency=document_frequency[term],

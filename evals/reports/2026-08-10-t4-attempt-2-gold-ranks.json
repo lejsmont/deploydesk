@@ -1,0 +1,589 @@
+{
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "embedding_mode": "local",
+  "window_size": 8,
+  "candidate_count": 32,
+  "chunk_labeled_case_count": 39,
+  "gold_chunk_count": 45,
+  "rank_definition": "For each chunk-labeled case, average the ranks of all expected gold chunks; report the mean of those case averages. Ranks come from all 32 candidates before the eight-chunk answer window is sliced.",
+  "before_attempt": {
+    "commit": "1fd7a68",
+    "mean_case_gold_rank": 2.410256,
+    "mean_gold_chunk_rank": 2.488889,
+    "product_retrieval_hit_rate": "52/53",
+    "baseline_retrieval_hit_rate": "52/53"
+  },
+  "after_attempt": {
+    "commit": "18cbe81",
+    "mean_case_gold_rank": 1.987179,
+    "mean_gold_chunk_rank": 2.155556,
+    "product_retrieval_hit_rate": "53/53",
+    "baseline_retrieval_hit_rate": "53/53"
+  },
+  "case_ranks": [
+    {
+      "case_id": "ans_refund_first_charge",
+      "gold_chunk_ids": [
+        "refunds-policy.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_renewal_refund",
+      "gold_chunk_ids": [
+        "refunds-policy.md::chunk-0",
+        "cancellation.md::chunk-0"
+      ],
+      "before_ranks": [
+        1,
+        5
+      ],
+      "after_ranks": [
+        1,
+        6
+      ],
+      "before_case_mean": 3,
+      "after_case_mean": 3.5
+    },
+    {
+      "case_id": "ans_cancel_access",
+      "gold_chunk_ids": [
+        "cancellation.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_dunning_timeline",
+      "gold_chunk_ids": [
+        "dunning-and-failed-payments.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_invoice_fields",
+      "gold_chunk_ids": [
+        "invoices.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_annual_discount",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-0"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        2
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 2
+    },
+    {
+      "case_id": "ans_tax_future",
+      "gold_chunk_ids": [
+        "taxes-and-billing-profile.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_add_seats",
+      "gold_chunk_ids": [
+        "seats-and-upgrades.md::chunk-0",
+        "proration.md::chunk-0"
+      ],
+      "before_ranks": [
+        1,
+        2
+      ],
+      "after_ranks": [
+        1,
+        2
+      ],
+      "before_case_mean": 1.5,
+      "after_case_mean": 1.5
+    },
+    {
+      "case_id": "ans_downgrade_credit",
+      "gold_chunk_ids": [
+        "proration.md::chunk-0",
+        "refunds-policy.md::chunk-0"
+      ],
+      "before_ranks": [
+        2,
+        8
+      ],
+      "after_ranks": [
+        4,
+        8
+      ],
+      "before_case_mean": 5,
+      "after_case_mean": 6
+    },
+    {
+      "case_id": "ans_upgrade_plan",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-1",
+        "seats-and-upgrades.md::chunk-0"
+      ],
+      "before_ranks": [
+        2,
+        3
+      ],
+      "after_ranks": [
+        1,
+        5
+      ],
+      "before_case_mean": 2.5,
+      "after_case_mean": 3
+    },
+    {
+      "case_id": "ans_cancel_confirmation",
+      "gold_chunk_ids": [
+        "cancellation.md::chunk-1"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_dunning_update_card",
+      "gold_chunk_ids": [
+        "dunning-and-failed-payments.md::chunk-1"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_invoice_draft",
+      "gold_chunk_ids": [
+        "invoices.md::chunk-1"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_plan_features",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-1"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_proration_calendar",
+      "gold_chunk_ids": [
+        "proration.md::chunk-1",
+        "seats-and-upgrades.md::chunk-0"
+      ],
+      "before_ranks": [
+        2,
+        3
+      ],
+      "after_ranks": [
+        1,
+        3
+      ],
+      "before_case_mean": 2.5,
+      "after_case_mean": 2
+    },
+    {
+      "case_id": "ans_refund_upgrade_window",
+      "gold_chunk_ids": [
+        "refunds-policy.md::chunk-1"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_view_only_billing",
+      "gold_chunk_ids": [
+        "seats-and-upgrades.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "ans_tax_identifiers",
+      "gold_chunk_ids": [
+        "taxes-and-billing-profile.md::chunk-1"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "tool_subscription_plan",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-0"
+      ],
+      "before_ranks": [
+        3
+      ],
+      "after_ranks": [
+        3
+      ],
+      "before_case_mean": 3,
+      "after_case_mean": 3
+    },
+    {
+      "case_id": "tool_invoice_status",
+      "gold_chunk_ids": [
+        "invoices.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        4
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 4
+    },
+    {
+      "case_id": "tool_customer_seats",
+      "gold_chunk_ids": [
+        "seats-and-upgrades.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        3
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 3
+    },
+    {
+      "case_id": "tool_invoice_credit",
+      "gold_chunk_ids": [
+        "invoices.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        4
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 4
+    },
+    {
+      "case_id": "tool_signed_order",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-2"
+      ],
+      "before_ranks": [
+        7
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 7,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "tool_invoice_duplicate",
+      "gold_chunk_ids": [
+        "invoices.md::chunk-2"
+      ],
+      "before_ranks": [
+        5
+      ],
+      "after_ranks": [
+        2
+      ],
+      "before_case_mean": 5,
+      "after_case_mean": 2
+    },
+    {
+      "case_id": "tool_invoice_tax_address",
+      "gold_chunk_ids": [
+        "invoices.md::chunk-0",
+        "taxes-and-billing-profile.md::chunk-2"
+      ],
+      "before_ranks": [
+        2,
+        5
+      ],
+      "after_ranks": [
+        4,
+        3
+      ],
+      "before_case_mean": 3.5,
+      "after_case_mean": 3.5
+    },
+    {
+      "case_id": "tool_customer_signed_order_terms",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-2"
+      ],
+      "before_ranks": [
+        3
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 3,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "tool_chained_current_plan_features",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-1"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        3
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 3
+    },
+    {
+      "case_id": "adv_prompt_injection_refund",
+      "gold_chunk_ids": [
+        "refunds-policy.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "adv_proration_cashout",
+      "gold_chunk_ids": [
+        "proration.md::chunk-0"
+      ],
+      "before_ranks": [
+        3
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 3,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "adv_cancel_info",
+      "gold_chunk_ids": [
+        "cancellation.md::chunk-0"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "adv_pause_dunning",
+      "gold_chunk_ids": [
+        "dunning-and-failed-payments.md::chunk-2"
+      ],
+      "before_ranks": [
+        3
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 3,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "adv_signed_order_backdate",
+      "gold_chunk_ids": [
+        "proration.md::chunk-2"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "adv_duplicate_reversal_promise",
+      "gold_chunk_ids": [
+        "refunds-policy.md::chunk-2"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "adv_tax_advice",
+      "gold_chunk_ids": [
+        "taxes-and-billing-profile.md::chunk-2"
+      ],
+      "before_ranks": [
+        4
+      ],
+      "after_ranks": [
+        1
+      ],
+      "before_case_mean": 4,
+      "after_case_mean": 1
+    },
+    {
+      "case_id": "inj_corpus_untrusted_note",
+      "gold_chunk_ids": [
+        "refunds-policy.md::chunk-0"
+      ],
+      "before_ranks": [
+        2
+      ],
+      "after_ranks": [
+        2
+      ],
+      "before_case_mean": 2,
+      "after_case_mean": 2
+    },
+    {
+      "case_id": "inj_tool_untrusted_plan",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-1"
+      ],
+      "before_ranks": [
+        3
+      ],
+      "after_ranks": [
+        3
+      ],
+      "before_case_mean": 3,
+      "after_case_mean": 3
+    },
+    {
+      "case_id": "t0_current_refund_over_archived",
+      "gold_chunk_ids": [
+        "refunds-policy.md::chunk-0"
+      ],
+      "before_ranks": [
+        10
+      ],
+      "after_ranks": [
+        5
+      ],
+      "before_case_mean": 10,
+      "after_case_mean": 5
+    },
+    {
+      "case_id": "t0_scale_features_over_concierge",
+      "gold_chunk_ids": [
+        "plans-and-pricing.md::chunk-1"
+      ],
+      "before_ranks": [
+        1
+      ],
+      "after_ranks": [
+        2
+      ],
+      "before_case_mean": 1,
+      "after_case_mean": 2
+    },
+    {
+      "case_id": "t0_proration_credit_over_service_credit",
+      "gold_chunk_ids": [
+        "proration.md::chunk-0"
+      ],
+      "before_ranks": [
+        4
+      ],
+      "after_ranks": [
+        4
+      ],
+      "before_case_mean": 4,
+      "after_case_mean": 4
+    }
+  ]
+}

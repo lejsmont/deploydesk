@@ -20,6 +20,7 @@ from deploydesk.retrieval.store import DocumentStatus
 
 MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
 IterationCause = Literal["planner_fetch", "validator_rejection"]
+RetrievalScoreMethod = Literal["reciprocal_rank_fusion"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
 EscalationReason = Literal[
     "gate",
@@ -181,6 +182,11 @@ class RetrievedChunk(BaseModel):
         score: The reciprocal-rank fusion value assigned to the hit: vector and
             rarity-weighted word positions are each converted to ``1 / (RRF_K + rank)``
             using ``deploydesk.retrieve.RRF_K``, then added before supersession ordering.
+            Dumps written before this field existed have the old score scale and are not
+            comparable when ``score_method`` is absent.
+        score_method: ``"reciprocal_rank_fusion"`` for current retrieval traces. ``None``
+            marks a dump written before the method marker existed, whose score is not
+            comparable with current reciprocal-rank fusion values.
         status: Whether the source document is active or has been replaced.
         base_rank: Position before replacement ordering; old traces may omit it.
     """
@@ -189,6 +195,7 @@ class RetrievedChunk(BaseModel):
     chunk_id: str
     rank: int = Field(ge=1)
     score: float = Field(ge=0.0)
+    score_method: RetrievalScoreMethod | None = None
     status: DocumentStatus = "active"
     base_rank: int | None = Field(default=None, ge=1)
 

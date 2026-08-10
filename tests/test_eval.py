@@ -353,6 +353,7 @@ def test_curated_result_sample_is_parseable_while_generated_results_are_ignored(
     assert sample.case_id == "sample-renewal-refund"
     assert sample.question == "Can I get a refund after my renewal charge was captured?"
     assert sample.trace.retrieval_steps[0].hits[0].rank == 1
+    assert sample.trace.retrieval_steps[0].hits[0].score_method is None
     assert "evals/results/*" in ignored_paths
     assert "!evals/results/sample-case-result.jsonl" in ignored_paths
 
