@@ -7,6 +7,8 @@ reranks those candidates for Ring 1 grounded-answer workflows.
 from __future__ import annotations
 
 import logging
+import math
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -22,6 +24,16 @@ from deploydesk.schema import RetrievalStep, RetrievedChunk
 
 logger = logging.getLogger(__name__)
 
+# why: Reciprocal Rank Fusion uses k=60 in Cormack, Clarke, and Buettcher (SIGIR 2009);
+# remeasure the frozen case set before changing this published-method constant.
+RRF_K = 60
+# why: scikit-learn's smoothed IDF is log((N + 1) / (df + 1)) + 1; remeasure term-ranking
+# movement over the candidate pool before changing this weighting behavior.
+IDF_SMOOTHING = 1.0
+# why: scikit-learn's smoothed IDF adds 1 after smoothing; remeasure rare-word ordering over the
+# candidate pool before changing this weighting behavior.
+IDF_OFFSET = 1.0
+
 
 class Chunk(BaseModel):
     """Source-backed retrieval result.
@@ -30,7 +42,9 @@ class Chunk(BaseModel):
         doc_id: Corpus document filename that produced the chunk.
         chunk_id: Stable chunk identifier unique within the corpus collection.
         text: Retrieved chunk body.
-        score: Non-negative ranking score; higher values are more relevant.
+        score: Non-negative reciprocal-rank fusion value: the sum of ``1 / (RRF_K + rank)``
+            from the vector and rarity-weighted word rankings among the over-fetched candidates;
+            ``RRF_K`` is the published constant in this module and higher values are more relevant.
         status: Whether the source document is active or has been replaced.
         replaced_by: The active document that replaces this source, when one exists.
         base_rank: Position before supersession ordering, or ``None`` for a hand-built chunk.
@@ -53,7 +67,7 @@ def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
         chunks: Retrieved chunks in their returned ranking order.
 
     Returns:
-        A trace-ready retrieval step with one-based ranks and product scores.
+        A trace-ready retrieval step with one-based ranks and reciprocal-rank fusion scores.
     """
 
     return RetrievalStep(
@@ -133,19 +147,28 @@ def _retrieve_from_store(
     if not candidates:
         return []
 
+    vector_scores = [_vector_score(candidate.distance) for candidate in candidates]
+    lexical_scores = _lexical_scores(query, [candidate.text for candidate in candidates])
+    vector_ranks = _rank_positions(vector_scores)
+    lexical_ranks = _rank_positions(lexical_scores)
     chunks: list[Chunk] = []
-    for candidate in candidates:
+    for candidate_index, candidate in enumerate(candidates):
         chunks.append(
             Chunk(
                 doc_id=candidate.doc_id,
                 chunk_id=candidate.chunk_id,
                 text=candidate.text,
-                score=_combined_score(query, candidate.text, candidate.distance),
+                score=_combined_score(
+                    vector_rank=vector_ranks[candidate_index],
+                    lexical_rank=lexical_ranks[candidate_index],
+                ),
                 status=candidate.status,
                 replaced_by=candidate.replaced_by,
             )
         )
-    base_ranked_chunks = sorted(chunks, key=lambda chunk: chunk.score, reverse=True)
+    # why: Equal fused values must not inherit adapter return order; stable chunk ids keep the
+    # same candidates in the same order across Chroma and pgvector.
+    base_ranked_chunks = sorted(chunks, key=lambda chunk: (-chunk.score, chunk.chunk_id))
     ranked_with_base_rank = [
         chunk.model_copy(update={"base_rank": base_rank})
         # why: The persisted retrieval trace uses one-based positions for people reading it.
@@ -207,17 +230,92 @@ def _default_store(
     return ChromaVectorStore(chroma_dir)
 
 
-def _combined_score(query: str, text: str, distance: float) -> float:
-    # why: Chroma returns lower-is-better distances, while reranking expects higher-is-better scores.
-    vector_score = 1.0 / (1.0 + max(distance, 0.0))
-    # why: Exact policy terms such as "refund" should break ties that local hash vectors miss.
-    return vector_score + _lexical_score(query, text)
+def _combined_score(*, vector_rank: int, lexical_rank: int) -> float:
+    """Score one candidate from its positions in the two ranking lists.
+
+    Args:
+        vector_rank: One-based position in descending vector-score order.
+        lexical_rank: One-based position in descending rarity-weighted word-match order.
+
+    Returns:
+        Reciprocal-rank fusion value used as ``Chunk.score``.
+
+    Raises:
+        ValueError: If either position is not one-based.
+    """
+
+    if vector_rank < 1 or lexical_rank < 1:
+        raise ValueError("ranking positions must be one-based")
+    return (
+        1.0 / (RRF_K + vector_rank)
+        + 1.0 / (RRF_K + lexical_rank)
+    )
 
 
-def _lexical_score(query: str, text: str) -> float:
+def _vector_score(distance: float) -> float:
+    """Convert a lower-is-better vector distance into a higher-is-better score."""
+
+    # why: Chroma returns lower-is-better distances, while the first ranking list is descending.
+    return 1.0 / (1.0 + max(distance, 0.0))
+
+
+def _lexical_scores(query: str, texts: Sequence[str]) -> list[float]:
+    """Score every candidate by query-word matches weighted by candidate-pool rarity.
+
+    Args:
+        query: Search text whose normalized words are matched.
+        texts: Candidate texts returned for the over-fetched ranking pool.
+
+    Returns:
+        One word-match score per text, in the same order as ``texts``. A word's
+        weight falls as more candidate texts contain it.
+    """
+
     query_terms = tokenize(query)
     if not query_terms:
-        return 0.0
+        return [0.0] * len(texts)
 
-    text_terms = tokenize(text)
-    return sum(text_terms.count(term) for term in query_terms) / len(query_terms)
+    tokenized_texts = [tokenize(text) for text in texts]
+    document_frequency = Counter(
+        term
+        for text_terms in tokenized_texts
+        for term in set(text_terms)
+    )
+    document_count = len(tokenized_texts)
+    return [
+        sum(
+            math.log1p(text_terms.count(term)) * _inverse_document_frequency(
+                document_count=document_count,
+                document_frequency=document_frequency[term],
+            )
+            for term in query_terms
+        )
+        / len(query_terms)
+        for text_terms in tokenized_texts
+    ]
+
+
+def _inverse_document_frequency(*, document_count: int, document_frequency: int) -> float:
+    """Return the smoothed rarity weight for one normalized word."""
+
+    return math.log(
+        (document_count + IDF_SMOOTHING)
+        / (document_frequency + IDF_SMOOTHING)
+    ) + IDF_OFFSET
+
+
+def _rank_positions(scores: Sequence[float]) -> list[int]:
+    """Return descending positions, giving equal scores the same one-based position."""
+
+    if not scores:
+        return []
+    ranked_indices = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)
+    positions = [0] * len(scores)
+    last_score = scores[ranked_indices[0]]
+    tie_position = 1
+    for position, index in enumerate(ranked_indices, start=1):
+        if scores[index] != last_score:
+            tie_position = position
+            last_score = scores[index]
+        positions[index] = tie_position
+    return positions

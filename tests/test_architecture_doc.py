@@ -440,13 +440,15 @@ def test_architecture_doc_links_offline_judge_decision() -> None:
     assert "adr/0016-retrieved-set-judge.md" in text
 
 
-def test_architecture_doc_links_retrieval_ordering_decision() -> None:
-    """Assert the map links the stored replacement-label ordering decision."""
+def test_architecture_doc_links_retrieval_ordering_decisions() -> None:
+    """Assert the map links both retrieval ranking decisions."""
 
     text = _doc_text()
 
     assert "ADR-0017" in text
     assert "adr/0017-retrieval-supersession.md" in text
+    assert "ADR-0018" in text
+    assert "adr/0018-retrieval-rank-fusion.md" in text
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:

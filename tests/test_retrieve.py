@@ -113,6 +113,81 @@ def test_retrieval_trace_keeps_score_and_records_preordering_rank(
     ]
 
 
+def test_combined_score_sums_reciprocal_positions() -> None:
+    """Assert the stored score means the two one-based ranking positions."""
+
+    score = retrieve_module._combined_score(vector_rank=1, lexical_rank=3)
+
+    assert score == pytest.approx(
+        1.0 / (retrieve_module.RRF_K + 1)
+        + 1.0 / (retrieve_module.RRF_K + 3)
+    )
+    assert score > retrieve_module._combined_score(vector_rank=4, lexical_rank=4)
+
+
+def test_retrieve_stabilizes_equal_fused_scores_across_store_order(tmp_path: Path) -> None:
+    """Assert equal candidate scores do not inherit vector-store return order."""
+
+    candidates = [
+        Candidate(
+            doc_id=f"{name}.md",
+            chunk_id=f"{name}.md::chunk-0",
+            text="cancel",
+            distance=0.5,
+        )
+        for name in ("alpha", "bravo", "charlie")
+    ]
+
+    class FakeStore:
+        """Return the supplied candidates without changing their order."""
+
+        def __init__(self, ordered_candidates: list[Candidate]) -> None:
+            self.ordered_candidates = ordered_candidates
+
+        def query(self, embedding: list[float], n_results: int) -> list[Candidate]:
+            """Return equal-score candidates in the configured adapter order."""
+
+            return self.ordered_candidates
+
+    result_orders = [
+        [
+            chunk.chunk_id
+            for chunk in retrieve_module._retrieve_from_store(
+                "cancel",
+                2,
+                FakeStore(ordered_candidates),
+                vector_store_name="chroma",
+                chroma_dir=tmp_path / "unused",
+            )
+        ]
+        for ordered_candidates in (candidates, list(reversed(candidates)))
+    ]
+
+    assert result_orders == [
+        ["alpha.md::chunk-0", "bravo.md::chunk-0"],
+        ["alpha.md::chunk-0", "bravo.md::chunk-0"],
+    ]
+
+
+def test_lexical_scores_raise_rare_words_above_common_words() -> None:
+    """Assert word matches use document frequency and reduce repeated matches."""
+
+    scores = retrieve_module._lexical_scores(
+        "payment resolved",
+        [
+            "payment payment",
+            "payment policy",
+            "payment days",
+            "payment invoice",
+            "payment charge",
+            "resolved",
+        ],
+    )
+
+    assert scores[5] > scores[0]
+    assert max(range(len(scores)), key=scores.__getitem__) == 5
+
+
 def test_ingest_persists_and_refund_query_retrieves_refund_policy(tmp_path: Path) -> None:
     """Assert a refund query retrieves the refund policy after ingestion.
 
@@ -576,7 +651,7 @@ def test_retrieve_embeds_query_then_reranks_store_candidates(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert retrieve owns embedding, over-fetching, and lexical reranking.
+    """Assert retrieve owns embedding, over-fetching, and rank fusion.
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through the retriever contract.
@@ -603,8 +678,20 @@ def test_retrieve_embeds_query_then_reranks_store_candidates(
                 Candidate(
                     doc_id="refunds-policy.md",
                     chunk_id="refunds-policy.md::chunk-0",
-                    text="Refund refund policy for renewal charges.",
+                    text="Refund policy for renewal charges.",
                     distance=0.50,
+                ),
+                Candidate(
+                    doc_id="billing-faq.md",
+                    chunk_id="billing-faq.md::chunk-0",
+                    text="Policy guidance for invoice questions.",
+                    distance=0.60,
+                ),
+                Candidate(
+                    doc_id="renewals.md",
+                    chunk_id="renewals.md::chunk-0",
+                    text="Refunds are described for renewal charges.",
+                    distance=0.70,
                 ),
             ]
 

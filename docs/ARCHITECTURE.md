@@ -162,7 +162,8 @@ fixture-date comparison that stops old account data in
 [ADR-0014](adr/0014-stale-account-data.md); and the offline review model in
 [ADR-0015](adr/0015-offline-llm-judge.md), whose input choice is superseded by the retrieved-set
 and fixture-evidence decision in [ADR-0016](adr/0016-retrieved-set-judge.md); and the stored-label
-ordering in [ADR-0017](adr/0017-retrieval-supersession.md).
+ordering in [ADR-0017](adr/0017-retrieval-supersession.md); and the two-list score merge in
+[ADR-0018](adr/0018-retrieval-rank-fusion.md).
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -196,9 +197,11 @@ vectors of different lengths, so the documents have to be loaded again
 ([ADR-0008](adr/0008-local-embedding-model.md)).
 
 When documents load, `ingest.py` reads each replacement field and writes `status` and
-`replaced_by` beside every chunk in both stores. `retrieve.py` computes one score, records its
-score order as `base_rank`, and moves a replaced chunk down when a chunk from its replacement is
-among the candidates. The score itself does not change.
+`replaced_by` beside every chunk in both stores. `retrieve.py` makes one vector ranking and one
+rarity-weighted word ranking over the extra candidates it fetched, then gives each chunk the sum
+of its two reciprocal positions. It records that fused order as `base_rank` and moves a replaced
+chunk down when a chunk from its replacement is among the candidates. The fused score stays with
+the chunk while that second ordering rule changes its position.
 
 ### Grading answers
 ```mermaid

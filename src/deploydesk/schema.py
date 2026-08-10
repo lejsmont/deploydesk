@@ -178,7 +178,9 @@ class RetrievedChunk(BaseModel):
         doc_id: Corpus document that supplied the hit.
         chunk_id: Stable identifier of the retrieved chunk.
         rank: One-based position in the ranked retrieval result.
-        score: Product ranking score assigned to the hit.
+        score: The reciprocal-rank fusion value assigned to the hit: vector and
+            rarity-weighted word positions are each converted to ``1 / (RRF_K + rank)``
+            using ``deploydesk.retrieve.RRF_K``, then added before supersession ordering.
         status: Whether the source document is active or has been replaced.
         base_rank: Position before replacement ordering; old traces may omit it.
     """

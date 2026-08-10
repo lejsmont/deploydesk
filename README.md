@@ -950,7 +950,7 @@ read from the environment — no secret ever belongs in the source code.
 | `DATABASE_URL` | using Postgres, or handling action requests | Postgres connection string |
 | `EMBEDDINGS` | optional | `hash` (fast and fake, the default) or `local` (the real model) |
 | `EMBEDDING_MODEL_CACHE` | optional | Where the downloaded embedding model is stored; defaults to `.fastembed` |
-| `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8`. This count is load-bearing: the local-model measurement put the wanted refund chunk at rank `10`. |
+| `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8`. This count is load-bearing: changing it changes the evidence the answerer can see. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |
@@ -1133,11 +1133,10 @@ same order as the local index.
 
 Being honest about the gaps is more useful than a clean scoreboard.
 
-- **A replaced policy can still hide the current one.** Search reads the replacement
-  label and moves the old chunk below other chunks when the replacement is present,
-  but it does not change the score. In the local-model measurement, the wanted refund
-  chunk was rank `10` while `RETRIEVE_K` returned only `8` chunks. This count is
-  load-bearing for that result: changing it changes whether the wanted chunk is shown.
+- **Retrieval can still miss a needed passage when its inputs change.** Search combines
+  vector meaning with words that are rare among the retrieved candidates, then moves an old
+  document below its replacement when both are present. The answer window remains load-bearing:
+  changing the corpus, embedding mode, or `RETRIEVE_K` requires a new measurement.
 - **The real model makes the wrong handoff decision in both directions.** It
   misses handoffs it should make, including some prompt-injection cases, and asks
   for a person when none is needed. Escalation is its weakest score, well below its

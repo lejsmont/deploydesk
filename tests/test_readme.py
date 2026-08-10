@@ -120,9 +120,8 @@ def test_readme_says_what_each_scored_run_proves_and_where_it_falls_short() -> N
     assert "never the gate" in text
     # why: These four gaps are the honest part of the page; losing one to an edit
     # would leave a scoreboard with no failure modes beside it.
-    assert "A replaced policy can still hide the current one" in text
+    assert "Retrieval can still miss a needed passage" in text
     assert "RETRIEVE_K" in text
-    assert "wanted refund" in text
     assert "wrong handoff decision in both directions" in text
     assert "code checks cannot read cited text" in text
     assert "simple fallback breaks on multi-document questions" in text

@@ -1279,7 +1279,7 @@ def test_answer_query_informational_cancellation_question_does_not_escalate(
     client = Mock()
     client.generate.return_value = _answer_json(
         text="Workspace owners can cancel from Settings > Billing > Subscription.",
-        citations=[("cancellation.md", "cancellation.md::chunk-0")],
+        citations=[("cancellation.md", "cancellation.md::chunk-1")],
     )
 
     answer = answer_query(

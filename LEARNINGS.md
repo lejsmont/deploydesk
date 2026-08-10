@@ -1,6 +1,23 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-10 — Reciprocal positions make the word list count
+
+Context: attempt 1 left the wanted refund chunk outside the eight-chunk answer window. Adding the
+vector and word scores made the word score too small to affect the order. Attempt 2 ranks the
+over-fetched candidates by vector score and by one log-scaled word score weighted by how many
+candidate chunks contain each word,
+then adds `1 / (60 + rank)` from each list. The first implementation counted repeated words and
+dropped `ans_downgrade_credit` from the frozen retrieval set. The local model reached 53/53
+retrieval hits; hash mode stayed at 52/53, with `ans_downgrade_credit` still missing its gold
+chunk `refunds-policy.md::chunk-0`.
+
+Lesson: when two signals have different units, merge their positions instead of their raw
+numbers. Give rare words a larger weight and reduce the effect of repetition; repeated common
+words must not decide the result. The same `retrieve()` call serves `baseline_extract`,
+so its movement belongs beside the product row. The full local-model delta table is in
+[`evals/reports/2026-08-10-t4-attempt-2.md`](evals/reports/2026-08-10-t4-attempt-2.md).
+
 ## 2026-08-10 — A rank change can be a partial retrieval win
 Context: with `BAAI/bge-small-en-v1.5`, the retired policy's chunk-0 scored 1.4023 and was
 rank 1. The stored replacement label moved it to rank 31. The wanted refund chunk moved from
