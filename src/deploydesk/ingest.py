@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TextIO, cast
 
@@ -27,6 +29,7 @@ from deploydesk.config import (
 )
 from deploydesk.embeddings import configured_embedder
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
+from deploydesk.retrieval.store import ChunkRecord, DocumentStatus
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +39,28 @@ DEFAULT_CHROMA_DIR = PROJECT_ROOT / ".chroma"
 COLLECTION_NAME = "deploydesk_corpus"
 # why: This keeps chunks narrow enough for source-grounded snippets while preserving paragraphs.
 MAX_CHUNK_WORDS = 140
+REPLACEMENT_FIELD_PATTERN = re.compile(
+    r"^[ \t]*<!--[ \t]*replaced_by[ \t]*:[ \t]*"
+    r"(?P<replaced_by>[^\s>]+)[ \t]*-->[ \t]*(?:\n|$)",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
+
+
+class ReplacementTargetNotFoundError(ValueError):
+    """Raised when a replacement link names no loaded corpus document."""
+
+
+class ReplacementCycleError(ValueError):
+    """Raised when replacement links never reach an active document."""
+
+
+@dataclass(frozen=True)
+class _CorpusDocument:
+    """Loaded document text and its resolved replacement labels."""
+
+    text: str
+    status: DocumentStatus
+    replaced_by: str | None
 
 
 def load_corpus_docs(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> dict[str, str]:
@@ -48,19 +73,36 @@ def load_corpus_docs(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> dict[str, str]:
         Mapping of document filename to stripped UTF-8 document text.
 
     Raises:
+        ReplacementTargetNotFoundError: If a replacement field names no document.
+        ReplacementCycleError: If replacement fields form a loop.
         ValueError: If ``corpus_dir`` contains no Markdown documents.
 
     Assumes:
         Corpus filenames are stable source identifiers used by retrieval results.
     """
 
-    docs = {
-        path.name: path.read_text(encoding="utf-8").strip()
-        for path in sorted(corpus_dir.glob("*.md"))
+    return {
+        doc_id: document.text
+        for doc_id, document in _load_corpus_documents(corpus_dir).items()
     }
-    if not docs:
-        raise ValueError(f"no markdown docs found in {corpus_dir}")
-    return docs
+
+
+def load_corpus_chunks(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> list[ChunkRecord]:
+    """Load corpus chunks with the replacement labels used by both stores.
+
+    Args:
+        corpus_dir: Directory containing Markdown policy documents.
+
+    Returns:
+        Ordered chunk records with ``status`` and resolved ``replaced_by`` labels.
+
+    Raises:
+        ReplacementTargetNotFoundError: If a replacement link names no document.
+        ReplacementCycleError: If replacement links form a loop.
+        ValueError: If ``corpus_dir`` contains no Markdown documents.
+    """
+
+    return _chunks_from_documents(_load_corpus_documents(corpus_dir))
 
 
 def chunk_document(doc_id: str, text: str, max_words: int = MAX_CHUNK_WORDS) -> list[dict[str, str]]:
@@ -123,12 +165,8 @@ def ingest_corpus(
         Re-ingestion may replace the existing vector-store contents.
     """
 
-    docs = load_corpus_docs(corpus_dir)
-    chunks = [
-        chunk
-        for doc_id, text in docs.items()
-        for chunk in chunk_document(doc_id, text)
-    ]
+    documents = _load_corpus_documents(corpus_dir)
+    chunks = _chunks_from_documents(documents)
     if not chunks:
         raise ValueError(f"no chunks produced from {corpus_dir}")
 
@@ -147,7 +185,7 @@ def ingest_corpus(
             "corpus_ingested",
             extra={
                 "chunk_count": chunk_count,
-                "document_count": len(docs),
+                "document_count": len(documents),
                 "corpus_dir": str(corpus_dir),
                 "embedding_dimension": embedder.dimension,
                 "embedding_mode": configured_embedding_mode(),
@@ -161,7 +199,7 @@ def ingest_corpus(
         "corpus_ingested",
         extra={
             "chunk_count": chunk_count,
-            "document_count": len(docs),
+            "document_count": len(documents),
             "corpus_dir": str(corpus_dir),
             "chroma_dir": str(chroma_dir),
             "collection_name": COLLECTION_NAME,
@@ -238,7 +276,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _ingest_chroma(
-    chunks: list[dict[str, str]],
+    chunks: list[ChunkRecord],
     texts: list[str],
     embeddings: list[list[float]],
     chroma_dir: Path,
@@ -259,7 +297,16 @@ def _ingest_chroma(
     collection.add(
         ids=[chunk["chunk_id"] for chunk in chunks],
         documents=texts,
-        metadatas=[{"doc_id": chunk["doc_id"], "chunk_id": chunk["chunk_id"]} for chunk in chunks],
+        metadatas=[
+            {
+                "doc_id": chunk["doc_id"],
+                "chunk_id": chunk["chunk_id"],
+                "status": chunk["status"],
+                # why: Chroma metadata cannot store null, so an empty value represents no link.
+                "replaced_by": chunk["replaced_by"] or "",
+            }
+            for chunk in chunks
+        ],
         # why: Chroma accepts list[list[float]] at runtime, but its public stub is narrower.
         embeddings=cast(Any, embeddings),
     )
@@ -284,6 +331,98 @@ def _make_chunk(doc_id: str, index: int, paragraphs: list[str]) -> dict[str, str
         "chunk_id": chunk_id,
         "text": "\n\n".join(paragraphs),
     }
+
+
+def _load_corpus_documents(corpus_dir: Path) -> dict[str, _CorpusDocument]:
+    """Load documents and resolve every replacement link before chunking.
+
+    Args:
+        corpus_dir: Directory containing Markdown policy documents.
+
+    Returns:
+        Documents keyed by filename with active or replaced labels.
+
+    Raises:
+        ReplacementTargetNotFoundError: If a replacement field names no document.
+        ReplacementCycleError: If replacement fields form a loop.
+        ValueError: If the directory contains no Markdown documents.
+    """
+
+    raw_texts = {
+        path.name: path.read_text(encoding="utf-8").strip()
+        for path in sorted(corpus_dir.glob("*.md"))
+    }
+    if not raw_texts:
+        raise ValueError(f"no markdown docs found in {corpus_dir}")
+
+    direct_links = {
+        doc_id: _replacement_target(doc_id, text)
+        for doc_id, text in raw_texts.items()
+    }
+    return {
+        doc_id: _CorpusDocument(
+            # why: The field is for ingestion, not retrieved policy prose; removing it keeps
+            # the stored text and embedding unchanged when the label is added, and the test
+            # checks that no indexed chunk can retrieve the field.
+            text=_strip_replacement_field(text),
+            status="replaced" if direct_links[doc_id] is not None else "active",
+            replaced_by=_resolve_replacement(doc_id, direct_links),
+        )
+        for doc_id, text in raw_texts.items()
+    }
+
+
+def _chunks_from_documents(documents: dict[str, _CorpusDocument]) -> list[ChunkRecord]:
+    """Turn loaded documents into store records without losing replacement labels."""
+
+    chunks: list[ChunkRecord] = []
+    for doc_id, document in documents.items():
+        for chunk in chunk_document(doc_id, document.text):
+            chunks.append(
+                {
+                    "doc_id": chunk["doc_id"],
+                    "chunk_id": chunk["chunk_id"],
+                    "text": chunk["text"],
+                    "status": document.status,
+                    "replaced_by": document.replaced_by,
+                }
+            )
+    return chunks
+
+
+def _replacement_target(doc_id: str, text: str) -> str | None:
+    """Read one machine-readable replacement field from a document."""
+
+    matches = list(REPLACEMENT_FIELD_PATTERN.finditer(text))
+    if len(matches) > 1:
+        raise ValueError(f"{doc_id} contains multiple replaced_by fields")
+    return None if not matches else matches[0].group("replaced_by")
+
+
+def _strip_replacement_field(text: str) -> str:
+    """Remove the ingestion-only replacement field before chunking policy prose."""
+
+    return REPLACEMENT_FIELD_PATTERN.sub("", text).strip()
+
+
+def _resolve_replacement(doc_id: str, direct_links: dict[str, str | None]) -> str | None:
+    """Resolve one document's direct link to the final active document."""
+
+    visited: list[str] = []
+    current = doc_id
+    while True:
+        target = direct_links[current]
+        if target is None:
+            return None if current == doc_id else current
+        if target not in direct_links:
+            raise ReplacementTargetNotFoundError(
+                f"replacement target {target!r} from {current!r} does not exist"
+            )
+        if target in visited or target == current:
+            cycle = " -> ".join([*visited, current, target])
+            raise ReplacementCycleError(f"replacement links form a loop: {cycle}")
+        visited.append(current)
+        current = target
 
 
 if __name__ == "__main__":

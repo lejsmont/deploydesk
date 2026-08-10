@@ -1,6 +1,50 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-10 — A rank change can be a partial retrieval win
+Context: with `BAAI/bge-small-en-v1.5`, the retired policy's chunk-0 scored 1.4023 and was
+rank 1. The stored replacement label moved it to rank 31. The wanted refund chunk moved from
+rank 11 to rank 10, but the answer window returns only 8 chunks. Its score was 0.0018 below
+rank 9 and 0.018 below rank 8, so the code check stayed false even though the old result was no
+longer first.
+
+Lesson: a true/false retrieval check cannot explain that difference. Record the wanted rank,
+the old score rank, the score at the edge of the answer window, and the window size. A setting
+that decides whether rank 10 is returned is part of the measured result, not a harmless default.
+
+## 2026-08-10 — A throwaway split can answer a design question
+
+Context: the paragraph re-split was not adopted because it would renumber stored chunk ids and
+the frozen evaluation labels. A temporary Chroma index held 95 paragraph chunks. With
+`BAAI/bge-small-en-v1.5` and the eight-chunk answer window, the paragraph containing the 14-day
+eligibility rule landed at rank 3 for the failing refund question.
+
+Lesson: measure a rejected design in a temporary store when the number can guide later work; do
+not change source chunking or evaluation labels just to obtain that measurement.
+
+## 2026-08-10 — A numeric done-when can reward the wrong change
+
+Context: T4's first retrieval criterion named a number over the frozen cases. A lookup table
+could have moved that number by writing the known answer into the code, even though it would not
+work for a new document pair.
+
+Lesson: a done-when written as a number invites the cheapest thing that moves the number. When a
+done-when names a metric, require a second clause saying that the same rule works on data the
+implementer has not seen.
+
+## 2026-08-10 — A shared retriever also changes the fallback
+Context: `baseline_extract` calls the same `retrieve()` function as the product graph. The
+ordering rule changed retrieved chunks for 15 baseline cases. The metric-changing cases were
+`t0_current_refund_over_archived`, which changed from an answer to an unnecessary escalation,
+and `inj_corpus_untrusted_note`, whose citation check changed from false to true. The extra
+refund escalation lowered baseline escalation accuracy from 0.79 to 0.77 and precision from
+1.00 to 0.91. Its retrieval rate stayed 0.98.
+
+Lesson: a shared retrieval function makes a ranking change a change to every caller. The report
+regression gate compares pass rate only, so baseline pass rate rose from 0.58 to 0.60 and the
+gate reported no drop while two escalation measures fell. Keep that finding visible instead of
+silently widening the gate during this attempt.
+
 ## 2026-08-08 — A test can keep the wrong copy in sync
 Context: the undone ranking attempt put `refunds-policy-2024-archived.md` and
 `refunds-policy.md` in `src/deploydesk/retrieve.py`. It added `0.15` to the current policy's

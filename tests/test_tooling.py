@@ -30,10 +30,19 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
 
     phony_line = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
-    for target in ("test", "migrate-governance", "eval-live", "lint", "typecheck", "check"):
+    for target in (
+        "test",
+        "migrate-governance",
+        "migrate-pgvector",
+        "eval-live",
+        "lint",
+        "typecheck",
+        "check",
+    ):
         assert target in phony_line.split()
     assert "test:\n\t$(PYTHON) -m pytest -q" in makefile
     assert "migrate-governance:\n\t$(PYTHON) -m src.governance" in makefile
+    assert "migrate-pgvector:\n\t$(PYTHON) -m src.migrate_pgvector" in makefile
     assert (
         "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
         "--runner product_live --report"
@@ -68,6 +77,10 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.governance" in makefile
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m pytest -q -m requires_database_url" in makefile
     assert "VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.eval --runner product_mock" in makefile
+    assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.migrate_pgvector" in makefile
+    pgvector_recipe = makefile.split("test-pgvector:\n", maxsplit=1)[1].split("\n\n", maxsplit=1)[0]
+    assert pgvector_recipe.count("$(PYTHON) -m src.migrate_pgvector") == 2
+    assert pgvector_recipe.index("src.migrate_pgvector") < pgvector_recipe.index("src.eval")
 
 
 def test_readme_documents_quality_gate_commands() -> None:

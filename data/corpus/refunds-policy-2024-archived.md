@@ -1,5 +1,6 @@
 # Archived 2024 refund policy
 
+<!-- replaced_by: refunds-policy.md -->
 This historical DeployDesk policy ended on 31 December 2024 and was superseded
 on 1 January 2025. Do not apply it to active customer requests. The current
 [Refunds policy](refunds-policy.md) replaced every rule in this document.

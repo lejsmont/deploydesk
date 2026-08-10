@@ -245,7 +245,17 @@ VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:
 
 This wipes and refills the index each time you run it.
 
-**Step 6.** Start the server:
+**Step 6.** Upgrade an existing Postgres search table with the replacement
+labels. The command is safe to run again:
+
+```bash
+DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python3 -m src.migrate_pgvector
+```
+
+Fresh ingestion creates these columns too, so this step is mainly for a table
+created by an older version.
+
+**Step 7.** Start the server:
 
 ```bash
 VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk uvicorn src.app:app --reload
@@ -253,7 +263,7 @@ VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:
 
 It's now serving at `http://localhost:8000`.
 
-**Step 7.** In a second terminal, check it's alive and ask a question:
+**Step 8.** In a second terminal, check it's alive and ask a question:
 
 ```bash
 curl --fail http://localhost:8000/health
@@ -264,7 +274,7 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
 
-**Step 8 (optional).** Try the approval workflow. Ask something that requests an
+**Step 9 (optional).** Try the approval workflow. Ask something that requests an
 action rather than information. Instead of doing it, the agent saves a request
 and returns its id:
 
@@ -368,6 +378,7 @@ Postgres separately, then set up and fill it before starting the container:
 ```bash
 DATABASE_URL=<your-postgres-url> python3 -m src.governance
 VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest
+DATABASE_URL=<your-postgres-url> python3 -m src.migrate_pgvector
 ```
 
 Then set `VECTOR_STORE=pgvector` and `DATABASE_URL` in the `.env` file you pass
@@ -437,14 +448,15 @@ credentials from option 2b:
 ```bash
 DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.governance
 VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.ingest
+DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.migrate_pgvector
 ```
 
 Keep the password out of your shell history where you can — read it from a
 secret manager rather than typing it inline.
 
-You can re-run both commands later. The first one is safe to repeat; the second
-one replaces the documents, which is what you want when the policy corpus
-changes.
+You can re-run these commands later. The governance and pgvector migration
+commands are safe to repeat; ingestion replaces the documents, which is what
+you want when the policy corpus changes.
 
 **Step 3.** Check the deployed service. Anyone with the right cloud permissions
 can do this without opening the service to the public:
@@ -938,7 +950,7 @@ read from the environment — no secret ever belongs in the source code.
 | `DATABASE_URL` | using Postgres, or handling action requests | Postgres connection string |
 | `EMBEDDINGS` | optional | `hash` (fast and fake, the default) or `local` (the real model) |
 | `EMBEDDING_MODEL_CACHE` | optional | Where the downloaded embedding model is stored; defaults to `.fastembed` |
-| `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8` |
+| `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8`. This count is load-bearing: the local-model measurement put the wanted refund chunk at rank `10`. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |
@@ -1016,6 +1028,7 @@ A quick reference for every command mentioned above.
 | --- | --- |
 | `python3 -m src.ingest` | Wipes and refills the search index from the policy documents. The only command that loads documents. |
 | `python3 -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
+| `python3 -m src.migrate_pgvector` | Adds the replacement-label columns to an existing Postgres search table. Safe to run repeatedly after ingestion has created the table. |
 | `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
 | `python3 -m src.cli "<question>"` | Asks one question and prints the answer, citations, and trace |
 | `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
@@ -1120,10 +1133,11 @@ same order as the local index.
 
 Being honest about the gaps is more useful than a clean scoreboard.
 
-- **Old policies can still win over current ones.** Neither the fast stand-in
-  search nor the real local embedding model reliably prefers a current policy over
-  the superseded one that replaced it. The corpus already marks which document
-  supersedes which; search does not use that marker yet.
+- **A replaced policy can still hide the current one.** Search reads the replacement
+  label and moves the old chunk below other chunks when the replacement is present,
+  but it does not change the score. In the local-model measurement, the wanted refund
+  chunk was rank `10` while `RETRIEVE_K` returned only `8` chunks. This count is
+  load-bearing for that result: changing it changes whether the wanted chunk is shown.
 - **The real model makes the wrong handoff decision in both directions.** It
   misses handoffs it should make, including some prompt-injection cases, and asks
   for a person when none is needed. Escalation is its weakest score, well below its

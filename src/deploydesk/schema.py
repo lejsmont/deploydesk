@@ -16,6 +16,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from deploydesk.llm import LLMUsage
+from deploydesk.retrieval.store import DocumentStatus
 
 MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
 IterationCause = Literal["planner_fetch", "validator_rejection"]
@@ -178,12 +179,16 @@ class RetrievedChunk(BaseModel):
         chunk_id: Stable identifier of the retrieved chunk.
         rank: One-based position in the ranked retrieval result.
         score: Product ranking score assigned to the hit.
+        status: Whether the source document is active or has been replaced.
+        base_rank: Position before replacement ordering; old traces may omit it.
     """
 
     doc_id: str
     chunk_id: str
     rank: int = Field(ge=1)
     score: float = Field(ge=0.0)
+    status: DocumentStatus = "active"
+    base_rank: int | None = Field(default=None, ge=1)
 
 
 class RetrievalStep(BaseModel):

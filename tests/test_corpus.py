@@ -98,6 +98,10 @@ def test_corpus_marks_archived_policy_as_superseded_by_the_current_policy() -> N
     assert "supersedes the archived 2024 refund policy" in current_policy
     assert "superseded" in archived_policy
     assert "do not apply it to active customer requests" in archived_policy
+    assert re.search(
+        r"<!--[ \t]*replaced_by[ \t]*:[ \t]*[^\s>]+[ \t]*-->",
+        archived_policy,
+    )
 
 
 def test_corpus_docs_exclude_editorial_metadata() -> None:

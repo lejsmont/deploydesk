@@ -161,7 +161,8 @@ creation out of request handling in [ADR-0012](adr/0012-governance-schema-migrat
 fixture-date comparison that stops old account data in
 [ADR-0014](adr/0014-stale-account-data.md); and the offline review model in
 [ADR-0015](adr/0015-offline-llm-judge.md), whose input choice is superseded by the retrieved-set
-and fixture-evidence decision in [ADR-0016](adr/0016-retrieved-set-judge.md).
+and fixture-evidence decision in [ADR-0016](adr/0016-retrieved-set-judge.md); and the stored-label
+ordering in [ADR-0017](adr/0017-retrieval-supersession.md).
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -181,19 +182,23 @@ So the name appears at request time even though the code never runs then.
 ### Loading the documents
 ```mermaid
 flowchart LR
-  Corpus[(data/corpus - synthetic policy docs)] -- read --> Ingest[ingest.py]
-  Ingest -- asks where things live --> Config[config.py]
+  Corpus[(data/corpus - synthetic policy docs)] -- read --> Ingest[ingest.py + config.py]
   Ingest -- text to vectors --> Embed[embeddings.py - hash or local ONNX]
   Ingest -- write chunks --> Port[retrieval/store.py - the one interface]
   Port -- local default --> Chroma[retrieval/chroma_store.py]
   Port -- served option --> Pgvector[retrieval/pgvector_store.py]
-  Chroma -- upsert --> Store[(the chosen vector store)]
-  Pgvector -- wipe and refill --> Store
+  Operator[operator runs src/migrate_pgvector.py] -- calls --> Migration[src/deploydesk/pgvector_migration.py]
+  Migration -- adds labels --> Pgvector
 ```
 Both adapters answer to the same interface, so switching stores changes one environment
 variable and nothing else. Switching embedding modes is different: the two modes produce
 vectors of different lengths, so the documents have to be loaded again
 ([ADR-0008](adr/0008-local-embedding-model.md)).
+
+When documents load, `ingest.py` reads each replacement field and writes `status` and
+`replaced_by` beside every chunk in both stores. `retrieve.py` computes one score, records its
+score order as `base_rank`, and moves a replaced chunk down when a chunk from its replacement is
+among the candidates. The score itself does not change.
 
 ### Grading answers
 ```mermaid
@@ -784,6 +789,7 @@ copying them, so they can never disagree.
 - [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - the shared interface every vector store implements, plus the raw candidate it returns. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the Postgres and pgvector table, wipes and refills it on each load, runs the distance query, and converts distances to scores. Contracts: its docstrings.
+- [`src/deploydesk/pgvector_migration.py`](../src/deploydesk/pgvector_migration.py) - runs the explicit Postgres label migration outside request handling. It does not load documents or answer questions. Contracts: its docstrings.
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, and writes them to whichever store is selected. Contracts: its docstrings.
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
@@ -806,6 +812,7 @@ copying them, so they can never disagree.
 - [`src/validate.py`](../src/validate.py) - keeps the human-run `python3 -m src.validate` command pointed at the package validation runner. Contracts: its docstring.
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
 - [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
+- [`src/migrate_pgvector.py`](../src/migrate_pgvector.py) - keeps the operator's `python3 -m src.migrate_pgvector` command pointed at the package migration command. Contracts: its docstring.
 
 ## Which version of the system this describes
 This document matches the code at git tag `m4-ring3`, dated 2026-07-25. That release is the

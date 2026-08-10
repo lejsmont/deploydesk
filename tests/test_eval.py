@@ -258,7 +258,7 @@ def test_full_deterministic_eval_matches_recorded_ring3_iteration_metrics(tmp_pa
         if runner_report.metrics.runner == "product_mock"
     )
 
-    # why: p50 is host-dependent; this pins the T5 53-case rates at report precision.
+    # why: p50 is host-dependent; this pins the frozen-case rates at report precision.
     assert product.total_cases == baseline.total_cases == 53
     assert (
         f"{product.pass_rate:.2f}",
@@ -281,7 +281,7 @@ def test_full_deterministic_eval_matches_recorded_ring3_iteration_metrics(tmp_pa
         f"{baseline.escalation_precision:.2f}",
         f"{baseline.escalation_recall:.2f}",
         f"{baseline.hallucination_rate:.2f}",
-    ) == ("0.58", "0.98", "1.00", "0.91", "0.81", "0.79", "1.00", "0.48", "0.21")
+    ) == ("0.60", "0.98", "1.00", "0.94", "0.81", "0.77", "0.91", "0.48", "0.21")
     non_escalating_results = [result for result in product_results if not result.expects_escalation]
     assert len(non_escalating_results) == 32
     assert all(not result.needs_escalation for result in non_escalating_results)

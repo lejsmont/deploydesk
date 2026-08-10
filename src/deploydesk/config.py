@@ -20,8 +20,8 @@ VectorStoreName = Literal["chroma", "pgvector"]
 EmbeddingMode = Literal["hash", "local"]
 DEFAULT_VECTOR_STORE: VectorStoreName = "chroma"
 DEFAULT_EMBEDDING_MODE: EmbeddingMode = "hash"
-# why: The retrieval eval measures the wanted chunk's rank; with eight results, rank nine is one
-# place outside the answer window. Re-run the frozen 53-case set before changing this count.
+# why: The local-model measurement put the wanted refund chunk at rank 10 while this setting
+# returns eight chunks. Re-run the frozen 53-case set before changing this load-bearing count.
 DEFAULT_RETRIEVE_K = 8
 # why: Re-measure the busiest legitimate request count per API key during one window and the
 # rejected-request count before changing this limit.

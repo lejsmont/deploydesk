@@ -9,7 +9,15 @@ from pathlib import Path
 import pytest
 
 import deploydesk.ingest as ingest_module
-from deploydesk.ingest import main
+from deploydesk.embeddings import embed_text
+from deploydesk.ingest import (
+    ReplacementCycleError,
+    ReplacementTargetNotFoundError,
+    load_corpus_chunks,
+    load_corpus_docs,
+    main,
+)
+from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieve import retrieve
 
 
@@ -61,6 +69,123 @@ def test_ingest_main_populates_chroma_and_replaces_chunks_on_rerun(tmp_path: Pat
     assert first_output.getvalue() == "Ingested 1 chunks into chroma.\n"
     assert second_output.getvalue() == "Ingested 1 chunks into chroma.\n"
     assert [chunk.text for chunk in chunks] == ["# Refunds\n\nReplacement refund terms."]
+
+
+def test_load_corpus_rejects_missing_replacement_target(tmp_path: Path) -> None:
+    """Assert a link to an absent document stops corpus loading with a named error."""
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "copper.md").write_text(
+        "# Copper notice\n\n"
+        "<!-- replaced_by: missing.md -->\n\n"
+        "[Missing notice](missing.md) replaced every rule in this document.",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ReplacementTargetNotFoundError, match="does not exist"):
+        load_corpus_docs(corpus_dir)
+
+
+def test_load_corpus_rejects_replacement_loop(tmp_path: Path) -> None:
+    """Assert a replacement loop stops loading with a named error."""
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "copper.md").write_text(
+        "# Copper notice\n\n"
+        "<!-- replaced_by: violet.md -->\n\n"
+        "[Violet notice](violet.md) replaced every rule in this document.",
+        encoding="utf-8",
+    )
+    (corpus_dir / "violet.md").write_text(
+        "# Violet notice\n\n"
+        "<!-- replaced_by: copper.md -->\n\n"
+        "[Copper notice](copper.md) replaced every rule in this document.",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ReplacementCycleError, match="form a loop"):
+        load_corpus_docs(corpus_dir)
+
+
+def test_ingest_resolves_replacement_chain_to_last_active_document(tmp_path: Path) -> None:
+    """Assert every replaced chunk points to the last active document in a chain."""
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "copper.md").write_text(
+        "# Copper notice\n\n"
+        "<!-- replaced_by: violet.md -->\n\n"
+        "[Violet notice](violet.md) replaced every rule in this document.",
+        encoding="utf-8",
+    )
+    (corpus_dir / "violet.md").write_text(
+        "# Violet notice\n\n"
+        "<!-- replaced_by: marble.md -->\n\n"
+        "[Marble notice](marble.md) replaced every rule in this document.",
+        encoding="utf-8",
+    )
+    (corpus_dir / "marble.md").write_text(
+        "# Marble notice\n\n"
+        "This notice is active for current operator questions.",
+        encoding="utf-8",
+    )
+    chroma_dir = tmp_path / "chroma"
+
+    ingest_module.ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    candidates = ChromaVectorStore(chroma_dir).query(
+        embed_text("current operator questions"),
+        n_results=3,
+    )
+    candidates_by_doc = {candidate.doc_id: candidate for candidate in candidates}
+
+    assert candidates_by_doc["copper.md"].status == "replaced"
+    assert candidates_by_doc["copper.md"].replaced_by == "marble.md"
+    assert candidates_by_doc["violet.md"].status == "replaced"
+    assert candidates_by_doc["violet.md"].replaced_by == "marble.md"
+    assert candidates_by_doc["marble.md"].status == "active"
+    assert candidates_by_doc["marble.md"].replaced_by is None
+
+
+def test_corpus_loads_replaced_status_with_a_resolved_target() -> None:
+    """Assert the checked-in corpus carries at least one usable replacement label."""
+
+    chunks = load_corpus_chunks()
+    document_ids = {chunk["doc_id"] for chunk in chunks}
+    replaced_documents = {
+        (chunk["doc_id"], chunk["replaced_by"])
+        for chunk in chunks
+        if chunk["status"] == "replaced"
+    }
+
+    assert replaced_documents
+    assert all(replaced_by in document_ids for _doc_id, replaced_by in replaced_documents)
+    assert all("replaced_by" not in chunk["text"].lower() for chunk in chunks)
+
+
+def test_corpus_reads_the_field_when_prose_marker_is_edited(tmp_path: Path) -> None:
+    """Assert changing the human-readable sentence cannot erase the stored label."""
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "current.md").write_text(
+        "# Current notice\n\nThis notice is active for current requests.",
+        encoding="utf-8",
+    )
+    (corpus_dir / "retired.md").write_text(
+        "# Retired notice\n\n"
+        "<!-- replaced_by: current.md -->\n\n"
+        "[Unrelated notice](missing.md) replaced every rule in this document.",
+        encoding="utf-8",
+    )
+
+    chunks = load_corpus_chunks(corpus_dir)
+    retired = [chunk for chunk in chunks if chunk["doc_id"] == "retired.md"]
+
+    assert retired
+    assert {chunk["status"] for chunk in retired} == {"replaced"}
+    assert {chunk["replaced_by"] for chunk in retired} == {"current.md"}
 
 
 def test_ingest_main_passes_pgvector_overrides_to_shared_implementation(

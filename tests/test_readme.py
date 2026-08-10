@@ -120,7 +120,9 @@ def test_readme_says_what_each_scored_run_proves_and_where_it_falls_short() -> N
     assert "never the gate" in text
     # why: These four gaps are the honest part of the page; losing one to an edit
     # would leave a scoreboard with no failure modes beside it.
-    assert "Old policies can still win over current ones" in text
+    assert "A replaced policy can still hide the current one" in text
+    assert "RETRIEVE_K" in text
+    assert "wanted refund" in text
     assert "wrong handoff decision in both directions" in text
     assert "code checks cannot read cited text" in text
     assert "simple fallback breaks on multi-document questions" in text
@@ -186,6 +188,7 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "DEPLOYDESK_LLM_MODEL" in text
     assert "LLM_API_KEY" in text
     assert "python3 -m src.governance" in text
+    assert "python3 -m src.migrate_pgvector" in text
     assert "python3 -m src.cli --approve <id> --actor billing-ops" in text
     assert "python3 -m src.cli --reject <id> --actor billing-ops" in text
 

@@ -16,6 +16,8 @@ from deploydesk.retrieval.store import (
     Candidate,
     EmbeddingDimensionMismatchError,
     StoreNotIngestedError,
+    coerce_document_status,
+    coerce_replaced_by,
 )
 
 
@@ -83,6 +85,8 @@ class ChromaVectorStore:
                 chunk_id=str(metadata["chunk_id"]),
                 text=str(document),
                 distance=float(distance),
+                status=coerce_document_status(metadata.get("status", "active")),
+                replaced_by=coerce_replaced_by(metadata.get("replaced_by")),
             )
             for document, metadata, distance in zip(documents, metadatas, distances, strict=True)
         ]

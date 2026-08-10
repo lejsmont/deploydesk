@@ -17,7 +17,7 @@ from deploydesk.embeddings import embed_text, tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
-from deploydesk.retrieval.store import VectorStore
+from deploydesk.retrieval.store import DocumentStatus, VectorStore
 from deploydesk.schema import RetrievalStep, RetrievedChunk
 
 logger = logging.getLogger(__name__)
@@ -31,12 +31,18 @@ class Chunk(BaseModel):
         chunk_id: Stable chunk identifier unique within the corpus collection.
         text: Retrieved chunk body.
         score: Non-negative ranking score; higher values are more relevant.
+        status: Whether the source document is active or has been replaced.
+        replaced_by: The active document that replaces this source, when one exists.
+        base_rank: Position before supersession ordering, or ``None`` for a hand-built chunk.
     """
 
     doc_id: str
     chunk_id: str
     text: str
     score: float = Field(ge=0.0)
+    status: DocumentStatus = "active"
+    replaced_by: str | None = None
+    base_rank: int | None = Field(default=None, ge=1)
 
 
 def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
@@ -58,6 +64,8 @@ def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
                 chunk_id=chunk.chunk_id,
                 rank=rank,
                 score=chunk.score,
+                status=chunk.status,
+                base_rank=chunk.base_rank,
             )
             for rank, chunk in enumerate(chunks, start=1)
         ],
@@ -117,6 +125,8 @@ def _retrieve_from_store(
 ) -> list[Chunk]:
     """Return reranked chunks from a raw vector-store candidate query."""
 
+    # why: The local-model measurement uses four times the requested window to inspect 32
+    # candidates when k is 8; remeasure rank coverage and query cost before changing it.
     candidate_count = max(k * 4, k)
     embedding = embed_text(query)
     candidates = store.query(embedding, candidate_count)
@@ -131,9 +141,17 @@ def _retrieve_from_store(
                 chunk_id=candidate.chunk_id,
                 text=candidate.text,
                 score=_combined_score(query, candidate.text, candidate.distance),
+                status=candidate.status,
+                replaced_by=candidate.replaced_by,
             )
         )
-    ranked_chunks = sorted(chunks, key=lambda chunk: chunk.score, reverse=True)[:k]
+    base_ranked_chunks = sorted(chunks, key=lambda chunk: chunk.score, reverse=True)
+    ranked_with_base_rank = [
+        chunk.model_copy(update={"base_rank": base_rank})
+        # why: The persisted retrieval trace uses one-based positions for people reading it.
+        for base_rank, chunk in enumerate(base_ranked_chunks, start=1)
+    ]
+    ranked_chunks = _apply_supersession_order(ranked_with_base_rank)[:k]
     log_extra: dict[str, object] = {
         "requested_k": k,
         "candidate_count": len(candidates),
@@ -147,6 +165,35 @@ def _retrieve_from_store(
         extra=log_extra,
     )
     return ranked_chunks
+
+
+def _apply_supersession_order(chunks: Sequence[Chunk]) -> list[Chunk]:
+    """Move replaced chunks below their available active replacements.
+
+    Args:
+        chunks: Chunks in score order before this ordering rule.
+
+    Returns:
+        Chunks in stable order, with only replaced documents whose replacement
+        is present moved after the other chunks.
+    """
+
+    available_documents = {chunk.doc_id for chunk in chunks}
+    pushed_down = [
+        chunk
+        for chunk in chunks
+        if chunk.status == "replaced" and chunk.replaced_by in available_documents
+    ]
+    if not pushed_down:
+        return list(chunks)
+
+    pushed_down_keys = {(chunk.doc_id, chunk.chunk_id) for chunk in pushed_down}
+    remaining = [
+        chunk
+        for chunk in chunks
+        if (chunk.doc_id, chunk.chunk_id) not in pushed_down_keys
+    ]
+    return [*remaining, *pushed_down]
 
 
 def _default_store(

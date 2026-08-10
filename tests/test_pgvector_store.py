@@ -20,7 +20,7 @@ class FakeCursor:
 
     def __init__(
         self,
-        rows: list[tuple[str, str, str, float]],
+        rows: list[tuple[object, ...]],
         embedding_dimension: int | None,
     ) -> None:
         """Store rows returned by ``fetchall``.
@@ -33,7 +33,7 @@ class FakeCursor:
         self._rows = rows
         self._embedding_dimension = embedding_dimension
 
-    def fetchall(self) -> list[tuple[str, str, str, float]]:
+    def fetchall(self) -> list[tuple[object, ...]]:
         """Return fake query rows."""
 
         return self._rows
@@ -51,7 +51,7 @@ class FakeConnection:
 
     def __init__(
         self,
-        rows: list[tuple[str, str, str, float]] | None = None,
+        rows: list[tuple[object, ...]] | None = None,
         embedding_dimension: int | None = None,
     ) -> None:
         """Configure fake rows and execution capture.
@@ -119,6 +119,32 @@ def test_pgvector_query_uses_l2_operator_and_squares_distance(
     assert candidates[0].chunk_id == "refunds-policy.md::chunk-0"
 
 
+def test_pgvector_query_reads_replacement_labels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert pgvector returns stored status and replacement labels with candidates."""
+
+    connection = FakeConnection(
+        rows=[
+            (
+                "violet.md",
+                "violet.md::chunk-0",
+                "Former notice.",
+                0.5,
+                "replaced",
+                "copper.md",
+            )
+        ],
+        embedding_dimension=2,
+    )
+    monkeypatch.setattr(pgvector_store_module, "_connect", lambda database_url: connection)
+
+    candidates = PgvectorVectorStore("postgresql://example").query([0.1, 0.2], n_results=1)
+
+    assert candidates[0].status == "replaced"
+    assert candidates[0].replaced_by == "copper.md"
+
+
 def test_pgvector_replace_chunks_creates_l2_index_and_replaces_rows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -142,6 +168,8 @@ def test_pgvector_replace_chunks_creates_l2_index_and_replaces_rows(
     assert "CREATE EXTENSION IF NOT EXISTS vector" in rendered_sql
     assert "DROP TABLE IF EXISTS deploydesk_corpus_chunks" in rendered_sql
     assert "embedding vector(2) NOT NULL" in rendered_sql
+    assert "status text NOT NULL DEFAULT 'active'" in rendered_sql
+    assert "replaced_by text" in rendered_sql
     assert "USING hnsw (embedding vector_l2_ops)" in rendered_sql
     assert "INSERT INTO deploydesk_corpus_chunks" in rendered_sql
 

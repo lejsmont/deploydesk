@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol, cast
 
 from deploydesk.retrieval.store import (
     Candidate,
     EmbeddingDimensionMismatchError,
     StoreNotIngestedError,
+    coerce_document_status,
+    coerce_replaced_by,
 )
 
 PGVECTOR_TABLE_NAME = "deploydesk_corpus_chunks"
 PGVECTOR_INDEX_NAME = "deploydesk_corpus_chunks_embedding_hnsw"
 IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class PgvectorSchemaMigrationError(RuntimeError):
+    """Raised when the existing pgvector table cannot receive its labels."""
 
 
 class PsycopgConnection(Protocol):
@@ -85,7 +91,8 @@ class PgvectorVectorStore:
                     )
                 rows = connection.execute(
                     f"""
-                    SELECT doc_id, chunk_id, text, embedding <-> %s AS distance
+                    SELECT doc_id, chunk_id, text, embedding <-> %s AS distance,
+                           status, replaced_by
                     FROM {self._table_name}
                     ORDER BY distance
                     LIMIT %s
@@ -106,13 +113,15 @@ class PgvectorVectorStore:
                 text=str(row[2]),
                 # why: Chroma's default l2 reports squared L2; pgvector <-> reports Euclidean L2.
                 distance=float(row[3]) * float(row[3]),
+                status=coerce_document_status(row[4] if len(row) > 4 else "active"),
+                replaced_by=coerce_replaced_by(row[5] if len(row) > 5 else None),
             )
             for row in rows
         ]
 
     def replace_chunks(
         self,
-        chunks: Sequence[dict[str, str]],
+        chunks: Sequence[Mapping[str, object]],
         embeddings: Sequence[Sequence[float]],
         *,
         embedding_dimension: int,
@@ -120,7 +129,7 @@ class PgvectorVectorStore:
         """Replace all corpus rows with the provided chunks and embeddings.
 
         Args:
-            chunks: Corpus chunks with ``doc_id``, ``chunk_id``, and ``text`` keys.
+            chunks: Corpus chunks with text, source, and replacement-label keys.
             embeddings: Embeddings in the same order as ``chunks``.
             embedding_dimension: Fixed dimension declared by the active embedder.
 
@@ -146,19 +155,74 @@ class PgvectorVectorStore:
             self._ensure_schema(connection, embedding_dimension)
             if chunks:
                 for chunk, embedding in zip(chunks, embeddings, strict=True):
+                    doc_id = _required_chunk_value(chunk, "doc_id")
+                    chunk_id = _required_chunk_value(chunk, "chunk_id")
+                    text = _required_chunk_value(chunk, "text")
+                    status = coerce_document_status(chunk.get("status", "active"))
+                    replaced_by = coerce_replaced_by(chunk.get("replaced_by"))
                     connection.execute(
                         f"""
-                        INSERT INTO {self._table_name} (doc_id, chunk_id, text, embedding)
-                        VALUES (%s, %s, %s, %s)
+                        INSERT INTO {self._table_name}
+                            (doc_id, chunk_id, text, status, replaced_by, embedding)
+                        VALUES (%s, %s, %s, %s, %s, %s)
                         """,
                         (
-                            chunk["doc_id"],
-                            chunk["chunk_id"],
-                            chunk["text"],
+                            doc_id,
+                            chunk_id,
+                            text,
+                            status,
+                            replaced_by,
                             _as_pgvector(embedding),
                         ),
                     )
         return len(chunks)
+
+    def migrate_schema(self) -> None:
+        """Add replacement labels to an existing pgvector table; safe to repeat.
+
+        Raises:
+            PgvectorSchemaMigrationError: If ingestion has not created the table.
+        """
+
+        with self._connect() as connection:
+            table = connection.execute(
+                "SELECT to_regclass(%s)",
+                (self._table_name,),
+            ).fetchone()
+            if table is None or table[0] is None:
+                raise PgvectorSchemaMigrationError(
+                    f"pgvector table {self._table_name!r} has not been ingested"
+                )
+            connection.execute(
+                f"""
+                ALTER TABLE {self._table_name}
+                ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'
+                """
+            )
+            connection.execute(
+                f"""
+                ALTER TABLE {self._table_name}
+                ADD COLUMN IF NOT EXISTS replaced_by text
+                """
+            )
+            constraint_name = f"{self._table_name}_status_check"
+            connection.execute(
+                f"""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = '{constraint_name}'
+                          AND conrelid = '{self._table_name}'::regclass
+                    ) THEN
+                        ALTER TABLE {self._table_name}
+                        ADD CONSTRAINT {constraint_name}
+                        CHECK (status IN ('active', 'replaced'));
+                    END IF;
+                END $$;
+                """
+            )
 
     def _ensure_schema(self, connection: PsycopgConnection, embedding_dimension: int) -> None:
         connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
@@ -170,7 +234,11 @@ class PgvectorVectorStore:
                 chunk_id text PRIMARY KEY,
                 doc_id text NOT NULL,
                 text text NOT NULL,
-                embedding vector({embedding_dimension}) NOT NULL
+                status text NOT NULL DEFAULT 'active',
+                replaced_by text,
+                embedding vector({embedding_dimension}) NOT NULL,
+                CONSTRAINT {self._table_name}_status_check
+                    CHECK (status IN ('active', 'replaced'))
             )
             """
         )
@@ -261,6 +329,15 @@ def _embedding_dimension(embeddings: Sequence[Sequence[float]]) -> int:
     if any(len(embedding) != dimension for embedding in embeddings):
         raise ValueError("all embeddings must have the same dimension")
     return dimension
+
+
+def _required_chunk_value(chunk: Mapping[str, object], field_name: str) -> str:
+    """Read one required text field from a corpus record."""
+
+    value = chunk.get(field_name)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"chunk field {field_name!r} must be a nonblank string")
+    return value
 
 
 def _is_missing_pgvector_setup_error(exc: Exception) -> bool:

@@ -10,10 +10,15 @@ import deploydesk.ingest as ingest_module
 import deploydesk.retrieval.chroma_store as chroma_store_module
 import deploydesk.retrieve as retrieve_module
 from deploydesk.embeddings import embed_text, embed_texts
-from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
+from deploydesk.ingest import (
+    DEFAULT_CORPUS_DIR,
+    chunk_document,
+    ingest_corpus,
+    load_corpus_chunks,
+)
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import EmbeddingDimensionMismatchError
-from deploydesk.retrieval.store import Candidate
+from deploydesk.retrieval.store import Candidate, ChunkRecord
 from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 
 
@@ -59,6 +64,52 @@ def test_retrieval_step_preserves_ranks_and_scores() -> None:
     assert [(hit.chunk_id, hit.rank, hit.score) for hit in step.hits] == [
         ("refunds-policy.md::chunk-1", 1, 0.9),
         ("billing-faq.md::chunk-2", 2, 0.4),
+    ]
+    assert [hit.base_rank for hit in step.hits] == [None, None]
+
+
+def test_retrieval_trace_keeps_score_and_records_preordering_rank(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert status ordering changes rank without changing the computed score."""
+
+    class FakeStore:
+        """Small store whose score order puts the replaced chunk first."""
+
+        def query(self, embedding: list[float], n_results: int) -> list[Candidate]:
+            """Return one replaced and one active candidate."""
+
+            return [
+                Candidate(
+                    doc_id="violet-notice.md",
+                    chunk_id="violet-notice.md::chunk-0",
+                    text="lantern maintenance schedule",
+                    distance=0.01,
+                    status="replaced",
+                    replaced_by="copper-notice.md",
+                ),
+                Candidate(
+                    doc_id="copper-notice.md",
+                    chunk_id="copper-notice.md::chunk-0",
+                    text="current operator guidance",
+                    distance=0.90,
+                    status="active",
+                ),
+            ]
+
+    fake_store = FakeStore()
+    monkeypatch.setattr(retrieve_module, "ChromaVectorStore", lambda chroma_dir: fake_store)
+
+    chunks = retrieve("lantern maintenance schedule", k=2, chroma_dir=tmp_path / "unused")
+    trace = retrieval_step("lantern maintenance schedule", chunks)
+
+    assert [chunk.doc_id for chunk in chunks] == ["copper-notice.md", "violet-notice.md"]
+    assert trace.hits[0].score == chunks[0].score
+    assert trace.hits[1].score == chunks[1].score
+    assert [(hit.status, hit.base_rank, hit.rank) for hit in trace.hits] == [
+        ("active", 2, 1),
+        ("replaced", 1, 2),
     ]
 
 
@@ -108,6 +159,110 @@ def test_ingest_replaces_existing_collection(tmp_path: Path) -> None:
     )
 
     assert first_count == second_count
+
+
+def test_retrieve_prefers_active_unseen_replacement_document(tmp_path: Path) -> None:
+    """Assert an active document outranks its replaced document in a new corpus.
+
+    Args:
+        tmp_path: Pytest-managed corpus and Chroma directories.
+    """
+
+    active_name = "copper-notice.md"
+    replaced_name = "violet-notice.md"
+    corpus_dir = tmp_path / "corpus"
+    _write_replacement_pair(
+        corpus_dir,
+        active_name=active_name,
+        replaced_name=replaced_name,
+    )
+    chroma_dir = tmp_path / "chroma"
+
+    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    chunks = retrieve("lantern maintenance schedule", k=2, chroma_dir=chroma_dir)
+
+    assert [chunk.doc_id for chunk in chunks] == [active_name, replaced_name]
+    assert [chunk.base_rank for chunk in chunks] == [2, 1]
+
+
+def test_retrieve_applies_replacement_order_with_one_result_window(tmp_path: Path) -> None:
+    """Assert the replacement rule still runs when only one result is returned."""
+
+    active_name = "copper-notice.md"
+    replaced_name = "violet-notice.md"
+    corpus_dir = tmp_path / "corpus"
+    _write_replacement_pair(
+        corpus_dir,
+        active_name=active_name,
+        replaced_name=replaced_name,
+    )
+    chroma_dir = tmp_path / "chroma"
+
+    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    chunks = retrieve("lantern maintenance schedule", k=1, chroma_dir=chroma_dir)
+
+    assert [chunk.doc_id for chunk in chunks] == [active_name]
+    assert chunks[0].base_rank == 2
+
+
+def test_retrieve_replacement_order_survives_document_renaming(tmp_path: Path) -> None:
+    """Assert replacement ordering follows the link rather than document names.
+
+    Args:
+        tmp_path: Pytest-managed directory for two isolated corpus and Chroma pairs.
+    """
+
+    corpus_variants = (
+        ("copper-notice.md", "violet-notice.md"),
+        ("marble-note.md", "saffron-note.md"),
+    )
+    role_orders: list[list[str]] = []
+
+    for variant_number, (active_name, replaced_name) in enumerate(corpus_variants):
+        corpus_dir = tmp_path / f"corpus-{variant_number}"
+        _write_replacement_pair(
+            corpus_dir,
+            active_name=active_name,
+            replaced_name=replaced_name,
+        )
+        chroma_dir = tmp_path / f"chroma-{variant_number}"
+        ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+        chunks = retrieve("lantern maintenance schedule", k=2, chroma_dir=chroma_dir)
+        role_by_name = {active_name: "active", replaced_name: "replaced"}
+        role_orders.append([role_by_name[chunk.doc_id] for chunk in chunks])
+
+    assert role_orders == [["active", "replaced"], ["active", "replaced"]]
+
+
+def _write_replacement_pair(
+    corpus_dir: Path,
+    *,
+    active_name: str,
+    replaced_name: str,
+) -> None:
+    """Write two unrelated policy documents with one replacement link.
+
+    Args:
+        corpus_dir: Temporary directory that receives both documents.
+        active_name: Filename assigned to the active document.
+        replaced_name: Filename assigned to the replaced document.
+    """
+
+    corpus_dir.mkdir()
+    (corpus_dir / active_name).write_text(
+        "# Lantern service\n\n"
+        "This guidance covers incident routing and contact ownership.\n\n"
+        "Operators use this guidance for ordinary service requests.",
+        encoding="utf-8",
+    )
+    (corpus_dir / replaced_name).write_text(
+        "# Former lantern service\n\n"
+        f"<!-- replaced_by: {active_name} -->\n\n"
+        "The lantern maintenance schedule lists the lantern maintenance schedule "
+        "and service window for ordinary operators.\n\n"
+        f"[Lantern service]({active_name}) replaced every rule in this document.",
+        encoding="utf-8",
+    )
 
 
 def test_ingest_chroma_recreates_collection_for_active_embedding_dimension(
@@ -480,11 +635,7 @@ def test_pgvector_l2_candidate_ranking_matches_chroma_on_fixture_queries(
 
     chroma_dir = tmp_path / "chroma"
     ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
-    chunks = [
-        chunk
-        for doc_id, text in ingest_module.load_corpus_docs(DEFAULT_CORPUS_DIR).items()
-        for chunk in chunk_document(doc_id, text)
-    ]
+    chunks = load_corpus_chunks(DEFAULT_CORPUS_DIR)
     store = ExactEuclideanStore(chunks)
 
     for query in (
@@ -605,11 +756,11 @@ def test_retrieve_selects_pgvector_from_environment(
 class ExactEuclideanStore:
     """In-memory store that mirrors pgvector's Euclidean L2 candidate ordering."""
 
-    def __init__(self, chunks: list[dict[str, str]]) -> None:
+    def __init__(self, chunks: list[ChunkRecord]) -> None:
         """Embed chunks for exact in-memory distance comparison.
 
         Args:
-            chunks: Corpus chunks shaped like ``chunk_document`` output.
+            chunks: Corpus chunks with the labels written by ingestion.
         """
 
         self._chunks = chunks
@@ -636,6 +787,8 @@ class ExactEuclideanStore:
                 chunk_id=chunk["chunk_id"],
                 text=chunk["text"],
                 distance=_euclidean_distance(embedding, chunk_embedding) ** 2,
+                status=chunk["status"],
+                replaced_by=chunk["replaced_by"],
             )
             for chunk, chunk_embedding in ranked[:n_results]
         ]

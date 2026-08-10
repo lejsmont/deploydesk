@@ -330,11 +330,13 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/retrieval/chroma_store.py",
         "../src/deploydesk/retrieval/pgvector_store.py",
         "../src/deploydesk/retrieval/store.py",
+        "../src/deploydesk/pgvector_migration.py",
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",
         "../src/app.py",
         "../src/governance.py",
         "../src/ingest.py",
+        "../src/migrate_pgvector.py",
         "../src/judge.py",
         "../src/validate.py",
     ):
@@ -438,6 +440,15 @@ def test_architecture_doc_links_offline_judge_decision() -> None:
     assert "adr/0016-retrieved-set-judge.md" in text
 
 
+def test_architecture_doc_links_retrieval_ordering_decision() -> None:
+    """Assert the map links the stored replacement-label ordering decision."""
+
+    text = _doc_text()
+
+    assert "ADR-0017" in text
+    assert "adr/0017-retrieval-supersession.md" in text
+
+
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
     """Assert each module that does work appears in at least one diagram."""
 
@@ -468,6 +479,8 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "retrieval/chroma_store.py",
         "retrieval/pgvector_store.py",
         "retrieval/store.py",
+        "pgvector_migration.py",
+        "migrate_pgvector.py",
         "schema.py",
         "tools.py",
     ):

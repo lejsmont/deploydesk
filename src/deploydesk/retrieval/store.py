@@ -4,7 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol, TypedDict, cast
+
+DocumentStatus = Literal["active", "replaced"]
+
+
+class ChunkRecord(TypedDict):
+    """One corpus chunk and the labels written beside its embedding."""
+
+    doc_id: str
+    chunk_id: str
+    text: str
+    status: DocumentStatus
+    replaced_by: str | None
 
 
 class EmbeddingDimensionMismatchError(ValueError):
@@ -20,12 +32,50 @@ class Candidate:
         chunk_id: Stable chunk identifier unique within the corpus collection.
         text: Retrieved chunk body.
         distance: Lower-is-better vector distance from the query embedding.
+        status: Whether the source document is active or has been replaced.
+        replaced_by: The active document that replaces this source, when one exists.
     """
 
     doc_id: str
     chunk_id: str
     text: str
     distance: float
+    status: DocumentStatus = "active"
+    replaced_by: str | None = None
+
+
+def coerce_document_status(value: object) -> DocumentStatus:
+    """Validate one stored document-status value before ranking uses it.
+
+    Args:
+        value: Value read from Chroma metadata or a PostgreSQL row.
+
+    Returns:
+        ``"active"`` or ``"replaced"``.
+
+    Raises:
+        ValueError: If the stored value names another status.
+    """
+
+    if value in {"active", "replaced"}:
+        return cast(DocumentStatus, value)
+    raise ValueError(f"unknown corpus document status: {value!r}")
+
+
+def coerce_replaced_by(value: object) -> str | None:
+    """Turn an adapter's nullable replacement value into one Python shape.
+
+    Args:
+        value: Stored replacement id, empty Chroma metadata value, or null.
+
+    Returns:
+        A nonblank replacement id, or ``None`` when no replacement is stored.
+    """
+
+    if value is None:
+        return None
+    replacement = str(value).strip()
+    return replacement or None
 
 
 class StoreNotIngestedError(ValueError):
