@@ -226,68 +226,105 @@
     - [x] committed
 
 - [x] **T4a — The eval report describes the run that produced it**
-  - Tool: implementer + VS Code. **This task keeps the product retrieval order and answer window, document-loading order, and dataset unchanged.** Attempt 3 is T4b and starts only after this is committed.
-  - Why: today a report gives pass rates and nothing about the run behind them — which model, which index, how many candidates were fetched, or whether extra lines were loaded. One report exists that nobody can place, which is how a measurement gets quoted for a run it did not come from. After this task, one eval run writes one file that answers those questions on its own, and comparing two attempts is opening two files.
-  - **One rule about measuring, learned the expensive way.** Every attempt measures itself at the time it runs: take the numbers, make the change, take them again. Attempts 1 and 2 were compared by rebuilding the earlier numbers afterwards, which needed a tool that could run old ranking code from a second checkout — 900 lines, two copies of the same calculation that disagreed, four rounds of review. It was deleted. Nothing in this ring rebuilds an earlier state, and this report is a record of one run rather than a comparison.
-  - What the report carries:
-    - A header stating the embedding model and mode, the window size, how many candidates were fetched, how many cases carry chunk labels and how many wanted chunks that is, the dataset, the commit, and which load was measured.
-    - **Every value read from the code that owns it.** The candidate count is worked out in `retrieve.py` and carries its reason there; the model name belongs to the embedding module. A report that restates either would describe a run that did not happen. Export them and import them.
-    - Two mean ranks for the wanted chunks: one counting each case once, one counting each wanted chunk once. They differ only when a case has several wanted chunks, and when they move apart it says multi-document questions took a cost. **The per-case number is the one the adoption rule in T4b reads**, and the report says so.
-    - The eval cannot see how the index was filled, so **loading writes a short record beside the index** — which load it was, the hash of any extra file used, the model, and when — and the report reads it. A missing record prints as unknown; the report never guesses.
-  - Fixes that belong here because they are the same machinery:
-    - Report filenames carry the time as well as the date, so two runs on one day do not overwrite each other.
-    - The step that compares against an earlier report matches only names the eval itself writes, and when it finds nothing it can read it says so plainly rather than saying nothing dropped. A hand-written file was picked up as the comparison, a row of a rank table was read as a runner named `5`, and the report announced no drop while the fallback fell from 0.60 to 0.58.
-  - Done when (each asserted):
-    - [x] the report answers, on its own, what produced it: model, mode, window, candidates fetched, chunk-labeled case count, wanted-chunk count, dataset, commit, and which load was measured
-    - [x] **changing the candidate multiplier in `retrieve.py` changes the report** — a test proves the report follows the code rather than repeating a number written down twice
-    - [x] both mean ranks are printed, the per-case one is named as the deciding number, and both recompute from the per-case records the same run wrote
-    - [x] loading writes a record beside the index naming the load, the extra file's hash when one is used, the model and the time; the report prints it, and prints unknown when it is absent
-    - [x] two eval runs in one day leave two files, proved by a test
-    - [x] the comparison against an earlier report reads only names the eval writes, and says plainly when there is nothing to compare instead of reporting no drop; a test puts a hand-written file in the folder and asserts the comparison is not confused by it
-    - [x] `evals/reports/` holds only files the eval wrote; the moved attempt-2 files carry the line about where their numbers came from
-    - [x] product retrieval order and answer-window output, document-loading order, and the dataset stay the same. This task adds a separate full-candidate read for eval rank evidence and a small load record beside a Chroma index.
-    - [x] committed
-  - **Then, by hand:** a person runs a plain load and an eval, then commits that report. An implementer does not run or commit eval reports. It is the baseline T4b is measured against.
+  - Tool: implementer + VS Code. **Done and committed.**
+  - What it changed: one eval run now writes one file that answers on its own what produced it — embedding model and mode, answer window, candidates requested, how many cases carry chunk labels and how many wanted chunks that is, the dataset, the commit and whether the tree was clean, which store and index folder, and which load was measured. Loading writes a short record beside the index and the report reads it, so a report can no longer misdescribe the index it scored. Report filenames carry the UTC time, so two runs in one day leave two files. The comparison against an earlier report reads only names the eval itself writes, and says plainly when there is nothing to compare instead of announcing that nothing dropped.
+  - **Baseline recorded 2026-08-14** (`evals/reports/2026-08-14T144207.786029Z.md`), plain load, `BAAI/bge-small-en-v1.5`, window 8, 32 candidates requested:
 
-- [ ] **T4b — Attempt 3: one generated sentence in front of each chunk, then close F2**
-  - Tool: implementer + VS Code, plus one command that costs money and that a person runs. Starts after T4a is committed and the baseline report exists.
-  - Where this stands. `t0_current_refund_over_archived` survived a corpus fix and a real embedding model. One attempt was undone and two have landed:
-    - **Undone, and it does not count against the three.** The first try wrote the pair of filenames — the retired 2024 refund policy and the current one — into `src/deploydesk/retrieve.py`, added `0.15` to one document's score and took `0.15` off the other, and put the adjusted number into the retrieval trace. It moved the metric. Rejected for two reasons: retiring or adding a policy would then need a source edit and a release, and the corpus already states which document replaced which, so the same fact would live in two places that can disagree. Rejecting a design is not a measured failure.
-    1. **Order by document status — a partial win.** The rule mentions no document: when a candidate is marked replaced **and** at least one chunk of its replacement is also among the candidates, that candidate sorts below the chunks that were not pushed down; ties keep the order they had. Measured with the local model, the retired policy's chunk-0 scored 1.4023, the highest number in the corpus, and was the **first** result before the rule; it moved to 31. The failure F2 describes — the agent reading retired policy first — is closed. The case still failed, because the wanted chunk sat at 10 of 32.
-    2. **Two ranked lists, merged by position — it wins.** Rank by meaning and by word match separately, then score each chunk by where it placed in each list, instead of adding two numbers that sit on different scales; weight each word by how rare it is across the corpus, or the word list re-elects the same common-term chunks. With the local model the wanted chunk went from 10 to 5 and retrieval reached 53 of 53 on both the agent and the fallback, up from 52. The per-case mean rank went 2.410 to 1.987, with 13 cases better, 18 level and 8 worse — three of the eight fell from rank 1 to rank 3 or 4, all still inside the window. Those figures came from a script that was not kept and cannot be produced again; from T4a onward the eval prints its own. Note for later readers: merged-by-position values sit near 0.03 and neighbours differ by thousandths because that is how the method works; ranks carry the meaning and the raw gaps no longer do.
-  - **Five rules. Breaking one is a blocker, and no measured win overrides it:**
-    1. **No corpus filename, chunk id, eval case id, or fixture customer or invoice id appears as a literal in `src/`.** The corpus says which policy replaced which; code holds the rule that applies to any such pair. A rule that needs a source edit every time the corpus changes is a defect even when its numbers are green.
-    2. **Anything the corpus states is read when documents are loaded and travels with the text as a stored label.** Adding, retiring or re-pointing a policy is then a corpus edit plus a reload — never a source edit, never a deploy.
-    3. **No score constant picked by trial.** A number chosen because larger values broke other cases cannot be changed later by anyone who did not run that experiment, and it quietly stops working when the corpus or the embedding model changes. A constant that comes from a published method is a different thing and is allowed: its `# why:` names the source, and the test is whether someone who never ran the experiment could still say where the number came from.
-    4. **The trace records the number the ranking actually used.** A nudge applied on top of a score to move one chunk must not overwrite `RetrievedChunk.score`, and any reordering shows up in its own fields instead. Changing how the score is computed for every chunk is allowed — the score is then that method's output, and the field docstring says in one line what the number means.
-    5. **Corpus answer text and eval labels stay byte-identical, provable by diff, per decision 1.** A sentence written at load time and put in front of a chunk counts as index work rather than a corpus edit — but it is text the agent can retrieve, so it passes the same corpus check as policy text and repeats nothing from the eval set. Re-splitting documents is out: chunk ids carry the position, so a new split renumbers the labels.
-  - The attempt. A chunk of `refunds-policy.md` covers the eligibility rule, renewals, downgrades, credit handling and an escalation list at once, so its single vector is an average of six subjects and the sentence that answers the question is diluted. Ask the model, once per chunk with the whole document in view, to write one line naming what that chunk is about, and put it in front of the chunk for both the meaning index and the word index. This adds focus without renumbering anything.
-  - **Three commands, because writing the lines, loading them and measuring have different costs and different people running them:**
-    - Writing the lines costs money and a person runs it. It reads the corpus, asks the model for one line per chunk, and writes them to a data file with each chunk's text hash beside it. The file states in its first record where it came from — written by a person, or written by a model with the model name and the date.
-    - Loading takes the file as an option and never calls a model. It **stops with a named error** when a stored hash no longer matches the chunk it belongs to, so an edited policy cannot quietly keep a line written for the old wording.
-    - Measuring is the ordinary eval from T4a. Run it after a plain load, then after a load with the lines, and compare the two reports by reading them.
-    - **Any command that spends money refuses to start unless a marker only a person sets is present**, and gives a named error otherwise. The rule has held on instruction alone; a named error costs nothing and removes the chance of an accidental charge.
-  - **What counts as adopting.** Retrieval already reaches 53 of 53, so pass or fail cannot move, and any argument for adopting that rests on pass rate is not an argument. **The deciding number is the per-case mean rank of the wanted chunks.** Adopt when it improves. When it does not, record the result with the corpus size it was measured at and leave those lines switched off by default. Either way the write-up says which was measured — lines written by a model, or lines written by a person — because those are different experiments.
-  - **Also measured, not adopted: re-splitting the documents.** Chunk ids carry the position, so a new split renumbers the labels in 20-plus frozen cases and costs the ring its before-and-after comparison. Run it as a throwaway measurement instead — re-split by paragraph into a temporary store, ask the failing question, report where the eligibility paragraph lands — with nothing under `src/` changed and nothing committed but the number. That turns "not tried" into a measured statement and gives Ring 5 evidence for whether a deliberate re-split and re-labelling is worth its cost.
-  - Done when (each asserted). The first six were met by attempts 1 and 2 and stay on the record:
-    - [x] **the guard test is green and runs in `make check`:** no corpus filename appears as a literal in `src/`, and it was seen failing against a filename added on purpose
-    - [x] **the rule works on a pair it has never seen.** A test builds a temporary corpus of two invented documents that have nothing to do with refunds, one naming the other as its replacement, loads them into a temporary store, and asserts the active one outranks the replaced one — **with no change to any file under `src/`**
-    - [x] **no number picked by trial:** the ranking change adds no module-level float chosen by experiment
-    - [x] **the trace is honest:** `RetrievedChunk.score` equals the score retrieval computed, and the reorder shows up through `status` and the pre-ordering `base_rank`
-    - [x] loading the corpus stops with a named error on a replacement link pointing nowhere and on a loop, and a chain of three documents resolves to the last active one (three tests)
-    - [x] the rule reads the stored label, not a document's identity: renaming the two invented test documents leaves behavior unchanged
-    - [ ] writing the lines, loading them and measuring are three commands, and loading makes no model call — proved by removing the client module from the loaded set, loading, and asserting it did not come back
-    - [ ] loading stops with a named error when a stored hash no longer matches its chunk
-    - [ ] every command that spends money stops with a named error unless the marker a person sets is present, and a test asserts each one carries the check
-    - [ ] the file of generated lines states its origin in its first record, and a test compares that against what the ADR and the README say about it
-    - [ ] the generated lines pass the same corpus check as policy text and repeat nothing from the eval set
+    | measure | value |
+    | --- | ---: |
+    | per-case mean rank of the wanted chunks (39 cases) | 1.987179 |
+    | per-chunk mean rank (45 chunks) | 2.155556 |
+    | `product_mock` pass / retrieval | 1.00 / 1.00 |
+    | `baseline_extract` pass / retrieval | 0.60 / 1.00 |
+
+    Both means match the figures the discarded script produced for the same code, which is the check that mattered: the new report and the old numbers agree.
+
+- [ ] **T4b — Give each chunk a one-line summary before it is indexed, measure it, then close F2**
+
+  ### Context — read this before anything else
+
+  **The problem.** One question in the frozen set is written to share almost no words with the document that answers it: *"A tenant's inaugural payment happened eleven calendar days ago, with two dozen resolved conversations. Does reimbursement remain available?"* The document that answers it says *customer*, *first paid subscription charge*, *25 resolved tickets*, *refund*. Search has to bridge that gap on meaning alone, and for a long time it picked the retired 2024 refund policy instead of the current one. F2 in the findings inbox is that failure.
+
+  **What has been tried.** Three changes, one of them undone:
+
+  - **Undone, and it does not count against the three attempts.** The first try wrote the pair of filenames — the retired policy and the current one — into `src/deploydesk/retrieve.py`, added `0.15` to one document's score and took `0.15` off the other, and wrote the adjusted number into the trace. It moved the number. It was rejected on design, not on results: retiring or adding a policy would then need a source edit and a release, and the corpus already states which document replaced which, so the same fact would live in two places that can disagree.
+  - **Attempt 1 — order by what the document says about itself. A partial win.** When a candidate is marked as replaced, and at least one chunk of its replacement is also among the candidates, that candidate sorts below the chunks that were not pushed down. The rule names no document; the corpus supplies the pairs. The retired policy's first chunk had been the top result with the highest score in the corpus; it moved to 31. The agent stopped reading retired policy first. The question still failed, because the wanted chunk sat at 10 of 32.
+  - **Attempt 2 — rank twice and merge by position. It won.** Rank the candidates by meaning and by word match separately, then score each chunk by where it placed in each list, rather than adding two numbers that sit on different scales. Weight each word by how rare it is across the corpus, so a match on *resolved* counts for more than a match on *payment*. The wanted chunk went from 10 to 5, and retrieval reached 53 of 53 on both the agent and the fallback.
+
+  **Where things stand.** Retrieval finds the right chunk for every case, so pass and fail cannot move any further. The measure that can still move is how *high* the wanted chunks rank, and the T4a baseline puts that at **1.987179 per case**. A chunk at rank 2 has six positions of room before it falls out of the window of 8; a chunk at rank 7 has one. Room is what this attempt is trying to buy.
+
+  **Why one more attempt.** A chunk of `refunds-policy.md` covers the eligibility rule, renewals, downgrades, credit handling and an escalation list all in one piece of text. Search turns that whole piece into a single point in space, so the one sentence that answers the question is averaged together with five other subjects and gets blurred. The idea is to write a single line saying what each chunk is about, put it in front of the chunk before the chunk goes into the index, and see whether that sharpens what search matches against. Nothing about the documents changes, and no chunk is renumbered.
+
+  ### What to build — three commands
+
+  Writing the lines, using them, and measuring have different costs and different people running them, so they are three commands rather than one.
+
+  **1. A command that writes the lines. Costs money. A person runs it.**
+  - It reads the corpus and splits it into chunks exactly the way loading does, so the chunk ids match.
+  - For each chunk it asks the model, with the whole document in view, for one line naming what that chunk covers.
+  - It writes one record per chunk to a data file: the chunk id, the document id, the line, and a hash of the chunk's text as it was when the line was written.
+  - The file's first record says where the file came from — written by a person, or written by a model, with the model name and the date.
+  - It refuses to start unless a marker only a person sets is present, and gives a named error when it is missing.
+
+  **2. Loading, with the file as an option. Free. No model call.**
+  - Without the option, loading behaves exactly as it does today. This is not a change to the default.
+  - With the option, each chunk's line is placed in front of that chunk's text before the text goes into the index — into both the meaning index and the word index, so both benefit.
+  - Before using a line, it checks the stored hash against the chunk's text now. If they differ, it stops with a named error: an edited policy must not keep a line written for the old wording.
+  - It makes no model call. The proof is removing the model client module from the loaded set, running a load, and asserting it did not come back.
+  - The load record beside the index already exists from T4a. It now records which file was used and its hash, so the report can say which load it scored.
+
+  **3. Measuring. Nothing new to build — this is the T4a eval.**
+  - Load plainly, run the eval, keep the report.
+  - Load with the lines, run the eval, keep that report.
+  - Compare the two reports by reading them. Nothing rebuilds an earlier state.
+
+  ### Limits — what this task must not change
+
+  1. **No corpus filename, chunk id, eval case id, or fixture customer or invoice id appears as a literal in `src/`.** Code holds rules that work for any document; the data says which documents exist. A rule needing a source edit every time the corpus changes is a defect even when its numbers are green. A test in `make check` already checks this.
+  2. **The generated lines are text the agent can retrieve**, so they pass the same check as policy text and repeat nothing from the eval set — no question wording, no case id, no label.
+  3. **Policy text and eval labels stay byte-identical, provable by diff.** Putting a line in front of a chunk at load time is index work, not a corpus edit. The documents themselves are not touched.
+  4. **No re-splitting of documents.** Chunk ids carry the position, so a different split renumbers the labels in 39 cases and destroys the comparison. Measured separately below.
+  5. **No number picked by trial.** A constant chosen because other values broke other cases cannot be changed later by anyone who did not run that experiment. A constant taken from a published method is different and is allowed, with a `# why:` naming the source.
+  6. **The implementer does not produce measurements.** Running the eval to check that code works is fine and free — it is the only way to see the change behave. Keeping what it writes is not. Every report and every per-case file produced while building is deleted before staging, and no measurement figure is written into a report, an ADR, the README or `LEARNINGS.md` by the implementer. The two measured runs are made by the person, who commits their reports; the implementer writes the words around numbers that already exist in a committed report. A report from a work-in-progress tree is indistinguishable from a measured one once it is in the folder, and one such file has already had to be removed by hand. Say in the handover which files were produced while building and confirm they are gone.
+  7. **Nothing rebuilds an earlier measurement.** Attempts 1 and 2 were compared by reconstructing the earlier numbers afterwards, which needed a tool that ran old ranking code from a second checkout: 900 lines, two copies of the same calculation that disagreed, four rounds of review, deleted. Each side is measured when it runs.
+
+  ### How the decision gets made
+
+  Retrieval is already at 53 of 53, so **any argument for adopting this that rests on pass rate is not an argument.** The deciding number is the **per-case mean rank of the wanted chunks**, against the T4a baseline of 1.987179.
+
+  - **It improves** → adopt: loading uses the file by default, with an ADR and a note in the architecture document.
+  - **It does not improve** → do not adopt: the commands and the file stay in the repo so the result can be reproduced, loading leaves them switched off, and the outcome is written up.
+
+  Either way the write-up names the corpus size the measurement was taken at — 32 chunks across ten documents — and says whose lines were measured, a model's or a person's, because those are different experiments. A recommended practice that did not help at this size is a real result and is worth publishing as one.
+
+  ### Also measured, not adopted: re-splitting the documents
+
+  Splitting the policy documents into smaller pieces would probably help more than anything above, because it attacks the blurring directly. It is out of scope because it renumbers every chunk id and the labels with them. Measure it anyway, as a throwaway: re-split by paragraph into a temporary index, ask the failing question, and report where the answering paragraph lands. Nothing under `src/` changes and nothing is committed but the number. That turns "not tried" into a measured statement and tells Ring 5 whether a deliberate re-split and re-labelling is worth its cost.
+
+  ### Done when (each asserted). The first six were met by attempts 1 and 2 and stay on the record:
+    - [x] no corpus filename appears as a literal in `src/`, checked by a test in `make check` that was seen failing against a filename added on purpose
+    - [x] **the ordering rule works on a pair it has never seen** — a test builds a temporary corpus of two invented documents unrelated to refunds, one naming the other as its replacement, and asserts the active one outranks the replaced one, with no change to any file under `src/`
+    - [x] no number picked by trial in the ranking change
+    - [x] the trace records the score retrieval computed, and any reorder shows up through its own fields
+    - [x] loading stops with a named error on a replacement link pointing nowhere and on a loop, and a chain of three resolves to the last active document
+    - [x] the ordering rule reads the stored label, not a document's identity: renaming the two invented test documents leaves behavior unchanged
+    - [ ] writing the lines, loading them, and measuring are three separate commands
+    - [ ] loading makes no model call, proved by removing the model client module from the loaded set, loading, and asserting it did not come back
+    - [ ] loading without the option behaves exactly as it does today, proved by a test
+    - [ ] loading stops with a named error when a stored hash no longer matches its chunk's text
+    - [ ] the line is placed in front of the chunk for both the meaning index and the word index, not one of them
+    - [ ] the command that writes the lines stops with a named error unless the marker a person sets is present, and a test asserts it carries the check
+    - [ ] the file of lines states in its first record where it came from, and a test compares that against what the ADR and the README say about it
+    - [ ] the generated lines pass the same check as policy text and repeat nothing from the eval set
+    - [ ] the load record beside the index names the file used and its hash, and the report prints them
+    - [ ] no report or per-case file produced while building is left in the tree, and the handover names any that were made and confirms they are deleted
+    - [ ] no measurement figure appears anywhere in the staged diff that does not come from a report the person committed
     - [ ] both reports are committed, and the write-up names the corpus size and says whose lines were measured
-    - [ ] the adoption decision follows the per-case mean rank, and the write-up states the number it turned on
+    - [ ] the decision follows the per-case mean rank against the 1.987179 baseline, and the write-up states the number it turned on
     - [ ] no case leaves the window, and nothing regresses at the precision already recorded
-    - [ ] if a win depends on the window size, `DEFAULT_RETRIEVE_K` and the README say so; a later change to that number would otherwise undo this task silently
     - [ ] the re-split measurement is recorded with its number, whether or not anything is adopted, so a later reader can see it was measured rather than skipped
-    - [ ] the dataset and the corpus answer text are byte-identical across the task, provable by diff
-    - [ ] **either** a mechanism is adopted → ADR `0017-retrieval-supersession.md` plus the ARCHITECTURE ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
+    - [ ] the dataset and the policy text are byte-identical across the task, provable by diff
+    - [ ] **either** a mechanism is adopted → ADR `0017-retrieval-supersession.md` plus the architecture ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
     - [ ] the ADR records the undone attempt as a rejected alternative **with the reason** — a reader should be able to see that the cheap version was built, measured, and turned down on a rule rather than on its numbers
     - [ ] LEARNINGS entry: **a done-when written as a number invites the cheapest thing that moves the number** — here, writing the answer into the code. A done-when that names a metric needs a second clause: the metric has to be reached by a rule that also works on data the implementer has not seen. Second entry: **compare by measuring each side when it runs, never by rebuilding an earlier state** — the tool that rebuilt one cost four review rounds and was deleted
     - [ ] committed
@@ -411,6 +448,7 @@
 - New: **the loop must not be able to edit its own evaluation criteria.** Propose is confined to `dev/proposals/`; `src/` and `evals/datasets/` are off-limits. The same principle blocks T1 from regex-ing the three judgment-based escalation misses and blocks T4b from editing corpus answer text.
 - New: **the comparison set is frozen for the ring.** The case count has re-baselined five times; before/after metrics are the ring's only output and cannot survive a sixth mid-flight.
 - New: **judge cost and product cost are separate lines.** Different model, different prices, different cadence — one column holding both would break comparability with the Ring 3 row and misprice the tokens.
+- New: **who runs a command and who keeps its output are two different questions.** The eval is free, so nothing stopped the implementer running it while building T4a — but it writes a report, and a report from a work-in-progress tree is indistinguishable from a measured one once it sits in the folder, so one had to be removed by hand. Running to check that code works is right; keeping what it wrote is not. Measurements are made by the person and committed by the person; the implementer writes the words around numbers that already exist in a committed report.
 - New: **which things exist is data; the rule over them is code.** The undone T4b attempt put one fact — that the 2024 refund policy was replaced by the current one — into a ranking module, so the same fact lived in two places and every future policy change cost a source edit. It even had a test checking its copy against the corpus marker: that makes a copy safe, not maintainable. Three questions decide which side a fact belongs on: who owns it and would changing it need an engineer; does it already exist somewhere else; does the tenth case cost a data edit or another source edit. **Some literals in code are right and stay there:** a list belongs in code when adding an item to it must be reviewed. Naming which lists those are would repeat the defect, since the next legitimate list would mean editing the rule. And the answer to a hardcoded fact is not a config knob: put the fact where the person who owns it already looks, which is why the replacement link lives in the policy document itself rather than in a new file beside it.
 - New: **a done-when written as a number invites the cheapest thing that moves the number.** T4b's first criterion was "make the current policy win, measured over the frozen set", and a lookup table satisfies it perfectly. This is the Ring 1 extractor substitution wearing new clothes: there a cheaper mechanism produced the right shape of output, here it produced the right figure. Whenever a done-when names a metric, add a second clause requiring the metric to be reached by a rule that also works on data the implementer has not seen — a test on an unseen case is the cheapest such clause.
 - New: **record it at the moment it happens; render it later.** This ring hit the same shape twice — T0 enriching the trace so Diagnose could read ranks, reasons, and answers; T5 structuring the proposal and ledger so a later view can show the lifecycle. Recording is nearly free while the code is open in front of you and impossible to backfill afterwards: the Ring 3 finding that a billable run left no diagnosable artifact *is* this lesson arriving one ring late. When adding any step that produces a decision, ask what a later reader or renderer would need from it, and write that down in the same change.
