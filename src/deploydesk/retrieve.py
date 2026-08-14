@@ -33,6 +33,9 @@ IDF_SMOOTHING = 1.0
 # why: scikit-learn's smoothed IDF adds 1 after smoothing; remeasure rare-word ordering over the
 # candidate pool before changing this weighting behavior.
 IDF_OFFSET = 1.0
+# why: The local-model measurement needs 32 candidates behind its eight-chunk answer window;
+# remeasure wanted-chunk ranks and query cost before changing this multiplier.
+CANDIDATE_MULTIPLIER = 4
 
 
 class Chunk(BaseModel):
@@ -113,6 +116,75 @@ def retrieve(
         The corpus was previously ingested into the selected vector store.
     """
 
+    return _retrieve(
+        query,
+        k,
+        chroma_dir=chroma_dir,
+        vector_store=vector_store,
+        database_url=database_url,
+        return_full_pool=False,
+    )
+
+
+def candidate_count(window_size: int) -> int:
+    """Return the raw vector-candidate request size for one answer window.
+
+    Args:
+        window_size: Number of ranked chunks the caller will return to the answerer.
+
+    Returns:
+        The larger of ``window_size`` and the over-fetched candidate count.
+    """
+
+    return max(window_size * CANDIDATE_MULTIPLIER, window_size)
+
+
+def retrieve_candidate_pool(
+    query: str,
+    k: int = 4,
+    chroma_dir: Path = DEFAULT_CHROMA_DIR,
+    vector_store: VectorStoreName | None = None,
+    database_url: str | None = None,
+) -> list[Chunk]:
+    """Return every reranked candidate considered for one answer window.
+
+    Args:
+        query: Customer or agent question to search for. Blank queries return no chunks.
+        k: Number of chunks the answerer would receive from this candidate pool.
+        chroma_dir: Directory containing the persisted local Chroma collection.
+        vector_store: Optional adapter override. Defaults to ``VECTOR_STORE``.
+        database_url: Optional Postgres URL override for pgvector retrieval.
+
+    Returns:
+        Up to ``candidate_count(k)`` chunks in the exact order before the
+        answer-window slice. The evaluator records ranks from this list; the
+        regular ``retrieve`` function still returns only ``k`` chunks.
+
+    Raises:
+        ValueError: If the vector-store collection has not been created yet.
+    """
+
+    return _retrieve(
+        query,
+        k,
+        chroma_dir=chroma_dir,
+        vector_store=vector_store,
+        database_url=database_url,
+        return_full_pool=True,
+    )
+
+
+def _retrieve(
+    query: str,
+    k: int,
+    *,
+    chroma_dir: Path,
+    vector_store: VectorStoreName | None,
+    database_url: str | None,
+    return_full_pool: bool,
+) -> list[Chunk]:
+    """Run one retrieval request with either answer-window or candidate-pool output."""
+
     if not query.strip() or k <= 0:
         logger.info(
             "retrieval_skipped",
@@ -127,6 +199,7 @@ def retrieve(
         _default_store(selected_store, chroma_dir=chroma_dir, database_url=database_url),
         vector_store_name=selected_store,
         chroma_dir=chroma_dir,
+        return_full_pool=return_full_pool,
     )
 
 
@@ -137,14 +210,13 @@ def _retrieve_from_store(
     *,
     vector_store_name: VectorStoreName,
     chroma_dir: Path,
+    return_full_pool: bool = False,
 ) -> list[Chunk]:
     """Return reranked chunks from a raw vector-store candidate query."""
 
-    # why: The local-model measurement uses four times the requested window to inspect 32
-    # candidates when k is 8; remeasure rank coverage and query cost before changing it.
-    candidate_count = max(k * 4, k)
+    candidate_request_count = candidate_count(k)
     embedding = embed_text(query)
-    candidates = store.query(embedding, candidate_count)
+    candidates = store.query(embedding, candidate_request_count)
     if not candidates:
         return []
 
@@ -175,11 +247,13 @@ def _retrieve_from_store(
         # why: The persisted retrieval trace uses one-based positions for people reading it.
         for base_rank, chunk in enumerate(base_ranked_chunks, start=1)
     ]
-    ranked_chunks = _apply_supersession_order(ranked_with_base_rank)[:k]
+    ranked_chunks = _apply_supersession_order(ranked_with_base_rank)
+    returned_chunks = ranked_chunks if return_full_pool else ranked_chunks[:k]
     log_extra: dict[str, object] = {
         "requested_k": k,
         "candidate_count": len(candidates),
-        "returned_count": len(ranked_chunks),
+        "returned_count": len(returned_chunks),
+        "candidate_pool_count": len(ranked_chunks),
         "vector_store": vector_store_name,
     }
     if vector_store_name == "chroma":
@@ -188,7 +262,7 @@ def _retrieve_from_store(
         "retrieval_completed",
         extra=log_extra,
     )
-    return ranked_chunks
+    return returned_chunks
 
 
 def _apply_supersession_order(chunks: Sequence[Chunk]) -> list[Chunk]:

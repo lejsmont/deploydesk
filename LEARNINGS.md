@@ -1,6 +1,35 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-14 — A helper must not hide the ordering a paid run needs
+
+Context: the CLI saved JSONL before Markdown so a report error could not discard paid-run evidence,
+but an unused public report helper still wrote Markdown by itself. Tests were its only callers.
+
+Lesson: remove a helper when the real path needs a stricter order. Tests should use the same
+steps production uses instead of keeping a second way to write an artifact.
+
+## 2026-08-14 — A count in a product log must name the product result
+
+Context: the first eval-rank implementation let `retrieve()` obtain the full candidate pool and
+slice it after logging. The product answer still received eight chunks, but its
+`retrieval_completed.returned_count` said 32. It also wrote the Markdown summary before the JSONL
+evidence, so a bad rank record could lose evidence from a paid run.
+
+Lesson: keep the full candidate read on the offline eval path. A product log count names the list
+the caller received, and a paid run writes its per-case evidence before any derived summary.
+
+## 2026-08-11 — A report can only explain values saved with the run
+
+Context: a report previously held only rates, so it could not say which embedding model, answer
+window, candidate request, source commit, or index load produced them. Its per-case JSONL also
+held only the answer-window hits, leaving no way to recompute the rank of a wanted chunk that sat
+outside that window.
+
+Lesson: save the run settings and full candidate-pool rank beside the case result, then render the
+Markdown summary from those records. Give generated reports a UTC time and a marker so a note or
+an old artifact cannot become a false comparison baseline.
+
 ## 2026-08-10 — Retrieval traces identify their score method
 
 Context: attempt 2 changed `RetrievedChunk.score` from the old vector score to a reciprocal-rank

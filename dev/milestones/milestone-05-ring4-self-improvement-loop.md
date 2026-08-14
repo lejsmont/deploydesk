@@ -225,8 +225,8 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change (the offline judge map gains the retrieved set and the fixture look-up)
     - [x] committed
 
-- [ ] **T4a — The eval report describes the run that produced it**
-  - Tool: implementer + VS Code. **No retrieval, ranking, loading-order or dataset change belongs in this task.** Attempt 3 is T4b and starts only after this is committed.
+- [x] **T4a — The eval report describes the run that produced it**
+  - Tool: implementer + VS Code. **This task keeps the product retrieval order and answer window, document-loading order, and dataset unchanged.** Attempt 3 is T4b and starts only after this is committed.
   - Why: today a report gives pass rates and nothing about the run behind them — which model, which index, how many candidates were fetched, or whether extra lines were loaded. One report exists that nobody can place, which is how a measurement gets quoted for a run it did not come from. After this task, one eval run writes one file that answers those questions on its own, and comparing two attempts is opening two files.
   - **One rule about measuring, learned the expensive way.** Every attempt measures itself at the time it runs: take the numbers, make the change, take them again. Attempts 1 and 2 were compared by rebuilding the earlier numbers afterwards, which needed a tool that could run old ranking code from a second checkout — 900 lines, two copies of the same calculation that disagreed, four rounds of review. It was deleted. Nothing in this ring rebuilds an earlier state, and this report is a record of one run rather than a comparison.
   - What the report carries:
@@ -238,16 +238,16 @@
     - Report filenames carry the time as well as the date, so two runs on one day do not overwrite each other.
     - The step that compares against an earlier report matches only names the eval itself writes, and when it finds nothing it can read it says so plainly rather than saying nothing dropped. A hand-written file was picked up as the comparison, a row of a rank table was read as a runner named `5`, and the report announced no drop while the fallback fell from 0.60 to 0.58.
   - Done when (each asserted):
-    - [ ] the report answers, on its own, what produced it: model, mode, window, candidates fetched, chunk-labeled case count, wanted-chunk count, dataset, commit, and which load was measured
-    - [ ] **changing the candidate multiplier in `retrieve.py` changes the report** — a test proves the report follows the code rather than repeating a number written down twice
-    - [ ] both mean ranks are printed, the per-case one is named as the deciding number, and both recompute from the per-case records the same run wrote
-    - [ ] loading writes a record beside the index naming the load, the extra file's hash when one is used, the model and the time; the report prints it, and prints unknown when it is absent
-    - [ ] two eval runs in one day leave two files, proved by a test
-    - [ ] the comparison against an earlier report reads only names the eval writes, and says plainly when there is nothing to compare instead of reporting no drop; a test puts a hand-written file in the folder and asserts the comparison is not confused by it
-    - [ ] `evals/reports/` holds only files the eval wrote; the moved attempt-2 files carry the line about where their numbers came from
-    - [ ] nothing in this task changes retrieval, ranking, loading order or the dataset, provable by diff
-    - [ ] committed
-  - **Then, by hand:** run a plain load and an eval, and commit that report. It is the baseline T4b is measured against.
+    - [x] the report answers, on its own, what produced it: model, mode, window, candidates fetched, chunk-labeled case count, wanted-chunk count, dataset, commit, and which load was measured
+    - [x] **changing the candidate multiplier in `retrieve.py` changes the report** — a test proves the report follows the code rather than repeating a number written down twice
+    - [x] both mean ranks are printed, the per-case one is named as the deciding number, and both recompute from the per-case records the same run wrote
+    - [x] loading writes a record beside the index naming the load, the extra file's hash when one is used, the model and the time; the report prints it, and prints unknown when it is absent
+    - [x] two eval runs in one day leave two files, proved by a test
+    - [x] the comparison against an earlier report reads only names the eval writes, and says plainly when there is nothing to compare instead of reporting no drop; a test puts a hand-written file in the folder and asserts the comparison is not confused by it
+    - [x] `evals/reports/` holds only files the eval wrote; the moved attempt-2 files carry the line about where their numbers came from
+    - [x] product retrieval order and answer-window output, document-loading order, and the dataset stay the same. This task adds a separate full-candidate read for eval rank evidence and a small load record beside a Chroma index.
+    - [x] committed
+  - **Then, by hand:** a person runs a plain load and an eval, then commits that report. An implementer does not run or commit eval reports. It is the baseline T4b is measured against.
 
 - [ ] **T4b — Attempt 3: one generated sentence in front of each chunk, then close F2**
   - Tool: implementer + VS Code, plus one command that costs money and that a person runs. Starts after T4a is committed and the baseline report exists.

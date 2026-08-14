@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 
@@ -11,6 +11,7 @@ import pytest
 
 import deploydesk.answer as answer_module
 import deploydesk.eval as eval_module
+import deploydesk.retrieve as retrieve_module
 from deploydesk.eval import (
     DEFAULT_DATASET_PATH,
     LIVE_RUNNER,
@@ -24,13 +25,19 @@ from deploydesk.eval import (
     load_cases,
     main,
     run_evaluations,
-    write_report,
     write_results,
 )
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
 from deploydesk.llm import LLMUsage
 from deploydesk.retrieve import Chunk, retrieve
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Citation
+from deploydesk.schema import (
+    Answer,
+    AnswerRun,
+    AnswerTrace,
+    Citation,
+    WantedChunkRank,
+    load_case_results,
+)
 
 T0_LOW_OVERLAP_CASE_IDS = {
     "t0_current_refund_over_archived",
@@ -593,11 +600,12 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
         runners=[LIVE_RUNNER],
     )
     metrics = report.reports[0].metrics
-    report_path = write_report(
+    report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
-        report_date=date(2026, 7, 24),
+        report_at=datetime(2026, 7, 24, tzinfo=UTC),
     )
+    eval_module._write_report_at_path(report, report_path)
 
     assert captured == {"model": "claude-test", "api_key": "test-key"}
     assert metrics.runner == LIVE_RUNNER
@@ -614,7 +622,7 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     assert sum(result.usage.output_tokens for result in report.reports[0].results if result.usage) == (
         metrics.output_tokens
     )
-    assert report_path.name == "2026-07-24-live.md"
+    assert report_path.name == "2026-07-24T000000.000000Z-live.md"
     rendered = report_path.read_text(encoding="utf-8")
     assert "## Live-model usage" in rendered
     assert "2400 input tokens at $1.5000/MTok + 600 output tokens at $6.0000/MTok = $0.007200" in rendered
@@ -1092,18 +1100,20 @@ def test_escalation_precision_and_recall_are_separate_metrics() -> None:
     assert metrics.escalation_recall == 0.5
 
 
-def test_write_report_outputs_metrics_table_and_regression_note(tmp_path: Path) -> None:
+def test_report_writer_outputs_metrics_table_and_regression_note(tmp_path: Path) -> None:
     """Assert Markdown reports include metrics and previous-run comparison.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated report and Chroma store.
     """
 
-    previous = tmp_path / "reports" / "2026-07-04.md"
+    previous = tmp_path / "reports" / "2026-07-04T000000.000000Z.md"
     previous.parent.mkdir()
     previous.write_text(
         "\n".join(
             [
+                "# DeployDesk eval report",
+                eval_module.REPORT_MARKER,
                 "| runner | cases | pass-rate |",
                 "| --- | ---: | ---: |",
                 "| product_mock | 1 | 0.50 |",
@@ -1122,32 +1132,35 @@ def test_write_report_outputs_metrics_table_and_regression_note(tmp_path: Path) 
     ]
     report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
 
-    report_path = write_report(
+    report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
-        report_date=date(2026, 7, 5),
+        report_at=datetime(2026, 7, 5, tzinfo=UTC),
     )
+    eval_module._write_report_at_path(report, report_path)
 
     rendered = report_path.read_text(encoding="utf-8")
     assert "## Metrics" in rendered
-    assert "Dataset: `evals/datasets/ring1_cases.jsonl`" in rendered
+    assert "| Dataset | `evals/datasets/ring1_cases.jsonl` |" in rendered
     assert "| product_mock |" in rendered
-    assert "Compared with `2026-07-04.md`; no pass-rate drop detected." in rendered
+    assert "Compared with `2026-07-04T000000.000000Z.md`; no pass-rate drop detected." in rendered
     assert "they do not measure live model judgment" in rendered
 
 
-def test_write_report_skips_regression_banner_when_case_counts_change(tmp_path: Path) -> None:
+def test_report_writer_skips_regression_banner_when_case_counts_change(tmp_path: Path) -> None:
     """Assert changed dataset size establishes a new baseline instead of a regression.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated report and Chroma store.
     """
 
-    previous = tmp_path / "reports" / "2026-07-04.md"
+    previous = tmp_path / "reports" / "2026-07-04T000000.000000Z.md"
     previous.parent.mkdir()
     previous.write_text(
         "\n".join(
             [
+                "# DeployDesk eval report",
+                eval_module.REPORT_MARKER,
                 "| runner | cases | pass-rate |",
                 "| --- | ---: | ---: |",
                 "| product_mock | 29 | 1.00 |",
@@ -1166,29 +1179,33 @@ def test_write_report_skips_regression_banner_when_case_counts_change(tmp_path: 
     ]
     report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
 
-    report_path = write_report(
+    report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
-        report_date=date(2026, 7, 5),
+        report_at=datetime(2026, 7, 5, tzinfo=UTC),
     )
+    eval_module._write_report_at_path(report, report_path)
 
     rendered = report_path.read_text(encoding="utf-8")
     assert "Regression flagged" not in rendered
-    assert "skipped cross-dataset rows: product_mock case count changed from 29 to 1" in rendered
+    assert "No comparable runner rows in `2026-07-04T000000.000000Z.md`" in rendered
+    assert "Skipped rows: product_mock case count changed from 29 to 1." in rendered
 
 
-def test_write_report_compares_regression_rates_at_report_precision(tmp_path: Path) -> None:
+def test_report_writer_compares_regression_rates_at_report_precision(tmp_path: Path) -> None:
     """Assert rounded previous reports do not create false regression banners.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated report path.
     """
 
-    previous = tmp_path / "reports" / "2026-07-07.md"
+    previous = tmp_path / "reports" / "2026-07-07T000000.000000Z.md"
     previous.parent.mkdir()
     previous.write_text(
         "\n".join(
             [
+                "# DeployDesk eval report",
+                eval_module.REPORT_MARKER,
                 "| runner | cases | pass-rate |",
                 "| --- | ---: | ---: |",
                 "| baseline_extract | 44 | 0.64 |",
@@ -1220,15 +1237,308 @@ def test_write_report_compares_regression_rates_at_report_precision(tmp_path: Pa
         ],
     )
 
-    report_path = write_report(
+    report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
-        report_date=date(2026, 7, 8),
+        report_at=datetime(2026, 7, 8, tzinfo=UTC),
     )
+    eval_module._write_report_at_path(report, report_path)
 
     rendered = report_path.read_text(encoding="utf-8")
     assert "Regression flagged" not in rendered
-    assert "Compared with `2026-07-07.md`; no pass-rate drop detected." in rendered
+    assert "Compared with `2026-07-07T000000.000000Z.md`; no pass-rate drop detected." in rendered
+
+
+def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the Markdown report identifies its run and derives ranks from its JSONL evidence.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated index and report artifacts.
+        monkeypatch: Pytest fixture that fixes the reported source commit.
+    """
+
+    cases_by_id = {case.id: case for case in load_cases(DEFAULT_DATASET_PATH)}
+    cases = [cases_by_id["ans_refund_first_charge"], cases_by_id["ans_renewal_refund"]]
+    monkeypatch.setattr(eval_module, "_source_commit", lambda: "test-commit")
+    monkeypatch.setattr(eval_module, "_worktree_state", lambda: "modified")
+
+    report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report_path = eval_module._prepare_report_path(
+        report,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(report, report_path)
+    results_path = write_results(report, results_path=tmp_path / "results" / "evidence.jsonl")
+    saved_summary = eval_module._wanted_chunk_rank_summary(load_case_results(results_path))
+    report_summary = eval_module._wanted_chunk_rank_summary(report.reports[0].results)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert saved_summary == report_summary
+    assert saved_summary.per_case_mean_rank is not None
+    assert saved_summary.per_chunk_mean_rank is not None
+    assert "| Embedding model | `deploydesk-token-hash-v1` |" in rendered
+    assert "| Embedding mode | `hash` |" in rendered
+    assert "| Answer window | 8 chunks |" in rendered
+    assert "| Candidate fetch | 32 requested per query |" in rendered
+    assert "| Chunk-labeled cases | 2 cases |" in rendered
+    assert "| Wanted chunks | 3 chunks |" in rendered
+    assert "| Dataset | `evals/datasets/ring1_cases.jsonl` |" in rendered
+    assert "| Commit | `test-commit` |" in rendered
+    assert "| Worktree | `modified` |" in rendered
+    assert "| Load | `plain` |" in rendered
+    assert "| Load embedding model | `deploydesk-token-hash-v1` |" in rendered
+    assert "Per-case mean rank (the T4b adoption measure): " in rendered
+    assert f"{saved_summary.per_case_mean_rank:.6f}" in rendered
+    assert "Per-chunk mean rank: " in rendered
+    assert f"{saved_summary.per_chunk_mean_rank:.6f}" in rendered
+    assert "Both means are recomputed from `expected_chunk_ids` and `wanted_chunk_ranks`" in rendered
+
+
+def test_eval_report_candidate_count_follows_retrieve_candidate_multiplier(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert changing the retrieval multiplier changes the reported candidate request size.
+
+    Args:
+        tmp_path: Pytest-managed directory for isolated indexes and reports.
+        monkeypatch: Pytest fixture for changing the retrieval-owned multiplier.
+    """
+
+    case = EvalCase(
+        id="out-of-scope",
+        category="out_of_scope",
+        question="Can you compare DeployDesk against our biggest competitor?",
+        expects_escalation=True,
+    )
+    first_report = run_evaluations([case], chroma_dir=tmp_path / "first", runners=["product_mock"])
+    first_path = eval_module._prepare_report_path(
+        first_report,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(first_report, first_path)
+    monkeypatch.setattr(retrieve_module, "CANDIDATE_MULTIPLIER", 2)
+    second_report = run_evaluations([case], chroma_dir=tmp_path / "second", runners=["product_mock"])
+    second_path = eval_module._prepare_report_path(
+        second_report,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 11, 9, 10, 12, 12, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(second_report, second_path)
+
+    assert "| Candidate fetch | 32 requested per query |" in first_path.read_text(encoding="utf-8")
+    assert "| Candidate fetch | 16 requested per query |" in second_path.read_text(encoding="utf-8")
+
+
+def test_eval_report_marks_missing_index_load_record_as_unknown(tmp_path: Path) -> None:
+    """Assert a report never invents local-index details after its sidecar is absent.
+
+    Args:
+        tmp_path: Pytest-managed directory for an isolated index and report.
+    """
+
+    case = EvalCase(
+        id="out-of-scope",
+        category="out_of_scope",
+        question="Can you compare DeployDesk against our biggest competitor?",
+        expects_escalation=True,
+    )
+    report = run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    assert report.run_details is not None
+    report_without_load_record = report.model_copy(
+        update={"run_details": report.run_details.model_copy(update={"load_record": None})}
+    )
+
+    report_path = eval_module._prepare_report_path(
+        report_without_load_record,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(report_without_load_record, report_path)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert "| Load | `unknown` |" in rendered
+    assert "| Load extra-file SHA-256 | `unknown` |" in rendered
+    assert "| Load embedding model | `unknown` |" in rendered
+    assert "| Load time | `unknown` |" in rendered
+
+
+def test_wanted_chunk_rank_mean_is_unavailable_when_any_wanted_chunk_is_missing() -> None:
+    """Assert an absent wanted chunk cannot make either reported rank mean look better."""
+
+    record = _case_result("missing-rank", expects_escalation=False, needs_escalation=False).model_copy(
+        update={
+            "expected_chunk_ids": ["first", "missing"],
+            "wanted_chunk_ranks": [
+                WantedChunkRank(chunk_id="first", rank=1),
+                WantedChunkRank(chunk_id="missing", rank=None),
+            ],
+        }
+    )
+
+    summary = eval_module._wanted_chunk_rank_summary([record])
+
+    assert summary.fully_ranked_case_count == 0
+    assert summary.ranked_chunk_count == 1
+    assert summary.per_case_mean_rank is None
+    assert summary.per_chunk_mean_rank is None
+
+
+def test_wanted_chunk_rank_summary_rejects_disagreeing_runner_evidence() -> None:
+    """Assert two runner records for one case cannot claim different wanted ranks."""
+
+    first_record = _case_result(
+        "same-case",
+        expects_escalation=False,
+        needs_escalation=False,
+    ).model_copy(
+        update={
+            "expected_chunk_ids": ["wanted"],
+            "wanted_chunk_ranks": [WantedChunkRank(chunk_id="wanted", rank=1)],
+        }
+    )
+    second_record = first_record.model_copy(
+        update={
+            "runner": "other-runner",
+            "wanted_chunk_ranks": [WantedChunkRank(chunk_id="wanted", rank=2)],
+        }
+    )
+
+    with pytest.raises(ValueError, match="wanted chunk ranks disagree"):
+        eval_module._wanted_chunk_rank_summary([first_record, second_record])
+
+
+def test_wanted_chunk_rank_summary_rejects_rank_ids_that_do_not_match_expected() -> None:
+    """Assert wanted rank evidence names exactly the chunks the case expects."""
+
+    record = _case_result(
+        "mismatched-rank",
+        expects_escalation=False,
+        needs_escalation=False,
+    ).model_copy(
+        update={
+            "expected_chunk_ids": ["wanted"],
+            "wanted_chunk_ranks": [WantedChunkRank(chunk_id="other", rank=1)],
+        }
+    )
+
+    with pytest.raises(ValueError, match="wanted chunk ranks do not match expected chunks"):
+        eval_module._wanted_chunk_rank_summary([record])
+
+
+def test_report_path_rejects_naive_report_time(tmp_path: Path) -> None:
+    """Assert report filenames never turn a timezone-free time into a UTC timestamp.
+
+    Args:
+        tmp_path: Pytest-managed directory for a report that must not be written.
+    """
+
+    with pytest.raises(ValueError, match="report_at must include a timezone"):
+        eval_module._prepare_report_path(
+            EvalReport(dataset_path=DEFAULT_DATASET_PATH, reports=[]),
+            report_dir=tmp_path / "reports",
+            report_at=datetime(2026, 8, 11, 9, 10, 11),
+        )
+
+
+def test_report_writer_keeps_two_runs_with_the_same_timestamp(tmp_path: Path) -> None:
+    """Assert a second eval run cannot replace an earlier report from the same day.
+
+    Args:
+        tmp_path: Pytest-managed directory for written reports.
+    """
+
+    report = EvalReport(dataset_path=DEFAULT_DATASET_PATH, reports=[])
+    report_at = datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC)
+
+    first_path = eval_module._prepare_report_path(
+        report,
+        report_dir=tmp_path / "reports",
+        report_at=report_at,
+    )
+    eval_module._write_report_at_path(report, first_path)
+    second_path = eval_module._prepare_report_path(
+        report,
+        report_dir=tmp_path / "reports",
+        report_at=report_at,
+    )
+    eval_module._write_report_at_path(report, second_path)
+
+    assert first_path.name == "2026-08-11T091011.000012Z.md"
+    assert second_path.name == "2026-08-11T091011.000012Z-2.md"
+    assert first_path.exists()
+    assert second_path.exists()
+    assert "No comparable runner rows in `2026-08-11T091011.000012Z.md`" in second_path.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_report_writer_ignores_hand_written_file_when_no_prior_eval_report_exists(tmp_path: Path) -> None:
+    """Assert a hand-written Markdown file cannot become a comparison baseline.
+
+    Args:
+        tmp_path: Pytest-managed directory for reports and the hand-written file.
+    """
+
+    report_dir = tmp_path / "reports"
+    report_dir.mkdir()
+    (report_dir / "2026-08-10T091011.000012Z.md").write_text(
+        "| runner | cases | pass-rate |\n| product_mock | 1 | 1.00 |\n",
+        encoding="utf-8",
+    )
+    report = EvalReport(dataset_path=DEFAULT_DATASET_PATH, reports=[])
+
+    report_path = eval_module._prepare_report_path(
+        report,
+        report_dir=report_dir,
+        report_at=datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(report, report_path)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert (
+        "No earlier report written by this command was found; no comparison was made."
+    ) in rendered
+
+
+def test_report_writer_ignores_generated_report_from_a_later_time(tmp_path: Path) -> None:
+    """Assert a future generated report cannot become the current run's comparison row.
+
+    Args:
+        tmp_path: Pytest-managed report directory with a later report fixture.
+    """
+
+    report_dir = tmp_path / "reports"
+    report_dir.mkdir()
+    (report_dir / "2026-08-12T091011.000012Z.md").write_text(
+        "\n".join(
+            [
+                "# DeployDesk eval report",
+                eval_module.REPORT_MARKER,
+                "| runner | cases | pass-rate |",
+                "| product_mock | 1 | 1.00 |",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    report = EvalReport(dataset_path=DEFAULT_DATASET_PATH, reports=[])
+
+    report_path = eval_module._prepare_report_path(
+        report,
+        report_dir=report_dir,
+        report_at=datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(report, report_path)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert (
+        "No earlier report written by this command was found; no comparison was made."
+    ) in rendered
 
 
 def test_eval_cli_writes_report_and_prints_table(
@@ -1242,12 +1552,8 @@ def test_eval_cli_writes_report_and_prints_table(
         monkeypatch: Pytest fixture for stable report dates.
     """
 
-    class FixedDate(date):
-        @classmethod
-        def today(cls) -> date:
-            return cls(2026, 7, 5)
-
-    monkeypatch.setattr(eval_module, "date", FixedDate)
+    report_at = datetime(2026, 7, 5, 1, 2, 3, 4, tzinfo=UTC)
+    monkeypatch.setattr(eval_module, "_current_report_time", lambda: report_at)
     output = StringIO()
 
     exit_code = main(
@@ -1267,9 +1573,131 @@ def test_eval_cli_writes_report_and_prints_table(
 
     assert exit_code == 0
     assert "product_mock" in output.getvalue()
-    assert (tmp_path / "reports" / "2026-07-05.md").exists()
+    assert (tmp_path / "reports" / "2026-07-05T010203.000004Z.md").exists()
     assert (tmp_path / "results" / "evidence.jsonl").exists()
     assert "Results:" in output.getvalue()
+
+
+def test_eval_cli_writes_results_before_report_render_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert eval evidence survives when its derived Markdown report cannot render.
+
+    Args:
+        tmp_path: Pytest-managed report, result, and local-index directories.
+        monkeypatch: Pytest fixture for a completed offline eval and failed renderer.
+    """
+
+    case = EvalCase(
+        id="report-write-order",
+        category="out_of_scope",
+        question="Can you compare DeployDesk against our biggest competitor?",
+        expects_escalation=True,
+    )
+    completed_report = run_evaluations(
+        [case],
+        chroma_dir=tmp_path / "source-chroma",
+        runners=["product_mock"],
+    )
+    results_path = tmp_path / "results" / "evidence.jsonl"
+
+    def completed_eval(*args: object, **kwargs: object) -> EvalReport:
+        """Return the completed local test run without running it twice."""
+
+        return completed_report
+
+    def failed_render(report: EvalReport, *, previous_report: Path | None) -> str:
+        """Stop after the saved evidence to simulate malformed rank evidence."""
+
+        del report, previous_report
+        raise ValueError("rank evidence cannot render")
+
+    monkeypatch.setattr(eval_module, "run_evaluations", completed_eval)
+    monkeypatch.setattr(eval_module, "_render_report", failed_render)
+    monkeypatch.setattr(
+        eval_module,
+        "_current_report_time",
+        lambda: datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC),
+    )
+
+    with pytest.raises(ValueError, match="rank evidence cannot render"):
+        main(
+            [
+                "--runner",
+                "product_mock",
+                "--chroma-dir",
+                str(tmp_path / "unused-chroma"),
+                "--report",
+                "--report-dir",
+                str(tmp_path / "reports"),
+                "--results-json",
+                str(results_path),
+            ],
+            output=StringIO(),
+        )
+
+    saved_results = load_case_results(results_path)
+    assert [result.case_id for result in saved_results] == [case.id]
+    assert not (tmp_path / "reports" / "2026-08-11T091011.000012Z.md").exists()
+
+
+def test_eval_cli_writes_results_before_report_directory_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a report-directory error cannot discard completed eval evidence.
+
+    Args:
+        tmp_path: Pytest-managed report, result, and local-index directories.
+        monkeypatch: Pytest fixture for a completed offline eval and stable report time.
+    """
+
+    case = EvalCase(
+        id="report-directory-order",
+        category="out_of_scope",
+        question="Can you compare DeployDesk against our biggest competitor?",
+        expects_escalation=True,
+    )
+    completed_report = run_evaluations(
+        [case],
+        chroma_dir=tmp_path / "source-chroma",
+        runners=["product_mock"],
+    )
+    results_path = tmp_path / "results" / "evidence.jsonl"
+    report_parent_file = tmp_path / "not-a-directory"
+    report_parent_file.write_text("not a directory", encoding="utf-8")
+
+    def completed_eval(*args: object, **kwargs: object) -> EvalReport:
+        """Return the completed local test run without running it twice."""
+
+        return completed_report
+
+    monkeypatch.setattr(eval_module, "run_evaluations", completed_eval)
+    monkeypatch.setattr(
+        eval_module,
+        "_current_report_time",
+        lambda: datetime(2026, 8, 11, 9, 10, 11, 12, tzinfo=UTC),
+    )
+
+    with pytest.raises(NotADirectoryError):
+        main(
+            [
+                "--runner",
+                "product_mock",
+                "--chroma-dir",
+                str(tmp_path / "unused-chroma"),
+                "--report",
+                "--report-dir",
+                str(report_parent_file / "reports"),
+                "--results-json",
+                str(results_path),
+            ],
+            output=StringIO(),
+        )
+
+    saved_results = load_case_results(results_path)
+    assert [result.case_id for result in saved_results] == [case.id]
 
 
 def test_results_json_requires_report_before_evaluation_starts(
@@ -1309,12 +1737,8 @@ def test_report_uses_default_results_path_without_changing_eval_live_command(
         monkeypatch: Pytest fixture for a stable report date and default result directory.
     """
 
-    class FixedDate(date):
-        @classmethod
-        def today(cls) -> date:
-            return cls(2026, 7, 26)
-
-    monkeypatch.setattr(eval_module, "date", FixedDate)
+    report_at = datetime(2026, 7, 26, 1, 2, 3, 4, tzinfo=UTC)
+    monkeypatch.setattr(eval_module, "_current_report_time", lambda: report_at)
     monkeypatch.setattr(eval_module, "DEFAULT_RESULTS_DIR", tmp_path / "results")
 
     exit_code = main(
@@ -1332,7 +1756,7 @@ def test_report_uses_default_results_path_without_changing_eval_live_command(
     makefile = (eval_module.PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
 
     assert exit_code == 0
-    assert (tmp_path / "results" / "2026-07-26.jsonl").exists()
+    assert (tmp_path / "results" / "2026-07-26T010203.000004Z.jsonl").exists()
     assert (
         "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
         "--runner product_live --report"

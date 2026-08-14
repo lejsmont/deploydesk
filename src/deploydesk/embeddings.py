@@ -25,6 +25,7 @@ from deploydesk.config import (
 HASH_EMBEDDING_DIMENSIONS = 96
 # why: This is FastEmbed's published dimension for the pinned BGE-small ONNX model.
 LOCAL_EMBEDDING_DIMENSIONS = 384
+HASH_EMBEDDING_MODEL = "deploydesk-token-hash-v1"
 LOCAL_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 STOPWORDS = {
@@ -208,6 +209,22 @@ def configured_embedder(*, allow_model_download: bool = False) -> EmbeddingModel
     if configured_embedding_mode() == "hash":
         return _hash_embedder()
     return _local_embedder(str(configured_embedding_model_cache()), allow_model_download)
+
+
+def configured_embedding_model() -> str:
+    """Return the stable identifier for the selected embedding implementation.
+
+    Returns:
+        The token-hash implementation identifier in hash mode, or the pinned
+        FastEmbed model identifier in local mode.
+
+    Raises:
+        ValueError: If ``EMBEDDINGS`` names an unsupported mode.
+    """
+
+    if configured_embedding_mode() == "hash":
+        return HASH_EMBEDDING_MODEL
+    return LOCAL_EMBEDDING_MODEL
 
 
 @lru_cache(maxsize=1)

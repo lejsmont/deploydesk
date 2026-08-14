@@ -654,12 +654,14 @@ def test_retrieve_clamps_chroma_query_to_stored_count(
 def test_retrieve_embeds_query_then_reranks_store_candidates(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Assert retrieve owns embedding, over-fetching, and rank fusion.
+    """Assert retrieve logs the answer-window count after embedding and rank fusion.
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through the retriever contract.
         monkeypatch: Pytest fixture for replacing the store constructor.
+        caplog: Pytest log capture fixture for the completed retrieval fields.
     """
 
     captured: dict[str, object] = {}
@@ -706,13 +708,22 @@ def test_retrieve_embeds_query_then_reranks_store_candidates(
         lambda chroma_dir: fake_store,
     )
 
-    chunks = retrieve("refund policy", k=1, chroma_dir=tmp_path / "chroma")
+    with caplog.at_level("INFO", logger=retrieve_module.logger.name):
+        chunks = retrieve("refund policy", k=1, chroma_dir=tmp_path / "chroma")
+
+    completed_logs = [
+        record for record in caplog.records if record.message == "retrieval_completed"
+    ]
 
     assert captured == {
         "embedding": embed_text("refund policy"),
         "n_results": 4,
     }
     assert [chunk.chunk_id for chunk in chunks] == ["refunds-policy.md::chunk-0"]
+    assert len(completed_logs) == 1
+    assert completed_logs[0].requested_k == 1
+    assert completed_logs[0].candidate_pool_count == 4
+    assert completed_logs[0].returned_count == len(chunks) == 1
 
 
 def test_pgvector_l2_candidate_ranking_matches_chroma_on_fixture_queries(

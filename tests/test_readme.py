@@ -155,12 +155,12 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "make eval-live" in text
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
     assert "LIVE_EVAL_OUTPUT_USD_PER_MTOK" in text
-    assert "python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl" in text
+    assert "python3 -m src.judge --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl" in text
     assert "export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>" in text
     assert "JUDGE_MODEL" in text
     assert "JUDGE_INPUT_USD_PER_MTOK" in text
     assert "JUDGE_OUTPUT_USD_PER_MTOK" in text
-    assert "YYYY-MM-DD-live.md" in text
+    assert "YYYY-MM-DDTHHMMSS.ffffffZ-live.md" in text
     assert "--refresh-judge-hash" in text
     assert "comparison cannot run until those columns are filled" not in text
     # why: A raw case failure does not invalidate a complete human-label comparison, while a

@@ -157,16 +157,36 @@ def test_architecture_doc_live_map_stays_small_and_free_of_plumbing() -> None:
 
 
 def test_architecture_doc_splits_offline_work_into_small_labelled_maps() -> None:
-    """Assert the offline section uses three readable maps for distinct jobs."""
+    """Assert the offline section uses five readable maps for distinct jobs."""
 
     offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
 
-    assert len(offline_maps) == 4
+    assert len(offline_maps) == 5
     for offline_map in offline_maps:
         assert offline_map.startswith("flowchart LR\n")
         # why: A map only stays readable while every arrow can carry a label; that ceiling
         # is what keeps the offline view split instead of growing back into one big graph.
         assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)[\[(]", offline_map))) <= 8
+
+
+def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> None:
+    """Assert the eval map keeps every runner route and its saved output visible."""
+
+    offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
+    grading_maps = [block for block in offline_maps if "Cases[(evals/datasets/*.jsonl)]" in block]
+
+    assert len(grading_maps) == 1
+    # why: Three consecutive review rounds each accidentally removed one of these edges while
+    # restoring another.
+    for edge in (
+        "Eval -- reload the store first --> Ingest",
+        "Eval -- the same graph a live question uses --> Graph",
+        "Eval -- no model at all --> Baseline",
+        "Graph -- one prompt per case --> LLM",
+        "Graph -- returns --> Schema",
+        "Eval -- write scores and per-case evidence --> Reports",
+    ):
+        assert edge in grading_maps[0]
 
 
 def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
@@ -175,7 +195,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = _mermaid_blocks(_section(text, "Seven paths"))
 
-    assert len(_mermaid_blocks(text)) == 16
+    assert len(_mermaid_blocks(text)) == 17
     assert len(scenario_blocks) == 7
     for block in scenario_blocks:
         assert block.startswith("sequenceDiagram\n")

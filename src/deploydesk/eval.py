@@ -13,10 +13,11 @@ import json
 import logging
 import re
 import statistics
+import subprocess
 import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Literal, TextIO
@@ -31,18 +32,33 @@ from deploydesk.config import (
     configured_live_eval_output_cost_per_mtok,
     configured_llm_api_key,
     configured_llm_model,
+    configured_vector_store,
     load_local_env,
     project_root_from,
 )
-from deploydesk.ingest import DEFAULT_CHROMA_DIR, DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.embeddings import configured_embedding_model
+from deploydesk.ingest import (
+    DEFAULT_CHROMA_DIR,
+    DEFAULT_CORPUS_DIR,
+    IndexLoadRecord,
+    ingest_corpus,
+    read_index_load_record,
+)
 from deploydesk.llm import AnthropicLLMClient, LLMClient, LLMUsage
-from deploydesk.retrieve import Chunk, retrieval_step, retrieve
+from deploydesk.retrieve import (
+    Chunk,
+    candidate_count,
+    retrieval_step,
+    retrieve,
+    retrieve_candidate_pool,
+)
 from deploydesk.schema import (
     Answer,
     AnswerRun,
     AnswerTrace,
     CaseResult,
     Proposal,
+    WantedChunkRank,
 )
 
 logger = logging.getLogger(__name__)
@@ -60,6 +76,14 @@ CHECK_NAMES = (
     "citation_support",
     "tool_call_correctness",
     "escalation_accuracy",
+)
+# why: Every eval runner uses the eight-chunk answer window measured against the frozen case set;
+# remeasure wanted-chunk ranks and the answer path before changing this size.
+EVAL_RETRIEVE_K = 8
+REPORT_MARKER = "<!-- deploydesk-eval-report -->"
+REPORT_FILENAME_PATTERN = re.compile(
+    r"^(?P<timestamp>\d{4}-\d{2}-\d{2}T\d{6}\.\d{6}Z)"
+    r"(?P<live>-live)?(?:-(?P<duplicate>[1-9]\d*))?\.md$"
 )
 
 
@@ -216,10 +240,63 @@ class EvalReport(BaseModel):
     Attributes:
         dataset_path: JSONL dataset path used for the run.
         reports: Runner reports in requested order.
+        run_details: Runtime values that identify the run which produced the report.
     """
 
     dataset_path: Path
     reports: list[RunnerReport]
+    run_details: EvalRunDetails | None = None
+
+
+class EvalRunDetails(BaseModel):
+    """Runtime values that let a Markdown report identify its eval run.
+
+    Attributes:
+        embedding_model: Embedding implementation that produced the index vectors.
+        embedding_mode: Hash or local embedding mode used for the run.
+        answer_window: Chunks passed to the answerer after ranking.
+        candidate_fetch_count: Raw candidate request made for each retrieval.
+        chunk_labeled_case_count: Eval cases that name at least one wanted chunk.
+        wanted_chunk_count: Total wanted chunks across labeled eval cases.
+        source_commit: Git commit checked out while the eval ran, when available.
+        worktree_state: Whether source files matched that commit while the eval ran.
+        vector_store: Store selected for the run.
+        chroma_dir: Local Chroma directory passed to the eval runner.
+        load_record: Local-index load details, or ``None`` when unavailable.
+    """
+
+    embedding_model: str
+    embedding_mode: str
+    answer_window: int
+    candidate_fetch_count: int
+    chunk_labeled_case_count: int
+    wanted_chunk_count: int
+    source_commit: str | None = None
+    worktree_state: str | None = None
+    vector_store: str
+    chroma_dir: Path
+    load_record: IndexLoadRecord | None = None
+
+
+@dataclass(frozen=True)
+class WantedChunkRankSummary:
+    """Aggregate wanted-chunk ranks read from saved per-case eval records.
+
+    Attributes:
+        chunk_labeled_case_count: Cases that name one or more wanted chunks.
+        fully_ranked_case_count: Labeled cases with a rank for every wanted chunk.
+        wanted_chunk_count: All wanted chunks named by the saved records.
+        ranked_chunk_count: Wanted chunks present in the candidate pool.
+        per_case_mean_rank: Mean of each fully ranked case's own mean rank.
+        per_chunk_mean_rank: Mean rank across each individually ranked wanted chunk.
+    """
+
+    chunk_labeled_case_count: int
+    fully_ranked_case_count: int
+    wanted_chunk_count: int
+    ranked_chunk_count: int
+    per_case_mean_rank: float | None
+    per_chunk_mean_rank: float | None
 
 
 UsageReader = Callable[[], LLMUsage]
@@ -357,6 +434,8 @@ def run_evaluations(
             },
         )
     ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    run_details = _run_details(cases, chroma_dir=chroma_dir)
+    wanted_chunk_ranks = _wanted_chunk_ranks(cases, chroma_dir=chroma_dir)
     runner_reports: list[RunnerReport] = []
     for runner in runners:
         live_client: AnthropicLLMClient | None = None
@@ -373,14 +452,19 @@ def run_evaluations(
             usage_reader = _live_usage_reader(live_client)
         results: list[CaseResult] = []
         for case in cases:
+            result = _run_case(
+                case,
+                runner=runner,
+                chroma_dir=chroma_dir,
+                cases=cases,
+                client=live_client,
+                usage_reader=usage_reader,
+            )
             results.append(
-                _run_case(
-                    case,
-                    runner=runner,
-                    chroma_dir=chroma_dir,
-                    cases=cases,
-                    client=live_client,
-                    usage_reader=usage_reader,
+                result.model_copy(
+                    update={
+                        "wanted_chunk_ranks": wanted_chunk_ranks[case.id],
+                    }
                 )
             )
         runner_reports.append(
@@ -394,7 +478,129 @@ def run_evaluations(
                 results=results,
             )
         )
-    return EvalReport(dataset_path=dataset_path, reports=runner_reports)
+    return EvalReport(
+        dataset_path=dataset_path,
+        reports=runner_reports,
+        run_details=run_details,
+    )
+
+
+def _run_details(cases: Sequence[EvalCase], *, chroma_dir: Path) -> EvalRunDetails:
+    """Capture the code and index values that identify one completed eval run.
+
+    Args:
+        cases: Eval cases used for this run.
+        chroma_dir: Local Chroma directory passed to ingestion and retrieval.
+
+    Returns:
+        Values rendered in the report's run-details table.
+    """
+
+    chunk_labeled_cases = [case for case in cases if case.expected_chunk_ids]
+    vector_store = configured_vector_store()
+    return EvalRunDetails(
+        embedding_model=configured_embedding_model(),
+        embedding_mode=configured_embedding_mode(),
+        answer_window=EVAL_RETRIEVE_K,
+        candidate_fetch_count=candidate_count(EVAL_RETRIEVE_K),
+        chunk_labeled_case_count=len(chunk_labeled_cases),
+        wanted_chunk_count=sum(len(case.expected_chunk_ids) for case in chunk_labeled_cases),
+        source_commit=_source_commit(),
+        worktree_state=_worktree_state(),
+        vector_store=vector_store,
+        chroma_dir=chroma_dir,
+        load_record=read_index_load_record(chroma_dir) if vector_store == "chroma" else None,
+    )
+
+
+def _source_commit() -> str | None:
+    """Return the checked-out source commit without making a report depend on Git.
+
+    Returns:
+        The full Git commit hash, or ``None`` when the source directory has no
+        readable Git metadata.
+    """
+
+    try:
+        completed = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=PROJECT_ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+            # why: Commit lookup must not hold up an offline eval when Git metadata is unavailable.
+            timeout=1,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("eval_commit_unavailable", extra={"error_type": type(exc).__name__})
+        return None
+    if completed.returncode != 0:
+        logger.warning("eval_commit_unavailable", extra={"returncode": completed.returncode})
+        return None
+    commit = completed.stdout.strip()
+    return commit or None
+
+
+def _worktree_state() -> str | None:
+    """Return whether source files matched the checked-out commit during the eval.
+
+    Returns:
+        ``"clean"`` when Git reports no changed or untracked files,
+        ``"modified"`` when it does, or ``None`` when Git cannot answer.
+    """
+
+    try:
+        completed = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=PROJECT_ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+            # why: Worktree inspection must not hold up an offline eval when Git metadata is unavailable.
+            timeout=1,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("eval_worktree_unavailable", extra={"error_type": type(exc).__name__})
+        return None
+    if completed.returncode != 0:
+        logger.warning("eval_worktree_unavailable", extra={"returncode": completed.returncode})
+        return None
+    return "modified" if completed.stdout.strip() else "clean"
+
+
+def _wanted_chunk_ranks(
+    cases: Sequence[EvalCase],
+    *,
+    chroma_dir: Path,
+) -> dict[str, list[WantedChunkRank]]:
+    """Rank each labeled case's wanted chunks within its full candidate pool.
+
+    Args:
+        cases: Eval cases whose expected chunks supply the rank targets.
+        chroma_dir: Local Chroma directory containing the loaded corpus.
+
+    Returns:
+        Wanted-chunk rank records keyed by eval case id.
+    """
+
+    ranks_by_case: dict[str, list[WantedChunkRank]] = {}
+    for case in cases:
+        if not case.expected_chunk_ids:
+            ranks_by_case[case.id] = []
+            continue
+        ranked_candidates = retrieve_candidate_pool(
+            case.question,
+            k=EVAL_RETRIEVE_K,
+            chroma_dir=chroma_dir,
+        )
+        ranks_by_chunk = {
+            chunk.chunk_id: rank for rank, chunk in enumerate(ranked_candidates, start=1)
+        }
+        ranks_by_case[case.id] = [
+            WantedChunkRank(chunk_id=chunk_id, rank=ranks_by_chunk.get(chunk_id))
+            for chunk_id in case.expected_chunk_ids
+        ]
+    return ranks_by_case
 
 
 def _usage_delta(before: LLMUsage, after: LLMUsage) -> LLMUsage:
@@ -418,34 +624,61 @@ def _usage_delta(before: LLMUsage, after: LLMUsage) -> LLMUsage:
     return LLMUsage(input_tokens=input_tokens, output_tokens=output_tokens)
 
 
-def write_report(
+def _prepare_report_path(
     report: EvalReport,
     *,
-    report_dir: Path = DEFAULT_REPORT_DIR,
-    report_date: date | None = None,
+    report_dir: Path,
+    report_at: datetime,
 ) -> Path:
-    """Write a Markdown eval report.
+    """Choose an unused report path after validating its supplied UTC time."""
 
-    Args:
-        report: Eval report to render.
-        report_dir: Directory where Markdown reports are stored.
-        report_date: Optional report date override for tests.
-
-    Returns:
-        Path to the written Markdown report. Live-model runs use the
-        ``YYYY-MM-DD-live.md`` name so their history is never compared against the
-        runs that call no paid model.
-    """
-
-    report_dir.mkdir(parents=True, exist_ok=True)
-    report_kind = "-live" if _has_live_runner(report) else ""
-    report_path = report_dir / f"{(report_date or date.today()).isoformat()}{report_kind}.md"
-    previous_report = _latest_previous_report(
+    if report_at.tzinfo is None:
+        raise ValueError("report_at must include a timezone")
+    return _new_report_path(
         report_dir,
+        report,
+        report_at=report_at.astimezone(UTC),
+    )
+
+
+def _write_report_at_path(report: EvalReport, report_path: Path) -> Path:
+    """Render one prepared report path after evidence has been saved."""
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    previous_report = _latest_previous_report(
+        report_path.parent,
         report_path,
-        is_live_report=bool(report_kind),
+        is_live_report=_has_live_runner(report),
     )
     report_path.write_text(_render_report(report, previous_report=previous_report), encoding="utf-8")
+    return report_path
+
+
+def _new_report_path(
+    report_dir: Path,
+    report: EvalReport,
+    *,
+    report_at: datetime,
+) -> Path:
+    """Choose a timestamped report path without replacing an earlier run.
+
+    Args:
+        report_dir: Directory where Markdown reports are stored.
+        report: Completed report whose runner set decides the live suffix.
+        report_at: Time for the report filename, normalized to UTC by the caller.
+
+    Returns:
+        An unused path that follows the evaluator's report filename pattern.
+    """
+
+    report_kind = "-live" if _has_live_runner(report) else ""
+    stem = f"{report_at.strftime('%Y-%m-%dT%H%M%S.%fZ')}{report_kind}"
+    report_path = report_dir / f"{stem}.md"
+    # why: A second same-microsecond run starts at 2 so the first path keeps the plain timestamp.
+    duplicate_number = 2
+    while report_path.exists():
+        report_path = report_dir / f"{stem}-{duplicate_number}.md"
+        duplicate_number += 1
     return report_path
 
 
@@ -543,13 +776,20 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         stream = sys.stdout
     print(rendered_table, file=stream)
     if parsed.report:
-        report_date = date.today()
-        report_path = write_report(report, report_dir=parsed.report_dir, report_date=report_date)
-        results_path = parsed.results_json or _default_results_path(report, report_date=report_date)
+        report_at = _current_report_time()
+        report_path = _prepare_report_path(report, report_dir=parsed.report_dir, report_at=report_at)
+        results_path = parsed.results_json or _default_results_path(report_path)
         write_results(report, results_path=results_path)
+        _write_report_at_path(report, report_path)
         print(f"\nReport: {report_path}", file=stream)
         print(f"Results: {results_path}", file=stream)
     return 0
+
+
+def _current_report_time() -> datetime:
+    """Return the UTC time shared by one report and its paired results filename."""
+
+    return datetime.now(UTC)
 
 
 def _run_case(
@@ -597,7 +837,7 @@ def _run_case(
 
 
 def _baseline_run(question: str, *, chroma_dir: Path) -> AnswerRun:
-    chunks = retrieve(question, k=8, chroma_dir=chroma_dir)
+    chunks = retrieve(question, k=EVAL_RETRIEVE_K, chroma_dir=chroma_dir)
 
     def replay_retrieval(_question: str, _k: int, _chroma_dir: Path) -> list[Chunk]:
         return chunks
@@ -668,6 +908,7 @@ def _grade_case(
         answer_confidence=answer_run.answer.confidence,
         retrieved_docs=retrieved_docs,
         retrieved_chunk_ids=retrieved_chunk_ids,
+        expected_chunk_ids=case.expected_chunk_ids,
         cited_docs=cited_docs,
         citations=answer_run.answer.citations,
         tool_names=tool_names,
@@ -796,6 +1037,11 @@ def _summarize(
 
 def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
     metrics = [runner.metrics for runner in report.reports]
+    wanted_rank_summary = _wanted_chunk_rank_summary(
+        result
+        for runner_report in report.reports
+        for result in runner_report.results
+    )
     failing_cases = [
         result
         for runner in report.reports
@@ -804,11 +1050,16 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
     ]
     lines = [
         "# DeployDesk eval report",
+        REPORT_MARKER,
         "",
-        f"Dataset: `{_display_path(report.dataset_path)}`",
+        "## Run details",
+        *_run_details_lines(report),
         "",
         "## Metrics",
         format_metrics_table(metrics),
+        "",
+        "## Wanted chunk ranks",
+        *_wanted_chunk_rank_lines(wanted_rank_summary),
         "",
     ]
     if _has_live_runner(report):
@@ -855,12 +1106,158 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _run_details_lines(report: EvalReport) -> list[str]:
+    """Format the values that identify the run behind one Markdown report.
+
+    Args:
+        report: Completed report containing captured run details when available.
+
+    Returns:
+        Markdown table lines whose unknown fields make missing evidence explicit.
+    """
+
+    details = report.run_details
+    load_record = details.load_record if details is not None else None
+    return [
+        "| Field | Value |",
+        "| --- | --- |",
+        f"| Embedding model | `{details.embedding_model if details is not None else 'unknown'}` |",
+        f"| Embedding mode | `{details.embedding_mode if details is not None else 'unknown'}` |",
+        f"| Answer window | {_count_or_unknown(details.answer_window if details is not None else None, 'chunks')} |",
+        f"| Candidate fetch | {_count_or_unknown(details.candidate_fetch_count if details is not None else None, 'requested per query')} |",
+        f"| Chunk-labeled cases | {_count_or_unknown(details.chunk_labeled_case_count if details is not None else None, 'cases')} |",
+        f"| Wanted chunks | {_count_or_unknown(details.wanted_chunk_count if details is not None else None, 'chunks')} |",
+        f"| Dataset | `{_display_path(report.dataset_path)}` |",
+        f"| Commit | `{details.source_commit if details is not None and details.source_commit else 'unknown'}` |",
+        f"| Worktree | `{details.worktree_state if details is not None and details.worktree_state else 'unknown'}` |",
+        f"| Vector store | `{details.vector_store if details is not None else 'unknown'}` |",
+        f"| Index directory | `{_display_path(details.chroma_dir) if details is not None else 'unknown'}` |",
+        f"| Load | `{load_record.load_name if load_record is not None else 'unknown'}` |",
+        f"| Load extra-file SHA-256 | `{_load_hash(load_record)}` |",
+        f"| Load embedding model | `{load_record.embedding_model if load_record is not None else 'unknown'}` |",
+        f"| Load time | `{_load_time(load_record)}` |",
+    ]
+
+
+def _count_or_unknown(value: int | None, unit: str) -> str:
+    """Format a run count without inventing a value when metadata is absent."""
+
+    if value is None:
+        return "unknown"
+    return f"{value} {unit}"
+
+
+def _load_hash(load_record: IndexLoadRecord | None) -> str:
+    """Return a recorded added-file hash, or state why no hash exists."""
+
+    if load_record is None:
+        return "unknown"
+    return load_record.extra_file_sha256 or "none"
+
+
+def _load_time(load_record: IndexLoadRecord | None) -> str:
+    """Return the recorded local-index load time in UTC, or ``unknown``."""
+
+    if load_record is None:
+        return "unknown"
+    return load_record.loaded_at.astimezone(UTC).isoformat()
+
+
+def _wanted_chunk_rank_summary(results: Iterable[CaseResult]) -> WantedChunkRankSummary:
+    """Recompute wanted-chunk rank means from the per-case records an eval writes.
+
+    Args:
+        results: Case records from one report or its paired JSONL artifact.
+
+    Returns:
+        Counts and mean ranks. Either mean is unavailable when any wanted chunk
+        is absent from the candidate pool, so a missing chunk cannot improve it.
+
+    Raises:
+        ValueError: If runner records disagree about rank evidence or a record's
+            wanted ranks do not match its expected chunks.
+    """
+
+    records_by_case: dict[str, CaseResult] = {}
+    for result in results:
+        if not result.expected_chunk_ids:
+            continue
+        existing = records_by_case.get(result.case_id)
+        if existing is None:
+            records_by_case[result.case_id] = result
+            continue
+        if _wanted_rank_signature(existing) != _wanted_rank_signature(result):
+            raise ValueError(f"wanted chunk ranks disagree between runners for {result.case_id}")
+
+    all_chunk_ranks: list[int] = []
+    case_mean_ranks: list[float] = []
+    for result in records_by_case.values():
+        expected_chunk_ids = tuple(result.expected_chunk_ids)
+        if tuple(rank.chunk_id for rank in result.wanted_chunk_ranks) != expected_chunk_ids:
+            raise ValueError(f"wanted chunk ranks do not match expected chunks for {result.case_id}")
+        case_ranks = [rank.rank for rank in result.wanted_chunk_ranks]
+        present_ranks = [rank for rank in case_ranks if rank is not None]
+        all_chunk_ranks.extend(present_ranks)
+        if len(present_ranks) == len(case_ranks):
+            case_mean_ranks.append(statistics.mean(present_ranks))
+
+    return WantedChunkRankSummary(
+        chunk_labeled_case_count=len(records_by_case),
+        fully_ranked_case_count=len(case_mean_ranks),
+        wanted_chunk_count=sum(len(result.expected_chunk_ids) for result in records_by_case.values()),
+        ranked_chunk_count=len(all_chunk_ranks),
+        per_case_mean_rank=(
+            statistics.mean(case_mean_ranks)
+            if case_mean_ranks and len(case_mean_ranks) == len(records_by_case)
+            else None
+        ),
+        per_chunk_mean_rank=(
+            statistics.mean(all_chunk_ranks)
+            if all_chunk_ranks
+            and len(all_chunk_ranks)
+            == sum(len(result.expected_chunk_ids) for result in records_by_case.values())
+            else None
+        ),
+    )
+
+
+def _wanted_rank_signature(result: CaseResult) -> tuple[tuple[str, ...], tuple[tuple[str, int | None], ...]]:
+    """Return the rank evidence that must match across runner records for one case."""
+
+    return (
+        tuple(result.expected_chunk_ids),
+        tuple((rank.chunk_id, rank.rank) for rank in result.wanted_chunk_ranks),
+    )
+
+
+def _wanted_chunk_rank_lines(summary: WantedChunkRankSummary) -> list[str]:
+    """Format rank means and coverage for a Markdown report."""
+
+    return [
+        "- Per-case mean rank (the T4b adoption measure): "
+        f"{_mean_or_unavailable(summary.per_case_mean_rank)} across "
+        f"{summary.fully_ranked_case_count}/{summary.chunk_labeled_case_count} "
+        "chunk-labeled cases with every wanted rank.",
+        "- Per-chunk mean rank: "
+        f"{_mean_or_unavailable(summary.per_chunk_mean_rank)} across "
+        f"{summary.ranked_chunk_count}/{summary.wanted_chunk_count} wanted chunks in the candidate pool.",
+        "- Both means are recomputed from `expected_chunk_ids` and `wanted_chunk_ranks` in the paired per-case JSONL file.",
+    ]
+
+
+def _mean_or_unavailable(value: float | None) -> str:
+    """Format a rank mean without treating an absent rank as a measured value."""
+
+    return f"{value:.6f}" if value is not None else "not available"
+
+
 def _regression_note(metrics: Sequence[EvalMetrics], previous_report: Path | None) -> str:
     if previous_report is None:
-        return "No previous report found; this run establishes the local baseline."
+        return "No earlier report written by this command was found; no comparison was made."
     previous_rows = _parse_metric_rows(previous_report)
     drops = []
     skipped = []
+    compared_runner_count = 0
     for row in metrics:
         previous_row = previous_rows.get(row.runner)
         if previous_row is None:
@@ -871,11 +1268,15 @@ def _regression_note(metrics: Sequence[EvalMetrics], previous_report: Path | Non
                 f"{row.runner} case count changed from {previous_cases} to {row.total_cases}"
             )
             continue
+        compared_runner_count += 1
         current_display_rate = float(_rate(row.pass_rate))
         if current_display_rate < previous_rate:
             drops.append(
                 f"{row.runner} pass-rate dropped from {_rate(previous_rate)} to {_rate(row.pass_rate)}"
             )
+    if compared_runner_count == 0:
+        skipped_note = f" Skipped rows: {'; '.join(skipped)}." if skipped else ""
+        return f"No comparable runner rows in `{previous_report.name}`; no comparison was made.{skipped_note}"
     if not drops:
         if skipped:
             return (
@@ -892,31 +1293,65 @@ def _latest_previous_report(
     *,
     is_live_report: bool,
 ) -> Path | None:
-    candidates = sorted(
-        path
-        for path in report_dir.glob("*.md")
-        if path != current_report and path.stem.endswith("-live") is is_live_report
-    )
-    return candidates[-1] if candidates else None
+    current_sort_key = _report_sort_key(current_report)
+    if current_sort_key is None:
+        return None
+    candidates: list[tuple[tuple[str, int], Path]] = []
+    for path in report_dir.glob("*.md"):
+        if not _is_eval_report(path, is_live_report=is_live_report):
+            continue
+        path_sort_key = _report_sort_key(path)
+        if path_sort_key is not None and path_sort_key < current_sort_key:
+            candidates.append((path_sort_key, path))
+    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
 
 
 def _has_live_runner(report: EvalReport) -> bool:
     return any(runner.metrics.runner == LIVE_RUNNER for runner in report.reports)
 
 
-def _default_results_path(report: EvalReport, *, report_date: date) -> Path:
-    """Return the date- and runner-kind-specific JSONL artifact path.
+def _is_eval_report(path: Path, *, is_live_report: bool) -> bool:
+    """Return whether ``path`` has the evaluator's name and marker.
 
     Args:
-        report: Completed report whose runner set determines the filename suffix.
-        report_date: Date used for the paired Markdown report.
+        path: Markdown file considered for a previous-run comparison.
+        is_live_report: Whether the current report is a paid-model run.
 
     Returns:
-        Default JSONL result-artifact path under ``evals/results``.
+        ``True`` only for a timestamped report written by this evaluator with
+        the matching live-run suffix.
     """
 
-    report_kind = "-live" if _has_live_runner(report) else ""
-    return DEFAULT_RESULTS_DIR / f"{report_date.isoformat()}{report_kind}.jsonl"
+    filename_match = REPORT_FILENAME_PATTERN.fullmatch(path.name)
+    if filename_match is None or bool(filename_match.group("live")) != is_live_report:
+        return False
+    try:
+        header_lines = path.read_text(encoding="utf-8").splitlines()[:3]
+    except OSError:
+        return False
+    return REPORT_MARKER in header_lines
+
+
+def _report_sort_key(path: Path) -> tuple[str, int] | None:
+    """Return the evaluator filename's time and duplicate order for comparison."""
+
+    filename_match = REPORT_FILENAME_PATTERN.fullmatch(path.name)
+    if filename_match is None:
+        return None
+    return filename_match.group("timestamp"), int(filename_match.group("duplicate") or "1")
+
+
+def _default_results_path(report_path: Path) -> Path:
+    """Return the paired JSONL artifact path for one written Markdown report.
+
+    Args:
+        report_path: Prepared Markdown report path paired with the JSONL artifact.
+
+    Returns:
+        Timestamp- and runner-kind-specific JSONL path under ``evals/results``.
+    """
+
+    return DEFAULT_RESULTS_DIR / report_path.with_suffix(".jsonl").name
 
 
 def _live_usage_lines(metrics: Sequence[EvalMetrics]) -> list[str]:

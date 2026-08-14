@@ -7,18 +7,23 @@ provider, and persisted for retrieval tests and demos.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import logging
 import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO, cast
 
 import chromadb
 from chromadb.config import Settings
+from pydantic import BaseModel, ValidationError
 
 from deploydesk.config import (
+    EmbeddingMode,
     VectorStoreName,
     configured_database_url,
     configured_embedding_mode,
@@ -27,7 +32,7 @@ from deploydesk.config import (
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
-from deploydesk.embeddings import configured_embedder
+from deploydesk.embeddings import configured_embedder, configured_embedding_model
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import ChunkRecord, DocumentStatus
 
@@ -37,6 +42,7 @@ PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 DEFAULT_CHROMA_DIR = PROJECT_ROOT / ".chroma"
 COLLECTION_NAME = "deploydesk_corpus"
+LOAD_RECORD_FILENAME = "deploydesk-load.json"
 # why: This keeps chunks narrow enough for source-grounded snippets while preserving paragraphs.
 MAX_CHUNK_WORDS = 140
 REPLACEMENT_FIELD_PATTERN = re.compile(
@@ -52,6 +58,26 @@ class ReplacementTargetNotFoundError(ValueError):
 
 class ReplacementCycleError(ValueError):
     """Raised when replacement links never reach an active document."""
+
+
+class IndexLoadRecord(BaseModel):
+    """Details written beside a local index after one completed corpus load.
+
+    Attributes:
+        load_name: Human-readable name for the content loaded into the index.
+        extra_file_sha256: SHA-256 of an optional file added to the load.
+        embedding_model: Identifier of the embedding implementation that wrote vectors.
+        embedding_mode: Configured hash or local embedding mode.
+        vector_store: Store that received the chunks.
+        loaded_at: UTC time when the store write completed.
+    """
+
+    load_name: str
+    extra_file_sha256: str | None = None
+    embedding_model: str
+    embedding_mode: EmbeddingMode
+    vector_store: VectorStoreName
+    loaded_at: datetime
 
 
 @dataclass(frozen=True)
@@ -195,6 +221,12 @@ def ingest_corpus(
         return chunk_count
 
     chunk_count = _ingest_chroma(chunks, texts, embeddings, chroma_dir, embedder.dimension)
+    write_index_load_record(
+        chroma_dir,
+        load_name="plain",
+        extra_file=None,
+        vector_store=selected_store,
+    )
     logger.info(
         "corpus_ingested",
         extra={
@@ -209,6 +241,98 @@ def ingest_corpus(
         },
     )
     return chunk_count
+
+
+def index_load_record_path(chroma_dir: Path) -> Path:
+    """Return the sidecar path used to describe the local index load.
+
+    Args:
+        chroma_dir: Directory containing the local Chroma index.
+
+    Returns:
+        JSON file path adjacent to the Chroma data files.
+    """
+
+    return chroma_dir / LOAD_RECORD_FILENAME
+
+
+def read_index_load_record(chroma_dir: Path) -> IndexLoadRecord | None:
+    """Read the completed local-index load record when it is available.
+
+    Args:
+        chroma_dir: Directory containing the local Chroma index.
+
+    Returns:
+        Parsed load details, or ``None`` when the sidecar is missing or cannot
+        be trusted.
+    """
+
+    record_path = index_load_record_path(chroma_dir)
+    try:
+        return IndexLoadRecord.model_validate_json(record_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValidationError, json.JSONDecodeError) as exc:
+        logger.warning(
+            "index_load_record_unavailable",
+            extra={"record_path": str(record_path), "error_type": type(exc).__name__},
+        )
+        return None
+
+
+def write_index_load_record(
+    chroma_dir: Path,
+    *,
+    load_name: str,
+    extra_file: Path | None,
+    vector_store: VectorStoreName,
+    loaded_at: datetime | None = None,
+) -> IndexLoadRecord:
+    """Write the local-index load details after chunks have been persisted.
+
+    Args:
+        chroma_dir: Directory containing the local Chroma index.
+        load_name: Name for the source material added by this load.
+        extra_file: Optional added file whose SHA-256 identifies its bytes.
+        vector_store: Store that received the chunks.
+        loaded_at: UTC timestamp override used by tests.
+
+    Returns:
+        The record written beside the index.
+
+    Raises:
+        ValueError: If ``load_name`` is blank or ``loaded_at`` has no timezone.
+        OSError: If the sidecar cannot be written.
+    """
+
+    if not load_name.strip():
+        raise ValueError("load_name must not be blank")
+    completed_at = loaded_at or datetime.now(UTC)
+    if completed_at.tzinfo is None:
+        raise ValueError("loaded_at must include a timezone")
+    record = IndexLoadRecord(
+        load_name=load_name,
+        extra_file_sha256=(
+            hashlib.sha256(extra_file.read_bytes()).hexdigest() if extra_file is not None else None
+        ),
+        embedding_model=configured_embedding_model(),
+        embedding_mode=configured_embedding_mode(),
+        vector_store=vector_store,
+        loaded_at=completed_at.astimezone(UTC),
+    )
+    record_path = index_load_record_path(chroma_dir)
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    record_path.write_text(record.model_dump_json() + "\n", encoding="utf-8")
+    logger.info(
+        "index_load_record_written",
+        extra={
+            "record_path": str(record_path),
+            "load_name": record.load_name,
+            "vector_store": record.vector_store,
+            "extra_file_present": extra_file is not None,
+        },
+    )
+    return record
 
 
 def main(

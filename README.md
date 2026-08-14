@@ -620,11 +620,13 @@ python3 -m src.eval --report
 
 This runs every case twice — once through the agent, once through the offline
 fallback — so you can compare them. It writes a Markdown report to
-`evals/reports/YYYY-MM-DD.md` using today's date, and compares it against the
-previous report in that folder. It also writes one JSONL record per case and
-runner to `evals/results/YYYY-MM-DD.jsonl`. The JSONL file keeps the returned
-answer, citations, trace, and pass/fail checks so you can inspect a failure
-without running the model again. Generated result files are ignored by Git.
+`evals/reports/YYYY-MM-DDTHHMMSS.ffffffZ.md`, with the UTC time in its name, and
+compares it only with earlier reports written by this command. It also writes one
+JSONL record per case and runner to the matching name under `evals/results/`. The
+report states the embedding model and mode, answer window, candidate request,
+dataset, commit, worktree state, and local index load. The JSONL file keeps the returned answer,
+citations, trace, wanted-chunk ranks, and pass/fail checks so you can inspect a
+failure without running the model again. Generated result files are ignored by Git.
 
 To save the JSONL evidence somewhere else, choose the path explicitly:
 
@@ -721,12 +723,12 @@ make eval-live
 This uses the real embedding model, refreshes the local index, and sends every
 question to your configured model.
 
-It writes a report to `evals/reports/YYYY-MM-DD-live.md` and a per-case JSONL
-evidence file to `evals/results/YYYY-MM-DD-live.jsonl` — dated today, and kept
-separate from the stand-in reports so the two are never compared against each
-other. The report contains the same checks as option 3, plus the model used, the
-tokens the provider actually reported, the prices you gave, and the total
-estimated cost.
+It writes a report to `evals/reports/YYYY-MM-DDTHHMMSS.ffffffZ-live.md` and a
+per-case JSONL evidence file with the matching name under `evals/results/`. The
+live suffix keeps it separate from stand-in reports, so the two are never
+compared with each other. The report contains the same checks as option 3, plus
+the model used, the tokens the provider actually reported, the prices you gave,
+and the total estimated cost.
 
 **Optional step 7.** Review the saved live run with a different model. This is
 also a paid, human-run command. It makes at least one judge-model call for every
@@ -741,7 +743,7 @@ The judge names its report with today's date. If you run it twice on one day, th
 second run overwrites the first report — commit the first one before re-running,
 or the earlier numbers are gone.
 
-**You need:** a finished `YYYY-MM-DD-live.jsonl` from step 6, an API key, and
+**You need:** a finished `YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl` from step 6, an API key, and
 current prices for the judge model. No Docker and no database.
 
 ```bash
@@ -749,7 +751,7 @@ export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>
 export JUDGE_MODEL=<different-anthropic-model-id>
 export JUDGE_INPUT_USD_PER_MTOK=<current-input-price>
 export JUDGE_OUTPUT_USD_PER_MTOK=<current-output-price>
-python3 -m src.judge --results evals/results/YYYY-MM-DD-live.jsonl \
+python3 -m src.judge --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl \
                      --fixtures-dir data/fixtures
 ```
 
@@ -786,13 +788,13 @@ the other passing cases until it reaches 25. With `--judge`, it also adds any
 evidence cases where the saved code check and the judge give opposite answers.
 They are labeled alongside the sample and published separately later.
 
-**You need:** the finished `YYYY-MM-DD-live.jsonl` file from step 6, and the
+**You need:** the finished `YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl` file from step 6, and the
 matching `YYYY-MM-DD-judge.jsonl` if you use `--judge`. No API key, no Docker,
 and no database.
 
 ```bash
 python3 -m src.validate sample \
-  --results evals/results/YYYY-MM-DD-live.jsonl \
+  --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl \
   --seed 20260803 \
   --labels evals/labels/ \
   --worksheet evals/results/YYYY-MM-DD-label-worksheet.md \
@@ -1034,7 +1036,7 @@ A quick reference for every command mentioned above.
 | `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
 | `python3 -m src.cli --reject <id> --actor <name>` | Rejects a saved action request. It never runs. |
 | `python3 -m src.eval --runner product_mock` | Scores the agent against every case in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
-| `python3 -m src.eval --report` | Scores the agent and the baseline over every dataset case, and saves `evals/reports/<today>.md` plus inspectable per-case JSONL in `evals/results/` |
+| `python3 -m src.eval --report` | Scores the agent and the baseline over every dataset case, and saves a UTC-timestamped Markdown report plus inspectable per-case JSONL in `evals/results/` |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |

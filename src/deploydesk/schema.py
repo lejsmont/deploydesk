@@ -271,6 +271,19 @@ class AnswerRun(BaseModel):
     trace: AnswerTrace
 
 
+class WantedChunkRank(BaseModel):
+    """Rank of one chunk the eval case says a retrieval should find.
+
+    Attributes:
+        chunk_id: Stable source chunk identifier from the eval case.
+        rank: One-based position in the full candidate pool, or ``None`` when
+            the chunk was not among the candidates requested for that run.
+    """
+
+    chunk_id: str
+    rank: int | None = Field(default=None, ge=1)
+
+
 # why: ``eval.py`` imports the answer graph, so the offline judge reads this
 # record from ``schema.py`` instead of importing the eval module.
 class CaseResult(BaseModel):
@@ -296,6 +309,8 @@ class CaseResult(BaseModel):
         escalation_error: Direction of an escalation mismatch, if present.
         retrieved_docs: Corpus documents retrieved for the case.
         retrieved_chunk_ids: Corpus chunk ids retrieved for the case.
+        expected_chunk_ids: Chunk ids the source eval case expects to be found.
+        wanted_chunk_ranks: Positions of expected chunks in the full candidate pool.
         cited_docs: Corpus documents cited by the answer.
         citations: Chunk-level citations returned by the answer.
         tool_names: Read-only tool names recorded in the trace.
@@ -318,6 +333,8 @@ class CaseResult(BaseModel):
     escalation_error: Literal["none", "missed", "over"]
     retrieved_docs: list[str]
     retrieved_chunk_ids: list[str]
+    expected_chunk_ids: list[str] = Field(default_factory=list)
+    wanted_chunk_ranks: list[WantedChunkRank] = Field(default_factory=list)
     cited_docs: list[str]
     citations: list[Citation]
     tool_names: list[str]

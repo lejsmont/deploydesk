@@ -201,7 +201,8 @@ When documents load, `ingest.py` reads each replacement field and writes `status
 rarity-weighted word ranking over the extra candidates it fetched, then gives each chunk the sum
 of its two reciprocal positions. It records that fused order as `base_rank` and moves a replaced
 chunk down when a chunk from its replacement is among the candidates. The fused score stays with
-the chunk while that second ordering rule changes its position.
+the chunk while that second ordering rule changes its position. A local Chroma load also writes a
+small record beside the index: the load name, optional added-file hash, embedding model, and time.
 
 ### Grading answers
 ```mermaid
@@ -221,6 +222,18 @@ is selected, the runner writes the Markdown summary and a JSONL record for every
 runner. Each record keeps the returned answer and citations plus the full trace, including the
 actual retrieval query, ranked hits, and escalation reason, using the
 [`AnswerTrace` contract](../src/deploydesk/schema.py). S5 below walks the whole thing.
+
+### Saving one eval record
+```mermaid
+flowchart LR
+  Eval[eval.py] -- read the completed load record --> Ingest[ingest.py]
+  Eval -- request the full candidate pool --> Retrieve[retrieve.py]
+  Retrieve -- return candidates in rank order --> Eval
+  Eval -- write run details and wanted ranks --> Reports[(evals/reports/*.md + evals/results/*.jsonl)]
+```
+The Markdown report reads the local load record and the values the code used for its answer window
+and candidate request. It also asks Git for the checked-out commit and whether any files had
+changes. Its UTC timestamp keeps two runs on one day separate.
 
 ### Reviewing saved eval evidence
 ```mermaid
@@ -793,7 +806,7 @@ copying them, so they can never disagree.
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the Postgres and pgvector table, wipes and refills it on each load, runs the distance query, and converts distances to scores. Contracts: its docstrings.
 - [`src/deploydesk/pgvector_migration.py`](../src/deploydesk/pgvector_migration.py) - runs the explicit Postgres label migration outside request handling. It does not load documents or answer questions. Contracts: its docstrings.
-- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, and writes them to whichever store is selected. Contracts: its docstrings.
+- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, writes them to whichever store is selected, and records each local Chroma load beside its index. Contracts: its docstrings.
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the live fixture directory, runs the read-only look-ups, checks their fixture dates, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
@@ -805,7 +818,7 @@ copying them, so they can never disagree.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, escalation reason, saved eval and judge records, and the human-label escalation and evidence summaries, plus the shared JSONL case-id loader. Contracts: its docstrings.
 - [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - rebuilds retrieved policy chunks and marks agent citations for the judge prompt and label worksheet. Contracts: its docstrings.
 - [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, runs the human-only live-model mode, compares against the baseline, and writes the Markdown report with per-case JSONL evidence. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, records full candidate-pool ranks for wanted chunks, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
 - [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.

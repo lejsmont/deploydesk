@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 
@@ -13,9 +15,12 @@ from deploydesk.embeddings import embed_text
 from deploydesk.ingest import (
     ReplacementCycleError,
     ReplacementTargetNotFoundError,
+    index_load_record_path,
     load_corpus_chunks,
     load_corpus_docs,
     main,
+    read_index_load_record,
+    write_index_load_record,
 )
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieve import retrieve
@@ -69,6 +74,73 @@ def test_ingest_main_populates_chroma_and_replaces_chunks_on_rerun(tmp_path: Pat
     assert first_output.getvalue() == "Ingested 1 chunks into chroma.\n"
     assert second_output.getvalue() == "Ingested 1 chunks into chroma.\n"
     assert [chunk.text for chunk in chunks] == ["# Refunds\n\nReplacement refund terms."]
+    load_record = read_index_load_record(chroma_dir)
+    assert load_record is not None
+    assert load_record.load_name == "plain"
+    assert load_record.extra_file_sha256 is None
+    assert load_record.embedding_mode == "hash"
+    assert load_record.vector_store == "chroma"
+
+
+def test_index_load_record_hashes_an_added_file_and_keeps_its_utc_time(tmp_path: Path) -> None:
+    """Assert a local-index sidecar identifies an added file by bytes and load time.
+
+    Args:
+        tmp_path: Pytest-managed directory for a load record and added file.
+    """
+
+    chroma_dir = tmp_path / "chroma"
+    added_file = tmp_path / "generated-lines.jsonl"
+    added_file.write_text('{"chunk_id":"sample","line":"one"}\n', encoding="utf-8")
+    loaded_at = datetime(2026, 8, 11, 9, 10, 11, tzinfo=UTC)
+
+    written = write_index_load_record(
+        chroma_dir,
+        load_name="generated-lines",
+        extra_file=added_file,
+        vector_store="chroma",
+        loaded_at=loaded_at,
+    )
+    read_back = read_index_load_record(chroma_dir)
+
+    assert index_load_record_path(chroma_dir).exists()
+    assert read_back == written
+    assert written.extra_file_sha256 == hashlib.sha256(added_file.read_bytes()).hexdigest()
+    assert written.embedding_model == "deploydesk-token-hash-v1"
+    assert written.loaded_at == loaded_at
+
+
+def test_index_load_record_rejects_blank_load_name(tmp_path: Path) -> None:
+    """Assert an index load record names the material that was loaded.
+
+    Args:
+        tmp_path: Pytest-managed directory where no record should be written.
+    """
+
+    with pytest.raises(ValueError, match="load_name must not be blank"):
+        write_index_load_record(
+            tmp_path / "chroma",
+            load_name=" ",
+            extra_file=None,
+            vector_store="chroma",
+        )
+
+
+def test_index_load_record_rejects_naive_load_time(tmp_path: Path) -> None:
+    """Assert a load record refuses a time whose UTC meaning is unknown.
+
+    Args:
+        tmp_path: Pytest-managed directory where no record should be written.
+    """
+
+    with pytest.raises(ValueError, match="loaded_at must include a timezone"):
+        write_index_load_record(
+            tmp_path / "chroma",
+            load_name="plain",
+            extra_file=None,
+            vector_store="chroma",
+            loaded_at=datetime(2026, 8, 11, 9, 10, 11),
+        )
 
 
 def test_load_corpus_rejects_missing_replacement_target(tmp_path: Path) -> None:
