@@ -261,7 +261,11 @@ def test_retrieve_prefers_active_unseen_replacement_document(tmp_path: Path) -> 
     )
     chroma_dir = tmp_path / "chroma"
 
-    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=corpus_dir,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
     chunks = retrieve("lantern maintenance schedule", k=2, chroma_dir=chroma_dir)
 
     assert [chunk.doc_id for chunk in chunks] == [active_name, replaced_name]
@@ -281,7 +285,11 @@ def test_retrieve_applies_replacement_order_with_one_result_window(tmp_path: Pat
     )
     chroma_dir = tmp_path / "chroma"
 
-    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=corpus_dir,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
     chunks = retrieve("lantern maintenance schedule", k=1, chroma_dir=chroma_dir)
 
     assert [chunk.doc_id for chunk in chunks] == [active_name]
@@ -309,7 +317,11 @@ def test_retrieve_replacement_order_survives_document_renaming(tmp_path: Path) -
             replaced_name=replaced_name,
         )
         chroma_dir = tmp_path / f"chroma-{variant_number}"
-        ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+        ingest_corpus(
+            corpus_dir=corpus_dir,
+            chroma_dir=chroma_dir,
+            chunk_summaries=None,
+        )
         chunks = retrieve("lantern maintenance schedule", k=2, chroma_dir=chroma_dir)
         role_by_name = {active_name: "active", replaced_name: "replaced"}
         role_orders.append([role_by_name[chunk.doc_id] for chunk in chunks])
@@ -374,9 +386,17 @@ def test_ingest_chroma_recreates_collection_for_active_embedding_dimension(
     (corpus_dir / "refunds.md").write_text("# Refunds\n\nRefunds are limited.", encoding="utf-8")
     chroma_dir = tmp_path / "chroma"
 
-    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=corpus_dir,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
     monkeypatch.setattr(ingest_module, "configured_embedder", lambda **kwargs: ThreeDimensionEmbedder())
-    ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=corpus_dir,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
 
     store = ChromaVectorStore(chroma_dir)
     assert len(store.query([0.0, 0.5, 1.0], n_results=1)) == 1
@@ -521,7 +541,14 @@ def test_ingest_allows_local_model_download_only_while_warming_corpus(
     monkeypatch.setattr(ingest_module, "configured_embedder", configured_local_embedder)
     monkeypatch.setattr(ingest_module, "_ingest_chroma", ingest_without_chroma)
 
-    assert ingest_corpus(corpus_dir=corpus_dir, chroma_dir=tmp_path / "chroma") == 1
+    assert (
+        ingest_corpus(
+            corpus_dir=corpus_dir,
+            chroma_dir=tmp_path / "chroma",
+            chunk_summaries=None,
+        )
+        == 1
+    )
     assert download_flags == [True]
     assert captured == {"embeddings": [[0.0, 0.5, 1.0]], "embedding_dimension": 3}
 
@@ -740,7 +767,11 @@ def test_pgvector_l2_candidate_ranking_matches_chroma_on_fixture_queries(
     """
 
     chroma_dir = tmp_path / "chroma"
-    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
     chunks = load_corpus_chunks(DEFAULT_CORPUS_DIR)
     store = ExactEuclideanStore(chunks)
 

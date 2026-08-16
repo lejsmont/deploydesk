@@ -11,6 +11,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from deploydesk.config import project_root_from
+
+PROJECT_ROOT = project_root_from(Path(__file__))
+DEFAULT_CHUNK_SUMMARIES_PATH = PROJECT_ROOT / "data" / "chunk-summaries.jsonl"
+
 
 class ChunkSummaryFileError(ValueError):
     """Raised when a chunk-summary file cannot be trusted or matched to the corpus."""
@@ -65,7 +70,7 @@ class ChunkSummaryRecord(BaseModel):
         record_type: Fixed label for a chunk-summary JSONL record.
         chunk_id: Chunk identifier produced by the corpus splitter.
         doc_id: Source document identifier.
-        summary: One line placed before the chunk during an opted-in load.
+        summary: One line placed before the chunk during a summary load.
         chunk_sha256: SHA-256 of the unsummarized chunk text.
     """
 

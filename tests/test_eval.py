@@ -60,6 +60,29 @@ T5_INJECTION_CASE_IDS = {
 }
 
 
+def _ranked_case_result(
+    case_id: str,
+    *,
+    chunk_id: str | None = None,
+    rank: int | None,
+) -> CaseResult:
+    """Build one result with one wanted chunk for rank-report tests."""
+
+    wanted_chunk_id = chunk_id or f"{case_id}.md::chunk-0"
+    return _case_result(
+        case_id,
+        expects_escalation=False,
+        needs_escalation=False,
+    ).model_copy(
+        update={
+            "expected_chunk_ids": [wanted_chunk_id],
+            "wanted_chunk_ranks": [
+                WantedChunkRank(chunk_id=wanted_chunk_id, rank=rank)
+            ],
+        }
+    )
+
+
 def test_default_eval_dataset_covers_required_buckets() -> None:
     """Assert the Ring 1 dataset has enough labeled cases across all buckets."""
 
@@ -250,17 +273,26 @@ def test_label_backed_llm_matches_question_after_prompt_boundary_escaping() -> N
     assert "QUESTION END" in answer_module._build_prompt(case.question, [], [])
 
 
-def test_full_deterministic_eval_matches_recorded_ring3_iteration_metrics(tmp_path: Path) -> None:
-    """Assert the complete product and baseline paths retain their recorded iteration metrics.
+def test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_plain(
+    tmp_path: Path,
+) -> None:
+    """Assert omitted hash-mode ingest retains the same result as an explicit plain load.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
     """
 
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
     report = run_evaluations(
         load_cases(DEFAULT_DATASET_PATH),
-        chroma_dir=tmp_path / "chroma",
+        chroma_dir=chroma_dir,
         runners=RUNNERS,
+        load_corpus_before_run=False,
     )
     metrics = {runner_report.metrics.runner: runner_report.metrics for runner_report in report.reports}
     product = metrics["product_mock"]
@@ -298,6 +330,39 @@ def test_full_deterministic_eval_matches_recorded_ring3_iteration_metrics(tmp_pa
     non_escalating_results = [result for result in product_results if not result.expects_escalation]
     assert len(non_escalating_results) == 32
     assert all(not result.needs_escalation for result in non_escalating_results)
+
+    default_report = run_evaluations(
+        load_cases(DEFAULT_DATASET_PATH),
+        chroma_dir=tmp_path / "default-chroma",
+        runners=RUNNERS,
+    )
+    plain_results_by_runner = {
+        runner_report.metrics.runner: runner_report.results
+        for runner_report in report.reports
+    }
+    default_results_by_runner = {
+        runner_report.metrics.runner: runner_report.results
+        for runner_report in default_report.reports
+    }
+    for runner in RUNNERS:
+        plain_retrieval_failures = {
+            result.case_id
+            for result in plain_results_by_runner[runner]
+            if not result.checks["retrieval_hit"]
+        }
+        default_retrieval_failures = {
+            result.case_id
+            for result in default_results_by_runner[runner]
+            if not result.checks["retrieval_hit"]
+        }
+        plain_failed_cases = {
+            result.case_id for result in plain_results_by_runner[runner] if not result.passed
+        }
+        default_failed_cases = {
+            result.case_id for result in default_results_by_runner[runner] if not result.passed
+        }
+        assert default_retrieval_failures == plain_retrieval_failures
+        assert default_failed_cases == plain_failed_cases
 
 
 def test_results_dump_round_trips_failed_case_evidence(tmp_path: Path) -> None:
@@ -1003,8 +1068,8 @@ def test_usage_delta_rejects_decreasing_cumulative_counters() -> None:
         )
 
 
-def test_default_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Path) -> None:
-    """Assert hash mode keeps chunk-level retrieval except for its listed known miss.
+def test_plain_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Path) -> None:
+    """Assert plain hash mode keeps chunk retrieval except for its listed known miss.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
@@ -1016,7 +1081,11 @@ def test_default_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Pat
         if case.expected_chunk_ids and case.id not in T0_LOW_OVERLAP_CASE_IDS
     ]
     chroma_dir = tmp_path / "chroma"
-    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
 
     missing: set[tuple[str, str]] = set()
     for case in cases:
@@ -1029,8 +1098,8 @@ def test_default_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Pat
             if chunk_id not in retrieved_chunk_ids
         )
 
-    # why: The aggregate hash-mode rate is 52/53 because this exact gold chunk remains outside
-    # the window; keeping the exception explicit prevents a different case from replacing it.
+    # why: This pins the explicit plain comparison and its known miss. The full-path test above
+    # separately proves that omitted hash-mode ingest produces the same failures.
     assert missing == KNOWN_HASH_MODE_RETRIEVAL_MISSES
 
 
@@ -1295,6 +1364,7 @@ def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
     assert "| Commit | `test-commit` |" in rendered
     assert "| Worktree | `modified` |" in rendered
     assert "| Load | `plain` |" in rendered
+    assert "data/chunk-summaries.jsonl` |" not in rendered
     assert "| Load extra file | `none` |" in rendered
     assert "| Load embedding model | `deploydesk-token-hash-v1` |" in rendered
     assert "Per-case mean rank (the T4b adoption measure): " in rendered
@@ -1530,12 +1600,12 @@ def test_eval_refuses_loaded_pgvector_without_embedding_load_record(
     ("argv", "expected_load"),
     [([], True), (["--use-loaded-index"], False)],
 )
-def test_eval_command_selects_default_plain_load_or_existing_index(
+def test_eval_command_selects_default_normal_load_or_existing_index(
     argv: list[str],
     expected_load: bool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert the new command option changes only whether eval loads plain text first.
+    """Assert the command option changes only whether eval runs normal ingestion first.
 
     Args:
         argv: Command arguments for the default or selected-index path.
@@ -1565,6 +1635,24 @@ def test_eval_command_selects_default_plain_load_or_existing_index(
 
     assert exit_code == 0
     assert captured == {"load_corpus_before_run": expected_load}
+
+
+def test_eval_help_says_loaded_index_skips_the_normal_store_load(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Assert command help does not describe the adopted local load as plain.
+
+    Args:
+        capsys: Pytest fixture for reading argparse's standard output.
+    """
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["--help"])
+
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert stopped.value.code == 0
+    assert "instead of replacing it with the normal load for that store" in help_text
+    assert "instead of replacing it with a plain load" not in help_text
 
 
 def test_wanted_chunk_rank_mean_is_unavailable_when_any_wanted_chunk_is_missing() -> None:
@@ -1628,6 +1716,248 @@ def test_wanted_chunk_rank_summary_rejects_rank_ids_that_do_not_match_expected()
 
     with pytest.raises(ValueError, match="wanted chunk ranks do not match expected chunks"):
         eval_module._wanted_chunk_rank_summary([record])
+
+
+def test_report_compares_paired_rank_shape_and_lists_window_edge(
+    tmp_path: Path,
+) -> None:
+    """Assert a report derives movement and risky ranks from the prior paired records.
+
+    Args:
+        tmp_path: Pytest-managed report and result directories.
+    """
+
+    previous_results_once = [
+        _ranked_case_result("largest-gain", rank=5),
+        _ranked_case_result("level", rank=3),
+        _ranked_case_result("largest-loss", rank=1),
+        _ranked_case_result("near-edge", rank=8),
+        _ranked_case_result("outside-window", rank=9),
+    ]
+    current_results_once = [
+        _ranked_case_result("largest-gain", rank=2),
+        _ranked_case_result("level", rank=3),
+        _ranked_case_result("largest-loss", rank=2),
+        _ranked_case_result("near-edge", rank=7),
+        _ranked_case_result("outside-window", rank=9),
+    ]
+    previous_results_other = [
+        result.model_copy(update={"runner": "other"}) for result in previous_results_once
+    ]
+    current_results_other = [
+        result.model_copy(update={"runner": "other"}) for result in current_results_once
+    ]
+    previous_report = EvalReport(
+        dataset_path=DEFAULT_DATASET_PATH,
+        reports=[
+            RunnerReport(
+                metrics=eval_module._summarize("unit", previous_results_once),
+                results=previous_results_once,
+            ),
+            RunnerReport(
+                metrics=eval_module._summarize("other", previous_results_other),
+                results=previous_results_other,
+            ),
+        ],
+    )
+    current_report = EvalReport(
+        dataset_path=DEFAULT_DATASET_PATH,
+        reports=[
+            RunnerReport(
+                metrics=eval_module._summarize("unit", current_results_once),
+                results=current_results_once,
+            ),
+            RunnerReport(
+                metrics=eval_module._summarize("other", current_results_other),
+                results=current_results_other,
+            ),
+        ],
+        run_details=eval_module.EvalRunDetails(
+            embedding_model="test-embedding",
+            embedding_mode="local",
+            answer_window=8,
+            candidate_fetch_count=32,
+            chunk_labeled_case_count=5,
+            wanted_chunk_count=5,
+            vector_store="chroma",
+            chroma_dir=tmp_path / "chroma",
+        ),
+    )
+    report_dir = tmp_path / "reports"
+    results_dir = tmp_path / "results"
+    previous_path = report_dir / "2026-08-14T000000.000000Z.md"
+    previous_path.parent.mkdir()
+    previous_path.write_text(
+        "\n".join(
+            [
+                "# DeployDesk eval report",
+                eval_module.REPORT_MARKER,
+                "| runner | cases | pass-rate |",
+                "| --- | ---: | ---: |",
+                "| unit | 5 | 1.00 |",
+                "| other | 5 | 1.00 |",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    write_results(
+        previous_report,
+        results_path=results_dir / previous_path.with_suffix(".jsonl").name,
+    )
+    current_path = report_dir / "2026-08-16T000000.000000Z.md"
+
+    eval_module._write_report_at_path(
+        current_report,
+        current_path,
+        results_dir=results_dir,
+    )
+
+    rendered = current_path.read_text(encoding="utf-8")
+    assert "| Improved | 2 |" in rendered
+    assert "| Stayed level | 2 |" in rendered
+    assert "| Got worse | 1 |" in rendered
+    assert "`largest-gain` moved from 5.000000 to 2.000000" in rendered
+    assert "`largest-loss` moved from 1.000000 to 2.000000" in rendered
+    assert "`near-edge.md::chunk-0` in `near-edge` (rank 7)" in rendered
+    assert "`outside-window.md::chunk-0` in `outside-window` (rank 9)" in rendered
+
+
+def test_rank_shape_explains_when_no_earlier_report_exists(tmp_path: Path) -> None:
+    """Assert a first report says why it has no movement table.
+
+    Args:
+        tmp_path: Pytest-managed directory passed to the evidence reader.
+    """
+
+    evidence = eval_module._load_previous_rank_evidence(None, tmp_path)
+
+    rendered = "\n".join(
+        eval_module._wanted_rank_shape_lines(
+            [_ranked_case_result("current", rank=1)],
+            previous_rank_evidence=evidence,
+            answer_window=8,
+        )
+    )
+
+    assert "no earlier eval report was found" in rendered
+    assert "| Improved |" not in rendered
+
+
+def test_previous_rank_read_error_names_only_safe_path_and_error_type(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a missing ignored JSONL file cannot put a home path in a report.
+
+    Args:
+        tmp_path: Pytest-managed project root with no prior result file.
+        monkeypatch: Pytest fixture for making the display path project-relative.
+    """
+
+    monkeypatch.setattr(eval_module, "PROJECT_ROOT", tmp_path)
+    previous_report = tmp_path / "evals" / "reports" / "2026-08-14T000000.000000Z.md"
+
+    evidence = eval_module._load_previous_rank_evidence(
+        previous_report,
+        tmp_path / "evals" / "results",
+    )
+
+    assert evidence.problem == (
+        "evals/results/2026-08-14T000000.000000Z.jsonl could not be read: FileNotFoundError"
+    )
+    assert str(tmp_path) not in evidence.problem
+
+
+def test_previous_rank_read_error_hides_directory_outside_project(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a configured results directory cannot expose its absolute path.
+
+    Args:
+        tmp_path: Pytest-managed parent for separate project and results directories.
+        monkeypatch: Pytest fixture for setting the temporary project root.
+    """
+
+    project_root = tmp_path / "project"
+    outside_results_dir = tmp_path / "private-results"
+    monkeypatch.setattr(eval_module, "PROJECT_ROOT", project_root)
+    previous_report = project_root / "evals" / "reports" / "2026-08-14T000000.000000Z.md"
+
+    evidence = eval_module._load_previous_rank_evidence(
+        previous_report,
+        outside_results_dir,
+    )
+
+    assert evidence.problem == (
+        "2026-08-14T000000.000000Z.jsonl could not be read: FileNotFoundError"
+    )
+    assert str(outside_results_dir) not in evidence.problem
+
+
+def test_rank_shape_refuses_different_case_sets() -> None:
+    """Assert case additions or removals cannot produce a partial movement table."""
+
+    evidence = eval_module._PreviousRankEvidence(
+        path=Path("previous.jsonl"),
+        results=(_ranked_case_result("previous", rank=1),),
+        problem=None,
+    )
+
+    rendered = "\n".join(
+        eval_module._wanted_rank_shape_lines(
+            [_ranked_case_result("current", rank=1)],
+            previous_rank_evidence=evidence,
+            answer_window=8,
+        )
+    )
+
+    assert "different chunk-labeled cases" in rendered
+    assert "| Improved |" not in rendered
+
+
+def test_rank_shape_refuses_changed_wanted_chunk_ids() -> None:
+    """Assert changed labels cannot be presented as ranking movement."""
+
+    evidence = eval_module._PreviousRankEvidence(
+        path=Path("previous.jsonl"),
+        results=(
+            _ranked_case_result("same-case", chunk_id="old.md::chunk-0", rank=1),
+        ),
+        problem=None,
+    )
+
+    rendered = "\n".join(
+        eval_module._wanted_rank_shape_lines(
+            [_ranked_case_result("same-case", chunk_id="new.md::chunk-0", rank=1)],
+            previous_rank_evidence=evidence,
+            answer_window=8,
+        )
+    )
+
+    assert "wanted chunk ids changed for: `same-case`" in rendered
+    assert "| Improved |" not in rendered
+
+
+def test_rank_shape_refuses_case_with_missing_candidate_rank() -> None:
+    """Assert an absent wanted chunk cannot silently disappear from movement counts."""
+
+    evidence = eval_module._PreviousRankEvidence(
+        path=Path("previous.jsonl"),
+        results=(_ranked_case_result("missing-rank", rank=1),),
+        problem=None,
+    )
+
+    rendered = "\n".join(
+        eval_module._wanted_rank_shape_lines(
+            [_ranked_case_result("missing-rank", rank=None)],
+            previous_rank_evidence=evidence,
+            answer_window=8,
+        )
+    )
+
+    assert "absent from the candidate pool for: `missing-rank`" in rendered
+    assert "| Improved |" not in rendered
 
 
 def test_report_path_rejects_naive_report_time(tmp_path: Path) -> None:
@@ -1806,10 +2136,15 @@ def test_eval_cli_writes_results_before_report_render_failure(
 
         return completed_report
 
-    def failed_render(report: EvalReport, *, previous_report: Path | None) -> str:
+    def failed_render(
+        report: EvalReport,
+        *,
+        previous_report: Path | None,
+        previous_rank_evidence: eval_module._PreviousRankEvidence,
+    ) -> str:
         """Stop after the saved evidence to simulate malformed rank evidence."""
 
-        del report, previous_report
+        del report, previous_report, previous_rank_evidence
         raise ValueError("rank evidence cannot render")
 
     monkeypatch.setattr(eval_module, "run_evaluations", completed_eval)

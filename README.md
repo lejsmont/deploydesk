@@ -990,6 +990,8 @@ EMBEDDINGS=local python3 -m src.ingest
 
 The first run downloads `BAAI/bge-small-en-v1.5` — about 65 MB — into a
 `.fastembed` folder. To use a different location, set `EMBEDDING_MODEL_CACHE`.
+The load also puts the checked-in model-written summary before each chunk in the local index.
+Add `--no-chunk-summaries` when you specifically need the original corpus text by itself.
 
 **Step 3.** Check it landed:
 
@@ -1020,16 +1022,26 @@ Two things worth knowing:
 
 More on the tradeoff: [ADR-0008](docs/adr/0008-local-embedding-model.md).
 
-## Comparing one-line chunk summaries
+## Using one-line chunk summaries
 
-This experiment asks whether a short line placed before each policy chunk moves wanted text
-closer to the top of search results. Writing the lines calls a paid model. Loading and scoring
-them make no paid language-model API call. A normal load remains the default, so no production
-or test command starts using the lines just because the file exists.
+Chroma loads with `EMBEDDINGS=local` now put the checked line from
+`data/chunk-summaries.jsonl` before each policy chunk by default. Hash-mode and PostgreSQL loads
+stay plain unless a person passes an explicit summary file to Chroma.
+The checked-in file says `claude-haiku-4-5-20251001` wrote these lines. Its first record is the
+source of truth for the exact model and UTC date.
+[ADR-0019](docs/adr/0019-chunk-summary-retrieval.md) records the adoption
+decision, and the measured evidence stays under `evals/reports/` and `evals/rag-optimization/`.
 
-**You need:** Python 3, `pip`, an Anthropic model id and API key, and the local embedding model.
-No Docker or database is needed. Install the project and download the embedding model by following
-steps 1 through 3 under test option 4 above.
+This result does not prove that summaries improve every search collection. It covers one small
+synthetic corpus, one embedding model, and summaries written by one model on one day. Different
+summary lines can produce different rankings. Writing replacement lines calls a paid model;
+loading and scoring the checked-in lines make no paid language-model API call.
+
+**You need:** Python 3, `pip`, and the local embedding model to load and score the checked-in
+lines. No Anthropic API key is needed to load or score them, and no Docker or database is needed.
+Install the project and download the embedding model by following steps 1 through 3 under test
+option 4 above. Writing replacement lines is separate: Steps 1 through 3 below also need an
+Anthropic model id and API key.
 
 **Step 1.** Set `DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY` in `.env` or in your shell. The writer
 uses the same settings as a live answer, but it saves only the model name, never the key.
@@ -1058,38 +1070,44 @@ run the same command again: it checks the model and full-corpus hash before skip
 completed. Editing even an unsummarized paragraph refuses the restart. The final JSONL file is
 replaced only after every chunk has a summary.
 
-**Step 4.** Measure a plain load first:
+**Step 4.** Load the adopted lines into local Chroma:
 
 ```bash
 EMBEDDINGS=local python3 -m src.ingest
 EMBEDDINGS=local python3 -m src.eval --use-loaded-index --report
 ```
 
-Keep that report. The eval option scores the index already on disk after checking that its saved
-embedding mode and model match the current settings. A missing or different load record stops
-before retrieval. This option requires local Chroma; PostgreSQL does not yet record the values it
-would need to check. Without this option, eval replaces the selected index with a plain load before
-scoring.
+Ingestion checks that the file covers every current chunk once and that every text hash still
+matches. A valid line is placed before the chunk for both vector search and word ranking. The
+index record and report name the file and its SHA-256. The eval option scores the index already on
+disk after checking that its saved embedding mode and model match the current settings. A missing
+or different load record stops before retrieval. This option requires local Chroma.
 
-**Step 5.** Load and measure the lines:
+**Step 5.** Load plain chunks when you need the old input for a comparison:
 
 ```bash
-EMBEDDINGS=local python3 -m src.ingest --chunk-summaries data/chunk-summaries.jsonl
-EMBEDDINGS=local python3 -m src.eval --use-loaded-index --report
+EMBEDDINGS=local python3 -m src.ingest --no-chunk-summaries
 ```
 
-Loading checks that the file covers every current chunk once and that every text hash still
-matches. A mismatch stops the load. A valid line is placed before the chunk for both vector
-search and word ranking. The index record and report name the file and its SHA-256. This option
-currently requires the local Chroma index; PostgreSQL loads refuse it because PostgreSQL does not
-yet retain the summary file and hash.
+To test another complete summary file instead, use:
 
-**Step 6.** Open the two UTC-named Markdown files under `evals/reports/` and compare the per-case
-mean wanted-chunk rank. Lower is better. Also check that every wanted chunk remains inside the
-answer window and that neither runner's displayed precision changes. The paired JSONL files under
-`evals/results/` keep the per-case ranks and the exact retrieved text seen by the answerer. The
-offline judge and human-label worksheet use that saved text, including summary lines. Those
-generated result files are ignored by Git.
+```bash
+EMBEDDINGS=local python3 -m src.ingest --chunk-summaries <path>
+```
+
+Summary files require the local Chroma index. PostgreSQL uses plain chunks when no summary option
+is supplied and refuses an explicit summary file. PostgreSQL does not yet record which load it
+holds, including the summary file and hash needed to identify a summary load.
+
+**Step 6.** For another comparison, load each input in turn and run
+`python3 -m src.eval --use-loaded-index --report` after each load. Open the two UTC-named Markdown
+files under `evals/reports/` and compare the per-case mean wanted-chunk rank. Lower is better. When
+the earlier report's paired JSONL file is present, the later report also counts cases that improved,
+stayed level, or got worse, names the largest move each way, and lists wanted chunks in the last two
+answer positions or outside the answer window. Check that neither runner's displayed precision
+changes. The paired JSONL files under `evals/results/` keep the per-case ranks and the exact
+retrieved text seen by the answerer. The offline judge and human-label worksheet use that saved text,
+including summary lines. Those generated result files are ignored by Git.
 
 ---
 
@@ -1101,7 +1119,7 @@ A quick reference for every command mentioned above.
 | --- | --- |
 | `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one line per current chunk. Calls no model. |
 | `python3 -m src.summarize_chunks --confirm-paid-api` | Human-only paid command that writes the checked chunk-summary data file. |
-| `python3 -m src.ingest` | Wipes and refills the search index from the policy documents. Add `--chunk-summaries <path>` to opt into checked one-line prefixes for a local Chroma load. |
+| `python3 -m src.ingest` | Wipes and refills the search index. Chroma with `EMBEDDINGS=local` uses the adopted summary file by default; hash mode and PostgreSQL stay plain. Add `--no-chunk-summaries` for plain chunks or `--chunk-summaries <path>` for another complete local-Chroma file. |
 | `python3 -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
 | `python3 -m src.migrate_pgvector` | Adds the replacement-label columns to an existing Postgres search table. Safe to run repeatedly after ingestion has created the table. |
 | `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
@@ -1209,10 +1227,15 @@ same order as the local index.
 
 Being honest about the gaps is more useful than a clean scoreboard.
 
-- **Retrieval can still miss a needed passage when its inputs change.** Search combines
-  vector meaning with words that are rare among the retrieved candidates, then moves an old
-  document below its replacement when both are present. The answer window remains load-bearing:
-  changing the corpus, embedding mode, or `RETRIEVE_K` requires a new measurement.
+- **Retrieval evidence comes from one narrow setup.** With the local embedding model used for the
+  adoption report, the frozen evaluation finds every wanted passage and the summary lines move
+  wanted text nearer the top. An explicit hash-mode summary experiment performed worse than the
+  plain hash load, so omitted hash-mode ingest stays plain. Neither result proves what will happen
+  in another collection. The adoption evidence covers one small synthetic corpus, one embedding
+  model, and summaries written by one model on one day. Different summary lines can produce
+  different rankings. Search still depends on the corpus, embedding mode, and `RETRIEVE_K`, so
+  changing any of them requires a new measurement. Summaries work only with the local index today;
+  PostgreSQL does not yet record which load it holds.
 - **The real model makes the wrong handoff decision in both directions.** It
   misses handoffs it should make, including some prompt-injection cases, and asks
   for a person when none is needed. Escalation is its weakest score, well below its

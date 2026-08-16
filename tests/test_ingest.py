@@ -21,6 +21,7 @@ from deploydesk.chunk_summary_file import (
 )
 from deploydesk.embeddings import embed_text
 from deploydesk.ingest import (
+    ADOPTED_CHUNK_SUMMARIES,
     ChunkSummaryStoreNotSupportedError,
     ReplacementCycleError,
     ReplacementTargetNotFoundError,
@@ -89,6 +90,7 @@ def test_ingest_main_populates_chroma_and_replaces_chunks_on_rerun(tmp_path: Pat
             str(chroma_dir),
             "--store",
             "chroma",
+            "--no-chunk-summaries",
         ],
         output=first_output,
         error=StringIO(),
@@ -104,6 +106,7 @@ def test_ingest_main_populates_chroma_and_replaces_chunks_on_rerun(tmp_path: Pat
             str(chroma_dir),
             "--store",
             "chroma",
+            "--no-chunk-summaries",
         ],
         output=second_output,
         error=StringIO(),
@@ -205,6 +208,88 @@ def test_summary_load_rejects_text_changed_after_summary_was_written(tmp_path: P
         add_chunk_summaries(chunks, summary_path)
 
 
+def test_default_summary_mismatch_names_plain_load_recovery(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert an unrelated corpus gets a usable recovery command, not only chunk ids.
+
+    Args:
+        tmp_path: Pytest-managed corpus and Chroma directories.
+        monkeypatch: Pytest fixture for selecting the adopted embedding configuration.
+    """
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "other-policy.md").write_text(
+        "# Other policy\n\nThis corpus has no records in the adopted summary file.",
+        encoding="utf-8",
+    )
+    error = StringIO()
+
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    exit_code = main(
+        [
+            "--corpus-dir",
+            str(corpus_dir),
+            "--chroma-dir",
+            str(tmp_path / "chroma"),
+            "--store",
+            "chroma",
+        ],
+        output=StringIO(),
+        error=error,
+    )
+
+    message = error.getvalue()
+    assert exit_code == 1
+    assert str(ingest_module.DEFAULT_CHUNK_SUMMARIES_PATH) in message
+    assert "--no-chunk-summaries" in message
+
+
+def test_hash_chroma_load_stays_plain_when_summary_option_is_omitted(
+    tmp_path: Path,
+) -> None:
+    """Assert the unmeasured hash configuration does not adopt summary text.
+
+    Args:
+        tmp_path: Pytest-managed corpus and Chroma directories.
+    """
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "policy.md").write_text(
+        "# Policy\n\nThe original policy body.",
+        encoding="utf-8",
+    )
+    chunks = load_corpus_chunks(corpus_dir)
+    chroma_dir = tmp_path / "chroma"
+
+    exit_code = main(
+        [
+            "--corpus-dir",
+            str(corpus_dir),
+            "--chroma-dir",
+            str(tmp_path / "chroma"),
+            "--store",
+            "chroma",
+        ],
+        output=StringIO(),
+        error=StringIO(),
+    )
+
+    stored = ChromaVectorStore(chroma_dir).query(
+        embed_text("original policy body"),
+        n_results=1,
+    )
+    load_record = read_index_load_record(chroma_dir)
+    assert exit_code == 0
+    assert stored[0].text == chunks[0]["text"]
+    assert load_record is not None
+    assert load_record.load_name == "plain"
+    assert load_record.extra_file_path is None
+
+
 def test_summary_load_prefixes_embedding_input_and_stored_word_ranking_text(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -263,7 +348,7 @@ def test_summary_load_prefixes_embedding_input_and_stored_word_ranking_text(
 
 
 def test_plain_load_keeps_chunk_text_unchanged(tmp_path: Path) -> None:
-    """Assert omitting the summary option retains today's stored chunk text."""
+    """Assert the plain-load choice retains the corpus chunk text."""
 
     corpus_dir = tmp_path / "corpus"
     corpus_dir.mkdir()
@@ -274,7 +359,11 @@ def test_plain_load_keeps_chunk_text_unchanged(tmp_path: Path) -> None:
     expected_chunks = load_corpus_chunks(corpus_dir)
     chroma_dir = tmp_path / "chroma"
 
-    ingest_module.ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    ingest_module.ingest_corpus(
+        corpus_dir=corpus_dir,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
     candidates = ChromaVectorStore(chroma_dir).query(
         embed_text("plain policy paragraph"),
         n_results=len(expected_chunks),
@@ -283,6 +372,70 @@ def test_plain_load_keeps_chunk_text_unchanged(tmp_path: Path) -> None:
     assert {candidate.chunk_id: candidate.text for candidate in candidates} == {
         chunk["chunk_id"]: chunk["text"] for chunk in expected_chunks
     }
+
+
+def test_local_embedding_chroma_load_uses_adopted_chunk_summaries_by_default(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the measured embedding configuration prefixes the adopted file.
+
+    Args:
+        tmp_path: Pytest-managed corpus, summary, and Chroma directories.
+        monkeypatch: Pytest fixture for replacing the checked-in summary path.
+    """
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "policy.md").write_text(
+        "# Policy\n\nCurrent policy body.",
+        encoding="utf-8",
+    )
+    chunks = load_corpus_chunks(corpus_dir)
+    summary_path = _write_summary_file(tmp_path / "summaries.jsonl", chunks)
+
+    class FixedLocalEmbedder:
+        """Return test vectors without downloading the configured local model."""
+
+        dimension = 2
+
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            """Return one same-sized vector per supplied chunk text."""
+
+            return [[0.0, 0.0] for _text in texts]
+
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(ingest_module, "DEFAULT_CHUNK_SUMMARIES_PATH", summary_path)
+    monkeypatch.setattr(
+        ingest_module,
+        "configured_embedder",
+        lambda *, allow_model_download: FixedLocalEmbedder(),
+    )
+    chroma_dir = tmp_path / "chroma"
+
+    exit_code = main(
+        [
+            "--corpus-dir",
+            str(corpus_dir),
+            "--chroma-dir",
+            str(chroma_dir),
+            "--store",
+            "chroma",
+        ],
+        output=StringIO(),
+        error=StringIO(),
+    )
+
+    stored = ChromaVectorStore(chroma_dir).query(
+        [0.0, 0.0],
+        n_results=1,
+    )
+    load_record = read_index_load_record(chroma_dir)
+    assert exit_code == 0
+    assert stored[0].text == f"Summary for {chunks[0]['chunk_id']}\n\n{chunks[0]['text']}"
+    assert load_record is not None
+    assert load_record.load_name == "chunk summaries"
+    assert load_record.extra_file_path == str(summary_path)
 
 
 def test_summary_load_does_not_import_model_client_module(tmp_path: Path) -> None:
@@ -402,7 +555,11 @@ def test_ingest_resolves_replacement_chain_to_last_active_document(tmp_path: Pat
     )
     chroma_dir = tmp_path / "chroma"
 
-    ingest_module.ingest_corpus(corpus_dir=corpus_dir, chroma_dir=chroma_dir)
+    ingest_module.ingest_corpus(
+        corpus_dir=corpus_dir,
+        chroma_dir=chroma_dir,
+        chunk_summaries=None,
+    )
     candidates = ChromaVectorStore(chroma_dir).query(
         embed_text("current operator questions"),
         n_results=3,
@@ -476,7 +633,7 @@ def test_ingest_main_passes_pgvector_overrides_to_shared_implementation(
         chroma_dir: Path,
         vector_store: str,
         database_url: str,
-        chunk_summaries: Path | None,
+        chunk_summaries: ingest_module.ChunkSummarySelection,
     ) -> int:
         """Capture command parameters instead of connecting to Postgres."""
 
@@ -515,7 +672,7 @@ def test_ingest_main_passes_pgvector_overrides_to_shared_implementation(
         "chroma_dir": tmp_path / "chroma",
         "vector_store": "pgvector",
         "database_url": "postgresql://example",
-        "chunk_summaries": None,
+        "chunk_summaries": ADOPTED_CHUNK_SUMMARIES,
     }
     assert output.getvalue() == "Ingested 3 chunks into pgvector.\n"
 
@@ -537,7 +694,7 @@ def test_ingest_main_uses_configured_store_when_not_overridden(
         chroma_dir: Path,
         vector_store: str,
         database_url: str | None,
-        chunk_summaries: Path | None,
+        chunk_summaries: ingest_module.ChunkSummarySelection,
     ) -> int:
         """Capture the configured store selection without connecting to Postgres."""
 
@@ -555,7 +712,7 @@ def test_ingest_main_uses_configured_store_when_not_overridden(
     assert captured == {
         "vector_store": "pgvector",
         "database_url": None,
-        "chunk_summaries": None,
+        "chunk_summaries": ADOPTED_CHUNK_SUMMARIES,
     }
 
 

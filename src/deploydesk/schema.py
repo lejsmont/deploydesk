@@ -7,6 +7,7 @@ how answers were generated.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -467,6 +468,8 @@ def load_case_id_records[T: BaseModel](
     model: type[T],
     *,
     label: str,
+    identity: Callable[[T], Hashable] | None = None,
+    identity_name: str = "case_id",
 ) -> list[T]:
     """Load unique JSONL records that each name one case id.
 
@@ -474,19 +477,23 @@ def load_case_id_records[T: BaseModel](
         path: JSONL artifact to read.
         model: Pydantic model used to validate each nonblank line.
         label: Singular record name used when one JSONL line is invalid.
+        identity: Optional record identity used instead of ``case_id`` when
+            checking for duplicates.
+        identity_name: Plain name for the fields used by the duplicate check.
 
     Returns:
         Parsed records in file order.
 
     Raises:
-        ValueError: If a nonblank JSONL line is invalid or repeats a case id.
+        ValueError: If a nonblank JSONL line is invalid or repeats the selected
+            record identity, which is the case id by default.
 
     Assumes:
         Every ``model`` record has one string ``case_id`` field.
     """
 
     records: list[T] = []
-    seen_case_ids: set[str] = set()
+    seen_identities: set[Hashable] = set()
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
@@ -496,27 +503,51 @@ def load_case_id_records[T: BaseModel](
             raise ValueError(f"invalid {label} at {path}:{line_number}") from exc
         # why: The generic Pydantic type knows how to parse a record, not its field names.
         case_id = cast(str, getattr(record, "case_id"))  # noqa: B009
-        if case_id in seen_case_ids:
-            raise ValueError(f"duplicate case_id in {path}: {case_id}")
-        seen_case_ids.add(case_id)
+        record_identity = identity(record) if identity is not None else case_id
+        if record_identity in seen_identities:
+            displayed_identity = repr(record_identity) if identity is not None else case_id
+            raise ValueError(
+                f"duplicate {identity_name} in {path}: {displayed_identity}"
+            )
+        seen_identities.add(record_identity)
         records.append(record)
     return records
 
 
-def load_case_results(results_path: Path) -> list[CaseResult]:
+def load_case_results(
+    results_path: Path,
+    *,
+    allow_multiple_runners: bool = False,
+) -> list[CaseResult]:
     """Load unique stored eval results from a JSONL evidence artifact.
 
     Args:
         results_path: JSONL file emitted with an eval report.
+        allow_multiple_runners: Permit one record for each case and runner.
 
     Returns:
         Parsed result records in file order.
 
     Raises:
-        ValueError: If a nonblank JSONL line is invalid or repeats a case id.
+        ValueError: If a nonblank JSONL line is invalid, or repeats a case id
+            for the same runner when multiple runners are allowed.
 
     Assumes:
-        Each record in one dump has one case id, so no case id names two answers.
+        Judge and worksheet inputs leave ``allow_multiple_runners`` false so one
+        case id cannot name two answers.
     """
 
-    return load_case_id_records(results_path, CaseResult, label="result")
+    # why: Eval reports intentionally save the same retrieval ranks once per runner,
+    # while judge inputs must keep their older one-answer-per-case check.
+    identity = (
+        (lambda result: (result.runner, result.case_id))
+        if allow_multiple_runners
+        else None
+    )
+    return load_case_id_records(
+        results_path,
+        CaseResult,
+        label="result",
+        identity=identity,
+        identity_name="runner and case_id" if allow_multiple_runners else "case_id",
+    )

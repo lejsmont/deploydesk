@@ -751,6 +751,26 @@ def test_load_case_results_rejects_duplicate_case_ids(tmp_path: Path) -> None:
         load_case_results(duplicate_path)
 
 
+def test_multi_runner_result_loader_names_duplicate_runner_and_case_id(
+    tmp_path: Path,
+) -> None:
+    """Assert a repeated runner record names both fields that must be unique.
+
+    Args:
+        tmp_path: Pytest-managed directory for the duplicate JSONL file.
+    """
+
+    record = SAMPLE_RESULTS_PATH.read_text(encoding="utf-8")
+    duplicate_path = tmp_path / "duplicate-runner.jsonl"
+    duplicate_path.write_text(record + record, encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match=r"duplicate runner and case_id.*\('product_mock', 'sample-renewal-refund'\)",
+    ):
+        load_case_results(duplicate_path, allow_multiple_runners=True)
+
+
 def test_load_case_results_rejects_malformed_jsonl(tmp_path: Path) -> None:
     """Assert invalid evidence has no usable case record.
 

@@ -1,6 +1,31 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-16 — Report rank shape beside its mean
+
+Context: attempt 2 improved the mean wanted-chunk rank but made eight cases worse, including
+three whose wanted chunks moved from rank 1 to rank 3 or 4. The aggregate improvement hid those
+losses until someone checked the per-case ranks by hand. The tracked
+[`attempt-2 rank file`](evals/rag-optimization/2026-08-10-t4-attempt-2-gold-ranks.json) keeps
+those movements.
+
+Lesson: the eval report must read the prior paired JSONL file and automatically report how many
+cases improved, stayed level, and got worse beside the mean. It also names the largest move in
+both directions and lists every wanted chunk near or beyond the answer-window edge. The average
+says whether the center moved; the shape says what that movement cost.
+
+## 2026-08-16 — An adopted search input can hurt the hash stand-in
+
+Context: the summary lines were adopted from a comparison made with the local embedding model.
+Applying that file by default under the fast hash stand-in would lose an additional wanted passage
+compared with the plain hash load, and both eval runners would lose that case. Omitted hash-mode
+ingest therefore stays plain, and the automated regression test compares it with an explicit plain
+load.
+
+Lesson: scope an adopted search input to the embedding configuration that was measured. Keep an
+explicit file option for experiments in other modes, but do not turn their unreviewed cost into a
+default.
+
 ## 2026-08-16 — A paid batch needs a restart file before its first call
 
 Context: chunk-summary generation wrote all records only after the last model call. If call 30

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TextIO
 
 from deploydesk.chunk_summary_file import (
+    DEFAULT_CHUNK_SUMMARIES_PATH,
     ChunkSummaryFileError,
     ChunkSummaryRecord,
     ChunkSummarySource,
@@ -21,12 +22,7 @@ from deploydesk.chunk_summary_file import (
     load_chunk_summary_file,
     write_chunk_summary_file,
 )
-from deploydesk.config import (
-    configured_llm_api_key,
-    configured_llm_model,
-    load_local_env,
-    project_root_from,
-)
+from deploydesk.config import configured_llm_api_key, configured_llm_model, load_local_env
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, load_corpus_chunks, load_corpus_docs
 from deploydesk.llm import AnthropicLLMClient, LLMClient
 from deploydesk.prompting import escape_prompt_boundaries
@@ -34,8 +30,6 @@ from deploydesk.retrieval.store import ChunkRecord
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = project_root_from(Path(__file__))
-DEFAULT_CHUNK_SUMMARIES_PATH = PROJECT_ROOT / "data" / "chunk-summaries.jsonl"
 SUMMARY_PROMPT_MARKERS = (
     "DOCUMENT_START",
     "DOCUMENT_END",

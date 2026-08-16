@@ -15,6 +15,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any, TextIO, cast
 
@@ -23,6 +24,7 @@ from chromadb.config import Settings
 from pydantic import BaseModel, ValidationError
 
 from deploydesk.chunk_summary_file import (
+    DEFAULT_CHUNK_SUMMARIES_PATH,
     ChunkSummaryFileError,
     StaleChunkSummaryError,
     chunk_text_sha256,
@@ -68,6 +70,19 @@ class ReplacementCycleError(ValueError):
 
 class ChunkSummaryStoreNotSupportedError(ValueError):
     """Raised when chunk summaries are requested for a store with no load record."""
+
+
+class ChunkSummaryDefault(Enum):
+    """Named summary choices that are neither a file nor an explicit plain load."""
+
+    ADOPTED = "adopted"
+
+
+# why: ``None`` must keep meaning an explicit plain load. This third value lets an
+# omitted CLI option follow the measured local-embedding default without changing hash or
+# PostgreSQL loads.
+ADOPTED_CHUNK_SUMMARIES = ChunkSummaryDefault.ADOPTED
+type ChunkSummarySelection = Path | ChunkSummaryDefault | None
 
 
 class IndexLoadRecord(BaseModel):
@@ -184,7 +199,7 @@ def ingest_corpus(
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     vector_store: VectorStoreName | None = None,
     database_url: str | None = None,
-    chunk_summaries: Path | None = None,
+    chunk_summaries: ChunkSummarySelection = ADOPTED_CHUNK_SUMMARIES,
 ) -> int:
     """Persist the Markdown corpus as embedded chunks in the configured store.
 
@@ -193,8 +208,11 @@ def ingest_corpus(
         chroma_dir: Directory where the Chroma collection should be persisted.
         vector_store: Optional adapter override. Defaults to ``VECTOR_STORE``.
         database_url: Optional Postgres URL override for pgvector ingestion.
-        chunk_summaries: Optional JSONL file whose one-line summaries are
-            placed before their current chunks for this load only.
+        chunk_summaries: JSONL file whose one-line summaries are placed before
+            their current chunks. ``ADOPTED_CHUNK_SUMMARIES`` uses the adopted
+            file for Chroma with local embeddings and plain chunks for hash
+            embeddings or PostgreSQL. Passing ``None`` requests plain chunks
+            for every configuration.
 
     Returns:
         Number of chunks written to the collection.
@@ -202,7 +220,7 @@ def ingest_corpus(
     Raises:
         ChunkSummaryStoreNotSupportedError: If chunk summaries are requested
             for PostgreSQL, which cannot yet record their source file and hash.
-        ChunkSummaryFileError: If the optional summary file cannot be matched
+        ChunkSummaryFileError: If the selected summary file cannot be matched
             exactly to the current corpus chunks.
         ValueError: If no Markdown documents or chunks are available.
 
@@ -211,7 +229,8 @@ def ingest_corpus(
     """
 
     selected_store = vector_store or configured_vector_store()
-    if selected_store == "pgvector" and chunk_summaries is not None:
+    selected_summaries = _chunk_summaries_for_load(selected_store, chunk_summaries)
+    if selected_store == "pgvector" and selected_summaries is not None:
         raise ChunkSummaryStoreNotSupportedError(
             "chunk summaries require the local Chroma index because PostgreSQL "
             "does not yet record the summary file and hash"
@@ -223,8 +242,8 @@ def ingest_corpus(
         raise ValueError(f"no chunks produced from {corpus_dir}")
 
     indexed_chunks = (
-        add_chunk_summaries(chunks, chunk_summaries)
-        if chunk_summaries is not None
+        add_chunk_summaries(chunks, selected_summaries)
+        if selected_summaries is not None
         else chunks
     )
     texts = [chunk["text"] for chunk in indexed_chunks]
@@ -259,8 +278,8 @@ def ingest_corpus(
     )
     write_index_load_record(
         chroma_dir,
-        load_name="chunk summaries" if chunk_summaries is not None else "plain",
-        extra_file=chunk_summaries,
+        load_name="chunk summaries" if selected_summaries is not None else "plain",
+        extra_file=selected_summaries,
         vector_store=selected_store,
     )
     logger.info(
@@ -274,7 +293,9 @@ def ingest_corpus(
             "embedding_dimension": embedder.dimension,
             "embedding_mode": configured_embedding_mode(),
             "vector_store": selected_store,
-            "chunk_summaries": str(chunk_summaries) if chunk_summaries is not None else None,
+            "chunk_summaries": (
+                str(selected_summaries) if selected_summaries is not None else None
+            ),
         },
     )
     return chunk_count
@@ -311,7 +332,12 @@ def add_chunk_summaries(chunks: list[ChunkRecord], summary_path: Path) -> list[C
             details.append("missing: " + ", ".join(missing_ids))
         if unknown_ids:
             details.append("unknown: " + ", ".join(unknown_ids))
-        raise ChunkSummaryFileError("chunk-summary ids do not match the corpus; " + "; ".join(details))
+        raise ChunkSummaryFileError(
+            f"chunk-summary ids in {summary_path} do not match the corpus; "
+            + "; ".join(details)
+            + ". Use --no-chunk-summaries for a plain load, or use "
+            "--chunk-summaries <path> with a complete file for this corpus."
+        )
 
     indexed_chunks: list[ChunkRecord] = []
     for chunk in chunks:
@@ -491,12 +517,46 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--database-url",
         help="Override DATABASE_URL for a pgvector ingestion run.",
     )
-    parser.add_argument(
+    summary_group = parser.add_mutually_exclusive_group()
+    summary_group.add_argument(
         "--chunk-summaries",
         type=Path,
-        help="Put each checked summary line before its chunk in the local Chroma index.",
+        default=ADOPTED_CHUNK_SUMMARIES,
+        help="Use another checked summary file for a local Chroma load.",
+    )
+    summary_group.add_argument(
+        "--no-chunk-summaries",
+        dest="chunk_summaries",
+        action="store_const",
+        const=None,
+        help="Load plain corpus chunks without the adopted summary lines.",
     )
     return parser.parse_args(argv)
+
+
+def _chunk_summaries_for_load(
+    vector_store: VectorStoreName,
+    requested: ChunkSummarySelection,
+) -> Path | None:
+    """Resolve a summary choice from the selected store and embedding mode.
+
+    Args:
+        vector_store: Store that will receive the corpus chunks.
+        requested: Explicit file, explicit plain choice, or the adopted default.
+            The adopted default also reads ``EMBEDDINGS`` through the configured
+            embedding mode.
+
+    Returns:
+        The file to prefix, or ``None`` for a plain load.
+    """
+
+    # why: Only local-embedding Chroma was measured for adoption. Explicit ``None``
+    # stays plain, and the unmeasured hash and PostgreSQL configurations do too.
+    if requested == ADOPTED_CHUNK_SUMMARIES:
+        if vector_store == "chroma" and configured_embedding_mode() == "local":
+            return DEFAULT_CHUNK_SUMMARIES_PATH
+        return None
+    return requested
 
 
 def _ingest_chroma(

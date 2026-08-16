@@ -59,6 +59,7 @@ from deploydesk.schema import (
     CaseResult,
     Proposal,
     WantedChunkRank,
+    load_case_results,
 )
 
 logger = logging.getLogger(__name__)
@@ -303,6 +304,21 @@ class WantedChunkRankSummary:
     per_chunk_mean_rank: float | None
 
 
+@dataclass(frozen=True)
+class _PreviousRankEvidence:
+    """Prior per-case records available to the Markdown report renderer.
+
+    Attributes:
+        path: Expected JSONL path paired with the previous Markdown report.
+        results: Parsed records when that file was readable.
+        problem: Plain explanation when no comparison can be made.
+    """
+
+    path: Path | None
+    results: tuple[CaseResult, ...] | None
+    problem: str | None
+
+
 UsageReader = Callable[[], LLMUsage]
 
 
@@ -415,8 +431,8 @@ def run_evaluations(
         chroma_dir: Chroma directory used for a fresh corpus ingestion.
         runners: Runner labels to execute.
         dataset_path: Dataset path to record in the report.
-        load_corpus_before_run: Whether to replace the selected index with a
-            plain corpus load before scoring.
+        load_corpus_before_run: Whether to replace the selected index with its
+            normal corpus load before scoring.
 
     Returns:
         Eval report containing one runner report per requested runner.
@@ -692,7 +708,12 @@ def _prepare_report_path(
     )
 
 
-def _write_report_at_path(report: EvalReport, report_path: Path) -> Path:
+def _write_report_at_path(
+    report: EvalReport,
+    report_path: Path,
+    *,
+    results_dir: Path = DEFAULT_RESULTS_DIR,
+) -> Path:
     """Render one prepared report path after evidence has been saved."""
 
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -701,8 +722,43 @@ def _write_report_at_path(report: EvalReport, report_path: Path) -> Path:
         report_path,
         is_live_report=_has_live_runner(report),
     )
-    report_path.write_text(_render_report(report, previous_report=previous_report), encoding="utf-8")
+    previous_rank_evidence = _load_previous_rank_evidence(previous_report, results_dir)
+    report_path.write_text(
+        _render_report(
+            report,
+            previous_report=previous_report,
+            previous_rank_evidence=previous_rank_evidence,
+        ),
+        encoding="utf-8",
+    )
     return report_path
+
+
+def _load_previous_rank_evidence(
+    previous_report: Path | None,
+    results_dir: Path,
+) -> _PreviousRankEvidence:
+    """Read the JSONL file paired by name with the previous Markdown report."""
+
+    if previous_report is None:
+        return _PreviousRankEvidence(
+            path=None,
+            results=None,
+            problem="no earlier eval report was found",
+        )
+    results_path = results_dir / previous_report.with_suffix(".jsonl").name
+    try:
+        results = tuple(load_case_results(results_path, allow_multiple_runners=True))
+    except (OSError, ValueError) as exc:
+        return _PreviousRankEvidence(
+            path=results_path,
+            results=None,
+            problem=(
+                f"{_safe_evidence_path(results_path)} could not be read: "
+                f"{type(exc).__name__}"
+            ),
+        )
+    return _PreviousRankEvidence(path=results_path, results=results, problem=None)
 
 
 def _new_report_path(
@@ -815,7 +871,7 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         action="store_true",
         help=(
             "Score the index already in place after checking its embedding model and mode, "
-            "instead of replacing it with a plain load."
+            "instead of replacing it with the normal load for that store."
         ),
     )
     parsed = parser.parse_args(argv)
@@ -840,7 +896,7 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         report_path = _prepare_report_path(report, report_dir=parsed.report_dir, report_at=report_at)
         results_path = parsed.results_json or _default_results_path(report_path)
         write_results(report, results_path=results_path)
-        _write_report_at_path(report, report_path)
+        _write_report_at_path(report, report_path, results_dir=results_path.parent)
         print(f"\nReport: {report_path}", file=stream)
         print(f"Results: {results_path}", file=stream)
     return 0
@@ -1095,13 +1151,19 @@ def _summarize(
     )
 
 
-def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
-    metrics = [runner.metrics for runner in report.reports]
-    wanted_rank_summary = _wanted_chunk_rank_summary(
+def _render_report(
+    report: EvalReport,
+    *,
+    previous_report: Path | None,
+    previous_rank_evidence: _PreviousRankEvidence,
+) -> str:
+    current_results = [
         result
         for runner_report in report.reports
         for result in runner_report.results
-    )
+    ]
+    metrics = [runner.metrics for runner in report.reports]
+    wanted_rank_summary = _wanted_chunk_rank_summary(current_results)
     failing_cases = [
         result
         for runner in report.reports
@@ -1120,6 +1182,13 @@ def _render_report(report: EvalReport, *, previous_report: Path | None) -> str:
         "",
         "## Wanted chunk ranks",
         *_wanted_chunk_rank_lines(wanted_rank_summary),
+        *_wanted_rank_shape_lines(
+            current_results,
+            previous_rank_evidence=previous_rank_evidence,
+            answer_window=(
+                report.run_details.answer_window if report.run_details is not None else None
+            ),
+        ),
         "",
     ]
     if _has_live_runner(report):
@@ -1247,23 +1316,11 @@ def _wanted_chunk_rank_summary(results: Iterable[CaseResult]) -> WantedChunkRank
             wanted ranks do not match its expected chunks.
     """
 
-    records_by_case: dict[str, CaseResult] = {}
-    for result in results:
-        if not result.expected_chunk_ids:
-            continue
-        existing = records_by_case.get(result.case_id)
-        if existing is None:
-            records_by_case[result.case_id] = result
-            continue
-        if _wanted_rank_signature(existing) != _wanted_rank_signature(result):
-            raise ValueError(f"wanted chunk ranks disagree between runners for {result.case_id}")
+    records_by_case = _wanted_rank_records_by_case(results)
 
     all_chunk_ranks: list[int] = []
     case_mean_ranks: list[float] = []
     for result in records_by_case.values():
-        expected_chunk_ids = tuple(result.expected_chunk_ids)
-        if tuple(rank.chunk_id for rank in result.wanted_chunk_ranks) != expected_chunk_ids:
-            raise ValueError(f"wanted chunk ranks do not match expected chunks for {result.case_id}")
         case_ranks = [rank.rank for rank in result.wanted_chunk_ranks]
         present_ranks = [rank for rank in case_ranks if rank is not None]
         all_chunk_ranks.extend(present_ranks)
@@ -1290,6 +1347,25 @@ def _wanted_chunk_rank_summary(results: Iterable[CaseResult]) -> WantedChunkRank
     )
 
 
+def _wanted_rank_records_by_case(results: Iterable[CaseResult]) -> dict[str, CaseResult]:
+    """Return one checked wanted-rank record per chunk-labeled case."""
+
+    records_by_case: dict[str, CaseResult] = {}
+    for result in results:
+        if not result.expected_chunk_ids:
+            continue
+        expected_chunk_ids = tuple(result.expected_chunk_ids)
+        if tuple(rank.chunk_id for rank in result.wanted_chunk_ranks) != expected_chunk_ids:
+            raise ValueError(f"wanted chunk ranks do not match expected chunks for {result.case_id}")
+        existing = records_by_case.get(result.case_id)
+        if existing is None:
+            records_by_case[result.case_id] = result
+            continue
+        if _wanted_rank_signature(existing) != _wanted_rank_signature(result):
+            raise ValueError(f"wanted chunk ranks disagree between runners for {result.case_id}")
+    return records_by_case
+
+
 def _wanted_rank_signature(result: CaseResult) -> tuple[tuple[str, ...], tuple[tuple[str, int | None], ...]]:
     """Return the rank evidence that must match across runner records for one case."""
 
@@ -1312,6 +1388,166 @@ def _wanted_chunk_rank_lines(summary: WantedChunkRankSummary) -> list[str]:
         f"{summary.ranked_chunk_count}/{summary.wanted_chunk_count} wanted chunks in the candidate pool.",
         "- Both means are recomputed from `expected_chunk_ids` and `wanted_chunk_ranks` in the paired per-case JSONL file.",
     ]
+
+
+def _wanted_rank_shape_lines(
+    current_results: Iterable[CaseResult],
+    *,
+    previous_rank_evidence: _PreviousRankEvidence,
+    answer_window: int | None,
+) -> list[str]:
+    """Format per-case movement and wanted chunks near or past the answer window."""
+
+    current_by_case = _wanted_rank_records_by_case(current_results)
+    lines = ["", "### Per-case rank movement"]
+    previous_results = previous_rank_evidence.results
+    if previous_results is None:
+        lines.append(
+            "- Movement is not available because "
+            f"{previous_rank_evidence.problem or 'the prior per-case records are unavailable'}."
+        )
+    else:
+        previous_by_case = _wanted_rank_records_by_case(previous_results)
+        lines.extend(
+            _rank_movement_lines(
+                current_by_case,
+                previous_by_case,
+                previous_rank_evidence.path,
+            )
+        )
+    lines.extend(["", "### Answer-window edge"])
+    lines.extend(_answer_window_rank_lines(current_by_case, answer_window))
+    return lines
+
+
+def _rank_movement_lines(
+    current_by_case: dict[str, CaseResult],
+    previous_by_case: dict[str, CaseResult],
+    previous_results_path: Path | None,
+) -> list[str]:
+    """Count and name changes between matching saved case-rank records."""
+
+    if current_by_case.keys() != previous_by_case.keys():
+        return [
+            "- Movement is not available because the two result files name different "
+            "chunk-labeled cases."
+        ]
+    changed_labels = [
+        case_id
+        for case_id in current_by_case
+        if current_by_case[case_id].expected_chunk_ids
+        != previous_by_case[case_id].expected_chunk_ids
+    ]
+    if changed_labels:
+        return [
+            "- Movement is not available because wanted chunk ids changed for: "
+            + ", ".join(f"`{case_id}`" for case_id in sorted(changed_labels))
+            + "."
+        ]
+
+    movements: list[tuple[str, float, float]] = []
+    missing_ranks: list[str] = []
+    for case_id in sorted(current_by_case):
+        previous_mean = _complete_case_mean_rank(previous_by_case[case_id])
+        current_mean = _complete_case_mean_rank(current_by_case[case_id])
+        if previous_mean is None or current_mean is None:
+            missing_ranks.append(case_id)
+            continue
+        movements.append((case_id, previous_mean, current_mean))
+    if missing_ranks:
+        return [
+            "- Movement is not available because a wanted chunk is absent from the candidate "
+            "pool for: "
+            + ", ".join(f"`{case_id}`" for case_id in missing_ranks)
+            + "."
+        ]
+
+    improved = [move for move in movements if move[2] < move[1]]
+    stayed_level = [move for move in movements if move[2] == move[1]]
+    got_worse = [move for move in movements if move[2] > move[1]]
+    lines = [
+        f"Compared with `{previous_results_path.name if previous_results_path else 'unknown'}`.",
+        "",
+        "| Movement | Cases |",
+        "| --- | ---: |",
+        f"| Improved | {len(improved)} |",
+        f"| Stayed level | {len(stayed_level)} |",
+        f"| Got worse | {len(got_worse)} |",
+    ]
+    lines.append(_largest_rank_move_line("Largest improvement", improved, improvement=True))
+    lines.append(_largest_rank_move_line("Largest loss", got_worse, improvement=False))
+    return lines
+
+
+def _complete_case_mean_rank(result: CaseResult) -> float | None:
+    """Return one case's mean wanted rank only when every wanted chunk has a rank."""
+
+    ranks = [wanted.rank for wanted in result.wanted_chunk_ranks]
+    if not ranks or any(rank is None for rank in ranks):
+        return None
+    return statistics.mean(rank for rank in ranks if rank is not None)
+
+
+def _largest_rank_move_line(
+    label: str,
+    movements: Sequence[tuple[str, float, float]],
+    *,
+    improvement: bool,
+) -> str:
+    """Name the case with the largest change in one direction."""
+
+    if not movements:
+        return f"- {label}: none."
+    ordered = sorted(
+        movements,
+        key=lambda move: (
+            move[2] - move[1] if improvement else move[1] - move[2],
+            move[0],
+        ),
+    )
+    case_id, previous_mean, current_mean = ordered[0]
+    return (
+        f"- {label}: `{case_id}` moved from {previous_mean:.6f} to {current_mean:.6f}."
+    )
+
+
+def _answer_window_rank_lines(
+    current_by_case: dict[str, CaseResult],
+    answer_window: int | None,
+) -> list[str]:
+    """List wanted chunks in the last two answer positions or outside the window."""
+
+    if answer_window is None:
+        return ["- Wanted chunk positions are not available because the window size is unknown."]
+    near_edge: list[tuple[str, WantedChunkRank]] = []
+    outside: list[tuple[str, WantedChunkRank]] = []
+    first_edge_rank = max(1, answer_window - 1)
+    for case_id in sorted(current_by_case):
+        for wanted_rank in current_by_case[case_id].wanted_chunk_ranks:
+            if wanted_rank.rank is None or wanted_rank.rank > answer_window:
+                outside.append((case_id, wanted_rank))
+            elif wanted_rank.rank >= first_edge_rank:
+                near_edge.append((case_id, wanted_rank))
+    return [
+        f"- Wanted chunks at ranks {first_edge_rank} or {answer_window}: "
+        + _rank_location_list(near_edge)
+        + ".",
+        f"- Wanted chunks outside the window of {answer_window}: "
+        + _rank_location_list(outside)
+        + ".",
+    ]
+
+
+def _rank_location_list(locations: Sequence[tuple[str, WantedChunkRank]]) -> str:
+    """Format case and chunk names for answer-window inspection."""
+
+    if not locations:
+        return "none"
+    return ", ".join(
+        f"`{wanted.chunk_id}` in `{case_id}` "
+        f"({'not in the candidate pool' if wanted.rank is None else f'rank {wanted.rank}'})"
+        for case_id, wanted in locations
+    )
 
 
 def _mean_or_unavailable(value: float | None) -> str:
@@ -1471,6 +1707,15 @@ def _display_path(path: Path) -> str:
         return str(path.relative_to(PROJECT_ROOT))
     except ValueError:
         return str(path)
+
+
+def _safe_evidence_path(path: Path) -> str:
+    """Display an evidence path without exposing directories outside the project."""
+
+    try:
+        return str(path.relative_to(PROJECT_ROOT))
+    except ValueError:
+        return path.name
 
 
 def _extract_prompt_question(prompt: str) -> str:

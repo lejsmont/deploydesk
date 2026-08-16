@@ -239,7 +239,7 @@
 
     Both means match the figures the discarded script produced for the same code, which is the check that mattered: the new report and the old numbers agree.
 
-- [ ] **T4b — Give each chunk a one-line summary before it is indexed, measure it, then close F2**
+- [x] **T4b — Give each chunk a one-line summary before it is indexed, measure it, then close F2**
 
   ### Context — read this before anything else
 
@@ -251,7 +251,7 @@
   - **Attempt 1 — order by what the document says about itself. A partial win.** When a candidate is marked as replaced, and at least one chunk of its replacement is also among the candidates, that candidate sorts below the chunks that were not pushed down. The rule names no document; the corpus supplies the pairs. The retired policy's first chunk had been the top result with the highest score in the corpus; it moved to 31. The agent stopped reading retired policy first. The question still failed, because the wanted chunk sat at 10 of 32.
   - **Attempt 2 — rank twice and merge by position. It won.** Rank the candidates by meaning and by word match separately, then score each chunk by where it placed in each list, rather than adding two numbers that sit on different scales. Weight each word by how rare it is across the corpus, so a match on *resolved* counts for more than a match on *payment*. The wanted chunk went from 10 to 5, and retrieval reached 53 of 53 on both the agent and the fallback.
 
-  **Where things stand.** Retrieval finds the right chunk for every case, so pass and fail cannot move any further. The measure that can still move is how *high* the wanted chunks rank, and the T4a baseline puts that at **1.987179 per case**. A chunk at rank 2 has six positions of room before it falls out of the window of 8; a chunk at rank 7 has one. Room is what this attempt is trying to buy.
+  **Where things stand.** With the local embedding model used for these attempts, retrieval finds the right chunk for every case, so pass and fail cannot move any further in this comparison. The measure that can still move is how *high* the wanted chunks rank, and the T4a baseline puts that at **1.987179 per case**. A chunk at rank 2 has six positions of room before it falls out of the window of 8; a chunk at rank 7 has one. Room is what this attempt is trying to buy. The fast hash stand-in does not share that result: an explicit summary load loses an additional wanted passage compared with plain hash, so omitted hash-mode ingest stays plain and a regression test checks that choice.
 
   **Why one more attempt.** A chunk of `refunds-policy.md` covers the eligibility rule, renewals, downgrades, credit handling and an escalation list all in one piece of text. Search turns that whole piece into a single point in space, so the one sentence that answers the question is averaged together with five other subjects and gets blurred. The idea is to write a single line saying what each chunk is about, put it in front of the chunk before the chunk goes into the index, and see whether that sharpens what search matches against. Nothing about the documents changes, and no chunk is renumbered.
 
@@ -294,9 +294,9 @@
 
   ### How the decision gets made
 
-  Retrieval is already at 53 of 53, so **any argument for adopting this that rests on pass rate is not an argument.** The deciding number is the **per-case mean rank of the wanted chunks**, against the T4a baseline of 1.987179.
+  Retrieval with the local embedding model is already at 53 of 53, so **any argument for adopting this that rests on pass rate is not an argument.** The deciding number is the **per-case mean rank of the wanted chunks**, against the T4a baseline of 1.987179.
 
-  - **It improves** → adopt: loading uses the file by default, with an ADR and a note in the architecture document.
+  - **It improves** → adopt: the measured embedding configuration uses the file by default, with an ADR and a note in the architecture document.
   - **It does not improve** → do not adopt: the commands and the file stay in the repo so the result can be reproduced, loading leaves them switched off, and the outcome is written up.
 
   Either way the write-up names the corpus size the measurement was taken at — 32 chunks across ten documents — and says whose lines were measured, a model's or a person's, because those are different experiments. A recommended practice that did not help at this size is a real result and is worth publishing as one.
@@ -314,22 +314,22 @@
     - [x] the ordering rule reads the stored label, not a document's identity: renaming the two invented test documents leaves behavior unchanged
     - [x] writing the lines, loading them, and measuring are three separate commands
     - [x] loading makes no model call, proved by removing the model client module from the loaded set, loading, and asserting it did not come back
-    - [x] loading without the option behaves exactly as it does today, proved by a test
+    - [x] before adoption, loading without the option behaved exactly as it did before the experiment; after adoption, local-embedding Chroma uses summaries by default, hash mode stays plain, and `--no-chunk-summaries` keeps an explicit plain path, proved by tests
     - [x] loading stops with a named error when a stored hash no longer matches its chunk's text
     - [x] the line is placed in front of the chunk for both the meaning index and the word index, not one of them
     - [x] the command that writes the lines stops with a named error unless the marker a person sets is present, and a test asserts it carries the check
-    - [ ] the file of lines states in its first record where it came from, and a test compares that against what the ADR and the README say about it
+    - [x] the file of lines states in its first record where it came from, and a test compares that against what the ADR and the README say about it
     - [x] the generated lines pass the same check as policy text and repeat nothing from the eval set
     - [x] the load record beside the index names the file used and its hash, and the report prints them
     - [x] no report or per-case file produced while building is left in the tree, and the handover names any that were made and confirms they are deleted
     - [x] no measurement figure appears anywhere in the staged diff that does not come from a report the person committed
-    - [ ] both reports are committed, and the write-up names the corpus size and says whose lines were measured
-    - [ ] the decision follows the per-case mean rank against the 1.987179 baseline, and the write-up states the number it turned on
-    - [ ] no case leaves the window, and nothing regresses at the precision already recorded
-    - [ ] the re-split measurement is recorded with its number, whether or not anything is adopted, so a later reader can see it was measured rather than skipped
+    - [x] both reports are committed, and the write-up names the corpus size and says whose lines were measured
+    - [x] the decision follows the per-case mean rank against the 1.987179 baseline, and the write-up states the number it turned on
+    - [x] in the two local-model reports used for adoption, no case leaves the window, and nothing regresses at the precision already recorded
+    - [x] the re-split measurement is recorded with its number, whether or not anything is adopted, so a later reader can see it was measured rather than skipped
     - [x] the dataset and the policy text are byte-identical across the task, provable by diff
-    - [ ] **either** the summary mechanism is adopted → ADR `0019-chunk-summary-retrieval.md` plus the architecture ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
-    - [ ] the ADR records the undone attempt as a rejected alternative **with the reason** — a reader should be able to see that the cheap version was built, measured, and turned down on a rule rather than on its numbers
+    - [x] **either** the summary mechanism is adopted → ADR `0019-chunk-summary-retrieval.md` plus the architecture ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
+    - [x] the ADR records the undone attempt as a rejected alternative **with the reason** — a reader should be able to see that the cheap version was built, measured, and turned down on a rule rather than on its numbers
     - [x] LEARNINGS entry: **a done-when written as a number invites the cheapest thing that moves the number** — here, writing the answer into the code. A done-when that names a metric needs a second clause: the metric has to be reached by a rule that also works on data the implementer has not seen. Second entry: **compare by measuring each side when it runs, never by rebuilding an earlier state** — the tool that rebuilt one cost four review rounds and was deleted
     - [ ] committed
 
@@ -466,7 +466,7 @@
 - [ ] Exit criteria met (per-case artifact written automatically and round-trip tested; injection probes escalate under a hostile double with no over-escalation regression; five tool failure modes named on the trace; judge validated and its disagreement rate published before its numbers; F2 resolved or written up; the loop closed on one real failure with published before/after; deployed service re-measured)
 - [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016 judge reads the retrieved set · 0017 retrieval supersession · 0018 rank fusion · 0019 summary retrieval if adopted · 0019 or 0020 self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
 - [ ] `make check` green locally; CI runs the same gate; no judge or live model call in CI
-- [ ] F2 closed either way: every attempt written up with the embedding model beside its numbers, plus the re-split measurement and the reason it was measured rather than adopted
+- [x] F2 closed either way: every attempt written up with the embedding model beside its numbers, plus the re-split measurement and the reason it was measured rather than adopted
 - [ ] Durable lessons in `LEARNINGS.md`; T0 trace/artifact contract, T1 hostile-double lesson, T2 failure-mode table, T3b judge error rate, T4b attempt log, T5 before/after, T6 re-measured figures all recorded
 - [ ] Retention decision honored: `evals/results/` gitignored, exactly one committed sample, human-authored labels committed
 - [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead or false-firing check; record the reviewer-miss and false-positive counts

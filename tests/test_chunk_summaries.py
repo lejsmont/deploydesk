@@ -35,6 +35,8 @@ from tests.retrievable_text import assert_no_editorial_metadata
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EVAL_CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+README = PROJECT_ROOT / "README.md"
+SUMMARY_ADR = PROJECT_ROOT / "docs" / "adr" / "0019-chunk-summary-retrieval.md"
 
 
 class _RecordingSummaryClient:
@@ -583,14 +585,31 @@ def test_checked_in_summary_lines_match_corpus_and_exclude_eval_wording() -> Non
     summaries = [record.summary for record in saved.summaries]
     summary_text = "\n".join(summaries).lower()
 
-    assert saved.source.written_by == "model"
-    assert saved.source.model == "OpenAI GPT-5 (Codex)"
-    assert saved.source.written_on == date(2026, 8, 14)
     assert saved.source.corpus_sha256 == summary_module._corpus_sha256(load_corpus_docs())
     assert len(prefixed) == len(chunks) == len(saved.summaries)
     assert_no_editorial_metadata(summary_text, label=DEFAULT_CHUNK_SUMMARIES_PATH.name)
     assert all(record["id"].lower() not in summary_text for record in eval_records)
     assert all(record["question"].lower() not in summary_text for record in eval_records)
+
+
+def test_checked_in_summary_source_matches_adr_and_readme() -> None:
+    """Assert the data file, decision record, and operating guide name one source."""
+
+    source = load_chunk_summary_file(DEFAULT_CHUNK_SUMMARIES_PATH).source
+    adr = SUMMARY_ADR.read_text(encoding="utf-8")
+    readme = README.read_text(encoding="utf-8")
+
+    assert (source.written_by, source.model, source.written_on) == (
+        "model",
+        "claude-haiku-4-5-20251001",
+        date(2026, 8, 16),
+    )
+    assert f"`{source.model}`" in adr
+    assert f"`{source.written_on.isoformat()}`" in adr
+    assert f"The checked-in file says `{source.model}` wrote these lines." in readme
+    assert "data/chunk-summaries.jsonl" in readme
+    assert "source of truth for the exact model and UTC date" in readme
+    assert "[ADR-0019](docs/adr/0019-chunk-summary-retrieval.md)" in readme
 
 
 @pytest.mark.parametrize(

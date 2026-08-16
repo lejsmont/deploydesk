@@ -120,7 +120,10 @@ def test_readme_says_what_each_scored_run_proves_and_where_it_falls_short() -> N
     assert "never the gate" in text
     # why: These four gaps are the honest part of the page; losing one to an edit
     # would leave a scoreboard with no failure modes beside it.
-    assert "Retrieval can still miss a needed passage" in text
+    assert "Retrieval evidence comes from one narrow setup" in text
+    assert "With the local embedding model used for the\n  adoption report" in text
+    assert "explicit hash-mode summary experiment performed worse" in text
+    assert "omitted hash-mode ingest stays plain" in text
     assert "RETRIEVE_K" in text
     assert "wrong handoff decision in both directions" in text
     assert "code checks cannot read cited text" in text
@@ -153,15 +156,26 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "python3 -m src.eval --report" in text
     assert "python3 -m src.summarize_chunks --count" in text
     assert "python3 -m src.summarize_chunks --confirm-paid-api" in text
-    assert "python3 -m src.ingest --chunk-summaries data/chunk-summaries.jsonl" in text
+    assert "python3 -m src.ingest --no-chunk-summaries" in text
+    assert "python3 -m src.ingest --chunk-summaries <path>" in text
     assert "python3 -m src.eval --use-loaded-index --report" in text
     assert "one call per current chunk" in text
     assert "saves a sibling `.partial` file" in text
     assert "full-corpus hash before skipping calls already" in text
-    assert "requires the local Chroma index" in text
+    assert "Summary files require the local Chroma index" in text
     assert "This option requires local Chroma" in text
-    assert "exact retrieved text seen by the answerer" in text
+    assert re.search(r"exact\s+retrieved text seen by the answerer", text)
     assert "report name the file and its SHA-256" in text
+    assert "The checked-in file says `claude-haiku-4-5-20251001` wrote these lines." in text
+    assert "one small synthetic corpus" in text
+    assert "one embedding model" in text
+    assert "one model on one day" in text
+    assert re.search(r"Different\s+summary lines can produce different rankings", text)
+    assert "PostgreSQL does not yet record which load it holds" in text
+    summary_section = text.split("## Using one-line chunk summaries", maxsplit=1)[1]
+    summary_section = summary_section.split("# What the commands do", maxsplit=1)[0]
+    assert "No Anthropic API key is needed to load or score" in summary_section
+    assert "Steps 1 through 3 below also need" in summary_section
     assert "## Test option 4 — Quality scores with a real model" in text
     assert "make eval-live" in text
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
@@ -312,6 +326,12 @@ def test_readme_documents_hash_and_local_embedding_modes() -> None:
     assert "Loading documents is the only thing allowed to download the model" in text
     assert "you get a clear error" in text
     assert "ADR-0008" in text
+    embedding_section = text.split("## The two search modes", maxsplit=1)[1]
+    embedding_section = embedding_section.split(
+        "## Using one-line chunk summaries", maxsplit=1
+    )[0]
+    assert "checked-in model-written summary" in embedding_section
+    assert "--no-chunk-summaries" in embedding_section
 
 
 def test_readme_documents_pgvector_http_run_path() -> None:

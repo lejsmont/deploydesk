@@ -187,7 +187,7 @@ def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> Non
     # why: Three consecutive review rounds each accidentally removed one of these edges while
     # restoring another.
     for edge in (
-        "Eval -- plain reload by default --> Ingest",
+        "Eval -- reload the selected store --> Ingest",
         "Eval -- the same graph a live question uses --> Graph",
         "Eval -- no model at all --> Baseline",
         "Graph -- one prompt per case --> LLM",
@@ -204,10 +204,12 @@ def test_architecture_doc_records_summary_restart_and_exact_review_text() -> Non
 
     assert "reads the `.partial` file, checks the full-corpus hash" in text
     assert "skips completed chunks" in text
-    assert "Summary loads currently require local Chroma" in text
+    assert "PostgreSQL stays on plain chunks" in text
     assert "compares the embedding mode and model" in text
     assert "refuses PostgreSQL" in text
     assert re.search(r"exact\s+retrieved text the answerer saw", text)
+    assert "reads the prior paired JSONL file" in text
+    assert re.search(r"improved,\s+stayed\s+level, or got worse", text)
 
 
 def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
@@ -485,7 +487,7 @@ def test_architecture_doc_links_offline_judge_decision() -> None:
 
 
 def test_architecture_doc_links_retrieval_ordering_decisions() -> None:
-    """Assert the map links both retrieval ranking decisions."""
+    """Assert the map links the three accepted retrieval decisions."""
 
     text = _doc_text()
 
@@ -493,6 +495,10 @@ def test_architecture_doc_links_retrieval_ordering_decisions() -> None:
     assert "adr/0017-retrieval-supersession.md" in text
     assert "ADR-0018" in text
     assert "adr/0018-retrieval-rank-fusion.md" in text
+    assert "ADR-0019" in text
+    assert "adr/0019-chunk-summary-retrieval.md" in text
+    assert "chroma loads with local embeddings use the\nchecked-in summary file" in text.lower()
+    assert "hash-mode and postgresql loads stay plain" in text.lower()
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
