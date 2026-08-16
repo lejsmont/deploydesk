@@ -22,6 +22,12 @@ import chromadb
 from chromadb.config import Settings
 from pydantic import BaseModel, ValidationError
 
+from deploydesk.chunk_summary_file import (
+    ChunkSummaryFileError,
+    StaleChunkSummaryError,
+    chunk_text_sha256,
+    load_chunk_summary_file,
+)
 from deploydesk.config import (
     EmbeddingMode,
     VectorStoreName,
@@ -60,11 +66,16 @@ class ReplacementCycleError(ValueError):
     """Raised when replacement links never reach an active document."""
 
 
+class ChunkSummaryStoreNotSupportedError(ValueError):
+    """Raised when chunk summaries are requested for a store with no load record."""
+
+
 class IndexLoadRecord(BaseModel):
     """Details written beside a local index after one completed corpus load.
 
     Attributes:
         load_name: Human-readable name for the content loaded into the index.
+        extra_file_path: Optional file added to the load.
         extra_file_sha256: SHA-256 of an optional file added to the load.
         embedding_model: Identifier of the embedding implementation that wrote vectors.
         embedding_mode: Configured hash or local embedding mode.
@@ -73,6 +84,7 @@ class IndexLoadRecord(BaseModel):
     """
 
     load_name: str
+    extra_file_path: str | None = None
     extra_file_sha256: str | None = None
     embedding_model: str
     embedding_mode: EmbeddingMode
@@ -172,6 +184,7 @@ def ingest_corpus(
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     vector_store: VectorStoreName | None = None,
     database_url: str | None = None,
+    chunk_summaries: Path | None = None,
 ) -> int:
     """Persist the Markdown corpus as embedded chunks in the configured store.
 
@@ -180,30 +193,47 @@ def ingest_corpus(
         chroma_dir: Directory where the Chroma collection should be persisted.
         vector_store: Optional adapter override. Defaults to ``VECTOR_STORE``.
         database_url: Optional Postgres URL override for pgvector ingestion.
+        chunk_summaries: Optional JSONL file whose one-line summaries are
+            placed before their current chunks for this load only.
 
     Returns:
         Number of chunks written to the collection.
 
     Raises:
+        ChunkSummaryStoreNotSupportedError: If chunk summaries are requested
+            for PostgreSQL, which cannot yet record their source file and hash.
+        ChunkSummaryFileError: If the optional summary file cannot be matched
+            exactly to the current corpus chunks.
         ValueError: If no Markdown documents or chunks are available.
 
     Assumes:
         Re-ingestion may replace the existing vector-store contents.
     """
 
+    selected_store = vector_store or configured_vector_store()
+    if selected_store == "pgvector" and chunk_summaries is not None:
+        raise ChunkSummaryStoreNotSupportedError(
+            "chunk summaries require the local Chroma index because PostgreSQL "
+            "does not yet record the summary file and hash"
+        )
+
     documents = _load_corpus_documents(corpus_dir)
     chunks = _chunks_from_documents(documents)
     if not chunks:
         raise ValueError(f"no chunks produced from {corpus_dir}")
 
-    texts = [chunk["text"] for chunk in chunks]
+    indexed_chunks = (
+        add_chunk_summaries(chunks, chunk_summaries)
+        if chunk_summaries is not None
+        else chunks
+    )
+    texts = [chunk["text"] for chunk in indexed_chunks]
     # why: Ingest is the only path allowed to warm a missing local model artifact cache.
     embedder = configured_embedder(allow_model_download=True)
     embeddings = embedder.embed_texts(texts)
-    selected_store = vector_store or configured_vector_store()
     if selected_store == "pgvector":
         chunk_count = PgvectorVectorStore(database_url or configured_database_url()).replace_chunks(
-            chunks,
+            indexed_chunks,
             embeddings,
             embedding_dimension=embedder.dimension,
         )
@@ -220,11 +250,17 @@ def ingest_corpus(
         )
         return chunk_count
 
-    chunk_count = _ingest_chroma(chunks, texts, embeddings, chroma_dir, embedder.dimension)
+    chunk_count = _ingest_chroma(
+        indexed_chunks,
+        texts,
+        embeddings,
+        chroma_dir,
+        embedder.dimension,
+    )
     write_index_load_record(
         chroma_dir,
-        load_name="plain",
-        extra_file=None,
+        load_name="chunk summaries" if chunk_summaries is not None else "plain",
+        extra_file=chunk_summaries,
         vector_store=selected_store,
     )
     logger.info(
@@ -238,9 +274,65 @@ def ingest_corpus(
             "embedding_dimension": embedder.dimension,
             "embedding_mode": configured_embedding_mode(),
             "vector_store": selected_store,
+            "chunk_summaries": str(chunk_summaries) if chunk_summaries is not None else None,
         },
     )
     return chunk_count
+
+
+def add_chunk_summaries(chunks: list[ChunkRecord], summary_path: Path) -> list[ChunkRecord]:
+    """Place a checked summary line before every current chunk.
+
+    Args:
+        chunks: Plain corpus chunks in the order ingestion will store them.
+        summary_path: JSONL file with one source record and one record per chunk.
+
+    Returns:
+        New chunk records whose text starts with the matching summary line.
+
+    Raises:
+        ChunkSummaryFileError: If ids are missing, unknown, or attached to the
+            wrong document.
+        StaleChunkSummaryError: If any stored text hash differs from the current chunk.
+
+    Assumes:
+        The summary file must describe every chunk exactly once so a partial
+        summary load cannot be mistaken for a complete experiment.
+    """
+
+    summary_file = load_chunk_summary_file(summary_path)
+    summaries_by_id = {record.chunk_id: record for record in summary_file.summaries}
+    chunks_by_id = {chunk["chunk_id"]: chunk for chunk in chunks}
+    missing_ids = sorted(chunks_by_id.keys() - summaries_by_id.keys())
+    unknown_ids = sorted(summaries_by_id.keys() - chunks_by_id.keys())
+    if missing_ids or unknown_ids:
+        details: list[str] = []
+        if missing_ids:
+            details.append("missing: " + ", ".join(missing_ids))
+        if unknown_ids:
+            details.append("unknown: " + ", ".join(unknown_ids))
+        raise ChunkSummaryFileError("chunk-summary ids do not match the corpus; " + "; ".join(details))
+
+    indexed_chunks: list[ChunkRecord] = []
+    for chunk in chunks:
+        summary = summaries_by_id[chunk["chunk_id"]]
+        if summary.doc_id != chunk["doc_id"]:
+            raise ChunkSummaryFileError(
+                f"chunk summary {summary.chunk_id!r} names document {summary.doc_id!r}, "
+                f"not {chunk['doc_id']!r}"
+            )
+        current_hash = chunk_text_sha256(chunk["text"])
+        if summary.chunk_sha256 != current_hash:
+            raise StaleChunkSummaryError(
+                f"chunk summary {summary.chunk_id!r} was written for different text"
+            )
+        indexed_chunks.append(
+            {
+                **chunk,
+                "text": f"{summary.summary}\n\n{chunk['text']}",
+            }
+        )
+    return indexed_chunks
 
 
 def index_load_record_path(chroma_dir: Path) -> Path:
@@ -312,6 +404,7 @@ def write_index_load_record(
         raise ValueError("loaded_at must include a timezone")
     record = IndexLoadRecord(
         load_name=load_name,
+        extra_file_path=str(extra_file) if extra_file is not None else None,
         extra_file_sha256=(
             hashlib.sha256(extra_file.read_bytes()).hexdigest() if extra_file is not None else None
         ),
@@ -330,6 +423,7 @@ def write_index_load_record(
             "load_name": record.load_name,
             "vector_store": record.vector_store,
             "extra_file_present": extra_file is not None,
+            "extra_file_path": record.extra_file_path,
         },
     )
     return record
@@ -365,6 +459,7 @@ def main(
             chroma_dir=parsed.chroma_dir,
             vector_store=selected_store,
             database_url=parsed.database_url,
+            chunk_summaries=parsed.chunk_summaries,
         )
     except ValueError as exc:
         print(str(exc), file=err)
@@ -395,6 +490,11 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--database-url",
         help="Override DATABASE_URL for a pgvector ingestion run.",
+    )
+    parser.add_argument(
+        "--chunk-summaries",
+        type=Path,
+        help="Put each checked summary line before its chunk in the local Chroma index.",
     )
     return parser.parse_args(argv)
 

@@ -70,6 +70,10 @@ def test_retrieval_step_preserves_ranks_and_scores() -> None:
         "reciprocal_rank_fusion",
     ]
     assert [hit.base_rank for hit in step.hits] == [None, None]
+    assert [hit.text for hit in step.hits] == [
+        "Renewal refunds have a 30-day window.",
+        "Invoice questions are answered by support.",
+    ]
 
 
 def test_retrieval_trace_keeps_score_and_records_preordering_rank(

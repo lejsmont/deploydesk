@@ -24,6 +24,7 @@ from pydantic import BaseModel, ValidationError
 
 from deploydesk.cited_chunks import (
     corpus_chunks_by_id,
+    evidence_chunks_by_id,
     render_retrieved_chunks,
 )
 from deploydesk.config import project_root_from
@@ -1011,11 +1012,15 @@ def _render_worksheet_retrieved_chunks(
 ) -> str:
     """Render the retrieved set with the agent's cited chunks marked."""
 
+    case_chunks_by_id = evidence_chunks_by_id(
+        result,
+        corpus_chunks=chunks_by_id,
+    )
     try:
         return render_retrieved_chunks(
             result.retrieved_chunk_ids,
             citations=result.citations,
-            chunks_by_id=chunks_by_id,
+            chunks_by_id=case_chunks_by_id,
         )
     except KeyError as exc:
         chunk_id = str(exc.args[0])

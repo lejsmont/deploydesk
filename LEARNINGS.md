@@ -1,6 +1,43 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-16 — A paid batch needs a restart file before its first call
+
+Context: chunk-summary generation wrote all records only after the last model call. If call 30
+failed, the first 29 paid results disappeared and a retry paid for them again.
+
+Lesson: write an identified restart file before the first call, update it after each successful
+call, and keep the reviewed final file unchanged until the batch completes. A retry checks the
+saved model and full-corpus hash before skipping completed work, because every call may have read
+text outside its selected chunk.
+
+## 2026-08-16 — Saved review evidence must include the text the answerer read
+
+Context: an optional summary load changed every retrieved chunk, but the offline judge and label
+worksheet rebuilt plain chunks from the corpus. They could review different evidence from the
+text that produced the answer.
+
+Lesson: save exact retrieved text in the eval trace and prefer it in later review tools. Keep the
+plain-corpus lookup only for older result files that were written before the text field existed.
+
+## 2026-08-14 — A measurement must score the load it names
+
+Context: the eval command replaced the local index with a plain corpus load before every run.
+Loading chunk summaries and then running that command would silently erase the input being tested.
+
+Lesson: keep the automatic plain load as the everyday default, and give comparisons an explicit
+option that scores the index already on disk. The report then reads the load file name and hash
+from that index's completed load record.
+
+## 2026-08-14 — Compare saved runs instead of rebuilding old ranking code
+
+Context: an earlier retrieval comparison rebuilt the previous ranker in a second checkout. The
+temporary tool grew to about 900 lines, copied the calculation in two places that disagreed, and
+needed four review rounds before it was deleted.
+
+Lesson: measure each side when that side runs and save its report. Compare those two reports by
+reading them; do not recreate an earlier result with another copy of the old code.
+
 ## 2026-08-14 — A helper must not hide the ordering a paid run needs
 
 Context: the CLI saved JSONL before Markdown so a report error could not discard paid-run evidence,

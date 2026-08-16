@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from deploydesk.ingest import MAX_CHUNK_WORDS, chunk_document
+from tests.retrievable_text import assert_no_editorial_metadata
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
@@ -112,12 +113,10 @@ def test_corpus_docs_exclude_editorial_metadata() -> None:
     model that retrieves it.
     """
 
-    prohibited_terms = ("evaluation", "distractor", "fictional", "near-miss", "retrieval trap")
     for doc_path in sorted(CORPUS_DIR.glob("*.md")):
         text = doc_path.read_text(encoding="utf-8").lower()
 
-        assert not any(term in text for term in prohibited_terms), doc_path.name
-        assert not re.search(r"^\*\*status:", text, flags=re.MULTILINE), doc_path.name
+        assert_no_editorial_metadata(text, label=doc_path.name)
 
 
 def test_discovery_brief_pins_read_only_scope_and_escalation() -> None:

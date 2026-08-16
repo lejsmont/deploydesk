@@ -70,7 +70,8 @@ def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
         chunks: Retrieved chunks in their returned ranking order.
 
     Returns:
-        A trace-ready retrieval step with one-based ranks and reciprocal-rank fusion scores.
+        A trace-ready retrieval step with one-based ranks, reciprocal-rank
+        fusion scores, and the exact text supplied to the answerer.
     """
 
     return RetrievalStep(
@@ -84,6 +85,7 @@ def retrieval_step(query: str, chunks: Sequence[Chunk]) -> RetrievalStep:
                 score_method="reciprocal_rank_fusion",
                 status=chunk.status,
                 base_rank=chunk.base_rank,
+                text=chunk.text,
             )
             for rank, chunk in enumerate(chunks, start=1)
         ],

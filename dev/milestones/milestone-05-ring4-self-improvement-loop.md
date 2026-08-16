@@ -221,14 +221,14 @@
     - [x] both new rates published in the judge report, each naming its case count and the model, with every disagreement named by case id; the run and what it means recorded in `LEARNINGS.md` (the README documents how to produce and read the numbers, never the numbers themselves — see the design decision below)
     - [x] the excluded `audit_case_ids` are reported as their own table, kept out of both rates
     - [x] `docs/threat-model.md` LLM01 records that the judge now reads about 8 chunks a case instead of about 2, and a test asserts a corpus document carrying instructions does not change its verdict
-    - [x] ADR added: `docs/adr/0016-retrieved-set-judge.md`, superseding ADR-0015's input decision (Context: a judge that sees only cited text cannot tell an agent error from a retrieval miss, and could not be compared against human labels · Decision: grade the answer against the retrieved set with cited chunks marked, plus the tool fixture record resolved from recorded arguments · Alternatives: the full corpus [blurs agent error into retrieval error, which `retrieval_hit` and T4b already own]; persisting tool payloads into the stored case [stored-schema change plus a fresh billable eval run]; leaving the judge as it is [the T3b citation comparison stays impossible] · Consequences: about $0.43 a run instead of $0.29; more untrusted text reaches the judge; one relabeling pass). Link from ARCHITECTURE.md — and T4b's and T5's ADR numbers shift up by one
+    - [x] ADR added: `docs/adr/0016-retrieved-set-judge.md`, superseding ADR-0015's input decision (Context: a judge that sees only cited text cannot tell an agent error from a retrieval miss, and could not be compared against human labels · Decision: grade the answer against the retrieved set with cited chunks marked, plus the tool fixture record resolved from recorded arguments · Alternatives: the full corpus [blurs agent error into retrieval error, which `retrieval_hit` and T4b already own]; persisting tool payloads into the stored case [stored-schema change plus a fresh billable eval run]; leaving the judge as it is [the T3b citation comparison stays impossible] · Consequences: about $0.43 a run instead of $0.29; more untrusted text reaches the judge; one relabeling pass). Link from ARCHITECTURE.md. Later retrieval decisions used 0017 and 0018, so the next ADR is 0019.
     - [x] `docs/ARCHITECTURE.md` updated in-change (the offline judge map gains the retrieved set and the fixture look-up)
     - [x] committed
 
 - [x] **T4a — The eval report describes the run that produced it**
   - Tool: implementer + VS Code. **Done and committed.**
   - What it changed: one eval run now writes one file that answers on its own what produced it — embedding model and mode, answer window, candidates requested, how many cases carry chunk labels and how many wanted chunks that is, the dataset, the commit and whether the tree was clean, which store and index folder, and which load was measured. Loading writes a short record beside the index and the report reads it, so a report can no longer misdescribe the index it scored. Report filenames carry the UTC time, so two runs in one day leave two files. The comparison against an earlier report reads only names the eval itself writes, and says plainly when there is nothing to compare instead of announcing that nothing dropped.
-  - **Baseline recorded 2026-08-14** (`evals/reports/2026-08-14T144207.786029Z.md`), plain load, `BAAI/bge-small-en-v1.5`, window 8, 32 candidates requested:
+  - **Baseline recorded 2026-08-14** (`evals/reports/2026-08-14T175123.971252Z.md`), plain load, `BAAI/bge-small-en-v1.5`, window 8, 32 candidates requested:
 
     | measure | value |
     | --- | ---: |
@@ -263,8 +263,9 @@
   - It reads the corpus and splits it into chunks exactly the way loading does, so the chunk ids match.
   - For each chunk it asks the model, with the whole document in view, for one line naming what that chunk covers.
   - It writes one record per chunk to a data file: the chunk id, the document id, the line, and a hash of the chunk's text as it was when the line was written.
-  - The file's first record says where the file came from — written by a person, or written by a model, with the model name and the date.
+  - The file's first record says where the file came from — written by a person, or written by a model, with the model name, date, and hash of all corpus text supplied to the writer.
   - It refuses to start unless a marker only a person sets is present, and gives a named error when it is missing.
+  - It saves every completed paid call in a `.partial` file. A retry checks that file against the current model and full-corpus hash, skips completed chunks, and replaces the final file only after all chunks succeed. Editing a paragraph whose summary is not yet written still refuses the restart because completed calls saw that paragraph in their whole-document input.
 
   **2. Loading, with the file as an option. Free. No model call.**
   - Without the option, loading behaves exactly as it does today. This is not a change to the default.
@@ -272,11 +273,14 @@
   - Before using a line, it checks the stored hash against the chunk's text now. If they differ, it stops with a named error: an edited policy must not keep a line written for the old wording.
   - It makes no model call. The proof is removing the model client module from the loaded set, running a load, and asserting it did not come back.
   - The load record beside the index already exists from T4a. It now records which file was used and its hash, so the report can say which load it scored.
+  - Summary loads are local-Chroma only. PostgreSQL refuses the option until it can retain the same file and hash details.
 
   **3. Measuring. Nothing new to build — this is the T4a eval.**
   - Load plainly, run the eval, keep the report.
   - Load with the lines, run the eval, keep that report.
   - Compare the two reports by reading them. Nothing rebuilds an earlier state.
+  - Before scoring a loaded local index, eval compares its configured embedding mode and model with the completed load record and stops on a difference. It refuses PostgreSQL because that store has no comparable load record yet.
+  - Every new eval result keeps the exact retrieved text. The offline judge and label worksheet use that text, while older result files still read plain chunks from the corpus.
 
   ### Limits — what this task must not change
 
@@ -308,25 +312,25 @@
     - [x] the trace records the score retrieval computed, and any reorder shows up through its own fields
     - [x] loading stops with a named error on a replacement link pointing nowhere and on a loop, and a chain of three resolves to the last active document
     - [x] the ordering rule reads the stored label, not a document's identity: renaming the two invented test documents leaves behavior unchanged
-    - [ ] writing the lines, loading them, and measuring are three separate commands
-    - [ ] loading makes no model call, proved by removing the model client module from the loaded set, loading, and asserting it did not come back
-    - [ ] loading without the option behaves exactly as it does today, proved by a test
-    - [ ] loading stops with a named error when a stored hash no longer matches its chunk's text
-    - [ ] the line is placed in front of the chunk for both the meaning index and the word index, not one of them
-    - [ ] the command that writes the lines stops with a named error unless the marker a person sets is present, and a test asserts it carries the check
+    - [x] writing the lines, loading them, and measuring are three separate commands
+    - [x] loading makes no model call, proved by removing the model client module from the loaded set, loading, and asserting it did not come back
+    - [x] loading without the option behaves exactly as it does today, proved by a test
+    - [x] loading stops with a named error when a stored hash no longer matches its chunk's text
+    - [x] the line is placed in front of the chunk for both the meaning index and the word index, not one of them
+    - [x] the command that writes the lines stops with a named error unless the marker a person sets is present, and a test asserts it carries the check
     - [ ] the file of lines states in its first record where it came from, and a test compares that against what the ADR and the README say about it
-    - [ ] the generated lines pass the same check as policy text and repeat nothing from the eval set
-    - [ ] the load record beside the index names the file used and its hash, and the report prints them
-    - [ ] no report or per-case file produced while building is left in the tree, and the handover names any that were made and confirms they are deleted
-    - [ ] no measurement figure appears anywhere in the staged diff that does not come from a report the person committed
+    - [x] the generated lines pass the same check as policy text and repeat nothing from the eval set
+    - [x] the load record beside the index names the file used and its hash, and the report prints them
+    - [x] no report or per-case file produced while building is left in the tree, and the handover names any that were made and confirms they are deleted
+    - [x] no measurement figure appears anywhere in the staged diff that does not come from a report the person committed
     - [ ] both reports are committed, and the write-up names the corpus size and says whose lines were measured
     - [ ] the decision follows the per-case mean rank against the 1.987179 baseline, and the write-up states the number it turned on
     - [ ] no case leaves the window, and nothing regresses at the precision already recorded
     - [ ] the re-split measurement is recorded with its number, whether or not anything is adopted, so a later reader can see it was measured rather than skipped
-    - [ ] the dataset and the policy text are byte-identical across the task, provable by diff
-    - [ ] **either** a mechanism is adopted → ADR `0017-retrieval-supersession.md` plus the architecture ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
+    - [x] the dataset and the policy text are byte-identical across the task, provable by diff
+    - [ ] **either** the summary mechanism is adopted → ADR `0019-chunk-summary-retrieval.md` plus the architecture ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
     - [ ] the ADR records the undone attempt as a rejected alternative **with the reason** — a reader should be able to see that the cheap version was built, measured, and turned down on a rule rather than on its numbers
-    - [ ] LEARNINGS entry: **a done-when written as a number invites the cheapest thing that moves the number** — here, writing the answer into the code. A done-when that names a metric needs a second clause: the metric has to be reached by a rule that also works on data the implementer has not seen. Second entry: **compare by measuring each side when it runs, never by rebuilding an earlier state** — the tool that rebuilt one cost four review rounds and was deleted
+    - [x] LEARNINGS entry: **a done-when written as a number invites the cheapest thing that moves the number** — here, writing the answer into the code. A done-when that names a metric needs a second clause: the metric has to be reached by a rule that also works on data the implementer has not seen. Second entry: **compare by measuring each side when it runs, never by rebuilding an earlier state** — the tool that rebuilt one cost four review rounds and was deleted
     - [ ] committed
 
 - [ ] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**
@@ -353,7 +357,7 @@
     - [ ] **the ledger carries one complete lifecycle** — diagnosed → proposed → approved → retested — with the approving commit sha and the before/after numbers on the retest event; a test asserts the ledger has no update or delete path
     - [ ] every published before/after figure is **traceable to a ledger entry** (the README states numbers; the ledger says where each one came from)
     - [ ] the Markdown view is **generated from** the JSON record (regenerating it produces no diff — tested), so a reader and a renderer never see different things
-    - [ ] ADR added: `docs/adr/0018-self-improvement-loop.md` — renumber to 0017 if T4b adopted no mechanism; ADR numbers stay contiguous (Context: failures are now diagnosable but nothing consumes the diagnosis · Decision: rule-based Diagnose over recorded signals, Propose limited to file artifacts, human approval through the existing commit gate, before/after on a frozen set · Alternatives: LLM-driven diagnosis [unreproducible, and every needed signal is already recorded]; reuse the runtime governance table [built for in-request side effects where no human is present]; code-rewriting agent with no limits [no reviewable unit, no way to cap how much it can break] · Consequences: proposals are reviewable diffs, not applied changes; the loop cannot touch its own evaluation criteria). Link from ARCHITECTURE.md
+    - [ ] ADR added: `docs/adr/0020-self-improvement-loop.md` — use 0019 if T4b adopts no mechanism; ADR numbers stay contiguous (Context: failures are now diagnosable but nothing consumes the diagnosis · Decision: rule-based Diagnose over recorded signals, Propose limited to file artifacts, human approval through the existing commit gate, before/after on a frozen set · Alternatives: LLM-driven diagnosis [unreproducible, and every needed signal is already recorded]; reuse the runtime governance table [built for in-request side effects where no human is present]; code-rewriting agent with no limits [no reviewable unit, no way to cap how much it can break] · Consequences: proposals are reviewable diffs, not applied changes; the loop cannot touch its own evaluation criteria). Link from ARCHITECTURE.md
     - [ ] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains diagnose + propose; note both are offline)
     - [ ] committed
 
@@ -460,7 +464,7 @@
 ## Close checklist
 - [ ] All tasks checked
 - [ ] Exit criteria met (per-case artifact written automatically and round-trip tested; injection probes escalate under a hostile double with no over-escalation regression; five tool failure modes named on the trace; judge validated and its disagreement rate published before its numbers; F2 resolved or written up; the loop closed on one real failure with published before/after; deployed service re-measured)
-- [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016 judge reads the retrieved set · 0017/0018 retrieval supersession if adopted, self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
+- [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016 judge reads the retrieved set · 0017 retrieval supersession · 0018 rank fusion · 0019 summary retrieval if adopted · 0019 or 0020 self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
 - [ ] `make check` green locally; CI runs the same gate; no judge or live model call in CI
 - [ ] F2 closed either way: every attempt written up with the embedding model beside its numbers, plus the re-split measurement and the reason it was measured rather than adopted
 - [ ] Durable lessons in `LEARNINGS.md`; T0 trace/artifact contract, T1 hostile-double lesson, T2 failure-mode table, T3b judge error rate, T4b attempt log, T5 before/after, T6 re-measured figures all recorded

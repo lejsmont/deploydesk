@@ -95,7 +95,15 @@ def test_user_facing_command_references_use_python3() -> None:
     architecture_text = _doc_text()
 
     assert "python -m src." not in architecture_text
-    for module_name in ("cli", "eval", "governance", "ingest", "judge", "validate"):
+    for module_name in (
+        "cli",
+        "eval",
+        "governance",
+        "ingest",
+        "judge",
+        "summarize_chunks",
+        "validate",
+    ):
         shim_text = (PROJECT_ROOT / "src" / f"{module_name}.py").read_text(encoding="utf-8")
         assert f"python3 -m src.{module_name}" in shim_text
         assert "python -m src." not in shim_text
@@ -113,7 +121,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## What happens when nobody is waiting (the offline maps)",
         "## Inside the graph - what each step decides, and why",
         "## Write actions - nothing runs without human approval",
-        "## Seven paths through the system, end to end",
+        "## Eight paths through the system, end to end",
         "## Module responsibilities - one line each",
         "## Which version of the system this describes",
     ]
@@ -157,11 +165,11 @@ def test_architecture_doc_live_map_stays_small_and_free_of_plumbing() -> None:
 
 
 def test_architecture_doc_splits_offline_work_into_small_labelled_maps() -> None:
-    """Assert the offline section uses five readable maps for distinct jobs."""
+    """Assert the offline section uses six readable maps for distinct jobs."""
 
     offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
 
-    assert len(offline_maps) == 5
+    assert len(offline_maps) == 6
     for offline_map in offline_maps:
         assert offline_map.startswith("flowchart LR\n")
         # why: A map only stays readable while every arrow can carry a label; that ceiling
@@ -179,7 +187,7 @@ def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> Non
     # why: Three consecutive review rounds each accidentally removed one of these edges while
     # restoring another.
     for edge in (
-        "Eval -- reload the store first --> Ingest",
+        "Eval -- plain reload by default --> Ingest",
         "Eval -- the same graph a live question uses --> Graph",
         "Eval -- no model at all --> Baseline",
         "Graph -- one prompt per case --> LLM",
@@ -189,14 +197,27 @@ def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> Non
         assert edge in grading_maps[0]
 
 
+def test_architecture_doc_records_summary_restart_and_exact_review_text() -> None:
+    """Assert the changed paid-run and review flows are visible in the system map."""
+
+    text = _doc_text()
+
+    assert "reads the `.partial` file, checks the full-corpus hash" in text
+    assert "skips completed chunks" in text
+    assert "Summary loads currently require local Chroma" in text
+    assert "compares the embedding mode and model" in text
+    assert "refuses PostgreSQL" in text
+    assert re.search(r"exact\s+retrieved text the answerer saw", text)
+
+
 def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     """Assert every scenario diagram is a single readable linear path."""
 
     text = _doc_text()
-    scenario_blocks = _mermaid_blocks(_section(text, "Seven paths"))
+    scenario_blocks = _mermaid_blocks(_section(text, "Eight paths"))
 
-    assert len(_mermaid_blocks(text)) == 17
-    assert len(scenario_blocks) == 7
+    assert len(_mermaid_blocks(text)) == 19
+    assert len(scenario_blocks) == 8
     for block in scenario_blocks:
         assert block.startswith("sequenceDiagram\n")
         assert "alt " not in block
@@ -274,7 +295,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
 
     scenario_sections = _scenario_sections(_doc_text())
 
-    assert len(scenario_sections) == 7
+    assert len(scenario_sections) == 8
     for section in scenario_sections:
         assert section.count("```mermaid") == 1
         assert section.count("**Example:**") == 1
@@ -333,6 +354,8 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/auth.py",
         "../src/deploydesk/app.py",
         "../src/deploydesk/cited_chunks.py",
+        "../src/deploydesk/chunk_summaries.py",
+        "../src/deploydesk/chunk_summary_file.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/eval.py",
         "../src/deploydesk/evidence.py",
@@ -356,6 +379,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/app.py",
         "../src/governance.py",
         "../src/ingest.py",
+        "../src/summarize_chunks.py",
         "../src/migrate_pgvector.py",
         "../src/judge.py",
         "../src/validate.py",
@@ -485,6 +509,8 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "auth.py",
         "app.py",
         "cited_chunks.py",
+        "chunk_summaries.py",
+        "chunk_summary_file.py",
         "cli.py",
         "config.py",
         "embeddings.py",

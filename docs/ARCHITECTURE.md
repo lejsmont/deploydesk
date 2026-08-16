@@ -19,7 +19,7 @@ it — which runs the action exactly once — or rejects it for good.
 **How to read this page.** It goes from the outside in. The next section is every moving part
 in one picture; everything after it zooms in on one part of that picture — what runs while a
 user waits, what runs when nobody is waiting, then the agent itself and why each step exists,
-then the approval rules, then seven worked paths end to end, then a one-line reference for
+then the approval rules, then eight worked paths end to end, then a one-line reference for
 every file. If you only read two things, read the next picture and then one scenario.
 
 ## The whole system on one page
@@ -49,6 +49,7 @@ flowchart LR
 
   subgraph before [Run beforehand, with nobody waiting]
     direction TB
+    Summarize[write optional chunk lines<br/>chunk_summaries.py]
     Ingest[load the documents<br/>ingest.py]
     Eval[grade the answers<br/>eval.py]
     Judge[review saved eval results<br/>judge.py]
@@ -70,6 +71,8 @@ flowchart LR
   Pending -- every step --> History
   Pending -. only an approval runs it .-> Facts
   Ingest -- puts the chunks in --> Docs
+  Summarize -- one paid call per chunk --> Model
+  Summarize -- lines used by an optional load --> Ingest
   Eval -. runs this same agent .-> Loop
   Eval -- saves finished cases --> Judge
   Judge -- reads retrieved policy text --> Docs
@@ -138,8 +141,9 @@ the proposal routes, so CLI calls and `/health` probes skip it; `embeddings.py` 
 into vectors for ingest, retrieval, and the baseline, using the `hash` default or the cached
 `local` ONNX model; and `obs.py` owns the approved log fields for the HTTP request line and the
 answer-graph trace line. Separately,
-`src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, `src/governance.py`, and
-`src/validate.py` are one-line shims that keep the documented commands working.
+`src/app.py`, `src/cli.py`, `src/eval.py`, `src/ingest.py`, `src/summarize_chunks.py`,
+`src/governance.py`, and `src/validate.py` are one-line shims that keep the documented
+commands working.
 
 Two boxes are quieter than they look. `governance.py` is an operator command that creates the
 tables before any of this runs — it is not on this map at all. And `proposals.py` only reads
@@ -183,7 +187,7 @@ So the name appears at request time even though the code never runs then.
 ### Loading the documents
 ```mermaid
 flowchart LR
-  Corpus[(data/corpus - synthetic policy docs)] -- read --> Ingest[ingest.py + config.py]
+  Inputs[(policy docs + optional<br/>chunk-summary file)] -- read and check --> Ingest[ingest.py + chunk_summary_file.py + config.py]
   Ingest -- text to vectors --> Embed[embeddings.py - hash or local ONNX]
   Ingest -- write chunks --> Port[retrieval/store.py - the one interface]
   Port -- local default --> Chroma[retrieval/chroma_store.py]
@@ -191,24 +195,40 @@ flowchart LR
   Operator[operator runs src/migrate_pgvector.py] -- calls --> Migration[src/deploydesk/pgvector_migration.py]
   Migration -- adds labels --> Pgvector
 ```
+The optional summary file comes from a separate human-run job:
+
+```mermaid
+flowchart LR
+  Corpus[(data/corpus - synthetic policy docs)] -- whole document + selected chunk --> Writer[chunk_summaries.py]
+  Writer -- one paid request per chunk --> LLM[llm.py LLMClient]
+  LLM -- one line --> Writer
+  Writer -- source record + checked lines --> Lines[(data/chunk-summaries.jsonl)]
+```
+
 Both adapters answer to the same interface, so switching stores changes one environment
 variable and nothing else. Switching embedding modes is different: the two modes produce
 vectors of different lengths, so the documents have to be loaded again
 ([ADR-0008](adr/0008-local-embedding-model.md)).
 
 When documents load, `ingest.py` reads each replacement field and writes `status` and
-`replaced_by` beside every chunk in both stores. `retrieve.py` makes one vector ranking and one
+`replaced_by` beside every chunk in both stores. A normal load stops there. An opted-in load
+checks that every summary still matches the current chunk text, then places the line before the
+chunk for both its vector and its stored search text. It imports no language-model client and
+makes no paid API call. Summary loads currently require local Chroma because PostgreSQL has no
+saved load record for the summary file and hash; requesting that combination stops before corpus
+loading or embedding. `retrieve.py` makes one vector ranking and one
 rarity-weighted word ranking over the extra candidates it fetched, then gives each chunk the sum
 of its two reciprocal positions. It records that fused order as `base_rank` and moves a replaced
 chunk down when a chunk from its replacement is among the candidates. The fused score stays with
 the chunk while that second ordering rule changes its position. A local Chroma load also writes a
-small record beside the index: the load name, optional added-file hash, embedding model, and time.
+small record beside the index: the load name, optional added-file name and hash, embedding model,
+and time.
 
 ### Grading answers
 ```mermaid
 flowchart LR
   Eval[eval.py] -- read cases --> Cases[(evals/datasets/*.jsonl)]
-  Eval -- reload the store first --> Ingest[ingest.py]
+  Eval -- plain reload by default --> Ingest[ingest.py]
   Eval -- the same graph a live question uses --> Graph[answer.py + prompting.py compiled LangGraph]
   Eval -- no model at all --> Baseline[answer.py baseline_extract]
   Graph -- one prompt per case --> LLM[llm.py LLMClient]
@@ -220,8 +240,15 @@ and the extractor baseline, which reads retrieved chunks directly and calls no m
 A third runner uses the real model and real money, so a person runs it by hand. When `--report`
 is selected, the runner writes the Markdown summary and a JSONL record for every case and
 runner. Each record keeps the returned answer and citations plus the full trace, including the
-actual retrieval query, ranked hits, and escalation reason, using the
+actual retrieval query, ranked hits, exact retrieved text, and escalation reason, using the
 [`AnswerTrace` contract](../src/deploydesk/schema.py). S5 below walks the whole thing.
+Repeating public policy text in each case makes the JSONL evidence larger, but it lets the judge
+and worksheet review the same text without depending on the later contents of an index or file.
+For a retrieval comparison, `--use-loaded-index` skips the plain reload and scores the index
+that `src.ingest` just wrote. Before retrieval it compares the embedding mode and model with that
+index's completed load record. That keeps writing lines, loading them, and measuring them as
+three separate commands without allowing the eval settings to disagree with the stored vectors.
+It refuses PostgreSQL because PostgreSQL has no comparable load record.
 
 ### Saving one eval record
 ```mermaid
@@ -238,16 +265,18 @@ changes. Its UTC timestamp keeps two runs on one day separate.
 ### Reviewing saved eval evidence
 ```mermaid
 flowchart LR
-  Results[(evals/results/*-live.jsonl)] -- read saved cases --> Judge[judge.py + prompting.py]
-  Corpus[(data/corpus - synthetic policy docs)] -- rebuild retrieved chunks --> Judge
+  Results[(evals/results/*-live.jsonl)] -- read saved cases + exact retrieved text --> Judge[judge.py + prompting.py]
+  Corpus[(data/corpus - synthetic policy docs)] -- fallback for older results --> Judge
   Fixtures[(data/fixtures - synthetic account records)] -- resolve saved calls --> Judge
   Judge -- one review prompt per case --> LLM[llm.py LLMClient]
   LLM -- typed JSON verdict --> Judge
   Judge -- write cost and verdicts --> Output[(evals/reports/*-judge.md + evals/results/*-judge.jsonl)]
 ```
-`judge.py` reads a completed live result dump, not the answer graph. It rebuilds the retrieved
-policy chunks and marks the chunks the agent cited. For successful saved tool calls it resolves
-the recorded arguments against the matching local fixture record; it never executes a tool.
+`judge.py` reads a completed live result dump, not the answer graph. New dumps carry the exact
+retrieved text the answerer saw, including an optional summary line. Older dumps have no saved
+text, so they still rebuild it from the plain corpus. The judge marks the chunks the agent cited.
+For successful saved tool calls it resolves the recorded arguments against the matching local
+fixture record; it never executes a tool.
 It then asks a separately configured model about escalation, retrieved-text support, and tool
 evidence support. A person runs the paid command. The report records the model and cost, and a
 later human-label step publishes all three disagreement rates after checking the judge. The report
@@ -259,7 +288,7 @@ of the human-label sample each rate compared.
 flowchart LR
   Results[(evals/results/*-live.jsonl)] -- read saved cases --> Validate[validation.py]
   Judge[(evals/results/*-judge.jsonl)] -- optional case ids only --> Validate
-  Evidence[retrieved policy text + fixture evidence<br/>cited_chunks.py + evidence.py] -- rebuild saved evidence --> Validate
+  Evidence[exact saved policy text + fixture evidence<br/>cited_chunks.py + evidence.py] -- render saved evidence --> Validate
   Validate -- write hash, seed, and labels --> Labels[(evals/labels/judge-validation-*)]
   Validate -- write question and answer --> Worksheet[(evals/results/*-label-worksheet.md)]
   Worksheet -- read --> Reviewer[a reviewer]
@@ -267,8 +296,9 @@ flowchart LR
   Labels -- read completed labels --> Validate
   Validate -- replace validation section --> Report[dated judge report]
 ```
-`validation.py` reads the completed eval dump and rebuilds every retrieved policy chunk, marking
-the chunks the agent cited. It also resolves the same saved tool calls from the fixture snapshot.
+`validation.py` reads the completed eval dump and renders every exact saved policy chunk, marking
+the chunks the agent cited. It uses the plain corpus only for older dumps without saved text. It
+also resolves the same saved tool calls from the fixture snapshot.
 It includes every failed case and every case with at least one recorded tool call, then draws
 remaining passing cases from a recorded seed until the rate sample reaches 25. An optional judge
 dump adds only evidence audit ids outside that rate sample. If the dated label file already
@@ -565,8 +595,8 @@ proposal_executed  2026-07-21T09:31:47Z  {"actor": "ops:lena", "result": "ticket
 A rejected proposal shows `proposal_created` then `proposal_rejected`. A `proposal_executed`
 line can never appear on it.
 
-## Seven paths through the system, end to end
-Seven, because together they touch every file. Each one is a single path with no branches — a
+## Eight paths through the system, end to end
+Eight, because together they touch every file. Each one is a single path with no branches — a
 branch gets its own scenario. Where a path runs through the agent, each graph node it visits
 gets its own vertical line inside the shaded box, so you can see which node called which
 module. The `**Graph path:**` line under each diagram is the same route written out, and a
@@ -789,6 +819,28 @@ sequenceDiagram
 ```
 **Example:** building the container locally. Docker installs the package, copies the made-up data, and builds its own Chroma index — it never copies a developer's `.chroma` folder. Then `docker run --env-file .env -p 8080:8080 deploydesk` starts `deploydesk.app:app` on whatever `PORT` is set to.
 
+### S8 (developer) - Write, load, and measure chunk summaries
+```mermaid
+sequenceDiagram
+  participant Dev
+  participant Writer as chunk_summaries.py
+  participant Model as llm.py LLMClient
+  participant Files as summary file, index, and reports
+  participant Ingest as ingest.py
+  participant Eval as eval.py
+
+  Dev->>Writer: confirm one paid call per current chunk
+  Writer->>Model: whole document and selected chunk
+  Model-->>Writer: one summary line
+  Writer->>Files: checkpoint each completed paid call with the full-corpus hash
+  Writer->>Files: replace final file after every chunk succeeds
+  Dev->>Ingest: load with the summary file
+  Ingest->>Files: read checked lines and write the index plus load record
+  Dev->>Eval: score the loaded index
+  Eval->>Files: check mode and model, then write rank evidence with exact retrieved text
+```
+**Example:** a person first runs `python3 -m src.summarize_chunks --count`, then runs the same command with `--confirm-paid-api` to write the data file. If one provider call fails, the next run reads the `.partial` file, checks the full-corpus hash, and skips completed chunks. Loading with `python3 -m src.ingest --chunk-summaries data/chunk-summaries.jsonl` checks every stored text hash before adding a line to local Chroma. `python3 -m src.eval --use-loaded-index --report` checks the loaded embedding settings, then scores that exact index instead of replacing it with a plain load. Its result file keeps the prefixed text for the judge and worksheet. A plain load remains the default everywhere else.
+
 ## Module responsibilities - one line each
 Reference, not reading material. Each entry says what the file owns and what it deliberately
 leaves alone. The exact contracts live in the docstrings — this page links to them rather than
@@ -806,7 +858,9 @@ copying them, so they can never disagree.
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the Postgres and pgvector table, wipes and refills it on each load, runs the distance query, and converts distances to scores. Contracts: its docstrings.
 - [`src/deploydesk/pgvector_migration.py`](../src/deploydesk/pgvector_migration.py) - runs the explicit Postgres label migration outside request handling. It does not load documents or answer questions. Contracts: its docstrings.
-- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, writes them to whichever store is selected, and records each local Chroma load beside its index. Contracts: its docstrings.
+- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, embeds them, writes them to the selected store, and records each local Chroma load beside its index. Optional summary lines are limited to Chroma until PostgreSQL can retain the same load details. Contracts: its docstrings.
+- [`src/deploydesk/chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) - reads and writes the source record, one-line summaries, and current-text hashes used by an optional index load. It imports no language-model client. Contracts: its docstrings.
+- [`src/deploydesk/chunk_summaries.py`](../src/deploydesk/chunk_summaries.py) - asks the configured model for one line per current chunk after a person confirms the paid run, saves each completed call for restart, and replaces the final file only when all chunks succeed. It does not load an index or run an eval. Contracts: its docstrings.
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the live fixture directory, runs the read-only look-ups, checks their fixture dates, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
@@ -815,10 +869,10 @@ copying them, so they can never disagree.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps, tool results, escalation reason, saved eval and judge records, and the human-label escalation and evidence summaries, plus the shared JSONL case-id loader. Contracts: its docstrings.
-- [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - rebuilds retrieved policy chunks and marks agent citations for the judge prompt and label worksheet. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the human-label escalation and evidence summaries, plus the shared JSONL case-id loader. Contracts: its docstrings.
+- [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and marks agent citations. Contracts: its docstrings.
 - [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, records full candidate-pool ranks for wanted chunks, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, checks a reused local index against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
 - [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
@@ -827,6 +881,7 @@ copying them, so they can never disagree.
 - [`src/judge.py`](../src/judge.py) - keeps the human-run `python3 -m src.judge` command pointed at the package judge runner. Contracts: its docstring.
 - [`src/validate.py`](../src/validate.py) - keeps the human-run `python3 -m src.validate` command pointed at the package validation runner. Contracts: its docstring.
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
+- [`src/summarize_chunks.py`](../src/summarize_chunks.py) - keeps the human-run `python3 -m src.summarize_chunks` command pointed at the package summary command. Contracts: its docstring.
 - [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
 - [`src/migrate_pgvector.py`](../src/migrate_pgvector.py) - keeps the operator's `python3 -m src.migrate_pgvector` command pointed at the package migration command. Contracts: its docstring.
 

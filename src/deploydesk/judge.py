@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from deploydesk.cited_chunks import (
     corpus_chunks_by_id,
+    evidence_chunks_by_id,
     render_retrieved_chunks,
     unresolved_citations,
 )
@@ -207,7 +208,8 @@ def run_judgments(
 
     Args:
         results_path: JSONL evidence file created by a prior eval run.
-        corpus_dir: Policy source directory used to reconstruct citations.
+        corpus_dir: Policy source directory used when an older result file has
+            no exact retrieved text.
         fixtures_dir: Fixture directory used to resolve successful recorded tool calls.
         client_factory: Creates the judge client after local evidence checks pass.
         usage_reader: Optional reader for the judge client's cumulative provider token counts.
@@ -452,6 +454,10 @@ def _judge_case(
 ) -> JudgeCaseResult:
     """Return one completed or failed judge record for a stored case result."""
 
+    case_chunks_by_id = evidence_chunks_by_id(
+        source_result,
+        corpus_chunks=chunks_by_id,
+    )
     if not source_result.question.strip():
         return _failed_result(
             source_result,
@@ -459,7 +465,7 @@ def _judge_case(
             reason="The stored result has no question, so escalation and tool choice cannot be judged.",
         )
     unresolved_citation_count = len(
-        unresolved_citations(source_result.citations, chunks_by_id=chunks_by_id)
+        unresolved_citations(source_result.citations, chunks_by_id=case_chunks_by_id)
     )
     if unresolved_citation_count:
         return _failed_result(
@@ -471,7 +477,7 @@ def _judge_case(
     missing_retrieved_ids = [
         chunk_id
         for chunk_id in source_result.retrieved_chunk_ids
-        if chunk_id not in chunks_by_id
+        if chunk_id not in case_chunks_by_id
     ]
     if missing_retrieved_ids:
         return _failed_result(
@@ -495,7 +501,7 @@ def _judge_case(
         )
     prompt = _build_prompt(
         source_result,
-        chunks_by_id=chunks_by_id,
+        chunks_by_id=case_chunks_by_id,
         tool_evidence=tool_evidence,
     )
     try:

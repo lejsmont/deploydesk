@@ -1020,6 +1020,77 @@ Two things worth knowing:
 
 More on the tradeoff: [ADR-0008](docs/adr/0008-local-embedding-model.md).
 
+## Comparing one-line chunk summaries
+
+This experiment asks whether a short line placed before each policy chunk moves wanted text
+closer to the top of search results. Writing the lines calls a paid model. Loading and scoring
+them make no paid language-model API call. A normal load remains the default, so no production
+or test command starts using the lines just because the file exists.
+
+**You need:** Python 3, `pip`, an Anthropic model id and API key, and the local embedding model.
+No Docker or database is needed. Install the project and download the embedding model by following
+steps 1 through 3 under test option 4 above.
+
+**Step 1.** Set `DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY` in `.env` or in your shell. The writer
+uses the same settings as a live answer, but it saves only the model name, never the key.
+
+**Step 2.** Count the paid calls before approving them:
+
+```bash
+python3 -m src.summarize_chunks --count
+```
+
+The command makes one call per current chunk and gives every call the whole source document plus
+the selected chunk. The count command reads no credentials and calls no model.
+
+**Step 3. This command costs money. A person runs it deliberately.** Write the lines:
+
+```bash
+python3 -m src.summarize_chunks --confirm-paid-api
+```
+
+Without `--confirm-paid-api`, the command stops before reading the key or creating a model client.
+It writes `data/chunk-summaries.jsonl`. The first record names the model, UTC date, and SHA-256 of
+all document names and text supplied to the writer. Every later record holds one document id,
+chunk id, summary line, and SHA-256 of the chunk text it describes.
+After each successful call, the command saves a sibling `.partial` file. If a later call fails,
+run the same command again: it checks the model and full-corpus hash before skipping calls already
+completed. Editing even an unsummarized paragraph refuses the restart. The final JSONL file is
+replaced only after every chunk has a summary.
+
+**Step 4.** Measure a plain load first:
+
+```bash
+EMBEDDINGS=local python3 -m src.ingest
+EMBEDDINGS=local python3 -m src.eval --use-loaded-index --report
+```
+
+Keep that report. The eval option scores the index already on disk after checking that its saved
+embedding mode and model match the current settings. A missing or different load record stops
+before retrieval. This option requires local Chroma; PostgreSQL does not yet record the values it
+would need to check. Without this option, eval replaces the selected index with a plain load before
+scoring.
+
+**Step 5.** Load and measure the lines:
+
+```bash
+EMBEDDINGS=local python3 -m src.ingest --chunk-summaries data/chunk-summaries.jsonl
+EMBEDDINGS=local python3 -m src.eval --use-loaded-index --report
+```
+
+Loading checks that the file covers every current chunk once and that every text hash still
+matches. A mismatch stops the load. A valid line is placed before the chunk for both vector
+search and word ranking. The index record and report name the file and its SHA-256. This option
+currently requires the local Chroma index; PostgreSQL loads refuse it because PostgreSQL does not
+yet retain the summary file and hash.
+
+**Step 6.** Open the two UTC-named Markdown files under `evals/reports/` and compare the per-case
+mean wanted-chunk rank. Lower is better. Also check that every wanted chunk remains inside the
+answer window and that neither runner's displayed precision changes. The paired JSONL files under
+`evals/results/` keep the per-case ranks and the exact retrieved text seen by the answerer. The
+offline judge and human-label worksheet use that saved text, including summary lines. Those
+generated result files are ignored by Git.
+
 ---
 
 # What the commands do
@@ -1028,7 +1099,9 @@ A quick reference for every command mentioned above.
 
 | Command | What it does |
 | --- | --- |
-| `python3 -m src.ingest` | Wipes and refills the search index from the policy documents. The only command that loads documents. |
+| `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one line per current chunk. Calls no model. |
+| `python3 -m src.summarize_chunks --confirm-paid-api` | Human-only paid command that writes the checked chunk-summary data file. |
+| `python3 -m src.ingest` | Wipes and refills the search index from the policy documents. Add `--chunk-summaries <path>` to opt into checked one-line prefixes for a local Chroma load. |
 | `python3 -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
 | `python3 -m src.migrate_pgvector` | Adds the replacement-label columns to an existing Postgres search table. Safe to run repeatedly after ingestion has created the table. |
 | `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
@@ -1037,6 +1110,7 @@ A quick reference for every command mentioned above.
 | `python3 -m src.cli --reject <id> --actor <name>` | Rejects a saved action request. It never runs. |
 | `python3 -m src.eval --runner product_mock` | Scores the agent against every case in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
 | `python3 -m src.eval --report` | Scores the agent and the baseline over every dataset case, and saves a UTC-timestamped Markdown report plus inspectable per-case JSONL in `evals/results/` |
+| `python3 -m src.eval --use-loaded-index --report` | Checks and scores the index already on disk, then reports the load file and hash without replacing that index first. |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |

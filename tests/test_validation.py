@@ -942,6 +942,60 @@ def test_validation_worksheet_includes_the_exact_text_of_a_cited_chunk(
     assert chunk_text in worksheet
 
 
+def test_validation_worksheet_prefers_retrieved_text_saved_by_the_eval(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a worksheet shows the summary prefix the agent actually received.
+
+    Args:
+        tmp_path: Pytest-managed result and worksheet paths.
+        monkeypatch: Pytest fixture for supplying different plain corpus text.
+    """
+
+    citation = {"chunk_id": "policy.md::chunk-0", "doc_id": "policy.md"}
+    records = [
+        _result_record(
+            index,
+            passed=index >= 7,
+            citations=[citation] if index == 0 else None,
+        )
+        for index in range(53)
+    ]
+    saved_text = "Saved summary prefix.\n\nPolicy text seen by the agent."
+    records[0]["trace"]["retrieval_steps"] = [
+        {
+            "query": "saved question",
+            "hits": [
+                {
+                    "doc_id": citation["doc_id"],
+                    "chunk_id": citation["chunk_id"],
+                    "rank": 1,
+                    "score": 0.5,
+                    "text": saved_text,
+                }
+            ],
+        }
+    ]
+    results_path = _write_records(tmp_path, records)
+    monkeypatch.setattr(
+        validation_module,
+        "corpus_chunks_by_id",
+        lambda _path: {citation["chunk_id"]: (citation["doc_id"], "Plain corpus text.")},
+    )
+
+    artifacts = write_validation_sample(
+        results_path,
+        seed=20260803,
+        labels_dir=tmp_path / "labels",
+        worksheet_path=tmp_path / "worksheet.md",
+    )
+
+    worksheet = artifacts.worksheet_path.read_text(encoding="utf-8")
+    assert saved_text in worksheet
+    assert "Plain corpus text." not in worksheet
+
+
 def test_validation_worksheet_names_a_citation_missing_from_the_corpus(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

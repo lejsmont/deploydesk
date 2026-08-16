@@ -151,6 +151,17 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "# What the commands do" in text
     assert "python3 -m src.eval --runner product_mock" in text
     assert "python3 -m src.eval --report" in text
+    assert "python3 -m src.summarize_chunks --count" in text
+    assert "python3 -m src.summarize_chunks --confirm-paid-api" in text
+    assert "python3 -m src.ingest --chunk-summaries data/chunk-summaries.jsonl" in text
+    assert "python3 -m src.eval --use-loaded-index --report" in text
+    assert "one call per current chunk" in text
+    assert "saves a sibling `.partial` file" in text
+    assert "full-corpus hash before skipping calls already" in text
+    assert "requires the local Chroma index" in text
+    assert "This option requires local Chroma" in text
+    assert "exact retrieved text seen by the answerer" in text
+    assert "report name the file and its SHA-256" in text
     assert "## Test option 4 — Quality scores with a real model" in text
     assert "make eval-live" in text
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text

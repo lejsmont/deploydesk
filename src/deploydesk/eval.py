@@ -87,6 +87,10 @@ REPORT_FILENAME_PATTERN = re.compile(
 )
 
 
+class LoadedIndexConfigurationError(ValueError):
+    """Raised when a loaded local index does not match the requested eval configuration."""
+
+
 @dataclass(frozen=True)
 class LiveEvalConfiguration:
     """Human-supplied runtime and pricing settings for one billable eval run.
@@ -402,6 +406,7 @@ def run_evaluations(
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     runners: Sequence[str] = RUNNERS,
     dataset_path: Path = DEFAULT_DATASET_PATH,
+    load_corpus_before_run: bool = True,
 ) -> EvalReport:
     """Run eval cases against one or more labeled runners.
 
@@ -410,6 +415,8 @@ def run_evaluations(
         chroma_dir: Chroma directory used for a fresh corpus ingestion.
         runners: Runner labels to execute.
         dataset_path: Dataset path to record in the report.
+        load_corpus_before_run: Whether to replace the selected index with a
+            plain corpus load before scoring.
 
     Returns:
         Eval report containing one runner report per requested runner.
@@ -417,6 +424,8 @@ def run_evaluations(
     Raises:
         ValueError: If an unknown runner is requested or ``product_live`` does
             not use local embeddings and complete human-supplied pricing.
+        LoadedIndexConfigurationError: If an existing local index has no load
+            record or was written with another embedding mode or model.
     """
 
     unknown_runners = sorted(set(runners) - set(SUPPORTED_RUNNERS))
@@ -433,8 +442,11 @@ def run_evaluations(
                 "embedding_mode": "local",
             },
         )
-    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    if load_corpus_before_run:
+        ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
     run_details = _run_details(cases, chroma_dir=chroma_dir)
+    if not load_corpus_before_run:
+        _validate_loaded_index_configuration(run_details)
     wanted_chunk_ranks = _wanted_chunk_ranks(cases, chroma_dir=chroma_dir)
     runner_reports: list[RunnerReport] = []
     for runner in runners:
@@ -511,6 +523,45 @@ def _run_details(cases: Sequence[EvalCase], *, chroma_dir: Path) -> EvalRunDetai
         chroma_dir=chroma_dir,
         load_record=read_index_load_record(chroma_dir) if vector_store == "chroma" else None,
     )
+
+
+def _validate_loaded_index_configuration(details: EvalRunDetails) -> None:
+    """Stop before retrieval when a local index was embedded another way.
+
+    Args:
+        details: Current eval settings plus the completed local-index load record.
+
+    Raises:
+        LoadedIndexConfigurationError: If the local load cannot be identified
+            or its store, embedding mode, or embedding model differs.
+    """
+
+    if details.vector_store != "chroma":
+        raise LoadedIndexConfigurationError(
+            "--use-loaded-index requires the local Chroma index because PostgreSQL "
+            "does not record its embedding model and mode"
+        )
+    record = details.load_record
+    if record is None:
+        raise LoadedIndexConfigurationError(
+            f"loaded Chroma index at {details.chroma_dir} has no completed load record; "
+            "run src.ingest before using --use-loaded-index"
+        )
+    if record.vector_store != details.vector_store:
+        raise LoadedIndexConfigurationError(
+            f"eval configured vector store {details.vector_store!r}, but the loaded-index "
+            f"record names {record.vector_store!r}"
+        )
+    if record.embedding_mode != details.embedding_mode:
+        raise LoadedIndexConfigurationError(
+            f"eval configured embedding mode {details.embedding_mode!r}, but the loaded index "
+            f"was written with {record.embedding_mode!r}"
+        )
+    if record.embedding_model != details.embedding_model:
+        raise LoadedIndexConfigurationError(
+            f"eval configured embedding model {details.embedding_model!r}, but the loaded index "
+            f"was written with {record.embedding_model!r}"
+        )
 
 
 def _source_commit() -> str | None:
@@ -759,6 +810,14 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         type=Path,
         help="Write per-case JSONL evidence here when --report is selected.",
     )
+    parser.add_argument(
+        "--use-loaded-index",
+        action="store_true",
+        help=(
+            "Score the index already in place after checking its embedding model and mode, "
+            "instead of replacing it with a plain load."
+        ),
+    )
     parsed = parser.parse_args(argv)
     if parsed.results_json is not None and not parsed.report:
         parser.error("--results-json requires --report")
@@ -769,6 +828,7 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         chroma_dir=parsed.chroma_dir,
         runners=parsed.runners or RUNNERS,
         dataset_path=parsed.dataset,
+        load_corpus_before_run=not parsed.use_loaded_index,
     )
     rendered_table = format_metrics_table([runner.metrics for runner in report.reports])
     stream = output
@@ -1133,6 +1193,7 @@ def _run_details_lines(report: EvalReport) -> list[str]:
         f"| Vector store | `{details.vector_store if details is not None else 'unknown'}` |",
         f"| Index directory | `{_display_path(details.chroma_dir) if details is not None else 'unknown'}` |",
         f"| Load | `{load_record.load_name if load_record is not None else 'unknown'}` |",
+        f"| Load extra file | `{_load_file(load_record)}` |",
         f"| Load extra-file SHA-256 | `{_load_hash(load_record)}` |",
         f"| Load embedding model | `{load_record.embedding_model if load_record is not None else 'unknown'}` |",
         f"| Load time | `{_load_time(load_record)}` |",
@@ -1153,6 +1214,14 @@ def _load_hash(load_record: IndexLoadRecord | None) -> str:
     if load_record is None:
         return "unknown"
     return load_record.extra_file_sha256 or "none"
+
+
+def _load_file(load_record: IndexLoadRecord | None) -> str:
+    """Return the optional file used for a load, or state why no name exists."""
+
+    if load_record is None:
+        return "unknown"
+    return load_record.extra_file_path or "none"
 
 
 def _load_time(load_record: IndexLoadRecord | None) -> str:

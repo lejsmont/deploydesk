@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from io import StringIO
@@ -11,6 +12,7 @@ import pytest
 
 import deploydesk.answer as answer_module
 import deploydesk.eval as eval_module
+import deploydesk.ingest as ingest_module
 import deploydesk.retrieve as retrieve_module
 from deploydesk.eval import (
     DEFAULT_DATASET_PATH,
@@ -20,6 +22,7 @@ from deploydesk.eval import (
     EvalCase,
     EvalMetrics,
     EvalReport,
+    LoadedIndexConfigurationError,
     RunnerReport,
     format_metrics_table,
     load_cases,
@@ -347,6 +350,8 @@ def test_results_dump_round_trips_failed_case_evidence(tmp_path: Path) -> None:
     assert first_hit.rank == 1
     assert first_hit.score >= 0.0
     assert first_hit.chunk_id in record.retrieved_chunk_ids
+    assert first_hit.text
+    assert first_written_record["trace"]["retrieval_steps"][0]["hits"][0]["text"] == first_hit.text
 
 
 def test_curated_result_sample_is_parseable_while_generated_results_are_ignored() -> None:
@@ -1290,6 +1295,7 @@ def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
     assert "| Commit | `test-commit` |" in rendered
     assert "| Worktree | `modified` |" in rendered
     assert "| Load | `plain` |" in rendered
+    assert "| Load extra file | `none` |" in rendered
     assert "| Load embedding model | `deploydesk-token-hash-v1` |" in rendered
     assert "Per-case mean rank (the T4b adoption measure): " in rendered
     assert f"{saved_summary.per_case_mean_rank:.6f}" in rendered
@@ -1363,9 +1369,202 @@ def test_eval_report_marks_missing_index_load_record_as_unknown(tmp_path: Path) 
     rendered = report_path.read_text(encoding="utf-8")
 
     assert "| Load | `unknown` |" in rendered
+    assert "| Load extra file | `unknown` |" in rendered
     assert "| Load extra-file SHA-256 | `unknown` |" in rendered
     assert "| Load embedding model | `unknown` |" in rendered
     assert "| Load time | `unknown` |" in rendered
+
+
+def test_eval_can_measure_loaded_index_without_replacing_its_load_record(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the measurement-only option leaves the selected load in place.
+
+    Args:
+        tmp_path: Pytest-managed index and added-file paths.
+        monkeypatch: Pytest fixture that makes an unintended reload visible.
+    """
+
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    added_file = tmp_path / "summaries.jsonl"
+    added_file.write_text('{"record_type":"source"}\n', encoding="utf-8")
+    ingest_module.write_index_load_record(
+        chroma_dir,
+        load_name="chunk summaries",
+        extra_file=added_file,
+        vector_store="chroma",
+        loaded_at=datetime(2026, 8, 14, 12, 30, tzinfo=UTC),
+    )
+
+    def unexpected_reload(*args: object, **kwargs: object) -> int:
+        """Fail if measuring an existing index replaces its contents."""
+
+        raise AssertionError(f"unexpected reload: {args}, {kwargs}")
+
+    monkeypatch.setattr(eval_module, "ingest_corpus", unexpected_reload)
+    case = load_cases(DEFAULT_DATASET_PATH)[0]
+
+    report = run_evaluations(
+        [case],
+        chroma_dir=chroma_dir,
+        runners=["product_mock"],
+        load_corpus_before_run=False,
+    )
+    report_path = eval_module._prepare_report_path(
+        report,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 14, 12, 31, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(report, report_path)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert f"| Load extra file | `{added_file}` |" in rendered
+    assert f"| Load extra-file SHA-256 | `{hashlib.sha256(added_file.read_bytes()).hexdigest()}` |" in rendered
+
+
+@pytest.mark.parametrize(
+    ("configured_mode", "configured_model", "message"),
+    [
+        ("local", "BAAI/bge-small-en-v1.5", "embedding mode.*local.*hash"),
+        ("hash", "another-hash-model", "embedding model.*another-hash-model.*deploydesk-token-hash-v1"),
+    ],
+)
+def test_eval_refuses_loaded_index_written_by_another_embedding_configuration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    configured_mode: str,
+    configured_model: str,
+    message: str,
+) -> None:
+    """Assert a loaded-index run stops before querying vectors made another way.
+
+    Args:
+        tmp_path: Pytest-managed local index directory.
+        monkeypatch: Pytest fixture for selecting a different run configuration.
+        configured_mode: Embedding mode selected for the attempted eval.
+        configured_model: Embedding model selected for the attempted eval.
+        message: Expected comparison in the named error.
+    """
+
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: configured_mode)
+    monkeypatch.setattr(eval_module, "configured_embedding_model", lambda: configured_model)
+
+    with pytest.raises(LoadedIndexConfigurationError, match=message):
+        run_evaluations(
+            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            chroma_dir=chroma_dir,
+            runners=["product_mock"],
+            load_corpus_before_run=False,
+        )
+
+
+def test_eval_refuses_loaded_local_index_without_completed_load_record(tmp_path: Path) -> None:
+    """Assert a loaded-index run cannot score an index whose writer is unknown.
+
+    Args:
+        tmp_path: Pytest-managed directory with no completed-load record.
+    """
+
+    with pytest.raises(LoadedIndexConfigurationError, match="has no completed load record"):
+        run_evaluations(
+            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            chroma_dir=tmp_path / "chroma",
+            runners=["product_mock"],
+            load_corpus_before_run=False,
+        )
+
+
+def test_eval_refuses_local_load_record_that_names_another_store(tmp_path: Path) -> None:
+    """Assert a local index sidecar cannot claim that PostgreSQL received its chunks.
+
+    Args:
+        tmp_path: Pytest-managed local index directory.
+    """
+
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    ingest_module.write_index_load_record(
+        chroma_dir,
+        load_name="plain",
+        extra_file=None,
+        vector_store="pgvector",
+        loaded_at=datetime(2026, 8, 14, 12, 30, tzinfo=UTC),
+    )
+
+    with pytest.raises(LoadedIndexConfigurationError, match="configured vector store 'chroma'.*'pgvector'"):
+        run_evaluations(
+            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            chroma_dir=chroma_dir,
+            runners=["product_mock"],
+            load_corpus_before_run=False,
+        )
+
+
+def test_eval_refuses_loaded_pgvector_without_embedding_load_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert PostgreSQL cannot bypass the loaded-index embedding checks.
+
+    Args:
+        monkeypatch: Pytest fixture for selecting PostgreSQL without opening it.
+    """
+
+    monkeypatch.setattr(eval_module, "configured_vector_store", lambda: "pgvector")
+
+    with pytest.raises(
+        LoadedIndexConfigurationError,
+        match="requires the local Chroma index.*does not record its embedding model and mode",
+    ):
+        run_evaluations(
+            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            runners=["product_mock"],
+            load_corpus_before_run=False,
+        )
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected_load"),
+    [([], True), (["--use-loaded-index"], False)],
+)
+def test_eval_command_selects_default_plain_load_or_existing_index(
+    argv: list[str],
+    expected_load: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the new command option changes only whether eval loads plain text first.
+
+    Args:
+        argv: Command arguments for the default or selected-index path.
+        expected_load: Value the command must pass to the eval runner.
+        monkeypatch: Pytest fixture for replacing the run with an argument recorder.
+    """
+
+    captured: dict[str, object] = {}
+
+    def recorded_run(
+        cases: list[EvalCase],
+        *,
+        chroma_dir: Path,
+        runners: tuple[str, ...],
+        dataset_path: Path,
+        load_corpus_before_run: bool,
+    ) -> EvalReport:
+        """Record the load choice and return an empty completed report."""
+
+        captured["load_corpus_before_run"] = load_corpus_before_run
+        return EvalReport(dataset_path=dataset_path, reports=[])
+
+    monkeypatch.setattr(eval_module, "load_cases", lambda dataset_path: [])
+    monkeypatch.setattr(eval_module, "run_evaluations", recorded_run)
+
+    exit_code = main(argv, output=StringIO())
+
+    assert exit_code == 0
+    assert captured == {"load_corpus_before_run": expected_load}
 
 
 def test_wanted_chunk_rank_mean_is_unavailable_when_any_wanted_chunk_is_missing() -> None:

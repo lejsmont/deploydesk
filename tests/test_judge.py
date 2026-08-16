@@ -149,6 +149,30 @@ def test_judge_runs_committed_sample_with_mock_at_zero_cost(tmp_path: Path) -> N
     assert written_record["source_runner"] == "product_mock"
 
 
+def test_judge_reads_exact_retrieved_text_saved_by_the_eval(tmp_path: Path) -> None:
+    """Assert the judge sees a summary prefix that was present during the saved run.
+
+    Args:
+        tmp_path: Pytest-managed result file containing exact retrieved text.
+    """
+
+    record = json.loads(SAMPLE_RESULTS_PATH.read_text(encoding="utf-8"))
+    saved_text = "Saved summary prefix.\n\nSaved policy text seen by the agent."
+    record["trace"]["retrieval_steps"][0]["hits"][0]["text"] = saved_text
+    results_path = tmp_path / "saved-retrieval-text.jsonl"
+    results_path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    client = MockJudgeClient([_verdict()])
+
+    run_judgments(
+        results_path,
+        client_factory=lambda: client,
+        usage_reader=lambda: client.usage,
+        configuration=_configuration(),
+    )
+
+    assert saved_text in client.prompts[0]
+
+
 def test_judge_report_keeps_its_model_prices_and_cost_on_a_separate_line(tmp_path: Path) -> None:
     """Assert the judge report records its own model accounting, not product pricing.
 

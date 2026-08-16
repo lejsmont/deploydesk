@@ -189,6 +189,8 @@ class RetrievedChunk(BaseModel):
             comparable with current reciprocal-rank fusion values.
         status: Whether the source document is active or has been replaced.
         base_rank: Position before replacement ordering; old traces may omit it.
+        text: Exact chunk text supplied to the answerer. ``None`` marks result
+            files written before evals saved retrieved text.
     """
 
     doc_id: str
@@ -198,6 +200,7 @@ class RetrievedChunk(BaseModel):
     score_method: RetrievalScoreMethod | None = None
     status: DocumentStatus = "active"
     base_rank: int | None = Field(default=None, ge=1)
+    text: str | None = None
 
 
 class RetrievalStep(BaseModel):
@@ -227,13 +230,13 @@ class Deficiency(BaseModel):
 
 
 class AnswerTrace(BaseModel):
-    """Compact execution trace for one support-answer loop.
+    """Execution trace for one support-answer loop.
 
     Attributes:
         retrieved_chunk_ids: Chunk identifiers retrieved for the model context.
         retrieval_steps: Issued retrieval queries and their ranked hits. This
-            preserves query rewrites and ranks without changing the legacy
-            ``retrieved_chunk_ids`` field used by retrieval parity checks.
+            preserves query rewrites, ranks, and exact text without changing
+            the legacy ``retrieved_chunk_ids`` field used by retrieval checks.
         tool_calls: Read-only tool calls attempted while answering, with each outcome.
         act_observe_iterations: Completed retrieval or tool action/observation
             pairs before generation.

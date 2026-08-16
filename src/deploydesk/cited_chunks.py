@@ -1,7 +1,7 @@
-"""Rebuild and render retrieved policy chunks for offline readers.
+"""Select and render retrieved policy chunks for offline readers.
 
-The judge and label worksheet put the same retrieved chunks in their evidence.
-Each caller chooses whether its text needs escaping.
+The judge and label worksheet prefer exact text saved by the eval and use the
+plain corpus for older results. Each caller chooses whether its text needs escaping.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from deploydesk.ingest import chunk_document, load_corpus_docs
-from deploydesk.schema import Citation
+from deploydesk.schema import CaseResult, Citation
 
 
 def corpus_chunks_by_id(corpus_dir: Path) -> dict[str, tuple[str, str]]:
@@ -31,6 +31,41 @@ def corpus_chunks_by_id(corpus_dir: Path) -> dict[str, tuple[str, str]]:
         for doc_id, text in load_corpus_docs(corpus_dir).items()
         for chunk in chunk_document(doc_id, text)
     }
+
+
+def evidence_chunks_by_id(
+    result: CaseResult,
+    *,
+    corpus_chunks: dict[str, tuple[str, str]],
+) -> dict[str, tuple[str, str]]:
+    """Prefer exact saved retrieval text and use the corpus for older result files.
+
+    Args:
+        result: Stored eval result whose final retrieved ids identify the evidence.
+        corpus_chunks: Current plain corpus text keyed by chunk id.
+
+    Returns:
+        Corpus text with each available final retrieved chunk replaced by the
+        exact text stored in the eval trace.
+
+    Assumes:
+        The latest retrieval step containing an id is the text supplied to the
+        answerer when a run retried retrieval.
+    """
+
+    chunks = dict(corpus_chunks)
+    final_chunk_ids = set(result.retrieved_chunk_ids)
+    saved_chunk_ids: set[str] = set()
+    for step in reversed(result.trace.retrieval_steps):
+        for hit in step.hits:
+            if (
+                hit.chunk_id in final_chunk_ids
+                and hit.chunk_id not in saved_chunk_ids
+                and hit.text is not None
+            ):
+                chunks[hit.chunk_id] = (hit.doc_id, hit.text)
+                saved_chunk_ids.add(hit.chunk_id)
+    return chunks
 
 
 def render_cited_chunks(
