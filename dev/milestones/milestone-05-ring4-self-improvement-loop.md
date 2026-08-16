@@ -287,7 +287,7 @@
   1. **No corpus filename, chunk id, eval case id, or fixture customer or invoice id appears as a literal in `src/`.** Code holds rules that work for any document; the data says which documents exist. A rule needing a source edit every time the corpus changes is a defect even when its numbers are green. A test in `make check` already checks this.
   2. **The generated lines are text the agent can retrieve**, so they pass the same check as policy text and repeat nothing from the eval set — no question wording, no case id, no label.
   3. **Policy text and eval labels stay byte-identical, provable by diff.** Putting a line in front of a chunk at load time is index work, not a corpus edit. The documents themselves are not touched.
-  4. **No re-splitting of documents.** Chunk ids carry the position, so a different split renumbers the labels in 39 cases and destroys the comparison. Measured separately below.
+  4. **No re-splitting of documents.** Chunk ids carry the position, so a different split renumbers them — and, as the work below found, several labels stop having one right answer. Not measured as a rank; the reason is recorded below.
   5. **No number picked by trial.** A constant chosen because other values broke other cases cannot be changed later by anyone who did not run that experiment. A constant taken from a published method is different and is allowed, with a `# why:` naming the source.
   6. **The implementer does not produce measurements.** Running the eval to check that code works is fine and free — it is the only way to see the change behave. Keeping what it writes is not. Every report and every per-case file produced while building is deleted before staging, and no measurement figure is written into a report, an ADR, the README or `LEARNINGS.md` by the implementer. The two measured runs are made by the person, who commits their reports; the implementer writes the words around numbers that already exist in a committed report. A report from a work-in-progress tree is indistinguishable from a measured one once it is in the folder, and one such file has already had to be removed by hand. Say in the handover which files were produced while building and confirm they are gone.
   7. **Nothing rebuilds an earlier measurement.** Attempts 1 and 2 were compared by reconstructing the earlier numbers afterwards, which needed a tool that ran old ranking code from a second checkout: 900 lines, two copies of the same calculation that disagreed, four rounds of review, deleted. Each side is measured when it runs.
@@ -301,9 +301,16 @@
 
   Either way the write-up names the corpus size the measurement was taken at — 32 chunks across ten documents — and says whose lines were measured, a model's or a person's, because those are different experiments. A recommended practice that did not help at this size is a real result and is worth publishing as one.
 
-  ### Also measured, not adopted: re-splitting the documents
+  ### What re-splitting would cost, established from the answer key
 
-  Splitting the policy documents into smaller pieces would probably help more than anything above, because it attacks the blurring directly. It is out of scope because it renumbers every chunk id and the labels with them. Measure it anyway, as a throwaway: re-split by paragraph into a temporary index, ask the failing question, and report where the answering paragraph lands. Nothing under `src/` changes and nothing is committed but the number. That turns "not tried" into a measured statement and tells Ring 5 whether a deliberate re-split and re-labelling is worth its cost.
+  Splitting the policy documents into smaller pieces would attack the blurring directly, and the intent here was to measure it as a throwaway: re-split by paragraph into a temporary index, ask the failing question, report where the answering paragraph lands. **That rank cannot be taken, and the reason is itself the result.**
+
+  Of the 21 distinct pieces the 39 cases point at, 5 hold a single paragraph and 16 hold two to five. Three cases with different answers — `ans_refund_first_charge`, `ans_renewal_refund`, `ans_downgrade_credit` — all point at `refunds-policy.md::chunk-0`, each needing a different paragraph inside it. No single paragraph replaces that piece without someone choosing one, and choosing now, knowing which outcome is wanted, would mean writing an answer key for the split being tested and comparing it against the answer key written for the current split. That can only flatter the finer split, so no rank is recorded.
+
+  The counts are the finding, and they say two things. They confirm from the answer key what the ranking work inferred: the current pieces bundle several answers into one stretch of text, which is why one piece can serve three unrelated questions. And they raise the price of re-splitting above what this task assumed — the cost is not renumbering, it is that several labels stop having one right answer, so re-splitting means writing a new answer key across 39 cases before any number can be taken at all.
+
+  One more thing for Ring 5, because it changes the question being asked. Splitting turns questions that need one piece into questions that need two, and questions needing several pieces are already the fragile ones here: six of the 39 cases point at two documents, and four of the eight cases that got worse under attempt 2 were among them. So a finer split is not a change to splitting alone — what has to be weighed is splitting fine for matching while handing the model the surrounding text to read, so a sharper match does not arrive with half the evidence. The check for that already exists in the report: the per-case and per-chunk mean ranks differ only for cases pointing at several pieces, so those two numbers drifting apart is the sign that a question lost one of the pieces it needed.
+
 
   ### Done when (each asserted). The first six were met by attempts 1 and 2 and stay on the record:
     - [x] no corpus filename appears as a literal in `src/`, checked by a test in `make check` that was seen failing against a filename added on purpose
@@ -326,12 +333,12 @@
     - [x] both reports are committed, and the write-up names the corpus size and says whose lines were measured
     - [x] the decision follows the per-case mean rank against the 1.987179 baseline, and the write-up states the number it turned on
     - [x] in the two local-model reports used for adoption, no case leaves the window, and nothing regresses at the precision already recorded
-    - [x] the re-split measurement is recorded with its number, whether or not anything is adopted, so a later reader can see it was measured rather than skipped
+    - [ ] the re-split finding is recorded — how many pieces hold one paragraph and how many hold several, the three cases sharing one piece, why no rank can be taken against the current answer key, and what that means for a later split — so a later reader can see it was established rather than skipped
     - [x] the dataset and the policy text are byte-identical across the task, provable by diff
     - [x] **either** the summary mechanism is adopted → ADR `0019-chunk-summary-retrieval.md` plus the architecture ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
     - [x] the ADR records the undone attempt as a rejected alternative **with the reason** — a reader should be able to see that the cheap version was built, measured, and turned down on a rule rather than on its numbers
     - [x] LEARNINGS entry: **a done-when written as a number invites the cheapest thing that moves the number** — here, writing the answer into the code. A done-when that names a metric needs a second clause: the metric has to be reached by a rule that also works on data the implementer has not seen. Second entry: **compare by measuring each side when it runs, never by rebuilding an earlier state** — the tool that rebuilt one cost four review rounds and was deleted
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**
   - Tool: implementer + VS Code (+ human for approval and the billable re-run).
