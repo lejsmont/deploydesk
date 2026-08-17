@@ -340,6 +340,53 @@
     - [x] LEARNINGS entry: **a done-when written as a number invites the cheapest thing that moves the number** — here, writing the answer into the code. A done-when that names a metric needs a second clause: the metric has to be reached by a rule that also works on data the implementer has not seen. Second entry: **compare by measuring each side when it runs, never by rebuilding an earlier state** — the tool that rebuilt one cost four review rounds and was deleted
     - [x] committed
 
+- [ ] **T4c — PostgreSQL records which load it holds, so both stores can use the summaries**
+  - Tool: implementer + VS Code, plus a Docker run of `make test-pgvector` that a person makes.
+
+  ### Context
+
+  T4b adopted the one-line summaries, and loading uses them by default. PostgreSQL does not, because loading refuses the combination outright:
+
+  > `chunk summaries require the local Chroma index because PostgreSQL does not yet record the summary file and hash`
+
+  That refusal is correct today and should stay until this task is done. Without it, a PostgreSQL run would produce a report that cannot say whether summaries were used — the exact gap T4a existed to close.
+
+  The text side is already store-neutral. `add_chunk_summaries` puts the line in front of a chunk record before either store is handed the text, so nothing about the meaning index or the word index is specific to one store. What is missing is only the record of what was loaded. For the local index that is a small file beside the index; PostgreSQL has no index folder, only a database.
+
+  Why it matters now rather than at the ring close. `make test-pgvector` runs an eval against PostgreSQL, so today it checks a plain load while every published number came from summaries. T6 redeploys onto PostgreSQL, so the deployed system would behave differently from everything measured — the kind of gap a careful reviewer finds first.
+
+  ### What to build
+
+  - **A one-row table for the load record**, created where the other tables are created during loading. One row per load, replaced each time, holding the load name, the extra file, and its hash. Not a column on the chunk table: a load is one fact per load, and a column would repeat it on every row and have nowhere to live when there are no chunks.
+  - **A reader for it**, so the eval stops treating a PostgreSQL run as having no load record, and the report prints the same three values it prints for the local index.
+  - **Remove the refusal** — only once the record works. Until then it is correct behaviour, not a limitation.
+  - **`make test-pgvector` loads the same way the default does**, and asks for a report, so the PostgreSQL path is checked against what actually ships rather than a path nothing else uses.
+  - **Decide the container image.** `Dockerfile` loads plainly at build time, so the index baked into the image is a plain one. Either bake with the summaries, or state in one line why the baked index stays plain — for instance that the deployed service reads PostgreSQL and never uses the baked index. Do not leave it unsaid.
+
+  ### Limits
+
+  1. **No migration command unless the option chosen needs one.** The tables are created during loading, and that path already drops and recreates them, so a new table exists after the first load on every database. The existing migration command was for adding columns to tables that were already loaded; a new table has no such history. If the design chosen does need to reach already-loaded databases, say so and follow the shape of ADR-0012.
+  2. **The two stores agree on text.** Nothing store-specific may change what goes into the index. If the same corpus and the same summaries produce different chunk text in the two stores, that is a defect, not a difference.
+  3. **The implementer does not produce measurements**, as in T4b. Run the eval to check the code works, delete what it writes before staging, and take no figure from it into any document.
+  4. **The refusal stays until the record works.** A PostgreSQL report that cannot name its load is worse than a refusal that explains itself.
+
+  ### The check this task exists for
+
+  Same corpus, same summaries, two stores: the wanted chunks should rank the same. Nothing in the design says otherwise, but nothing has ever checked it either, and this ring has spent several rounds on things that should have been true. One PostgreSQL run with summaries, compared against the committed local report at a per-case mean rank of 1.653846, either confirms the two stores agree or finds the place they do not.
+
+  ### Done when (each asserted):
+    - [ ] loading with summaries into PostgreSQL writes a record naming the load, the extra file and its hash, and the eval reads it
+    - [ ] the report prints those three values for a PostgreSQL run exactly as it does for the local index, and prints unknown when no record is there
+    - [ ] the refusal is gone, and a test covers loading PostgreSQL with summaries end to end
+    - [ ] `make test-pgvector` loads the way the default loads and asks for a report
+    - [ ] a test proves the same corpus and summaries produce the same chunk text in both stores
+    - [ ] whether the image bakes a plain or a summarised index is stated in one line in the README or the Dockerfile, with the reason
+    - [ ] no report or per-case file produced while building is left in the tree, and the handover names any that were made and confirms they are gone
+    - [ ] **by hand:** one PostgreSQL run with summaries, its report committed, and the per-case mean rank compared against the local 1.653846. If they differ, the difference is written up before anything else is ticked
+    - [ ] `LEARNINGS.md` records whether the two stores agreed, since nothing had checked it before
+    - [ ] the architecture note says both stores carry the summaries and where each keeps its load record
+    - [ ] committed
+
 - [ ] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**
   - Tool: implementer + VS Code (+ human for approval and the billable re-run).
   - Design decisions (locked):
