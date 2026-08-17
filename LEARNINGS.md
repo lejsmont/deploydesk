@@ -1,6 +1,23 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-16 — A new split needs a new answer key before it needs a rank
+
+Correction: the older one-question paragraph rank below is not a valid comparison of splitting
+rules. The 39 chunk-labeled cases point at 21 distinct pieces. 5 pieces hold one paragraph;
+16 hold two to five. `ans_refund_first_charge`, `ans_renewal_refund`, and
+`ans_downgrade_credit` need different paragraphs but all label
+`refunds-policy.md::chunk-0`. Choosing one paragraph after proposing the split would write a new
+label for the option being tested and make it look better than the current split.
+
+Lesson: write a new answer key for all 39 cases before measuring a finer split. Splitting can turn
+a question that needs one piece into a question that needs two, so weigh two changes together:
+split finely for matching, but give the answer model enough surrounding text to keep all the
+evidence. 6 cases need two documents, and 3 of the 8 cases that got worse under attempt 2 were in
+that group. The report prints the per-case and per-chunk mean ranks but does not interpret their
+difference. A widening gap is a signal for a reader to inspect whether a second wanted chunk in a
+multi-piece case ranked worse while remaining in the candidate pool.
+
 ## 2026-08-16 — Report rank shape beside its mean
 
 Context: attempt 2 improved the mean wanted-chunk rank but made eight cases worse, including

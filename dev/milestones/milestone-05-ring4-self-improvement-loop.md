@@ -299,7 +299,7 @@
   - **It improves** → adopt: the measured embedding configuration uses the file by default, with an ADR and a note in the architecture document.
   - **It does not improve** → do not adopt: the commands and the file stay in the repo so the result can be reproduced, loading leaves them switched off, and the outcome is written up.
 
-  Either way the write-up names the corpus size the measurement was taken at — 32 chunks across ten documents — and says whose lines were measured, a model's or a person's, because those are different experiments. A recommended practice that did not help at this size is a real result and is worth publishing as one.
+  Either way the write-up names the corpus size the measurement was taken at — 32 chunks across 12 documents — and says whose lines were measured, a model's or a person's, because those are different experiments. A recommended practice that did not help at this size is a real result and is worth publishing as one.
 
   ### What re-splitting would cost, established from the answer key
 
@@ -309,7 +309,7 @@
 
   The counts are the finding, and they say two things. They confirm from the answer key what the ranking work inferred: the current pieces bundle several answers into one stretch of text, which is why one piece can serve three unrelated questions. And they raise the price of re-splitting above what this task assumed — the cost is not renumbering, it is that several labels stop having one right answer, so re-splitting means writing a new answer key across 39 cases before any number can be taken at all.
 
-  One more thing for Ring 5, because it changes the question being asked. Splitting turns questions that need one piece into questions that need two, and questions needing several pieces are already the fragile ones here: six of the 39 cases point at two documents, and four of the eight cases that got worse under attempt 2 were among them. So a finer split is not a change to splitting alone — what has to be weighed is splitting fine for matching while handing the model the surrounding text to read, so a sharper match does not arrive with half the evidence. The check for that already exists in the report: the per-case and per-chunk mean ranks differ only for cases pointing at several pieces, so those two numbers drifting apart is the sign that a question lost one of the pieces it needed.
+  One more thing for Ring 5, because it changes the question being asked. Splitting turns questions that need one piece into questions that need two, and questions needing several pieces are already the fragile ones here: 6 of the 39 cases point at two documents, and 3 of the 8 cases that got worse under attempt 2 were among them. So a finer split is not a change to splitting alone — what has to be weighed is splitting fine for matching while handing the model the surrounding text to read, so a sharper match does not arrive with half the evidence. The report prints the per-case and per-chunk mean ranks but does not interpret their difference. Those two numbers drifting apart are a signal for a reader to inspect whether a second wanted chunk in a multi-piece case ranked worse while remaining in the candidate pool.
 
 
   ### Done when (each asserted). The first six were met by attempts 1 and 2 and stay on the record:
@@ -333,7 +333,7 @@
     - [x] both reports are committed, and the write-up names the corpus size and says whose lines were measured
     - [x] the decision follows the per-case mean rank against the 1.987179 baseline, and the write-up states the number it turned on
     - [x] in the two local-model reports used for adoption, no case leaves the window, and nothing regresses at the precision already recorded
-    - [ ] the re-split finding is recorded — how many pieces hold one paragraph and how many hold several, the three cases sharing one piece, why no rank can be taken against the current answer key, and what that means for a later split — so a later reader can see it was established rather than skipped
+    - [x] the re-split finding is recorded — how many pieces hold one paragraph and how many hold several, the three cases sharing one piece, why no rank can be taken against the current answer key, and what that means for a later split — so a later reader can see it was established rather than skipped
     - [x] the dataset and the policy text are byte-identical across the task, provable by diff
     - [x] **either** the summary mechanism is adopted → ADR `0019-chunk-summary-retrieval.md` plus the architecture ranking note, **or** the result is written up in `LEARNINGS.md` and the README's falls-short section, naming each attempt, what it measured, and what would be tried next
     - [x] the ADR records the undone attempt as a rejected alternative **with the reason** — a reader should be able to see that the cheap version was built, measured, and turned down on a rule rather than on its numbers

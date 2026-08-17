@@ -25,7 +25,7 @@ F2 tried three changes and one earlier change that was removed. All three measur
 3. Attempt 3 writes one line about each chunk and puts that line before the unchanged policy text
    when the chunk enters the index. The checked-in file says model
    `claude-haiku-4-5-20251001` wrote the lines on `2026-08-16`. The measurement used 32 chunks
-   across ten documents with `BAAI/bge-small-en-v1.5`.
+   across 12 documents with `BAAI/bge-small-en-v1.5`.
 
 Before attempt 1, an undone try wrote the retired and current policy filenames directly into the
 ranking code and adjusted their scores. It moved the number, but it was turned down on a code rule,

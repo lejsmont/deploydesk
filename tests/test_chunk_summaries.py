@@ -37,6 +37,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EVAL_CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 README = PROJECT_ROOT / "README.md"
 SUMMARY_ADR = PROJECT_ROOT / "docs" / "adr" / "0019-chunk-summary-retrieval.md"
+T4B_MILESTONE = PROJECT_ROOT / "dev" / "milestones" / "milestone-05-ring4-self-improvement-loop.md"
 
 
 class _RecordingSummaryClient:
@@ -610,6 +611,17 @@ def test_checked_in_summary_source_matches_adr_and_readme() -> None:
     assert "data/chunk-summaries.jsonl" in readme
     assert "source of truth for the exact model and UTC date" in readme
     assert "[ADR-0019](docs/adr/0019-chunk-summary-retrieval.md)" in readme
+
+
+def test_t4b_corpus_size_claim_matches_current_documents_and_chunks() -> None:
+    """Assert the recorded T4b corpus size is derived from the current corpus."""
+
+    expected = f"{len(load_corpus_chunks())} chunks across {len(load_corpus_docs())} documents"
+    adr = " ".join(SUMMARY_ADR.read_text(encoding="utf-8").split())
+    milestone = " ".join(T4B_MILESTONE.read_text(encoding="utf-8").split())
+
+    assert expected in adr
+    assert expected in milestone
 
 
 @pytest.mark.parametrize(
