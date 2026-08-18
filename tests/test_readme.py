@@ -162,8 +162,8 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "one call per current chunk" in text
     assert "saves a sibling `.partial` file" in text
     assert "full-corpus hash before skipping calls already" in text
-    assert "Summary files require the local Chroma index" in text
-    assert "This option requires local Chroma" in text
+    assert "both Chroma and PostgreSQL use the adopted summary file" in text
+    assert "either record before it scores the store" in text
     assert re.search(r"exact\s+retrieved text seen by the answerer", text)
     assert "report name the file and its SHA-256" in text
     assert "The checked-in file says `claude-haiku-4-5-20251001` wrote these lines." in text
@@ -171,7 +171,7 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "one embedding model" in text
     assert "one model on one day" in text
     assert re.search(r"Different\s+summary lines can produce different rankings", text)
-    assert "PostgreSQL does not yet record which load it holds" in text
+    assert "PostgreSQL keeps one row in its database" in text
     summary_section = text.split("## Using one-line chunk summaries", maxsplit=1)[1]
     summary_section = summary_section.split("# What the commands do", maxsplit=1)[0]
     assert "No Anthropic API key is needed to load or score" in summary_section
@@ -359,6 +359,18 @@ def test_readme_documents_pgvector_http_run_path() -> None:
     assert "curl --fail http://localhost:8000/proposals/<id>" in text
     assert "python3 -m src.cli --approve <id> --actor billing-ops" in text
     assert "python3 -m src.cli --reject <id> --actor billing-ops" in text
+
+
+def test_readme_documents_pgvector_test_model_download() -> None:
+    """Assert the PostgreSQL test guide names its first-run model download."""
+
+    text = README.read_text(encoding="utf-8")
+    postgres_test_section = text.split("## Test option 2 — Postgres integration tests", maxsplit=1)[1]
+    postgres_test_section = postgres_test_section.split("## Test option 3", maxsplit=1)[0]
+
+    assert "internet access on the first run" in postgres_test_section
+    assert "BAAI/bge-small-en-v1.5" in postgres_test_section
+    assert "about 65 MB" in postgres_test_section
 
 
 def test_readme_documents_runnable_abstention_with_trace() -> None:

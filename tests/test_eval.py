@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
@@ -14,6 +15,7 @@ import deploydesk.answer as answer_module
 import deploydesk.eval as eval_module
 import deploydesk.ingest as ingest_module
 import deploydesk.retrieve as retrieve_module
+from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.eval import (
     DEFAULT_DATASET_PATH,
     LIVE_RUNNER,
@@ -32,6 +34,7 @@ from deploydesk.eval import (
 )
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
 from deploydesk.llm import LLMUsage
+from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import (
     Answer,
@@ -1574,26 +1577,140 @@ def test_eval_refuses_local_load_record_that_names_another_store(tmp_path: Path)
         )
 
 
-def test_eval_refuses_loaded_pgvector_without_embedding_load_record(
+def test_eval_reads_pgvector_load_record_before_scoring_a_loaded_store(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert PostgreSQL cannot bypass the loaded-index embedding checks.
+    """Assert PostgreSQL exposes its completed-load details to loaded-index checks.
 
     Args:
         monkeypatch: Pytest fixture for selecting PostgreSQL without opening it.
     """
 
+    captured: dict[str, object] = {}
+
+    class FakePgvectorStore:
+        """Return a completed PostgreSQL load record without opening a database."""
+
+        def __init__(self, database_url: str) -> None:
+            """Record the URL supplied by the eval runner."""
+
+            captured["database_url"] = database_url
+
+        def read_load_record(self) -> IndexLoadRecord:
+            """Return the record for a completed PostgreSQL summary load."""
+
+            return IndexLoadRecord(
+                load_name="chunk summaries",
+                extra_file_path="summaries.jsonl",
+                extra_file_sha256="a" * 64,
+                embedding_model="deploydesk-token-hash-v1",
+                embedding_mode="hash",
+                vector_store="pgvector",
+                loaded_at=datetime(2026, 8, 17, 12, 30, tzinfo=UTC),
+            )
+
     monkeypatch.setattr(eval_module, "configured_vector_store", lambda: "pgvector")
+    monkeypatch.setattr(eval_module, "configured_database_url", lambda: "postgresql://example")
+    monkeypatch.setattr(eval_module, "PgvectorVectorStore", FakePgvectorStore)
+
+    details = eval_module._run_details(
+        [load_cases(DEFAULT_DATASET_PATH)[0]],
+        chroma_dir=Path("unused"),
+    )
+
+    eval_module._validate_loaded_index_configuration(details)
+
+    assert captured == {"database_url": "postgresql://example"}
+    assert details.load_record is not None
+    assert details.load_record.load_name == "chunk summaries"
+    assert details.load_record.vector_store == "pgvector"
+
+
+def test_eval_refuses_loaded_pgvector_without_completed_load_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert PostgreSQL cannot score chunks whose writer is unknown.
+
+    Args:
+        monkeypatch: Pytest fixture for selecting PostgreSQL without opening it.
+    """
+
+    class FakePgvectorStore:
+        """Report that PostgreSQL has no completed corpus-load record."""
+
+        def __init__(self, database_url: str) -> None:
+            """Accept the URL used by the eval runner."""
+
+        def read_load_record(self) -> None:
+            """Return no record for an unidentifiable PostgreSQL store."""
+
+            return None
+
+    monkeypatch.setattr(eval_module, "configured_vector_store", lambda: "pgvector")
+    monkeypatch.setattr(eval_module, "configured_database_url", lambda: "postgresql://example")
+    monkeypatch.setattr(eval_module, "PgvectorVectorStore", FakePgvectorStore)
 
     with pytest.raises(
         LoadedIndexConfigurationError,
-        match="requires the local Chroma index.*does not record its embedding model and mode",
+        match="loaded pgvector store has no completed load record",
     ):
         run_evaluations(
             [load_cases(DEFAULT_DATASET_PATH)[0]],
             runners=["product_mock"],
             load_corpus_before_run=False,
         )
+
+
+@pytest.mark.skipif(
+    not os.environ.get("DATABASE_URL", "").strip(),
+    reason="DATABASE_URL is required for the PostgreSQL load-record integration test",
+)
+@pytest.mark.requires_database_url
+def test_pgvector_eval_report_reads_completed_summary_load_record(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a PostgreSQL report names the summary file and hash it scored.
+
+    Args:
+        tmp_path: Pytest-managed directory for the generated report.
+        monkeypatch: Pytest fixture for selecting PostgreSQL for this test only.
+    """
+
+    database_url = os.environ["DATABASE_URL"]
+    monkeypatch.setenv("VECTOR_STORE", "pgvector")
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        vector_store="pgvector",
+        database_url=database_url,
+        chunk_summaries=DEFAULT_CHUNK_SUMMARIES_PATH,
+    )
+
+    report = run_evaluations(
+        [load_cases(DEFAULT_DATASET_PATH)[0]],
+        chroma_dir=tmp_path / "unused-chroma",
+        runners=["product_mock"],
+        load_corpus_before_run=False,
+    )
+    report_path = eval_module._prepare_report_path(
+        report,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 17, 12, 30, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(report, report_path)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert report.run_details is not None
+    assert report.run_details.load_record is not None
+    assert report.run_details.load_record.load_name == "chunk summaries"
+    assert report.run_details.load_record.extra_file_path == str(DEFAULT_CHUNK_SUMMARIES_PATH)
+    assert "| Vector store | `pgvector` |" in rendered
+    assert "| Load | `chunk summaries` |" in rendered
+    assert f"| Load extra file | `{DEFAULT_CHUNK_SUMMARIES_PATH}` |" in rendered
+    assert (
+        "| Load extra-file SHA-256 | "
+        f"`{hashlib.sha256(DEFAULT_CHUNK_SUMMARIES_PATH.read_bytes()).hexdigest()}` |"
+    ) in rendered
 
 
 @pytest.mark.parametrize(

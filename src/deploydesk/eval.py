@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from deploydesk.answer import _escape_prompt_boundaries, answer_with_trace, baseline_extract
 from deploydesk.config import (
+    configured_database_url,
     configured_embedding_mode,
     configured_live_eval_input_cost_per_mtok,
     configured_live_eval_output_cost_per_mtok,
@@ -40,11 +41,12 @@ from deploydesk.embeddings import configured_embedding_model
 from deploydesk.ingest import (
     DEFAULT_CHROMA_DIR,
     DEFAULT_CORPUS_DIR,
-    IndexLoadRecord,
     ingest_corpus,
     read_index_load_record,
 )
 from deploydesk.llm import AnthropicLLMClient, LLMClient, LLMUsage
+from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
+from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import (
     Chunk,
     candidate_count,
@@ -267,7 +269,7 @@ class EvalRunDetails(BaseModel):
         worktree_state: Whether source files matched that commit while the eval ran.
         vector_store: Store selected for the run.
         chroma_dir: Local Chroma directory passed to the eval runner.
-        load_record: Local-index load details, or ``None`` when unavailable.
+        load_record: Completed load details, or ``None`` when unavailable.
     """
 
     embedding_model: str
@@ -537,30 +539,29 @@ def _run_details(cases: Sequence[EvalCase], *, chroma_dir: Path) -> EvalRunDetai
         worktree_state=_worktree_state(),
         vector_store=vector_store,
         chroma_dir=chroma_dir,
-        load_record=read_index_load_record(chroma_dir) if vector_store == "chroma" else None,
+        load_record=(
+            read_index_load_record(chroma_dir)
+            if vector_store == "chroma"
+            else PgvectorVectorStore(configured_database_url()).read_load_record()
+        ),
     )
 
 
 def _validate_loaded_index_configuration(details: EvalRunDetails) -> None:
-    """Stop before retrieval when a local index was embedded another way.
+    """Stop before retrieval when a loaded store was embedded another way.
 
     Args:
-        details: Current eval settings plus the completed local-index load record.
+        details: Current eval settings plus the completed-store load record.
 
     Raises:
-        LoadedIndexConfigurationError: If the local load cannot be identified
+        LoadedIndexConfigurationError: If the load cannot be identified
             or its store, embedding mode, or embedding model differs.
     """
 
-    if details.vector_store != "chroma":
-        raise LoadedIndexConfigurationError(
-            "--use-loaded-index requires the local Chroma index because PostgreSQL "
-            "does not record its embedding model and mode"
-        )
     record = details.load_record
     if record is None:
         raise LoadedIndexConfigurationError(
-            f"loaded Chroma index at {details.chroma_dir} has no completed load record; "
+            f"loaded {details.vector_store} store has no completed load record; "
             "run src.ingest before using --use-loaded-index"
         )
     if record.vector_store != details.vector_store:
@@ -1294,7 +1295,7 @@ def _load_file(load_record: IndexLoadRecord | None) -> str:
 
 
 def _load_time(load_record: IndexLoadRecord | None) -> str:
-    """Return the recorded local-index load time in UTC, or ``unknown``."""
+    """Return the recorded completed-load time in UTC, or ``unknown``."""
 
     if load_record is None:
         return "unknown"

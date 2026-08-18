@@ -349,6 +349,10 @@ The build creates its own copy of the search index from the policy documents,
 so you don't need to run `python3 -m src.ingest` first and it won't pick up your
 local `.chroma` folder.
 
+The deployment command selects PostgreSQL, so the deployed service never reads the baked local
+index. The Dockerfile keeps that fallback index plain and hash-mode, avoiding a local-model
+download during every image build.
+
 **Step 3.** Run it:
 
 ```bash
@@ -536,8 +540,9 @@ make PYTHON=/path/to/venv/bin/python check
 These tests talk to a real Postgres database instead of a stand-in, so they need
 Docker running.
 
-**You need:** Python 3, `pip`, and Docker Desktop. No API key — this path uses
-the stand-in model.
+**You need:** Python 3, `pip`, Docker Desktop, and internet access on the first run. No API key
+— this path uses the stand-in answer model. The command downloads
+`BAAI/bge-small-en-v1.5` (about 65 MB) before it loads and scores PostgreSQL.
 
 **Step 1.** Install the project:
 
@@ -565,8 +570,9 @@ That single command does all of this for you:
 2. Creates the tables
 3. Runs the tests that need a real database
 4. Checks that Postgres search returns the same top results as the local index
-5. Runs every scoring case from `evals/datasets/ring1_cases.jsonl` through the
-   Postgres path
+5. Loads PostgreSQL with the local embedding model and the adopted summary file
+6. Runs every scoring case from `evals/datasets/ring1_cases.jsonl` through the
+   Postgres path and writes its report
 
 ---
 
@@ -1024,13 +1030,15 @@ More on the tradeoff: [ADR-0008](docs/adr/0008-local-embedding-model.md).
 
 ## Using one-line chunk summaries
 
-Chroma loads with `EMBEDDINGS=local` now put the checked line from
-`data/chunk-summaries.jsonl` before each policy chunk by default. Hash-mode and PostgreSQL loads
-stay plain unless a person passes an explicit summary file to Chroma.
+Chroma and PostgreSQL loads with `EMBEDDINGS=local` put the checked line from
+`data/chunk-summaries.jsonl` before each policy chunk by default. Hash-mode loads stay plain
+unless a person passes an explicit summary file.
 The checked-in file says `claude-haiku-4-5-20251001` wrote these lines. Its first record is the
 source of truth for the exact model and UTC date.
 [ADR-0019](docs/adr/0019-chunk-summary-retrieval.md) records the adoption
-decision, and the measured evidence stays under `evals/reports/` and `evals/rag-optimization/`.
+decision. [ADR-0020](docs/adr/0020-postgresql-summary-load-record.md) records how PostgreSQL
+saves the matching load details. The measured evidence stays under `evals/reports/` and
+`evals/rag-optimization/`.
 
 This result does not prove that summaries improve every search collection. It covers one small
 synthetic corpus, one embedding model, and summaries written by one model on one day. Different
@@ -1070,18 +1078,25 @@ run the same command again: it checks the model and full-corpus hash before skip
 completed. Editing even an unsummarized paragraph refuses the restart. The final JSONL file is
 replaced only after every chunk has a summary.
 
-**Step 4.** Load the adopted lines into local Chroma:
+**Step 4.** Load the adopted lines into either store:
 
 ```bash
 EMBEDDINGS=local python3 -m src.ingest
 EMBEDDINGS=local python3 -m src.eval --use-loaded-index --report
 ```
 
+For PostgreSQL, use the same two commands with its connection string:
+
+```bash
+EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest
+EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.eval --use-loaded-index --report
+```
+
 Ingestion checks that the file covers every current chunk once and that every text hash still
-matches. A valid line is placed before the chunk for both vector search and word ranking. The
-index record and report name the file and its SHA-256. The eval option scores the index already on
-disk after checking that its saved embedding mode and model match the current settings. A missing
-or different load record stops before retrieval. This option requires local Chroma.
+matches. A valid line is placed before the chunk for both vector search and word ranking. The load
+record and report name the file and its SHA-256. The eval option scores the store already on disk
+after checking that its saved embedding mode and model match the current settings. A missing or
+different load record stops before retrieval.
 
 **Step 5.** Load plain chunks when you need the old input for a comparison:
 
@@ -1095,9 +1110,12 @@ To test another complete summary file instead, use:
 EMBEDDINGS=local python3 -m src.ingest --chunk-summaries <path>
 ```
 
-Summary files require the local Chroma index. PostgreSQL uses plain chunks when no summary option
-is supplied and refuses an explicit summary file. PostgreSQL does not yet record which load it
-holds, including the summary file and hash needed to identify a summary load.
+With `EMBEDDINGS=local`, both Chroma and PostgreSQL use the adopted summary file unless you pass
+`--no-chunk-summaries`. With hash embeddings, an omitted summary option stays plain. You can pass
+`--chunk-summaries <path>` to either store for a separate comparison. Each completed load records
+the load name, optional summary file and SHA-256, embedding model, and time. Chroma keeps its
+record beside the index; PostgreSQL keeps one row in its database. `--use-loaded-index` checks
+either record before it scores the store.
 
 **Step 6.** For another comparison, load each input in turn and run
 `python3 -m src.eval --use-loaded-index --report` after each load. Open the two UTC-named Markdown
@@ -1119,7 +1137,7 @@ A quick reference for every command mentioned above.
 | --- | --- |
 | `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one line per current chunk. Calls no model. |
 | `python3 -m src.summarize_chunks --confirm-paid-api` | Human-only paid command that writes the checked chunk-summary data file. |
-| `python3 -m src.ingest` | Wipes and refills the search index. Chroma with `EMBEDDINGS=local` uses the adopted summary file by default; hash mode and PostgreSQL stay plain. Add `--no-chunk-summaries` for plain chunks or `--chunk-summaries <path>` for another complete local-Chroma file. |
+| `python3 -m src.ingest` | Wipes and refills the search store. Chroma and PostgreSQL with `EMBEDDINGS=local` use the adopted summary file by default; hash mode stays plain. Add `--no-chunk-summaries` for plain chunks or `--chunk-summaries <path>` for another complete file. |
 | `python3 -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
 | `python3 -m src.migrate_pgvector` | Adds the replacement-label columns to an existing Postgres search table. Safe to run repeatedly after ingestion has created the table. |
 | `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
@@ -1234,8 +1252,8 @@ Being honest about the gaps is more useful than a clean scoreboard.
   in another collection. The adoption evidence covers one small synthetic corpus, one embedding
   model, and summaries written by one model on one day. Different summary lines can produce
   different rankings. Search still depends on the corpus, embedding mode, and `RETRIEVE_K`, so
-  changing any of them requires a new measurement. Summaries work only with the local index today;
-  PostgreSQL does not yet record which load it holds.
+  changing any of them requires a new measurement. The summary file is measured only with the
+  local embedding model, so the default hash-mode load stays plain.
 - **The real model makes the wrong handoff decision in both directions.** It
   misses handoffs it should make, including some prompt-injection cases, and asks
   for a person when none is needed. Escalation is its weakest score, well below its

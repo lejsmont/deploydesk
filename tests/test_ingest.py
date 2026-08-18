@@ -22,7 +22,6 @@ from deploydesk.chunk_summary_file import (
 from deploydesk.embeddings import embed_text
 from deploydesk.ingest import (
     ADOPTED_CHUNK_SUMMARIES,
-    ChunkSummaryStoreNotSupportedError,
     ReplacementCycleError,
     ReplacementTargetNotFoundError,
     add_chunk_summaries,
@@ -34,7 +33,7 @@ from deploydesk.ingest import (
     write_index_load_record,
 )
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
-from deploydesk.retrieval.store import ChunkRecord
+from deploydesk.retrieval.store import ChunkRecord, IndexLoadRecord
 from deploydesk.retrieve import retrieve
 
 
@@ -463,34 +462,72 @@ def test_summary_load_does_not_import_model_client_module(tmp_path: Path) -> Non
             sys.modules["deploydesk.llm"] = previous_module
 
 
-def test_pgvector_refuses_chunk_summaries_before_loading_or_embedding(
+def test_pgvector_summary_load_passes_prefixed_chunks_and_a_record_to_the_store(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert the unsupported store and summary combination stops before work begins.
+    """Assert PostgreSQL receives summary text and the file details that identify it.
 
     Args:
-        tmp_path: Pytest-managed paths that intentionally contain no inputs.
-        monkeypatch: Pytest fixture that makes embedding setup visible.
+        tmp_path: Pytest-managed corpus and summary-file paths.
+        monkeypatch: Pytest fixture that records the PostgreSQL adapter input.
     """
 
-    def unexpected_embedder(*, allow_model_download: bool) -> object:
-        """Fail if an unsupported load reaches embedding setup."""
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    (corpus_dir / "policy.md").write_text(
+        "# Policy\n\nThe policy body.",
+        encoding="utf-8",
+    )
+    chunks = load_corpus_chunks(corpus_dir)
+    summary_path = _write_summary_file(tmp_path / "summaries.jsonl", chunks)
+    captured: dict[str, object] = {}
 
-        raise AssertionError(f"unexpected embedding setup: {allow_model_download}")
+    class FakePgvectorStore:
+        """Record the values that PostgreSQL ingestion would persist."""
 
-    monkeypatch.setattr(ingest_module, "configured_embedder", unexpected_embedder)
+        def __init__(self, database_url: str) -> None:
+            """Record the PostgreSQL connection string."""
 
-    with pytest.raises(
-        ChunkSummaryStoreNotSupportedError,
-        match="chunk summaries require the local Chroma index",
-    ):
-        ingest_module.ingest_corpus(
-            corpus_dir=tmp_path / "missing-corpus",
-            vector_store="pgvector",
-            database_url="postgresql://example",
-            chunk_summaries=tmp_path / "missing-summaries.jsonl",
-        )
+            captured["database_url"] = database_url
+
+        def replace_chunks(
+            self,
+            stored_chunks: list[dict[str, object]],
+            embeddings: list[list[float]],
+            *,
+            embedding_dimension: int,
+            load_record: IndexLoadRecord,
+        ) -> int:
+            """Record text and metadata from one completed corpus load."""
+
+            captured["chunks"] = stored_chunks
+            captured["embeddings"] = embeddings
+            captured["embedding_dimension"] = embedding_dimension
+            captured["load_record"] = load_record
+            return len(stored_chunks)
+
+    monkeypatch.setattr(ingest_module, "PgvectorVectorStore", FakePgvectorStore)
+
+    chunk_count = ingest_module.ingest_corpus(
+        corpus_dir=corpus_dir,
+        vector_store="pgvector",
+        database_url="postgresql://example",
+        chunk_summaries=summary_path,
+    )
+
+    load_record = captured["load_record"]
+    stored_chunks = captured["chunks"]
+    expected_text = f"Summary for {chunks[0]['chunk_id']}\n\n{chunks[0]['text']}"
+    assert chunk_count == 1
+    assert captured["database_url"] == "postgresql://example"
+    assert isinstance(load_record, IndexLoadRecord)
+    assert load_record.load_name == "chunk summaries"
+    assert load_record.extra_file_path == str(summary_path)
+    assert load_record.extra_file_sha256 == hashlib.sha256(summary_path.read_bytes()).hexdigest()
+    assert load_record.vector_store == "pgvector"
+    assert isinstance(stored_chunks, list)
+    assert [chunk["text"] for chunk in stored_chunks] == [expected_text]
 
 
 def test_load_corpus_rejects_missing_replacement_target(tmp_path: Path) -> None:

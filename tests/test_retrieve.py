@@ -4,21 +4,28 @@ import math
 import os
 from pathlib import Path
 
+import psycopg
 import pytest
 
 import deploydesk.ingest as ingest_module
 import deploydesk.retrieval.chroma_store as chroma_store_module
 import deploydesk.retrieve as retrieve_module
+from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.embeddings import embed_text, embed_texts
 from deploydesk.ingest import (
     DEFAULT_CORPUS_DIR,
+    add_chunk_summaries,
     chunk_document,
     ingest_corpus,
     load_corpus_chunks,
 )
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
-from deploydesk.retrieval.pgvector_store import EmbeddingDimensionMismatchError
-from deploydesk.retrieval.store import Candidate, ChunkRecord
+from deploydesk.retrieval.pgvector_store import (
+    PGVECTOR_LOAD_RECORD_TABLE_NAME,
+    EmbeddingDimensionMismatchError,
+    PgvectorVectorStore,
+)
+from deploydesk.retrieval.store import Candidate, ChunkRecord, IndexLoadRecord
 from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 
 
@@ -467,12 +474,14 @@ def test_ingest_pgvector_uses_same_chunks_and_embeddings(
             embeddings: list[list[float]],
             *,
             embedding_dimension: int,
+            load_record: IndexLoadRecord,
         ) -> int:
             """Capture chunks and embeddings that would be persisted."""
 
             captured["chunks"] = chunks
             captured["embeddings"] = embeddings
             captured["embedding_dimension"] = embedding_dimension
+            captured["load_record"] = load_record
             return len(chunks)
 
     monkeypatch.setattr(ingest_module, "PgvectorVectorStore", FakePgvectorStore)
@@ -490,6 +499,8 @@ def test_ingest_pgvector_uses_same_chunks_and_embeddings(
     assert chunks[0]["chunk_id"] == "refunds.md::chunk-0"
     assert captured["embeddings"] == [embed_text(chunks[0]["text"])]
     assert captured["embedding_dimension"] == 96
+    assert captured["load_record"].vector_store == "pgvector"
+    assert captured["load_record"].load_name == "plain"
 
 
 def test_ingest_allows_local_model_download_only_while_warming_corpus(
@@ -812,12 +823,46 @@ def test_pgvector_store_matches_chroma_top_k_with_live_postgres(tmp_path: Path) 
 
     database_url = os.environ["DATABASE_URL"]
     chroma_dir = tmp_path / "chroma"
-    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        chroma_dir=chroma_dir,
+        chunk_summaries=DEFAULT_CHUNK_SUMMARIES_PATH,
+    )
     ingest_corpus(
         corpus_dir=DEFAULT_CORPUS_DIR,
         vector_store="pgvector",
         database_url=database_url,
+        chunk_summaries=DEFAULT_CHUNK_SUMMARIES_PATH,
     )
+    chunks = load_corpus_chunks(DEFAULT_CORPUS_DIR)
+    expected_text_by_chunk_id = {
+        chunk["chunk_id"]: chunk["text"]
+        for chunk in add_chunk_summaries(chunks, DEFAULT_CHUNK_SUMMARIES_PATH)
+    }
+    query_embedding = embed_text("refund policy")
+    chroma_text_by_chunk_id = {
+        candidate.chunk_id: candidate.text
+        for candidate in ChromaVectorStore(chroma_dir).query(
+            query_embedding,
+            n_results=len(expected_text_by_chunk_id),
+        )
+    }
+    pgvector_store = PgvectorVectorStore(database_url)
+    pgvector_text_by_chunk_id = {
+        candidate.chunk_id: candidate.text
+        for candidate in pgvector_store.query(
+            query_embedding,
+            n_results=len(expected_text_by_chunk_id),
+        )
+    }
+    load_record = pgvector_store.read_load_record()
+
+    assert chroma_text_by_chunk_id == expected_text_by_chunk_id
+    assert pgvector_text_by_chunk_id == expected_text_by_chunk_id
+    assert load_record is not None
+    assert load_record.load_name == "chunk summaries"
+    assert load_record.extra_file_path == str(DEFAULT_CHUNK_SUMMARIES_PATH)
+    assert load_record.vector_store == "pgvector"
 
     for query in (
         "Can I get a refund after 40 days on a renewal?",
@@ -839,6 +884,24 @@ def test_pgvector_store_matches_chroma_top_k_with_live_postgres(tmp_path: Path) 
         ]
 
         assert pgvector_chunk_ids == chroma_chunk_ids
+
+    ingest_corpus(
+        corpus_dir=DEFAULT_CORPUS_DIR,
+        vector_store="pgvector",
+        database_url=database_url,
+        chunk_summaries=None,
+    )
+    replaced_record = PgvectorVectorStore(database_url).read_load_record()
+
+    assert replaced_record is not None
+    assert replaced_record.load_name == "plain"
+    assert replaced_record.extra_file_path is None
+    with psycopg.connect(database_url) as connection:
+        row = connection.execute(
+            f"SELECT COUNT(*) FROM {PGVECTOR_LOAD_RECORD_TABLE_NAME}"
+        ).fetchone()
+
+    assert row == (1,)
 
 
 def test_retrieve_selects_pgvector_from_environment(

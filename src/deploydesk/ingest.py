@@ -21,7 +21,7 @@ from typing import Any, TextIO, cast
 
 import chromadb
 from chromadb.config import Settings
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from deploydesk.chunk_summary_file import (
     DEFAULT_CHUNK_SUMMARIES_PATH,
@@ -31,7 +31,6 @@ from deploydesk.chunk_summary_file import (
     load_chunk_summary_file,
 )
 from deploydesk.config import (
-    EmbeddingMode,
     VectorStoreName,
     configured_database_url,
     configured_embedding_mode,
@@ -42,7 +41,7 @@ from deploydesk.config import (
 )
 from deploydesk.embeddings import configured_embedder, configured_embedding_model
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
-from deploydesk.retrieval.store import ChunkRecord, DocumentStatus
+from deploydesk.retrieval.store import ChunkRecord, DocumentStatus, IndexLoadRecord
 
 logger = logging.getLogger(__name__)
 
@@ -68,10 +67,6 @@ class ReplacementCycleError(ValueError):
     """Raised when replacement links never reach an active document."""
 
 
-class ChunkSummaryStoreNotSupportedError(ValueError):
-    """Raised when chunk summaries are requested for a store with no load record."""
-
-
 class ChunkSummaryDefault(Enum):
     """Named summary choices that are neither a file nor an explicit plain load."""
 
@@ -83,28 +78,6 @@ class ChunkSummaryDefault(Enum):
 # PostgreSQL loads.
 ADOPTED_CHUNK_SUMMARIES = ChunkSummaryDefault.ADOPTED
 type ChunkSummarySelection = Path | ChunkSummaryDefault | None
-
-
-class IndexLoadRecord(BaseModel):
-    """Details written beside a local index after one completed corpus load.
-
-    Attributes:
-        load_name: Human-readable name for the content loaded into the index.
-        extra_file_path: Optional file added to the load.
-        extra_file_sha256: SHA-256 of an optional file added to the load.
-        embedding_model: Identifier of the embedding implementation that wrote vectors.
-        embedding_mode: Configured hash or local embedding mode.
-        vector_store: Store that received the chunks.
-        loaded_at: UTC time when the store write completed.
-    """
-
-    load_name: str
-    extra_file_path: str | None = None
-    extra_file_sha256: str | None = None
-    embedding_model: str
-    embedding_mode: EmbeddingMode
-    vector_store: VectorStoreName
-    loaded_at: datetime
 
 
 @dataclass(frozen=True)
@@ -210,16 +183,13 @@ def ingest_corpus(
         database_url: Optional Postgres URL override for pgvector ingestion.
         chunk_summaries: JSONL file whose one-line summaries are placed before
             their current chunks. ``ADOPTED_CHUNK_SUMMARIES`` uses the adopted
-            file for Chroma with local embeddings and plain chunks for hash
-            embeddings or PostgreSQL. Passing ``None`` requests plain chunks
-            for every configuration.
+            file with local embeddings and plain chunks with hash embeddings.
+            Passing ``None`` requests plain chunks for every configuration.
 
     Returns:
         Number of chunks written to the collection.
 
     Raises:
-        ChunkSummaryStoreNotSupportedError: If chunk summaries are requested
-            for PostgreSQL, which cannot yet record their source file and hash.
         ChunkSummaryFileError: If the selected summary file cannot be matched
             exactly to the current corpus chunks.
         ValueError: If no Markdown documents or chunks are available.
@@ -229,12 +199,7 @@ def ingest_corpus(
     """
 
     selected_store = vector_store or configured_vector_store()
-    selected_summaries = _chunk_summaries_for_load(selected_store, chunk_summaries)
-    if selected_store == "pgvector" and selected_summaries is not None:
-        raise ChunkSummaryStoreNotSupportedError(
-            "chunk summaries require the local Chroma index because PostgreSQL "
-            "does not yet record the summary file and hash"
-        )
+    selected_summaries = _chunk_summaries_for_load(chunk_summaries)
 
     documents = _load_corpus_documents(corpus_dir)
     chunks = _chunks_from_documents(documents)
@@ -251,10 +216,16 @@ def ingest_corpus(
     embedder = configured_embedder(allow_model_download=True)
     embeddings = embedder.embed_texts(texts)
     if selected_store == "pgvector":
+        load_record = build_load_record(
+            load_name="chunk summaries" if selected_summaries is not None else "plain",
+            extra_file=selected_summaries,
+            vector_store=selected_store,
+        )
         chunk_count = PgvectorVectorStore(database_url or configured_database_url()).replace_chunks(
             indexed_chunks,
             embeddings,
             embedding_dimension=embedder.dimension,
+            load_record=load_record,
         )
         logger.info(
             "corpus_ingested",
@@ -423,12 +394,57 @@ def write_index_load_record(
         OSError: If the sidecar cannot be written.
     """
 
+    load_record = build_load_record(
+        load_name=load_name,
+        extra_file=extra_file,
+        vector_store=vector_store,
+        loaded_at=loaded_at,
+    )
+    record_path = index_load_record_path(chroma_dir)
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    record_path.write_text(load_record.model_dump_json() + "\n", encoding="utf-8")
+    logger.info(
+        "index_load_record_written",
+        extra={
+            "record_path": str(record_path),
+            "load_name": load_record.load_name,
+            "vector_store": load_record.vector_store,
+            "extra_file_present": load_record.extra_file_path is not None,
+            "extra_file_path": load_record.extra_file_path,
+        },
+    )
+    return load_record
+
+
+def build_load_record(
+    *,
+    load_name: str,
+    extra_file: Path | None,
+    vector_store: VectorStoreName,
+    loaded_at: datetime | None = None,
+) -> IndexLoadRecord:
+    """Build the details that identify a completed corpus load.
+
+    Args:
+        load_name: Name for the source material added by this load.
+        extra_file: Optional added file whose SHA-256 identifies its bytes.
+        vector_store: Store that received the chunks.
+        loaded_at: UTC time for a local-index record or tests. PostgreSQL
+            replaces it with the time when its chunk write finishes.
+
+    Returns:
+        Validated completed-load details for either vector store.
+
+    Raises:
+        ValueError: If ``load_name`` is blank or ``loaded_at`` has no timezone.
+    """
+
     if not load_name.strip():
         raise ValueError("load_name must not be blank")
     completed_at = loaded_at or datetime.now(UTC)
     if completed_at.tzinfo is None:
         raise ValueError("loaded_at must include a timezone")
-    record = IndexLoadRecord(
+    return IndexLoadRecord(
         load_name=load_name,
         extra_file_path=str(extra_file) if extra_file is not None else None,
         extra_file_sha256=(
@@ -439,20 +455,6 @@ def write_index_load_record(
         vector_store=vector_store,
         loaded_at=completed_at.astimezone(UTC),
     )
-    record_path = index_load_record_path(chroma_dir)
-    record_path.parent.mkdir(parents=True, exist_ok=True)
-    record_path.write_text(record.model_dump_json() + "\n", encoding="utf-8")
-    logger.info(
-        "index_load_record_written",
-        extra={
-            "record_path": str(record_path),
-            "load_name": record.load_name,
-            "vector_store": record.vector_store,
-            "extra_file_present": extra_file is not None,
-            "extra_file_path": record.extra_file_path,
-        },
-    )
-    return record
 
 
 def main(
@@ -522,7 +524,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--chunk-summaries",
         type=Path,
         default=ADOPTED_CHUNK_SUMMARIES,
-        help="Use another checked summary file for a local Chroma load.",
+        help="Use another checked summary file for this corpus load.",
     )
     summary_group.add_argument(
         "--no-chunk-summaries",
@@ -535,25 +537,23 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _chunk_summaries_for_load(
-    vector_store: VectorStoreName,
     requested: ChunkSummarySelection,
 ) -> Path | None:
-    """Resolve a summary choice from the selected store and embedding mode.
+    """Resolve a summary choice from the configured embedding mode.
 
     Args:
-        vector_store: Store that will receive the corpus chunks.
         requested: Explicit file, explicit plain choice, or the adopted default.
-            The adopted default also reads ``EMBEDDINGS`` through the configured
+            The adopted default reads ``EMBEDDINGS`` through the configured
             embedding mode.
 
     Returns:
         The file to prefix, or ``None`` for a plain load.
     """
 
-    # why: Only local-embedding Chroma was measured for adoption. Explicit ``None``
-    # stays plain, and the unmeasured hash and PostgreSQL configurations do too.
+    # why: Only the local embedding mode was measured with these lines. Explicit ``None`` and
+    # the fast hash stand-in remain plain until a separate comparison supports changing them.
     if requested == ADOPTED_CHUNK_SUMMARIES:
-        if vector_store == "chroma" and configured_embedding_mode() == "local":
+        if configured_embedding_mode() == "local":
             return DEFAULT_CHUNK_SUMMARIES_PATH
         return None
     return requested

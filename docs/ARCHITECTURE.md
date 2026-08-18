@@ -170,6 +170,8 @@ ordering in [ADR-0017](adr/0017-retrieval-supersession.md); and the two-list sco
 [ADR-0018](adr/0018-retrieval-rank-fusion.md).
 [ADR-0019](adr/0019-chunk-summary-retrieval.md) records why Chroma loads with local embeddings
 now put one checked summary line before every chunk while hash-mode loads stay plain by default.
+[ADR-0020](adr/0020-postgresql-summary-load-record.md) records the matching PostgreSQL load row
+that lets both local-embedding stores use those lines.
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -213,19 +215,19 @@ vectors of different lengths, so the documents have to be loaded again
 ([ADR-0008](adr/0008-local-embedding-model.md)).
 
 When documents load, `ingest.py` reads each replacement field and writes `status` and
-`replaced_by` beside every chunk in both stores. Chroma loads with local embeddings use the
-checked-in summary file unless the operator opts out. Hash-mode and PostgreSQL loads stay plain
-when no summary file is named. Ingestion checks that every summary still matches the current
-chunk text, then places the line before the chunk for both its vector and its stored search text.
-It imports no language-model client and makes no paid API call. PostgreSQL stays on plain chunks
-because it has no saved load record for the summary file and hash; requesting a summary file for
-that store stops before corpus loading or embedding. `retrieve.py` makes one vector ranking and one
-rarity-weighted word ranking over the extra candidates it fetched, then gives each chunk the sum
-of its two reciprocal positions. It records that fused order as `base_rank` and moves a replaced
-chunk down when a chunk from its replacement is among the candidates. The fused score stays with
-the chunk while that second ordering rule changes its position. A local Chroma load also writes a
-small record beside the index: the load name, optional added-file name and hash, embedding model,
-and time.
+`replaced_by` beside every chunk in both stores. Chroma and PostgreSQL loads with local embeddings
+use the checked-in summary file unless the operator opts out. Hash-mode loads stay plain when no
+summary file is named. Ingestion checks that every summary still matches the current chunk text,
+then places the line before the chunk for both its vector and its stored search text. It imports no
+language-model client and makes no paid API call. Each completed load saves its name, optional added
+file and hash, embedding model, and time. Chroma keeps that record beside its index. PostgreSQL
+keeps one row in `deploydesk_corpus_chunks_load_record` and replaces that row with every corpus
+load.
+`retrieve.py` makes one vector ranking and one rarity-weighted word ranking over the extra
+candidates it fetched, then gives each chunk the sum of its two reciprocal positions. It records
+that fused order as `base_rank` and moves a replaced chunk down when a chunk from its replacement
+is among the candidates. The fused score stays with the chunk while that second ordering rule
+changes its position.
 
 ### Grading answers
 ```mermaid
@@ -248,25 +250,28 @@ actual retrieval query, ranked hits, exact retrieved text, and escalation reason
 [`AnswerTrace` contract](../src/deploydesk/schema.py). S5 below walks the whole thing.
 Repeating public policy text in each case makes the JSONL evidence larger, but it lets the judge
 and worksheet review the same text without depending on the later contents of an index or file.
-For a retrieval comparison, `--use-loaded-index` skips the normal reload and scores the index
-that `src.ingest` just wrote. Before retrieval it compares the embedding mode and model with that
-index's completed load record. That keeps writing lines, loading them, and measuring them as
-three separate commands without allowing the eval settings to disagree with the stored vectors.
-It refuses PostgreSQL because PostgreSQL has no comparable load record.
+For a retrieval comparison, `--use-loaded-index` skips the normal reload and scores the store that
+`src.ingest` just wrote. Before retrieval it compares the embedding mode and model with that
+store's completed load record. That keeps writing lines, loading them, and measuring them as three
+separate commands without allowing the eval settings to disagree with the stored vectors.
 
 ### Saving one eval record
 ```mermaid
 flowchart LR
-  Eval[eval.py] -- read the completed load record --> Ingest[ingest.py]
+  Eval[eval.py] -- read a local-index load record --> Ingest[ingest.py]
+  Eval -- read a PostgreSQL load record --> Pgvector[retrieval/pgvector_store.py]
+  Ingest -- parse --> LoadRecord[retrieval/store.py - IndexLoadRecord]
+  Pgvector -- return --> LoadRecord
   Eval -- request the full candidate pool --> Retrieve[retrieve.py]
   Retrieve -- return candidates in rank order --> Eval
   Eval -- write run details and wanted ranks --> Reports[(evals/reports/*.md + evals/results/*.jsonl)]
 ```
-The Markdown report reads the local load record and the values the code used for its answer window
-and candidate request. It reads the prior paired JSONL file to count cases that improved, stayed
-level, or got worse, name the largest change each way, and list wanted chunks near or outside the
-answer window. It also asks Git for the checked-out commit and whether any files had changes. Its
-UTC timestamp keeps two runs on one day separate.
+The Markdown report reads the completed load record from either store through its selected reader,
+then keeps the same record shape for both. It also records the values the code used for its answer
+window and candidate request. It reads the prior paired JSONL file to count cases that improved,
+stayed level, or got worse, name the largest change each way, and list wanted chunks near or outside
+the answer window. It also asks Git for the checked-out commit and whether any files had changes.
+Its UTC timestamp keeps two runs on one day separate.
 
 ### Reviewing saved eval evidence
 ```mermaid
@@ -841,12 +846,12 @@ sequenceDiagram
   Model-->>Writer: one summary line
   Writer->>Files: checkpoint each completed paid call with the full-corpus hash
   Writer->>Files: replace final file after every chunk succeeds
-  Dev->>Ingest: run the default local-embedding load
-  Ingest->>Files: read checked lines and write the index plus load record
+  Dev->>Ingest: run a local-embedding load for either store
+  Ingest->>Files: read checked lines and write chunks plus a load record
   Dev->>Eval: score the loaded index
   Eval->>Files: check mode and model, then write rank evidence with exact retrieved text
 ```
-**Example:** a person first runs `python3 -m src.summarize_chunks --count`, then runs the same command with `--confirm-paid-api` to write the data file. If one provider call fails, the next run reads the `.partial` file, checks the full-corpus hash, and skips completed chunks. Loading with `EMBEDDINGS=local python3 -m src.ingest` checks every stored text hash before adding the adopted line to local Chroma. `python3 -m src.eval --use-loaded-index --report` checks the loaded embedding settings, then scores that exact index instead of replacing it. Its result file keeps the prefixed text for the judge and worksheet. `--no-chunk-summaries` makes a plain local index when a person needs the old input for comparison.
+**Example:** a person first runs `python3 -m src.summarize_chunks --count`, then runs the same command with `--confirm-paid-api` to write the data file. If one provider call fails, the next run reads the `.partial` file, checks the full-corpus hash, and skips completed chunks. Loading with `EMBEDDINGS=local python3 -m src.ingest` checks every stored text hash before adding the adopted line to either store. Chroma writes its load record beside its index; PostgreSQL replaces the one record in its database. `python3 -m src.eval --use-loaded-index --report` checks the loaded embedding settings, then scores that exact store instead of replacing it. Its result file keeps the prefixed text for the judge and worksheet. `--no-chunk-summaries` makes a plain local load when a person needs the old input for comparison.
 
 ## Module responsibilities - one line each
 Reference, not reading material. Each entry says what the file owns and what it deliberately
@@ -861,11 +866,11 @@ copying them, so they can never disagree.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the simple text-extraction baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, merges vector and rarity-weighted word rankings by position, logs what came back, and makes the shared ranked retrieval trace step. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter package. Contracts: its docstring.
-- [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - the shared interface every vector store implements, plus the raw candidate it returns. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - the shared interface every vector store implements, plus raw candidates and completed-load details used by Chroma, PostgreSQL, and evaluation. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
-- [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the Postgres and pgvector table, wipes and refills it on each load, runs the distance query, and converts distances to scores. Contracts: its docstrings.
+- [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the PostgreSQL chunk table and one-row load table, replaces both on each load, reads stored chunks and load details, and converts distances to scores. Contracts: its docstrings.
 - [`src/deploydesk/pgvector_migration.py`](../src/deploydesk/pgvector_migration.py) - runs the explicit Postgres label migration outside request handling. It does not load documents or answer questions. Contracts: its docstrings.
-- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, adds the adopted lines to local-embedding Chroma loads unless asked not to, embeds the result, writes it to the selected store, and records each local Chroma load beside its index. Hash-mode and PostgreSQL loads stay plain when no summary file is named. Contracts: its docstrings.
+- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, adds the adopted lines to local-embedding loads unless asked not to, embeds the result, writes it to the selected store, and records each Chroma or PostgreSQL load where that store keeps its record. Hash-mode loads stay plain when no summary file is named. Contracts: its docstrings.
 - [`src/deploydesk/chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) - owns the adopted file path and reads and writes its source record, one-line summaries, and current-text hashes. It imports no language-model client. Contracts: its docstrings.
 - [`src/deploydesk/chunk_summaries.py`](../src/deploydesk/chunk_summaries.py) - asks the configured model for one line per current chunk after a person confirms the paid run, saves each completed call for restart, and replaces the final file only when all chunks succeed. It does not load an index or run an eval. Contracts: its docstrings.
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) - the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
@@ -879,7 +884,7 @@ copying them, so they can never disagree.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the human-label escalation and evidence summaries, plus the shared JSONL case-id loader. Contracts: its docstrings.
 - [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and marks agent citations. Contracts: its docstrings.
 - [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, checks a reused local index against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, checks either reused store against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
 - [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.

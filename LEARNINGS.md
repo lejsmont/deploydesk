@@ -1,6 +1,30 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-18 — An equal average is not proof that two stores agree
+
+Context: the summary lines were adopted on a Chroma run, and nothing had compared the two stores on
+the same input. PostgreSQL loaded the same corpus with the same summary file and local embedding
+model, then scored the same 53 cases.
+
+Result: identical. Per-case mean wanted-chunk rank 1.653846 and per-chunk mean 1.822222 in both
+runs, all 39 chunk-labeled cases at the same rank, no runner score changed. Chroma:
+`evals/reports/2026-08-16T144004.914459Z.md`. PostgreSQL: `evals/reports/2026-08-18T192324.769640Z.md`.
+
+Lesson: two cases moving opposite ways cancel out in a mean, so the per-case movement table is what
+makes "the same" a claim rather than a guess.
+
+
+## 2026-08-17 — A database index needs the record of the text it holds
+
+Context: the local index saved the summary file and its hash beside the chunks, but PostgreSQL
+could not. That meant the PostgreSQL evaluation could not say whether it ranked plain policy text
+or text with model-written summary lines.
+
+Lesson: store one load record with PostgreSQL chunks and replace it in the same transaction as the
+chunks. A load is one fact, not a field repeated on every chunk. The saved embedding settings make
+an eval stop before it compares vectors from a different embedding mode.
+
 ## 2026-08-16 — A new split needs a new answer key before it needs a rank
 
 Correction: the older one-question paragraph rank below is not a valid comparison of splitting

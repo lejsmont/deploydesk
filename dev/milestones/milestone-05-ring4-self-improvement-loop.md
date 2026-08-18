@@ -340,7 +340,7 @@
     - [x] LEARNINGS entry: **a done-when written as a number invites the cheapest thing that moves the number** — here, writing the answer into the code. A done-when that names a metric needs a second clause: the metric has to be reached by a rule that also works on data the implementer has not seen. Second entry: **compare by measuring each side when it runs, never by rebuilding an earlier state** — the tool that rebuilt one cost four review rounds and was deleted
     - [x] committed
 
-- [ ] **T4c — PostgreSQL records which load it holds, so both stores can use the summaries**
+- [x] **T4c — PostgreSQL records which load it holds, so both stores can use the summaries**
   - Tool: implementer + VS Code, plus a Docker run of `make test-pgvector` that a person makes.
 
   ### Context
@@ -375,16 +375,16 @@
   Same corpus, same summaries, two stores: the wanted chunks should rank the same. Nothing in the design says otherwise, but nothing has ever checked it either, and this ring has spent several rounds on things that should have been true. One PostgreSQL run with summaries, compared against the committed local report at a per-case mean rank of 1.653846, either confirms the two stores agree or finds the place they do not.
 
   ### Done when (each asserted):
-    - [ ] loading with summaries into PostgreSQL writes a record naming the load, the extra file and its hash, and the eval reads it
-    - [ ] the report prints those three values for a PostgreSQL run exactly as it does for the local index, and prints unknown when no record is there
-    - [ ] the refusal is gone, and a test covers loading PostgreSQL with summaries end to end
-    - [ ] `make test-pgvector` loads the way the default loads and asks for a report
-    - [ ] a test proves the same corpus and summaries produce the same chunk text in both stores
-    - [ ] whether the image bakes a plain or a summarised index is stated in one line in the README or the Dockerfile, with the reason
-    - [ ] no report or per-case file produced while building is left in the tree, and the handover names any that were made and confirms they are gone
-    - [ ] **by hand:** one PostgreSQL run with summaries, its report committed, and the per-case mean rank compared against the local 1.653846. If they differ, the difference is written up before anything else is ticked
-    - [ ] `LEARNINGS.md` records whether the two stores agreed, since nothing had checked it before
-    - [ ] the architecture note says both stores carry the summaries and where each keeps its load record
+    - [x] loading with summaries into PostgreSQL writes a record naming the load, the extra file and its hash, and the eval reads it
+    - [x] the report prints those three values for a PostgreSQL run exactly as it does for the local index, and prints unknown when no record is there
+    - [x] the refusal is gone, and a test covers loading PostgreSQL with summaries end to end
+    - [x] `make test-pgvector` loads the way the default loads and asks for a report
+    - [x] a test proves the same corpus and summaries produce the same chunk text in both stores
+    - [x] whether the image bakes a plain or a summarised index is stated in one line in the README or the Dockerfile, with the reason
+    - [x] no report or per-case file produced while building is left in the tree, and the handover names any that were made and confirms they are gone
+    - [x] **by hand:** one PostgreSQL run with summaries, its report committed, and the per-case mean rank compared against the local 1.653846. If they differ, the difference is written up before anything else is ticked
+    - [x] `LEARNINGS.md` records whether the two stores agreed, since nothing had checked it before
+    - [x] the architecture note says both stores carry the summaries and where each keeps its load record
     - [ ] committed
 
 - [ ] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**

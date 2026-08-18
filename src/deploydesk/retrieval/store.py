@@ -1,10 +1,15 @@
-"""Protocol and value objects for vector-store candidate retrieval."""
+"""Shared contracts and values for vector-store retrieval and completed loads."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol, TypedDict, cast
+
+from pydantic import BaseModel
+
+from deploydesk.config import EmbeddingMode, VectorStoreName
 
 DocumentStatus = Literal["active", "replaced"]
 
@@ -17,6 +22,28 @@ class ChunkRecord(TypedDict):
     text: str
     status: DocumentStatus
     replaced_by: str | None
+
+
+class IndexLoadRecord(BaseModel):
+    """Details that identify the chunks written by one completed corpus load.
+
+    Attributes:
+        load_name: Human-readable name for the content loaded into the index.
+        extra_file_path: Optional file added to the load.
+        extra_file_sha256: SHA-256 of an optional file added to the load.
+        embedding_model: Identifier of the embedding implementation that wrote vectors.
+        embedding_mode: Configured hash or local embedding mode.
+        vector_store: Store that received the chunks.
+        loaded_at: UTC time when the store write completed.
+    """
+
+    load_name: str
+    extra_file_path: str | None = None
+    extra_file_sha256: str | None = None
+    embedding_model: str
+    embedding_mode: EmbeddingMode
+    vector_store: VectorStoreName
+    loaded_at: datetime
 
 
 class EmbeddingDimensionMismatchError(ValueError):

@@ -76,7 +76,14 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
     assert "docker compose --project-name $(PGVECTOR_COMPOSE_PROJECT) up --detach --wait db" in makefile
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.governance" in makefile
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m pytest -q -m requires_database_url" in makefile
-    assert "VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.eval --runner product_mock" in makefile
+    assert (
+        "EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) "
+        "$(PYTHON) -m src.ingest"
+    ) in makefile
+    assert (
+        "EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) "
+        "$(PYTHON) -m src.eval --runner product_mock --report"
+    ) in makefile
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.migrate_pgvector" in makefile
     pgvector_recipe = makefile.split("test-pgvector:\n", maxsplit=1)[1].split("\n\n", maxsplit=1)[0]
     assert pgvector_recipe.count("$(PYTHON) -m src.migrate_pgvector") == 2
