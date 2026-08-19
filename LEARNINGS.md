@@ -1,6 +1,15 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-19 — Correct the PostgreSQL comparison report
+
+Correction: `evals/reports/2026-08-19T073455.178976Z.md` replaces
+`evals/reports/2026-08-18T192324.769640Z.md` and
+`evals/reports/2026-08-18T193421.172027Z.md`. It compares PostgreSQL with
+`evals/reports/2026-08-16T144004.914459Z.md` from Chroma. The scoring rates and rank results are
+unchanged: the per-case mean is 1.653846, the per-chunk mean is 1.822222, and all 39 cases stayed
+at the same rank.
+
 ## 2026-08-18 — An equal average is not proof that two stores agree
 
 Context: the summary lines were adopted on a Chroma run, and nothing had compared the two stores on
