@@ -572,7 +572,21 @@ That single command does all of this for you:
 4. Checks that Postgres search returns the same top results as the local index
 5. Loads PostgreSQL with the local embedding model and the adopted summary file
 6. Runs every scoring case from `evals/datasets/ring1_cases.jsonl` through the
-   Postgres path and writes its report
+   Postgres path and writes its report under `/tmp/deploydesk-pgvector-reports/`
+
+To write the report somewhere else, set `PGVECTOR_REPORT_DIR`, for example:
+
+```bash
+make test-pgvector PGVECTOR_REPORT_DIR=/tmp/another-pgvector-report-directory
+```
+
+**Step 4.** When the run finishes, or after you inspect a failure, stop the test container:
+
+```bash
+make stop-pgvector
+```
+
+This frees port 5432 for `docker compose up -d db`.
 
 ---
 
@@ -1091,6 +1105,8 @@ For PostgreSQL, use the same two commands with its connection string:
 EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest
 EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.eval --use-loaded-index --report
 ```
+
+For a local PostgreSQL database, start the `db` Compose service in [the PostgreSQL run steps](#2b-with-postgres-the-same-setup-the-cloud-version-uses). Then use `postgresql://deploydesk:deploydesk@localhost:5432/deploydesk` in place of `<your-postgres-url>`.
 
 Ingestion checks that the file covers every current chunk once and that every text hash still
 matches. A valid line is placed before the chunk for both vector search and word ranking. The load

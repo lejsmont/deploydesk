@@ -72,8 +72,15 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
 
     makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
 
-    assert "test-pgvector" in makefile
+    phony_line = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
+    assert "test-pgvector" in phony_line.split()
+    assert "stop-pgvector" in phony_line.split()
+    assert "PGVECTOR_REPORT_DIR ?= /tmp/deploydesk-pgvector-reports" in makefile
     assert "docker compose --project-name $(PGVECTOR_COMPOSE_PROJECT) up --detach --wait db" in makefile
+    assert (
+        "stop-pgvector:\n\tdocker compose --project-name $(PGVECTOR_COMPOSE_PROJECT) down"
+        in makefile
+    )
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.governance" in makefile
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m pytest -q -m requires_database_url" in makefile
     assert (
@@ -82,7 +89,8 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
     ) in makefile
     assert (
         "EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) "
-        "$(PYTHON) -m src.eval --runner product_mock --report"
+        "$(PYTHON) -m src.eval --runner product_mock --report "
+        "--report-dir $(PGVECTOR_REPORT_DIR)"
     ) in makefile
     assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.migrate_pgvector" in makefile
     pgvector_recipe = makefile.split("test-pgvector:\n", maxsplit=1)[1].split("\n\n", maxsplit=1)[0]

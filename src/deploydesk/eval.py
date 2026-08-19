@@ -1248,7 +1248,7 @@ def _run_details_lines(report: EvalReport) -> list[str]:
 
     details = report.run_details
     load_record = details.load_record if details is not None else None
-    return [
+    lines = [
         "| Field | Value |",
         "| --- | --- |",
         f"| Embedding model | `{details.embedding_model if details is not None else 'unknown'}` |",
@@ -1261,13 +1261,19 @@ def _run_details_lines(report: EvalReport) -> list[str]:
         f"| Commit | `{details.source_commit if details is not None and details.source_commit else 'unknown'}` |",
         f"| Worktree | `{details.worktree_state if details is not None and details.worktree_state else 'unknown'}` |",
         f"| Vector store | `{details.vector_store if details is not None else 'unknown'}` |",
-        f"| Index directory | `{_display_path(details.chroma_dir) if details is not None else 'unknown'}` |",
-        f"| Load | `{load_record.load_name if load_record is not None else 'unknown'}` |",
-        f"| Load extra file | `{_load_file(load_record)}` |",
-        f"| Load extra-file SHA-256 | `{_load_hash(load_record)}` |",
-        f"| Load embedding model | `{load_record.embedding_model if load_record is not None else 'unknown'}` |",
-        f"| Load time | `{_load_time(load_record)}` |",
     ]
+    if details is not None and details.vector_store == "chroma":
+        lines.append(f"| Index directory | `{_display_path(details.chroma_dir)}` |")
+    lines.extend(
+        [
+            f"| Load | `{load_record.load_name if load_record is not None else 'unknown'}` |",
+            f"| Load extra file | `{_load_file(load_record)}` |",
+            f"| Load extra-file SHA-256 | `{_load_hash(load_record)}` |",
+            f"| Load embedding model | `{load_record.embedding_model if load_record is not None else 'unknown'}` |",
+            f"| Load time | `{_load_time(load_record)}` |",
+        ]
+    )
+    return lines
 
 
 def _count_or_unknown(value: int | None, unit: str) -> str:
@@ -1287,11 +1293,13 @@ def _load_hash(load_record: IndexLoadRecord | None) -> str:
 
 
 def _load_file(load_record: IndexLoadRecord | None) -> str:
-    """Return the optional file used for a load, or state why no name exists."""
+    """Return a load file name safe for a report, or state why no name exists."""
 
     if load_record is None:
         return "unknown"
-    return load_record.extra_file_path or "none"
+    if not load_record.extra_file_path:
+        return "none"
+    return _safe_evidence_path(Path(load_record.extra_file_path))
 
 
 def _load_time(load_record: IndexLoadRecord | None) -> str:

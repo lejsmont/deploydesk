@@ -371,6 +371,20 @@ def test_readme_documents_pgvector_test_model_download() -> None:
     assert "internet access on the first run" in postgres_test_section
     assert "BAAI/bge-small-en-v1.5" in postgres_test_section
     assert "about 65 MB" in postgres_test_section
+    assert "/tmp/deploydesk-pgvector-reports/" in postgres_test_section
+    assert "PGVECTOR_REPORT_DIR" in postgres_test_section
+    assert "make stop-pgvector" in postgres_test_section
+
+
+def test_readme_gives_summary_loads_a_local_postgresql_route() -> None:
+    """Assert the summary-load guide names how to start its local PostgreSQL database."""
+
+    text = README.read_text(encoding="utf-8")
+    summary_section = text.split("## Using one-line chunk summaries", maxsplit=1)[1]
+    summary_section = summary_section.split("# What the commands do", maxsplit=1)[0]
+
+    assert "#2b-with-postgres-the-same-setup-the-cloud-version-uses" in summary_section
+    assert "postgresql://deploydesk:deploydesk@localhost:5432/deploydesk" in summary_section
 
 
 def test_readme_documents_runnable_abstention_with_trace() -> None:
@@ -414,6 +428,7 @@ def test_readme_documents_cloud_sql_production_population_and_deployed_results()
     text = README.read_text(encoding="utf-8")
 
     cloud_run_section = text.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
+    cloud_run_section = cloud_run_section.split("# How to test it", maxsplit=1)[0]
     assert "cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg" in cloud_run_section
     assert "postgres:<password>" in cloud_run_section
     # why: Compose throwaway credentials must never be shown as the production

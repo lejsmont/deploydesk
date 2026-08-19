@@ -1366,6 +1366,7 @@ def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
     assert "| Dataset | `evals/datasets/ring1_cases.jsonl` |" in rendered
     assert "| Commit | `test-commit` |" in rendered
     assert "| Worktree | `modified` |" in rendered
+    assert f"| Index directory | `{tmp_path / 'chroma'}` |" in rendered
     assert "| Load | `plain` |" in rendered
     assert "data/chunk-summaries.jsonl` |" not in rendered
     assert "| Load extra file | `none` |" in rendered
@@ -1448,6 +1449,88 @@ def test_eval_report_marks_missing_index_load_record_as_unknown(tmp_path: Path) 
     assert "| Load time | `unknown` |" in rendered
 
 
+def test_eval_report_hides_load_file_directory_outside_the_project(tmp_path: Path) -> None:
+    """Assert a report shows only an external added file's name.
+
+    Args:
+        tmp_path: Pytest-managed directory for the local index and report.
+    """
+
+    case = EvalCase(
+        id="out-of-scope",
+        category="out_of_scope",
+        question="Can you compare DeployDesk against our biggest competitor?",
+        expects_escalation=True,
+    )
+    report = run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    assert report.run_details is not None
+    external_file = Path("/private/tmp/external-summaries.jsonl")
+    external_record = IndexLoadRecord(
+        load_name="chunk summaries",
+        extra_file_path=str(external_file),
+        extra_file_sha256="a" * 64,
+        embedding_model="deploydesk-token-hash-v1",
+        embedding_mode="hash",
+        vector_store="chroma",
+        loaded_at=datetime(2026, 8, 18, 12, 30, tzinfo=UTC),
+    )
+    report_with_external_file = report.model_copy(
+        update={
+            "run_details": report.run_details.model_copy(
+                update={"load_record": external_record}
+            )
+        }
+    )
+
+    report_path = eval_module._prepare_report_path(
+        report_with_external_file,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 18, 12, 31, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(report_with_external_file, report_path)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert "| Load extra file | `external-summaries.jsonl` |" in rendered
+    assert str(external_file.parent) not in rendered
+
+
+def test_eval_report_omits_index_directory_for_pgvector(tmp_path: Path) -> None:
+    """Assert a PostgreSQL report does not claim to read a local index.
+
+    Args:
+        tmp_path: Pytest-managed directory for the local index and report.
+    """
+
+    case = EvalCase(
+        id="out-of-scope",
+        category="out_of_scope",
+        question="Can you compare DeployDesk against our biggest competitor?",
+        expects_escalation=True,
+    )
+    report = run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    assert report.run_details is not None
+    assert report.run_details.load_record is not None
+    pgvector_record = report.run_details.load_record.model_copy(update={"vector_store": "pgvector"})
+    pgvector_report = report.model_copy(
+        update={
+            "run_details": report.run_details.model_copy(
+                update={"vector_store": "pgvector", "load_record": pgvector_record}
+            )
+        }
+    )
+
+    report_path = eval_module._prepare_report_path(
+        pgvector_report,
+        report_dir=tmp_path / "reports",
+        report_at=datetime(2026, 8, 18, 12, 32, tzinfo=UTC),
+    )
+    eval_module._write_report_at_path(pgvector_report, report_path)
+    rendered = report_path.read_text(encoding="utf-8")
+
+    assert "| Vector store | `pgvector` |" in rendered
+    assert "| Index directory |" not in rendered
+
+
 def test_eval_can_measure_loaded_index_without_replacing_its_load_record(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1493,7 +1576,7 @@ def test_eval_can_measure_loaded_index_without_replacing_its_load_record(
     eval_module._write_report_at_path(report, report_path)
     rendered = report_path.read_text(encoding="utf-8")
 
-    assert f"| Load extra file | `{added_file}` |" in rendered
+    assert f"| Load extra file | `{added_file.name}` |" in rendered
     assert f"| Load extra-file SHA-256 | `{hashlib.sha256(added_file.read_bytes()).hexdigest()}` |" in rendered
 
 
@@ -1706,7 +1789,8 @@ def test_pgvector_eval_report_reads_completed_summary_load_record(
     assert report.run_details.load_record.extra_file_path == str(DEFAULT_CHUNK_SUMMARIES_PATH)
     assert "| Vector store | `pgvector` |" in rendered
     assert "| Load | `chunk summaries` |" in rendered
-    assert f"| Load extra file | `{DEFAULT_CHUNK_SUMMARIES_PATH}` |" in rendered
+    assert "| Load extra file | `data/chunk-summaries.jsonl` |" in rendered
+    assert "| Index directory |" not in rendered
     assert (
         "| Load extra-file SHA-256 | "
         f"`{hashlib.sha256(DEFAULT_CHUNK_SUMMARIES_PATH.read_bytes()).hexdigest()}` |"
