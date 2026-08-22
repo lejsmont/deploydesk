@@ -9,6 +9,7 @@
 - An **offline** LLM-judge grades escalation direction, whether cited policy text backs the answer, and tool choice over the stored dump — never in the request path, never re-running the agent — and **its disagreement rate against human labels is published before any judge-derived number is used anywhere.**
 - F2 retrieval supersession: **at most three mechanisms attempted**, each measured against the frozen case set and recorded with the gold chunk's rank; either one is adopted (with an ADR) or the **negative result is written up** with what was tried and what's next.
 - The loop runs end-to-end on **at least one real diagnosed failure**: Diagnose classifies it from recorded signals, Propose emits a change of one allowed kind, a human approves, and **before/after metrics on the frozen case set are published**.
+- A failure found in the **deployed service's own traffic** goes all the way round with nobody writing the fix by hand: one agent proposes the change from the judge's verdict, a person approves it, a **second agent writes the code**, the person approves that too, and the case ends as a permanent regression test plus a named Cloud Run revision. **One file shows every stage with its date**, and the person who wrote the expected answer for the new regression test is the reviewer, never the agent that wrote the fix.
 - The **deployed** Cloud Run service runs the current image with the governance schema migrated; auth, rate limiting, and the approval path are verified against the deployed service; **p50 and cost/request are re-measured** and replace the Ring 2 figures.
 
 **Seven decisions I pre-made (override at kickoff if you disagree — you arbitrate):**
@@ -387,7 +388,7 @@
     - [x] the architecture note says both stores carry the summaries and where each keeps its load record
     - [ ] committed
 
-- [ ] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**
+- [x] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**
   - Tool: implementer + VS Code (+ human for approval and the billable re-run).
   - Design decisions (locked):
     - **Diagnose is rule-based over recorded signals**, with the judge supplying the semantic inputs. It reads the T0 dump and the T3a judge output; it makes **no model call of its own**. Classes: `missing_retrieval` · `wrong_tool` · `tool_failure_mishandled` · `weak_prompt` · `unsupported_answer` · `escalation_error` (with direction). Each class maps to specific recorded evidence — gold chunk rank for retrieval, `TraceToolCall.outcome` for tool failure, the judge's `cited_text_supports` verdict for unsupported answers, `escalation_error` + `escalation_reason` for the dominant class. A model asked to freestyle a classification is neither reproducible nor cheap; every signal it would need is already on disk by this point in the ring.
@@ -406,14 +407,13 @@
     - [x] Diagnose classifies a synthetic dump containing **one case of each class** correctly (fixture-driven test)
     - [x] Diagnose makes **no model call** (spy) and imports nothing from the answer graph
     - [x] Propose **refuses**, tested, an output target under `src/` or `evals/datasets/`, a patch that changes the frozen eval dataset, or a change kind outside the five; the process writes nothing outside `dev/proposals/`. A reviewer may later apply a reviewed patch under `src/`.
-    - [ ] **one real diagnosed failure goes end-to-end:** classified from recorded evidence → proposal of one allowed kind → human approval → applied → re-measured, with **before/after metrics on the frozen case set published** in the README and `LEARNINGS.md`
     - [x] the before/after comparison names which cases changed and in which direction — an aggregate that moved without a named case behind it is not evidence
     - [x] **the ledger carries one complete lifecycle** — diagnosed → proposed → approved → retested — with the approving commit sha and the before/after numbers on the retest event; a test asserts the ledger has no update or delete path
-    - [ ] every published before/after figure is **traceable to a ledger entry** (the README states numbers; the ledger says where each one came from)
     - [x] the Markdown view is **generated from** the JSON record (regenerating it produces no diff — tested), so a reader and a renderer never see different things
     - [x] ADR added: `docs/adr/0021-self-improvement-loop.md` — T4b adopted ADR-0019 and T4c added ADR-0020, so the self-improvement decision follows them (Context: failures are now diagnosable but nothing consumes the diagnosis · Decision: rule-based Diagnose over recorded signals, Propose limited to file artifacts, human approval through the existing commit gate, before/after on a frozen set · Alternatives: LLM-driven diagnosis [a different class for the same files plus another paid call]; reuse the runtime governance table [built for account actions while a customer waits]; code-rewriting agent with no limits [no reviewable patch, and it could change the comparison set] · Consequences: proposals are reviewable patches, not applied changes; the loop cannot touch its own evaluation criteria). Link from ARCHITECTURE.md
     - [x] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains diagnose + propose; note both are offline)
-    - [ ] committed
+    - [x] committed
+  - **Two done-when items moved to T5f:** *one real diagnosed failure goes end-to-end* and *every published before/after figure is traceable to a ledger entry*. T5c–T5g rebuild this loop so one agent proposes the fix and a second agent writes the code. Running the human-written version by hand first would spend a paid pass to produce the same evidence T5f produces with more of it, and would write a history row in a shape T5c then has to convert.
 
 - [ ] **T5b — Any model vendor, chosen at run time, for both the answerer and the judge**
   - Tool: implementer + VS Code.
@@ -458,12 +458,153 @@
     - [ ] ADR added — its number resolves after T4b and T5 settle theirs; state the resolved chain in the ADR and correct the renumber note in this file (Context: one vendor written into four constructors, and a judge spending the answerer's key · Decision: a registry keyed by vendor name, every model and request setting read from the environment, extra settings passed through untouched · Alternatives: a switch at each call site [four edits per vendor]; one class per vendor-model pair [multiplies with every model]; stay on one vendor [cannot compare vendors, and the judge shares the answerer's credentials] · Consequences: a new vendor is one function; every published latency, cost, and judge number must now name the vendor and model behind it)
     - [ ] committed
 
+- [ ] **T5c — The per-case improvement record, and one worksheet a person fills**
+  - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
+  - Why: T5 requires the finished patch on the proposal (`applied_diff` has `min_length=1`) because it assumed a person had already made the change. The new loop proposes a fix **before anyone writes code**, so that field cannot stay required — and that single assumption is the only thing in T5 the new shape breaks. The second gap is smaller: `dev/loop/ledger.jsonl` adds one row per transition, which is right for a history nobody may rewrite and wrong for the question "what has happened to this case so far". That needs one row per case, folded from the transitions rather than typed.
+  - Design decisions (locked):
+    - **The proposal splits in two.** `ImprovementProposal` keeps the intent — class, change kind, evidence, expected metric and effect — and gains `proposed_change`, a sentence or two saying what to do. A new `AppliedChange` carries what the implementer produced: the diff, the branch, the changed files, whether `make check` passed. A proposal written before any code exists cannot carry a diff, and pretending otherwise is exactly what forced a person to write the patch first.
+    - **One input type, two producers.** `ObservedCase` is what the loop reads. The eval runner produces it from a graded dump; the log importer in T5g produces it from the deployed service. Nothing downstream asks where a case came from, so T5c–T5f need no cloud and no deployed service.
+    - **The transitions file keeps its shape; the per-case row is generated from it.** `dev/loop/events.jsonl` only gains rows. `dev/loop/cases.jsonl` and `dev/loop/cases.md` are folded from those rows by command, and a test asserts regenerating produces no diff. Hand-editing a folded view would let the history and the view disagree, and the history is the one nobody may rewrite.
+    - **Exactly one file ever asks a person to type, and it arrives with the slots already in it.** `dev/loop/review-<date>.jsonl` carries every field, with the literal text `TODO:` and the allowed values written inside each slot a person must fill. The command refuses a worksheet with any `TODO:` left and names the case id and the field. This copies `validation.py sample`, which already works for the 26 judge labels.
+    - **Dates are written by the command, never typed.** `decided_at` fills itself when the approval runs.
+  - Steps:
+    ```bash
+    python3 -m src.improve scan --results evals/results/2026-08-01-live.jsonl \
+                                --judge   evals/results/2026-08-01-judge.jsonl
+    # fill dev/loop/review-<date>.jsonl by hand — no agent takes part in this task
+    python3 -m src.improve approve
+    python3 -m src.improve view
+    ```
+  - Done when (each asserted):
+    - [ ] `ObservedCase` round-trips from a graded eval dump, carrying every field the judge reads
+    - [ ] a proposal with no diff is valid; `AppliedChange` carries the diff, the branch, the changed files, and whether `make check` passed
+    - [ ] `improve approve` refuses a worksheet with any `TODO:` left, naming the case id and the field — tested separately for the proposal block and the decision block
+    - [ ] `improve approve` refuses a decision whose `expected_behavior` is empty
+    - [ ] regenerating `dev/loop/cases.md` from the same transitions produces no diff
+    - [ ] `dev/loop/cases.md` shows one real case with its judge verdict, class, evidence fields, proposal, and decision, each dated
+    - [ ] every refusal T5 already has still holds: nothing written outside `dev/proposals/` and `dev/loop/`, no patch changing `evals/datasets/`
+    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [ ] committed
+
+- [ ] **T5d — The proposer: a written fix from the judge's verdict**
+  - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
+  - Why: Diagnose names the class and the evidence fields and stops there. Something has to turn "escalation_error, direction missed, these two fields" into "widen this function, add this test", and T5 made that a person's job. The judge's `reason` already contains most of the argument; an agent reading it plus the recorded evidence can write the proposal, and the five allowed kinds plus the refusals T5 already built keep it in range.
+  - Design decisions (locked):
+    - **The procedure lives in `dev/skills/propose-fix.md` and names no tool and no vendor.** AGENTS.md already says skills are tool-agnostic; this is the first time two different vendors read the same one, so a test enforces it. Thin wrappers point each tool at that single file: `.claude/commands/dd-propose.md` committed here, `dev/prompts/codex/dd-propose.md` linked into Codex's prompt directory by one command in the README.
+    - **The proposer writes words, never code and never a diff.** It fills `change_kind`, `proposed_change`, `expected_metric`, and `expected_effect`, and everything it writes goes through the same `build_proposal` checks a person's proposal went through in T5.
+    - **Diagnose stays.** It costs nothing, gives the same answer every run, and hands the proposer named fields instead of prose to re-derive. Replacing it with a model call would pay money for a less repeatable classification.
+    - **The one field a person must write in their own words is `expected_behavior`.** The approval refuses it empty, and refuses it when it repeats `proposed_change` or the judge's reason word for word. In T5f it becomes the expected answer of a new regression test, and a test whose expected answer came from the agent that wrote the fix asserts whatever that agent chose.
+  - Steps:
+    ```bash
+    python3 -m src.improve scan --results evals/results/<date>-live.jsonl
+    # Claude Code:  /dd-propose dev/loop/review-<date>.jsonl
+    # Codex:        /dd-propose dev/loop/review-<date>.jsonl
+    python3 -m src.improve approve
+    ```
+  - Done when (each asserted):
+    - [ ] a test reads every file in `dev/skills/` and fails if it names a tool or a vendor. One file breaks it today — `dev/skills/review-pr.md` line 1 reads `(reviewer = Claude Code, Plan Mode)`, and `CLAUDE.md` already says the same thing, so delete the parenthesis rather than weaken the test
+    - [ ] both wrappers point at the one skill file and add nothing but the worksheet path
+    - [ ] a proposal naming a change kind outside the five is refused, and the refusal lists the five
+    - [ ] a proposal whose expected metric is not a rate the frozen set reports is refused, and the refusal lists the rates
+    - [ ] `improve approve` refuses an `expected_behavior` that repeats `proposed_change` or the judge's reason
+    - [ ] the README documents the one-line Codex install and what to do instead if that version has no custom prompts
+    - [ ] committed
+
+- [ ] **T5e — Hand the approved fix to an implementer, and check what comes back**
+  - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
+  - Why: The implementer is a different vendor's agent with read and write access to the whole repository. A prompt cannot constrain it — only a check on what it produced can. This task builds the hand-off and the return check, and the return check is where the rules actually live.
+  - Design decisions (locked):
+    - **A branch, not a worktree.** A new worktree here starts with no `.venv`, no `.chroma`, and no `.env`, all excluded from git — so `make check` falls back to a Python with no dependencies installed, and the mock eval has no index until `python3 -m src.ingest` runs again, once per fix. A branch gives the isolation that matters, which is that nothing reaches master without a person, at no setup cost. Revisit only if two fixes ever run at once.
+    - **The brief is generated, never written by hand.** It carries the failing question, the answer the agent gave, the approved change, the reviewer's `expected_behavior` marked not-to-be-changed, the two commands to run, and the paths it may never touch.
+    - **The rules are enforced in `improve ingest`, not in the brief.** It refuses a branch whose diff touches `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/`, and refuses a branch already merged into master. One test per refused path, each shown to fail when the refusal is removed.
+    - **The implementer never commits and never runs anything billable.** `make eval-live` and every `gcloud` command stay with the person, matching the rule already in AGENTS.md.
+    - **What the implementer runs is free.** `make check` and `python3 -m src.eval --runner product_mock`. The mock runner is label-backed, so it shows nothing broke rather than showing the fix worked; the frozen 53 in T5f shows the fix worked.
+  - Steps:
+    ```bash
+    python3 -m src.improve approve            # writes the brief and creates the branch
+    # Claude Code:  /dd-implement dev/loop/briefs/<case>.md
+    # Codex:        /dd-implement dev/loop/briefs/<case>.md
+    python3 -m src.improve ingest --case <case>
+    git diff master..fix/<case>               # then you review it
+    ```
+  - Done when (each asserted):
+    - [ ] `improve ingest` refuses a branch touching `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/` — one test per path, each proving the refusal fails when it is removed
+    - [ ] `improve ingest` refuses a branch already merged into master
+    - [ ] the brief carries the reviewer's `expected_behavior` word for word and marks it not-to-be-changed
+    - [ ] the recorded `AppliedChange` names the changed files and whether `make check` passed
+    - [ ] `dev/skills/implement-approved-fix.md` passes the no-tool-no-vendor test from T5d
+    - [ ] `dev/skills/review-pr.md` gains one line: check the diff against what the approved proposal said it would do
+    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [ ] committed
+
+- [ ] **T5f — Close the loop offline: measure it, then stop it coming back**
+  - Tool: implementer (GPT) + VS Code · reviewer: Claude Code · human for the paid re-run.
+  - Why: A fix that moved a number is not finished. It has to be measured on the frozen 53 with the changed cases named, and it has to become a test so the same failure cannot return quietly. This task carries the two done-when items moved out of T5.
+  - Design decisions (locked):
+    - **Two eval sets doing two different jobs.** `evals/datasets/ring1_cases.jsonl` stays at 53 and is the only source of before/after numbers. `evals/datasets/regression_cases.jsonl` gains one case each time the loop closes and runs inside `make check`. Adding cases to the comparison set would change the denominator so no two runs could be compared — and the cases being added are ones just fixed, so the rate would climb on its own.
+    - **The expected answer for a new regression case is the reviewer's `expected_behavior`, recorded before the implementer ran.** `improve close` refuses to run without it. This is the rule that cannot be relaxed: a test whose expected answer came from the agent that wrote the fix passes by construction, and every later run stays green for free.
+    - **One command closes the case.** `improve close` records the before/after, adds the regression case, and records the deploy, reusing `metrics_from_results` and `changed_case_directions` from T5 unchanged.
+    - **Every command ends by saying what happens next.** `improve next` reads the record and says, for each open case, whether it waits on the reviewer, the implementer, or a paid run, and prints the exact next command.
+  - Steps:
+    ```bash
+    make eval-live                            # human-run: after metrics on the frozen set
+    python3 -m src.improve close --case <case>
+    python3 -m src.improve next
+    ```
+  - Done when (each asserted):
+    - [ ] `improve close` refuses an empty `expected_behavior`
+    - [ ] `improve close` writes only to `evals/datasets/regression_cases.jsonl`; a test proves it never writes the frozen 53
+    - [ ] the new regression case fails on the commit before the fix and passes on the commit after — both asserted
+    - [ ] `make check` runs the regression set
+    - [ ] `improve next` names, for each open case, who it waits on and the exact next command
+    - [ ] **one real diagnosed failure goes end-to-end** — a saved failure, a proposal an agent wrote, a person's approval, code a second agent wrote, a person's second approval, and a re-measure on the frozen 53 — with **before/after metrics published** in the README and `LEARNINGS.md` *(moved from T5)*
+    - [ ] every published before/after figure is traceable to a row in `dev/loop/cases.jsonl` *(moved from T5)*
+    - [ ] the before/after names which cases changed and in which direction
+    - [ ] ADR added, superseding ADR-0021 (Context: the loop as built needs a person to write the patch before a proposal can exist · Decision: the proposal carries intent only, an agent writes it, a second agent writes the code, and a person approves at both points · Alternatives: keep a person writing every patch [the loop only records work, it does not do any]; let one agent both propose and implement with no approval between [nothing stops it choosing an easy fix over a right one]; let the implementing agent commit [the never-auto-commit rule exists for this] · Consequences: two approval points per case instead of one, and every proposal must be readable before any code exists)
+    - [ ] ADR added: the regression set is separate from the comparison set (Context: closing the loop wants to add the fixed case to the eval set · Decision: a second growing file, run in `make check`, while the 53 stay fixed · Alternatives: add to the 53 [no two runs comparable, and the rate climbs on its own] · Consequences: the expected answer comes from the reviewer, never from the agent that wrote the fix)
+    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [ ] committed
+
+- [ ] **T5g — Read the deployed service's own traffic**
+  - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
+  - Why: Everything up to here runs on eval cases somebody wrote in advance. The failures worth fixing are the ones nobody thought to write a case for, and those only show up in the deployed service. Cloud Run throws the container filesystem away, so the loop cannot read a file the service wrote — but `obs.py` already prints one JSON line per request, and Cloud Run already puts it in Cloud Logging. Two fields are missing from that line on purpose. **This lands before T6 so one deploy carries it, rather than deploying twice.**
+  - Design decisions (locked):
+    - **Logging the question and the answer is a setting, off by default.** `obs.py` keeps customer text out of logs deliberately, and that stays the right default for a support desk. A new `LOG_ANSWER_TEXT` setting adds `question_text` and `answer_text` when a person turns it on. Tool argument values stay out in both modes — they carry customer identifiers and the loop never needs them.
+    - **The case id is the date plus the query hash the service already logs.** No customer text inside an id, and the same question asked twice becomes one case rather than two.
+    - **Live requests carry no labels, so most checks cannot run on them, and that is the point.** Traffic finds failures; the frozen 53 measures whether the fix worked. `metrics_from_results` already refuses any file that is not the full 53, so a traffic dump can never turn into a before/after number.
+    - **The judge needs a mode that works without labels.** Its escalation verdict today compares its own answer to the human label, so with no label it has nothing to compare. Without one it still records its own verdict, and Diagnose compares that verdict to what the agent actually did — which is the comparison the loop wanted in the first place, and it also settles an oddity in the current code, where a judge disagreeing with a label is reported as the agent making an escalation error.
+    - **Exporting the log is a read.** `gcloud logging read` creates nothing and changes nothing, so it does not fall under the rule that a person runs anything billable.
+  - Steps:
+    ```bash
+    gcloud logging read \
+      'resource.type="cloud_run_revision"
+       AND resource.labels.service_name="deploydesk"
+       AND jsonPayload.event="request_completed"
+       AND timestamp>="<date>T00:00:00Z"' \
+      --project deploydesk --format json > /tmp/dd-log.json
+
+    python3 -m src.improve scan --logs /tmp/dd-log.json
+    ```
+  - Done when (each asserted):
+    - [ ] with `LOG_ANSWER_TEXT` unset, no question text and no answer text reaches any log line
+    - [ ] tool argument values reach no log line in either mode
+    - [ ] a real exported Cloud Logging payload becomes valid `ObservedCase` rows, including one escalated request and one answered request
+    - [ ] the judge with no labels records its own escalation verdict and leaves the label comparison empty
+    - [ ] Diagnose classifies a case with no label by comparing the judge's verdict to what the agent decided
+    - [ ] a traffic dump is refused as a source of before/after numbers, and the refusal names the frozen set
+    - [ ] `.env.example` and the README carry `LOG_ANSWER_TEXT` and say plainly what turning it on means
+    - [ ] ADR added: logging the question and answer is a setting that stays off by default (Context: the judge cannot grade what the log withholds · Decision: one setting, off unless a person turns it on, tool arguments never logged · Alternatives: log everything always [customer text in a cloud log for a loop that runs weekly]; log nothing and use eval cases only [the loop never sees a failure nobody predicted] · Consequences: on real customer data this stays off and the loop runs on eval cases)
+    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [ ] committed
+
 - [ ] **T6 — Redeploy, migrate, re-measure (human-run close item)**
   - Tool: you (every command here is billable or creates cloud resources).
   - Why: Cloud Run has not been touched since Ring 2. Auth, rate limiting, approved account changes, the approval schema, and the orchestrator all exist in the repo and in CI but **not in production** — the deployed service runs the Ring 2 single-pass image, so today it is simultaneously behind the code and unprotected by the code's protections. The README's `3.66 s` p50 and `~$0.0062`/request describe an architecture that no longer exists; the current path adds iteration, validator retry, and JSON repair.
   - Steps:
     ```bash
     gcloud run deploy deploydesk --source . ...   # the prepared command in README, unchanged shape
+    #   its --set-env-vars now also carries LOG_ANSWER_TEXT=true, so T5g's importer has
+    #   something to read; T5g must land before this deploy or it takes a second one
     DATABASE_URL='...' python3 -m src.governance  # governance schema against Cloud SQL
     DATABASE_URL='...' VECTOR_STORE=pgvector python3 -m src.ingest
     # then verify over the deployed surface, and re-measure with the 2026-07-10 method:
@@ -471,6 +612,7 @@
     ```
   - Done when:
     - [ ] deployed service runs the current image; governance schema migrated; service stays `--no-allow-unauthenticated`
+    - [ ] one request to the **deployed** service produces a Cloud Logging line that T5g's importer turns into a valid case, with its question and answer present
     - [ ] against the **deployed** service: missing key rejected, rate limit returns 429, the propose → approve → execute path completes with a readable audit trail, and an abstain case returns its typed deficiency
     - [ ] **p50 and cost/request re-measured** by the same method and date-stamped; README's deployed table replaced, not appended to
     - [ ] the re-measured p50 and cost/request name the vendor and model that produced them
@@ -478,11 +620,36 @@
     - [ ] the README assertions in `tests/test_readme.py` / `test_container.py` that pin these figures move in the same commit
     - [ ] committed
 
+- [ ] **T6b — Run the whole loop once against the live service (the ring's headline evidence)**
+  - Tool: you, driving both agents · reviewer: Claude Code on the resulting diff.
+  - Why: T5c–T5g build the loop and prove each piece with tests; nothing so far proves the pieces work together on a failure nobody wrote a case for. This is the only task that produces the claim the ring is for, and it needs the deployed service from T6 in front of it.
+  - Design decisions (locked):
+    - **The failure has to come from real traffic, not from the eval set.** Ask the deployed service enough real support questions to produce one the judge objects to. A failure picked from the 53 would prove the machinery and skip the part that matters, which is that the loop finds problems nobody predicted.
+    - **Neither agent may be told the answer.** The proposer sees the judge's verdict and the recorded evidence. The implementer sees the brief. If you find yourself writing the fix into the note field, the run has proved nothing and should start again.
+    - **One case is enough, and a rejected proposal still counts.** If the proposer suggests something wrong and you reject it, that is the approval gate working, and the record should show it. Publish it either way.
+  - Steps:
+    ```bash
+    # ask the deployed service real questions, then:
+    gcloud logging read '...' --project deploydesk --format json > /tmp/dd-log.json
+    python3 -m src.improve scan --logs /tmp/dd-log.json
+    # /dd-propose … then you decide … then /dd-implement … then you review
+    python3 -m src.improve ingest --case <case>
+    make eval-live
+    python3 -m src.improve close --case <case> --revision <new revision id>
+    ```
+  - Done when (each asserted):
+    - [ ] one failure from live traffic goes all the way round: judged, classified, proposed by an agent, approved by you, coded by a second agent, approved by you again, measured on the frozen 53, added as a regression test, and live on a new Cloud Run revision
+    - [ ] `dev/loop/cases.md` shows that case with every stage and its date, starting at one revision id and ending at a different one
+    - [ ] the before/after names which cases changed and in which direction, and the README and `LEARNINGS.md` carry the same numbers
+    - [ ] the regression test added by the run fails on the commit before the fix
+    - [ ] the write-up says plainly what each agent got right and wrong, including any proposal you rejected
+    - [ ] committed
+
 - [ ] **T7 — README + ARCHITECTURE + threat model + close**
   - Tool: VS Code (+ implementer for the write-up).
   - Docs split (per `dev/skills/write-readme.md` + `update-architecture.md`): README owns how to run and test it; ARCHITECTURE owns how it fits together; ADRs own why. Plain-language banned-word list applies. Do not put graph shape, node names, or module maps in the README.
   - Steps:
-    - README: publish the **before/after table** from T5 and the judge's **disagreement rate**; rewrite "Where it currently falls short" from Ring 4 evidence (F2's outcome either way; whichever escalation classes remain open); document in plain language what the agent does when a lookup fails; replace the deployed measurements from T6; name the vendor and model beside every latency, cost, and judge figure.
+    - README: publish the **before/after table** from T5f and T6b and the judge's **disagreement rate**; say in plain language who proposes a fix, who writes it, and where a person approves — the two approval points are the claim, not the automation; rewrite "Where it currently falls short" from Ring 4 evidence (F2's outcome either way; whichever escalation classes remain open); document in plain language what the agent does when a lookup fails; replace the deployed measurements from T6; name the vendor and model beside every latency, cost, and judge figure.
     - ARCHITECTURE: the grading-answers map gains the results dump, the judge, diagnose, and propose — keep each offline map at or under 8 nodes and split rather than grow it (`update-architecture.md` rule 1); `## Which version of the system this describes` updated to the ring's end state. **Three tests break on structural change** — edge-completeness, every-module-in-a-diagram, and the scenario-lifelines/graph-path match — and `tests/test_architecture_doc.py` pins the section-heading list and the `m4-ring3` version strings; budget those edits into this commit.
     - `docs/threat-model.md`: LLM01 evidence → the hostile-double test with the caveat that model judgment alone proved insufficient; LLM09 gains the offline citation check as evidence, with the caveat that it is offline and inherits the judge's published error rate. Do not claim injection coverage the live path has not demonstrated.
     ```bash
