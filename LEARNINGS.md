@@ -1,6 +1,29 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-19 — A diagnosis id must identify the saved run
+
+Context: the first offline loop used the case id, runner, and failure class as its only diagnosis
+id inputs. The same failure in a later eval run therefore pointed at the completed old lifecycle,
+which stopped a reviewer from recording another attempt.
+
+Lesson: include the saved eval and judge artifact paths in the lifecycle id. Running diagnosis
+again over the same files keeps the same id; a later saved run starts a new review history for the
+same case and class. Keep a `new_regression_test` patch under `tests/`, not in the frozen eval
+dataset, so a fix cannot improve its own score by changing the comparison file.
+
+## 2026-08-19 — A review history needs one row for each step
+
+Context: saved eval and judge files could explain a failure, but the repository had no place to
+connect that explanation to the reviewer patch, the approving commit, and the later re-test.
+
+Lesson: give diagnosis, proposal, approval or rejection, and re-test separate JSONL rows with one
+shared id. A writer that accepts only the next step stops a later report from showing an approval
+or a measured result without the diagnosis that led to it. Keep the patch beside the rows and
+record each result file's repository-relative path with the aggregate. The dated per-case JSONL
+files are not committed: `.gitignore` excludes `evals/results/*`. A ledger row names the run it
+measured without promising that a clone contains the JSONL file.
+
 ## 2026-08-19 — Correct the PostgreSQL comparison report
 
 Correction: `evals/reports/2026-08-19T073455.178976Z.md` replaces

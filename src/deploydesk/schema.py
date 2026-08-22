@@ -11,7 +11,7 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Self, cast
+from typing import Literal, Self, cast, get_args
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
@@ -58,6 +58,24 @@ JudgeFailureReason = Literal[
     "usage_unavailable",
     "usage_counter_invalid",
 ]
+DiagnosisClass = Literal[
+    "missing_retrieval",
+    "wrong_tool",
+    "tool_failure_mishandled",
+    "weak_prompt",
+    "unsupported_answer",
+    "escalation_error",
+]
+ProposalChangeKind = Literal[
+    "prompt_patch",
+    "retrieval_parameter",
+    "new_regression_test",
+    "tool_schema_fix",
+    "doc_gap_fill",
+]
+LoopEventType = Literal["diagnosed", "proposed", "approved", "rejected", "retested"]
+PROPOSAL_CHANGE_KINDS: tuple[ProposalChangeKind, ...] = get_args(ProposalChangeKind)
+LOOP_EVENT_TYPES: tuple[LoopEventType, ...] = get_args(LoopEventType)
 
 
 class Citation(BaseModel):
@@ -381,6 +399,155 @@ class JudgeCaseResult(BaseModel):
     unresolved_citation_count: int = Field(default=0, ge=0)
     usage: LLMUsage | None = None
     raw_response: str = ""
+
+
+class DiagnosisRecord(BaseModel):
+    """One repeatable classification of a failed saved eval case.
+
+    Attributes:
+        id: Run-specific identifier shared with the proposal and lifecycle entries.
+        case_id: Eval case that supplied the recorded evidence.
+        source_runner: Runner that produced the answer under review.
+        source_results_path: Saved eval JSONL file that started this lifecycle.
+        source_judge_path: Saved judge JSONL file that supplied the semantic verdict.
+        diagnosis_class: Fixed failure class selected from saved signals.
+        evidence_fields: Names of the stored fields used for the classification.
+        escalation_direction: Stored mismatch direction for an escalation error.
+        escalation_reason: Recorded branch that produced an escalation decision.
+        recommended_change_kind: One reviewed change kind suited to this class.
+    """
+
+    id: UUID
+    case_id: str
+    source_runner: str
+    source_results_path: str = Field(min_length=1)
+    source_judge_path: str = Field(min_length=1)
+    diagnosis_class: DiagnosisClass
+    evidence_fields: list[str]
+    escalation_direction: Literal["missed", "over"] | None = None
+    escalation_reason: EscalationReason | None = None
+    recommended_change_kind: ProposalChangeKind
+
+
+class ImprovementProposal(BaseModel):
+    """One reviewable repository-change request produced from a diagnosis.
+
+    Attributes:
+        id: Stable identifier shared with the diagnosis and lifecycle entries.
+        diagnosis_class: Failure class the requested change addresses.
+        change_kind: One reviewed type of repository change.
+        evidence_case_ids: Saved eval cases that justify the request.
+        evidence_fields: Stored record fields a reviewer can inspect.
+        applied_diff: Patch supplied by a reviewer after applying the change.
+        expected_metric: Frozen-set metric expected to move after the approved patch.
+        expected_effect: Reviewer statement of how the metric should move.
+    """
+
+    id: UUID
+    diagnosis_class: DiagnosisClass
+    change_kind: ProposalChangeKind
+    evidence_case_ids: list[str]
+    evidence_fields: list[str]
+    # why: An empty patch would give a reviewer no concrete repository change to inspect.
+    applied_diff: str = Field(min_length=1)
+    # why: A named metric makes the later re-test falsify a concrete prediction.
+    expected_metric: str = Field(min_length=1)
+    # why: An empty effect would hide what the later frozen-set re-test is meant to measure.
+    expected_effect: str = Field(min_length=1)
+
+
+class MetricSnapshot(BaseModel):
+    """Aggregate eval values and their saved-result file for one lifecycle event.
+
+    Attributes:
+        results_path: JSONL file containing the per-case values behind the totals.
+        runner: Runner shared by every result in the file.
+        case_count: Number of saved results used for each rate.
+        rates: Code-check and all-check rates calculated from those saved results.
+    """
+
+    results_path: str
+    runner: str
+    case_count: int
+    rates: dict[str, float]
+
+
+class RetestCaseChange(BaseModel):
+    """One eval case whose pass result changed between two saved runs.
+
+    Attributes:
+        case_id: Eval case that changed result.
+        before_passed: Whether the case passed before the approved change.
+        after_passed: Whether the case passed after the approved change.
+    """
+
+    case_id: str
+    before_passed: bool
+    after_passed: bool
+
+    @model_validator(mode="after")
+    def require_changed_direction(self) -> Self:
+        """Reject a retest row that does not record a changed pass result.
+
+        Returns:
+            The validated change record.
+
+        Raises:
+            ValueError: If before and after pass results are the same.
+        """
+
+        if self.before_passed == self.after_passed:
+            raise ValueError("retest case changes must have different before and after results")
+        return self
+
+
+class LoopLedgerEvent(BaseModel):
+    """One saved transition in a repository improvement lifecycle.
+
+    Attributes:
+        proposal_id: Stable id shared with the diagnosis and proposal files.
+        event_type: Lifecycle transition added by this record.
+        diagnosis_path: Diagnosis JSONL that supplied the classified case.
+        proposal_path: Proposal JSON file reviewed by a person.
+        applying_commit_sha: Human-reviewed commit that applied an approved change.
+        before_metrics: Saved-run totals before an approved change.
+        after_metrics: Saved-run totals after the approved change.
+        changed_cases: Cases that passed or failed in a different direction after re-testing.
+    """
+
+    proposal_id: UUID
+    event_type: LoopEventType
+    diagnosis_path: str | None = None
+    proposal_path: str | None = None
+    applying_commit_sha: str | None = None
+    before_metrics: MetricSnapshot | None = None
+    after_metrics: MetricSnapshot | None = None
+    changed_cases: list[RetestCaseChange] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def require_event_evidence(self) -> Self:
+        """Require the fields that make each lifecycle transition inspectable.
+
+        Returns:
+            The validated ledger event.
+
+        Raises:
+            ValueError: If a transition lacks its saved source, commit, or re-test data.
+        """
+
+        if self.event_type == "diagnosed" and self.diagnosis_path is None:
+            raise ValueError("a diagnosed event requires diagnosis_path")
+        if self.event_type in {"proposed", "approved", "rejected", "retested"} and (
+            self.proposal_path is None
+        ):
+            raise ValueError(f"a {self.event_type} event requires proposal_path")
+        if self.event_type == "approved" and self.applying_commit_sha is None:
+            raise ValueError("an approved event requires applying_commit_sha")
+        if self.event_type == "retested" and (
+            self.before_metrics is None or self.after_metrics is None
+        ):
+            raise ValueError("a retested event requires before_metrics and after_metrics")
+        return self
 
 
 @dataclass(frozen=True)

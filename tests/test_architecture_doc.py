@@ -101,6 +101,9 @@ def test_user_facing_command_references_use_python3() -> None:
         "governance",
         "ingest",
         "judge",
+        "diagnose",
+        "improvement_proposals",
+        "loop",
         "summarize_chunks",
         "validate",
     ):
@@ -145,6 +148,10 @@ def test_architecture_doc_opens_with_a_whole_system_overview() -> None:
         "ingest.py",
         "eval.py",
         "judge.py",
+        "diagnose.py",
+        "improvement_proposals.py",
+        "improvement_artifacts.py",
+        "loop.py",
         "validation.py",
         "proposals.py",
     ):
@@ -165,11 +172,11 @@ def test_architecture_doc_live_map_stays_small_and_free_of_plumbing() -> None:
 
 
 def test_architecture_doc_splits_offline_work_into_small_labelled_maps() -> None:
-    """Assert the offline section uses six readable maps for distinct jobs."""
+    """Assert the offline section uses eight readable maps for distinct jobs."""
 
     offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
 
-    assert len(offline_maps) == 6
+    assert len(offline_maps) == 8
     for offline_map in offline_maps:
         assert offline_map.startswith("flowchart LR\n")
         # why: A map only stays readable while every arrow can carry a label; that ceiling
@@ -221,7 +228,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = _mermaid_blocks(_section(text, "Eight paths"))
 
-    assert len(_mermaid_blocks(text)) == 19
+    assert len(_mermaid_blocks(text)) == 21
     assert len(scenario_blocks) == 8
     for block in scenario_blocks:
         assert block.startswith("sequenceDiagram\n")
@@ -368,6 +375,10 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
         "../src/deploydesk/judge.py",
+        "../src/deploydesk/diagnose.py",
+        "../src/deploydesk/improvement_artifacts.py",
+        "../src/deploydesk/improvement_proposals.py",
+        "../src/deploydesk/loop.py",
         "../src/deploydesk/validation.py",
         "../src/deploydesk/llm.py",
         "../src/deploydesk/obs.py",
@@ -387,6 +398,9 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/summarize_chunks.py",
         "../src/migrate_pgvector.py",
         "../src/judge.py",
+        "../src/diagnose.py",
+        "../src/improvement_proposals.py",
+        "../src/loop.py",
         "../src/validate.py",
     ):
         assert module_path in text
@@ -506,6 +520,15 @@ def test_architecture_doc_links_retrieval_ordering_decisions() -> None:
     assert "hash-mode loads stay plain" in text.lower()
 
 
+def test_architecture_doc_links_saved_improvement_loop_decision() -> None:
+    """Assert the offline diagnosis and proposal map links its design record."""
+
+    text = _doc_text()
+
+    assert "ADR-0021" in text
+    assert "adr/0021-self-improvement-loop.md" in text
+
+
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
     """Assert each module that does work appears in at least one diagram."""
 
@@ -530,6 +553,10 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "governance.py",
         "ingest.py",
         "judge.py",
+        "diagnose.py",
+        "improvement_artifacts.py",
+        "improvement_proposals.py",
+        "loop.py",
         "validation.py",
         "llm.py",
         "obs.py",

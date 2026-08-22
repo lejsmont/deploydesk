@@ -195,6 +195,11 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "Re-run a failed-tail pass" in text
     assert "commit the first one before re-running" in text
     assert "python3 -m src.validate sample" in text
+    assert "python3 -m src.diagnose" in text
+    assert "python3 -m src.improvement_proposals" in text
+    assert "python3 -m src.loop" in text
+    assert "--applied-diff /tmp/review.patch" in text
+    assert "dev/loop/ledger.jsonl" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.meta.json" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.jsonl" in text
     assert "YYYY-MM-DD-label-worksheet.md" in text

@@ -892,6 +892,58 @@ python3 -m src.validate report \
 
 What each comparison found is recorded in [`LEARNINGS.md`](LEARNINGS.md).
 
+**Optional step 10.** Classify one finished live run before planning a repository change.
+Diagnosis reads the saved eval and judge files. It does not call a model, run the agent, or run a
+tool. It writes a JSONL file of fixed failure classes and a Markdown view beside it.
+
+```bash
+python3 -m src.diagnose \
+  --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl \
+  --judge evals/results/YYYY-MM-DD-judge.jsonl \
+  --report
+```
+
+If the eval file has more than one runner, add `--runner <name>` to choose the saved answers that
+the judge reviewed.
+
+Choose one classified case, prepare the exact patch for review, and save a proposal. Propose
+reads that patch but does not apply it. It writes the JSON record and its Markdown view only under
+`dev/proposals/`. A `new_regression_test` proposal changes a file under `tests/`; no proposal may
+change the frozen file under `evals/datasets/`.
+
+```bash
+python3 -m src.improvement_proposals \
+  --diagnosis evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live-diagnosis.jsonl \
+  --case-id <case-id> \
+  --applied-diff /tmp/review.patch \
+  --expected-metric <rate-name> \
+  --expected-effect <expected-frozen-set-change> \
+  --out dev/proposals/
+```
+
+Record the diagnosis and proposal before a reviewer applies the patch. After the reviewer commits
+the change, record that commit. Then a person runs `make eval-live` again and records the before
+and after JSONL files. The ledger records the saved totals and each case that passed or failed in
+the other direction. It accepts the diagnosis and re-test files only directly under
+`evals/results/`, the id-named proposal only under `dev/proposals/`, and an approval only when the
+full commit id resolves in this repository.
+
+```bash
+python3 -m src.loop --event diagnosed \
+  --diagnosis evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live-diagnosis.jsonl \
+  --case-id <case-id>
+python3 -m src.loop --event proposed --proposal dev/proposals/<id>.json
+# A reviewer applies and commits the patch.
+python3 -m src.loop --event approved --proposal dev/proposals/<id>.json --commit <commit-sha>
+make eval-live
+python3 -m src.loop --event retested --proposal dev/proposals/<id>.json \
+  --before-results evals/results/<before-live>.jsonl \
+  --after-results evals/results/<after-live>.jsonl
+```
+
+`dev/loop/ledger.jsonl` adds one row for each step. It has no command that changes or removes an
+earlier row. A reviewer, not an agent, applies every repository change and creates the commit.
+
 ---
 
 ## Test option 5 — Try it by hand
@@ -1163,6 +1215,9 @@ A quick reference for every command mentioned above.
 | `python3 -m src.eval --runner product_mock` | Scores the agent against every case in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
 | `python3 -m src.eval --report` | Scores the agent and the baseline over every dataset case, and saves a UTC-timestamped Markdown report plus inspectable per-case JSONL in `evals/results/` |
 | `python3 -m src.eval --use-loaded-index --report` | Checks and scores the index already on disk, then reports the load file and hash without replacing that index first. |
+| `python3 -m src.diagnose --results <path> --judge <path> --runner <name> --report` | Classifies saved eval failures from trace, code checks, and saved judge verdicts. Calls no model. Use `--runner` only for a multi-runner result file. |
+| `python3 -m src.improvement_proposals --diagnosis <path> --case-id <id> --applied-diff <path> --expected-metric <rate> --expected-effect <text> --out dev/proposals/` | Writes one reviewable JSON proposal and a Markdown view. It does not apply the patch. |
+| `python3 -m src.loop --event <step>` | Adds one checked diagnosis, proposal, reviewer decision, or re-test row to `dev/loop/ledger.jsonl`. |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |

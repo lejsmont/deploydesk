@@ -54,6 +54,9 @@ flowchart LR
     Eval[grade the answers<br/>eval.py]
     Judge[review saved eval results<br/>judge.py]
     Validate[choose cases for people<br/>validation.py]
+    Diagnose[classify saved failures<br/>diagnose.py]
+    Propose[write a review file<br/>improvement_proposals.py + improvement_artifacts.py]
+    LoopLog[(review history<br/>loop.py + dev/loop/ledger.jsonl)]
   end
 
   Reviewer([a reviewer labels<br/>saved answers])
@@ -82,6 +85,10 @@ flowchart LR
   Validate -- makes a worksheet --> Reviewer
   Reviewer -- fills decisions --> Labels
   Labels -- completed decisions --> Validate
+  Eval -- saved cases --> Diagnose
+  Judge -- saved verdicts --> Diagnose
+  Diagnose -- classified cases --> Propose
+  Propose -- review file --> LoopLog
 ```
 
 Rounded ends are people and what they get. Cylinders are things that sit on disk between
@@ -171,7 +178,8 @@ ordering in [ADR-0017](adr/0017-retrieval-supersession.md); and the two-list sco
 [ADR-0019](adr/0019-chunk-summary-retrieval.md) records why Chroma loads with local embeddings
 now put one checked summary line before every chunk while hash-mode loads stay plain by default.
 [ADR-0020](adr/0020-postgresql-summary-load-record.md) records the matching PostgreSQL load row
-that lets both local-embedding stores use those lines.
+that lets both local-embedding stores use those lines. [ADR-0021](adr/0021-self-improvement-loop.md)
+records why saved failures become review files and lifecycle rows instead of request-time actions.
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -294,6 +302,37 @@ evidence support. A person runs the paid command. The report records the model a
 later human-label step publishes all three disagreement rates after checking the judge. The report
 also names failed cases, says whether failures continue through the final case, and shows how much
 of the human-label sample each rate compared.
+
+### Classifying saved failures
+```mermaid
+flowchart LR
+  Results[(evals/results/*-live.jsonl)] -- saved eval checks and traces --> Diagnose[diagnose.py]
+  Judge[(evals/results/*-judge.jsonl)] -- saved semantic checks --> Diagnose
+  Diagnose -- write fixed classes --> Diagnoses[(evals/results/*-diagnosis.jsonl)]
+```
+`diagnose.py` runs only after an eval has written its saved files. It reads the eval checks,
+trace, and judge verdicts with ordinary code. It calls no model and does not import the answer
+graph.
+
+### Recording reviewer decisions and the later re-test
+```mermaid
+flowchart LR
+  Diagnoses -- selected case --> Propose[improvement_proposals.py + improvement_artifacts.py]
+  Diff[reviewer patch file] -- read exact patch --> Propose
+  Propose -- write JSON and Markdown --> Proposal[(dev/proposals/*)]
+  Proposal -- record each review step --> Ledger[(loop.py + dev/loop/ledger.jsonl)]
+  Retest[(before and after eval JSONL)] -- calculate totals and changed cases --> Ledger
+```
+`improvement_proposals.py` writes its JSON record and generated Markdown view only under
+`dev/proposals/`. A `new_regression_test` names a test under `tests/`; it cannot add a frozen
+eval case. The command gives each saved eval and judge run a new lifecycle id, so a later run can
+record another attempt at the same failure.
+A person applies a reviewed patch and creates the commit. `loop.py` then adds the diagnosis,
+proposal, approval or rejection, and re-test rows in order. It never changes an earlier row,
+source code, or evaluation labels. The ledger accepts diagnosis and re-test JSONL only as direct
+files under `evals/results/`, an id-named proposal only under `dev/proposals/`, and an approval
+only after the named full commit id resolves in the local repository. Each evidence path is saved
+from the repository root, so a ledger row never includes a reviewer's home directory.
 
 ### Preparing human labels
 ```mermaid
@@ -886,11 +925,18 @@ copying them, so they can never disagree.
 - [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, checks either reused store against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
 - [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
+- [`src/deploydesk/diagnose.py`](../src/deploydesk/diagnose.py) - classifies one saved eval failure from trace, code, and judge fields. It does not call a model or the answer graph. Contracts: its docstrings.
+- [`src/deploydesk/improvement_artifacts.py`](../src/deploydesk/improvement_artifacts.py) - shares diagnosis selection, artifact-directory checks, and evidence-path cleanup used by offline eval and improvement commands. Contracts: its docstrings.
+- [`src/deploydesk/improvement_proposals.py`](../src/deploydesk/improvement_proposals.py) - writes one structured review file and its generated Markdown view under `dev/proposals/`. It does not apply a patch. Contracts: its docstrings.
+- [`src/deploydesk/loop.py`](../src/deploydesk/loop.py) - adds one checked review transition to the repository ledger and calculates re-test totals from saved JSONL. It does not change an earlier row. Contracts: its docstrings.
 - [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
 - [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
 - [`src/judge.py`](../src/judge.py) - keeps the human-run `python3 -m src.judge` command pointed at the package judge runner. Contracts: its docstring.
+- [`src/diagnose.py`](../src/diagnose.py) - keeps the offline `python3 -m src.diagnose` command pointed at the package diagnosis command. Contracts: its docstring.
+- [`src/improvement_proposals.py`](../src/improvement_proposals.py) - keeps the offline `python3 -m src.improvement_proposals` command pointed at the package proposal command. Contracts: its docstring.
+- [`src/loop.py`](../src/loop.py) - keeps the offline `python3 -m src.loop` command pointed at the package ledger command. Contracts: its docstring.
 - [`src/validate.py`](../src/validate.py) - keeps the human-run `python3 -m src.validate` command pointed at the package validation runner. Contracts: its docstring.
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
 - [`src/summarize_chunks.py`](../src/summarize_chunks.py) - keeps the human-run `python3 -m src.summarize_chunks` command pointed at the package summary command. Contracts: its docstring.

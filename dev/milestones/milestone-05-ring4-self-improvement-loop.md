@@ -391,28 +391,28 @@
   - Tool: implementer + VS Code (+ human for approval and the billable re-run).
   - Design decisions (locked):
     - **Diagnose is rule-based over recorded signals**, with the judge supplying the semantic inputs. It reads the T0 dump and the T3a judge output; it makes **no model call of its own**. Classes: `missing_retrieval` · `wrong_tool` · `tool_failure_mishandled` · `weak_prompt` · `unsupported_answer` · `escalation_error` (with direction). Each class maps to specific recorded evidence — gold chunk rank for retrieval, `TraceToolCall.outcome` for tool failure, the judge's `cited_text_supports` verdict for unsupported answers, `escalation_error` + `escalation_reason` for the dominant class. A model asked to freestyle a classification is neither reproducible nor cheap; every signal it would need is already on disk by this point in the ring.
-    - **Propose writes a proposal of one allowed kind to `dev/proposals/` and nothing else.** Five allowed kinds (prompt patch, retrieval parameter, new test case, tool-schema fix, doc-gap fill). Each proposal is a **structured record** — `dev/proposals/<id>.json` naming the class, the evidence case ids and record fields that justify it, the **diff of the change as applied**, and the expected effect on the frozen set — with a Markdown view **generated from** the record, never hand-written, so the two cannot drift.
+    - **Propose writes a proposal of one allowed kind to `dev/proposals/` and nothing else.** Five allowed kinds (prompt patch, retrieval parameter, new regression test, tool-schema fix, doc-gap fill). A new regression test changes `tests/`; no proposal can change the frozen eval dataset. Each proposal is a **structured record** — `dev/proposals/<id>.json` naming the class, the evidence case ids and record fields that justify it, the **diff of the change as applied**, and the expected frozen-set metric and effect — with a Markdown view **generated from** the record, never hand-written, so the two cannot drift.
     - **A committed ledger records the lifecycle and is never edited:** `dev/loop/ledger.jsonl`, one event per transition — `diagnosed` → `proposed` → `approved` or `rejected` (carrying the applying commit sha) → `retested` (carrying before/after metrics and the case ids that changed direction). Rows are only added; there is no update or delete path, the same shape as the Ring 3 audit log and for the same reason. This is the artifact any later view reads to show the loop; it is small, structured, contains no free-form model prose, and is readable with every service stopped.
     - **No code rewriting, and no writes to `src/` or `evals/datasets/`.** A loop that can edit its own labels optimizes the target rather than the system. Approval is the existing human gate: a reviewer applies the change and commits, per the never-auto-commit rule — a stronger gate than the runtime governance table, which exists precisely because no human is present mid-request.
   - Steps:
     ```bash
-    python -m src.diagnose --results evals/results/<date>-live.jsonl \
+    python3 -m src.diagnose --results evals/results/<date>-live.jsonl \
                            --judge  evals/results/<date>-judge.jsonl --report
-    python -m src.propose  --diagnosis <path> --out dev/proposals/
+    python3 -m src.improvement_proposals --diagnosis <path> --out dev/proposals/
     # human reviews, applies, commits; then:
     make eval-live        # human-run: after metrics on the frozen set
     ```
   - Done when (each asserted):
-    - [ ] Diagnose classifies a synthetic dump containing **one case of each class** correctly (fixture-driven test)
-    - [ ] Diagnose makes **no model call** (spy) and imports nothing from the answer graph
-    - [ ] Propose **refuses**, tested, any proposal targeting `src/`, `evals/datasets/`, or a change kind outside the five; the process writes nothing outside `dev/proposals/`
+    - [x] Diagnose classifies a synthetic dump containing **one case of each class** correctly (fixture-driven test)
+    - [x] Diagnose makes **no model call** (spy) and imports nothing from the answer graph
+    - [x] Propose **refuses**, tested, an output target under `src/` or `evals/datasets/`, a patch that changes the frozen eval dataset, or a change kind outside the five; the process writes nothing outside `dev/proposals/`. A reviewer may later apply a reviewed patch under `src/`.
     - [ ] **one real diagnosed failure goes end-to-end:** classified from recorded evidence → proposal of one allowed kind → human approval → applied → re-measured, with **before/after metrics on the frozen case set published** in the README and `LEARNINGS.md`
-    - [ ] the before/after comparison names which cases changed and in which direction — an aggregate that moved without a named case behind it is not evidence
-    - [ ] **the ledger carries one complete lifecycle** — diagnosed → proposed → approved → retested — with the approving commit sha and the before/after numbers on the retest event; a test asserts the ledger has no update or delete path
+    - [x] the before/after comparison names which cases changed and in which direction — an aggregate that moved without a named case behind it is not evidence
+    - [x] **the ledger carries one complete lifecycle** — diagnosed → proposed → approved → retested — with the approving commit sha and the before/after numbers on the retest event; a test asserts the ledger has no update or delete path
     - [ ] every published before/after figure is **traceable to a ledger entry** (the README states numbers; the ledger says where each one came from)
-    - [ ] the Markdown view is **generated from** the JSON record (regenerating it produces no diff — tested), so a reader and a renderer never see different things
-    - [ ] ADR added: `docs/adr/0020-self-improvement-loop.md` — use 0019 if T4b adopts no mechanism; ADR numbers stay contiguous (Context: failures are now diagnosable but nothing consumes the diagnosis · Decision: rule-based Diagnose over recorded signals, Propose limited to file artifacts, human approval through the existing commit gate, before/after on a frozen set · Alternatives: LLM-driven diagnosis [unreproducible, and every needed signal is already recorded]; reuse the runtime governance table [built for in-request side effects where no human is present]; code-rewriting agent with no limits [no reviewable unit, no way to cap how much it can break] · Consequences: proposals are reviewable diffs, not applied changes; the loop cannot touch its own evaluation criteria). Link from ARCHITECTURE.md
-    - [ ] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains diagnose + propose; note both are offline)
+    - [x] the Markdown view is **generated from** the JSON record (regenerating it produces no diff — tested), so a reader and a renderer never see different things
+    - [x] ADR added: `docs/adr/0021-self-improvement-loop.md` — T4b adopted ADR-0019 and T4c added ADR-0020, so the self-improvement decision follows them (Context: failures are now diagnosable but nothing consumes the diagnosis · Decision: rule-based Diagnose over recorded signals, Propose limited to file artifacts, human approval through the existing commit gate, before/after on a frozen set · Alternatives: LLM-driven diagnosis [a different class for the same files plus another paid call]; reuse the runtime governance table [built for account actions while a customer waits]; code-rewriting agent with no limits [no reviewable patch, and it could change the comparison set] · Consequences: proposals are reviewable patches, not applied changes; the loop cannot touch its own evaluation criteria). Link from ARCHITECTURE.md
+    - [x] `docs/ARCHITECTURE.md` updated in-change (the grading-answers map gains diagnose + propose; note both are offline)
     - [ ] committed
 
 - [ ] **T5b — Any model vendor, chosen at run time, for both the answerer and the judge**

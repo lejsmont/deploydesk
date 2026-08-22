@@ -38,6 +38,7 @@ from deploydesk.config import (
     project_root_from,
 )
 from deploydesk.embeddings import configured_embedding_model
+from deploydesk.improvement_artifacts import safe_evidence_path
 from deploydesk.ingest import (
     DEFAULT_CHROMA_DIR,
     DEFAULT_CORPUS_DIR,
@@ -755,7 +756,7 @@ def _load_previous_rank_evidence(
             path=results_path,
             results=None,
             problem=(
-                f"{_safe_evidence_path(results_path)} could not be read: "
+                f"{safe_evidence_path(results_path, project_root=PROJECT_ROOT)} could not be read: "
                 f"{type(exc).__name__}"
             ),
         )
@@ -1299,7 +1300,7 @@ def _load_file(load_record: IndexLoadRecord | None) -> str:
         return "unknown"
     if not load_record.extra_file_path:
         return "none"
-    return _safe_evidence_path(Path(load_record.extra_file_path))
+    return safe_evidence_path(Path(load_record.extra_file_path), project_root=PROJECT_ROOT)
 
 
 def _load_time(load_record: IndexLoadRecord | None) -> str:
@@ -1716,15 +1717,6 @@ def _display_path(path: Path) -> str:
         return str(path.relative_to(PROJECT_ROOT))
     except ValueError:
         return str(path)
-
-
-def _safe_evidence_path(path: Path) -> str:
-    """Display an evidence path without exposing directories outside the project."""
-
-    try:
-        return str(path.relative_to(PROJECT_ROOT))
-    except ValueError:
-        return path.name
 
 
 def _extract_prompt_question(prompt: str) -> str:
