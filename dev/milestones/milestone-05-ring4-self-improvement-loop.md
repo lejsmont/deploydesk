@@ -535,6 +535,8 @@
     - **The planner makes the prediction, not the person.** `expected_metric` names one of the six rates the frozen set reports and `expected_effect` says which way it should move. This costs the person nothing, and it means a fix that moved a different number than anyone expected is visible rather than explained away after the fact.
     - **Diagnose stays.** It costs nothing, gives the same answer every run, and hands the planner named fields instead of prose to re-derive. Replacing it with a model call would pay money for a less repeatable classification.
     - **The person approves the plan before any code is written.** `improve approve-plan` records `plan_approved` or `plan_rejected`. A rejection carries the person's reason and lets the planner write a second plan for the same case.
+    - **The planner honours a change kind asked for in the person's comment.** `recommendation` in the worksheet is shown, never edited, so a comment is the only way a person can push back on the diagnosis before a plan exists. The planner may still choose otherwise, and then the person sees it at plan approval.
+    - **Running `scan` twice picks up the cases a person skipped.** The first real T5c run left seven cases at `diagnosed` because the person deleted their rows rather than deciding all nine, and nothing could reach them afterwards: a second `scan` stops on the existing worksheet, and stops again on the repeated diagnosis rows if given another worksheet name, because the same saved run always produces the same lifecycle ids. Scanning again now writes a worksheet holding only the cases with no decision yet.
   - Steps:
     ```bash
     # Claude Code:  /dd-plan <case-id>
@@ -550,6 +552,9 @@
     - [ ] the plan carries an `implementer_prompt` and no patch — asserted
     - [ ] `improve approve-plan` records `plan_approved` or `plan_rejected`, and a rejection allows a second `planned` event for the same case
     - [ ] the plan JSON and its generated Markdown view are written only under `dev/proposals/`
+    - [ ] *(carries a T5c gap)* scanning the same saved run again adds no repeated diagnosis row and writes a worksheet holding only the cases with no decision yet
+    - [ ] scanning again when every diagnosed case already has a decision is refused, and the refusal says that rather than naming a file
+    - [ ] a second worksheet on the same date does not overwrite the first
     - [ ] the README documents the one-line Codex install and what to do instead if that version has no custom prompts
     - [ ] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed

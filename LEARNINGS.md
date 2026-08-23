@@ -1,6 +1,14 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-23 — Use one evidence reader for both review files
+
+Context: the worksheet showed `retrieved_text_supports_answer: unsupported`, while the case view
+showed `completed` and only a field name. Both files read the same saved event with separate code.
+
+Lesson: give the worksheet and case view one helper that reads each diagnosis field from the saved
+case or judge result. A completed judge call is a call outcome, not a judgment.
+
 ## 2026-08-23 — Build the case view and split a requested change from its patch
 
 Context: a proposal used to contain the patch a reviewer would apply, which meant the request

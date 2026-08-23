@@ -935,11 +935,12 @@ python3 -m src.improve scan \
   --judge evals/results/YYYY-MM-DD-judge.jsonl
 ```
 
-Open the new `dev/loop/review-YYYY-MM-DD.yaml` file and fill `decision` for every case. Add an
-optional `comment` if the later planner needs direction. The command reads only `case_id`,
-`proposal_id`, `decision`, and `comment`; it ignores edits to the displayed evidence and writes the
-decision date itself. It refuses a worksheet with a `TODO` value or a decision other than
-`approved` or `rejected`.
+Open the new `dev/loop/review-YYYY-MM-DD.yaml` file and fill `decision` for every case. Each
+`decision` starts as `TODO: set to approved or rejected`; replace it with `approved` or `rejected`.
+Leave `comment` empty or write one sentence if the later planner needs direction. The command reads
+only `case_id`, `proposal_id`, `decision`, and `comment`; it ignores edits to the displayed evidence
+and writes the decision date itself. It refuses a worksheet with a `TODO` value or a decision other
+than `approved` or `rejected`.
 
 ```bash
 python3 -m src.improve decide

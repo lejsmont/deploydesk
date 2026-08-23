@@ -33,6 +33,8 @@ SEALED_MILESTONES = (
     "milestone-03-ring2-production-engineering.md",
     "milestone-04-ring3-orchestration-governance.md",
 )
+# why: The generated case view copies saved judge reasons, which must stay word-for-word readable.
+GENERATED_CASE_VIEW = PROJECT_ROOT / "dev" / "loop" / "cases.md"
 
 # why: Single-star italics only; the rule text also uses ** for bold, which must not match.
 ITALIC_SPAN = re.compile(r"(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)")
@@ -176,8 +178,7 @@ def _checked_markdown() -> Iterator[Path]:
     """Yield every Markdown file this check covers.
 
     Yields:
-        Repository-root docs plus everything under `docs/` and `dev/`, minus the sealed ADRs
-        and the finished task guides.
+        Repository-root docs plus everything under `docs/` and `dev/`, minus sealed records.
     """
 
     paths = [*sorted(PROJECT_ROOT.glob("*.md"))]
@@ -201,18 +202,36 @@ def _readable_text(path: Path) -> str:
 
     Returns:
         The whole file, except that `LEARNINGS.md` hides the named sealed entry and older entries,
-        while `AGENTS.md` drops the word list itself — the list defines the rule, so it cannot
-        break it.
+        `cases.md` hides saved judge reasons, and `AGENTS.md` drops the word list itself — the list
+        defines the rule, so it cannot break it.
     """
 
     text = path.read_text(encoding="utf-8")
     if path == PROJECT_ROOT / "LEARNINGS.md":
         return _readable_learnings_text(text)
+    if path == GENERATED_CASE_VIEW:
+        return _readable_case_view(text)
     if path == AGENTS_DOC:
         listed = ITALIC_SPAN.search(_rule_section())
         assert listed is not None
         return text.replace(listed.group(0), " ")
     return text
+
+
+def _readable_case_view(text: str) -> str:
+    """Hide only saved judge-reason lines from the prose check.
+
+    Args:
+        text: Whole generated ``cases.md`` text.
+
+    Returns:
+        Case-view text with each saved judge reason replaced by a blank line.
+    """
+
+    return "".join(
+        "\n" if line.startswith("- Judge reason (") else line
+        for line in text.splitlines(keepends=True)
+    )
 
 
 def _readable_learnings_text(text: str) -> str:
@@ -318,6 +337,18 @@ def test_learnings_seal_uses_dates_not_file_position() -> None:
     assert "newer_marker" in readable
     assert "seal_marker" not in readable
     assert "older_marker" not in readable
+
+
+def test_case_view_prose_check_hides_saved_judge_reasons_only() -> None:
+    """Assert raw judge text cannot disable the check for a case-view evidence line."""
+
+    readable = _readable_case_view(
+        "- Judge reason (2026-08-23T18:05:46Z): saved model text\n"
+        "- Evidence: retrieved_text_supports_answer: unsupported\n"
+    )
+
+    assert "saved model text" not in readable
+    assert "retrieved_text_supports_answer" in readable
 
 
 def test_every_file_names_the_concrete_thing() -> None:

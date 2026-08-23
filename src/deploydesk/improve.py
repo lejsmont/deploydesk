@@ -26,6 +26,7 @@ from deploydesk.schema import (
     IMPROVEMENT_EVENT_TYPES,
     CaseImprovementLifecycle,
     CaseImprovementRecord,
+    DiagnosisRecord,
     ImprovementEvent,
     ImprovementEventType,
     JudgeCaseResult,
@@ -355,7 +356,7 @@ def render_case_view(records: Sequence[CaseImprovementRecord]) -> str:
         records: Per-case records derived from transition events.
 
     Returns:
-        Markdown that names each saved verdict, diagnosis, and human decision
+        Markdown that names each judge reason, diagnosis, evidence value, and human decision
         with the time assigned by the command.
     """
 
@@ -366,21 +367,24 @@ def render_case_view(records: Sequence[CaseImprovementRecord]) -> str:
         lines.extend(("", f"## `{record.case_id}`"))
         for lifecycle in record.lifecycles:
             judge = lifecycle.judge_result
-            evidence_fields = ", ".join(
-                f"`{field}`" for field in lifecycle.diagnosis.evidence_fields
+            evidence = _diagnosis_evidence(
+                lifecycle.observed_case,
+                judge,
+                lifecycle.diagnosis,
             )
             lines.extend(
                 (
                     "",
                     f"### Lifecycle `{lifecycle.proposal_id}`",
                     (
-                        f"- Judge result ({_display_time(lifecycle.diagnosed_at)}): "
-                        f"`{judge.status}` — {_single_line(judge.reason)}"
+                        f"- Judge reason ({_display_time(lifecycle.diagnosed_at)}): "
+                        f"{_single_line(judge.reason)}"
                     ),
                     (
                         f"- Diagnosis ({_display_time(lifecycle.diagnosed_at)}): "
-                        f"`{lifecycle.diagnosis.diagnosis_class}` from {evidence_fields}."
+                        f"`{lifecycle.diagnosis.diagnosis_class}`"
                     ),
+                    f"- Evidence: {_render_evidence(evidence)}",
                 )
             )
             decision = lifecycle.recommendation_decision
@@ -464,16 +468,21 @@ def _render_worksheet(events: Sequence[ImprovementEvent]) -> str:
                 "proposal_id": str(event.proposal_id),
                 "question": _folded(event.observed_case.question),
                 "answer_given": _folded(event.observed_case.answer_text),
-                "evidence": _worksheet_evidence(event),
+                "evidence": _diagnosis_evidence(
+                    event.observed_case,
+                    event.judge_result,
+                    event.diagnosis,
+                ),
                 "judge_reason": _folded(event.judge_result.reason),
                 "diagnosis": event.diagnosis.diagnosis_class,
                 "recommendation": event.diagnosis.recommended_change_kind,
-                "decision": "TODO",
+                "decision": "TODO: set to approved or rejected",
                 "comment": None,
             }
         )
     header = (
         "# Fill `decision` for every case. `comment` is optional.\n"
+        "# Set decision to approved or rejected. Leave comment empty or write one sentence.\n"
         "# The command reads case_id, proposal_id, decision, and comment. Edits to\n"
         "# anything else are ignored, because the saved event is the record.\n\n"
     )
@@ -493,30 +502,76 @@ def _folded(value: str) -> _FoldedText:
     return _FoldedText(value.rstrip() + "\n")
 
 
-def _worksheet_evidence(event: ImprovementEvent) -> dict[str, object]:
+def _diagnosis_evidence(
+    observed_case: ObservedCase,
+    judge_result: JudgeCaseResult,
+    diagnosis: DiagnosisRecord,
+) -> dict[str, object]:
     """Return the saved values that established one diagnosis.
 
     Args:
-        event: Diagnosed event with the answer and judge records used by diagnosis.
+        observed_case: Answer and trace data named by the diagnosis.
+        judge_result: Judge data named by the diagnosis.
+        diagnosis: Classification that selects the evidence fields.
 
     Returns:
         Mapping from each diagnosis evidence-field name to its saved value.
     """
 
-    assert event.observed_case is not None
-    assert event.judge_result is not None
-    assert event.diagnosis is not None
-    observed_case = event.observed_case.model_dump(mode="json")
-    judge_result = event.judge_result.model_dump(mode="json")
+    observed_data = observed_case.model_dump(mode="json")
+    judge_data = judge_result.model_dump(mode="json")
     return {
         field_name: _read_evidence_value(
-            judge_result
+            judge_data
             if field_name.startswith("judge.") or field_name in JUDGE_EVIDENCE_FIELDS
-            else observed_case,
+            else observed_data,
             field_name.removeprefix("judge.").split("."),
         )
-        for field_name in event.diagnosis.evidence_fields
+        for field_name in diagnosis.evidence_fields
     }
+
+
+def _render_evidence(evidence: dict[str, object]) -> str:
+    """Render diagnosis evidence as one readable Markdown value.
+
+    Args:
+        evidence: Diagnosis field names and their saved JSON-shaped values.
+
+    Returns:
+        Comma-separated Markdown field names and one-line values.
+    """
+
+    return ", ".join(
+        f"`{field_name}`: {_render_evidence_value(value)}"
+        for field_name, value in evidence.items()
+    )
+
+
+def _render_evidence_value(value: object) -> str:
+    """Render one saved evidence value without adding a Markdown line.
+
+    Args:
+        value: JSON-shaped scalar, list, or dictionary from saved evidence.
+
+    Returns:
+        A value whose text content stays on one Markdown line.
+    """
+
+    if isinstance(value, str):
+        return _single_line(value)
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, int | float):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_render_evidence_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(
+            f"{key}: {_render_evidence_value(item)}" for key, item in value.items()
+        ) + "}"
+    return _single_line(str(value))
 
 
 def _read_evidence_value(value: object, field_parts: Sequence[str]) -> object:

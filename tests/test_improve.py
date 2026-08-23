@@ -355,6 +355,7 @@ def test_scan_writes_a_readable_yaml_worksheet_with_two_editable_values(
 
     assert review_path.suffix == ".yaml"
     assert worksheet.startswith("# Fill `decision` for every case. `comment` is optional.")
+    assert "# Set decision to approved or rejected. Leave comment empty or write one sentence." in worksheet
     assert "question: >" in worksheet
     assert "answer_given: >" in worksheet
     assert "judge_reason: >" in worksheet
@@ -362,7 +363,25 @@ def test_scan_writes_a_readable_yaml_worksheet_with_two_editable_values(
     assert all(
         set(("case_id", "proposal_id", "decision", "comment")).issubset(row) for row in rows
     )
-    assert all(row["decision"] == "TODO" and row["comment"] is None for row in rows)
+    assert all(
+        row["decision"] == "TODO: set to approved or rejected" and row["comment"] is None
+        for row in rows
+    )
+
+
+def test_decide_refuses_the_generated_decision_prompt_by_case_and_field(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the generated unfinished decision prompt cannot become a review event."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+
+    with pytest.raises(
+        ValueError,
+        match=r"case diagnosis-missing-retrieval has TODO marker in decision",
+    ):
+        improve_module.decide_review(review_path, events_path=events_path)
 
 
 def test_scan_shows_the_saved_values_that_established_each_diagnosis(
@@ -644,8 +663,11 @@ def test_improve_view_regenerates_one_dated_case_record_from_events(
         "Keep the answerer on the policy evidence it retrieved."
     )
     assert first_lifecycle.recommendation_decided_at == datetime(2026, 8, 23, tzinfo=UTC)
-    assert "Judge result (2026-08-23T00:00:00Z)" in initial_markdown
+    assert "Judge reason (2026-08-23T00:00:00Z): Fixture verdict." in initial_markdown
+    assert "Judge result" not in initial_markdown
+    assert "`completed` —" not in initial_markdown
     assert "Diagnosis (2026-08-23T00:00:00Z)" in initial_markdown
+    assert "- Evidence: `retrieved_text_supports_answer`: unsupported" in initial_markdown
     assert "Recommendation decision (2026-08-23T00:00:00Z): `approved`" in initial_markdown
     assert "Comment (2026-08-23T00:00:00Z)" in initial_markdown
 
