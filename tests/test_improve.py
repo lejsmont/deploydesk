@@ -1,0 +1,774 @@
+"""Tests for YAML decision worksheets and generated improvement case records."""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime
+from io import StringIO
+from pathlib import Path
+
+import pytest
+import yaml
+
+import deploydesk.improve as improve_module
+import deploydesk.improvement_proposals as proposal_module
+from deploydesk.schema import (
+    AppliedChange,
+    CaseImprovementRecord,
+    ImprovementEvent,
+    JudgeCaseResult,
+    ObservedCase,
+    ReviewDecision,
+    load_case_id_records,
+    load_case_results,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+FIXTURES_DIR = PROJECT_ROOT / "tests" / "fixtures" / "diagnose"
+
+
+def _artifact_paths(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
+    """Copy saved fixture evidence into a dated result directory.
+
+    Args:
+        tmp_path: Pytest-managed workspace for input and generated artifact files.
+
+    Returns:
+        Results path, judge path, loop directory, and proposal directory.
+    """
+
+    results_dir = tmp_path / "evals" / "results"
+    loop_dir = tmp_path / "dev" / "loop"
+    proposals_dir = tmp_path / "dev" / "proposals"
+    results_dir.mkdir(parents=True)
+    results_path = results_dir / "2026-08-23-live.jsonl"
+    judge_path = results_dir / "2026-08-23-judge.jsonl"
+    results_path.write_text(
+        (FIXTURES_DIR / "six-class-results.jsonl").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    judge_path.write_text(
+        (FIXTURES_DIR / "six-class-judge.jsonl").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    return results_path, judge_path, loop_dir, proposals_dir
+
+
+def _scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
+    """Create one incomplete worksheet and its diagnosed event rows.
+
+    Args:
+        tmp_path: Pytest-managed workspace for the loop artifacts.
+        monkeypatch: Fixture that directs the command to that workspace.
+
+    Returns:
+        Worksheet path, event path, and proposal directory.
+    """
+
+    results_path, judge_path, loop_dir, proposals_dir = _artifact_paths(tmp_path)
+    events_path = loop_dir / "events.jsonl"
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(loop_dir))
+    monkeypatch.setattr(improve_module, "_now", lambda: datetime(2026, 8, 23, tzinfo=UTC))
+    review_path = improve_module.scan_results(
+        results_path,
+        judge_path=judge_path,
+        events_path=events_path,
+    )
+    return review_path, events_path, proposals_dir
+
+
+def _worksheet_rows(review_path: Path) -> list[dict[str, object]]:
+    """Read a generated YAML worksheet for a test-person edit.
+
+    Args:
+        review_path: YAML decision worksheet written by the scan command.
+
+    Returns:
+        Mutable YAML rows for one test.
+    """
+
+    rows = yaml.safe_load(review_path.read_text(encoding="utf-8"))
+    assert isinstance(rows, list)
+    assert all(isinstance(row, dict) for row in rows)
+    return rows
+
+
+def _write_decisions(
+    review_path: Path,
+    *,
+    decision: str = "approved",
+    comment: str | None = "Ask the planner to keep the answer grounded in policy text.",
+) -> None:
+    """Fill the two editable fields in each generated worksheet row.
+
+    Args:
+        review_path: YAML decision worksheet created by the scan command.
+        decision: Recommendation outcome written in every row.
+        comment: Optional note for the later planner.
+    """
+
+    rows = _worksheet_rows(review_path)
+    for row in rows:
+        row["decision"] = decision
+        row["comment"] = comment
+    review_path.write_text(yaml.safe_dump(rows, sort_keys=False), encoding="utf-8")
+
+
+def _diagnosis_for_first_fixture_case() -> tuple[object, ImprovementEvent]:
+    """Return one diagnosis and matching diagnosed event for lifecycle tests.
+
+    Returns:
+        First fixture diagnosis and its source event.
+    """
+
+    results = load_case_results(FIXTURES_DIR / "six-class-results.jsonl")
+    judges = load_case_id_records(
+        FIXTURES_DIR / "six-class-judge.jsonl",
+        JudgeCaseResult,
+        label="judge result",
+    )
+    diagnosis = improve_module.diagnose_cases(
+        results,
+        judges,
+        source_results_path=FIXTURES_DIR / "six-class-results.jsonl",
+        source_judge_path=FIXTURES_DIR / "six-class-judge.jsonl",
+    )[0]
+    result_by_case = {result.case_id: result for result in results}
+    judge_by_case = {judge.case_id: judge for judge in judges}
+    event = ImprovementEvent(
+        proposal_id=diagnosis.id,
+        case_id=diagnosis.case_id,
+        event_type="diagnosed",
+        recorded_at=datetime(2026, 8, 23, tzinfo=UTC),
+        observed_case=ObservedCase.from_case_result(result_by_case[diagnosis.case_id]),
+        judge_result=judge_by_case[diagnosis.case_id],
+        diagnosis=diagnosis,
+    )
+    return diagnosis, event
+
+
+def _approved_decision() -> ReviewDecision:
+    """Return a valid human recommendation decision for an event fixture.
+
+    Returns:
+        Approved decision with a command-assigned UTC date.
+    """
+
+    return ReviewDecision(
+        decision="approved",
+        comment="Use the saved evidence in the plan.",
+        decided_at=datetime(2026, 8, 23, tzinfo=UTC),
+    )
+
+
+def test_observed_case_round_trips_saved_eval_fields_the_judge_reads() -> None:
+    """Assert the loop input keeps the answer evidence available to the offline judge."""
+
+    result = load_case_results(FIXTURES_DIR / "six-class-results.jsonl")[1]
+    observed = ObservedCase.from_case_result(result)
+    reloaded = ObservedCase.model_validate_json(observed.model_dump_json())
+
+    assert reloaded == observed
+    assert reloaded.case_id == result.case_id
+    assert reloaded.source_runner == result.runner
+    assert reloaded.question == result.question
+    assert reloaded.answer_text == result.answer_text
+    assert reloaded.needs_escalation == result.needs_escalation
+    assert reloaded.expects_escalation == result.expects_escalation
+    assert reloaded.retrieved_chunk_ids == result.retrieved_chunk_ids
+    assert reloaded.citations == result.citations
+    assert reloaded.checks == result.checks
+    assert reloaded.tool_names == result.tool_names
+    assert reloaded.escalation_error == result.escalation_error
+    assert reloaded.expected_chunk_ids == result.expected_chunk_ids
+    assert reloaded.wanted_chunk_ranks == result.wanted_chunk_ranks
+    assert reloaded.trace.tool_calls == result.trace.tool_calls
+
+
+def test_observed_case_keeps_every_field_named_by_fixture_diagnoses() -> None:
+    """Assert a diagnosis never names evidence missing from its saved case and verdict."""
+
+    results = load_case_results(FIXTURES_DIR / "six-class-results.jsonl")
+    judges = load_case_id_records(
+        FIXTURES_DIR / "six-class-judge.jsonl",
+        JudgeCaseResult,
+        label="judge result",
+    )
+    diagnoses = improve_module.diagnose_cases(
+        results,
+        judges,
+        source_results_path=FIXTURES_DIR / "six-class-results.jsonl",
+        source_judge_path=FIXTURES_DIR / "six-class-judge.jsonl",
+    )
+    results_by_case = {result.case_id: result for result in results}
+    judges_by_case = {judge.case_id: judge for judge in judges}
+
+    for diagnosis in diagnoses:
+        observed = ObservedCase.from_case_result(results_by_case[diagnosis.case_id])
+        judge = judges_by_case[diagnosis.case_id]
+        for field_name in diagnosis.evidence_fields:
+            value = _stored_evidence_value(observed, judge, field_name)
+            assert value is not None, f"{diagnosis.case_id} is missing {field_name}"
+
+
+def test_observed_case_allows_traffic_without_eval_only_fields() -> None:
+    """Assert future deployed traffic records need not invent frozen-eval values."""
+
+    observed = ObservedCase.from_case_result(
+        load_case_results(FIXTURES_DIR / "six-class-results.jsonl")[0]
+    )
+    traffic_record = observed.model_dump()
+    traffic_record.update(
+        {
+            "source": "traffic",
+            "source_runner": "service-log-import",
+            "category": None,
+            "expects_escalation": None,
+        }
+    )
+    for field_name in (
+        "expects_escalation",
+        "checks",
+        "passed",
+        "escalation_error",
+        "expected_chunk_ids",
+        "wanted_chunk_ranks",
+        "tool_names",
+    ):
+        traffic_record.pop(field_name)
+
+    traffic_case = ObservedCase.model_validate(traffic_record)
+
+    assert traffic_case.source == "traffic"
+    assert traffic_case.checks == {}
+    assert traffic_case.passed is None
+    assert traffic_case.escalation_error is None
+    assert traffic_case.expected_chunk_ids == []
+    assert traffic_case.wanted_chunk_ranks == []
+    assert traffic_case.tool_names == []
+    assert ObservedCase.model_validate_json(traffic_case.model_dump_json()) == traffic_case
+
+
+def test_observed_case_requires_eval_evidence_and_rejects_it_for_traffic() -> None:
+    """Assert the shared case type distinguishes saved eval data from service traffic."""
+
+    observed = ObservedCase.from_case_result(
+        load_case_results(FIXTURES_DIR / "six-class-results.jsonl")[0]
+    )
+    incomplete_eval_record = observed.model_dump()
+    incomplete_eval_record.pop("checks")
+
+    with pytest.raises(ValueError, match="eval observed cases require: checks"):
+        ObservedCase.model_validate(incomplete_eval_record)
+
+    traffic_record = observed.model_dump()
+    traffic_record["source"] = "traffic"
+
+    with pytest.raises(ValueError, match="traffic observed cases must not carry eval fields"):
+        ObservedCase.model_validate(traffic_record)
+
+
+def test_applied_change_keeps_the_implementer_output_separate_from_a_proposal() -> None:
+    """Assert a proposal can be saved before a later applied change names a patch and branch."""
+
+    diagnosis, _ = _diagnosis_for_first_fixture_case()
+    proposal = proposal_module.build_proposal(
+        diagnosis,
+        proposed_change="Tune the retrieval query before the answerer requests policy text.",
+        expected_metric="check.retrieval_hit",
+        expected_effect="Increase check.retrieval_hit on the frozen set.",
+    )
+    applied_change = AppliedChange(
+        change_kind=proposal.change_kind,
+        applied_diff="diff --git a/src/deploydesk/retrieve.py b/src/deploydesk/retrieve.py\n",
+        branch="fix/retrieval-query",
+        changed_files=["src/deploydesk/retrieve.py"],
+        make_check_passed=True,
+    )
+
+    assert proposal.proposed_change.startswith("Tune the retrieval")
+    assert applied_change.changed_files == ["src/deploydesk/retrieve.py"]
+    assert applied_change.make_check_passed is True
+
+
+def test_applied_change_refuses_a_patch_that_changes_the_frozen_eval_dataset() -> None:
+    """Assert implementer output cannot replace the comparison input after approval."""
+
+    with pytest.raises(ValueError, match="frozen eval dataset"):
+        AppliedChange(
+            change_kind="retrieval_parameter",
+            applied_diff=(
+                "diff --git a/evals/datasets/ring1_cases.jsonl "
+                "b/evals/datasets/ring1_cases.jsonl\n"
+            ),
+            branch="fix/frozen-data",
+            changed_files=["evals/datasets/ring1_cases.jsonl"],
+            make_check_passed=True,
+        )
+
+
+def test_applied_change_requires_a_test_file_for_an_approved_regression_test() -> None:
+    """Assert a regression-test proposal cannot return a patch without a test change."""
+
+    with pytest.raises(ValueError, match="must change a file under tests"):
+        AppliedChange(
+            change_kind="new_regression_test",
+            applied_diff="diff --git a/src/deploydesk/diagnose.py b/src/deploydesk/diagnose.py\n",
+            branch="fix/diagnosis",
+            changed_files=["src/deploydesk/diagnose.py"],
+            make_check_passed=True,
+        )
+
+    applied_change = AppliedChange(
+        change_kind="new_regression_test",
+        applied_diff="diff --git a/tests/test_diagnose.py b/tests/test_diagnose.py\n",
+        branch="fix/diagnosis",
+        changed_files=["tests/test_diagnose.py"],
+        make_check_passed=True,
+    )
+
+    assert applied_change.change_kind == "new_regression_test"
+
+
+def test_applied_change_requires_changed_files_to_match_the_returned_patch() -> None:
+    """Assert changed_files cannot claim a regression test absent from the returned patch."""
+
+    with pytest.raises(ValueError, match="changed_files must match"):
+        AppliedChange(
+            change_kind="new_regression_test",
+            applied_diff="diff --git a/src/deploydesk/diagnose.py b/src/deploydesk/diagnose.py\n",
+            branch="fix/diagnosis",
+            changed_files=["src/deploydesk/diagnose.py", "tests/test_diagnose.py"],
+            make_check_passed=True,
+        )
+
+
+def test_scan_writes_a_readable_yaml_worksheet_with_two_editable_values(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the worksheet presents saved evidence in readable folded YAML blocks."""
+
+    review_path, _, _ = _scan(tmp_path, monkeypatch)
+    worksheet = review_path.read_text(encoding="utf-8")
+    rows = _worksheet_rows(review_path)
+
+    assert review_path.suffix == ".yaml"
+    assert worksheet.startswith("# Fill `decision` for every case. `comment` is optional.")
+    assert "question: >" in worksheet
+    assert "answer_given: >" in worksheet
+    assert "judge_reason: >" in worksheet
+    assert "The command reads case_id, proposal_id, decision, and comment." in worksheet
+    assert all(
+        set(("case_id", "proposal_id", "decision", "comment")).issubset(row) for row in rows
+    )
+    assert all(row["decision"] == "TODO" and row["comment"] is None for row in rows)
+
+
+def test_scan_shows_the_saved_values_that_established_each_diagnosis(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the worksheet shows diagnosis evidence instead of the judge run status."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    rows_by_proposal_id = {row["proposal_id"]: row for row in _worksheet_rows(review_path)}
+
+    for event in improve_module.load_events(events_path):
+        assert event.observed_case is not None
+        assert event.judge_result is not None
+        assert event.diagnosis is not None
+        row = rows_by_proposal_id[str(event.proposal_id)]
+        expected_evidence = {
+            field_name: _stored_evidence_value(
+                event.observed_case,
+                event.judge_result,
+                field_name,
+            )
+            for field_name in event.diagnosis.evidence_fields
+        }
+
+        assert "judge_verdict" not in row
+        assert row["evidence"] == expected_evidence
+
+    unsupported_row = next(row for row in rows_by_proposal_id.values() if row["diagnosis"] == "unsupported_answer")
+    escalation_rows = [
+        row for row in rows_by_proposal_id.values() if row["diagnosis"] == "escalation_error"
+    ]
+    assert unsupported_row["evidence"]["retrieved_text_supports_answer"] == "unsupported"
+    assert all(row["evidence"] for row in escalation_rows)
+    assert any(
+        {"escalation_error", "judge.escalation_direction"}.intersection(row["evidence"])
+        for row in escalation_rows
+    )
+
+
+def test_decide_reads_only_the_four_declared_worksheet_fields(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert changing shown evidence cannot change the decision event or saved diagnosis."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    before = improve_module.load_events(events_path)[0].model_dump(mode="json")
+    rows = _worksheet_rows(review_path)
+    rows[0]["question"] = "Edited display text that is not decision evidence."
+    for row in rows:
+        row["decision"] = "approved"
+        row["comment"] = "Use the judge reason when planning this change."
+    review_path.write_text(yaml.safe_dump(rows, sort_keys=False), encoding="utf-8")
+
+    events = improve_module.decide_review(review_path, events_path=events_path)
+    after = improve_module.load_events(events_path)[0].model_dump(mode="json")
+
+    assert events[0].event_type == "recommendation_approved"
+    assert events[0].decision is not None
+    assert events[0].decision.comment == "Use the judge reason when planning this change."
+    assert after == before
+
+
+def test_decide_refuses_a_yaml_object_tag_without_executing_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert an executable YAML object tag stops before it can call the operating system."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    system_calls: list[str] = []
+
+    def record_system_call(command: str) -> int:
+        """Record a forbidden operating-system call without running it."""
+
+        system_calls.append(command)
+        return 0
+
+    monkeypatch.setattr(os, "system", record_system_call)
+    review_path.write_text(
+        "!!python/object/apply:os.system ['echo unsafe-yaml']\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="invalid review worksheet"):
+        improve_module.decide_review(review_path, events_path=events_path)
+
+    assert system_calls == []
+
+
+def test_decide_allows_a_comment_that_mentions_a_todo_without_being_a_prompt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a planning comment can mention a TODO without looking like the worksheet prompt."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path, comment="Add a TODO in the retry path.")
+
+    events = improve_module.decide_review(review_path, events_path=events_path)
+
+    assert all(event.decision is not None for event in events)
+
+
+def test_decide_refuses_a_case_id_that_does_not_match_its_diagnosed_event(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a copied lifecycle id cannot apply a decision to another visible case."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    rows = _worksheet_rows(review_path)
+    rows[0]["case_id"] = "another-case"
+    review_path.write_text(yaml.safe_dump(rows, sort_keys=False), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="another-case does not match diagnosed case"):
+        improve_module.decide_review(review_path, events_path=events_path)
+
+
+def test_decide_refuses_a_worksheet_that_repeats_a_proposal_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a pasted YAML row cannot create two decisions for one lifecycle."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    rows = _worksheet_rows(review_path)
+    rows[1]["proposal_id"] = rows[0]["proposal_id"]
+    review_path.write_text(yaml.safe_dump(rows, sort_keys=False), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="repeats proposal id"):
+        improve_module.decide_review(review_path, events_path=events_path)
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    (("decision", "TODO"), ("comment", "TODO: add planning detail")),
+)
+def test_decide_refuses_each_unfinished_worksheet_value(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    field_name: str,
+    value: str,
+) -> None:
+    """Assert a worksheet prompt names both its case and the unfinished field."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    rows = _worksheet_rows(review_path)
+    rows[0][field_name] = value
+    review_path.write_text(yaml.safe_dump(rows, sort_keys=False), encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match=rf"case diagnosis-missing-retrieval has TODO marker in {field_name}",
+    ):
+        improve_module.decide_review(review_path, events_path=events_path)
+
+
+def test_decide_refuses_an_invalid_decision_with_the_case_and_value(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a misspelled decision stops before any event row is added."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path, decision="hold")
+
+    with pytest.raises(ValueError, match="case diagnosis-missing-retrieval has invalid decision 'hold'"):
+        improve_module.decide_review(review_path, events_path=events_path)
+
+
+def test_rejected_recommendation_records_a_final_event_for_that_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a person can stop a recommendation before any planner runs."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path, decision="rejected", comment="This case does not justify a change.")
+
+    decisions = improve_module.decide_review(review_path, events_path=events_path)
+    rejected = decisions[0]
+    assert rejected.event_type == "recommendation_rejected"
+
+    diagnosis, _ = _diagnosis_for_first_fixture_case()
+    proposal = proposal_module.build_proposal(
+        diagnosis,
+        proposed_change="A planner must not run after a rejected recommendation.",
+        expected_metric="check.retrieval_hit",
+        expected_effect="Keep check.retrieval_hit unchanged.",
+    ).model_copy(update={"id": rejected.proposal_id})
+    planned = ImprovementEvent(
+        proposal_id=rejected.proposal_id,
+        case_id=rejected.case_id,
+        event_type="planned",
+        recorded_at=datetime(2026, 8, 23, tzinfo=UTC),
+        proposal=proposal,
+    )
+
+    with pytest.raises(ValueError, match="expected no further event"):
+        improve_module.append_events([planned], path=events_path)
+
+
+def test_decide_writes_no_proposal_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the planner, not the decision command, owns the proposals directory."""
+
+    review_path, events_path, proposals_dir = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+
+    improve_module.decide_review(review_path, events_path=events_path)
+
+    assert not proposals_dir.exists()
+
+
+@pytest.mark.parametrize(
+    ("history", "expected"),
+    (
+        ((), ("diagnosed",)),
+        (("diagnosed",), ("recommendation_approved", "recommendation_rejected")),
+        (("diagnosed", "recommendation_approved"), ("planned",)),
+        (("diagnosed", "recommendation_rejected"), ()),
+        (("diagnosed", "recommendation_approved", "planned"), ("plan_approved", "plan_rejected")),
+        (("diagnosed", "recommendation_approved", "planned", "plan_rejected"), ("planned",)),
+        (("diagnosed", "recommendation_approved", "planned", "plan_approved"), ("implemented",)),
+        (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented"), ("measured",)),
+        (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented", "measured"), ("closed", "planned")),
+        (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented", "measured", "closed"), ()),
+    ),
+)
+def test_lifecycle_transition_rule_covers_every_transition(
+    history: tuple[str, ...],
+    expected: tuple[str, ...],
+) -> None:
+    """Assert the lifecycle permits both review and measurement returns to planning."""
+
+    assert improve_module._expected_next_event(history) == expected
+
+
+def test_event_names_are_derived_from_the_transition_rule() -> None:
+    """Assert the import-time lifecycle check compares schema names with transition behavior."""
+
+    assert improve_module._transition_event_types() == set(improve_module.IMPROVEMENT_EVENT_TYPES)
+
+
+def test_improve_view_regenerates_one_dated_case_record_from_events(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the event file produces stable per-case JSONL and Markdown without hand edits."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path, comment="Keep the answerer on the policy evidence it retrieved.")
+    recorded_events = improve_module.decide_review(review_path, events_path=events_path)
+    cases_path, markdown_path = improve_module.view_cases(events_path=events_path)
+    initial_json = cases_path.read_text(encoding="utf-8")
+    initial_markdown = markdown_path.read_text(encoding="utf-8")
+    improve_module.view_cases(events_path=events_path)
+    records = [
+        CaseImprovementRecord.model_validate_json(line)
+        for line in cases_path.read_text(encoding="utf-8").splitlines()
+    ]
+
+    assert recorded_events[0].event_type == "recommendation_approved"
+    assert cases_path.read_text(encoding="utf-8") == initial_json
+    assert markdown_path.read_text(encoding="utf-8") == initial_markdown
+    assert len(records) == 6
+    first_lifecycle = records[0].lifecycles[0]
+    assert first_lifecycle.judge_result.reason == "Fixture verdict."
+    assert first_lifecycle.diagnosis.evidence_fields
+    assert first_lifecycle.recommendation_decision is not None
+    assert first_lifecycle.recommendation_decision.comment == (
+        "Keep the answerer on the policy evidence it retrieved."
+    )
+    assert first_lifecycle.recommendation_decided_at == datetime(2026, 8, 23, tzinfo=UTC)
+    assert "Judge result (2026-08-23T00:00:00Z)" in initial_markdown
+    assert "Diagnosis (2026-08-23T00:00:00Z)" in initial_markdown
+    assert "Recommendation decision (2026-08-23T00:00:00Z): `approved`" in initial_markdown
+    assert "Comment (2026-08-23T00:00:00Z)" in initial_markdown
+
+
+def test_case_view_keeps_multiline_comments_in_one_markdown_bullet(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a reviewer comment cannot create a second Markdown list item."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path, comment="First line.\n- Inserted comment list item.")
+    improve_module.decide_review(review_path, events_path=events_path)
+    _, markdown_path = improve_module.view_cases(events_path=events_path)
+    markdown = markdown_path.read_text(encoding="utf-8")
+
+    assert "First line. - Inserted comment list item." in markdown
+    assert "\n- Inserted comment" not in markdown
+
+
+def test_append_events_refuses_a_file_outside_the_loop_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the event writer leaves an outside destination absent."""
+
+    _, events_path, _ = _scan(tmp_path, monkeypatch)
+    event = improve_module.load_events(events_path)[0]
+    unsafe_path = tmp_path / "src" / "events.jsonl"
+
+    with pytest.raises(ValueError, match="directly under"):
+        improve_module.append_events([event], path=unsafe_path)
+
+    assert not unsafe_path.exists()
+
+
+def test_append_events_refuses_a_lifecycle_event_for_another_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert an event cannot use another case id with a saved lifecycle id."""
+
+    _, events_path, _ = _scan(tmp_path, monkeypatch)
+    diagnosed_event = improve_module.load_events(events_path)[0]
+    wrong_case_event = ImprovementEvent(
+        proposal_id=diagnosed_event.proposal_id,
+        case_id="another-case",
+        event_type="recommendation_approved",
+        recorded_at=datetime(2026, 8, 23, tzinfo=UTC),
+        decision=_approved_decision(),
+    )
+
+    with pytest.raises(ValueError, match="belongs to case"):
+        improve_module.append_events([wrong_case_event], path=events_path)
+
+
+def test_main_scan_decide_and_view_use_the_configured_scratch_loop(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert CLI commands write only scratch loop files and never proposal files."""
+
+    results_path, judge_path, loop_dir, proposals_dir = _artifact_paths(tmp_path)
+    repository_loop_before = _directory_state(PROJECT_ROOT / "dev" / "loop")
+    repository_proposals_before = _directory_state(PROJECT_ROOT / "dev" / "proposals")
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(loop_dir))
+    monkeypatch.setattr(improve_module, "_now", lambda: datetime(2026, 8, 23, tzinfo=UTC))
+    scan_output = StringIO()
+    assert improve_module.main(
+        ["scan", "--results", str(results_path), "--judge", str(judge_path)], output=scan_output
+    ) == 0
+    review_path = loop_dir / "review-2026-08-23.yaml"
+    _write_decisions(review_path)
+    decide_output = StringIO()
+    assert improve_module.main(["decide"], output=decide_output) == 0
+    view_output = StringIO()
+    assert improve_module.main(["view"], output=view_output) == 0
+
+    assert "Review worksheet:" in scan_output.getvalue()
+    assert "Recorded events: 6" in decide_output.getvalue()
+    assert "Case view:" in view_output.getvalue()
+    assert (loop_dir / "cases.jsonl").exists()
+    assert (loop_dir / "cases.md").exists()
+    assert not proposals_dir.exists()
+    assert _directory_state(PROJECT_ROOT / "dev" / "loop") == repository_loop_before
+    assert _directory_state(PROJECT_ROOT / "dev" / "proposals") == repository_proposals_before
+
+
+def _stored_evidence_value(
+    observed_case: ObservedCase,
+    judge_result: JudgeCaseResult,
+    field_name: str,
+) -> object:
+    """Return one saved diagnosis field in the worksheet's JSON-compatible form."""
+
+    observed_data = observed_case.model_dump(mode="json")
+    judge_data = judge_result.model_dump(mode="json")
+    if field_name.startswith("judge."):
+        return _read_field_path(judge_data, field_name.removeprefix("judge.").split("."))
+    if field_name in {"retrieved_text_supports_answer", "tool_supports_answer"}:
+        return _read_field_path(judge_data, field_name.split("."))
+    return _read_field_path(observed_data, field_name.split("."))
+
+
+def _read_field_path(value: object, parts: list[str]) -> object:
+    """Follow a dotted field path through saved Pydantic models, dicts, and lists."""
+
+    if not parts:
+        return value
+    if isinstance(value, list):
+        return [_read_field_path(item, parts) for item in value]
+    part, *remaining = parts
+    next_value = value[part] if isinstance(value, dict) else getattr(value, part)
+    return _read_field_path(next_value, remaining)
+
+
+def _directory_state(path: Path) -> dict[Path, bytes] | None:
+    """Return file bytes below a directory, or ``None`` when it does not exist."""
+
+    if not path.exists():
+        return None
+    return {
+        file.relative_to(path): file.read_bytes()
+        for file in sorted(path.rglob("*"))
+        if file.is_file()
+    }

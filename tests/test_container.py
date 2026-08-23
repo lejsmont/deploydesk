@@ -100,6 +100,7 @@ def test_env_example_documents_runtime_env_without_real_secrets() -> None:
         "VECTOR_STORE=",
         "EMBEDDINGS=",
         "EMBEDDING_MODEL_CACHE=",
+        "IMPROVEMENT_LOOP_DIR=",
         "RETRIEVE_K=",
         "RATE_LIMIT_REQUESTS=",
         "RATE_LIMIT_WINDOW_SECONDS=",

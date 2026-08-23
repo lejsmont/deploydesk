@@ -102,6 +102,7 @@ def test_user_facing_command_references_use_python3() -> None:
         "ingest",
         "judge",
         "diagnose",
+        "improve",
         "improvement_proposals",
         "loop",
         "summarize_chunks",
@@ -149,6 +150,7 @@ def test_architecture_doc_opens_with_a_whole_system_overview() -> None:
         "eval.py",
         "judge.py",
         "diagnose.py",
+        "improve.py",
         "improvement_proposals.py",
         "improvement_artifacts.py",
         "loop.py",
@@ -376,6 +378,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/ingest.py",
         "../src/deploydesk/judge.py",
         "../src/deploydesk/diagnose.py",
+        "../src/deploydesk/improve.py",
         "../src/deploydesk/improvement_artifacts.py",
         "../src/deploydesk/improvement_proposals.py",
         "../src/deploydesk/loop.py",
@@ -399,6 +402,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/migrate_pgvector.py",
         "../src/judge.py",
         "../src/diagnose.py",
+        "../src/improve.py",
         "../src/improvement_proposals.py",
         "../src/loop.py",
         "../src/validate.py",
@@ -521,12 +525,14 @@ def test_architecture_doc_links_retrieval_ordering_decisions() -> None:
 
 
 def test_architecture_doc_links_saved_improvement_loop_decision() -> None:
-    """Assert the offline diagnosis and proposal map links its design record."""
+    """Assert the offline diagnosis and proposal map links both decision records."""
 
     text = _doc_text()
 
     assert "ADR-0021" in text
     assert "adr/0021-self-improvement-loop.md" in text
+    assert "ADR-0023" in text
+    assert "adr/0023-proposal-intent-and-case-views.md" in text
 
 
 def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
@@ -567,6 +573,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "ingest.py",
         "judge.py",
         "diagnose.py",
+        "improve.py",
         "improvement_artifacts.py",
         "improvement_proposals.py",
         "loop.py",
@@ -584,3 +591,23 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         "tools.py",
     ):
         assert module_name in mermaid_text
+
+
+def test_architecture_doc_names_the_patch_path_rule_callers() -> None:
+    """Assert the artifact helper map names its patch-path rules and direct callers."""
+
+    text = _doc_text()
+    module_line = next(
+        line for line in text.splitlines() if "src/deploydesk/improvement_artifacts.py" in line
+    )
+
+    assert "Git patch-file names" in module_line
+    assert "frozen eval-data edits" in module_line
+    for caller_name in (
+        "eval.py",
+        "diagnose.py",
+        "improvement_proposals.py",
+        "loop.py",
+        "schema.py",
+    ):
+        assert caller_name in module_line

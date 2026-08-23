@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 import deploydesk.diagnose as diagnose_module
+import deploydesk.improvement_artifacts as artifacts_module
 import deploydesk.improvement_proposals as proposal_module
+import deploydesk.schema as schema_module
 from deploydesk.schema import (
     DiagnosisRecord,
     ImprovementProposal,
@@ -40,11 +42,11 @@ def _diagnosis() -> DiagnosisRecord:
     )[0]
 
 
-def _proposal(*, applied_diff: str = "diff --git a/docs/example.md b/docs/example.md\n") -> ImprovementProposal:
+def _proposal(*, proposed_change: str = "Update the retrieval selection rule.") -> ImprovementProposal:
     """Build one valid proposal for file-writing tests.
 
     Args:
-        applied_diff: Patch text stored in the proposal.
+        proposed_change: Intended repository change stored in the proposal.
 
     Returns:
         One proposal with a named frozen-set metric.
@@ -52,30 +54,22 @@ def _proposal(*, applied_diff: str = "diff --git a/docs/example.md b/docs/exampl
 
     return proposal_module.build_proposal(
         _diagnosis(),
-        applied_diff=applied_diff,
+        proposed_change=proposed_change,
         expected_metric="check.retrieval_hit",
         expected_effect="Increase check.retrieval_hit on the frozen set.",
     )
 
 
-def test_write_proposal_regenerates_a_safe_markdown_view_from_saved_json(
+def test_write_proposal_regenerates_a_markdown_view_from_saved_json(
     tmp_path: Path,
 ) -> None:
-    """Assert a patch containing a Markdown fence cannot close the outer diff fence.
+    """Assert the generated view shows the intent saved in the JSON proposal.
 
     Args:
         tmp_path: Pytest-managed proposal directory.
     """
 
-    proposal = _proposal(
-        applied_diff=(
-            "diff --git a/README.md b/README.md\n"
-            "+++ b/README.md\n"
-            "+```bash\n"
-            "+make check\n"
-            "+```\n"
-        )
-    )
+    proposal = _proposal(proposed_change="Keep the answerer on retrieved policy text.")
     proposal_dir = tmp_path / "dev" / "proposals"
 
     json_path, markdown_path = proposal_module.write_proposal(
@@ -87,8 +81,7 @@ def test_write_proposal_regenerates_a_safe_markdown_view_from_saved_json(
     loaded = ImprovementProposal.model_validate(json.loads(json_path.read_text(encoding="utf-8")))
     rendered = markdown_path.read_text(encoding="utf-8")
     assert rendered == proposal_module.render_proposal(loaded)
-    assert "````diff" in rendered
-    assert rendered.endswith("````\n")
+    assert "Keep the answerer on retrieved policy text." in rendered
     with pytest.raises(ValueError, match="already exist"):
         proposal_module.write_proposal(
             proposal,
@@ -129,6 +122,7 @@ def test_build_proposal_refuses_an_unreviewed_change_kind() -> None:
     with pytest.raises(ValueError, match="not allowed"):
         proposal_module.build_proposal(
             _diagnosis(),
+            proposed_change="Use an unreviewed change.",
             applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
             expected_metric="passed",
             expected_effect="Increase passed on the frozen set.",
@@ -155,6 +149,7 @@ def test_build_proposal_refuses_a_patch_that_changes_the_frozen_eval_dataset(
     with pytest.raises(ValueError, match="frozen eval dataset"):
         proposal_module.build_proposal(
             _diagnosis(),
+            proposed_change="Change the frozen evaluation input.",
             applied_diff=applied_diff,
             expected_metric="check.escalation_accuracy",
             expected_effect="Increase check.escalation_accuracy on the frozen set.",
@@ -167,6 +162,7 @@ def test_build_proposal_requires_a_code_regression_test_for_new_regression_test(
     with pytest.raises(ValueError, match="must change a file under tests"):
         proposal_module.build_proposal(
             _diagnosis(),
+            proposed_change="Add an unrelated test.",
             applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
             expected_metric="check.escalation_accuracy",
             expected_effect="Increase check.escalation_accuracy on the frozen set.",
@@ -175,6 +171,7 @@ def test_build_proposal_requires_a_code_regression_test_for_new_regression_test(
 
     proposal = proposal_module.build_proposal(
         _diagnosis(),
+        proposed_change="Add a regression test for the diagnosed failure.",
         applied_diff="diff --git a/tests/test_diagnose.py b/tests/test_diagnose.py\n",
         expected_metric="check.escalation_accuracy",
         expected_effect="Increase check.escalation_accuracy on the frozen set.",
@@ -182,3 +179,70 @@ def test_build_proposal_requires_a_code_regression_test_for_new_regression_test(
     )
 
     assert proposal.change_kind == "new_regression_test"
+
+
+def test_patch_path_rules_use_one_shared_parser_and_guard() -> None:
+    """Assert proposal and applied-change checks share one parser and both path refusals."""
+
+    assert proposal_module.changed_patch_paths is artifacts_module.changed_patch_paths
+    assert schema_module.changed_patch_paths is artifacts_module.changed_patch_paths
+    patch = (
+        'diff --git "a/tests/test name.py" "b/tests/test name.py"\n'
+        "index 1111111..2222222 100644\n"
+        '--- "a/tests/test name.py"\n'
+        '+++ "b/tests/test name.py"\n'
+        "@@ -1 +1 @@\n"
+        "--- evals/datasets/ring1_cases.jsonl\n"
+        "+replacement content\n"
+    )
+
+    assert artifacts_module.changed_patch_paths(patch) == {"tests/test name.py"}
+
+
+def test_proposal_command_has_no_applied_diff_option(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Assert a proposal command cannot read a patch before a person approves the intent."""
+
+    with pytest.raises(SystemExit) as exc_info:
+        proposal_module.main(
+            [
+                "--diagnosis",
+                "diagnosis.jsonl",
+                "--proposed-change",
+                "Add a regression test.",
+                "--expected-metric",
+                "check.citation_support",
+                "--expected-effect",
+                "Increase citation support.",
+                "--applied-diff",
+                "change.patch",
+            ]
+        )
+
+    assert exc_info.value.code == 2
+    assert "unrecognized arguments: --applied-diff change.patch" in capsys.readouterr().err
+
+
+def test_build_proposal_accepts_intent_before_any_patch_exists() -> None:
+    """Assert an improvement proposal can exist before an implementer writes code."""
+
+    proposal = proposal_module.build_proposal(
+        _diagnosis(),
+        proposed_change="Ask the answerer to name the retrieved policy section before replying.",
+        expected_metric="check.citation_support",
+        expected_effect="Increase check.citation_support on the frozen set.",
+    )
+
+    assert proposal.proposed_change.startswith("Ask the answerer")
+
+
+def test_build_proposal_requires_a_real_description_when_no_patch_exists() -> None:
+    """Assert a proposal never substitutes a generic change for reviewer intent."""
+
+    with pytest.raises(ValueError, match="proposed change is required"):
+        proposal_module.build_proposal(
+            _diagnosis(),
+            expected_metric="check.citation_support",
+            expected_effect="Increase check.citation_support on the frozen set.",
+        )

@@ -1,6 +1,23 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-23 — Build the case view and split a requested change from its patch
+
+Context: a proposal used to contain the patch a reviewer would apply, which meant the request
+could not exist until someone wrote code. A history file also needs one new row for every review
+step, while a reviewer needs one place to see the saved answer, judge verdict, diagnosis, proposal,
+and decision for a case. [ADR-0023](docs/adr/0023-proposal-intent-and-case-views.md) replaces
+that design.
+
+Lesson: save a proposal before code exists and the implementer's patch as a later result. Keep
+dated diagnosis, recommendation decision, plan, and later result rows in `dev/loop/events.jsonl`,
+then rebuild the JSONL and Markdown case views from those rows. A person needs a YAML worksheet
+with only `decision` and optional `comment`; the command must ignore every displayed evidence field
+and stop on a `TODO` or an invalid decision. Show the values from the fields that caused the
+diagnosis, not the judge-call status, because a completed call is not a conclusion. Let the command
+write the decision date, and use a scratch directory for local command checks so test data never
+becomes a person's future history.
+
 ## 2026-08-19 — A diagnosis id must identify the saved run
 
 Context: the first offline loop used the case id, runner, and failure class as its only diagnosis

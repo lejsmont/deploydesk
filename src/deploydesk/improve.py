@@ -1,0 +1,931 @@
+"""Create decision worksheets and generated case views for improvement work.
+
+The command reads saved eval and judge data, then records dated lifecycle rows
+below the selected loop directory. It never calls a model, changes source code,
+changes evaluation data, writes a proposal, or replaces an event row.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import re
+import sys
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, TextIO, cast
+
+import yaml  # type: ignore[import-untyped]  # why: PyYAML does not package type hints.
+from pydantic import BaseModel, ValidationError
+
+from deploydesk.config import configured_improvement_loop_dir, load_local_env
+from deploydesk.diagnose import diagnose_cases
+from deploydesk.schema import (
+    IMPROVEMENT_EVENT_TYPES,
+    CaseImprovementLifecycle,
+    CaseImprovementRecord,
+    ImprovementEvent,
+    ImprovementEventType,
+    JudgeCaseResult,
+    ObservedCase,
+    ReviewDecision,
+    ReviewDecisionDraft,
+    ReviewDecisionType,
+    load_case_id_records,
+    load_case_results,
+)
+
+logger = logging.getLogger(__name__)
+
+_RESULTS_DATE_PATTERN = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+TODO_MARKER = "TODO"
+JUDGE_EVIDENCE_FIELDS = frozenset(
+    {"retrieved_text_supports_answer", "tool_supports_answer"}
+)
+_WORKSHEET_FIELDS = ("case_id", "proposal_id", "decision", "comment")
+_NEXT_EVENT_TYPES: dict[ImprovementEventType | None, tuple[ImprovementEventType, ...]] = {
+    None: ("diagnosed",),
+    "diagnosed": ("recommendation_approved", "recommendation_rejected"),
+    "recommendation_approved": ("planned",),
+    "recommendation_rejected": (),
+    "planned": ("plan_approved", "plan_rejected"),
+    "plan_rejected": ("planned",),
+    "plan_approved": ("implemented",),
+    "implemented": ("measured",),
+    "measured": ("closed", "planned"),
+    "closed": (),
+}
+
+
+class _FoldedText(str):
+    """Mark a YAML scalar that should use readable folded lines."""
+
+
+class _ReviewDumper(yaml.SafeDumper):
+    """Render the generated worksheet without machine-width JSON lines."""
+
+
+def _represent_folded_text(dumper: Any, value: _FoldedText) -> Any:
+    """Render one readable YAML scalar using the folded-block form.
+
+    Args:
+        dumper: YAML serializer writing the worksheet.
+        value: Text shown to the reviewer without becoming command input.
+
+    Returns:
+        YAML scalar node with a folded style.
+    """
+
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=">")
+
+
+_ReviewDumper.add_representer(_FoldedText, _represent_folded_text)
+
+
+def scan_results(
+    results_path: Path,
+    *,
+    judge_path: Path,
+    review_path: Path | None = None,
+    events_path: Path | None = None,
+) -> Path:
+    """Write one readable decision worksheet and diagnosed events from saved JSONL.
+
+    Args:
+        results_path: One-run graded eval JSONL artifact.
+        judge_path: Saved judge JSONL with one verdict for every result case.
+        review_path: Optional YAML worksheet path below the loop directory.
+        events_path: Transition file below the loop directory where the command only adds rows.
+
+    Returns:
+        New YAML worksheet path containing one decision row for each diagnosis.
+
+    Raises:
+        ValueError: If the inputs cannot join, have several runners, produce no
+            diagnoses, or request a path outside the loop directory.
+    """
+
+    resolved_events_path = events_path or _events_path()
+    _require_loop_child(resolved_events_path, name="events file")
+    results = load_case_results(results_path, allow_multiple_runners=True)
+    runner_names = sorted({result.runner for result in results})
+    if not runner_names:
+        raise ValueError(f"results file is empty: {results_path}")
+    if len(runner_names) != 1:
+        raise ValueError("improve scan requires one runner in the results file")
+    judges = load_case_id_records(
+        judge_path,
+        JudgeCaseResult,
+        label="judge result",
+        identity=lambda judge: (judge.case_id, judge.source_runner),
+        identity_name="case_id and source_runner",
+    )
+    diagnoses = diagnose_cases(
+        results,
+        judges,
+        source_results_path=results_path,
+        source_judge_path=judge_path,
+    )
+    if not diagnoses:
+        raise ValueError("saved eval and judge data contain no diagnosed failures")
+    resolved_review_path = review_path or _default_review_path(results_path)
+    _require_loop_child(resolved_review_path, name="review worksheet")
+    if resolved_review_path.exists():
+        raise ValueError(f"review worksheet already exists: {resolved_review_path}")
+    results_by_case = {result.case_id: result for result in results}
+    judges_by_case = {judge.case_id: judge for judge in judges}
+    now = _now()
+    events = [
+        ImprovementEvent(
+            proposal_id=diagnosis.id,
+            case_id=diagnosis.case_id,
+            event_type="diagnosed",
+            recorded_at=now,
+            observed_case=ObservedCase.from_case_result(results_by_case[diagnosis.case_id]),
+            judge_result=judges_by_case[diagnosis.case_id],
+            diagnosis=diagnosis,
+        )
+        for diagnosis in diagnoses
+    ]
+    _require_appendable_events(load_events(resolved_events_path), events)
+    resolved_review_path.parent.mkdir(parents=True, exist_ok=True)
+    resolved_review_path.write_text(_render_worksheet(events), encoding="utf-8")
+    append_events(events, path=resolved_events_path)
+    logger.info(
+        "improvement_scan_completed",
+        extra={"diagnosed_case_count": len(events), "review_path": str(resolved_review_path)},
+    )
+    return resolved_review_path
+
+
+def decide_review(
+    review_path: Path | None = None,
+    *,
+    events_path: Path | None = None,
+) -> list[ImprovementEvent]:
+    """Record one human recommendation decision for every YAML worksheet row.
+
+    Args:
+        review_path: Worksheet to decide, or the only worksheet awaiting decisions.
+        events_path: Transition file below the loop directory where the command only adds rows.
+
+    Returns:
+        Dated recommendation-decision events appended for the completed worksheet.
+
+    Raises:
+        ValueError: If a worksheet is missing, has an unfinished field, repeats a
+            lifecycle id, names another case, or has an invalid decision.
+    """
+
+    resolved_events_path = events_path or _events_path()
+    _require_loop_child(resolved_events_path, name="events file")
+    resolved_review_path = review_path or _single_unfinished_review(resolved_events_path)
+    _require_loop_child(resolved_review_path, name="review worksheet")
+    worksheets = _load_worksheets(resolved_review_path)
+    existing_events = load_events(resolved_events_path)
+    now = _now()
+    events = [
+        _decision_event(worksheet, existing_events=existing_events, recorded_at=now)
+        for worksheet in worksheets
+    ]
+    _require_appendable_events(existing_events, events)
+    append_events(events, path=resolved_events_path)
+    logger.info(
+        "improvement_recommendations_decided",
+        extra={"case_count": len(worksheets), "review_path": str(resolved_review_path)},
+    )
+    return events
+
+
+def view_cases(
+    *,
+    events_path: Path | None = None,
+    cases_path: Path | None = None,
+    markdown_path: Path | None = None,
+) -> tuple[Path, Path]:
+    """Regenerate JSONL and Markdown per-case views from events that only gain rows.
+
+    Args:
+        events_path: Transition file below the loop directory where the command only adds rows.
+        cases_path: Optional generated JSONL path below the loop directory.
+        markdown_path: Optional generated Markdown path below the loop directory.
+
+    Returns:
+        Generated JSONL and Markdown paths, in that order.
+
+    Raises:
+        ValueError: If any supplied path is outside the loop directory or events
+            skip a lifecycle transition.
+    """
+
+    resolved_events_path = events_path or _events_path()
+    loop_dir = _loop_dir()
+    resolved_cases_path = cases_path or loop_dir / "cases.jsonl"
+    resolved_markdown_path = markdown_path or loop_dir / "cases.md"
+    for path, name in (
+        (resolved_events_path, "events file"),
+        (resolved_cases_path, "case JSONL view"),
+        (resolved_markdown_path, "case Markdown view"),
+    ):
+        _require_loop_child(path, name=name)
+    records = fold_events(load_events(resolved_events_path))
+    resolved_cases_path.parent.mkdir(parents=True, exist_ok=True)
+    resolved_cases_path.write_text(_render_jsonl(records), encoding="utf-8")
+    resolved_markdown_path.write_text(render_case_view(records), encoding="utf-8")
+    logger.info("improvement_case_view_written", extra={"case_count": len(records)})
+    return resolved_cases_path, resolved_markdown_path
+
+
+def load_events(path: Path | None = None) -> list[ImprovementEvent]:
+    """Load validated improvement events in the order saved.
+
+    Args:
+        path: JSONL event file that may not exist before the first scan.
+
+    Returns:
+        Validated events, or an empty list when no scan has run.
+
+    Raises:
+        ValueError: If a nonblank JSONL line is not an improvement event.
+    """
+
+    resolved_path = path or _events_path()
+    if not resolved_path.exists():
+        return []
+    events: list[ImprovementEvent] = []
+    for line_number, line in enumerate(
+        resolved_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        if not line.strip():
+            continue
+        try:
+            events.append(ImprovementEvent.model_validate_json(line))
+        except ValidationError as exc:
+            raise ValueError(f"invalid improvement event at {resolved_path}:{line_number}") from exc
+    return events
+
+
+def append_events(
+    events: Sequence[ImprovementEvent],
+    *,
+    path: Path | None = None,
+) -> Path:
+    """Append checked lifecycle events without replacing earlier transition rows.
+
+    Args:
+        events: Events to add after all earlier transitions for their lifecycle ids.
+        path: JSONL event file below the loop directory.
+
+    Returns:
+        Event path after appending the supplied rows.
+
+    Raises:
+        ValueError: If events skip, repeat, or follow a completed lifecycle step.
+    """
+
+    resolved_path = path or _events_path()
+    _require_loop_child(resolved_path, name="events file")
+    existing_events = load_events(resolved_path)
+    _require_appendable_events(existing_events, events)
+    resolved_path.parent.mkdir(parents=True, exist_ok=True)
+    with resolved_path.open("a", encoding="utf-8") as events_file:
+        events_file.write(_render_jsonl(events))
+    return resolved_path
+
+
+def fold_events(events: Sequence[ImprovementEvent]) -> list[CaseImprovementRecord]:
+    """Fold dated transitions into one generated record for every saved case.
+
+    Args:
+        events: Lifecycle events in their saved order.
+
+    Returns:
+        Per-case records, ordered by case id and preserving lifecycle event order.
+
+    Raises:
+        ValueError: If events skip or repeat a lifecycle transition.
+    """
+
+    _require_appendable_events((), events)
+    lifecycles_by_case: dict[str, list[CaseImprovementLifecycle]] = {}
+    lifecycle_index: dict[object, CaseImprovementLifecycle] = {}
+    for event in events:
+        if event.event_type == "diagnosed":
+            assert event.observed_case is not None
+            assert event.judge_result is not None
+            assert event.diagnosis is not None
+            lifecycle = CaseImprovementLifecycle(
+                proposal_id=event.proposal_id,
+                observed_case=event.observed_case,
+                judge_result=event.judge_result,
+                diagnosis=event.diagnosis,
+                diagnosed_at=event.recorded_at,
+            )
+            lifecycles_by_case.setdefault(event.case_id, []).append(lifecycle)
+            lifecycle_index[event.proposal_id] = lifecycle
+            continue
+        lifecycle = lifecycle_index[event.proposal_id]
+        if event.event_type in {"recommendation_approved", "recommendation_rejected"}:
+            lifecycle.recommendation_decision = event.decision
+            lifecycle.recommendation_decided_at = event.recorded_at
+        elif event.event_type == "planned":
+            lifecycle.proposal = event.proposal
+            lifecycle.planned_at = event.recorded_at
+        elif event.event_type in {"plan_approved", "plan_rejected"}:
+            lifecycle.plan_decision = event.decision
+            lifecycle.plan_decided_at = event.recorded_at
+        elif event.event_type == "implemented":
+            lifecycle.implemented_at = event.recorded_at
+        elif event.event_type == "measured":
+            lifecycle.measured_at = event.recorded_at
+        elif event.event_type == "closed":
+            lifecycle.closed_at = event.recorded_at
+    return [
+        CaseImprovementRecord(case_id=case_id, lifecycles=lifecycles_by_case[case_id])
+        for case_id in sorted(lifecycles_by_case)
+    ]
+
+
+def render_case_view(records: Sequence[CaseImprovementRecord]) -> str:
+    """Render the generated Markdown view from folded per-case records.
+
+    Args:
+        records: Per-case records derived from transition events.
+
+    Returns:
+        Markdown that names each saved verdict, diagnosis, and human decision
+        with the time assigned by the command.
+    """
+
+    lines = ["# Improvement cases", ""]
+    if not records:
+        lines.append("No improvement cases have been recorded.")
+    for record in records:
+        lines.extend(("", f"## `{record.case_id}`"))
+        for lifecycle in record.lifecycles:
+            judge = lifecycle.judge_result
+            evidence_fields = ", ".join(
+                f"`{field}`" for field in lifecycle.diagnosis.evidence_fields
+            )
+            lines.extend(
+                (
+                    "",
+                    f"### Lifecycle `{lifecycle.proposal_id}`",
+                    (
+                        f"- Judge result ({_display_time(lifecycle.diagnosed_at)}): "
+                        f"`{judge.status}` — {_single_line(judge.reason)}"
+                    ),
+                    (
+                        f"- Diagnosis ({_display_time(lifecycle.diagnosed_at)}): "
+                        f"`{lifecycle.diagnosis.diagnosis_class}` from {evidence_fields}."
+                    ),
+                )
+            )
+            decision = lifecycle.recommendation_decision
+            decided_at = lifecycle.recommendation_decided_at
+            if decision is not None and decided_at is not None:
+                displayed_time = _display_time(decided_at)
+                lines.append(f"- Recommendation decision ({displayed_time}): `{decision.decision}`")
+                if decision.comment is not None and decision.comment.strip():
+                    lines.append(f"- Comment ({displayed_time}): {_single_line(decision.comment)}")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> int:
+    """Run an offline scan, recommendation decision, or generated case-view command.
+
+    Args:
+        argv: Command arguments excluding the program name.
+        output: Stream used to print written artifact paths.
+
+    Returns:
+        Process-style success code after the selected local operation finishes.
+
+    Raises:
+        ValueError: If saved evidence, a worksheet, or an output path is invalid.
+    """
+
+    load_local_env()
+    parser = argparse.ArgumentParser(description="Record offline DeployDesk improvement work.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    scan_parser = commands.add_parser("scan")
+    scan_parser.add_argument("--results", type=Path, required=True)
+    scan_parser.add_argument("--judge", type=Path, required=True)
+    scan_parser.add_argument("--review", type=Path)
+    decide_parser = commands.add_parser("decide")
+    decide_parser.add_argument("--review", type=Path)
+    commands.add_parser("view")
+    parsed = parser.parse_args(argv)
+    stream = output or sys.stdout
+    loop_dir = _loop_dir()
+    events_path = loop_dir / "events.jsonl"
+    if parsed.command == "scan":
+        review_path = scan_results(
+            parsed.results,
+            judge_path=parsed.judge,
+            review_path=parsed.review,
+            events_path=events_path,
+        )
+        print(f"Review worksheet: {review_path}", file=stream)
+    elif parsed.command == "decide":
+        events = decide_review(parsed.review, events_path=events_path)
+        print(f"Recorded events: {len(events)}", file=stream)
+    else:
+        cases_path, markdown_path = view_cases(
+            events_path=events_path,
+            cases_path=loop_dir / "cases.jsonl",
+            markdown_path=loop_dir / "cases.md",
+        )
+        print(f"Case records: {cases_path}", file=stream)
+        print(f"Case view: {markdown_path}", file=stream)
+    return 0
+
+
+def _render_worksheet(events: Sequence[ImprovementEvent]) -> str:
+    """Render one human-readable YAML worksheet from diagnosed events.
+
+    Args:
+        events: Diagnosed events whose saved evidence is shown but never read back.
+
+    Returns:
+        YAML headed by the four fields the decision command reads.
+    """
+
+    rows: list[dict[str, object]] = []
+    for event in events:
+        assert event.observed_case is not None
+        assert event.judge_result is not None
+        assert event.diagnosis is not None
+        rows.append(
+            {
+                "case_id": event.case_id,
+                "proposal_id": str(event.proposal_id),
+                "question": _folded(event.observed_case.question),
+                "answer_given": _folded(event.observed_case.answer_text),
+                "evidence": _worksheet_evidence(event),
+                "judge_reason": _folded(event.judge_result.reason),
+                "diagnosis": event.diagnosis.diagnosis_class,
+                "recommendation": event.diagnosis.recommended_change_kind,
+                "decision": "TODO",
+                "comment": None,
+            }
+        )
+    header = (
+        "# Fill `decision` for every case. `comment` is optional.\n"
+        "# The command reads case_id, proposal_id, decision, and comment. Edits to\n"
+        "# anything else are ignored, because the saved event is the record.\n\n"
+    )
+    return header + str(yaml.dump(rows, Dumper=_ReviewDumper, sort_keys=False, allow_unicode=True))
+
+
+def _folded(value: str) -> _FoldedText:
+    """Return text with a final newline so YAML emits a folded block.
+
+    Args:
+        value: Saved text displayed for a reviewer.
+
+    Returns:
+        Text marked for folded YAML serialization.
+    """
+
+    return _FoldedText(value.rstrip() + "\n")
+
+
+def _worksheet_evidence(event: ImprovementEvent) -> dict[str, object]:
+    """Return the saved values that established one diagnosis.
+
+    Args:
+        event: Diagnosed event with the answer and judge records used by diagnosis.
+
+    Returns:
+        Mapping from each diagnosis evidence-field name to its saved value.
+    """
+
+    assert event.observed_case is not None
+    assert event.judge_result is not None
+    assert event.diagnosis is not None
+    observed_case = event.observed_case.model_dump(mode="json")
+    judge_result = event.judge_result.model_dump(mode="json")
+    return {
+        field_name: _read_evidence_value(
+            judge_result
+            if field_name.startswith("judge.") or field_name in JUDGE_EVIDENCE_FIELDS
+            else observed_case,
+            field_name.removeprefix("judge.").split("."),
+        )
+        for field_name in event.diagnosis.evidence_fields
+    }
+
+
+def _read_evidence_value(value: object, field_parts: Sequence[str]) -> object:
+    """Read one dotted diagnosis field from saved JSON-shaped evidence.
+
+    Args:
+        value: Current saved dictionary, list, or scalar.
+        field_parts: Remaining dot-separated pieces of the diagnosis field name.
+
+    Returns:
+        Value stored at the named evidence field, preserving list values.
+    """
+
+    if not field_parts:
+        return value
+    if isinstance(value, list):
+        return [_read_evidence_value(item, field_parts) for item in value]
+    field_name, *remaining_parts = field_parts
+    if not isinstance(value, dict):
+        raise ValueError(f"diagnosis evidence cannot read {field_name} from a saved scalar")
+    return _read_evidence_value(value[field_name], remaining_parts)
+
+
+def _decision_event(
+    worksheet: ReviewDecisionDraft,
+    *,
+    existing_events: Sequence[ImprovementEvent],
+    recorded_at: datetime,
+) -> ImprovementEvent:
+    """Validate one worksheet row and make its dated recommendation event.
+
+    Args:
+        worksheet: Four fields read from one YAML worksheet row.
+        existing_events: Saved history used to find the diagnosed event.
+        recorded_at: UTC time assigned to the human decision.
+
+    Returns:
+        Recommendation approval or rejection event.
+
+    Raises:
+        ValueError: If the row is unfinished, invalid, or names another diagnosed case.
+    """
+
+    _require_worksheet_matches_diagnosed_case(worksheet, existing_events)
+    decision = _complete_decision(worksheet, recorded_at=recorded_at)
+    event_type: ImprovementEventType = (
+        "recommendation_approved"
+        if decision.decision == "approved"
+        else "recommendation_rejected"
+    )
+    return ImprovementEvent(
+        proposal_id=worksheet.proposal_id,
+        case_id=worksheet.case_id,
+        event_type=event_type,
+        recorded_at=recorded_at,
+        decision=decision,
+    )
+
+
+def _complete_decision(
+    worksheet: ReviewDecisionDraft,
+    *,
+    recorded_at: datetime,
+) -> ReviewDecision:
+    """Validate the two editable worksheet values and assign their decision time.
+
+    Args:
+        worksheet: YAML values a person can change.
+        recorded_at: UTC time supplied by the local decision command.
+
+    Returns:
+        Typed human decision with the command-written date.
+
+    Raises:
+        ValueError: If a value remains a prompt or the decision is not allowed.
+    """
+
+    _require_no_todo(worksheet.case_id, "decision", worksheet.decision)
+    _require_no_todo(worksheet.case_id, "comment", worksheet.comment)
+    if not worksheet.decision.strip():
+        raise ValueError(f"case {worksheet.case_id} decision must not be empty")
+    if worksheet.decision not in {"approved", "rejected"}:
+        raise ValueError(
+            f"case {worksheet.case_id} has invalid decision {worksheet.decision!r}; "
+            "expected approved or rejected"
+        )
+    comment = worksheet.comment.strip() if worksheet.comment is not None else None
+    # why: The check above validates this string, but mypy cannot narrow it to the literal type.
+    validated_decision = cast(ReviewDecisionType, worksheet.decision)
+    return ReviewDecision(
+        decision=validated_decision,
+        comment=comment or None,
+        decided_at=recorded_at,
+    )
+
+
+def _require_worksheet_matches_diagnosed_case(
+    worksheet: ReviewDecisionDraft,
+    events: Sequence[ImprovementEvent],
+) -> None:
+    """Reject a row when its copied case id differs from its diagnosed event.
+
+    Args:
+        worksheet: Parsed YAML row whose id fields identify a saved diagnosis.
+        events: Existing event rows used as the only evidence source.
+
+    Raises:
+        ValueError: If the lifecycle has no single diagnosis or the case ids differ.
+    """
+
+    diagnosed_events = [
+        event
+        for event in events
+        if event.proposal_id == worksheet.proposal_id and event.event_type == "diagnosed"
+    ]
+    if len(diagnosed_events) != 1:
+        raise ValueError(
+            f"case {worksheet.case_id} has no single diagnosed event for "
+            f"proposal {worksheet.proposal_id}"
+        )
+    diagnosed_event = diagnosed_events[0]
+    if diagnosed_event.case_id != worksheet.case_id:
+        raise ValueError(
+            f"case {worksheet.case_id} does not match diagnosed case "
+            f"{diagnosed_event.case_id} for proposal {worksheet.proposal_id}"
+        )
+
+
+def _require_no_todo(case_id: str, field_name: str, value: str | None) -> None:
+    """Reject a worksheet prompt left in a value the decision command reads.
+
+    Args:
+        case_id: Case whose worksheet row contains the value.
+        field_name: Human-readable name of the editable field.
+        value: Current YAML value, which may be absent for an optional comment.
+
+    Raises:
+        ValueError: If the value contains the unfinished prompt marker.
+    """
+
+    if value is not None and _is_todo_prompt(value):
+        raise ValueError(f"case {case_id} has {TODO_MARKER} marker in {field_name}")
+
+
+def _is_todo_prompt(value: str) -> bool:
+    """Return whether one editable value is still the worksheet prompt.
+
+    Args:
+        value: Person-written decision or optional comment.
+
+    Returns:
+        ``True`` for the prompt by itself or a prompt with an explanation.
+    """
+
+    normalized_value = value.strip()
+    return normalized_value == TODO_MARKER or normalized_value.startswith(f"{TODO_MARKER}:")
+
+
+def _require_appendable_events(
+    existing_events: Iterable[ImprovementEvent],
+    new_events: Sequence[ImprovementEvent],
+) -> None:
+    """Reject lifecycle events that skip, repeat, or follow a completed step.
+
+    Args:
+        existing_events: Earlier saved event rows.
+        new_events: Candidate rows to append in order.
+
+    Raises:
+        ValueError: If a lifecycle id changes case or an event is not its next allowed step.
+    """
+
+    event_types_by_id: dict[object, list[ImprovementEventType]] = {}
+    case_ids_by_id: dict[object, str] = {}
+    for event in existing_events:
+        _require_lifecycle_case_id(case_ids_by_id, event)
+        event_types_by_id.setdefault(event.proposal_id, []).append(event.event_type)
+    for event in new_events:
+        _require_lifecycle_case_id(case_ids_by_id, event)
+        existing_types = event_types_by_id.setdefault(event.proposal_id, [])
+        expected = _expected_next_event(existing_types)
+        if event.event_type not in expected:
+            expected_names = ", ".join(expected) if expected else "no further event"
+            raise ValueError(
+                f"cannot add {event.event_type} for case {event.case_id} after {existing_types}; "
+                f"expected {expected_names}"
+            )
+        existing_types.append(event.event_type)
+
+
+def _require_lifecycle_case_id(
+    case_ids_by_id: dict[object, str], event: ImprovementEvent
+) -> None:
+    """Reject an event when its lifecycle id already belongs to another saved case.
+
+    Args:
+        case_ids_by_id: Case ids already associated with each lifecycle id.
+        event: Candidate or existing row to check.
+
+    Raises:
+        ValueError: If one lifecycle id names more than one case.
+    """
+
+    existing_case_id = case_ids_by_id.setdefault(event.proposal_id, event.case_id)
+    if existing_case_id != event.case_id:
+        raise ValueError(
+            f"proposal {event.proposal_id} belongs to case {existing_case_id}, not {event.case_id}"
+        )
+
+
+def _expected_next_event(
+    existing_types: Sequence[ImprovementEventType],
+) -> tuple[ImprovementEventType, ...]:
+    """Return the next permitted transition names for one improvement lifecycle.
+
+    Args:
+        existing_types: Saved event names in lifecycle order.
+
+    Returns:
+        Event names allowed after the final saved step.
+    """
+
+    return _NEXT_EVENT_TYPES[existing_types[-1] if existing_types else None]
+
+
+def _transition_event_types() -> set[ImprovementEventType]:
+    """Return every event name named by the one lifecycle transition map.
+
+    Returns:
+        All event names the map permits as a lifecycle transition.
+    """
+
+    return {event_type for next_types in _NEXT_EVENT_TYPES.values() for event_type in next_types}
+
+
+def _default_review_path(results_path: Path) -> Path:
+    """Return the dated YAML worksheet path for one results artifact.
+
+    Args:
+        results_path: Saved eval-result file whose filename starts with a UTC date.
+
+    Returns:
+        YAML worksheet path below the configured loop directory.
+
+    Raises:
+        ValueError: If the results filename does not start with a UTC date.
+    """
+
+    match = _RESULTS_DATE_PATTERN.match(results_path.name)
+    if match is None:
+        raise ValueError(f"results filename must start with YYYY-MM-DD: {results_path}")
+    return _loop_dir() / f"review-{match.group(1)}.yaml"
+
+
+def _single_unfinished_review(events_path: Path) -> Path:
+    """Return the only worksheet whose lifecycles still await recommendation decisions.
+
+    Args:
+        events_path: Saved event file used to find diagnosed-only lifecycles.
+
+    Returns:
+        One eligible YAML worksheet path.
+
+    Raises:
+        ValueError: If zero or several worksheets have diagnosed-only lifecycles.
+    """
+
+    event_types_by_id: dict[object, list[ImprovementEventType]] = {}
+    for event in load_events(events_path):
+        event_types_by_id.setdefault(event.proposal_id, []).append(event.event_type)
+    candidates: list[Path] = []
+    for review_path in sorted(_loop_dir().glob("review-*.yaml")):
+        worksheets = _load_worksheets(review_path)
+        if any(event_types_by_id.get(worksheet.proposal_id) == ["diagnosed"] for worksheet in worksheets):
+            candidates.append(review_path)
+    if len(candidates) != 1:
+        description = "no unfinished review worksheet" if not candidates else "more than one unfinished review worksheet"
+        raise ValueError(f"{description}; use --review")
+    return candidates[0]
+
+
+def _load_worksheets(path: Path) -> list[ReviewDecisionDraft]:
+    """Load only the four decision fields from a nonempty YAML worksheet.
+
+    Args:
+        path: YAML worksheet written by :func:`scan_results` and edited by a person.
+
+    Returns:
+        Typed rows containing only the values the decision command reads.
+
+    Raises:
+        ValueError: If the YAML is malformed, empty, has invalid rows, or repeats a lifecycle id.
+    """
+
+    try:
+        raw_rows = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"invalid review worksheet: {path}") from exc
+    if not isinstance(raw_rows, list):
+        raise ValueError(f"review worksheet must contain a YAML list: {path}")
+    worksheets: list[ReviewDecisionDraft] = []
+    seen_proposal_ids: set[object] = set()
+    for row_number, raw_row in enumerate(raw_rows, start=1):
+        if not isinstance(raw_row, dict):
+            raise ValueError(f"invalid review worksheet row at {path}:{row_number}")
+        command_values = {field_name: raw_row.get(field_name) for field_name in _WORKSHEET_FIELDS}
+        try:
+            worksheet = ReviewDecisionDraft.model_validate(command_values)
+        except ValidationError as exc:
+            raise ValueError(f"invalid review worksheet row at {path}:{row_number}") from exc
+        if worksheet.proposal_id in seen_proposal_ids:
+            raise ValueError(f"review worksheet repeats proposal id: {worksheet.proposal_id}")
+        seen_proposal_ids.add(worksheet.proposal_id)
+        worksheets.append(worksheet)
+    if not worksheets:
+        raise ValueError(f"review worksheet is empty: {path}")
+    return worksheets
+
+
+def _require_loop_child(path: Path, *, name: str) -> None:
+    """Reject any loop input or output that is not a direct child of the loop directory.
+
+    Args:
+        path: Candidate input or output path.
+        name: Human-readable name used in a refusal message.
+
+    Raises:
+        ValueError: If the path is outside the selected loop directory.
+    """
+
+    loop_dir = _loop_dir()
+    if path.resolve().parent != loop_dir.resolve():
+        raise ValueError(f"{name} must be directly under {loop_dir}: {path}")
+
+
+def _loop_dir() -> Path:
+    """Return the configured loop directory when one improvement operation starts.
+
+    Returns:
+        Repository loop directory or an approved scratch directory.
+    """
+
+    return configured_improvement_loop_dir()
+
+
+def _events_path() -> Path:
+    """Return the configured event file path without freezing it at module import.
+
+    Returns:
+        Event file directly below the configured loop directory.
+    """
+
+    return _loop_dir() / "events.jsonl"
+
+
+def _render_jsonl(records: Iterable[BaseModel]) -> str:
+    """Render Pydantic records as newline-terminated JSONL for local artifact files.
+
+    Args:
+        records: Typed records to serialize in input order.
+
+    Returns:
+        Newline-terminated JSONL text.
+    """
+
+    return "".join(
+        json.dumps(record.model_dump(mode="json"), sort_keys=True) + "\n" for record in records
+    )
+
+
+def _single_line(value: str) -> str:
+    """Return one Markdown-safe line while preserving every word in saved prose.
+
+    Args:
+        value: Saved prose that may contain YAML or Markdown line breaks.
+
+    Returns:
+        Whitespace-normalized prose on one Markdown line.
+    """
+
+    return " ".join(value.split())
+
+
+def _display_time(value: datetime) -> str:
+    """Format one command-written UTC time without a locale-dependent offset.
+
+    Args:
+        value: Time assigned by a local improvement command.
+
+    Returns:
+        UTC timestamp with a trailing ``Z``.
+    """
+
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _now() -> datetime:
+    """Return the UTC time used for records written by this local command.
+
+    Returns:
+        Current UTC time.
+    """
+
+    return datetime.now(UTC)
+
+
+if set(IMPROVEMENT_EVENT_TYPES) != _transition_event_types():
+    raise RuntimeError("improvement event types and lifecycle transition rules must stay aligned")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -198,13 +198,30 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "writes a `-2` suffix" in text
     assert "python3 -m src.validate sample" in text
     assert "python3 -m src.diagnose" in text
+    assert "python3 -m src.improve scan" in text
+    assert "python3 -m src.improve decide" in text
+    assert "python3 -m src.improve view" in text
     assert "python3 -m src.improvement_proposals" in text
     assert "python3 -m src.loop" in text
-    assert "--applied-diff /tmp/review.patch" in text
     assert "dev/loop/ledger.jsonl" in text
+    assert "dev/loop/events.jsonl" in text
+    assert "IMPROVEMENT_LOOP_DIR" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.meta.json" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.jsonl" in text
     assert "YYYY-MM-DD-label-worksheet.md" in text
+
+
+def test_readme_says_improve_scan_needs_a_single_runner_result_file() -> None:
+    """Assert the scan example cannot be mistaken for diagnose's multi-runner command."""
+
+    text = README.read_text(encoding="utf-8")
+    scan_section = text[
+        text.index("Make a review worksheet") : text.index("python3 -m src.improve decide")
+    ]
+
+    assert "YYYY-MM-DD-live.jsonl" in scan_section
+    assert "YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl" not in scan_section
+    assert "requires a single-runner\nresult file" in scan_section
     assert "--judge evals/results/YYYY-MM-DD-judge.jsonl" in text
     assert "every\nfailed case and every case with at least one recorded tool call" in text
     assert "draws from\nthe other passing cases until it reaches 25" in text
@@ -241,6 +258,7 @@ def test_readme_lists_every_runtime_model_setting_and_marks_optional_ones() -> N
         "JUDGE_MAX_OUTPUT_TOKENS",
         "JUDGE_OUTPUT_TOKEN_PARAMETER",
         "JUDGE_EXTRA_PARAMS",
+        "IMPROVEMENT_LOOP_DIR",
     ):
         assert f"`{setting_name}`" in text
     for setting_name in (
@@ -255,6 +273,7 @@ def test_readme_lists_every_runtime_model_setting_and_marks_optional_ones() -> N
         "JUDGE_MAX_OUTPUT_TOKENS",
         "JUDGE_OUTPUT_TOKEN_PARAMETER",
         "JUDGE_EXTRA_PARAMS",
+        "IMPROVEMENT_LOOP_DIR",
     ):
         assert f"| `{setting_name}` | optional" in text
 

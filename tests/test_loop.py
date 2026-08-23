@@ -44,6 +44,7 @@ def _proposal() -> ImprovementProposal:
     )[0]
     return proposal_module.build_proposal(
         diagnosis,
+        proposed_change="Update the retrieval rule for the saved diagnosis.",
         applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
         expected_metric="check.retrieval_hit",
         expected_effect="Increase check.retrieval_hit on the frozen set.",
@@ -189,6 +190,28 @@ def test_loop_command_has_no_custom_ledger_destination() -> None:
 
     with pytest.raises(SystemExit):
         loop_module.main(["--ledger", "temporary-ledger.jsonl"])
+
+
+def test_loop_loads_a_saved_patch_first_proposal_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert old proposal JSON remains usable by the patch-first ledger command."""
+
+    proposal = _proposal()
+    proposal_dir = tmp_path / "dev" / "proposals"
+    proposal_dir.mkdir(parents=True)
+    legacy_record = proposal.model_dump(mode="json")
+    legacy_record.pop("proposed_change")
+    legacy_record["applied_diff"] = "diff --git a/docs/example.md b/docs/example.md\n"
+    proposal_path = proposal_dir / f"{proposal.id}.json"
+    proposal_path.write_text(json.dumps(legacy_record), encoding="utf-8")
+    monkeypatch.setattr(loop_module, "DEFAULT_PROPOSALS_DIR", proposal_dir)
+
+    loaded = loop_module._load_proposal(proposal_path)
+
+    assert loaded.id == proposal.id
+    assert loaded.proposed_change == "Review the patch stored with this earlier proposal."
 
 
 def test_loop_ledger_accepts_a_later_lifecycle_for_the_same_case_and_class(
@@ -388,6 +411,7 @@ def test_loop_ledger_uses_repository_relative_evidence_paths(
     )[0]
     proposal = proposal_module.build_proposal(
         diagnosis,
+        proposed_change="Update the retrieval rule for the saved diagnosis.",
         applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
         expected_metric="check.retrieval_hit",
         expected_effect="Increase check.retrieval_hit on the frozen set.",

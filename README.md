@@ -921,46 +921,47 @@ python3 -m src.diagnose \
   --report
 ```
 
-If the eval file has more than one runner, add `--runner <name>` to choose the saved answers that
-the judge reviewed.
+`src.diagnose` can read a file with more than one runner when you add `--runner <name>` to choose
+the saved answers that the judge reviewed.
 
-Choose one classified case, prepare the exact patch for review, and save a proposal. Propose
-reads that patch but does not apply it. It writes the JSON record and its Markdown view only under
-`dev/proposals/`. A `new_regression_test` proposal changes a file under `tests/`; no proposal may
-change the frozen file under `evals/datasets/`.
-
-```bash
-python3 -m src.improvement_proposals \
-  --diagnosis evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live-diagnosis.jsonl \
-  --case-id <case-id> \
-  --applied-diff /tmp/review.patch \
-  --expected-metric <rate-name> \
-  --expected-effect <expected-frozen-set-change> \
-  --out dev/proposals/
-```
-
-Record the diagnosis and proposal before a reviewer applies the patch. After the reviewer commits
-the change, record that commit. Then a person runs `make eval-live` again and records the before
-and after JSONL files. The ledger records the saved totals and each case that passed or failed in
-the other direction. It accepts the diagnosis and re-test files only directly under
-`evals/results/`, the id-named proposal only under `dev/proposals/`, and an approval only when the
-full commit id resolves in this repository.
+Make a review worksheet for the diagnosed cases. The command writes the question, saved answer,
+judge reason, diagnosis evidence, and recommended change kind for each case. It does not call a
+model, apply code, or change the frozen eval data. `src.improve scan` requires a single-runner
+result file and has no `--runner` option.
 
 ```bash
-python3 -m src.loop --event diagnosed \
-  --diagnosis evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live-diagnosis.jsonl \
-  --case-id <case-id>
-python3 -m src.loop --event proposed --proposal dev/proposals/<id>.json
-# A reviewer applies and commits the patch.
-python3 -m src.loop --event approved --proposal dev/proposals/<id>.json --commit <commit-sha>
-make eval-live
-python3 -m src.loop --event retested --proposal dev/proposals/<id>.json \
-  --before-results evals/results/<before-live>.jsonl \
-  --after-results evals/results/<after-live>.jsonl
+python3 -m src.improve scan \
+  --results evals/results/YYYY-MM-DD-live.jsonl \
+  --judge evals/results/YYYY-MM-DD-judge.jsonl
 ```
 
-`dev/loop/ledger.jsonl` adds one row for each step. It has no command that changes or removes an
-earlier row. A reviewer, not an agent, applies every repository change and creates the commit.
+Open the new `dev/loop/review-YYYY-MM-DD.yaml` file and fill `decision` for every case. Add an
+optional `comment` if the later planner needs direction. The command reads only `case_id`,
+`proposal_id`, `decision`, and `comment`; it ignores edits to the displayed evidence and writes the
+decision date itself. It refuses a worksheet with a `TODO` value or a decision other than
+`approved` or `rejected`.
+
+```bash
+python3 -m src.improve decide
+python3 -m src.improve view
+```
+
+`dev/loop/events.jsonl` adds diagnosis and recommendation-decision rows. The command generates
+`dev/loop/cases.jsonl` and `dev/loop/cases.md` from those rows, so one case has one view even if a
+later saved run starts another improvement attempt. The later planner writes a change request only
+after a person approves the recommendation.
+
+For a command check that must not create `dev/loop/` or `dev/proposals/`, set
+`IMPROVEMENT_LOOP_DIR` to a scratch `loop` directory outside this repository. The command writes
+the worksheet, events, and case views there. Leave the setting empty for the normal repository
+location.
+
+```bash
+IMPROVEMENT_LOOP_DIR=/tmp/deploydesk-improvement/loop \
+  python3 -m src.improve scan \
+    --results evals/results/YYYY-MM-DD-live.jsonl \
+    --judge evals/results/YYYY-MM-DD-judge.jsonl
+```
 
 ---
 
@@ -1047,6 +1048,7 @@ read from the environment — no secret ever belongs in the source code.
 | `DATABASE_URL` | using Postgres, or handling action requests | Postgres connection string |
 | `EMBEDDINGS` | optional | `hash` (fast and fake, the default) or `local` (the real model) |
 | `EMBEDDING_MODEL_CACHE` | optional | Where the downloaded embedding model is stored; defaults to `.fastembed` |
+| `IMPROVEMENT_LOOP_DIR` | optional | Scratch loop directory outside this repository for `src.improve`; the default is `dev/loop` |
 | `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8`. This count is load-bearing: changing it changes the evidence the answerer can see. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
@@ -1245,8 +1247,11 @@ A quick reference for every command mentioned above.
 | `python3 -m src.eval --report` | Scores the agent and the baseline over every dataset case, and saves a UTC-timestamped Markdown report plus inspectable per-case JSONL in `evals/results/` |
 | `python3 -m src.eval --use-loaded-index --report` | Checks and scores the index already on disk, then reports the load file and hash without replacing that index first. |
 | `python3 -m src.diagnose --results <path> --judge <path> --runner <name> --report` | Classifies saved eval failures from trace, code checks, and saved judge verdicts. Calls no model. Use `--runner` only for a multi-runner result file. |
-| `python3 -m src.improvement_proposals --diagnosis <path> --case-id <id> --applied-diff <path> --expected-metric <rate> --expected-effect <text> --out dev/proposals/` | Writes one reviewable JSON proposal and a Markdown view. It does not apply the patch. |
-| `python3 -m src.loop --event <step>` | Adds one checked diagnosis, proposal, reviewer decision, or re-test row to `dev/loop/ledger.jsonl`. |
+| `python3 -m src.improve scan --results <path> --judge <path>` | Writes one YAML worksheet and diagnosis rows from saved eval and judge results. It calls no model. |
+| `python3 -m src.improve decide` | Reads one completed YAML worksheet and records dated recommendation decisions. |
+| `python3 -m src.improve view` | Rebuilds the per-case JSONL and Markdown views from `dev/loop/events.jsonl`. |
+| `python3 -m src.improvement_proposals --diagnosis <path> --proposed-change "<text>" --expected-metric <name> --expected-effect "<text>"` | Reads one saved diagnosis record and writes a new intent proposal; use `src.loop` for older patch-first proposal records. |
+| `python3 -m src.loop --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `dev/loop/ledger.jsonl`; it does not read the newer worksheet events. |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |

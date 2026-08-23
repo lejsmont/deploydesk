@@ -55,8 +55,8 @@ flowchart LR
     Judge[review saved eval results<br/>judge.py]
     Validate[choose cases for people<br/>validation.py]
     Diagnose[classify saved failures<br/>diagnose.py]
-    Propose[write a review file<br/>improvement_proposals.py + improvement_artifacts.py]
-    LoopLog[(review history<br/>loop.py + dev/loop/ledger.jsonl)]
+    Improve[write review worksheets<br/>improve.py + improvement_proposals.py<br/>+ schema.py + improvement_artifacts.py]
+    LoopLog[(case history and view<br/>dev/loop/events.jsonl<br/>legacy loop.py ledger)]
   end
 
   Reviewer([a reviewer labels<br/>saved answers])
@@ -87,8 +87,8 @@ flowchart LR
   Labels -- completed decisions --> Validate
   Eval -- saved cases --> Diagnose
   Judge -- saved verdicts --> Diagnose
-  Diagnose -- classified cases --> Propose
-  Propose -- review file --> LoopLog
+  Diagnose -- classified cases --> Improve
+  Improve -- dated transition rows --> LoopLog
 ```
 
 Rounded ends are people and what they get. Cylinders are things that sit on disk between
@@ -179,7 +179,9 @@ ordering in [ADR-0017](adr/0017-retrieval-supersession.md); and the two-list sco
 now put one checked summary line before every chunk while hash-mode loads stay plain by default.
 [ADR-0020](adr/0020-postgresql-summary-load-record.md) records the matching PostgreSQL load row
 that lets both local-embedding stores use those lines. [ADR-0021](adr/0021-self-improvement-loop.md)
-records why saved failures become review files and lifecycle rows instead of request-time actions.
+started the saved review flow; [ADR-0023](adr/0023-proposal-intent-and-case-views.md) replaces its
+patch-first proposal and ledger decisions with a proposal request, an implementer result, and case
+views rebuilt from dated event rows.
 [ADR-0022](adr/0022-runtime-model-provider-registry.md) records why the answerer and judge choose
 their provider, model, request values, and optional model settings at run time.
 
@@ -318,25 +320,27 @@ flowchart LR
 trace, and judge verdicts with ordinary code. It calls no model and does not import the answer
 graph.
 
-### Recording reviewer decisions and the later re-test
+### Writing the per-case improvement view
 ```mermaid
 flowchart LR
-  Diagnoses -- selected case --> Propose[improvement_proposals.py + improvement_artifacts.py]
-  Diff[reviewer patch file] -- read exact patch --> Propose
-  Propose -- write JSON and Markdown --> Proposal[(dev/proposals/*)]
-  Proposal -- record each review step --> Ledger[(loop.py + dev/loop/ledger.jsonl)]
-  Retest[(before and after eval JSONL)] -- calculate totals and changed cases --> Ledger
+  Results[(evals/results/*-live.jsonl)] -- saved answer and trace --> Improve[improve.py]
+  Judge[(evals/results/*-judge.jsonl)] -- saved verdict --> Improve
+  Improve -- write YAML worksheet --> Review[(dev/loop/review-*.yaml)]
+  Reviewer[reviewer] -- fill decision and optional comment --> Review
+  Improve -- add dated rows --> Events[(dev/loop/events.jsonl)]
+  Events -- rebuild by case --> Cases[(dev/loop/cases.jsonl + cases.md)]
+  LegacyLedger[(older patch history<br/>loop.py + dev/loop/ledger.jsonl)]
 ```
-`improvement_proposals.py` writes its JSON record and generated Markdown view only under
-`dev/proposals/`. A `new_regression_test` names a test under `tests/`; it cannot add a frozen
-eval case. The command gives each saved eval and judge run a new lifecycle id, so a later run can
-record another attempt at the same failure.
-A person applies a reviewed patch and creates the commit. `loop.py` then adds the diagnosis,
-proposal, approval or rejection, and re-test rows in order. It never changes an earlier row,
-source code, or evaluation labels. The ledger accepts diagnosis and re-test JSONL only as direct
-files under `evals/results/`, an id-named proposal only under `dev/proposals/`, and an approval
-only after the named full commit id resolves in the local repository. Each evidence path is saved
-from the repository root, so a ledger row never includes a reviewer's home directory.
+`improve.py` turns saved eval and judge data into one YAML worksheet for each diagnosed case. A
+reviewer fills `decision` and may add `comment`; the command reads no displayed question, answer,
+judge evidence, diagnosis, or recommendation. The decision command stops on an unfinished or invalid
+choice, then adds a recommendation-decision row to the history. It never writes a proposal, source
+code, or an eval dataset. `improve.py view` folds the history into one JSON and Markdown record for
+each case, so the saved rows produce the reader view.
+`IMPROVEMENT_LOOP_DIR` can move the worksheet, event, and case files to a scratch `loop`
+directory outside this repository. Without that setting, the directory is `dev/loop/`.
+`loop.py` remains available for existing patch-first records in `dev/loop/ledger.jsonl`; the new
+worksheet flow does not add to that older file.
 
 ### Preparing human labels
 ```mermaid
@@ -930,9 +934,10 @@ copying them, so they can never disagree.
 - [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, checks either reused store against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
 - [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/diagnose.py`](../src/deploydesk/diagnose.py) - classifies one saved eval failure from trace, code, and judge fields. It does not call a model or the answer graph. Contracts: its docstrings.
-- [`src/deploydesk/improvement_artifacts.py`](../src/deploydesk/improvement_artifacts.py) - shares diagnosis selection, artifact-directory checks, and evidence-path cleanup used by offline eval and improvement commands. Contracts: its docstrings.
+- [`src/deploydesk/improvement_artifacts.py`](../src/deploydesk/improvement_artifacts.py) - shares diagnosis selection, artifact-directory checks, evidence-path cleanup, Git patch-file names, and the rules that reject frozen eval-data edits or a `new_regression_test` without a `tests/` file. `eval.py`, `diagnose.py`, `improvement_proposals.py`, `loop.py`, and `schema.py` call it. Contracts: its docstrings.
 - [`src/deploydesk/improvement_proposals.py`](../src/deploydesk/improvement_proposals.py) - writes one structured review file and its generated Markdown view under `dev/proposals/`. It does not apply a patch. Contracts: its docstrings.
 - [`src/deploydesk/loop.py`](../src/deploydesk/loop.py) - adds one checked review transition to the repository ledger and calculates re-test totals from saved JSONL. It does not change an earlier row. Contracts: its docstrings.
+- [`src/deploydesk/improve.py`](../src/deploydesk/improve.py) - writes the typed review worksheet, records dated review events, and rebuilds the per-case views. It does not call a model or change source code. Contracts: its docstrings.
 - [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
@@ -941,6 +946,7 @@ copying them, so they can never disagree.
 - [`src/diagnose.py`](../src/diagnose.py) - keeps the offline `python3 -m src.diagnose` command pointed at the package diagnosis command. Contracts: its docstring.
 - [`src/improvement_proposals.py`](../src/improvement_proposals.py) - keeps the offline `python3 -m src.improvement_proposals` command pointed at the package proposal command. Contracts: its docstring.
 - [`src/loop.py`](../src/loop.py) - keeps the offline `python3 -m src.loop` command pointed at the package ledger command. Contracts: its docstring.
+- [`src/improve.py`](../src/improve.py) - keeps the offline `python3 -m src.improve` command pointed at the package improvement command. Contracts: its docstring.
 - [`src/validate.py`](../src/validate.py) - keeps the human-run `python3 -m src.validate` command pointed at the package validation runner. Contracts: its docstring.
 - [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
 - [`src/summarize_chunks.py`](../src/summarize_chunks.py) - keeps the human-run `python3 -m src.summarize_chunks` command pointed at the package summary command. Contracts: its docstring.

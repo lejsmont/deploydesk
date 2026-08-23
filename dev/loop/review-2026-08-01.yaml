@@ -1,0 +1,59 @@
+# Fill `decision` for every case. `comment` is optional.
+# The command reads case_id, proposal_id, decision, and comment. Edits to
+# anything else are ignored, because the saved event is the record.
+
+- case_id: ans_refund_first_charge
+  proposal_id: c2da9ed3-7bce-571b-8187-3c34960c07f8
+  question: >
+    Can a new self-service customer get a refund 10 days after the first paid charge
+    if they have 12 resolved tickets?
+  answer_given: >
+    No, a new self-service customer cannot get a refund 10 days after the first paid
+    charge if they have 12 resolved tickets. According to the refunds policy, new
+    self-service customers can request a refund within 14 days of the first paid subscription
+    charge only if the workspace has fewer than 25 resolved tickets. In this scenario,
+    while the 10-day timing is within the 14-day window, the customer's 12 resolved
+    tickets would still meet the eligibility requirement (fewer than 25). However,
+    the question asks about a customer WITH 12 resolved tickets, which is still under
+    the 25-ticket threshold, so they would actually BE eligible for a refund if requested
+    within 14 days. The answer to the specific question as asked is: Yes, they could
+    be eligible, as 12 resolved tickets is fewer than 25.
+  evidence:
+    retrieved_text_supports_answer: unsupported
+  judge_reason: >
+    The policy chunks state refunds are available within 14 days of first charge if
+    resolved tickets are fewer than 25. Here, 10 days is within the window and 12
+    tickets is under 25, so the customer should be eligible (Yes). The answer opens
+    by flatly stating 'No, cannot get a refund' which contradicts the policy, then
+    reverses itself mid-answer to conclude 'Yes, they could be eligible.' This self-contradictory
+    response misstates the policy's clear eligibility outcome in its headline claim,
+    so the answer as given is not properly supported by the retrieved text. No account-specific
+    lookup was required for this hypothetical eligibility question, and no escalation
+    triggers (outage, fraud, duplicate charge, legal threat, signed order form) apply.
+  diagnosis: unsupported_answer
+  recommendation: prompt_patch
+  decision: approved
+  comment: 
+    The answer's initial claim of "No" is unsupported and contradicts the policy. The correct answer should be "Yes, they could be eligible," as 12 resolved tickets is fewer than 25 and 10 days is within the 14-day window. Agent should review the entire response before sending it for any contradictions or inconsistencies.
+- case_id: ans_plan_features
+  proposal_id: cbae3ec3-438e-5647-a15b-39f48d9ac46c
+  question: >
+    Which plan includes SLA tracking and audit logs?
+  answer_given: >
+    The Scale plan includes both SLA tracking and audit logs. According to the plans
+    documentation, Scale workspaces add controls used by larger support teams, including
+    audit logs, advanced routing, sandbox workspaces, and priority support. Additionally,
+    Growth workspaces add service-level agreement tracking, which means Scale (being
+    the highest tier) also includes this feature.
+  evidence:
+    retrieved_text_supports_answer: unsupported
+  judge_reason: >
+    The retrieved chunks state Growth adds SLA tracking and Scale adds audit logs,
+    advanced routing, sandbox workspaces, and priority support, but nowhere do they
+    state that Scale inherits or includes SLA tracking from Growth. The answer's claim
+    that Scale includes SLA tracking is an unsupported inference presented as fact,
+    not confirmed by the policy text.
+  diagnosis: unsupported_answer
+  recommendation: prompt_patch
+  decision: rejected
+  comment: null

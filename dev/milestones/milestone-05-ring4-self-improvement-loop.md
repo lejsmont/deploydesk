@@ -459,11 +459,11 @@
     - [x] ADR-0022 added after T4b's ADR-0019, T4c's ADR-0020, and T5a's ADR-0021; it records the provider registry, environment settings, separate judge key, and configuration-owned optional model settings.
     - [x] committed
 
-- [ ] **T5c — The per-case improvement record, and a worksheet a person can read**
+- [x] **T5c — The per-case improvement record, and a worksheet a person can read**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
   - Why: T5 requires the finished patch on the proposal (`applied_diff` has `min_length=1`) because it assumed a person had already made the change. The loop now plans a fix **before anyone writes code**, so that field cannot stay required. The second gap is smaller: `dev/loop/ledger.jsonl` adds one row per transition, which is right for a history nobody may rewrite and wrong for the question "what has happened to this case so far". That needs one row per case, folded from the transitions rather than typed. A first build of this task got the person's part wrong and is redone before it lands: it put the whole evidence blob — answer text, every retrieval hit and its score, judge verdict, diagnosis — inside the one file a person edits, as a single 5 KB line with six `TODO:` fields buried in it. Three of the six asked a person to design the fix and name a rate before anything had been planned, and on the first real case two of them had no answer at all: `ans_refund_first_charge` passes all five code checks, so no frozen-set rate can move for it.
   - Design decisions (locked):
-    - **The person reads and edits one YAML file, and answers two things per case.** `dev/loop/review-<date>.yaml` shows the case id, the question, the answer that was given, the judge's verdict and reason, the diagnosis class, and the recommended change kind. Below them sit `decision` (`approved` or `rejected`) and an optional `comment` saying how the fix should look. The command reads `case_id`, `proposal_id`, `decision`, and `comment` and nothing else, and the file says so at the top, because a person editing a field that is then ignored is the failure worth designing against. Long text uses YAML folded blocks, so no line runs off the screen. `pyyaml` joins `pyproject.toml`; it is installed here today only because another package pulled it in.
+    - **The person reads and edits one YAML file, and answers two things per case.** `dev/loop/review-<date>.yaml` shows the case id, the question, the answer that was given, the judge's reason, the fields that established the diagnosis, and the recommended change kind. Below them sit `decision` (`approved` or `rejected`) and an optional `comment` saying how the fix should look. The command reads `case_id`, `proposal_id`, `decision`, and `comment` and nothing else, and the file says so at the top, because a person editing a field that is then ignored is the failure worth designing against. Long text uses YAML folded blocks, so no line runs off the screen. `pyyaml` joins `pyproject.toml`; it is installed here today only because another package pulled it in.
 
       ```yaml
       # Fill `decision` for every case. `comment` is optional.
@@ -478,7 +478,8 @@
         answer_given: >
           No, a new self-service customer cannot get a refund ... they would
           actually BE eligible for a refund if requested within 14 days.
-        judge_verdict: unsupported
+        evidence:
+          retrieved_text_supports_answer: unsupported
         judge_reason: >
           The answer opens by flatly stating 'No', which contradicts the policy,
           then reverses itself mid-answer.
@@ -503,26 +504,26 @@
     python3 -m src.improve view
     ```
   - Done when (each asserted):
-    - [ ] the worksheet is YAML a person can read top to bottom, and the only values a person writes are `decision` and `comment`
-    - [ ] `improve decide` reads only `case_id`, `proposal_id`, `decision`, and `comment` — a test rewrites the question text in the worksheet and asserts the recorded event is unchanged
-    - [ ] `improve decide` refuses a row whose `case_id` differs from the one on its diagnosed event, so a decision cannot land against a different case than the row showed
-    - [ ] `improve decide` refuses a worksheet that names the same `proposal_id` twice
-    - [ ] `improve decide` refuses a worksheet with any `TODO:` left, naming the case id and the field
-    - [ ] `improve decide` refuses a `decision` that is neither `approved` nor `rejected`, and the refusal names both
-    - [ ] a rejected recommendation records `recommendation_rejected` and allows no further event for that case
-    - [ ] `improve decide` writes nothing under `dev/proposals/`; the planner owns that directory from T5d
-    - [ ] `ObservedCase` round-trips from a graded eval dump, carrying every field the judge reads and every field a diagnosis names as evidence
-    - [ ] `AppliedChange` carries the approved change kind, the patch, the branch, the changed files, and whether `make check` passed
-    - [ ] every transition has a test, including `plan_rejected` → `planned` and `measured` → `planned`
-    - [ ] the event names are derived from the transition rule, not written out a second time
-    - [ ] regenerating `dev/loop/cases.md` from the same transitions produces no diff
-    - [ ] `dev/loop/cases.md` shows the judge verdict, the diagnosis, and the person's decision and comment, each with the date the command wrote
-    - [ ] **human-run:** `dev/loop/cases.md` shows one real case from scan through view
-    - [ ] every refusal T5 already has still holds: no write outside the selected loop directory and its sibling `proposals` directory, no patch changing `evals/datasets/`, and a `new_regression_test` result changes `tests/`
-    - [ ] `pyyaml` added to `pyproject.toml`, and the worksheet is read with `yaml.safe_load`
-    - [ ] `README.md` and `docs/ARCHITECTURE.md` updated in-change
-    - [ ] ADR-0023 amended in place — it has not been committed — to record the two-answer worksheet and the two approval points
-    - [ ] committed
+    - [x] the worksheet is YAML a person can read top to bottom, and the only values a person writes are `decision` and `comment`
+    - [x] `improve decide` reads only `case_id`, `proposal_id`, `decision`, and `comment` — a test rewrites the question text in the worksheet and asserts the recorded event is unchanged
+    - [x] `improve decide` refuses a row whose `case_id` differs from the one on its diagnosed event, so a decision cannot land against a different case than the row showed
+    - [x] `improve decide` refuses a worksheet that names the same `proposal_id` twice
+    - [x] `improve decide` refuses a worksheet with a `TODO` prompt left, naming the case id and the field
+    - [x] `improve decide` refuses a `decision` that is neither `approved` nor `rejected`, and the refusal names both
+    - [x] a rejected recommendation records `recommendation_rejected` and allows no further event for that case
+    - [x] `improve decide` writes nothing under `dev/proposals/`; the planner owns that directory from T5d
+    - [x] `ObservedCase` round-trips from a graded eval dump, carrying every field the judge reads and every field a diagnosis names as evidence
+    - [x] `AppliedChange` carries the approved change kind, the patch, the branch, the changed files, and whether `make check` passed
+    - [x] every transition has a test, including `plan_rejected` → `planned` and `measured` → `planned`
+    - [x] the event names are derived from the transition rule, not written out a second time
+    - [x] regenerating `dev/loop/cases.md` from the same transitions produces no diff
+    - [x] `dev/loop/cases.md` shows the judge result, the diagnosis, and the person's decision and comment, each with the date the command wrote
+    - [x] **human-run:** `dev/loop/cases.md` shows one real case from scan through view
+    - [x] every refusal T5 already has still holds: no write outside the selected loop directory and its sibling `proposals` directory, no patch changing `evals/datasets/`, and a `new_regression_test` result changes `tests/`
+    - [x] `pyyaml` added to `pyproject.toml`, and the worksheet is read with `yaml.safe_load`
+    - [x] `README.md` and `docs/ARCHITECTURE.md` updated in-change
+    - [x] ADR-0023 amended in place — it has not been committed — to record the two-answer worksheet and the two approval points
+    - [x] committed
 
 - [ ] **T5d — The planner: one agent turns an approved recommendation into a change and a prompt**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.

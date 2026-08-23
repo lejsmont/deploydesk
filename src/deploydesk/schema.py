@@ -16,6 +16,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
+from deploydesk.improvement_artifacts import changed_patch_paths, require_allowed_change_paths
 from deploydesk.llm import LLMUsage
 from deploydesk.retrieval.store import DocumentStatus
 
@@ -74,8 +75,21 @@ ProposalChangeKind = Literal[
     "doc_gap_fill",
 ]
 LoopEventType = Literal["diagnosed", "proposed", "approved", "rejected", "retested"]
+ImprovementEventType = Literal[
+    "diagnosed",
+    "recommendation_approved",
+    "recommendation_rejected",
+    "planned",
+    "plan_approved",
+    "plan_rejected",
+    "implemented",
+    "measured",
+    "closed",
+]
+ReviewDecisionType = Literal["approved", "rejected"]
 PROPOSAL_CHANGE_KINDS: tuple[ProposalChangeKind, ...] = get_args(ProposalChangeKind)
 LOOP_EVENT_TYPES: tuple[LoopEventType, ...] = get_args(LoopEventType)
+IMPROVEMENT_EVENT_TYPES: tuple[ImprovementEventType, ...] = get_args(ImprovementEventType)
 
 
 class Citation(BaseModel):
@@ -365,6 +379,134 @@ class CaseResult(BaseModel):
     latency_ms: float
 
 
+class ObservedCase(BaseModel):
+    """A saved support answer in the form used by the improvement loop.
+
+    The eval conversion keeps every field the offline judge and diagnosis read.
+    The later deployed-log importer uses the same shape; its eval-only fields are
+    empty or ``None`` because deployed traffic has no frozen-dataset labels.
+
+    Attributes:
+        case_id: Stable identifier for this saved support interaction.
+        source: Producer that supplied the saved interaction.
+        source_runner: Eval runner name, or the importer name for service traffic.
+        category: Eval category when the source supplied one.
+        question: Original customer question saved for later review.
+        answer_text: Customer-facing answer that the judge reviewed.
+        answer_confidence: Confidence returned with the answer.
+        expects_escalation: Human label from an eval case, absent for service traffic.
+        needs_escalation: Whether the answer path sent the case to a person.
+        escalation_error: Direction of an eval escalation mismatch.
+        checks: Code-based eval checks used by diagnosis.
+        passed: Whether every saved code-based eval check passed.
+        retrieved_chunk_ids: Policy chunks available to the answer path.
+        expected_chunk_ids: Eval chunks the source case expected retrieval to find.
+        wanted_chunk_ranks: Saved ranks for expected chunks in the candidate list.
+        citations: Chunks cited by the saved answer.
+        tool_names: Read-only tool names recorded in the trace.
+        trace: Saved retrieval and tool-call trace used by the judge.
+    """
+
+    case_id: str
+    source: Literal["eval", "traffic"]
+    source_runner: str
+    category: str | None = None
+    question: str
+    answer_text: str
+    answer_confidence: float
+    expects_escalation: bool | None = None
+    needs_escalation: bool
+    escalation_error: Literal["none", "missed", "over"] | None = None
+    checks: dict[str, bool] = Field(default_factory=dict)
+    passed: bool | None = None
+    retrieved_chunk_ids: list[str]
+    expected_chunk_ids: list[str] = Field(default_factory=list)
+    wanted_chunk_ranks: list[WantedChunkRank] = Field(default_factory=list)
+    citations: list[Citation]
+    tool_names: list[str] = Field(default_factory=list)
+    trace: AnswerTrace
+
+    @model_validator(mode="after")
+    def require_source_specific_evidence(self) -> Self:
+        """Require eval evidence only for records created from a graded eval run.
+
+        Returns:
+            The validated saved case.
+
+        Raises:
+            ValueError: If an eval record omits its grading evidence or a traffic
+                record carries frozen-eval labels and checks.
+        """
+
+        if self.source == "eval":
+            missing_fields = [
+                field_name
+                for field_name, value in (
+                    ("expects_escalation", self.expects_escalation),
+                    ("escalation_error", self.escalation_error),
+                    ("checks", self.checks),
+                    ("passed", self.passed),
+                )
+                if value is None or value == {}
+            ]
+            if missing_fields:
+                raise ValueError(
+                    "eval observed cases require: " + ", ".join(missing_fields)
+                )
+        else:
+            carried_eval_fields = [
+                field_name
+                for field_name, value, empty_value in (
+                    ("expects_escalation", self.expects_escalation, None),
+                    ("escalation_error", self.escalation_error, None),
+                    ("checks", self.checks, {}),
+                    ("passed", self.passed, None),
+                    ("expected_chunk_ids", self.expected_chunk_ids, []),
+                    ("wanted_chunk_ranks", self.wanted_chunk_ranks, []),
+                )
+                if value != empty_value
+            ]
+            if carried_eval_fields:
+                raise ValueError(
+                    "traffic observed cases must not carry eval fields: "
+                    + ", ".join(carried_eval_fields)
+                )
+        return self
+
+    @classmethod
+    def from_case_result(cls, result: CaseResult) -> ObservedCase:
+        """Convert one graded eval row into the loop's shared input record.
+
+        Args:
+            result: Stored eval result that an offline judge can read.
+
+        Returns:
+            An eval-source record carrying the question, answer, escalation data,
+            retrieved chunks, citations, and trace from ``result``.
+        """
+
+        return cls(
+            case_id=result.case_id,
+            source="eval",
+            source_runner=result.runner,
+            category=result.category,
+            question=result.question,
+            answer_text=result.answer_text,
+            answer_confidence=result.answer_confidence,
+            expects_escalation=result.expects_escalation,
+            needs_escalation=result.needs_escalation,
+            escalation_error=result.escalation_error,
+            checks=result.checks,
+            passed=result.passed,
+            retrieved_chunk_ids=result.retrieved_chunk_ids,
+            expected_chunk_ids=result.expected_chunk_ids,
+            wanted_chunk_ranks=result.wanted_chunk_ranks,
+            citations=result.citations,
+            tool_names=result.tool_names,
+            trace=result.trace,
+        )
+
+
 class JudgeCaseResult(BaseModel):
     """One saved judge verdict joined to its stored eval result.
 
@@ -438,7 +580,7 @@ class ImprovementProposal(BaseModel):
         change_kind: One reviewed type of repository change.
         evidence_case_ids: Saved eval cases that justify the request.
         evidence_fields: Stored record fields a reviewer can inspect.
-        applied_diff: Patch supplied by a reviewer after applying the change.
+        proposed_change: Short description of the repository change to review.
         expected_metric: Frozen-set metric expected to move after the approved patch.
         expected_effect: Reviewer statement of how the metric should move.
     """
@@ -448,12 +590,218 @@ class ImprovementProposal(BaseModel):
     change_kind: ProposalChangeKind
     evidence_case_ids: list[str]
     evidence_fields: list[str]
-    # why: An empty patch would give a reviewer no concrete repository change to inspect.
-    applied_diff: str = Field(min_length=1)
+    # why: A proposal exists before code, so the reviewer needs its planned change in words.
+    proposed_change: str = Field(min_length=1)
     # why: A named metric makes the later re-test falsify a concrete prediction.
     expected_metric: str = Field(min_length=1)
     # why: An empty effect would hide what the later frozen-set re-test is meant to measure.
     expected_effect: str = Field(min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_patch_first_proposals(cls, value: object) -> object:
+        """Give a saved patch-first proposal a readable intent during parsing.
+
+        Args:
+            value: JSON object read from a proposal file.
+
+        Returns:
+            The original object, or a copy with intent added for an older proposal.
+        """
+
+        if not isinstance(value, dict) or "proposed_change" in value:
+            return value
+        applied_diff = value.get("applied_diff")
+        if not isinstance(applied_diff, str) or not applied_diff.strip():
+            return value
+        upgraded = dict(value)
+        upgraded["proposed_change"] = "Review the patch stored with this earlier proposal."
+        return upgraded
+
+
+class AppliedChange(BaseModel):
+    """Code returned by an implementer after a person approved a proposal.
+
+    Attributes:
+        change_kind: Approved kind of repository change that produced this patch.
+        applied_diff: Exact patch produced on the approved branch.
+        branch: Branch where the implementer made the change.
+        changed_files: Repository-relative files named by the returned patch.
+        make_check_passed: Whether the implementer reported a clean quality gate.
+    """
+
+    change_kind: ProposalChangeKind
+    applied_diff: str = Field(min_length=1)
+    branch: str = Field(min_length=1)
+    changed_files: list[str] = Field(min_length=1)
+    make_check_passed: bool
+
+    @model_validator(mode="after")
+    def reject_disallowed_changes(self) -> Self:
+        """Reject returned patches that change frozen data or miss a required test.
+
+        Returns:
+            The validated implementer record.
+
+        Raises:
+            ValueError: If changed files or Git patch headers name ``evals/datasets/``,
+                a regression-test change names no file under ``tests/``, or
+                ``changed_files`` differs from the Git patch headers.
+        """
+
+        patch_paths = changed_patch_paths(self.applied_diff)
+        if set(self.changed_files) != patch_paths:
+            raise ValueError("changed_files must match the paths named by the applied diff")
+        require_allowed_change_paths(
+            patch_paths,
+            change_kind=self.change_kind,
+            record_name="applied changes",
+        )
+        return self
+
+
+class ReviewDecisionDraft(BaseModel):
+    """The four worksheet values the decision command reads.
+
+    Attributes:
+        case_id: Case id copied from the diagnosed event for a cross-check.
+        proposal_id: Lifecycle id copied from the diagnosed event.
+        decision: Approval or rejection choice, or the worksheet prompt.
+        comment: Optional reviewer note about the change the planner should consider.
+    """
+
+    case_id: str = Field(min_length=1)
+    proposal_id: UUID
+    decision: str
+    comment: str | None = None
+
+
+class ReviewDecision(BaseModel):
+    """A completed human review decision recorded in the event history.
+
+    Attributes:
+        decision: Whether the person approved or rejected the recommendation or plan.
+        comment: Optional reviewer note kept with the dated decision.
+        decided_at: UTC time assigned by the decision command.
+    """
+
+    decision: ReviewDecisionType
+    comment: str | None = None
+    decided_at: datetime
+
+
+class ImprovementEvent(BaseModel):
+    """One dated transition that the generated per-case view folds.
+
+    Attributes:
+        proposal_id: Stable lifecycle identifier from the diagnosis.
+        case_id: Saved case whose improvement work this event records.
+        event_type: One step in the saved improvement lifecycle.
+        recorded_at: UTC time the command appended this event.
+        observed_case: Saved eval or traffic data on a diagnosed event.
+        judge_result: Offline judge verdict on a diagnosed event.
+        diagnosis: Rule-based classification on a diagnosed event.
+        proposal: Change intent on a planned event.
+        decision: Human decision on a recommendation or plan review event.
+    """
+
+    proposal_id: UUID
+    case_id: str
+    event_type: ImprovementEventType
+    recorded_at: datetime
+    observed_case: ObservedCase | None = None
+    judge_result: JudgeCaseResult | None = None
+    diagnosis: DiagnosisRecord | None = None
+    proposal: ImprovementProposal | None = None
+    decision: ReviewDecision | None = None
+
+    @model_validator(mode="after")
+    def require_event_data(self) -> Self:
+        """Require the source data that makes each event readable by itself.
+
+        Returns:
+            The validated event.
+
+        Raises:
+            ValueError: If an event omits its required record or joins another case.
+        """
+
+        if self.event_type == "diagnosed":
+            if self.observed_case is None or self.judge_result is None or self.diagnosis is None:
+                raise ValueError("a diagnosed event requires observed_case, judge_result, and diagnosis")
+        elif self.event_type == "planned" and self.proposal is None:
+            raise ValueError("a planned event requires proposal")
+        elif self.event_type in {
+            "recommendation_approved",
+            "recommendation_rejected",
+            "plan_approved",
+            "plan_rejected",
+        }:
+            if self.decision is None:
+                raise ValueError(f"an {self.event_type} event requires decision")
+            expected_decision = "approved" if self.event_type.endswith("approved") else "rejected"
+            if self.decision.decision != expected_decision:
+                raise ValueError("event type must match the review decision")
+        for record_case_id in (
+            self.observed_case.case_id if self.observed_case is not None else None,
+            self.judge_result.case_id if self.judge_result is not None else None,
+            self.diagnosis.case_id if self.diagnosis is not None else None,
+        ):
+            if record_case_id is not None and record_case_id != self.case_id:
+                raise ValueError("event records must name the event case id")
+        if self.diagnosis is not None and self.diagnosis.id != self.proposal_id:
+            raise ValueError("diagnosed event proposal id must match its diagnosis id")
+        if self.proposal is not None and self.proposal.id != self.proposal_id:
+            raise ValueError("planned event proposal id must match its proposal id")
+        return self
+
+
+class CaseImprovementLifecycle(BaseModel):
+    """One generated lifecycle within a per-case improvement record.
+
+    Attributes:
+        proposal_id: Lifecycle identifier shared by the event rows.
+        observed_case: Saved answer the judge and diagnosis reviewed.
+        judge_result: Offline verdict attached to the answer.
+        diagnosis: Rule-based class and evidence fields.
+        diagnosed_at: Time the diagnosis event was added.
+        recommendation_decision: Human decision about whether a planner should act.
+        recommendation_decided_at: Time the recommendation decision was added.
+        proposal: Planned change when a planner has supplied one.
+        planned_at: Time the planned event was added.
+        plan_decision: Human decision about whether the planned change should proceed.
+        plan_decided_at: Time the plan decision was added.
+        implemented_at: Time the implementer returned the approved change.
+        measured_at: Time a frozen-set re-test was recorded.
+        closed_at: Time the lifecycle was closed.
+    """
+
+    proposal_id: UUID
+    observed_case: ObservedCase
+    judge_result: JudgeCaseResult
+    diagnosis: DiagnosisRecord
+    diagnosed_at: datetime
+    recommendation_decision: ReviewDecision | None = None
+    recommendation_decided_at: datetime | None = None
+    proposal: ImprovementProposal | None = None
+    planned_at: datetime | None = None
+    plan_decision: ReviewDecision | None = None
+    plan_decided_at: datetime | None = None
+    implemented_at: datetime | None = None
+    measured_at: datetime | None = None
+    closed_at: datetime | None = None
+
+
+class CaseImprovementRecord(BaseModel):
+    """One generated view of every saved improvement lifecycle for one case.
+
+    Attributes:
+        case_id: Saved case represented by the folded event rows.
+        lifecycles: Every run-specific lifecycle for this case in event-file order.
+    """
+
+    case_id: str
+    lifecycles: list[CaseImprovementLifecycle] = Field(min_length=1)
 
 
 class MetricSnapshot(BaseModel):
