@@ -457,112 +457,161 @@
     - [x] `openai` added to `pyproject.toml`; `.env.example` and the README variable table carry every new name and mark which are optional
     - [x] `docs/ARCHITECTURE.md` updated in-change: `llm.py`'s module-map line names the registry, and the five call sites build through it
     - [x] ADR-0022 added after T4b's ADR-0019, T4c's ADR-0020, and T5a's ADR-0021; it records the provider registry, environment settings, separate judge key, and configuration-owned optional model settings.
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T5c — The per-case improvement record, and one worksheet a person fills**
+- [ ] **T5c — The per-case improvement record, and a worksheet a person can read**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
-  - Why: T5 requires the finished patch on the proposal (`applied_diff` has `min_length=1`) because it assumed a person had already made the change. The new loop proposes a fix **before anyone writes code**, so that field cannot stay required — and that single assumption is the only thing in T5 the new shape breaks. The second gap is smaller: `dev/loop/ledger.jsonl` adds one row per transition, which is right for a history nobody may rewrite and wrong for the question "what has happened to this case so far". That needs one row per case, folded from the transitions rather than typed.
+  - Why: T5 requires the finished patch on the proposal (`applied_diff` has `min_length=1`) because it assumed a person had already made the change. The loop now plans a fix **before anyone writes code**, so that field cannot stay required. The second gap is smaller: `dev/loop/ledger.jsonl` adds one row per transition, which is right for a history nobody may rewrite and wrong for the question "what has happened to this case so far". That needs one row per case, folded from the transitions rather than typed. A first build of this task got the person's part wrong and is redone before it lands: it put the whole evidence blob — answer text, every retrieval hit and its score, judge verdict, diagnosis — inside the one file a person edits, as a single 5 KB line with six `TODO:` fields buried in it. Three of the six asked a person to design the fix and name a rate before anything had been planned, and on the first real case two of them had no answer at all: `ans_refund_first_charge` passes all five code checks, so no frozen-set rate can move for it.
   - Design decisions (locked):
-    - **The proposal splits in two.** `ImprovementProposal` keeps the intent — class, change kind, evidence, expected metric and effect — and gains `proposed_change`, a sentence or two saying what to do. A new `AppliedChange` carries what the implementer produced: the diff, the branch, the changed files, whether `make check` passed. A proposal written before any code exists cannot carry a diff, and pretending otherwise is exactly what forced a person to write the patch first.
+    - **The person reads and edits one YAML file, and answers two things per case.** `dev/loop/review-<date>.yaml` shows the case id, the question, the answer that was given, the judge's verdict and reason, the diagnosis class, and the recommended change kind. Below them sit `decision` (`approved` or `rejected`) and an optional `comment` saying how the fix should look. The command reads `case_id`, `proposal_id`, `decision`, and `comment` and nothing else, and the file says so at the top, because a person editing a field that is then ignored is the failure worth designing against. Long text uses YAML folded blocks, so no line runs off the screen. `pyyaml` joins `pyproject.toml`; it is installed here today only because another package pulled it in.
+
+      ```yaml
+      # Fill `decision` for every case. `comment` is optional.
+      # The command reads case_id, proposal_id, decision, and comment. Edits to
+      # anything else are ignored, because the saved event is the record.
+
+      - case_id: ans_refund_first_charge
+        proposal_id: c2da9ed3-7bce-571b-8187-3c34960c07f8
+        question: >
+          Can a new self-service customer get a refund 10 days after the first
+          paid charge if they have 12 resolved tickets?
+        answer_given: >
+          No, a new self-service customer cannot get a refund ... they would
+          actually BE eligible for a refund if requested within 14 days.
+        judge_verdict: unsupported
+        judge_reason: >
+          The answer opens by flatly stating 'No', which contradicts the policy,
+          then reverses itself mid-answer.
+        diagnosis: unsupported_answer
+        recommendation: prompt_patch
+
+        decision: TODO      # approved | rejected
+        comment:            # optional: how the fix should look
+      ```
+    - **Everything a person does not decide stays in the event file.** The full `ObservedCase`, the judge record, and the diagnosis are written to `dev/loop/events.jsonl` by the scan and are never read back from the worksheet. This is what `validation.py sample` already does for the 26 judge labels: a readable file for the person, the evidence kept somewhere else.
+    - **The proposal splits in two, and a person types neither half.** `ImprovementProposal` carries the intent — class, change kind, evidence, proposed change, expected metric and effect — and the planner in T5d writes it. `AppliedChange` carries what the implementer produced: the approved change kind, the patch, the branch, the changed files, whether `make check` passed. A plan written before any code exists cannot carry a patch, and pretending otherwise is what forced a person to write the patch first.
     - **One input type, two producers.** `ObservedCase` is what the loop reads. The eval runner produces it from a graded dump; the log importer in T5g produces it from the deployed service. Nothing downstream asks where a case came from, so T5c–T5f need no cloud and no deployed service.
     - **The transitions file keeps its shape; the per-case row is generated from it.** `dev/loop/events.jsonl` only gains rows. `dev/loop/cases.jsonl` and `dev/loop/cases.md` are folded from those rows by command, and a test asserts regenerating produces no diff. Hand-editing a folded view would let the history and the view disagree, and the history is the one nobody may rewrite.
-    - **Exactly one file ever asks a person to type, and it arrives with the slots already in it.** `dev/loop/review-<date>.jsonl` carries every field, with the literal text `TODO:` and the allowed values written inside each slot a person must fill. The command refuses a worksheet with any `TODO:` left and names the case id and the field. This copies `validation.py sample`, which already works for the 26 judge labels.
-    - **Dates are written by the command, never typed.** `decided_at` fills itself when the approval runs.
+    - **Two approvals per case, and a way back to the planner.** The person first says whether the recommendation is worth acting on, and later whether the planner's actual change is the right one. A rejected plan returns to the planner, and a measurement that made the numbers worse can return there too, so the lifecycle is no longer one straight line: `diagnosed` → `recommendation_approved` or `recommendation_rejected` → `planned` → `plan_approved` or `plan_rejected` → `implemented` → `measured` → `closed`, where `plan_rejected` and `measured` can both lead back to `planned`.
+    - **Dates are written by the command, never typed.** The decision time fills itself when `improve decide` runs.
   - Steps:
     ```bash
     python3 -m src.improve scan --results evals/results/2026-08-01-live.jsonl \
-                                --judge   evals/results/2026-08-01-judge.jsonl
-    # fill dev/loop/review-<date>.jsonl by hand — no agent takes part in this task
-    python3 -m src.improve approve
+                                --judge   evals/results/2026-08-07-judge.jsonl
+    # open dev/loop/review-<date>.yaml, set `decision` for each case, add `comment` if you want
+    python3 -m src.improve decide
     python3 -m src.improve view
     ```
   - Done when (each asserted):
-    - [ ] `ObservedCase` round-trips from a graded eval dump, carrying every field the judge reads
-    - [ ] a proposal with no diff is valid; `AppliedChange` carries the diff, the branch, the changed files, and whether `make check` passed
-    - [ ] `improve approve` refuses a worksheet with any `TODO:` left, naming the case id and the field — tested separately for the proposal block and the decision block
-    - [ ] `improve approve` refuses a decision whose `expected_behavior` is empty
+    - [ ] the worksheet is YAML a person can read top to bottom, and the only values a person writes are `decision` and `comment`
+    - [ ] `improve decide` reads only `case_id`, `proposal_id`, `decision`, and `comment` — a test rewrites the question text in the worksheet and asserts the recorded event is unchanged
+    - [ ] `improve decide` refuses a row whose `case_id` differs from the one on its diagnosed event, so a decision cannot land against a different case than the row showed
+    - [ ] `improve decide` refuses a worksheet that names the same `proposal_id` twice
+    - [ ] `improve decide` refuses a worksheet with any `TODO:` left, naming the case id and the field
+    - [ ] `improve decide` refuses a `decision` that is neither `approved` nor `rejected`, and the refusal names both
+    - [ ] a rejected recommendation records `recommendation_rejected` and allows no further event for that case
+    - [ ] `improve decide` writes nothing under `dev/proposals/`; the planner owns that directory from T5d
+    - [ ] `ObservedCase` round-trips from a graded eval dump, carrying every field the judge reads and every field a diagnosis names as evidence
+    - [ ] `AppliedChange` carries the approved change kind, the patch, the branch, the changed files, and whether `make check` passed
+    - [ ] every transition has a test, including `plan_rejected` → `planned` and `measured` → `planned`
+    - [ ] the event names are derived from the transition rule, not written out a second time
     - [ ] regenerating `dev/loop/cases.md` from the same transitions produces no diff
-    - [ ] `dev/loop/cases.md` shows one real case with its judge verdict, class, evidence fields, proposal, and decision, each dated
-    - [ ] every refusal T5 already has still holds: nothing written outside `dev/proposals/` and `dev/loop/`, no patch changing `evals/datasets/`
-    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [ ] `dev/loop/cases.md` shows the judge verdict, the diagnosis, and the person's decision and comment, each with the date the command wrote
+    - [ ] **human-run:** `dev/loop/cases.md` shows one real case from scan through view
+    - [ ] every refusal T5 already has still holds: no write outside the selected loop directory and its sibling `proposals` directory, no patch changing `evals/datasets/`, and a `new_regression_test` result changes `tests/`
+    - [ ] `pyyaml` added to `pyproject.toml`, and the worksheet is read with `yaml.safe_load`
+    - [ ] `README.md` and `docs/ARCHITECTURE.md` updated in-change
+    - [ ] ADR-0023 amended in place — it has not been committed — to record the two-answer worksheet and the two approval points
     - [ ] committed
 
-- [ ] **T5d — The proposer: a written fix from the judge's verdict**
+- [ ] **T5d — The planner: one agent turns an approved recommendation into a change and a prompt**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
-  - Why: Diagnose names the class and the evidence fields and stops there. Something has to turn "escalation_error, direction missed, these two fields" into "widen this function, add this test", and T5 made that a person's job. The judge's `reason` already contains most of the argument; an agent reading it plus the recorded evidence can write the proposal, and the five allowed kinds plus the refusals T5 already built keep it in range.
+  - Why: Diagnose names the class and the evidence fields and stops there. Something has to turn "escalation_error, direction missed, these two fields" into "widen this function, add this test, run it like so", and T5 made that a person's job. The judge's `reason` already carries most of the argument, and the person has just said whether the case is worth acting on and may have said how the fix should look. One agent reading those three things can write both the change and the prompt that implements it.
   - Design decisions (locked):
-    - **The procedure lives in `dev/skills/propose-fix.md` and names no tool and no vendor.** AGENTS.md already says skills are tool-agnostic; this is the first time two different vendors read the same one, so a test enforces it. Thin wrappers point each tool at that single file: `.claude/commands/dd-propose.md` committed here, `dev/prompts/codex/dd-propose.md` linked into Codex's prompt directory by one command in the README.
-    - **The proposer writes words, never code and never a diff.** It fills `change_kind`, `proposed_change`, `expected_metric`, and `expected_effect`, and everything it writes goes through the same `build_proposal` checks a person's proposal went through in T5.
-    - **Diagnose stays.** It costs nothing, gives the same answer every run, and hands the proposer named fields instead of prose to re-derive. Replacing it with a model call would pay money for a less repeatable classification.
-    - **The one field a person must write in their own words is `expected_behavior`.** The approval refuses it empty, and refuses it when it repeats `proposed_change` or the judge's reason word for word. In T5f it becomes the expected answer of a new regression test, and a test whose expected answer came from the agent that wrote the fix asserts whatever that agent chose.
+    - **One agent between the person's approval and the implementer.** It reads the diagnosed event, the judge's reason, and the person's comment, then writes the plan. No second agent digests the case first: the judge's reason and the person's comment already carry what a planner needs.
+    - **The procedure lives in `dev/skills/plan-fix.md` and names no tool and no vendor.** AGENTS.md already says skills are tool-agnostic; this is the first time two different vendors read the same one, so a test enforces it. Thin wrappers point each tool at that single file: `.claude/commands/dd-plan.md` committed here, `dev/prompts/codex/dd-plan.md` linked into Codex's prompt directory by one command in the README.
+    - **The planner writes words, never code and never a patch.** It fills `change_kind`, `proposed_change`, `implementer_prompt`, `expected_metric`, and `expected_effect`, and everything it writes goes through the same `build_proposal` checks a person's proposal went through in T5.
+    - **The planner makes the prediction, not the person.** `expected_metric` names one of the six rates the frozen set reports and `expected_effect` says which way it should move. This costs the person nothing, and it means a fix that moved a different number than anyone expected is visible rather than explained away after the fact.
+    - **Diagnose stays.** It costs nothing, gives the same answer every run, and hands the planner named fields instead of prose to re-derive. Replacing it with a model call would pay money for a less repeatable classification.
+    - **The person approves the plan before any code is written.** `improve approve-plan` records `plan_approved` or `plan_rejected`. A rejection carries the person's reason and lets the planner write a second plan for the same case.
   - Steps:
     ```bash
-    python3 -m src.improve scan --results evals/results/<date>-live.jsonl
-    # Claude Code:  /dd-propose dev/loop/review-<date>.jsonl
-    # Codex:        /dd-propose dev/loop/review-<date>.jsonl
-    python3 -m src.improve approve
+    # Claude Code:  /dd-plan <case-id>
+    # Codex:        /dd-plan <case-id>
+    python3 -m src.improve approve-plan --case <case-id>
     ```
   - Done when (each asserted):
     - [ ] a test reads every file in `dev/skills/` and fails if it names a tool or a vendor. One file breaks it today — `dev/skills/review-pr.md` line 1 reads `(reviewer = Claude Code, Plan Mode)`, and `CLAUDE.md` already says the same thing, so delete the parenthesis rather than weaken the test
-    - [ ] both wrappers point at the one skill file and add nothing but the worksheet path
-    - [ ] a proposal naming a change kind outside the five is refused, and the refusal lists the five
-    - [ ] a proposal whose expected metric is not a rate the frozen set reports is refused, and the refusal lists the rates
-    - [ ] `improve approve` refuses an `expected_behavior` that repeats `proposed_change` or the judge's reason
+    - [ ] both wrappers point at the one skill file and add nothing but the case id
+    - [ ] a plan naming a change kind outside the five is refused, and the refusal lists the five
+    - [ ] a plan whose expected metric is not one of the six rates the frozen set reports is refused, and the refusal lists all six: `passed`, `check.answer_groundedness`, `check.citation_support`, `check.escalation_accuracy`, `check.retrieval_hit`, `check.tool_call_correctness`
+    - [ ] a plan is refused unless it names the case the person approved, so a planner cannot answer about a different case
+    - [ ] the plan carries an `implementer_prompt` and no patch — asserted
+    - [ ] `improve approve-plan` records `plan_approved` or `plan_rejected`, and a rejection allows a second `planned` event for the same case
+    - [ ] the plan JSON and its generated Markdown view are written only under `dev/proposals/`
     - [ ] the README documents the one-line Codex install and what to do instead if that version has no custom prompts
+    - [ ] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
-- [ ] **T5e — Hand the approved fix to an implementer, and check what comes back**
+- [ ] **T5e — Hand the approved plan to an implementer, and check what comes back**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
   - Why: The implementer is a different vendor's agent with read and write access to the whole repository. A prompt cannot constrain it — only a check on what it produced can. This task builds the hand-off and the return check, and the return check is where the rules actually live.
   - Design decisions (locked):
     - **A branch, not a worktree.** A new worktree here starts with no `.venv`, no `.chroma`, and no `.env`, all excluded from git — so `make check` falls back to a Python with no dependencies installed, and the mock eval has no index until `python3 -m src.ingest` runs again, once per fix. A branch gives the isolation that matters, which is that nothing reaches master without a person, at no setup cost. Revisit only if two fixes ever run at once.
-    - **The brief is generated, never written by hand.** It carries the failing question, the answer the agent gave, the approved change, the reviewer's `expected_behavior` marked not-to-be-changed, the two commands to run, and the paths it may never touch.
+    - **The brief is the planner's own prompt, not a second summary of it.** `improve brief` writes the approved `implementer_prompt` word for word, then adds the failing question, the answer the agent gave, the two commands to run, and the paths it may never touch. Nothing rewrites the plan between the person approving it and the implementer reading it.
     - **The rules are enforced in `improve ingest`, not in the brief.** It refuses a branch whose diff touches `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/`, and refuses a branch already merged into master. One test per refused path, each shown to fail when the refusal is removed.
     - **The implementer never commits and never runs anything billable.** `make eval-live` and every `gcloud` command stay with the person, matching the rule already in AGENTS.md.
     - **What the implementer runs is free.** `make check` and `python3 -m src.eval --runner product_mock`. The mock runner is label-backed, so it shows nothing broke rather than showing the fix worked; the frozen 53 in T5f shows the fix worked.
   - Steps:
     ```bash
-    python3 -m src.improve approve            # writes the brief and creates the branch
+    python3 -m src.improve brief --case <case-id>   # writes the brief and creates the branch
     # Claude Code:  /dd-implement dev/loop/briefs/<case>.md
     # Codex:        /dd-implement dev/loop/briefs/<case>.md
-    python3 -m src.improve ingest --case <case>
-    git diff master..fix/<case>               # then you review it
+    python3 -m src.improve ingest --case <case-id>
+    git diff master..fix/<case>                     # then you review it
     ```
   - Done when (each asserted):
     - [ ] `improve ingest` refuses a branch touching `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/` — one test per path, each proving the refusal fails when it is removed
     - [ ] `improve ingest` refuses a branch already merged into master
-    - [ ] the brief carries the reviewer's `expected_behavior` word for word and marks it not-to-be-changed
-    - [ ] the recorded `AppliedChange` names the changed files and whether `make check` passed
+    - [ ] the brief carries the approved `implementer_prompt` word for word
+    - [ ] `improve brief` refuses a case whose plan the person has not approved
+    - [ ] the recorded `AppliedChange` names the changed files and whether `make check` passed, and `improve ingest` records an `implemented` event
     - [ ] `dev/skills/implement-approved-fix.md` passes the no-tool-no-vendor test from T5d
-    - [ ] `dev/skills/review-pr.md` gains one line: check the diff against what the approved proposal said it would do
+    - [ ] `dev/skills/review-pr.md` gains one line: check the diff against what the approved plan said it would do
     - [ ] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
-- [ ] **T5f — Close the loop offline: measure it, then stop it coming back**
+- [ ] **T5f — Measure against the baseline, then close the case or send it back**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code · human for the paid re-run.
-  - Why: A fix that moved a number is not finished. It has to be measured on the frozen 53 with the changed cases named, and it has to become a test so the same failure cannot return quietly. This task carries the two done-when items moved out of T5.
+  - Why: A fix that moved a number is not finished. It has to be measured on the frozen 53 next to the run before it, with the changed cases named, and it has to become a test so the same failure cannot return quietly. A fix that made things worse has to be able to go back to the planner instead of being argued into the record.
   - Design decisions (locked):
     - **Two eval sets doing two different jobs.** `evals/datasets/ring1_cases.jsonl` stays at 53 and is the only source of before/after numbers. `evals/datasets/regression_cases.jsonl` gains one case each time the loop closes and runs inside `make check`. Adding cases to the comparison set would change the denominator so no two runs could be compared — and the cases being added are ones just fixed, so the rate would climb on its own.
-    - **The expected answer for a new regression case is the reviewer's `expected_behavior`, recorded before the implementer ran.** `improve close` refuses to run without it. This is the rule that cannot be relaxed: a test whose expected answer came from the agent that wrote the fix passes by construction, and every later run stays green for free.
-    - **One command closes the case.** `improve close` records the before/after, adds the regression case, and records the deploy, reusing `metrics_from_results` and `changed_case_directions` from T5 unchanged.
-    - **Every command ends by saying what happens next.** `improve next` reads the record and says, for each open case, whether it waits on the reviewer, the implementer, or a paid run, and prints the exact next command.
+    - **The person's gate is the whole comparison, not the planner's prediction.** `improve measure` prints all six rates from the run before and the run after, the regression result, and which cases changed direction. The planner's predicted metric is shown beside what actually happened and marked met or not, because a fix that moved a different number is worth seeing — but whether to keep the change is the person's read of everything.
+    - **A worse result goes back to the planner.** `improve replan` records a second `planned` event for the same case. Nothing pushes a person to keep a change that did not work.
+    - **What the fixed answer must contain is asked at close, and it comes from the person.** Not at scan time, when nobody knows whether the case will reach a fix, and never from the agent that wrote the fix — a test whose expectation came from the thing being tested passes for free. `improve close` refuses to run without it and records it word for word.
+    - **Every command ends by saying what happens next.** `improve next` reads the record and says, for each open case, whether it waits on the person, the planner, the implementer, or a paid run, and prints the exact next command.
+  - Open decision — settle this before building the task: an eval case carries no expected answer text. Its fields are `id`, `category`, `question`, `expected_docs`, `expected_chunk_ids`, `expects_escalation`, and `expected_tool_names`, and every check grades one of those. That is why `ans_refund_first_charge` passes all five checks while the judge calls it unsupported: nothing grades what the answer says. `make check` also runs `product_mock`, a label-backed mock LLM, so a check on answer text there would test the mock rather than the answerer. The proposal to confirm: a regression case keeps the existing fields and runs in `make check`, which covers `missing_retrieval`, `wrong_tool`, `tool_failure_mishandled`, and `escalation_error`; for `unsupported_answer` and `weak_prompt` the person's sentence is stored on the case and graded by the offline judge during the paid run, because the judge is the thing here that grades meaning. Either way the sentence is recorded word for word, so what a person expected stays readable even where no free check can assert it.
   - Steps:
     ```bash
-    make eval-live                            # human-run: after metrics on the frozen set
-    python3 -m src.improve close --case <case>
+    make eval-live                                  # human-run: after metrics on the frozen 53
+    python3 -m src.improve measure --case <case-id> \
+      --before evals/results/<before>.jsonl --after evals/results/<after>.jsonl
+    python3 -m src.improve close --case <case-id>   # or: improve replan --case <case-id>
     python3 -m src.improve next
     ```
   - Done when (each asserted):
-    - [ ] `improve close` refuses an empty `expected_behavior`
+    - [ ] `improve measure` prints all six frozen-53 rates before and after, the regression result, and the cases that changed direction, and records a `measured` event
+    - [ ] the planner's predicted metric is shown next to what happened and marked met or not
+    - [ ] `improve replan` records a second `planned` event for the same case
+    - [ ] `improve close` refuses to run without the person's sentence about what the fixed answer must contain
     - [ ] `improve close` writes only to `evals/datasets/regression_cases.jsonl`; a test proves it never writes the frozen 53
     - [ ] the new regression case fails on the commit before the fix and passes on the commit after — both asserted
     - [ ] `make check` runs the regression set
     - [ ] `improve next` names, for each open case, who it waits on and the exact next command
-    - [ ] **one real diagnosed failure goes end-to-end** — a saved failure, a proposal an agent wrote, a person's approval, code a second agent wrote, a person's second approval, and a re-measure on the frozen 53 — with **before/after metrics published** in the README and `LEARNINGS.md` *(moved from T5)*
+    - [ ] **one real diagnosed failure goes end-to-end** — a saved failure, a person's approval of the recommendation, a plan an agent wrote, a person's approval of that plan, code a second agent wrote, and a re-measure on the frozen 53 — with **before/after metrics published** in the README and `LEARNINGS.md` *(moved from T5)*
     - [ ] every published before/after figure is traceable to a row in `dev/loop/cases.jsonl` *(moved from T5)*
     - [ ] the before/after names which cases changed and in which direction
-    - [ ] ADR added, superseding ADR-0021 (Context: the loop as built needs a person to write the patch before a proposal can exist · Decision: the proposal carries intent only, an agent writes it, a second agent writes the code, and a person approves at both points · Alternatives: keep a person writing every patch [the loop only records work, it does not do any]; let one agent both propose and implement with no approval between [nothing stops it choosing an easy fix over a right one]; let the implementing agent commit [the never-auto-commit rule exists for this] · Consequences: two approval points per case instead of one, and every proposal must be readable before any code exists)
-    - [ ] ADR added: the regression set is separate from the comparison set (Context: closing the loop wants to add the fixed case to the eval set · Decision: a second growing file, run in `make check`, while the 53 stay fixed · Alternatives: add to the 53 [no two runs comparable, and the rate climbs on its own] · Consequences: the expected answer comes from the reviewer, never from the agent that wrote the fix)
+    - [ ] ADR added: the regression set is separate from the comparison set (Context: closing the loop wants to add the fixed case to the eval set · Decision: a second growing file, run in `make check`, while the 53 stay fixed · Alternatives: add to the 53 [no two runs comparable, and the rate climbs on its own] · Consequences: what the answer must contain comes from the person, never from the agent that wrote the fix)
     - [ ] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
@@ -626,20 +675,21 @@
   - Why: T5c–T5g build the loop and prove each piece with tests; nothing so far proves the pieces work together on a failure nobody wrote a case for. This is the only task that produces the claim the ring is for, and it needs the deployed service from T6 in front of it.
   - Design decisions (locked):
     - **The failure has to come from real traffic, not from the eval set.** Ask the deployed service enough real support questions to produce one the judge objects to. A failure picked from the 53 would prove the machinery and skip the part that matters, which is that the loop finds problems nobody predicted.
-    - **Neither agent may be told the answer.** The proposer sees the judge's verdict and the recorded evidence. The implementer sees the brief. If you find yourself writing the fix into the note field, the run has proved nothing and should start again.
-    - **One case is enough, and a rejected proposal still counts.** If the proposer suggests something wrong and you reject it, that is the approval gate working, and the record should show it. Publish it either way.
+    - **Neither agent may be told the answer.** The planner sees the judge's verdict, the recorded evidence, and your comment. The implementer sees the brief. If you find yourself writing the fix into the comment field, the run has proved nothing and should start again.
+    - **One case is enough, and a rejected plan still counts.** If the planner suggests something wrong and you reject it, that is the approval gate working, and the record should show it. Publish it either way.
   - Steps:
     ```bash
     # ask the deployed service real questions, then:
     gcloud logging read '...' --project deploydesk --format json > /tmp/dd-log.json
     python3 -m src.improve scan --logs /tmp/dd-log.json
-    # /dd-propose … then you decide … then /dd-implement … then you review
+    python3 -m src.improve decide                 # you approve the recommendation
+    # /dd-plan … then improve approve-plan … then /dd-implement … then you review
     python3 -m src.improve ingest --case <case>
     make eval-live
     python3 -m src.improve close --case <case> --revision <new revision id>
     ```
   - Done when (each asserted):
-    - [ ] one failure from live traffic goes all the way round: judged, classified, proposed by an agent, approved by you, coded by a second agent, approved by you again, measured on the frozen 53, added as a regression test, and live on a new Cloud Run revision
+    - [ ] one failure from live traffic goes all the way round: judged, classified, the recommendation approved by you, planned by an agent, that plan approved by you, coded by a second agent, measured on the frozen 53, added as a regression test, and live on a new Cloud Run revision
     - [ ] `dev/loop/cases.md` shows that case with every stage and its date, starting at one revision id and ending at a different one
     - [ ] the before/after names which cases changed and in which direction, and the README and `LEARNINGS.md` carry the same numbers
     - [ ] the regression test added by the run fails on the commit before the fix
