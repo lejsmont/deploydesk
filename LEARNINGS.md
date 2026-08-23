@@ -1213,3 +1213,41 @@ call, so those easy negatives dominated the score.
 Lesson: read a tool score beside the positive cases that required a call. A fallback that never
 uses tools can look acceptable when most questions need no tool, even though it fails every
 customer-specific question the tool exists to answer.
+
+## 2026-08-22 — Keep provider selection in one client registry
+Context: five code paths built Anthropic clients themselves, while the judge borrowed the
+answerer's key. Adding another provider would have required editing every path and could have
+left one using the old provider by mistake.
+
+Lesson: carry the provider, model, key, base URL, reply cap, and extra JSON values in one settings
+object. Every caller should ask one registry for a client. Keep the answerer and judge keys
+separate, but preserve the older Anthropic key fallback until a person changes that setup.
+
+## 2026-08-22 — A compatible endpoint can spell the reply cap differently
+Context: the OpenAI-format builder originally sent one reply-cap field to every endpoint. OpenAI
+and DeepSeek use different field names, so changing only the base URL could make a valid model and
+key fail before the first answer or judge verdict.
+
+Lesson: keep the reply-cap value and the field name as separate environment settings for the
+answerer and judge. The builder sends the configured field, and a test must show that it does not
+also send the other field.
+
+## 2026-08-22 — Provider JSON belongs in the SDK request body
+
+Context: the answerer and judge builders added thinking or reasoning values on their own, and the
+SDK calls expanded configured provider fields as Python keywords. Some models reject a setting
+meant for another model, and both SDKs reserve their Python arguments for fields they know.
+
+Lesson: put configured provider JSON in each SDK's `extra_body` argument. Do not add a thinking,
+reasoning, or effort value in a builder. Test an empty configuration and a supplied configuration
+for both request formats, then inspect the installed SDK method signatures.
+
+## 2026-08-22 — Extra request JSON must not replace recorded settings
+
+Context: `extra_body` takes precedence over an SDK method's named request values. A configured
+extra `model`, `messages`, or reply-cap field could therefore make a request differ from the
+model, prompt, or cap recorded in the answerer or judge settings.
+
+Lesson: reject only the adapter-owned fields before creating an SDK client. Keep every other
+provider field available through extra JSON, and test the configured reply-cap spelling for each
+request format.

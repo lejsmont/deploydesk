@@ -10,9 +10,13 @@ import pytest
 
 from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
+    LLMSettings,
+    configured_answerer_llm_settings,
     configured_api_key,
     configured_database_url,
+    configured_judge_api_key,
     configured_judge_input_cost_per_mtok,
+    configured_judge_llm_settings,
     configured_judge_model,
     configured_judge_output_cost_per_mtok,
     configured_live_eval_input_cost_per_mtok,
@@ -248,6 +252,130 @@ def test_configured_llm_api_key_requires_secret(monkeypatch: pytest.MonkeyPatch)
 
     with pytest.raises(ValueError, match="LLM_API_KEY or ANTHROPIC_API_KEY"):
         configured_llm_api_key()
+
+
+def test_answerer_settings_preserve_the_legacy_anthropic_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert an existing answerer environment keeps its provider, key, and reply limit."""
+
+    for variable_name in (
+        "LLM_PROVIDER",
+        "LLM_BASE_URL",
+        "LLM_MAX_OUTPUT_TOKENS",
+        "LLM_OUTPUT_TOKEN_PARAMETER",
+        "LLM_EXTRA_PARAMS",
+        "LLM_API_KEY",
+    ):
+        monkeypatch.delenv(variable_name, raising=False)
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "claude-example")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "legacy-key")
+
+    assert configured_answerer_llm_settings() == LLMSettings(
+        provider="anthropic",
+        model="claude-example",
+        api_key="legacy-key",
+        base_url=None,
+        max_output_tokens=700,
+        extra_params={},
+    )
+
+
+def test_answerer_rejects_the_legacy_anthropic_key_for_another_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert an OpenAI-format answerer cannot accidentally use an Anthropic key.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "compatible-model")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "legacy-key")
+
+    with pytest.raises(ValueError, match="LLM_API_KEY is required when LLM_PROVIDER is not anthropic"):
+        configured_answerer_llm_settings()
+
+
+def test_answerer_and_judge_settings_are_independent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert each model call path reads its own provider, key, endpoint, and request values."""
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "answerer-model")
+    monkeypatch.setenv("LLM_API_KEY", "answerer-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://answerer.example/v1")
+    monkeypatch.setenv("LLM_MAX_OUTPUT_TOKENS", "321")
+    monkeypatch.setenv("LLM_OUTPUT_TOKEN_PARAMETER", "max_completion_tokens")
+    monkeypatch.setenv("LLM_EXTRA_PARAMS", '{"vendor_flag": true}')
+    monkeypatch.setenv("JUDGE_PROVIDER", "openai")
+    monkeypatch.setenv("JUDGE_MODEL", "judge-model")
+    monkeypatch.setenv("JUDGE_API_KEY", "judge-key")
+    monkeypatch.setenv("JUDGE_BASE_URL", "https://judge.example/v1")
+    monkeypatch.setenv("JUDGE_MAX_OUTPUT_TOKENS", "654")
+    monkeypatch.setenv("JUDGE_OUTPUT_TOKEN_PARAMETER", "max_tokens")
+    monkeypatch.setenv("JUDGE_EXTRA_PARAMS", '{"reasoning_effort": "high"}')
+
+    assert configured_answerer_llm_settings() == LLMSettings(
+        provider="openai",
+        model="answerer-model",
+        api_key="answerer-key",
+        base_url="https://answerer.example/v1",
+        max_output_tokens=321,
+        extra_params={"vendor_flag": True},
+        output_token_parameter="max_completion_tokens",
+    )
+    assert configured_judge_llm_settings() == LLMSettings(
+        provider="openai",
+        model="judge-model",
+        api_key="judge-key",
+        base_url="https://judge.example/v1",
+        max_output_tokens=654,
+        extra_params={"reasoning_effort": "high"},
+        output_token_parameter="max_tokens",
+        role="judge",
+    )
+
+
+def test_judge_key_falls_back_only_for_existing_anthropic_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the judge prefers its key but keeps the old shared-key configuration usable."""
+
+    monkeypatch.delenv("JUDGE_PROVIDER", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "legacy-key")
+    monkeypatch.delenv("JUDGE_API_KEY", raising=False)
+
+    assert configured_judge_api_key() == "legacy-key"
+
+    monkeypatch.setenv("JUDGE_API_KEY", "judge-key")
+
+    assert configured_judge_api_key() == "judge-key"
+
+    monkeypatch.delenv("JUDGE_API_KEY", raising=False)
+    monkeypatch.setenv("JUDGE_PROVIDER", "openai")
+
+    with pytest.raises(ValueError, match="JUDGE_API_KEY"):
+        configured_judge_api_key()
+
+
+@pytest.mark.parametrize("value", ("not-json", "[]", '"text"'))
+def test_model_extra_settings_require_a_json_object(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    """Assert malformed pass-through values stop before a provider client is built."""
+
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "answerer-model")
+    monkeypatch.setenv("LLM_API_KEY", "answerer-key")
+    monkeypatch.setenv("LLM_EXTRA_PARAMS", value)
+
+    with pytest.raises(ValueError, match="LLM_EXTRA_PARAMS must be a JSON object"):
+        configured_answerer_llm_settings()
 
 
 def test_configured_live_eval_prices_require_positive_finite_values(

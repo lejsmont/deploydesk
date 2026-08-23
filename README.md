@@ -40,7 +40,7 @@ on its own, so you don't need to read the others.
 
 - Python 3 and `pip`
 - Docker Desktop (only for options 2b, 3, and 4)
-- An Anthropic API key, if you want real generated answers. Options 1a and 2
+- An API key for a supported model provider, if you want real generated answers. Options 1a and 2
   can run without one, but the answers will come from the simple offline
   fallback or will fail at the generation step.
 
@@ -86,7 +86,7 @@ This is the actual agent: it plans, retrieves documents, calls approved
 look-up tools, generates an answer, and then checks its own answer for support
 before showing it to you.
 
-**You need:** Python 3, `pip`, and an Anthropic API key. No Docker, no database.
+**You need:** Python 3, `pip`, and a supported model-provider API key. No Docker, no database.
 
 **Step 1.** Install the project:
 
@@ -102,9 +102,11 @@ cp .env.example .env
 
 Open `.env` and set:
 
-- `DEPLOYDESK_LLM_MODEL` — an Anthropic model id, for example
-  `claude-haiku-4-5-20251001`
-- `LLM_API_KEY` — your Anthropic API key
+- `DEPLOYDESK_LLM_MODEL` — your provider's model id, for example
+  `claude-haiku-4-5-20251001` with the default `anthropic` provider
+- `LLM_API_KEY` — your provider API key
+- `LLM_PROVIDER` — optional; leave it as `anthropic`, or use `openai` with
+  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` set for that endpoint
 
 **Step 3.** Load the policy documents:
 
@@ -142,7 +144,7 @@ same database setup that the deployed version uses.
 
 ### 2a. With the built-in local index (simplest)
 
-**You need:** Python 3, `pip`, and an Anthropic API key. No Docker, no database.
+**You need:** Python 3, `pip`, and a supported model-provider API key. No Docker, no database.
 
 **Step 1.** Install the project:
 
@@ -158,8 +160,10 @@ cp .env.example .env
 
 Open `.env` and set:
 
-- `DEPLOYDESK_LLM_MODEL` — an Anthropic model id
-- `LLM_API_KEY` — your Anthropic API key
+- `DEPLOYDESK_LLM_MODEL` — your provider's model id
+- `LLM_API_KEY` — your provider API key
+- `LLM_PROVIDER` — optional; `anthropic` remains the default. With `openai`, also set
+  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint
 - `API_KEY` — any secret string you make up. This is what protects the `/query`
   endpoint. Copying `.env.example` as-is already leaves a matching placeholder
   in there.
@@ -198,7 +202,7 @@ the agent to *change* something — those need the database from option 2b.
 Takes about 10–15 minutes the first time. This gives you the full feature set,
 including the approval workflow for actions.
 
-**You need:** Python 3, `pip`, an Anthropic API key, and Docker Desktop running
+**You need:** Python 3, `pip`, a supported model-provider API key, and Docker Desktop running
 (it supplies the Postgres database). Check Docker is up with `docker info` — if
 that prints an error, start Docker Desktop and try again.
 
@@ -326,7 +330,7 @@ same id: each is a final choice.
 
 This builds the same server as option 2 into a container image.
 
-**You need:** Docker Desktop running, and an Anthropic API key. You do **not**
+**You need:** Docker Desktop running, and a supported model-provider API key. You do **not**
 need Python installed for the basic path — the image brings its own. Check
 Docker is up with `docker info` — if that prints an error, start Docker Desktop
 and try again.
@@ -680,7 +684,7 @@ Each case makes one initial model call and may make more calls for tool use or
 answer repair. The report prints the model, token counts, prices, and total cost
 from this run.
 
-**You need:** Python 3, `pip`, an Anthropic API key, and the real embedding
+**You need:** Python 3, `pip`, a supported model-provider API key, and the real embedding
 model (steps 2 and 3 below set it up). No Docker, no database.
 
 **Step 1.** Install the project. The embedding library `fastembed` is a normal
@@ -716,12 +720,17 @@ step 2 and watch for a download error.
 
 **Step 4.** Set your model and key in `.env` or in your shell:
 
-- `DEPLOYDESK_LLM_MODEL` — an Anthropic model id, for example
-  `claude-haiku-4-5-20251001`
-- `LLM_API_KEY` — your Anthropic API key
+- `DEPLOYDESK_LLM_MODEL` — your provider's model id, for example
+  `claude-haiku-4-5-20251001` with the default `anthropic` provider
+- `LLM_API_KEY` — your provider API key
+- `LLM_PROVIDER` — optional; use `openai` for OpenAI and compatible endpoints
+- `LLM_BASE_URL` — the endpoint URL when the selected provider is compatible with OpenAI
+- `LLM_OUTPUT_TOKEN_PARAMETER` — the field that endpoint uses for the reply cap. Use
+  `max_completion_tokens` for current OpenAI chat-completions models and `max_tokens` for
+  DeepSeek.
 
 **Step 5.** Set the current prices for that model, in dollars per million
-tokens. Look them up on Anthropic's pricing page for the exact model you set
+tokens. Look them up on the selected provider's pricing page for the exact model you set
 above. You supply these by hand so the reported cost is accurate rather than
 based on a stale number in the repo:
 
@@ -759,16 +768,21 @@ again, and it does not run a tool. Set a different model id and that model's
 current prices first. The dump must include each case's original question, so
 re-run step 6 for any dump made before questions were saved.
 
-The judge names its report with today's date. If you run it twice on one day, the
-second run overwrites the first report — commit the first one before re-running,
-or the earlier numbers are gone.
+The judge names its first report with today's date. A second run on that date
+writes a `-2` suffix, then later numbers if needed, so each Markdown report stays available.
 
 **You need:** a finished `YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl` from step 6, an API key, and
 current prices for the judge model. No Docker and no database.
 
 ```bash
-export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>
-export JUDGE_MODEL=<different-anthropic-model-id>
+export LLM_PROVIDER=anthropic
+export DEPLOYDESK_LLM_MODEL=<product-model-id>
+export JUDGE_PROVIDER=openai
+export JUDGE_MODEL=<judge-model-id>
+export JUDGE_API_KEY=<judge-provider-api-key>
+export JUDGE_BASE_URL=<judge-openai-compatible-base-url>
+export JUDGE_OUTPUT_TOKEN_PARAMETER=max_completion_tokens
+export JUDGE_EXTRA_PARAMS='{"reasoning_effort":"high"}'
 export JUDGE_INPUT_USD_PER_MTOK=<current-input-price>
 export JUDGE_OUTPUT_USD_PER_MTOK=<current-output-price>
 python3 -m src.judge --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl \
@@ -776,9 +790,13 @@ python3 -m src.judge --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.json
 ```
 
 The command writes `evals/reports/YYYY-MM-DD-judge.md` and
-`evals/results/YYYY-MM-DD-judge.jsonl`. Its report names the judge model, token
-counts, prices, and cost on its own line. It does not add that cost to the live
-eval report.
+`evals/results/YYYY-MM-DD-judge.jsonl`. Its report names the judge provider and
+model, token counts, prices, and cost on its own line. It does not add that cost
+to the live eval report. `openai` also works for DeepSeek and Moonshot/Kimi when
+you set that provider's OpenAI-compatible base URL; no separate builder is needed.
+Set `JUDGE_OUTPUT_TOKEN_PARAMETER=max_tokens` for DeepSeek. For another
+OpenAI-compatible endpoint, use the reply-cap field named in that endpoint's API
+reference.
 
 The judge decides three things per case: whether a person should have handled it,
 whether the retrieved policy text supports the answer
@@ -1016,9 +1034,14 @@ read from the environment — no secret ever belongs in the source code.
 
 | Setting | Needed when | What it does |
 | --- | --- | --- |
-| `DEPLOYDESK_LLM_MODEL` | you want real generated answers | Which Anthropic model to use |
-| `LLM_API_KEY` | you want real generated answers | Your Anthropic API key |
-| `ANTHROPIC_API_KEY` | optional | Older name for the same key; used only if `LLM_API_KEY` is empty |
+| `DEPLOYDESK_LLM_MODEL` | you want real generated answers | Model id sent to `LLM_PROVIDER` |
+| `LLM_API_KEY` | you want real generated answers | API key sent to the answerer; an older Anthropic judge setup uses it only when `JUDGE_API_KEY` is empty |
+| `LLM_PROVIDER` | optional; defaults to `anthropic` | Registry name: `anthropic` or `openai` |
+| `LLM_BASE_URL` | optional | Endpoint for an OpenAI-compatible provider |
+| `LLM_MAX_OUTPUT_TOKENS` | optional; defaults to `700` | Maximum answer tokens sent to the provider |
+| `LLM_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | Provider request field that receives the answer reply cap |
+| `LLM_EXTRA_PARAMS` | optional | JSON object sent to the answerer request; it cannot replace the model, prompt, or reply cap |
+| `ANTHROPIC_API_KEY` | optional | Older answerer key name; used only if `LLM_API_KEY` is empty and `LLM_PROVIDER=anthropic` |
 | `API_KEY` | you're using the HTTP endpoints | The secret callers must send in the `X-API-Key` header |
 | `VECTOR_STORE` | optional | `chroma` (local files, the default) or `pgvector` (Postgres) |
 | `DATABASE_URL` | using Postgres, or handling action requests | Postgres connection string |
@@ -1029,7 +1052,13 @@ read from the environment — no secret ever belongs in the source code.
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |
 | `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | running `make eval-live` | Current output price, dollars per million tokens |
-| `JUDGE_MODEL` | running `python3 -m src.judge` | A different Anthropic model used to review a saved eval run |
+| `JUDGE_MODEL` | running `python3 -m src.judge` | Model id paired with `JUDGE_PROVIDER`, different from the answerer pair |
+| `JUDGE_PROVIDER` | optional; defaults to `anthropic` | Registry name for the offline judge |
+| `JUDGE_API_KEY` | optional for older Anthropic setup; required for another judge provider | API key sent only to the judge provider |
+| `JUDGE_BASE_URL` | optional | Endpoint for an OpenAI-compatible judge provider |
+| `JUDGE_MAX_OUTPUT_TOKENS` | optional; defaults to `2000` | Maximum judge verdict tokens sent to the provider |
+| `JUDGE_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | Provider request field that receives the judge reply cap |
+| `JUDGE_EXTRA_PARAMS` | optional | JSON object sent to the judge request; it cannot replace the model, prompt, or reply cap |
 | `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, dollars per million tokens |
 | `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, dollars per million tokens |
 | `PORT` | optional | Port the container listens on; defaults to `8080` |
@@ -1112,10 +1141,10 @@ summary lines can produce different rankings. Writing replacement lines calls a 
 loading and scoring the checked-in lines make no paid language-model API call.
 
 **You need:** Python 3, `pip`, and the local embedding model to load and score the checked-in
-lines. No Anthropic API key is needed to load or score them, and no Docker or database is needed.
+lines. No model-provider API key is needed to load or score them, and no Docker or database is needed.
 Install the project and download the embedding model by following steps 1 through 3 under test
 option 4 above. Writing replacement lines is separate: Steps 1 through 3 below also need an
-Anthropic model id and API key.
+model id and API key from a supported provider.
 
 **Step 1.** Set `DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY` in `.env` or in your shell. The writer
 uses the same settings as a live answer, but it saves only the model name, never the key.
@@ -1303,7 +1332,7 @@ questions carrying text that tries to hijack the agent's instructions.
 Send the same `/query` request 20 or more times with
 `curl --write-out '%{time_total}'`, throw the first one away because it pays the
 cold start, and take the median. For cost, read the token totals for that batch
-from the Anthropic Console and divide by the number of calls.
+from the selected provider's usage page and divide by the number of calls.
 
 Cloud Run compute cost is small next to model tokens. The Cloud SQL instance costs
 a fixed hourly rate while it runs and is stopped when idle, so track it separately

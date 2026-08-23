@@ -19,7 +19,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal, Protocol, TextIO
+from typing import Any, Literal, TextIO
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -30,17 +30,18 @@ from deploydesk.cited_chunks import (
     unresolved_citations,
 )
 from deploydesk.config import (
+    LLMSettings,
+    configured_answerer_llm_provider,
     configured_judge_input_cost_per_mtok,
-    configured_judge_model,
+    configured_judge_llm_settings,
     configured_judge_output_cost_per_mtok,
-    configured_llm_api_key,
     configured_llm_model,
     load_local_env,
     project_root_from,
 )
 from deploydesk.evidence import resolve_tool_evidence
 from deploydesk.ingest import DEFAULT_CORPUS_DIR
-from deploydesk.llm import AnthropicLLMClient, LLMClient, LLMResponseError, LLMUsage
+from deploydesk.llm import LLMClient, LLMResponseError, LLMUsage, build_llm_client
 from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.schema import (
     AuditValidationRecord,
@@ -77,29 +78,28 @@ PROMPT_BOUNDARY_MARKERS = (
 # why: Re-measure first-reply parse failures, second-call repairs, and judge token cost before
 # changing this attempt count.
 MAX_PARSE_ATTEMPTS = 2
-# why: The answerer's 700-token reply limit cut long judge verdict JSON before it could close.
-JUDGE_MAX_OUTPUT_TOKENS = 2_000
-# why: Adaptive thinking is already on by default for this model, so this leaves its cost
-# unchanged; "summarized" pins the response display instead of accepting its "omitted" default.
-# max_tokens limits thinking and response text together, so JUDGE_MAX_OUTPUT_TOKENS covers both.
-JUDGE_THINKING = {"type": "adaptive", "display": "summarized"}
+# why: Stop a bad provider setting after three paid failures, while one refusal can still be
+# followed by a healthy verdict. Revisit after the next full judge pass with another provider.
+MAX_STARTUP_CLIENT_ERRORS = 3
 # why: Failed replies diagnose truncation without letting one artifact record grow without limit.
 MAX_STORED_RAW_RESPONSE_CHARS = 4_000
+# why: These failures return before a provider reply is usable, so they cannot prove a broken
+# provider setting recovered or break a run of paid client errors.
+LOCAL_JUDGE_FAILURE_REASONS: frozenset[JudgeFailureReason] = frozenset(
+    {
+        "missing_question",
+        "citation_chunk_missing",
+        "retrieved_chunk_missing",
+        "tool_fixture_missing",
+        "usage_unavailable",
+        "usage_counter_invalid",
+    }
+)
 
 JudgeUsageReader = Callable[[], LLMUsage]
 
 
-class JudgeLLMClient(LLMClient, Protocol):
-    """Model-client contract for judge calls that report cumulative token usage."""
-
-    @property
-    def usage(self) -> LLMUsage:
-        """Return cumulative provider token counts for completed judge calls."""
-
-        ...
-
-
-JudgeClientFactory = Callable[[], JudgeLLMClient]
+JudgeClientFactory = Callable[[], LLMClient]
 
 
 @dataclass(frozen=True)
@@ -107,16 +107,26 @@ class JudgeConfiguration:
     """Human-supplied model and price settings for one judge run.
 
     Attributes:
-        model: Judge model identifier sent to the provider.
-        api_key: Secret passed to the Anthropic client.
+        settings: Selected provider, model, credentials, and request values.
         input_usd_per_mtok: Current judge input price in USD per million tokens.
         output_usd_per_mtok: Current judge output price in USD per million tokens.
     """
 
-    model: str
-    api_key: str
+    settings: LLMSettings
     input_usd_per_mtok: float
     output_usd_per_mtok: float
+
+    @property
+    def provider(self) -> str:
+        """Return the selected provider name for logs and published reports."""
+
+        return self.settings.provider
+
+    @property
+    def model(self) -> str:
+        """Return the selected model id for existing report renderers."""
+
+        return self.settings.model
 
 
 class JudgeVerdict(BaseModel):
@@ -146,6 +156,7 @@ class JudgeMetrics(BaseModel):
         failed_cases: Number of cases that kept a named failure record.
         unresolved_citation_count: Cited chunks unavailable from the current corpus.
         cost_usd: Estimated cost, or ``None`` when provider usage cannot be trusted.
+        provider: Judge provider identifier.
         model: Judge model identifier.
         input_tokens: Provider-reported input tokens, when available for every case.
         output_tokens: Provider-reported output tokens, when available for every case.
@@ -158,6 +169,7 @@ class JudgeMetrics(BaseModel):
     failed_cases: int
     unresolved_citation_count: int
     cost_usd: float | None
+    provider: str | None = None
     model: str
     input_tokens: int | None
     output_tokens: int | None
@@ -173,12 +185,16 @@ class JudgeReport(BaseModel):
         corpus_dir: Policy corpus used to reconstruct cited chunks.
         metrics: Model identity, completion counts, token counts, and price inputs.
         results: One joined verdict for every source case.
+        source_case_count: Number of stored cases before an early provider-error stop.
+        stopped_after_client_errors: Whether repeated startup client errors halted the pass.
     """
 
     results_path: Path
     corpus_dir: Path
     metrics: JudgeMetrics
     results: list[JudgeCaseResult]
+    source_case_count: int | None = None
+    stopped_after_client_errors: bool = False
 
 
 @dataclass(frozen=True)
@@ -259,16 +275,32 @@ def write_judge_report(
         validation_summary: Completed human-label escalation comparison, when available.
 
     Returns:
-        The dated ``-judge.md`` report path.
+        A dated report path that does not replace an earlier pass.
     """
 
     report_dir.mkdir(parents=True, exist_ok=True)
-    report_path = report_dir / f"{(report_date or date.today()).isoformat()}-judge.md"
+    report_path = _next_judge_report_path(report_dir, report_date or date.today())
     report_path.write_text(
         _render_report(report, validation_summary=validation_summary),
         encoding="utf-8",
     )
     return report_path
+
+
+def _next_judge_report_path(report_dir: Path, report_date: date) -> Path:
+    """Return the first unused Markdown path for one judge date."""
+
+    stem = f"{report_date.isoformat()}-judge"
+    candidate = report_dir / f"{stem}.md"
+    if not candidate.exists():
+        return candidate
+    # why: Recheck the first two same-day report names before changing the starting suffix.
+    duplicate = 2
+    while True:
+        candidate = report_dir / f"{stem}-{duplicate}.md"
+        if not candidate.exists():
+            return candidate
+        duplicate += 1
 
 
 def write_judge_validation_status(
@@ -316,7 +348,9 @@ def write_judge_validation_status(
 def judge_model_from_report_text(rendered_report: str) -> str:
     """Return the model id already recorded in a rendered judge report."""
 
-    match = re.search(r"- model `([^`]+)`", rendered_report)
+    # why: Older reports start this text with "- model", while current reports name the provider
+    # first; the first matching usage line carries the model that produced the saved verdicts.
+    match = re.search(r"model `([^`]+)`", rendered_report)
     return match.group(1) if match is not None else "unknown"
 
 
@@ -350,7 +384,8 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         output: Stream for report and artifact paths.
 
     Returns:
-        Process-style exit code, ``0`` after the report and JSONL verdicts are written.
+        Process-style exit code, ``0`` after a full pass, or ``1`` after a saved
+        early stop caused by repeated client errors.
 
     Raises:
         ValueError: If judge settings or stored evidence are invalid.
@@ -377,12 +412,7 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         parsed.results,
         corpus_dir=parsed.corpus_dir,
         fixtures_dir=parsed.fixtures_dir,
-        client_factory=lambda: AnthropicLLMClient(
-            model=configuration.model,
-            api_key=configuration.api_key,
-            max_output_tokens=JUDGE_MAX_OUTPUT_TOKENS,
-            thinking=JUDGE_THINKING,
-        ),
+        client_factory=lambda: build_llm_client(configuration.settings),
         configuration=configuration,
     )
     report_date = date.today()
@@ -396,6 +426,9 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     stream = output or sys.stdout
     print(f"Report: {report_path}", file=stream)
     print(f"Judge results: {results_path}", file=stream)
+    if report.stopped_after_client_errors:
+        print("Judge stopped after repeated client errors before a usable verdict.", file=stream)
+        return 1
     return 0
 
 
@@ -414,26 +447,46 @@ def _run_loaded_judgments(
 
     logger.info(
         "judge_started",
-        extra={"case_count": len(source_results), "model": configuration.model},
+        extra={
+            "case_count": len(source_results),
+            "provider": configuration.provider,
+            "model": configuration.model,
+        },
     )
-    judged_results = [
-        _judge_case(
+    judged_results: list[JudgeCaseResult] = []
+    startup_client_errors = 0
+    has_completed_verdict = False
+    stopped_after_client_errors = False
+    for source_result in source_results:
+        result = _judge_case(
             source_result,
             chunks_by_id=chunks_by_id,
             fixtures_dir=fixtures_dir,
             client=client,
             usage_reader=usage_reader,
         )
-        for source_result in source_results
-    ]
+        judged_results.append(result)
+        if result.status == "completed":
+            has_completed_verdict = True
+            startup_client_errors = 0
+        elif result.failure_reason == "judge_client_error" and not has_completed_verdict:
+            startup_client_errors += 1
+            if startup_client_errors >= MAX_STARTUP_CLIENT_ERRORS:
+                stopped_after_client_errors = True
+                break
+        elif result.failure_reason not in LOCAL_JUDGE_FAILURE_REASONS:
+            startup_client_errors = 0
     metrics = _summarize(judged_results, configuration=configuration)
     logger.info(
         "judge_completed",
         extra={
             "case_count": metrics.total_cases,
+            "source_case_count": len(source_results),
+            "provider": configuration.provider,
             "input_tokens": metrics.input_tokens,
             "output_tokens": metrics.output_tokens,
             "cost_usd": metrics.cost_usd,
+            "stopped_after_client_errors": stopped_after_client_errors,
         },
     )
     return JudgeReport(
@@ -441,6 +494,8 @@ def _run_loaded_judgments(
         corpus_dir=corpus_dir,
         metrics=metrics,
         results=judged_results,
+        source_case_count=len(source_results),
+        stopped_after_client_errors=stopped_after_client_errors,
     )
 
 
@@ -798,6 +853,7 @@ def _summarize(
         failed_cases=sum(1 for result in results if result.status == "failed"),
         unresolved_citation_count=sum(result.unresolved_citation_count for result in results),
         cost_usd=cost_usd,
+        provider=configuration.provider,
         model=configuration.model,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
@@ -814,6 +870,7 @@ def _render_report(
     """Render accounting and a human-label validation section when supplied."""
 
     metrics = report.metrics
+    provider = metrics.provider or "unknown"
     lines = [
         "# DeployDesk offline judge report",
         "",
@@ -824,12 +881,13 @@ def _render_report(
     ]
     if metrics.cost_usd is None or metrics.input_tokens is None or metrics.output_tokens is None:
         lines.append(
-            f"- model `{metrics.model}`; token totals and cost are unavailable because at least "
+            f"- provider `{provider}`, model `{metrics.model}`; token totals and cost are unavailable "
+            "because at least "
             "one case did not return usable provider usage."
         )
     else:
         lines.append(
-            f"- model `{metrics.model}`: {metrics.input_tokens} input tokens at "
+            f"- provider `{provider}`, model `{metrics.model}`: {metrics.input_tokens} input tokens at "
             f"${metrics.input_usd_per_mtok:.4f}/MTok + {metrics.output_tokens} output "
             f"tokens at ${metrics.output_usd_per_mtok:.4f}/MTok = ${metrics.cost_usd:.6f}."
         )
@@ -857,6 +915,12 @@ def _render_result_status(report: JudgeReport) -> list[str]:
         f"- {metrics.failed_cases} {'case has' if metrics.failed_cases == 1 else 'cases have'} "
         "a named failure in the judge JSONL.",
     ]
+    if report.stopped_after_client_errors:
+        source_case_count = report.source_case_count or metrics.total_cases
+        lines.append(
+            "- The pass stopped after repeated client errors before a usable verdict: "
+            f"processed {metrics.total_cases} of {source_case_count} stored cases."
+        )
     failed_results = [result for result in report.results if result.status == "failed"]
     if not failed_results:
         lines.append("- Completion pattern: every case produced a usable verdict.")
@@ -1066,13 +1130,15 @@ def _judge_configuration() -> JudgeConfiguration:
     """Load all judge settings before a provider client can be constructed."""
 
     load_local_env()
-    judge_model = configured_judge_model()
+    judge_settings = configured_judge_llm_settings()
+    product_provider = configured_answerer_llm_provider()
     product_model = configured_llm_model()
-    if judge_model == product_model:
-        raise ValueError("JUDGE_MODEL must differ from DEPLOYDESK_LLM_MODEL")
+    if judge_settings.provider == product_provider and judge_settings.model == product_model:
+        raise ValueError(
+            "JUDGE_PROVIDER and JUDGE_MODEL must differ from LLM_PROVIDER and DEPLOYDESK_LLM_MODEL"
+        )
     return JudgeConfiguration(
-        model=judge_model,
-        api_key=configured_llm_api_key(),
+        settings=judge_settings,
         input_usd_per_mtok=configured_judge_input_cost_per_mtok(),
         output_usd_per_mtok=configured_judge_output_cost_per_mtok(),
     )

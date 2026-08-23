@@ -322,3 +322,31 @@ def test_cli_loads_local_env_before_model_default_is_parsed(
 
     assert exit_code == 0
     build_llm_client.assert_called_once_with("model-from-local-env")
+
+
+def test_cli_missing_model_configuration_names_the_baseline_smoke_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a live-model setup error tells an operator how to run offline instead.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing live configuration loading.
+    """
+
+    monkeypatch.setattr(cli, "load_local_env", lambda: set())
+    monkeypatch.setattr(
+        cli,
+        "configured_answerer_llm_settings",
+        Mock(side_effect=ValueError("DEPLOYDESK_LLM_MODEL is required for live LLM calls")),
+    )
+    error = StringIO()
+
+    exit_code = main(
+        ["Can I get a refund after 40 days on a renewal?"],
+        output=StringIO(),
+        error=error,
+    )
+
+    assert exit_code == 2
+    assert "DEPLOYDESK_LLM_MODEL" in error.getvalue()
+    assert "--baseline" in error.getvalue()

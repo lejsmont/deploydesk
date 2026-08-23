@@ -1,16 +1,25 @@
-"""The one place the product calls a model API.
+"""Build model clients through one provider registry.
 
-Every model call for the answerer goes through this module, so tests can replace it with
-a stand-in and production code has a single integration point to audit.
+The answerer, offline judge, and paid chunk-summary writer all construct their
+clients here. DeepSeek and Moonshot/Kimi accept OpenAI's request format, so
+they use the openai builder with their own base URL rather than another builder.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
-from deploydesk.config import configured_llm_api_key, load_local_env
+from deploydesk.config import LLMSettings, configured_llm_api_key, load_local_env
+
+# why: Provider stop and refusal codes are short; recheck real code lengths before raising this
+# limit that keeps response text out of saved artifacts.
+MAX_SAFE_PROVIDER_LABEL_CHARS = 64
+# why: SDK extra_body values override named arguments, so these fields must remain tied to the
+# configured model, assembled prompt, and recorded reply cap.
+ANTHROPIC_ADAPTER_FIELDS = frozenset({"model", "max_tokens", "messages"})
+OPENAI_ADAPTER_FIELDS = frozenset({"model", "messages"})
 
 
 @dataclass(frozen=True)
@@ -31,11 +40,25 @@ class LLMResponseError(RuntimeError):
 
 
 class LLMClient(Protocol):
-    """Minimal interface required by the grounded answerer.
+    """Minimal interface shared by model callers that need text and token accounting.
 
-    Implementations accept a complete prompt and return the raw model response
-    text. The caller owns parsing and validation.
+    Implementations accept a complete prompt, return raw response text, and
+    retain cumulative provider token counts. The caller owns parsing and
+    validation.
     """
+
+    @property
+    def usage(self) -> LLMUsage:
+        """Return cumulative provider-reported billed tokens.
+
+        Returns:
+            Complete input and output totals for prior model calls.
+
+        Raises:
+            RuntimeError: If a reply omitted usage that this client cannot trust.
+        """
+
+        ...
 
     def generate(self, prompt: str) -> str:
         """Generate raw model output for a prompt.
@@ -55,13 +78,13 @@ class AnthropicLLMClient:
 
     Args:
         model: Anthropic model identifier.
-        api_key: Optional API key. Defaults to the configured Anthropic API key
-            from ``LLM_API_KEY`` or legacy ``ANTHROPIC_API_KEY``.
-        max_output_tokens: Reply limit; the 700-token default fits answer JSON and citations.
-        thinking: Optional Anthropic thinking setting sent with the request when supplied.
+        api_key: Optional API key. Defaults to the configured live-answer key.
+        base_url: Optional endpoint supplied for a compatible service.
+        max_output_tokens: Reply limit sent to the provider.
+        extra_params: Additional JSON request values sent in the SDK request body.
 
     Raises:
-        RuntimeError: If the required ``anthropic`` package is unavailable.
+        RuntimeError: If the required anthropic package is unavailable.
 
     Assumes:
         The runtime dependencies are installed and credentials are configured.
@@ -71,11 +94,17 @@ class AnthropicLLMClient:
         self,
         model: str,
         api_key: str | None = None,
-        # why: Ring 1 answers are compact JSON over small retrieved context; 700 leaves room
-        # for citations without inviting long prose.
+        # why: Existing answer runs use this reply room; remeasure the frozen eval set before
+        # changing a direct adapter default that callers may still rely on.
         max_output_tokens: int = 700,
-        thinking: Mapping[str, object] | None = None,
+        base_url: str | None = None,
+        extra_params: Mapping[str, object] | None = None,
     ) -> None:
+        configured_extra_params = _configured_extra_params(
+            extra_params,
+            provider="Anthropic",
+            adapter_fields=ANTHROPIC_ADAPTER_FIELDS,
+        )
         load_local_env()
         try:
             from anthropic import Anthropic
@@ -84,10 +113,13 @@ class AnthropicLLMClient:
                 "anthropic is unavailable; reinstall the project dependencies to use AnthropicLLMClient"
             ) from exc
 
+        client_kwargs: dict[str, object] = {"api_key": api_key or configured_llm_api_key()}
+        if base_url is not None:
+            client_kwargs["base_url"] = base_url
         self._model = model
-        self._client = Anthropic(api_key=api_key or configured_llm_api_key())
+        self._client = Anthropic(**cast(Any, client_kwargs))
         self._max_output_tokens = max_output_tokens
-        self._thinking = thinking
+        self._extra_params = configured_extra_params
         self._input_tokens = 0
         self._output_tokens = 0
         self._usage_error: str | None = None
@@ -126,29 +158,17 @@ class AnthropicLLMClient:
 
         if self._usage_error is not None:
             raise RuntimeError(self._usage_error)
-        request: dict[str, object] = {
-            "model": self._model,
-            "max_tokens": self._max_output_tokens,
-            "messages": [{"role": "user", "content": prompt}],
-        }
-        if self._thinking is not None:
-            request["thinking"] = self._thinking
-        # why: Callers hold vendor-specific settings, while the Anthropic SDK accepts a
-        # narrower TypedDict than the adapter's portable mapping contract.
-        response = self._client.messages.create(**cast(Any, request))
-        usage = getattr(response, "usage", None)
-        try:
-            response_usage = LLMUsage(
-                input_tokens=_usage_token_count(usage, "input_tokens"),
-                output_tokens=_usage_token_count(usage, "output_tokens"),
-            )
-        except RuntimeError as exc:
-            # why: A partial token total would understate a paid run after the graph catches the error.
-            self._usage_error = str(exc)
-            raise
-        self._input_tokens += response_usage.input_tokens
-        self._output_tokens += response_usage.output_tokens
-        content = response.content
+        extra_body = dict(self._extra_params) or None
+        # why: Vendor settings have no shared SDK keyword list; extra_body preserves them as JSON.
+        response = self._client.messages.create(
+            model=self._model,
+            max_tokens=self._max_output_tokens,
+            messages=[{"role": "user", "content": prompt}],
+            extra_body=cast(Any, extra_body),
+        )
+        self._record_usage(getattr(response, "usage", None))
+        response_content = getattr(response, "content", ())
+        content = response_content if isinstance(response_content, list | tuple) else ()
         text_blocks: list[str] = []
         for block in content:
             if getattr(block, "type", None) != "text":
@@ -161,28 +181,310 @@ class AnthropicLLMClient:
             block_types = ", ".join(
                 sorted({str(getattr(block, "type", None)) for block in content})
             ) or "no blocks"
-            stop_reason = getattr(response, "stop_reason", None)
+            stop_reason = _safe_provider_label(getattr(response, "stop_reason", None))
             stop_details = getattr(response, "stop_details", None)
             if isinstance(stop_details, Mapping):
                 category = stop_details.get("category")
-                explanation = stop_details.get("explanation")
             else:
                 category = getattr(stop_details, "category", None)
-                explanation = getattr(stop_details, "explanation", None)
-            detail = "".join(
-                f"; stop_details.{name}: {value}"
-                for name, value in (("category", category), ("explanation", explanation))
-                if value is not None
-            )
+            safe_category = _safe_provider_label(category)
+            detail = f"; stop_details.category: {safe_category}" if safe_category is not None else ""
             raise LLMResponseError(
                 "Anthropic response contained no readable text "
                 f"(types: {block_types}; stop_reason: {stop_reason}{detail})"
             )
         return joined_text
 
+    def _record_usage(self, usage: object) -> LLMUsage:
+        """Add one billed Anthropic response to the cumulative client total."""
 
-def _usage_token_count(usage: object, name: str) -> int:
+        try:
+            response_usage = LLMUsage(
+                input_tokens=_usage_token_count(usage, "input_tokens", provider="Anthropic"),
+                output_tokens=_usage_token_count(usage, "output_tokens", provider="Anthropic"),
+            )
+        except LLMResponseError as exc:
+            # why: A partial token total would understate a paid run after the graph catches the error.
+            self._usage_error = str(exc)
+            raise
+        self._input_tokens += response_usage.input_tokens
+        self._output_tokens += response_usage.output_tokens
+        return response_usage
+
+
+class OpenAILLMClient:
+    """Chat-completions adapter for OpenAI and compatible model APIs.
+
+    Args:
+        model: Provider-specific model identifier.
+        api_key: Optional API key. Defaults to the configured live-answer key.
+        base_url: Optional endpoint for an OpenAI-compatible provider.
+        max_output_tokens: Reply limit sent through ``output_token_parameter``.
+        output_token_parameter: Provider request field that receives the reply limit.
+        extra_params: Additional JSON request values sent in the SDK request body.
+
+    Raises:
+        RuntimeError: If the required openai package is unavailable.
+
+    Assumes:
+        Compatible providers use the chat-completions request and usage fields.
+        Their completion_tokens count already includes reasoning tokens.
+    """
+
+    def __init__(
+        self,
+        model: str,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        # why: Keep the direct adapter default aligned with existing answer callers until the
+        # frozen eval set measures another reply limit.
+        max_output_tokens: int = 700,
+        extra_params: Mapping[str, object] | None = None,
+        *,
+        output_token_parameter: str,
+    ) -> None:
+        configured_output_token_parameter = output_token_parameter.strip()
+        if not configured_output_token_parameter:
+            raise ValueError("OpenAI output token parameter must not be blank")
+        if configured_output_token_parameter in {"model", "messages"}:
+            raise ValueError("OpenAI output token parameter must not replace model or messages")
+        configured_extra_params = _configured_extra_params(
+            extra_params,
+            provider="OpenAI",
+            adapter_fields=OPENAI_ADAPTER_FIELDS | {configured_output_token_parameter},
+        )
+        load_local_env()
+        try:
+            from openai import OpenAI
+        except ImportError as exc:
+            raise RuntimeError(
+                "openai is unavailable; reinstall the project dependencies to use OpenAILLMClient"
+            ) from exc
+
+        client_kwargs: dict[str, object] = {
+            "api_key": api_key or configured_llm_api_key(provider="openai")
+        }
+        if base_url is not None:
+            client_kwargs["base_url"] = base_url
+        self._model = model
+        self._client = OpenAI(**cast(Any, client_kwargs))
+        self._max_output_tokens = max_output_tokens
+        self._output_token_parameter = configured_output_token_parameter
+        self._extra_params = configured_extra_params
+        self._input_tokens = 0
+        self._output_tokens = 0
+        self._usage_error: str | None = None
+
+    @property
+    def usage(self) -> LLMUsage:
+        """Return cumulative provider-reported token usage for this client.
+
+        Returns:
+            Token counts from successful model responses seen by this client.
+
+        Raises:
+            RuntimeError: If any response omitted or malformed its billed-token usage.
+        """
+
+        if self._usage_error is not None:
+            raise RuntimeError(self._usage_error)
+        return LLMUsage(input_tokens=self._input_tokens, output_tokens=self._output_tokens)
+
+    def generate(self, prompt: str) -> str:
+        """Generate raw text from one OpenAI-format chat-completions request.
+
+        Args:
+            prompt: Fully assembled prompt containing instructions and context.
+
+        Returns:
+            Text content returned by the model.
+
+        Raises:
+            RuntimeError: If the provider call fails, returns no readable text, or
+                omits valid input/output token usage.
+        """
+
+        if self._usage_error is not None:
+            raise RuntimeError(self._usage_error)
+        extra_body = dict(self._extra_params)
+        extra_body[self._output_token_parameter] = self._max_output_tokens
+        # why: Compatible endpoints name reply caps and reasoning settings differently, but the
+        # SDK rejects those provider fields as Python keywords.
+        response = self._client.chat.completions.create(
+            model=self._model,
+            messages=[{"role": "user", "content": prompt}],
+            extra_body=cast(Any, extra_body),
+        )
+        self._record_usage(getattr(response, "usage", None))
+        choices = getattr(response, "choices", ())
+        choice = choices[0] if isinstance(choices, list | tuple) and choices else None
+        message = getattr(choice, "message", None)
+        content = getattr(message, "content", None)
+        if isinstance(content, str) and content.strip():
+            return content
+        finish_reason = _safe_provider_label(getattr(choice, "finish_reason", None))
+        refusal = getattr(message, "refusal", None)
+        # why: A refusal is provider response text, unlike the short finish code, so an artifact
+        # must only reveal that it existed and never any part of its contents.
+        detail = "; refusal: present" if refusal is not None else ""
+        raise LLMResponseError(
+            "OpenAI response contained no readable text "
+            f"(finish_reason: {finish_reason}{detail})"
+        )
+
+    def _record_usage(self, usage: object) -> LLMUsage:
+        """Add one billed OpenAI-format response to the cumulative client total."""
+
+        try:
+            response_usage = LLMUsage(
+                input_tokens=_usage_token_count(usage, "prompt_tokens", provider="OpenAI"),
+                # why: completion_tokens already includes any nested reasoning token count.
+                output_tokens=_usage_token_count(usage, "completion_tokens", provider="OpenAI"),
+            )
+        except LLMResponseError as exc:
+            # why: A partial total would make a paid comparison look cheaper than it was.
+            self._usage_error = str(exc)
+            raise
+        self._input_tokens += response_usage.input_tokens
+        self._output_tokens += response_usage.output_tokens
+        return response_usage
+
+
+ProviderBuilder = Callable[[LLMSettings], LLMClient]
+_PROVIDER_BUILDERS: dict[str, ProviderBuilder] = {}
+
+
+def register_provider(name: str, builder: ProviderBuilder) -> None:
+    """Register one provider builder under its run-time configuration name.
+
+    Args:
+        name: Case-insensitive provider name read from the environment.
+        builder: Function that turns settings into a client for that provider.
+
+    Raises:
+        ValueError: If the name is blank or has already been registered.
+    """
+
+    normalized_name = name.strip().lower()
+    if not normalized_name:
+        raise ValueError("LLM provider name must not be blank")
+    if normalized_name in _PROVIDER_BUILDERS:
+        raise ValueError(f"LLM provider is already registered: {normalized_name}")
+    _PROVIDER_BUILDERS[normalized_name] = builder
+
+
+def build_llm_client(settings: LLMSettings) -> LLMClient:
+    """Build one configured client through the provider registry.
+
+    Args:
+        settings: Complete answerer or judge configuration read at run time.
+
+    Returns:
+        The client returned by the selected provider builder.
+
+    Raises:
+        ValueError: If the selected provider is not registered.
+    """
+
+    provider_name = settings.provider.strip().lower()
+    builder = _PROVIDER_BUILDERS.get(provider_name)
+    if builder is None:
+        registered = ", ".join(sorted(_PROVIDER_BUILDERS))
+        raise ValueError(
+            f"unknown LLM provider {settings.provider!r}; registered providers: {registered}"
+        )
+    return builder(settings)
+
+
+def _build_anthropic_client(settings: LLMSettings) -> LLMClient:
+    """Build the Anthropic adapter from the complete run-time settings."""
+
+    return AnthropicLLMClient(
+        model=settings.model,
+        api_key=settings.api_key,
+        base_url=settings.base_url,
+        max_output_tokens=settings.max_output_tokens,
+        extra_params=settings.extra_params,
+    )
+
+
+def _build_openai_client(settings: LLMSettings) -> LLMClient:
+    """Build the OpenAI-format adapter from the complete run-time settings."""
+
+    return OpenAILLMClient(
+        model=settings.model,
+        api_key=settings.api_key,
+        base_url=settings.base_url,
+        max_output_tokens=settings.max_output_tokens,
+        output_token_parameter=_openai_output_token_parameter(settings),
+        extra_params=settings.extra_params,
+    )
+
+
+def _openai_output_token_parameter(settings: LLMSettings) -> str:
+    """Return the configured cap field required by one OpenAI-format endpoint."""
+
+    if settings.output_token_parameter is not None:
+        return settings.output_token_parameter
+    variable_name = (
+        "JUDGE_OUTPUT_TOKEN_PARAMETER"
+        if settings.role == "judge"
+        else "LLM_OUTPUT_TOKEN_PARAMETER"
+    )
+    raise ValueError(f"{variable_name} is required for the openai provider")
+
+
+def _configured_extra_params(
+    extra_params: Mapping[str, object] | None,
+    *,
+    provider: str,
+    adapter_fields: frozenset[str],
+) -> dict[str, object]:
+    """Copy provider JSON after rejecting fields that would replace the adapter request.
+
+    Args:
+        extra_params: Optional vendor-specific request values from configuration.
+        provider: Provider name used in a setup error.
+        adapter_fields: Request fields assembled from the model-client settings.
+
+    Returns:
+        A copy of the optional provider JSON safe to send through ``extra_body``.
+
+    Raises:
+        ValueError: If extra JSON tries to replace the model, prompt, or reply cap.
+    """
+
+    configured = dict(extra_params or {})
+    conflicting_fields = sorted(set(configured).intersection(adapter_fields))
+    if conflicting_fields:
+        fields = ", ".join(conflicting_fields)
+        raise ValueError(f"{provider} extra parameters must not replace adapter fields: {fields}")
+    return configured
+
+
+def _usage_token_count(usage: object, name: str, *, provider: str) -> int:
+    """Return one nonnegative provider usage field or name the missing field safely."""
+
     value = getattr(usage, name, None)
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
-    raise LLMResponseError(f"Anthropic response did not report a valid {name} token count")
+    raise LLMResponseError(f"{provider} response did not report a valid {name} token count")
+
+
+def _safe_provider_label(value: object) -> str | None:
+    """Return a short provider code without copying free-form response text into an artifact."""
+
+    if not isinstance(value, str):
+        return None
+    label = value.strip()
+    if not label:
+        return None
+    if len(label) > MAX_SAFE_PROVIDER_LABEL_CHARS:
+        return "present"
+    if all(character.isascii() and (character.isalnum() or character in "_-") for character in label):
+        return label
+    return "present"
+
+
+register_provider("anthropic", _build_anthropic_client)
+register_provider("openai", _build_openai_client)

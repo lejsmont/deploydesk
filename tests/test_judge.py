@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 import deploydesk.judge as judge_module
+from deploydesk.config import LLMSettings
 from deploydesk.evidence import FIXTURE_SPECS
 from deploydesk.judge import (
     JudgeCaseResult,
@@ -74,8 +75,15 @@ def _configuration() -> JudgeConfiguration:
     """Return fixed separate pricing for an isolated judge test."""
 
     return JudgeConfiguration(
-        model="claude-judge-test",
-        api_key="test-key",
+        settings=LLMSettings(
+            provider="anthropic",
+            model="claude-judge-test",
+            api_key="test-key",
+            base_url=None,
+            max_output_tokens=2_000,
+            extra_params={},
+            role="judge",
+        ),
         input_usd_per_mtok=2.5,
         output_usd_per_mtok=12.0,
     )
@@ -193,7 +201,7 @@ def test_judge_report_keeps_its_model_prices_and_cost_on_a_separate_line(tmp_pat
 
     assert report.metrics.cost_usd == 0.0054
     assert (
-        "model `claude-judge-test`: 1200 input tokens at $2.5000/MTok + 200 output tokens at "
+        "provider `anthropic`, model `claude-judge-test`: 1200 input tokens at $2.5000/MTok + 200 output tokens at "
         "$12.0000/MTok = $0.005400."
     ) in rendered
     assert "total cost" not in rendered
@@ -514,23 +522,31 @@ def test_judge_configuration_failure_stops_before_provider_client_construction(
         monkeypatch: Pytest fixture for replacing settings readers and the client.
     """
 
-    def unexpected_client(**_kwargs: object) -> object:
+    def unexpected_client(_settings: LLMSettings) -> object:
         """Fail if preflight creates a provider client despite missing settings."""
 
         raise AssertionError("provider client must not be created before judge preflight")
 
     settings: dict[str, object] = {
-        "configured_judge_model": lambda: "claude-judge-test",
+        "configured_judge_llm_settings": lambda: LLMSettings(
+            provider="anthropic",
+            model="claude-judge-test",
+            api_key="judge-key",
+            base_url=None,
+            max_output_tokens=2_000,
+            extra_params={},
+            role="judge",
+        ),
+        "configured_answerer_llm_provider": lambda: "anthropic",
         "configured_llm_model": lambda: "claude-product-test",
-        "configured_llm_api_key": lambda: "test-key",
         "configured_judge_input_cost_per_mtok": lambda: 2.5,
         "configured_judge_output_cost_per_mtok": lambda: 12.0,
     }
     monkeypatch.setattr(judge_module, "load_local_env", lambda: set())
-    monkeypatch.setattr(judge_module, "AnthropicLLMClient", unexpected_client)
+    monkeypatch.setattr(judge_module, "build_llm_client", unexpected_client)
 
     for setting_name, variable_name in (
-        ("configured_judge_model", "JUDGE_MODEL"),
+        ("configured_judge_llm_settings", "JUDGE_MODEL"),
         ("configured_judge_input_cost_per_mtok", "JUDGE_INPUT_USD_PER_MTOK"),
         ("configured_judge_output_cost_per_mtok", "JUDGE_OUTPUT_USD_PER_MTOK"),
     ):
@@ -557,18 +573,55 @@ def test_judge_configuration_rejects_the_product_model_before_provider_client_co
         monkeypatch: Pytest fixture for replacing settings readers and the client.
     """
 
-    def unexpected_client(**_kwargs: object) -> object:
+    def unexpected_client(_settings: LLMSettings) -> object:
         """Fail if the equal-model preflight reaches provider construction."""
 
         raise AssertionError("provider client must not be created for self-grading")
 
     monkeypatch.setattr(judge_module, "load_local_env", lambda: set())
-    monkeypatch.setattr(judge_module, "configured_judge_model", lambda: "claude-same")
+    monkeypatch.setattr(
+        judge_module,
+        "configured_judge_llm_settings",
+        lambda: LLMSettings(
+            provider="anthropic",
+            model="claude-same",
+            api_key="judge-key",
+            base_url=None,
+            max_output_tokens=2_000,
+            extra_params={},
+            role="judge",
+        ),
+    )
+    monkeypatch.setattr(judge_module, "configured_answerer_llm_provider", lambda: "anthropic")
     monkeypatch.setattr(judge_module, "configured_llm_model", lambda: "claude-same")
-    monkeypatch.setattr(judge_module, "AnthropicLLMClient", unexpected_client)
+    monkeypatch.setattr(judge_module, "build_llm_client", unexpected_client)
 
-    with pytest.raises(ValueError, match="JUDGE_MODEL must differ"):
+    with pytest.raises(ValueError, match="JUDGE_PROVIDER and JUDGE_MODEL must differ"):
         judge_module.main(["--results", str(SAMPLE_RESULTS_PATH)])
+
+
+def test_judge_configuration_allows_the_same_model_name_from_another_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the self-grading check compares the provider and model as one pair."""
+
+    judge_settings = LLMSettings(
+        provider="openai",
+        model="shared-model-name",
+        api_key="judge-key",
+        base_url="https://judge.example/v1",
+        max_output_tokens=654,
+        extra_params={},
+        role="judge",
+    )
+    monkeypatch.setattr(judge_module, "load_local_env", lambda: set())
+    monkeypatch.setattr(judge_module, "configured_judge_llm_settings", lambda: judge_settings)
+    monkeypatch.setattr(judge_module, "configured_answerer_llm_provider", lambda: "anthropic")
+    monkeypatch.setattr(judge_module, "configured_llm_model", lambda: "shared-model-name")
+    monkeypatch.setattr(judge_module, "configured_judge_input_cost_per_mtok", lambda: 2.5)
+    monkeypatch.setattr(judge_module, "configured_judge_output_cost_per_mtok", lambda: 12.0)
+
+    assert judge_module._judge_configuration().settings == judge_settings
 
 
 @pytest.mark.parametrize(
@@ -593,7 +646,7 @@ def test_judge_command_checks_the_dump_before_building_the_paid_client(
         error_pattern: Error text expected from the local evidence check.
     """
 
-    def unexpected_client(**_kwargs: object) -> object:
+    def unexpected_client(_settings: LLMSettings) -> object:
         """Fail if invalid local evidence reaches paid-client construction."""
 
         raise AssertionError("provider client must not be created for invalid evidence")
@@ -606,12 +659,24 @@ def test_judge_command_checks_the_dump_before_building_the_paid_client(
     )
     dump_path.write_text(contents, encoding="utf-8")
     monkeypatch.setattr(judge_module, "load_local_env", lambda: set())
-    monkeypatch.setattr(judge_module, "configured_judge_model", lambda: "claude-judge-test")
+    monkeypatch.setattr(
+        judge_module,
+        "configured_judge_llm_settings",
+        lambda: LLMSettings(
+            provider="anthropic",
+            model="claude-judge-test",
+            api_key="judge-key",
+            base_url=None,
+            max_output_tokens=2_000,
+            extra_params={},
+            role="judge",
+        ),
+    )
+    monkeypatch.setattr(judge_module, "configured_answerer_llm_provider", lambda: "anthropic")
     monkeypatch.setattr(judge_module, "configured_llm_model", lambda: "claude-product-test")
-    monkeypatch.setattr(judge_module, "configured_llm_api_key", lambda: "test-key")
     monkeypatch.setattr(judge_module, "configured_judge_input_cost_per_mtok", lambda: 2.5)
     monkeypatch.setattr(judge_module, "configured_judge_output_cost_per_mtok", lambda: 12.0)
-    monkeypatch.setattr(judge_module, "AnthropicLLMClient", unexpected_client)
+    monkeypatch.setattr(judge_module, "build_llm_client", unexpected_client)
 
     with pytest.raises(ValueError, match=error_pattern):
         judge_module.main(["--results", str(dump_path)])
@@ -713,8 +778,15 @@ def test_judge_counts_paid_usage_when_another_case_needs_no_provider_call(tmp_pa
         output_tokens=400,
     )
     configuration = JudgeConfiguration(
-        model="claude-judge-test",
-        api_key="test-key",
+        settings=LLMSettings(
+            provider="anthropic",
+            model="claude-judge-test",
+            api_key="test-key",
+            base_url=None,
+            max_output_tokens=2_000,
+            extra_params={},
+            role="judge",
+        ),
         input_usd_per_mtok=2.5,
         output_usd_per_mtok=21.25,
     )
@@ -895,6 +967,7 @@ def test_judge_records_a_client_error_and_continues_to_the_next_case(tmp_path: P
 
     assert [result.failure_reason for result in report.results] == ["judge_client_error", None]
     assert [result.status for result in report.results] == ["failed", "completed"]
+    assert not report.stopped_after_client_errors
     assert report.results[0].usage == LLMUsage(input_tokens=100, output_tokens=5)
     assert len(client.prompts) == 2
 
@@ -917,6 +990,205 @@ def test_judge_records_a_client_error_and_continues_to_the_next_case(tmp_path: P
         "failed tail from `refused` through the final case; no later case produced a usable verdict"
         in failed_tail_path.read_text(encoding="utf-8")
     )
+
+
+def test_judge_stops_after_repeated_initial_client_errors_and_saves_artifacts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a bad judge setting stops after three paid failures instead of all stored cases."""
+
+    class FixedDate(date):
+        """Date double with one predictable artifact date."""
+
+        @classmethod
+        def today(cls) -> date:
+            """Return the date shared by this command test's files."""
+
+            return cls(2026, 8, 22)
+
+    class AlwaysFailingJudgeClient:
+        """Charge a small fixed amount and reject every provider request."""
+
+        def __init__(self) -> None:
+            """Start with no saved request or usage totals."""
+
+            self.calls = 0
+            self._usage = LLMUsage()
+
+        @property
+        def usage(self) -> LLMUsage:
+            """Return usage for the failed requests that have already been billed."""
+
+            return self._usage
+
+        def generate(self, _prompt: str) -> str:
+            """Record a billed request then raise a generic provider error."""
+
+            self.calls += 1
+            self._usage = LLMUsage(
+                input_tokens=self._usage.input_tokens + 100,
+                output_tokens=self._usage.output_tokens + 10,
+            )
+            raise RuntimeError("provider rejected this unknown request setting")
+
+    records: list[str] = []
+    source_record = json.loads(SAMPLE_RESULTS_PATH.read_text(encoding="utf-8"))
+    for index in range(4):
+        record = dict(source_record)
+        record["case_id"] = f"startup-error-{index}"
+        records.append(json.dumps(record))
+    source_path = tmp_path / "four-cases.jsonl"
+    source_path.write_text("\n".join(records) + "\n", encoding="utf-8")
+    settings = LLMSettings(
+        provider="openai",
+        model="judge-model",
+        api_key="judge-key",
+        base_url="https://judge.example/v1",
+        max_output_tokens=654,
+        extra_params={"vendor_setting": "wrong"},
+        role="judge",
+    )
+    client = AlwaysFailingJudgeClient()
+
+    def build_failing_client(actual_settings: LLMSettings) -> AlwaysFailingJudgeClient:
+        """Return the client only after the judge passes its full settings to the registry."""
+
+        assert actual_settings == settings
+        return client
+
+    monkeypatch.setattr(judge_module, "date", FixedDate)
+    monkeypatch.setattr(judge_module, "load_local_env", lambda: set())
+    monkeypatch.setattr(judge_module, "configured_judge_llm_settings", lambda: settings)
+    monkeypatch.setattr(judge_module, "configured_answerer_llm_provider", lambda: "anthropic")
+    monkeypatch.setattr(judge_module, "configured_llm_model", lambda: "answerer-model")
+    monkeypatch.setattr(judge_module, "configured_judge_input_cost_per_mtok", lambda: 2.5)
+    monkeypatch.setattr(judge_module, "configured_judge_output_cost_per_mtok", lambda: 12.0)
+    monkeypatch.setattr(judge_module, "build_llm_client", build_failing_client)
+    monkeypatch.setattr(judge_module, "DEFAULT_RESULTS_DIR", tmp_path / "results")
+    output = StringIO()
+
+    exit_code = judge_module.main(
+        ["--results", str(source_path), "--report-dir", str(tmp_path / "reports")],
+        output=output,
+    )
+
+    report_path = tmp_path / "reports" / "2026-08-22-judge.md"
+    results_path = tmp_path / "results" / "2026-08-22-judge.jsonl"
+    assert exit_code == 1
+    assert client.calls == judge_module.MAX_STARTUP_CLIENT_ERRORS
+    assert len(results_path.read_text(encoding="utf-8").splitlines()) == 3
+    assert "stopped after repeated client errors" in output.getvalue()
+    rendered = report_path.read_text(encoding="utf-8")
+    assert "processed 3 of 4 stored cases" in rendered
+    assert "$0.001110" in rendered
+
+
+def test_judge_stops_after_client_errors_interleaved_with_local_evidence_faults(
+    tmp_path: Path,
+) -> None:
+    """Assert no-call evidence faults cannot hide a broken judge provider setting.
+
+    Args:
+        tmp_path: Pytest-managed directory for the mixed evidence artifact.
+    """
+
+    class AlwaysFailingJudgeClient:
+        """Judge double that rejects each provider request after recording it."""
+
+        def __init__(self) -> None:
+            """Start with no provider calls or billed usage."""
+
+            self.calls = 0
+
+        @property
+        def usage(self) -> LLMUsage:
+            """Return zero usage because this failure double has no trusted counters."""
+
+            return LLMUsage()
+
+        def generate(self, _prompt: str) -> str:
+            """Count one attempted provider request and raise its failure."""
+
+            self.calls += 1
+            raise RuntimeError("provider rejected the configured request")
+
+    source_record = json.loads(SAMPLE_RESULTS_PATH.read_text(encoding="utf-8"))
+    records: list[dict[str, object]] = []
+    for case_id, has_question in (
+        ("first-client-error", True),
+        ("first-local-fault", False),
+        ("second-client-error", True),
+        ("second-local-fault", False),
+        ("third-client-error", True),
+        ("unprocessed-client-error", True),
+    ):
+        record = dict(source_record)
+        record["case_id"] = case_id
+        if not has_question:
+            record["question"] = ""
+        records.append(record)
+    results_path = tmp_path / "interleaved-faults.jsonl"
+    results_path.write_text(
+        "\n".join(json.dumps(record) for record in records) + "\n",
+        encoding="utf-8",
+    )
+    client = AlwaysFailingJudgeClient()
+
+    report = run_judgments(
+        results_path,
+        client_factory=lambda: client,
+        usage_reader=lambda: client.usage,
+        configuration=_configuration(),
+    )
+
+    assert client.calls == judge_module.MAX_STARTUP_CLIENT_ERRORS
+    assert report.stopped_after_client_errors
+    assert report.source_case_count == 6
+    assert [result.case_id for result in report.results] == [
+        "first-client-error",
+        "first-local-fault",
+        "second-client-error",
+        "second-local-fault",
+        "third-client-error",
+    ]
+    assert [result.failure_reason for result in report.results] == [
+        "judge_client_error",
+        "missing_question",
+        "judge_client_error",
+        "missing_question",
+        "judge_client_error",
+    ]
+
+
+def test_judge_report_uses_a_new_same_day_path_without_replacing_the_first(
+    tmp_path: Path,
+) -> None:
+    """Assert two judge passes on one day preserve both Markdown reports."""
+
+    client = MockJudgeClient([_verdict()])
+    report = run_judgments(
+        SAMPLE_RESULTS_PATH,
+        client_factory=lambda: client,
+        usage_reader=lambda: client.usage,
+        configuration=_configuration(),
+    )
+
+    first_path = write_judge_report(report, report_dir=tmp_path, report_date=date(2026, 8, 22))
+    first_content = first_path.read_text(encoding="utf-8")
+    second_path = write_judge_report(report, report_dir=tmp_path, report_date=date(2026, 8, 22))
+
+    assert first_path.name == "2026-08-22-judge.md"
+    assert second_path.name == "2026-08-22-judge-2.md"
+    assert first_path.read_text(encoding="utf-8") == first_content
+
+
+def test_judge_model_reader_keeps_the_model_after_provider_is_added() -> None:
+    """Assert label updates keep the recorded model from a provider-aware report."""
+
+    rendered_report = "- provider `openai`, model `judge-model`: 1 input token"
+
+    assert judge_module.judge_model_from_report_text(rendered_report) == "judge-model"
 
 
 @pytest.mark.parametrize(
@@ -1148,32 +1420,37 @@ def test_judge_cli_writes_dated_report_and_artifact(
             return cls(2026, 7, 31)
 
     class CliJudgeClient(MockJudgeClient):
-        """Mock client that matches the Anthropic constructor used by the CLI."""
+        """Mock client returned by the CLI's provider registry."""
 
-        def __init__(
-            self,
-            *,
-            model: str,
-            api_key: str,
-            max_output_tokens: int,
-            thinking: dict[str, str],
-        ) -> None:
-            """Save the constructed client inputs and use one valid verdict."""
+        def __init__(self) -> None:
+            """Use one valid verdict after the registry receives its settings."""
 
-            assert model == "claude-judge-test"
-            assert api_key == "test-key"
-            assert max_output_tokens == 2000
-            assert thinking == {"type": "adaptive", "display": "summarized"}
             super().__init__([_verdict()])
+
+    settings = LLMSettings(
+        provider="anthropic",
+        model="claude-judge-test",
+        api_key="judge-key",
+        base_url=None,
+        max_output_tokens=2_000,
+        extra_params={"thinking": {"type": "adaptive", "display": "summarized"}},
+        role="judge",
+    )
+
+    def build_cli_client(actual_settings: LLMSettings) -> CliJudgeClient:
+        """Assert the CLI routes complete judge settings through the registry."""
+
+        assert actual_settings == settings
+        return CliJudgeClient()
 
     monkeypatch.setattr(judge_module, "date", FixedDate)
     monkeypatch.setattr(judge_module, "load_local_env", lambda: set())
-    monkeypatch.setattr(judge_module, "configured_judge_model", lambda: "claude-judge-test")
+    monkeypatch.setattr(judge_module, "configured_judge_llm_settings", lambda: settings)
+    monkeypatch.setattr(judge_module, "configured_answerer_llm_provider", lambda: "anthropic")
     monkeypatch.setattr(judge_module, "configured_llm_model", lambda: "claude-product-test")
-    monkeypatch.setattr(judge_module, "configured_llm_api_key", lambda: "test-key")
     monkeypatch.setattr(judge_module, "configured_judge_input_cost_per_mtok", lambda: 2.5)
     monkeypatch.setattr(judge_module, "configured_judge_output_cost_per_mtok", lambda: 12.0)
-    monkeypatch.setattr(judge_module, "AnthropicLLMClient", CliJudgeClient)
+    monkeypatch.setattr(judge_module, "build_llm_client", build_cli_client)
     monkeypatch.setattr(judge_module, "DEFAULT_RESULTS_DIR", tmp_path / "results")
     original_write_report = judge_module.write_judge_report
 

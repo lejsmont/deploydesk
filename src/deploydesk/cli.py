@@ -17,9 +17,9 @@ from typing import TextIO
 from uuid import UUID
 
 from deploydesk.answer import Retriever, answer_with_trace, baseline_extract, terminates_at_gate
-from deploydesk.config import configured_llm_api_key, load_local_env
+from deploydesk.config import configured_answerer_llm_settings, load_local_env
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
-from deploydesk.llm import AnthropicLLMClient, LLMClient
+from deploydesk.llm import LLMClient, build_llm_client
 from deploydesk.proposals import ProposalGovernanceStore, ProposalNotFoundError, ProposalStore
 from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 from deploydesk.schema import AnswerRun, AnswerTrace, Proposal, TraceToolCall
@@ -133,7 +133,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--model",
         default=os.environ.get("DEPLOYDESK_LLM_MODEL"),
-        help="Anthropic model id. Defaults to DEPLOYDESK_LLM_MODEL.",
+        help="Model id. Defaults to DEPLOYDESK_LLM_MODEL.",
     )
     parser.add_argument(
         "--baseline",
@@ -181,20 +181,22 @@ def _default_governance_store() -> ProposalGovernanceStore:
 
 
 def _build_llm_client(model: str | None) -> LLMClient:
-    if not model:
-        raise RuntimeError(
-            "Set DEPLOYDESK_LLM_MODEL or pass --model, and configure LLM_API_KEY "
-            "or ANTHROPIC_API_KEY to use the LLM product path. Use --baseline "
-            "for an offline extractor smoke run."
-        )
+    """Build the configured answerer client or give the offline fallback command.
+
+    Args:
+        model: Optional CLI model id that overrides the environment value.
+
+    Returns:
+        One configured provider client.
+
+    Raises:
+        RuntimeError: If the live model settings cannot build a client.
+    """
+
     try:
-        api_key = configured_llm_api_key()
+        return build_llm_client(configured_answerer_llm_settings(model_override=model))
     except ValueError as exc:
-        raise RuntimeError(
-            "Configure LLM_API_KEY or ANTHROPIC_API_KEY to use the LLM product path. "
-            "Use --baseline for an offline extractor smoke run."
-        ) from exc
-    return AnthropicLLMClient(model=model, api_key=api_key)
+        raise RuntimeError(f"{exc}. Use --baseline for an offline extractor smoke run.") from exc
 
 
 def _baseline_run(

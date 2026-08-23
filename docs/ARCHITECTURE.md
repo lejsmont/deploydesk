@@ -180,6 +180,8 @@ now put one checked summary line before every chunk while hash-mode loads stay p
 [ADR-0020](adr/0020-postgresql-summary-load-record.md) records the matching PostgreSQL load row
 that lets both local-embedding stores use those lines. [ADR-0021](adr/0021-self-improvement-loop.md)
 records why saved failures become review files and lifecycle rows instead of request-time actions.
+[ADR-0022](adr/0022-runtime-model-provider-registry.md) records why the answerer and judge choose
+their provider, model, request values, and optional model settings at run time.
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -297,11 +299,13 @@ have no saved text, so they still rebuild it from the plain corpus. The judge ma
 agent cited.
 For successful saved tool calls it resolves the recorded arguments against the matching local
 fixture record; it never executes a tool.
-It then asks a separately configured model about escalation, retrieved-text support, and tool
-evidence support. A person runs the paid command. The report records the model and cost, and a
-later human-label step publishes all three disagreement rates after checking the judge. The report
-also names failed cases, says whether failures continue through the final case, and shows how much
-of the human-label sample each rate compared.
+It then asks a separately configured provider-and-model pair about escalation, retrieved-text
+support, and tool evidence support. A person runs the paid command. The report records the provider,
+model, and cost, and a later human-label step publishes all three disagreement rates after checking
+the judge. The report also names failed cases, says whether failures continue through the final case,
+and shows how much of the human-label sample each rate compared. If several provider calls fail
+before any verdict completes, the command saves the paid records, says it stopped, and exits with an
+error instead of spending the rest of the input.
 
 ### Classifying saved failures
 ```mermaid
@@ -901,7 +905,7 @@ copying them, so they can never disagree.
 - [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store is reachable. Answering stays in the graph. Contracts: its docstrings.
 - [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - checks the HTTP API key and counts each key's requests inside this one process. It has nothing to do with answering. Contracts: its docstrings.
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - parses arguments, prints results to the terminal, and runs the local approve and reject commands. Answering stays in the graph. Contracts: its docstrings.
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: model and key, how many chunks to retrieve, which store to use, which embedding mode, and where the data files live. Contracts: its docstrings.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: separate answerer and judge provider, model, key, endpoint, reply cap and its API field, and request values, plus retrieval, store, embedding, and data-file settings. Contracts: its docstrings.
 - [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the simple text-extraction baseline. Contracts: its docstrings.
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, merges vector and rarity-weighted word rankings by position, logs what came back, and makes the shared ranked retrieval trace step. Contracts: its docstrings.
 - [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter package. Contracts: its docstring.
@@ -917,7 +921,7 @@ copying them, so they can never disagree.
 - [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the live fixture directory, runs the read-only look-ups, checks their fixture dates, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
 - [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its action exactly once, and reads back its history. Contracts: its docstrings.
 - [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
-- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - the one place that calls the model API, behind `LLMClient`. Contracts: its docstrings.
+- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the human-label escalation and evidence summaries, plus the shared JSONL case-id loader. Contracts: its docstrings.

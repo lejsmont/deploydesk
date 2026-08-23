@@ -16,6 +16,7 @@ import deploydesk.eval as eval_module
 import deploydesk.ingest as ingest_module
 import deploydesk.retrieve as retrieve_module
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
+from deploydesk.config import LLMSettings
 from deploydesk.eval import (
     DEFAULT_DATASET_PATH,
     LIVE_RUNNER,
@@ -595,14 +596,14 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
         question="What is the annual renewal refund window?",
         expects_escalation=False,
     )
-    captured: dict[str, str] = {}
+    captured: dict[str, object] = {}
 
     class FakeLiveClient:
         """Live-client stand-in that reports fixed provider token usage."""
 
-        def __init__(self, *, model: str, api_key: str) -> None:
-            captured["model"] = model
-            captured["api_key"] = api_key
+        def __init__(self) -> None:
+            """Start with no provider usage."""
+
             self._usage = LLMUsage()
 
         @property
@@ -651,13 +652,27 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
             usage=eval_module._usage_delta(usage_before, usage_reader()),
         )
 
+    settings = LLMSettings(
+        provider="openai",
+        model="openai-test",
+        api_key="test-key",
+        base_url="https://provider.example/v1",
+        max_output_tokens=321,
+        extra_params={"vendor_setting": "kept"},
+    )
+
+    def build_fake_client(actual_settings: LLMSettings) -> FakeLiveClient:
+        """Record the complete run-time settings passed to the registry."""
+
+        captured["settings"] = actual_settings
+        return FakeLiveClient()
+
     monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
     monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "local")
-    monkeypatch.setattr(eval_module, "configured_llm_model", lambda: "claude-test")
-    monkeypatch.setattr(eval_module, "configured_llm_api_key", lambda: "test-key")
+    monkeypatch.setattr(eval_module, "configured_answerer_llm_settings", lambda: settings)
     monkeypatch.setattr(eval_module, "configured_live_eval_input_cost_per_mtok", lambda: 1.5)
     monkeypatch.setattr(eval_module, "configured_live_eval_output_cost_per_mtok", lambda: 6.0)
-    monkeypatch.setattr(eval_module, "AnthropicLLMClient", FakeLiveClient)
+    monkeypatch.setattr(eval_module, "build_llm_client", build_fake_client)
     monkeypatch.setattr(eval_module, "ingest_corpus", ingest_for_live)
     monkeypatch.setattr(eval_module, "_run_case", run_case_for_live)
 
@@ -680,7 +695,7 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     )
     eval_module._write_report_at_path(report, report_path)
 
-    assert captured == {"model": "claude-test", "api_key": "test-key"}
+    assert captured == {"settings": settings}
     assert metrics.runner == LIVE_RUNNER
     assert metrics.input_tokens == 2400
     assert metrics.output_tokens == 600
@@ -698,7 +713,10 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     assert report_path.name == "2026-07-24T000000.000000Z-live.md"
     rendered = report_path.read_text(encoding="utf-8")
     assert "## Live-model usage" in rendered
-    assert "2400 input tokens at $1.5000/MTok + 600 output tokens at $6.0000/MTok = $0.007200" in rendered
+    assert (
+        "provider `openai`, model `openai-test`: 2400 input tokens at $1.5000/MTok + "
+        "600 output tokens at $6.0000/MTok = $0.007200"
+    ) in rendered
 
 
 def test_run_case_product_live_requires_client_and_wires_it_to_graph(
@@ -888,10 +906,6 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
     class IncompleteUsageClient:
         """Live-client stand-in whose accounting was invalidated by a model response."""
 
-        def __init__(self, *, model: str, api_key: str) -> None:
-            self.model = model
-            self.api_key = api_key
-
         @property
         def usage(self) -> LLMUsage:
             """Refuse partial usage after a response omitted a billed-token count."""
@@ -923,13 +937,26 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
         assert usage_reader is not None
         return _case_result(_case.id, expects_escalation=False, needs_escalation=True)
 
+    settings = LLMSettings(
+        provider="openai",
+        model="openai-test",
+        api_key="test-key",
+        base_url=None,
+        max_output_tokens=700,
+        extra_params={},
+    )
+
+    def build_incomplete_client(_settings: LLMSettings) -> IncompleteUsageClient:
+        """Return the client whose provider accounting is unusable."""
+
+        return IncompleteUsageClient()
+
     monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
     monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "local")
-    monkeypatch.setattr(eval_module, "configured_llm_model", lambda: "claude-test")
-    monkeypatch.setattr(eval_module, "configured_llm_api_key", lambda: "test-key")
+    monkeypatch.setattr(eval_module, "configured_answerer_llm_settings", lambda: settings)
     monkeypatch.setattr(eval_module, "configured_live_eval_input_cost_per_mtok", lambda: 1.5)
     monkeypatch.setattr(eval_module, "configured_live_eval_output_cost_per_mtok", lambda: 6.0)
-    monkeypatch.setattr(eval_module, "AnthropicLLMClient", IncompleteUsageClient)
+    monkeypatch.setattr(eval_module, "build_llm_client", build_incomplete_client)
     monkeypatch.setattr(eval_module, "ingest_corpus", ingest_for_live)
     monkeypatch.setattr(eval_module, "_run_case", run_case_after_graph_error)
 
@@ -954,10 +981,17 @@ def test_product_live_requires_cost_pricing_before_ingestion(
         question="What is the annual renewal refund window?",
         expects_escalation=False,
     )
+    settings = LLMSettings(
+        provider="anthropic",
+        model="claude-test",
+        api_key="test-key",
+        base_url=None,
+        max_output_tokens=700,
+        extra_params={},
+    )
     monkeypatch.setattr(eval_module, "load_local_env", lambda: set())
     monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "local")
-    monkeypatch.setattr(eval_module, "configured_llm_model", lambda: "claude-test")
-    monkeypatch.setattr(eval_module, "configured_llm_api_key", lambda: "test-key")
+    monkeypatch.setattr(eval_module, "configured_answerer_llm_settings", lambda: settings)
 
     def missing_input_price() -> float:
         """Simulate absent human-supplied pricing without reading an environment file."""

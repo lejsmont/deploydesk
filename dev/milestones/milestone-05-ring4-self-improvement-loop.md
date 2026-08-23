@@ -415,17 +415,17 @@
     - [x] committed
   - **Two done-when items moved to T5f:** *one real diagnosed failure goes end-to-end* and *every published before/after figure is traceable to a ledger entry*. T5c–T5g rebuild this loop so one agent proposes the fix and a second agent writes the code. Running the human-written version by hand first would spend a paid pass to produce the same evidence T5f produces with more of it, and would write a history row in a shape T5c then has to convert.
 
-- [ ] **T5b — Any model vendor, chosen at run time, for both the answerer and the judge**
+- [x] **T5b — Any model vendor, chosen at run time, for both the answerer and the judge**
   - Tool: implementer + VS Code.
-  - Why: `AnthropicLLMClient` is constructed by name at four places — `cli.py:197`, `app.py:124`, `eval.py:366`, `judge.py:378` — so one vendor is the only vendor either path can reach, and adding a second means editing all four. Two smaller faults travel with it: `judge.py:70` declares `JudgeLLMClient` only to add `usage`, which `eval.py:241` needs too and `LLMClient` never declares; and `_judge_configuration` calls `configured_llm_api_key()`, so the judge spends the answerer's credentials — harmless while both are Anthropic, wrong the moment they are not. Comparing vendors is also the cheapest remaining lever on the escalation gap, and ADR-0015's claim that the judge is independent of the answerer is stronger when the two are not even the same company.
+  - Why: `AnthropicLLMClient` was constructed by name in five places — `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` — so one vendor was the only vendor either path could reach, and adding a second meant editing all five. Two smaller faults travelled with it: `JudgeLLMClient` existed only to add `usage`, which the live eval also needs and `LLMClient` did not declare; and `_judge_configuration` used the answerer's key, so the judge spent answerer credentials. Comparing vendors is also the cheapest remaining lever on the escalation gap, and ADR-0015's claim that the judge is independent of the answerer is stronger when the two are not even the same company.
   - Design decisions (locked):
-    - **One registry in `llm.py`, and no vendor named anywhere else.** `register_provider(name, builder)` plus `build_llm_client(settings)`; the four call sites ask for a client and never name a class. Two builders now, `anthropic` and `openai`. DeepSeek and Moonshot/Kimi need **no new builder** — they accept OpenAI's request format, so they are the `openai` builder with a different base URL. Say so in the docstring, or someone writes a third.
+    - **One registry in `llm.py`, and no vendor named anywhere else.** `register_provider(name, builder)` plus `build_llm_client(settings)`; the five call sites ask for a client and never name a class. Two builders now, `anthropic` and `openai`. DeepSeek and Moonshot/Kimi need **no new builder** — they accept OpenAI's request format, so they are the `openai` builder with a different base URL. Say so in the docstring, or someone writes a third.
     - **No model id and no request setting is written into the code.** The model, and extra settings such as thinking effort, arrive as environment values and pass to the vendor untouched. There is deliberately **no list of accepted setting names** — a list is one more thing to edit per vendor, which is the fault being removed. A wrong setting is rejected by the vendor, loudly, on the first call.
     - **Two independent sets of settings**, one for the answerer and one for the judge, each with its own key, base URL, reply cap, and extra settings. The judge's refusal to grade its own work compares **vendor and model together** — the same model name at two vendors is not self-grading.
     - **A run that sets none of the new variables behaves exactly as it does today** — Anthropic, the same key names, the same 700-token reply cap. Asserted, not assumed; every existing eval number depends on it.
     - **A client refuses to report a token count it cannot trust.** A reply missing its billed-token counts stops that client rather than returning a partial total, matching `llm.py:188`. Every published cost figure in this ring rests on that refusal.
     - **A reply with no readable text is an error whose type the caller can tell apart.** Every builder raises `LLMResponseError` rather than a bare exception, and names the vendor's stop reason plus its refusal category where it has one. The judge records the message of that class and only the type name of anything else, because an arbitrary SDK exception can carry the stored question and policy text. `claude-sonnet-5` declining `inj_query_encoded_write` under `stop_details.category: bio` took four paid runs to diagnose before this held.
-    - **Every builder sets its thinking or reasoning setting explicitly.** An omitted parameter is not a neutral default: the same missing `thinking` means no thinking on `claude-sonnet-4-6`, adaptive thinking with hidden output on `claude-sonnet-5`, and nothing at all on a vendor that takes `reasoning_effort` instead. A builder that sends nothing has not chosen — it has inherited whatever that model does this month.
+    - **Neither builder adds a thinking or reasoning setting.** A model family can reject a setting that another model accepts, so `LLM_EXTRA_PARAMS` and `JUDGE_EXTRA_PARAMS` are the only source of those values. An empty JSON object lets the selected model use its own default; a supplied value reaches that vendor unchanged.
     - **A wrong vendor setting stops the judge early; one refused case does not.** Stop only after several client errors in a row with no case yet completed — a wrong setting fails every call, while a vendor declining one hostile case fails only that one. The 2026-08-03 run is the evidence: `inj_query_encoded_write` returns a client error on an otherwise healthy pass, so a stop-after-one rule would abort a good 53-case run at whatever position that case happens to sit. Verdicts already paid for still reach the report, and per-case data faults keep continuing, as `test_judge_keeps_prior_failed_and_later_completed_paid_case_records` pins.
   - Steps:
     ```bash
@@ -433,29 +433,30 @@
     python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
 
     # the answerer on a vendor that accepts OpenAI's request format
-    LLM_PROVIDER=openai LLM_BASE_URL=https://api.deepseek.com \
+    LLM_PROVIDER=openai LLM_BASE_URL=https://api.deepseek.com LLM_OUTPUT_TOKEN_PARAMETER=max_tokens \
       LLM_EXTRA_PARAMS='{"reasoning_effort":"high"}' \
       python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
 
     # the judge on its own vendor, its own key, its own settings   # human-run
-    JUDGE_PROVIDER=openai JUDGE_EXTRA_PARAMS='{"reasoning_effort":"high"}' \
+    JUDGE_PROVIDER=openai JUDGE_OUTPUT_TOKEN_PARAMETER=max_tokens \
+      JUDGE_EXTRA_PARAMS='{"reasoning_effort":"high"}' \
       python3 -m src.judge --results evals/results/<date>-live.jsonl
     ```
   - Done when (each asserted):
-    - [ ] both builders tested against mocked SDKs: text returned, tokens accumulated, and a reply missing its token counts stops the client
-    - [ ] token field names map correctly per vendor, and reasoning tokens already inside a vendor's completion total are not counted a second time
-    - [ ] a request setting neither builder knows about reaches the vendor call unchanged
-    - [ ] a fake vendor registered inside a test is usable **without touching any of the four call sites**
-    - [ ] an unknown vendor name stops the run before a client is built, naming the vendors that are registered
-    - [ ] with no new variables set, behavior is identical to today after T4b, and the frozen 53 still read `product_mock` 1.00 and `baseline_extract` 0.58
-    - [ ] a single per-case client error does not stop the run, and repeated client errors with no completed verdict do — both tested, and the stop shown to fail when it is removed
-    - [ ] an adapter-authored error reaches the artifact as its full message; a vendor error carrying request text reaches it as a type name only — the leak direction tested
-    - [ ] each builder sends its thinking or reasoning setting explicitly, asserted on the request
-    - [ ] two judge runs on one date do not overwrite each other's Markdown report
-    - [ ] `JudgeLLMClient` deleted from `judge.py`; `usage` declared once on `LLMClient`; the judge reads its own key, not `configured_llm_api_key()`
-    - [ ] `openai` added to `pyproject.toml`; `.env.example` and the README variable table carry every new name and mark which are optional
-    - [ ] `docs/ARCHITECTURE.md` updated in-change: `llm.py`'s module-map line names the registry, and the four call sites build through it
-    - [ ] ADR added — its number resolves after T4b and T5 settle theirs; state the resolved chain in the ADR and correct the renumber note in this file (Context: one vendor written into four constructors, and a judge spending the answerer's key · Decision: a registry keyed by vendor name, every model and request setting read from the environment, extra settings passed through untouched · Alternatives: a switch at each call site [four edits per vendor]; one class per vendor-model pair [multiplies with every model]; stay on one vendor [cannot compare vendors, and the judge shares the answerer's credentials] · Consequences: a new vendor is one function; every published latency, cost, and judge number must now name the vendor and model behind it)
+    - [x] both builders tested against mocked SDKs: text returned, tokens accumulated, and a reply missing its token counts stops the client
+    - [x] token field names map correctly per vendor, and reasoning tokens already inside a vendor's completion total are not counted a second time
+    - [x] a request setting neither builder knows about reaches the vendor call unchanged
+    - [x] a fake vendor registered inside a test is usable **without touching any of the five call sites**
+    - [x] an unknown vendor name stops the run before a client is built, naming the vendors that are registered
+    - [x] with no new variables set, behavior is identical to today after T4b; the hash test values in `tests/test_eval.py` remain `product_mock` 0.98 and `baseline_extract` 0.60, while `evals/reports/2026-08-19T073455.178976Z.md` carries local-embedding values `product_mock` 1.00 and `baseline_extract` 0.60
+    - [x] a single per-case client error does not stop the run, and repeated client errors with no completed verdict do — both tested, and the stop shown to fail when it is removed
+    - [x] an adapter-authored error reaches the artifact as its full message; a vendor error carrying request text reaches it as a type name only — the leak direction tested
+    - [x] neither builder adds a thinking or reasoning field of its own; a setting supplied through `LLM_EXTRA_PARAMS` or `JUDGE_EXTRA_PARAMS` reaches the request unchanged — both asserted
+    - [x] two judge runs on one date do not overwrite each other's Markdown report
+    - [x] `JudgeLLMClient` deleted from `judge.py`; `usage` declared once on `LLMClient`; the judge reads its own key, not `configured_llm_api_key()`
+    - [x] `openai` added to `pyproject.toml`; `.env.example` and the README variable table carry every new name and mark which are optional
+    - [x] `docs/ARCHITECTURE.md` updated in-change: `llm.py`'s module-map line names the registry, and the five call sites build through it
+    - [x] ADR-0022 added after T4b's ADR-0019, T4c's ADR-0020, and T5a's ADR-0021; it records the provider registry, environment settings, separate judge key, and configuration-owned optional model settings.
     - [ ] committed
 
 - [ ] **T5c — The per-case improvement record, and one worksheet a person fills**

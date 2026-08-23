@@ -529,6 +529,19 @@ def test_architecture_doc_links_saved_improvement_loop_decision() -> None:
     assert "adr/0021-self-improvement-loop.md" in text
 
 
+def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
+    """Assert the module map keeps the one client-building route visible."""
+
+    text = _doc_text()
+
+    assert "ADR-0022" in text
+    assert "adr/0022-runtime-model-provider-registry.md" in text
+    module_line = next(line for line in text.splitlines() if "src/deploydesk/llm.py" in line)
+    assert "provider registry" in module_line
+    for caller_name in ("cli.py", "app.py", "eval.py", "judge.py", "chunk_summaries.py"):
+        assert caller_name in module_line
+
+
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
     """Assert each module that does work appears in at least one diagram."""
 

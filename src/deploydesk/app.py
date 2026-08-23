@@ -21,16 +21,15 @@ from deploydesk.answer import Retriever, answer_with_trace, terminates_at_gate
 from deploydesk.auth import require_api_key
 from deploydesk.config import (
     VectorStoreName,
+    configured_answerer_llm_settings,
     configured_database_url,
-    configured_llm_api_key,
-    configured_llm_model,
     configured_retrieve_k,
     configured_vector_store,
     load_local_env,
 )
 from deploydesk.embeddings import configured_embedder
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
-from deploydesk.llm import AnthropicLLMClient, LLMClient
+from deploydesk.llm import LLMClient, build_llm_client
 from deploydesk.obs import log_request_trace
 from deploydesk.proposals import (
     PostgresProposalStore,
@@ -98,7 +97,7 @@ def get_llm_client() -> LLMClient:
     """Build the configured LLM client for HTTP requests.
 
     Returns:
-        Anthropic-backed LLM client configured through environment variables.
+        Provider-backed LLM client configured through environment variables.
 
     Raises:
         HTTPException: If the model or client dependency is not configured.
@@ -106,8 +105,7 @@ def get_llm_client() -> LLMClient:
 
     load_local_env()
     try:
-        model = configured_llm_model()
-        api_key = configured_llm_api_key()
+        return build_llm_client(configured_answerer_llm_settings())
     except ValueError as exc:
         logger.info(
             "http_query_unavailable",
@@ -116,12 +114,11 @@ def get_llm_client() -> LLMClient:
         raise HTTPException(
             status_code=503,
             detail=(
-                "DEPLOYDESK_LLM_MODEL and LLM_API_KEY, or legacy ANTHROPIC_API_KEY, "
-                "are required for /query before serving live traffic"
+                "Check DEPLOYDESK_LLM_MODEL, LLM_API_KEY (or legacy ANTHROPIC_API_KEY for "
+                "LLM_PROVIDER=anthropic), LLM_PROVIDER, and LLM_OUTPUT_TOKEN_PARAMETER before "
+                "serving live traffic."
             ),
         ) from exc
-    try:
-        return AnthropicLLMClient(model=model, api_key=api_key)
     except RuntimeError as exc:
         logger.info(
             "http_query_unavailable",

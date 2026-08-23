@@ -29,6 +29,7 @@ from deploydesk.chunk_summary_file import (
     load_chunk_summary_file,
     write_chunk_summary_file,
 )
+from deploydesk.config import LLMSettings
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
 from deploydesk.retrieval.store import ChunkRecord
 from tests.retrievable_text import assert_no_editorial_metadata
@@ -144,12 +145,16 @@ def test_summary_command_requires_human_paid_marker_before_client_setup(
         monkeypatch: Pytest fixture that turns later setup into a visible failure.
     """
 
-    def unexpected_model_lookup() -> str:
+    def unexpected_settings_lookup() -> LLMSettings:
         """Fail if the missing confirmation reaches paid-run setup."""
 
         raise AssertionError("model configuration must not be read")
 
-    monkeypatch.setattr(summary_module, "configured_llm_model", unexpected_model_lookup)
+    monkeypatch.setattr(
+        summary_module,
+        "configured_answerer_llm_settings",
+        unexpected_settings_lookup,
+    )
     error = StringIO()
 
     exit_code = main([], output=StringIO(), error=error)
@@ -477,9 +482,6 @@ def test_summary_command_hides_arbitrary_provider_error_text(
     class FailingProviderClient:
         """Raise one provider exception instead of returning summary text."""
 
-        def __init__(self, *, model: str, api_key: str) -> None:
-            """Accept the same settings as the production client."""
-
         def generate(self, _prompt: str) -> str:
             """Raise text that must not be copied to command output."""
 
@@ -487,9 +489,16 @@ def test_summary_command_hides_arbitrary_provider_error_text(
 
     corpus_dir = tmp_path / "corpus"
     _write_test_corpus(corpus_dir)
-    monkeypatch.setattr(summary_module, "configured_llm_model", lambda: "example-model")
-    monkeypatch.setattr(summary_module, "configured_llm_api_key", lambda: "example-key")
-    monkeypatch.setattr(summary_module, "AnthropicLLMClient", FailingProviderClient)
+    settings = LLMSettings(
+        provider="openai",
+        model="example-model",
+        api_key="example-key",
+        base_url=None,
+        max_output_tokens=700,
+        extra_params={},
+    )
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "build_llm_client", lambda _settings: FailingProviderClient())
     error = StringIO()
 
     exit_code = main(
@@ -524,16 +533,23 @@ def test_summary_command_hides_unexpected_client_setup_error_text(
     class ProviderSetupFailure(Exception):
         """Simulate an unexpected provider setup exception."""
 
-    def fail_client_setup(*, model: str, api_key: str) -> object:
+    def fail_client_setup(settings: LLMSettings) -> object:
         """Raise provider text that must stay out of command output."""
 
-        raise ProviderSetupFailure(f"hidden setup data for {model} and {api_key}")
+        raise ProviderSetupFailure(f"hidden setup data for {settings.model} and {settings.api_key}")
 
     corpus_dir = tmp_path / "corpus"
     _write_test_corpus(corpus_dir)
-    monkeypatch.setattr(summary_module, "configured_llm_model", lambda: "example-model")
-    monkeypatch.setattr(summary_module, "configured_llm_api_key", lambda: "example-key")
-    monkeypatch.setattr(summary_module, "AnthropicLLMClient", fail_client_setup)
+    settings = LLMSettings(
+        provider="openai",
+        model="example-model",
+        api_key="example-key",
+        base_url=None,
+        max_output_tokens=700,
+        extra_params={},
+    )
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "build_llm_client", fail_client_setup)
     error = StringIO()
 
     exit_code = main(

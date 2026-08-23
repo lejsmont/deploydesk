@@ -174,14 +174,16 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "PostgreSQL keeps one row in its database" in text
     summary_section = text.split("## Using one-line chunk summaries", maxsplit=1)[1]
     summary_section = summary_section.split("# What the commands do", maxsplit=1)[0]
-    assert "No Anthropic API key is needed to load or score" in summary_section
+    assert "No model-provider API key is needed to load or score" in summary_section
     assert "Steps 1 through 3 below also need" in summary_section
     assert "## Test option 4 — Quality scores with a real model" in text
     assert "make eval-live" in text
     assert "LIVE_EVAL_INPUT_USD_PER_MTOK" in text
     assert "LIVE_EVAL_OUTPUT_USD_PER_MTOK" in text
     assert "python3 -m src.judge --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl" in text
-    assert "export DEPLOYDESK_LLM_MODEL=<product-anthropic-model-id>" in text
+    assert "export JUDGE_PROVIDER=openai" in text
+    assert "export JUDGE_API_KEY=<judge-provider-api-key>" in text
+    assert "export JUDGE_BASE_URL=<judge-openai-compatible-base-url>" in text
     assert "JUDGE_MODEL" in text
     assert "JUDGE_INPUT_USD_PER_MTOK" in text
     assert "JUDGE_OUTPUT_USD_PER_MTOK" in text
@@ -193,7 +195,7 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert 'the "Human-label rate sample coverage" line must show the same count' in text
     assert 'read the "Result status" completion pattern' in text
     assert "Re-run a failed-tail pass" in text
-    assert "commit the first one before re-running" in text
+    assert "writes a `-2` suffix" in text
     assert "python3 -m src.validate sample" in text
     assert "python3 -m src.diagnose" in text
     assert "python3 -m src.improvement_proposals" in text
@@ -220,6 +222,41 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "python3 -m src.migrate_pgvector" in text
     assert "python3 -m src.cli --approve <id> --actor billing-ops" in text
     assert "python3 -m src.cli --reject <id> --actor billing-ops" in text
+
+
+def test_readme_lists_every_runtime_model_setting_and_marks_optional_ones() -> None:
+    """Assert the settings table covers the provider choices for both model callers."""
+
+    text = README.read_text(encoding="utf-8")
+
+    for setting_name in (
+        "LLM_PROVIDER",
+        "LLM_BASE_URL",
+        "LLM_MAX_OUTPUT_TOKENS",
+        "LLM_OUTPUT_TOKEN_PARAMETER",
+        "LLM_EXTRA_PARAMS",
+        "JUDGE_PROVIDER",
+        "JUDGE_API_KEY",
+        "JUDGE_BASE_URL",
+        "JUDGE_MAX_OUTPUT_TOKENS",
+        "JUDGE_OUTPUT_TOKEN_PARAMETER",
+        "JUDGE_EXTRA_PARAMS",
+    ):
+        assert f"`{setting_name}`" in text
+    for setting_name in (
+        "LLM_PROVIDER",
+        "LLM_BASE_URL",
+        "LLM_MAX_OUTPUT_TOKENS",
+        "LLM_OUTPUT_TOKEN_PARAMETER",
+        "LLM_EXTRA_PARAMS",
+        "JUDGE_PROVIDER",
+        "JUDGE_API_KEY",
+        "JUDGE_BASE_URL",
+        "JUDGE_MAX_OUTPUT_TOKENS",
+        "JUDGE_OUTPUT_TOKEN_PARAMETER",
+        "JUDGE_EXTRA_PARAMS",
+    ):
+        assert f"| `{setting_name}` | optional" in text
 
 
 def test_readme_carries_no_result_from_any_particular_run() -> None:

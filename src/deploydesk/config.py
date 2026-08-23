@@ -7,12 +7,15 @@ root.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 CHROMA_TELEMETRY_LOGGER = "chromadb.telemetry.product.posthog"
@@ -29,6 +32,44 @@ DEFAULT_RATE_LIMIT_REQUESTS = 30
 # why: Re-measure abusive burst length and how long a legitimate caller waits to retry before
 # changing this duration.
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
+DEFAULT_LLM_PROVIDER = "anthropic"
+# why: Preserve the reply limit used by existing answer runs until the frozen eval set measures
+# a different answer shape or citation length.
+DEFAULT_LLM_MAX_OUTPUT_TOKENS = 700
+# why: Preserve the judge reply room measured for its JSON verdicts until parse failures and cost
+# from another full judge pass show that it should change.
+DEFAULT_JUDGE_MAX_OUTPUT_TOKENS = 2_000
+
+
+@dataclass(frozen=True)
+class LLMSettings:
+    """All run-time settings needed to build one model client.
+
+    Attributes:
+        provider: Registry name for the model API request format.
+        model: Provider-specific model identifier.
+        api_key: Secret used only by this client.
+        base_url: Optional provider endpoint for an OpenAI-compatible service.
+        max_output_tokens: Maximum reply size sent to the selected provider.
+        output_token_parameter: Optional provider request field that receives the
+            reply cap for an OpenAI-format endpoint.
+        extra_params: JSON-object values sent to the provider request, except fields
+            that would replace the configured model, prompt, or reply cap.
+        role: Whether this client generates answers or offline judge verdicts.
+
+    Assumes:
+        The provider builder owns its request format; this value object does not
+        maintain a list of provider-specific setting names.
+    """
+
+    provider: str
+    model: str
+    api_key: str
+    base_url: str | None
+    max_output_tokens: int
+    extra_params: Mapping[str, object]
+    role: Literal["answerer", "judge"] = "answerer"
+    output_token_parameter: str | None = None
 
 
 def project_root_from(module_file: Path) -> Path:
@@ -195,15 +236,19 @@ def configured_llm_model() -> str:
     return model
 
 
-def configured_llm_api_key() -> str:
-    """Return the configured Anthropic API key for live LLM calls.
+def configured_llm_api_key(*, provider: str = DEFAULT_LLM_PROVIDER) -> str:
+    """Return the configured API key for live answer-model calls.
+
+    Args:
+        provider: Provider selected for this answer-model request format.
 
     Returns:
         The nonblank ``LLM_API_KEY`` environment value, or the legacy
-        ``ANTHROPIC_API_KEY`` value when present.
+        ``ANTHROPIC_API_KEY`` value for an Anthropic request.
 
     Raises:
-        ValueError: If neither supported API-key environment variable is set.
+        ValueError: If no key is set, or a non-Anthropic provider tries to use
+            the Anthropic-only legacy key.
     """
 
     api_key = os.environ.get("LLM_API_KEY", "").strip()
@@ -212,9 +257,58 @@ def configured_llm_api_key() -> str:
 
     legacy_api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if legacy_api_key:
+        if provider.strip().lower() != DEFAULT_LLM_PROVIDER:
+            raise ValueError("LLM_API_KEY is required when LLM_PROVIDER is not anthropic")
         return legacy_api_key
 
     raise ValueError("LLM_API_KEY or ANTHROPIC_API_KEY is required for live LLM calls")
+
+
+def configured_answerer_llm_settings(*, model_override: str | None = None) -> LLMSettings:
+    """Return all answer-model settings from the environment.
+
+    Args:
+        model_override: Optional CLI-supplied model id that takes precedence over
+            ``DEPLOYDESK_LLM_MODEL`` for this process.
+
+    Returns:
+        One complete answerer client configuration with optional provider values
+        left as ``None`` or an empty object when they were not set.
+
+    Raises:
+        ValueError: If the selected model, key, reply limit, or extra-parameter
+            JSON is invalid.
+
+    Assumes:
+        An unset provider keeps the existing Anthropic request format and key
+        names so current local environments keep working.
+    """
+
+    model = _configured_model("DEPLOYDESK_LLM_MODEL", override=model_override)
+    provider = configured_answerer_llm_provider()
+    return LLMSettings(
+        provider=provider,
+        model=model,
+        api_key=configured_llm_api_key(provider=provider),
+        base_url=_configured_optional_text("LLM_BASE_URL"),
+        max_output_tokens=_configured_positive_int(
+            "LLM_MAX_OUTPUT_TOKENS",
+            DEFAULT_LLM_MAX_OUTPUT_TOKENS,
+        ),
+        output_token_parameter=_configured_optional_text("LLM_OUTPUT_TOKEN_PARAMETER"),
+        extra_params=_configured_json_object("LLM_EXTRA_PARAMS"),
+    )
+
+
+def configured_answerer_llm_provider() -> str:
+    """Return the provider registry key selected for live answer-model calls.
+
+    Returns:
+        The lowercase LLM_PROVIDER value, or the established provider when
+        the optional setting is absent.
+    """
+
+    return _configured_provider("LLM_PROVIDER")
 
 
 def configured_live_eval_input_cost_per_mtok() -> float:
@@ -269,6 +363,69 @@ def configured_judge_model() -> str:
     if not model:
         raise ValueError("JUDGE_MODEL is required for offline judge runs")
     return model
+
+
+def configured_judge_api_key() -> str:
+    """Return the API key selected for an offline judge run.
+
+    Returns:
+        ``JUDGE_API_KEY`` when set, otherwise the existing answerer key only
+        for backward-compatible Anthropic judge runs.
+
+    Raises:
+        ValueError: If neither the judge key nor an existing answerer key is set.
+
+    Assumes:
+        A person sets ``JUDGE_API_KEY`` before comparing providers so the two
+        runs use separate credentials.
+    """
+
+    api_key = os.environ.get("JUDGE_API_KEY", "").strip()
+    if api_key:
+        return api_key
+    provider = _configured_provider("JUDGE_PROVIDER")
+    if provider != DEFAULT_LLM_PROVIDER:
+        raise ValueError(
+            "JUDGE_API_KEY is required when JUDGE_PROVIDER is not anthropic"
+        )
+    try:
+        return configured_llm_api_key(provider=provider)
+    except ValueError as exc:
+        raise ValueError(
+            "JUDGE_API_KEY or LLM_API_KEY or ANTHROPIC_API_KEY is required for offline judge runs"
+        ) from exc
+
+
+def configured_judge_llm_settings() -> LLMSettings:
+    """Return all offline-judge model settings from the environment.
+
+    Returns:
+        One complete judge configuration with its own provider, key, endpoint,
+        reply cap, and extra request values.
+
+    Raises:
+        ValueError: If a required setting, positive reply limit, or JSON object
+            is invalid.
+
+    Assumes:
+        The default judge provider may use the existing answerer-key fallback
+        until a person supplies a judge-specific key.
+    """
+
+    provider = _configured_provider("JUDGE_PROVIDER")
+    return LLMSettings(
+        provider=provider,
+        model=configured_judge_model(),
+        api_key=configured_judge_api_key(),
+        base_url=_configured_optional_text("JUDGE_BASE_URL"),
+        max_output_tokens=_configured_positive_int(
+            "JUDGE_MAX_OUTPUT_TOKENS",
+            DEFAULT_JUDGE_MAX_OUTPUT_TOKENS,
+        ),
+        output_token_parameter=_configured_optional_text("JUDGE_OUTPUT_TOKEN_PARAMETER"),
+        extra_params=_configured_json_object("JUDGE_EXTRA_PARAMS"),
+        role="judge",
+    )
 
 
 def configured_judge_input_cost_per_mtok() -> float:
@@ -379,6 +536,44 @@ def _configured_positive_int(variable_name: str, default: int) -> int:
     if value <= 0:
         raise ValueError(f"{variable_name} must be a positive integer")
     return value
+
+
+def _configured_model(variable_name: str, *, override: str | None = None) -> str:
+    """Return one nonblank model id from an override or environment variable."""
+
+    raw_value = override if override is not None else os.environ.get(variable_name, "")
+    model = raw_value.strip()
+    if not model:
+        raise ValueError(f"{variable_name} is required for live LLM calls")
+    return model
+
+
+def _configured_provider(variable_name: str) -> str:
+    """Return a provider registry key while leaving unknown names for the registry to reject."""
+
+    return os.environ.get(variable_name, DEFAULT_LLM_PROVIDER).strip().lower() or DEFAULT_LLM_PROVIDER
+
+
+def _configured_optional_text(variable_name: str) -> str | None:
+    """Return a nonblank optional environment value, or ``None`` when it is absent."""
+
+    value = os.environ.get(variable_name, "").strip()
+    return value or None
+
+
+def _configured_json_object(variable_name: str) -> dict[str, object]:
+    """Return an optional JSON object without naming any provider-specific keys."""
+
+    raw_value = os.environ.get(variable_name, "").strip()
+    if not raw_value:
+        return {}
+    try:
+        parsed = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{variable_name} must be a JSON object") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{variable_name} must be a JSON object")
+    return cast(dict[str, object], parsed)
 
 
 def _configured_positive_float(variable_name: str) -> float:

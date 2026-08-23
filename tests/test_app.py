@@ -790,6 +790,30 @@ def test_post_query_logs_missing_llm_api_key(
     assert records[-1].reason == "missing_llm_api_key"
 
 
+def test_post_query_names_the_provider_setting_for_an_unknown_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a provider typo gives the HTTP operator the setting to correct.
+
+    Args:
+        monkeypatch: Pytest fixture for isolated environment mutation.
+    """
+
+    monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "compatible-model")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_PROVIDER", "unknown-provider")
+    monkeypatch.setattr(app_module, "load_local_env", lambda: set())
+
+    response = TestClient(app).post(
+        "/query",
+        json={"question": "Can I get a refund after 40 days on a renewal?"},
+        headers=API_KEY_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert "LLM_PROVIDER" in response.json()["detail"]
+
+
 def test_post_query_retrieve_k_comes_from_env(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

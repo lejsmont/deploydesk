@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import inspect
 import sys
 from types import SimpleNamespace
 
 import pytest
 
 import deploydesk.llm as llm
-from deploydesk.llm import AnthropicLLMClient, LLMResponseError, LLMUsage
+from deploydesk.config import LLMSettings
+from deploydesk.llm import (
+    AnthropicLLMClient,
+    LLMResponseError,
+    LLMUsage,
+    OpenAILLMClient,
+    build_llm_client,
+    register_provider,
+)
 
 
 def test_llm_response_error_remains_a_runtime_error() -> None:
@@ -67,10 +76,24 @@ def test_anthropic_client_joins_text_blocks_and_skips_non_text_blocks(
     class FakeMessages:
         """Minimal messages API stand-in that returns mixed content blocks."""
 
-        def create(self, **kwargs: object) -> SimpleNamespace:
+        def create(
+            self,
+            *,
+            model: str,
+            max_tokens: int,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
             """Capture request arguments and return a fake Anthropic response."""
 
-            captured.update(kwargs)
+            captured.update(
+                {
+                    "model": model,
+                    "max_tokens": max_tokens,
+                    "messages": messages,
+                    "extra_body": extra_body,
+                }
+            )
             return SimpleNamespace(
                 content=[
                     SimpleNamespace(type="text", text="first"),
@@ -103,14 +126,14 @@ def test_anthropic_client_joins_text_blocks_and_skips_non_text_blocks(
     assert captured["model"] == "claude-example"
     assert captured["max_tokens"] == 700
     assert captured["messages"] == [{"role": "user", "content": "answer this"}]
-    assert "thinking" not in captured
+    assert captured["extra_body"] is None
     assert client.usage == LLMUsage(input_tokens=123, output_tokens=45)
 
 
-def test_anthropic_client_sends_caller_output_and_thinking_settings(
+def test_anthropic_client_sends_caller_extra_settings_in_the_request_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert a caller can request its own reply and thinking settings.
+    """Assert a caller can pass its own reply and thinking settings unchanged.
 
     Args:
         monkeypatch: Pytest fixture for replacing the Anthropic SDK import.
@@ -121,10 +144,24 @@ def test_anthropic_client_sends_caller_output_and_thinking_settings(
     class FakeMessages:
         """Minimal messages API stand-in that records one request."""
 
-        def create(self, **kwargs: object) -> SimpleNamespace:
+        def create(
+            self,
+            *,
+            model: str,
+            max_tokens: int,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
             """Record request arguments and return one billed text response."""
 
-            captured.update(kwargs)
+            captured.update(
+                {
+                    "model": model,
+                    "max_tokens": max_tokens,
+                    "messages": messages,
+                    "extra_body": extra_body,
+                }
+            )
             return SimpleNamespace(
                 content=[SimpleNamespace(type="text", text="judge response")],
                 usage=SimpleNamespace(input_tokens=100, output_tokens=20),
@@ -145,13 +182,15 @@ def test_anthropic_client_sends_caller_output_and_thinking_settings(
         model="claude-judge-example",
         api_key="test-key",
         max_output_tokens=2000,
-        thinking={"type": "adaptive", "display": "summarized"},
+        extra_params={"thinking": {"type": "adaptive", "display": "summarized"}},
     )
 
     client.generate("judge this saved result")
 
     assert captured["max_tokens"] == 2000
-    assert captured["thinking"] == {"type": "adaptive", "display": "summarized"}
+    assert captured["extra_body"] == {
+        "thinking": {"type": "adaptive", "display": "summarized"}
+    }
 
 
 @pytest.mark.parametrize(
@@ -161,7 +200,7 @@ def test_anthropic_client_sends_caller_output_and_thinking_settings(
         "stop_reason",
         "stop_details",
         "stop_details_category",
-        "stop_details_explanation",
+        "hidden_stop_details_explanation",
     ),
     [
         ([SimpleNamespace(type="refusal")], "refusal", "end_turn", None, None, None),
@@ -192,7 +231,7 @@ def test_anthropic_client_rejects_an_unreadable_reply_after_recording_usage(
     stop_reason: str,
     stop_details: object | None,
     stop_details_category: str | None,
-    stop_details_explanation: str | None,
+    hidden_stop_details_explanation: str | None,
 ) -> None:
     """Assert an unreadable model reply names its blocks after billed usage is retained.
 
@@ -203,15 +242,23 @@ def test_anthropic_client_rejects_an_unreadable_reply_after_recording_usage(
         stop_reason: Provider reason expected in the client-error message.
         stop_details: Optional provider refusal details.
         stop_details_category: Optional refusal category expected in that message.
-        stop_details_explanation: Optional refusal explanation expected in that message.
+        hidden_stop_details_explanation: Optional provider text that must stay out of the message.
     """
 
     class FakeMessages:
         """Minimal messages API stand-in that returns an unreadable reply."""
 
-        def create(self, **_kwargs: object) -> SimpleNamespace:
+        def create(
+            self,
+            *,
+            model: str,
+            max_tokens: int,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
             """Return a billed reply without readable text."""
 
+            _ = model, max_tokens, messages, extra_body
             return SimpleNamespace(
                 content=content,
                 stop_reason=stop_reason,
@@ -240,8 +287,8 @@ def test_anthropic_client_rejects_an_unreadable_reply_after_recording_usage(
     assert f"stop_reason: {stop_reason}" in message
     if stop_details_category is not None:
         assert f"stop_details.category: {stop_details_category}" in message
-    if stop_details_explanation is not None:
-        assert f"stop_details.explanation: {stop_details_explanation}" in message
+    if hidden_stop_details_explanation is not None:
+        assert hidden_stop_details_explanation not in message
 
     assert client.usage == LLMUsage(input_tokens=123, output_tokens=5)
 
@@ -271,9 +318,17 @@ def test_anthropic_client_accumulates_usage_for_every_successful_generation(
     class FakeMessages:
         """Minimal messages API stand-in with two model responses."""
 
-        def create(self, **_kwargs: object) -> SimpleNamespace:
+        def create(
+            self,
+            *,
+            model: str,
+            max_tokens: int,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
             """Return the next response in the simulated retry sequence."""
 
+            _ = model, max_tokens, messages, extra_body
             return next(responses)
 
     class FakeAnthropic:
@@ -305,9 +360,17 @@ def test_anthropic_client_rejects_response_without_billed_token_usage(
     class FakeMessages:
         """Minimal messages API stand-in that omits provider usage metadata."""
 
-        def create(self, **_kwargs: object) -> SimpleNamespace:
+        def create(
+            self,
+            *,
+            model: str,
+            max_tokens: int,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
             """Return a syntactically valid response without billed-token metadata."""
 
+            _ = model, max_tokens, messages, extra_body
             return SimpleNamespace(content=[SimpleNamespace(type="text", text="answer")])
 
     class FakeAnthropic:
@@ -326,3 +389,687 @@ def test_anthropic_client_rejects_response_without_billed_token_usage(
         client.generate("answer this")
     with pytest.raises(RuntimeError, match="input_tokens"):
         _ = client.usage
+
+
+def test_openai_client_returns_text_and_counts_completion_tokens_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert OpenAI-format usage keeps reasoning inside the completion total.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the OpenAI SDK import.
+    """
+
+    captured: dict[str, object] = {}
+
+    class FakeCompletions:
+        """Minimal completion API stand-in that captures a request."""
+
+        def create(
+            self,
+            *,
+            model: str,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
+            """Return a billed text reply with a nested reasoning count."""
+
+            captured.update(
+                {
+                    "model": model,
+                    "messages": messages,
+                    "extra_body": extra_body,
+                }
+            )
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(content="openai reply", refusal=None),
+                    )
+                ],
+                usage=SimpleNamespace(
+                    prompt_tokens=120,
+                    completion_tokens=45,
+                    completion_tokens_details=SimpleNamespace(reasoning_tokens=30),
+                ),
+            )
+
+    class FakeOpenAI:
+        """Minimal SDK stand-in exposing a chat-completions client."""
+
+        def __init__(self, *, api_key: str, base_url: str | None = None) -> None:
+            """Capture the configured credentials and endpoint."""
+
+            captured["api_key"] = api_key
+            captured["base_url"] = base_url
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    client = OpenAILLMClient(
+        model="openai-example",
+        api_key="test-key",
+        base_url="https://vendor.example/v1",
+        max_output_tokens=321,
+        output_token_parameter="max_completion_tokens",
+        extra_params={"reasoning_effort": "high", "vendor_setting": {"enabled": True}},
+    )
+
+    assert client.generate("answer this") == "openai reply"
+    assert captured["api_key"] == "test-key"
+    assert captured["base_url"] == "https://vendor.example/v1"
+    assert captured["model"] == "openai-example"
+    assert captured["messages"] == [{"role": "user", "content": "answer this"}]
+    assert captured["extra_body"] == {
+        "max_completion_tokens": 321,
+        "reasoning_effort": "high",
+        "vendor_setting": {"enabled": True},
+    }
+    # why: OpenAI-format completion_tokens already includes reasoning_tokens.
+    assert client.usage == LLMUsage(input_tokens=120, output_tokens=45)
+
+
+def test_openai_client_uses_the_configured_output_cap_field(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a compatible endpoint can use a different field for the same reply cap.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the OpenAI SDK import.
+    """
+
+    captured: dict[str, object] = {}
+
+    class FakeCompletions:
+        """Minimal completion resource that records a compatible request."""
+
+        def create(
+            self,
+            *,
+            model: str,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
+            """Save the request and return one normal billed response."""
+
+            captured.update(
+                {
+                    "model": model,
+                    "messages": messages,
+                    "extra_body": extra_body,
+                }
+            )
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(content="compatible reply", refusal=None),
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=20, completion_tokens=4),
+            )
+
+    class FakeOpenAI:
+        """Minimal SDK stand-in exposing the compatible completion resource."""
+
+        def __init__(self, **_kwargs: object) -> None:
+            """Expose the fake chat completion API."""
+
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    client = OpenAILLMClient(
+        model="compatible-model",
+        api_key="test-key",
+        max_output_tokens=321,
+        output_token_parameter="max_tokens",
+    )
+
+    assert client.generate("answer this") == "compatible reply"
+    assert captured["extra_body"] == {"max_tokens": 321}
+
+
+def test_openai_client_rejects_missing_usage_and_unreadable_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert OpenAI-format replies cannot hide unpriced or refused responses.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the OpenAI SDK import.
+    """
+
+    responses = iter(
+        [
+            SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="content_filter",
+                        message=SimpleNamespace(content=None, refusal="safety"),
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=20, completion_tokens=4),
+            ),
+            SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(content="would be valid", refusal=None),
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=20),
+            ),
+        ]
+    )
+
+    class FakeCompletions:
+        """Minimal completion API stand-in with two invalid replies."""
+
+        def create(
+            self,
+            *,
+            model: str,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
+            """Return the next invalid provider response."""
+
+            _ = model, messages, extra_body
+            return next(responses)
+
+    class FakeOpenAI:
+        """Minimal SDK stand-in exposing fake chat completions."""
+
+        def __init__(self, **_kwargs: object) -> None:
+            """Expose the one fake completion resource."""
+
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    refusal_client = OpenAILLMClient(
+        model="openai-example",
+        api_key="test-key",
+        output_token_parameter="max_completion_tokens",
+    )
+
+    with pytest.raises(LLMResponseError, match="finish_reason: content_filter") as raised:
+        refusal_client.generate("judge this")
+
+    assert "refusal: present" in str(raised.value)
+    assert "safety" not in str(raised.value)
+    assert refusal_client.usage == LLMUsage(input_tokens=20, output_tokens=4)
+
+    missing_usage_client = OpenAILLMClient(
+        model="openai-example",
+        api_key="test-key",
+        output_token_parameter="max_completion_tokens",
+    )
+    with pytest.raises(LLMResponseError, match="completion_tokens"):
+        missing_usage_client.generate("judge this")
+    with pytest.raises(RuntimeError, match="completion_tokens"):
+        _ = missing_usage_client.usage
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    (
+        "The stored question said: refund customer account 123.",
+        "account123",
+    ),
+)
+def test_openai_client_does_not_copy_a_free_form_refusal_into_its_error(
+    monkeypatch: pytest.MonkeyPatch,
+    refusal: str,
+) -> None:
+    """Assert an adapter error keeps only a refusal marker, not provider response text.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the OpenAI SDK import.
+        refusal: Prose or one-token provider refusal that must not reach an artifact.
+    """
+
+    class FakeCompletions:
+        """Minimal completion resource with one free-form refusal string."""
+
+        def create(
+            self,
+            *,
+            model: str,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
+            """Return a billed reply whose refusal text must not reach an artifact."""
+
+            _ = model, messages, extra_body
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="content_filter",
+                        message=SimpleNamespace(
+                            content=None,
+                            refusal=refusal,
+                        ),
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=20, completion_tokens=4),
+            )
+
+    class FakeOpenAI:
+        """Minimal SDK stand-in exposing the refusal response."""
+
+        def __init__(self, **_kwargs: object) -> None:
+            """Expose the fake chat-completions resource."""
+
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    client = OpenAILLMClient(
+        model="openai-example",
+        api_key="test-key",
+        output_token_parameter="max_completion_tokens",
+    )
+
+    with pytest.raises(LLMResponseError) as raised:
+        client.generate("judge this")
+
+    assert "finish_reason: content_filter" in str(raised.value)
+    assert "refusal: present" in str(raised.value)
+    assert refusal not in str(raised.value)
+
+
+def test_provider_builders_pass_configured_request_settings_without_adding_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert each builder sends only configured request settings in ``extra_body``.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing both provider SDK imports.
+    """
+
+    anthropic_requests: list[dict[str, object]] = []
+    openai_requests: list[dict[str, object]] = []
+
+    class FakeMessages:
+        """Minimal Anthropic messages resource that records one request."""
+
+        def create(
+            self,
+            *,
+            model: str,
+            max_tokens: int,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
+            """Return one valid billed reply after storing the request."""
+
+            anthropic_requests.append(
+                {
+                    "model": model,
+                    "max_tokens": max_tokens,
+                    "messages": messages,
+                    "extra_body": extra_body,
+                }
+            )
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text="anthropic reply")],
+                usage=SimpleNamespace(input_tokens=10, output_tokens=2),
+            )
+
+    class FakeAnthropic:
+        """Minimal Anthropic SDK stand-in."""
+
+        def __init__(self, **_kwargs: object) -> None:
+            """Expose the fake messages resource."""
+
+            self.messages = FakeMessages()
+
+    class FakeCompletions:
+        """Minimal OpenAI-format completion resource that records one request."""
+
+        def create(
+            self,
+            *,
+            model: str,
+            messages: list[dict[str, str]],
+            extra_body: dict[str, object] | None = None,
+        ) -> SimpleNamespace:
+            """Return one valid billed reply after storing the request."""
+
+            openai_requests.append(
+                {
+                    "model": model,
+                    "messages": messages,
+                    "extra_body": extra_body,
+                }
+            )
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(content="openai reply", refusal=None),
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=10, completion_tokens=2),
+            )
+
+    class FakeOpenAI:
+        """Minimal OpenAI SDK stand-in."""
+
+        def __init__(self, **_kwargs: object) -> None:
+            """Expose the fake chat completion resource."""
+
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setattr(llm, "load_local_env", lambda: set())
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+
+    anthropic_client = build_llm_client(
+        LLMSettings(
+            provider="anthropic",
+            model="anthropic-example",
+            api_key="anthropic-key",
+            base_url=None,
+            max_output_tokens=700,
+            extra_params={
+                "thinking": {"type": "adaptive", "display": "summarized"},
+                "vendor_setting": {"kept": "as-is"},
+            },
+        )
+    )
+    openai_client = build_llm_client(
+        LLMSettings(
+            provider="openai",
+            model="openai-example",
+            api_key="openai-key",
+            base_url=None,
+            max_output_tokens=700,
+            extra_params={"reasoning_effort": "high", "vendor_setting": {"kept": "as-is"}},
+            output_token_parameter="max_completion_tokens",
+        )
+    )
+    anthropic_judge_client = build_llm_client(
+        LLMSettings(
+            provider="anthropic",
+            model="anthropic-judge-example",
+            api_key="anthropic-judge-key",
+            base_url=None,
+            max_output_tokens=2_000,
+            extra_params={},
+            role="judge",
+        )
+    )
+    anthropic_answerer_without_settings = build_llm_client(
+        LLMSettings(
+            provider="anthropic",
+            model="anthropic-answerer-without-settings",
+            api_key="anthropic-answerer-key",
+            base_url=None,
+            max_output_tokens=700,
+            extra_params={},
+        )
+    )
+    openai_client_without_settings = build_llm_client(
+        LLMSettings(
+            provider="openai",
+            model="openai-without-settings",
+            api_key="openai-without-settings-key",
+            base_url=None,
+            max_output_tokens=700,
+            extra_params={},
+            output_token_parameter="max_completion_tokens",
+        )
+    )
+
+    assert anthropic_client.generate("one") == "anthropic reply"
+    assert openai_client.generate("two") == "openai reply"
+    assert anthropic_judge_client.generate("three") == "anthropic reply"
+    assert anthropic_answerer_without_settings.generate("four") == "anthropic reply"
+    assert openai_client_without_settings.generate("five") == "openai reply"
+    assert anthropic_client.usage == LLMUsage(input_tokens=10, output_tokens=2)
+    assert openai_client.usage == LLMUsage(input_tokens=10, output_tokens=2)
+    assert anthropic_requests[0]["extra_body"] == {
+        "thinking": {"type": "adaptive", "display": "summarized"},
+        "vendor_setting": {"kept": "as-is"},
+    }
+    assert anthropic_requests[1]["extra_body"] is None
+    assert anthropic_requests[2]["extra_body"] is None
+    assert openai_requests[0]["extra_body"] == {
+        "max_completion_tokens": 700,
+        "reasoning_effort": "high",
+        "vendor_setting": {"kept": "as-is"},
+    }
+    assert openai_requests[1]["extra_body"] == {"max_completion_tokens": 700}
+
+
+def test_installed_model_sdks_accept_the_adapter_request_keywords() -> None:
+    """Assert SDK upgrades cannot silently reject the adapter's named request fields."""
+
+    from anthropic.resources.messages.messages import Messages
+    from openai.resources.chat.completions.completions import Completions
+
+    assert {"model", "max_tokens", "messages", "extra_body"} <= set(
+        inspect.signature(Messages.create).parameters
+    )
+    assert {"model", "messages", "extra_body"} <= set(inspect.signature(Completions.create).parameters)
+
+
+@pytest.mark.parametrize(
+    ("settings", "field"),
+    [
+        pytest.param(
+            LLMSettings(
+                provider="anthropic",
+                model="anthropic-model",
+                api_key="test-key",
+                base_url=None,
+                max_output_tokens=700,
+                extra_params={"model": "other-model"},
+            ),
+            "model",
+            id="anthropic-model",
+        ),
+        pytest.param(
+            LLMSettings(
+                provider="anthropic",
+                model="anthropic-model",
+                api_key="test-key",
+                base_url=None,
+                max_output_tokens=700,
+                extra_params={"messages": []},
+            ),
+            "messages",
+            id="anthropic-messages",
+        ),
+        pytest.param(
+            LLMSettings(
+                provider="anthropic",
+                model="anthropic-model",
+                api_key="test-key",
+                base_url=None,
+                max_output_tokens=700,
+                extra_params={"max_tokens": 1},
+            ),
+            "max_tokens",
+            id="anthropic-reply-cap",
+        ),
+        pytest.param(
+            LLMSettings(
+                provider="openai",
+                model="openai-model",
+                api_key="test-key",
+                base_url=None,
+                max_output_tokens=700,
+                extra_params={"model": "other-model"},
+                output_token_parameter="max_completion_tokens",
+            ),
+            "model",
+            id="openai-model",
+        ),
+        pytest.param(
+            LLMSettings(
+                provider="openai",
+                model="openai-model",
+                api_key="test-key",
+                base_url=None,
+                max_output_tokens=700,
+                extra_params={"messages": []},
+                output_token_parameter="max_completion_tokens",
+            ),
+            "messages",
+            id="openai-messages",
+        ),
+        pytest.param(
+            LLMSettings(
+                provider="openai",
+                model="openai-model",
+                api_key="test-key",
+                base_url=None,
+                max_output_tokens=700,
+                extra_params={"max_tokens": 1},
+                output_token_parameter="max_tokens",
+            ),
+            "max_tokens",
+            id="openai-reply-cap",
+        ),
+    ],
+)
+def test_provider_builders_reject_extra_fields_that_would_replace_adapter_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    settings: LLMSettings,
+    field: str,
+) -> None:
+    """Assert extra JSON cannot replace model-client settings before an SDK starts.
+
+    Args:
+        monkeypatch: Pytest fixture that makes premature SDK setup visible.
+        settings: Provider settings containing one adapter-owned extra field.
+        field: Adapter field expected in the setup error.
+    """
+
+    def unexpected_env_load() -> set[str]:
+        """Fail if invalid extra JSON reaches any SDK setup work."""
+
+        raise AssertionError("adapter-owned extra fields must stop before SDK setup")
+
+    monkeypatch.setattr(llm, "load_local_env", unexpected_env_load)
+
+    with pytest.raises(ValueError, match=f"adapter fields: {field}"):
+        build_llm_client(settings)
+
+
+def test_openai_builder_requires_an_environment_selected_output_cap_field() -> None:
+    """Assert a compatible provider stops before its SDK starts without a cap field."""
+
+    settings = LLMSettings(
+        provider="openai",
+        model="compatible-model",
+        api_key="test-key",
+        base_url="https://provider.example/v1",
+        max_output_tokens=700,
+        extra_params={},
+    )
+
+    with pytest.raises(ValueError, match="LLM_OUTPUT_TOKEN_PARAMETER"):
+        build_llm_client(settings)
+
+
+@pytest.mark.parametrize("output_token_parameter", ("", "model", "messages"))
+def test_openai_client_rejects_an_output_cap_field_that_replaces_required_request_data(
+    monkeypatch: pytest.MonkeyPatch,
+    output_token_parameter: str,
+) -> None:
+    """Assert invalid reply-cap field names stop before an SDK client is built.
+
+    Args:
+        monkeypatch: Pytest fixture that makes premature dotenv loading visible.
+        output_token_parameter: Blank or required request field chosen in invalid config.
+    """
+
+    def unexpected_env_load() -> set[str]:
+        """Fail if invalid local config reaches any SDK setup work."""
+
+        raise AssertionError("invalid reply-cap field must stop before SDK setup")
+
+    monkeypatch.setattr(llm, "load_local_env", unexpected_env_load)
+
+    with pytest.raises(ValueError, match="OpenAI output token parameter"):
+        OpenAILLMClient(
+            model="compatible-model",
+            api_key="test-key",
+            output_token_parameter=output_token_parameter,
+        )
+
+
+def test_registered_provider_builds_without_a_call_site_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a registry entry can supply a client without changing product modules."""
+
+    received: list[LLMSettings] = []
+    monkeypatch.setattr(llm, "_PROVIDER_BUILDERS", dict(llm._PROVIDER_BUILDERS))
+
+    class FakeClient:
+        """Minimal client returned by a test-only registered provider."""
+
+        @property
+        def usage(self) -> LLMUsage:
+            """Return zero usage for the local test client."""
+
+            return LLMUsage()
+
+        def generate(self, _prompt: str) -> str:
+            """Return a fixed answer without a network call."""
+
+            return "test provider reply"
+
+    def build_fake(settings: LLMSettings) -> FakeClient:
+        """Record supplied settings and return the local test client."""
+
+        received.append(settings)
+        return FakeClient()
+
+    register_provider("test-provider", build_fake)
+    settings = LLMSettings(
+        provider="test-provider",
+        model="test-model",
+        api_key="test-key",
+        base_url="https://provider.example/v1",
+        max_output_tokens=700,
+        extra_params={"unlisted_setting": "kept"},
+    )
+
+    client = build_llm_client(settings)
+
+    assert client.generate("question") == "test provider reply"
+    assert received == [settings]
+
+
+def test_unknown_provider_stops_before_any_provider_client_is_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a typo names the registered providers instead of silently choosing one.
+
+    Args:
+        monkeypatch: Pytest fixture that makes an accidental SDK construction visible.
+    """
+
+    class UnexpectedAnthropic:
+        """SDK stand-in that proves no provider builder was selected."""
+
+        def __init__(self, **_kwargs: object) -> None:
+            """Fail when an unknown provider reaches an SDK constructor."""
+
+            raise AssertionError("a provider client must not be built")
+
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=UnexpectedAnthropic))
+    settings = LLMSettings(
+        provider="unknown-provider",
+        model="test-model",
+        api_key="test-key",
+        base_url=None,
+        max_output_tokens=700,
+        extra_params={},
+    )
+
+    with pytest.raises(ValueError, match="registered providers: anthropic, openai"):
+        build_llm_client(settings)

@@ -22,9 +22,9 @@ from deploydesk.chunk_summary_file import (
     load_chunk_summary_file,
     write_chunk_summary_file,
 )
-from deploydesk.config import configured_llm_api_key, configured_llm_model, load_local_env
+from deploydesk.config import configured_answerer_llm_settings, load_local_env
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, load_corpus_chunks, load_corpus_docs
-from deploydesk.llm import AnthropicLLMClient, LLMClient
+from deploydesk.llm import LLMClient, build_llm_client
 from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.retrieval.store import ChunkRecord
 
@@ -226,8 +226,9 @@ def main(
             )
             return 0
         require_paid_chunk_summary_confirmation(parsed.confirm_paid_api)
-        model = configured_llm_model()
-        client = AnthropicLLMClient(model=model, api_key=configured_llm_api_key())
+        settings = configured_answerer_llm_settings()
+        model = settings.model
+        client = build_llm_client(settings)
         output_path = write_model_chunk_summaries(
             corpus_dir=parsed.corpus_dir,
             output_path=parsed.output,

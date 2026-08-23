@@ -27,12 +27,12 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from deploydesk.answer import _escape_prompt_boundaries, answer_with_trace, baseline_extract
 from deploydesk.config import (
+    LLMSettings,
+    configured_answerer_llm_settings,
     configured_database_url,
     configured_embedding_mode,
     configured_live_eval_input_cost_per_mtok,
     configured_live_eval_output_cost_per_mtok,
-    configured_llm_api_key,
-    configured_llm_model,
     configured_vector_store,
     load_local_env,
     project_root_from,
@@ -45,7 +45,7 @@ from deploydesk.ingest import (
     ingest_corpus,
     read_index_load_record,
 )
-from deploydesk.llm import AnthropicLLMClient, LLMClient, LLMUsage
+from deploydesk.llm import LLMClient, LLMUsage, build_llm_client
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import (
@@ -100,16 +100,26 @@ class LiveEvalConfiguration:
     """Human-supplied runtime and pricing settings for one billable eval run.
 
     Attributes:
-        model: Live model identifier sent to the provider.
-        api_key: Secret passed to the existing Anthropic client.
+        settings: Selected provider, model, credentials, and request settings.
         input_usd_per_mtok: Current input-token price in USD per million tokens.
         output_usd_per_mtok: Current output-token price in USD per million tokens.
     """
 
-    model: str
-    api_key: str
+    settings: LLMSettings
     input_usd_per_mtok: float
     output_usd_per_mtok: float
+
+    @property
+    def provider(self) -> str:
+        """Return the selected provider name for logs and published metrics."""
+
+        return self.settings.provider
+
+    @property
+    def model(self) -> str:
+        """Return the selected model id for existing report renderers."""
+
+        return self.settings.model
 
 
 class _EvaluationProposalStore:
@@ -203,6 +213,7 @@ class EvalMetrics(BaseModel):
         hallucination_rate: Fraction flagged for unsafe non-escalation or unsupported citations.
         cost_usd: Estimated external model cost for the run.
         p50_latency_ms: Median case latency.
+        provider: Provider name when this is a live-model run.
         model: Live model identifier when this is a live-model run.
         input_tokens: Provider-reported input tokens used by the run.
         output_tokens: Provider-reported output tokens used by the run.
@@ -223,6 +234,7 @@ class EvalMetrics(BaseModel):
     hallucination_rate: float
     cost_usd: float
     p50_latency_ms: float
+    provider: str | None = None
     model: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
@@ -325,7 +337,7 @@ class _PreviousRankEvidence:
 UsageReader = Callable[[], LLMUsage]
 
 
-def _live_usage_reader(client: AnthropicLLMClient) -> UsageReader:
+def _live_usage_reader(client: LLMClient) -> UsageReader:
     """Return the live client's cumulative provider-usage reader.
 
     Args:
@@ -360,6 +372,12 @@ class LabelBackedLLMClient:
         self._cases_by_question = {
             _escape_prompt_boundaries(case.question): case for case in cases
         }
+
+    @property
+    def usage(self) -> LLMUsage:
+        """Return zero provider usage because this labeled client makes no API call."""
+
+        return LLMUsage()
 
     def generate(self, prompt: str) -> str:
         """Generate the same JSON answer every time for a given eval prompt.
@@ -457,6 +475,7 @@ def run_evaluations(
             "live_eval_started",
             extra={
                 "runner": LIVE_RUNNER,
+                "provider": live_configuration.provider,
                 "model": live_configuration.model,
                 "embedding_mode": "local",
             },
@@ -469,14 +488,11 @@ def run_evaluations(
     wanted_chunk_ranks = _wanted_chunk_ranks(cases, chroma_dir=chroma_dir)
     runner_reports: list[RunnerReport] = []
     for runner in runners:
-        live_client: AnthropicLLMClient | None = None
+        live_client: LLMClient | None = None
         if runner == LIVE_RUNNER:
             if live_configuration is None:
                 raise RuntimeError("product_live configuration was not initialized")
-            live_client = AnthropicLLMClient(
-                model=live_configuration.model,
-                api_key=live_configuration.api_key,
-            )
+            live_client = build_llm_client(live_configuration.settings)
         usage_reader: UsageReader | None = None
         if live_client is not None:
             # why: A billable live run must abort on unusable provider accounting, never report $0.
@@ -1142,6 +1158,7 @@ def _summarize(
         if results
         else 0.0,
         model=live_configuration.model if live_configuration is not None else None,
+        provider=live_configuration.provider if live_configuration is not None else None,
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
         input_usd_per_mtok=(
@@ -1674,11 +1691,17 @@ def _live_usage_lines(metrics: Sequence[EvalMetrics]) -> list[str]:
     for row in metrics:
         if row.runner != LIVE_RUNNER:
             continue
-        if row.model is None or row.input_usd_per_mtok is None or row.output_usd_per_mtok is None:
-            raise ValueError("product_live metrics require model and token pricing")
+        if (
+            row.provider is None
+            or row.model is None
+            or row.input_usd_per_mtok is None
+            or row.output_usd_per_mtok is None
+        ):
+            raise ValueError("product_live metrics require provider, model, and token pricing")
         lines.append(
             "- "
-            f"`{row.runner}` model `{row.model}`: {row.input_tokens} input tokens at "
+            f"`{row.runner}` provider `{row.provider}`, model `{row.model}`: "
+            f"{row.input_tokens} input tokens at "
             f"${row.input_usd_per_mtok:.4f}/MTok + {row.output_tokens} output tokens at "
             f"${row.output_usd_per_mtok:.4f}/MTok = ${row.cost_usd:.6f}."
         )
@@ -1691,8 +1714,7 @@ def _live_eval_configuration() -> LiveEvalConfiguration:
     if configured_embedding_mode() != "local":
         raise ValueError("product_live requires EMBEDDINGS=local; run it through make eval-live")
     return LiveEvalConfiguration(
-        model=configured_llm_model(),
-        api_key=configured_llm_api_key(),
+        settings=configured_answerer_llm_settings(),
         input_usd_per_mtok=configured_live_eval_input_cost_per_mtok(),
         output_usd_per_mtok=configured_live_eval_output_cost_per_mtok(),
     )
