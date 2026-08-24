@@ -949,13 +949,41 @@ python3 -m src.improve view
 
 `dev/loop/events.jsonl` adds diagnosis and recommendation-decision rows. The command generates
 `dev/loop/cases.jsonl` and `dev/loop/cases.md` from those rows, so one case has one view even if a
-later saved run starts another improvement attempt. The later planner writes a change request only
-after a person approves the recommendation.
+later saved run starts another improvement attempt. A later planner writes a change request only
+after a person approves the recommendation. Scanning the same saved run again writes a new
+worksheet with only cases that still need a recommendation decision; it never adds another
+diagnosis row or replaces an earlier worksheet.
+
+To add the shared planning prompt to Codex, run this once from the repository root, then start a
+new session and use `/dd-plan <case-id>`.
+
+```bash
+mkdir -p "${CODEX_HOME:-$HOME/.codex}/prompts" && ln -sfn "$PWD/dev/prompts/codex/dd-plan.md" "${CODEX_HOME:-$HOME/.codex}/prompts/dd-plan.md"
+```
+
+If this Codex version has no custom prompts, open
+[`dev/prompts/codex/dd-plan.md`](dev/prompts/codex/dd-plan.md), paste its contents into a new
+session, and add the case id. The shared procedure reads the saved judge reason and the person's
+comment, then writes a plan with one change kind, an implementer prompt, and one expected frozen-set
+rate. It writes JSON and Markdown under `dev/proposals/` and adds a `planned` row; it does not write
+code or a patch.
+
+The person then reviews the plan before any implementation starts:
+
+```bash
+python3 -m src.improve approve-plan --case <case-id> --decision approved
+# Or send it back with a reason:
+python3 -m src.improve approve-plan --case <case-id> --decision rejected --comment "Explain what the next plan must change."
+```
+
+A rejected plan adds a `plan_rejected` row and lets the planner write another plan for the same
+case. An approved plan adds `plan_approved` and is the only route that can later reach an
+implementer.
 
 For a command check that must not create `dev/loop/` or `dev/proposals/`, set
 `IMPROVEMENT_LOOP_DIR` to a scratch `loop` directory outside this repository. The command writes
-the worksheet, events, and case views there. Leave the setting empty for the normal repository
-location.
+the worksheet, events, and case views there; the planner writes its JSON and Markdown to the paired
+scratch `proposals` directory. Leave the setting empty for the normal repository location.
 
 ```bash
 IMPROVEMENT_LOOP_DIR=/tmp/deploydesk-improvement/loop \
@@ -1250,8 +1278,10 @@ A quick reference for every command mentioned above.
 | `python3 -m src.diagnose --results <path> --judge <path> --runner <name> --report` | Classifies saved eval failures from trace, code checks, and saved judge verdicts. Calls no model. Use `--runner` only for a multi-runner result file. |
 | `python3 -m src.improve scan --results <path> --judge <path>` | Writes one YAML worksheet and diagnosis rows from saved eval and judge results. It calls no model. |
 | `python3 -m src.improve decide` | Reads one completed YAML worksheet and records dated recommendation decisions. |
+| `python3 -m src.improve plan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a planner's words-only plan for an approved recommendation, then records its planned event. |
+| `python3 -m src.improve approve-plan --case <case-id> --decision approved\|rejected [--comment "<text>"]` | Records the person's approval or rejection of the most recent plan. A rejection needs a comment. |
 | `python3 -m src.improve view` | Rebuilds the per-case JSONL and Markdown views from `dev/loop/events.jsonl`. |
-| `python3 -m src.improvement_proposals --diagnosis <path> --proposed-change "<text>" --expected-metric <name> --expected-effect "<text>"` | Reads one saved diagnosis record and writes a new intent proposal; use `src.loop` for older patch-first proposal records. |
+| `python3 -m src.improvement_proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `src.loop` for older patch-first proposal records. |
 | `python3 -m src.loop --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `dev/loop/ledger.jsonl`; it does not read the newer worksheet events. |
 | `make check` | Lint + type check + tests |
 | `make test-pgvector` | Integration tests against a real Postgres container |

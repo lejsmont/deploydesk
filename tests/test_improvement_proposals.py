@@ -55,8 +55,9 @@ def _proposal(*, proposed_change: str = "Update the retrieval selection rule.") 
     return proposal_module.build_proposal(
         _diagnosis(),
         proposed_change=proposed_change,
+        implementer_prompt="Update the selected retrieval rule and add focused coverage.",
         expected_metric="check.retrieval_hit",
-        expected_effect="Increase check.retrieval_hit on the frozen set.",
+        expected_effect="increase",
     )
 
 
@@ -90,6 +91,21 @@ def test_write_proposal_regenerates_a_markdown_view_from_saved_json(
         )
 
 
+def test_render_proposal_fences_a_multiline_implementer_prompt() -> None:
+    """Assert prompt formatting cannot become Markdown outside the approved plan text."""
+
+    proposal = _proposal().model_copy(
+        update={"implementer_prompt": "# Change the retrieval rule\n1. Add focused coverage."}
+    )
+
+    rendered = proposal_module.render_proposal(proposal)
+
+    assert (
+        "- Implementer prompt:\n\n```text\n# Change the retrieval rule\n"
+        "1. Add focused coverage.\n```\n- Expected metric:"
+    ) in rendered
+
+
 @pytest.mark.parametrize("target", ("src", "evals/datasets"))
 def test_write_proposal_refuses_output_outside_proposal_directory(
     tmp_path: Path,
@@ -119,14 +135,34 @@ def test_write_proposal_refuses_output_outside_proposal_directory(
 def test_build_proposal_refuses_an_unreviewed_change_kind() -> None:
     """Assert an arbitrary change type cannot become a saved proposal."""
 
-    with pytest.raises(ValueError, match="not allowed"):
+    with pytest.raises(ValueError, match="prompt_patch, retrieval_parameter, new_regression_test, tool_schema_fix, doc_gap_fill"):
         proposal_module.build_proposal(
             _diagnosis(),
             proposed_change="Use an unreviewed change.",
+            implementer_prompt="Do not use this unreviewed change.",
             applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
             expected_metric="passed",
-            expected_effect="Increase passed on the frozen set.",
+            expected_effect="increase",
             change_kind="database_rewrite",
+        )
+
+
+def test_build_proposal_refuses_a_metric_outside_the_frozen_set_rates() -> None:
+    """Assert a later comparison always has one of the six saved frozen-set rates."""
+
+    with pytest.raises(
+        ValueError,
+        match=(
+            "passed, check.answer_groundedness, check.citation_support, "
+            "check.escalation_accuracy, check.retrieval_hit, check.tool_call_correctness"
+        ),
+    ):
+        proposal_module.build_proposal(
+            _diagnosis(),
+            proposed_change="Track an invented metric.",
+            implementer_prompt="Do not save this plan.",
+            expected_metric="check.invented",
+            expected_effect="increase",
         )
 
 
@@ -150,9 +186,10 @@ def test_build_proposal_refuses_a_patch_that_changes_the_frozen_eval_dataset(
         proposal_module.build_proposal(
             _diagnosis(),
             proposed_change="Change the frozen evaluation input.",
+            implementer_prompt="Do not change the frozen evaluation input.",
             applied_diff=applied_diff,
             expected_metric="check.escalation_accuracy",
-            expected_effect="Increase check.escalation_accuracy on the frozen set.",
+            expected_effect="increase",
         )
 
 
@@ -163,18 +200,20 @@ def test_build_proposal_requires_a_code_regression_test_for_new_regression_test(
         proposal_module.build_proposal(
             _diagnosis(),
             proposed_change="Add an unrelated test.",
+            implementer_prompt="Do not add this unrelated test.",
             applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
             expected_metric="check.escalation_accuracy",
-            expected_effect="Increase check.escalation_accuracy on the frozen set.",
+            expected_effect="increase",
             change_kind="new_regression_test",
         )
 
     proposal = proposal_module.build_proposal(
         _diagnosis(),
         proposed_change="Add a regression test for the diagnosed failure.",
+        implementer_prompt="Add one focused regression test for the diagnosed failure.",
         applied_diff="diff --git a/tests/test_diagnose.py b/tests/test_diagnose.py\n",
         expected_metric="check.escalation_accuracy",
-        expected_effect="Increase check.escalation_accuracy on the frozen set.",
+        expected_effect="increase",
         change_kind="new_regression_test",
     )
 
@@ -211,10 +250,12 @@ def test_proposal_command_has_no_applied_diff_option(
                 "diagnosis.jsonl",
                 "--proposed-change",
                 "Add a regression test.",
+                "--implementer-prompt",
+                "Add one regression test.",
                 "--expected-metric",
                 "check.citation_support",
                 "--expected-effect",
-                "Increase citation support.",
+                "increase",
                 "--applied-diff",
                 "change.patch",
             ]
@@ -230,11 +271,47 @@ def test_build_proposal_accepts_intent_before_any_patch_exists() -> None:
     proposal = proposal_module.build_proposal(
         _diagnosis(),
         proposed_change="Ask the answerer to name the retrieved policy section before replying.",
+        implementer_prompt="Name the retrieved policy section before replying.",
         expected_metric="check.citation_support",
-        expected_effect="Increase check.citation_support on the frozen set.",
+        expected_effect="increase",
     )
 
     assert proposal.proposed_change.startswith("Ask the answerer")
+    assert proposal.implementer_prompt == "Name the retrieved policy section before replying."
+    assert "applied_diff" not in proposal.model_dump()
+
+
+def test_improvement_proposal_requires_one_expected_metric_effect() -> None:
+    """Assert saved planner records can name only one checked metric direction."""
+
+    record = _proposal().model_dump()
+    record["expected_effect"] = "raise this rate substantially"
+
+    with pytest.raises(ValueError, match="increase.*decrease"):
+        ImprovementProposal.model_validate(record)
+
+    with pytest.raises(ValueError, match="increase, decrease"):
+        proposal_module.build_proposal(
+            _diagnosis(),
+            proposed_change="Reject a plan with an unmeasurable effect.",
+            implementer_prompt="Do not write code for this plan.",
+            expected_metric="check.retrieval_hit",
+            expected_effect="raise this rate substantially",
+        )
+
+
+def test_improvement_proposal_reads_a_patch_first_record_without_a_planner_prompt() -> None:
+    """Assert the older patch-first reader still opens records written before planner prompts."""
+
+    old_record = _proposal().model_dump(mode="json")
+    old_record.pop("proposed_change")
+    old_record.pop("implementer_prompt")
+    old_record["applied_diff"] = "diff --git a/docs/example.md b/docs/example.md\n"
+
+    proposal = ImprovementProposal.model_validate(old_record)
+
+    assert proposal.proposed_change == "Review the patch stored with this earlier proposal."
+    assert proposal.implementer_prompt.startswith("Review the patch stored")
 
 
 def test_build_proposal_requires_a_real_description_when_no_patch_exists() -> None:
@@ -243,6 +320,7 @@ def test_build_proposal_requires_a_real_description_when_no_patch_exists() -> No
     with pytest.raises(ValueError, match="proposed change is required"):
         proposal_module.build_proposal(
             _diagnosis(),
+            implementer_prompt="This plan needs a real description.",
             expected_metric="check.citation_support",
-            expected_effect="Increase check.citation_support on the frozen set.",
+            expected_effect="increase",
         )

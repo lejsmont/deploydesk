@@ -74,6 +74,15 @@ ProposalChangeKind = Literal[
     "tool_schema_fix",
     "doc_gap_fill",
 ]
+ImprovementMetric = Literal[
+    "passed",
+    "check.answer_groundedness",
+    "check.citation_support",
+    "check.escalation_accuracy",
+    "check.retrieval_hit",
+    "check.tool_call_correctness",
+]
+ExpectedMetricEffect = Literal["increase", "decrease"]
 LoopEventType = Literal["diagnosed", "proposed", "approved", "rejected", "retested"]
 ImprovementEventType = Literal[
     "diagnosed",
@@ -88,6 +97,8 @@ ImprovementEventType = Literal[
 ]
 ReviewDecisionType = Literal["approved", "rejected"]
 PROPOSAL_CHANGE_KINDS: tuple[ProposalChangeKind, ...] = get_args(ProposalChangeKind)
+IMPROVEMENT_METRICS: tuple[ImprovementMetric, ...] = get_args(ImprovementMetric)
+EXPECTED_METRIC_EFFECTS: tuple[ExpectedMetricEffect, ...] = get_args(ExpectedMetricEffect)
 LOOP_EVENT_TYPES: tuple[LoopEventType, ...] = get_args(LoopEventType)
 IMPROVEMENT_EVENT_TYPES: tuple[ImprovementEventType, ...] = get_args(ImprovementEventType)
 
@@ -581,8 +592,9 @@ class ImprovementProposal(BaseModel):
         evidence_case_ids: Saved eval cases that justify the request.
         evidence_fields: Stored record fields a reviewer can inspect.
         proposed_change: Short description of the repository change to review.
+        implementer_prompt: Words-only instruction for the later implementer.
         expected_metric: Frozen-set metric expected to move after the approved patch.
-        expected_effect: Reviewer statement of how the metric should move.
+        expected_effect: Direction the planner expects the metric to move.
     """
 
     id: UUID
@@ -592,30 +604,36 @@ class ImprovementProposal(BaseModel):
     evidence_fields: list[str]
     # why: A proposal exists before code, so the reviewer needs its planned change in words.
     proposed_change: str = Field(min_length=1)
+    # why: The later implementer needs the planner's exact words, not a new summary of them.
+    implementer_prompt: str = Field(min_length=1)
     # why: A named metric makes the later re-test falsify a concrete prediction.
-    expected_metric: str = Field(min_length=1)
-    # why: An empty effect would hide what the later frozen-set re-test is meant to measure.
-    expected_effect: str = Field(min_length=1)
+    expected_metric: ImprovementMetric
+    # why: The direction makes the later frozen-set re-test check a specific prediction.
+    expected_effect: ExpectedMetricEffect
 
     @model_validator(mode="before")
     @classmethod
     def read_patch_first_proposals(cls, value: object) -> object:
-        """Give a saved patch-first proposal a readable intent during parsing.
+        """Give a saved patch-first proposal readable intent and a fallback prompt during parsing.
 
         Args:
             value: JSON object read from a proposal file.
 
         Returns:
-            The original object, or a copy with intent added for an older proposal.
+            The original object, or a copy with intent and prompt added for an older proposal.
         """
 
-        if not isinstance(value, dict) or "proposed_change" in value:
+        if not isinstance(value, dict):
             return value
         applied_diff = value.get("applied_diff")
         if not isinstance(applied_diff, str) or not applied_diff.strip():
             return value
         upgraded = dict(value)
-        upgraded["proposed_change"] = "Review the patch stored with this earlier proposal."
+        upgraded.setdefault("proposed_change", "Review the patch stored with this earlier proposal.")
+        upgraded.setdefault(
+            "implementer_prompt",
+            "Review the patch stored with this earlier proposal before implementation.",
+        )
         return upgraded
 
 

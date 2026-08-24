@@ -1,6 +1,16 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-23 — Store the planner's exact implementer prompt
+
+Context: a person can approve that a diagnosed case is worth fixing without knowing the exact code
+change. The later implementer still needs one clear request, and a rejected plan needs a new plan
+without losing the old one.
+
+Lesson: save the planner's prompt with its change kind and one predicted frozen-set rate. Let the
+person approve or reject that saved plan before code exists. Number replacement plan files beside
+the same lifecycle so the event history and both plan versions remain readable.
+
 ## 2026-08-23 — Use one evidence reader for both review files
 
 Context: the worksheet showed `retrieved_text_supports_answer: unsupported`, while the case view

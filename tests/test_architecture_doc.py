@@ -524,8 +524,8 @@ def test_architecture_doc_links_retrieval_ordering_decisions() -> None:
     assert "hash-mode loads stay plain" in text.lower()
 
 
-def test_architecture_doc_links_saved_improvement_loop_decision() -> None:
-    """Assert the offline diagnosis and proposal map links both decision records."""
+def test_architecture_doc_links_saved_improvement_loop_decisions() -> None:
+    """Assert the offline diagnosis and proposal map links every improvement decision record."""
 
     text = _doc_text()
 
@@ -533,6 +533,20 @@ def test_architecture_doc_links_saved_improvement_loop_decision() -> None:
     assert "adr/0021-self-improvement-loop.md" in text
     assert "ADR-0023" in text
     assert "adr/0023-proposal-intent-and-case-views.md" in text
+    assert "ADR-0024" in text
+    assert "adr/0024-planner-prompt-and-plan-review.md" in text
+
+
+def test_architecture_doc_keeps_the_editable_worksheet_and_legacy_ledger_visible() -> None:
+    """Assert the improvement map names both files a reader must distinguish."""
+
+    offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
+    improvement_maps = [map_text for map_text in offline_maps if "review-*.yaml" in map_text]
+
+    assert len(improvement_maps) == 1
+    improvement_map = improvement_maps[0]
+    assert "Review[(dev/loop/review-*.yaml)]" in improvement_map
+    assert "LegacyLedger[(dev/loop/ledger.jsonl<br/>loop.py)]" in improvement_map
 
 
 def test_architecture_doc_names_the_shared_model_provider_registry() -> None:

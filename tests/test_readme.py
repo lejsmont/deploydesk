@@ -200,8 +200,15 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "python3 -m src.diagnose" in text
     assert "python3 -m src.improve scan" in text
     assert "python3 -m src.improve decide" in text
+    assert "python3 -m src.improve plan" in text
+    assert "python3 -m src.improve approve-plan" in text
     assert "python3 -m src.improve view" in text
+    assert "dev/prompts/codex/dd-plan.md" in text
+    assert "${CODEX_HOME:-$HOME/.codex}/prompts" in text
+    assert "If this Codex version has no custom prompts" in text
     assert "python3 -m src.improvement_proposals" in text
+    assert "--implementer-prompt \"<text>\"" in text
+    assert "--expected-effect increase\\|decrease" in text
     assert "python3 -m src.loop" in text
     assert "dev/loop/ledger.jsonl" in text
     assert "dev/loop/events.jsonl" in text

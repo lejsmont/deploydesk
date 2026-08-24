@@ -55,7 +55,7 @@ flowchart LR
     Judge[review saved eval results<br/>judge.py]
     Validate[choose cases for people<br/>validation.py]
     Diagnose[classify saved failures<br/>diagnose.py]
-    Improve[write review worksheets<br/>improve.py + improvement_proposals.py<br/>+ schema.py + improvement_artifacts.py]
+    Improve[write worksheets and planner records<br/>improve.py + improvement_proposals.py<br/>+ schema.py + improvement_artifacts.py]
     LoopLog[(case history and view<br/>dev/loop/events.jsonl<br/>legacy loop.py ledger)]
   end
 
@@ -181,7 +181,8 @@ now put one checked summary line before every chunk while hash-mode loads stay p
 that lets both local-embedding stores use those lines. [ADR-0021](adr/0021-self-improvement-loop.md)
 started the saved review flow; [ADR-0023](adr/0023-proposal-intent-and-case-views.md) replaces its
 patch-first proposal and ledger decisions with a proposal request, an implementer result, and case
-views rebuilt from dated event rows.
+views rebuilt from dated event rows. [ADR-0024](adr/0024-planner-prompt-and-plan-review.md) adds
+the planner prompt and the second plan-review decision.
 [ADR-0022](adr/0022-runtime-model-provider-registry.md) records why the answerer and judge choose
 their provider, model, request values, and optional model settings at run time.
 
@@ -323,22 +324,29 @@ graph.
 ### Writing the per-case improvement view
 ```mermaid
 flowchart LR
-  Results[(evals/results/*-live.jsonl)] -- saved answer and trace --> Improve[improve.py]
-  Judge[(evals/results/*-judge.jsonl)] -- saved verdict --> Improve
-  Improve -- write YAML worksheet --> Review[(dev/loop/review-*.yaml)]
-  Reviewer[reviewer] -- fill decision and optional comment --> Review
-  Improve -- add dated rows --> Events[(dev/loop/events.jsonl)]
-  Events -- rebuild by case --> Cases[(dev/loop/cases.jsonl + cases.md)]
-  LegacyLedger[(older patch history<br/>loop.py + dev/loop/ledger.jsonl)]
+  Evidence[(evals/results/*-live.jsonl<br/>+ *-judge.jsonl)] -- saved answer, trace, and verdict --> Improve[improve.py]
+  Improve -- write worksheet --> Review[(dev/loop/review-*.yaml)]
+  Reviewer([person]) -- fill decision and comment --> Review
+  Review -- approved recommendation --> Planner([planner])
+  Planner -- submit words-only plan --> Improve
+  Improve -- save plan JSON and Markdown --> Plans[(dev/proposals/*)]
+  Plans -- read plan --> Reviewer
+  Reviewer -- plan decision --> Improve
+  Improve -- add rows and rebuild views --> Events[(dev/loop/events.jsonl<br/>+ cases.jsonl + cases.md)]
+  LegacyLedger[(dev/loop/ledger.jsonl<br/>loop.py)]
 ```
 `improve.py` turns saved eval and judge data into one YAML worksheet for each diagnosed case. A
 reviewer fills `decision` and may add `comment`; the command reads no displayed question, answer,
 judge evidence, diagnosis, or recommendation. The decision command stops on an unfinished or invalid
-choice, then adds a recommendation-decision row to the history. It never writes a proposal, source
-code, or an eval dataset. `improve.py view` folds the history into one JSON and Markdown record for
-each case, so the saved rows produce the reader view.
+choice, then adds a recommendation-decision row to the history. A planner reads the approved case,
+the judge reason, and the comment. It submits a words-only plan through `improve.py`, which checks
+the change kind and predicted frozen-set rate, stores JSON and Markdown under `dev/proposals/`, and
+adds a `planned` row. A person approves or rejects that plan before any implementer receives it. A
+rejection returns the case to the planner. `improve.py view` folds the history into one JSON and
+Markdown record for each case, so the saved rows produce the reader view.
 `IMPROVEMENT_LOOP_DIR` can move the worksheet, event, and case files to a scratch `loop`
-directory outside this repository. Without that setting, the directory is `dev/loop/`.
+directory outside this repository. Planner files use its sibling `proposals` directory. Without that
+setting, the directories are `dev/loop/` and `dev/proposals/`.
 `loop.py` remains available for existing patch-first records in `dev/loop/ledger.jsonl`; the new
 worksheet flow does not add to that older file.
 
@@ -935,9 +943,9 @@ copying them, so they can never disagree.
 - [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/diagnose.py`](../src/deploydesk/diagnose.py) - classifies one saved eval failure from trace, code, and judge fields. It does not call a model or the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/improvement_artifacts.py`](../src/deploydesk/improvement_artifacts.py) - shares diagnosis selection, artifact-directory checks, evidence-path cleanup, Git patch-file names, and the rules that reject frozen eval-data edits or a `new_regression_test` without a `tests/` file. `eval.py`, `diagnose.py`, `improvement_proposals.py`, `loop.py`, and `schema.py` call it. Contracts: its docstrings.
-- [`src/deploydesk/improvement_proposals.py`](../src/deploydesk/improvement_proposals.py) - writes one structured review file and its generated Markdown view under `dev/proposals/`. It does not apply a patch. Contracts: its docstrings.
+- [`src/deploydesk/improvement_proposals.py`](../src/deploydesk/improvement_proposals.py) - checks and writes one planner-created review file and its generated Markdown view under `dev/proposals/`. It does not apply a patch. Contracts: its docstrings.
 - [`src/deploydesk/loop.py`](../src/deploydesk/loop.py) - adds one checked review transition to the repository ledger and calculates re-test totals from saved JSONL. It does not change an earlier row. Contracts: its docstrings.
-- [`src/deploydesk/improve.py`](../src/deploydesk/improve.py) - writes the typed review worksheet, records dated review events, and rebuilds the per-case views. It does not call a model or change source code. Contracts: its docstrings.
+- [`src/deploydesk/improve.py`](../src/deploydesk/improve.py) - writes the typed review worksheet, records dated recommendation and plan decisions, accepts a checked planner submission, and rebuilds the per-case views. It does not call a model or change source code. Contracts: its docstrings.
 - [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.

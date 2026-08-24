@@ -525,7 +525,7 @@
     - [x] ADR-0023 amended in place — it has not been committed — to record the two-answer worksheet and the two approval points
     - [x] committed
 
-- [ ] **T5d — The planner: one agent turns an approved recommendation into a change and a prompt**
+- [x] **T5d — The planner: one agent turns an approved recommendation into a change and a prompt**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
   - Why: Diagnose names the class and the evidence fields and stops there. Something has to turn "escalation_error, direction missed, these two fields" into "widen this function, add this test, run it like so", and T5 made that a person's job. The judge's `reason` already carries most of the argument, and the person has just said whether the case is worth acting on and may have said how the fix should look. One agent reading those three things can write both the change and the prompt that implements it.
   - Design decisions (locked):
@@ -544,19 +544,19 @@
     python3 -m src.improve approve-plan --case <case-id>
     ```
   - Done when (each asserted):
-    - [ ] a test reads every file in `dev/skills/` and fails if it names a tool or a vendor. One file breaks it today — `dev/skills/review-pr.md` line 1 reads `(reviewer = Claude Code, Plan Mode)`, and `CLAUDE.md` already says the same thing, so delete the parenthesis rather than weaken the test
-    - [ ] both wrappers point at the one skill file and add nothing but the case id
-    - [ ] a plan naming a change kind outside the five is refused, and the refusal lists the five
-    - [ ] a plan whose expected metric is not one of the six rates the frozen set reports is refused, and the refusal lists all six: `passed`, `check.answer_groundedness`, `check.citation_support`, `check.escalation_accuracy`, `check.retrieval_hit`, `check.tool_call_correctness`
-    - [ ] a plan is refused unless it names the case the person approved, so a planner cannot answer about a different case
-    - [ ] the plan carries an `implementer_prompt` and no patch — asserted
-    - [ ] `improve approve-plan` records `plan_approved` or `plan_rejected`, and a rejection allows a second `planned` event for the same case
-    - [ ] the plan JSON and its generated Markdown view are written only under `dev/proposals/`
-    - [ ] *(carries a T5c gap)* scanning the same saved run again adds no repeated diagnosis row and writes a worksheet holding only the cases with no decision yet
-    - [ ] scanning again when every diagnosed case already has a decision is refused, and the refusal says that rather than naming a file
-    - [ ] a second worksheet on the same date does not overwrite the first
-    - [ ] the README documents the one-line Codex install and what to do instead if that version has no custom prompts
-    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [x] a test reads every file in `dev/skills/` and fails if it names a tool or a vendor. One file breaks it today — `dev/skills/review-pr.md` line 1 reads `(reviewer = Claude Code, Plan Mode)`, and `CLAUDE.md` already says the same thing, so delete the parenthesis rather than weaken the test
+    - [x] both wrappers point at the one skill file and add nothing but the case id
+    - [x] a plan naming a change kind outside the five is refused, and the refusal lists the five
+    - [x] a plan whose expected metric is not one of the six rates the frozen set reports is refused, and the refusal lists all six: `passed`, `check.answer_groundedness`, `check.citation_support`, `check.escalation_accuracy`, `check.retrieval_hit`, `check.tool_call_correctness`
+    - [x] a plan is refused unless it names the case the person approved, so a planner cannot answer about a different case
+    - [x] the plan carries an `implementer_prompt` and no patch — asserted
+    - [x] `improve approve-plan` records `plan_approved` or `plan_rejected`, and a rejection allows a second `planned` event for the same case
+    - [x] the plan JSON and its generated Markdown view are written only under `dev/proposals/`
+    - [x] *(carries a T5c gap)* scanning the same saved run again adds no repeated diagnosis row and writes a worksheet holding only the cases with no decision yet
+    - [x] scanning again when every diagnosed case already has a decision is refused, and the refusal says that rather than naming a file
+    - [x] a second worksheet on the same date does not overwrite the first
+    - [x] the README documents the one-line Codex install and what to do instead if that version has no custom prompts
+    - [x] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
 - [ ] **T5e — Hand the approved plan to an implementer, and check what comes back**

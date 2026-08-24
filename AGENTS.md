@@ -6,7 +6,7 @@
   Makefile/pyproject (and README) rather than fabricating an invocation — or say so.
 - Canonical layout: `src/` (app) · `tests/` mirroring `src/` (pytest) ·
   `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp,
-  proposals/, loop/ledger.jsonl) ·
+  prompts/, proposals/, loop/ledger.jsonl) ·
   `docs/` (ARCHITECTURE.md, adr/, threat-model.md).
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
   Tool-specific agent files (e.g. `CLAUDE.md`) stay thin: import this file and add only

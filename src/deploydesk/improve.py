@@ -1,8 +1,9 @@
 """Create decision worksheets and generated case views for improvement work.
 
-The command reads saved eval and judge data, then records dated lifecycle rows
-below the selected loop directory. It never calls a model, changes source code,
-changes evaluation data, writes a proposal, or replaces an event row.
+The command reads saved eval and judge data, records dated lifecycle rows, and
+writes planner-created proposal views below the selected loop directory. It
+never calls a model, changes source code or evaluation data, or replaces an
+event row.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from deploydesk.config import configured_improvement_loop_dir, load_local_env
 from deploydesk.diagnose import diagnose_cases
+from deploydesk.improvement_proposals import build_proposal, write_proposal
 from deploydesk.schema import (
     IMPROVEMENT_EVENT_TYPES,
     CaseImprovementLifecycle,
@@ -110,6 +112,8 @@ def scan_results(
 
     resolved_events_path = events_path or _events_path()
     _require_loop_child(resolved_events_path, name="events file")
+    existing_events = load_events(resolved_events_path)
+    _require_appendable_events((), existing_events)
     results = load_case_results(results_path, allow_multiple_runners=True)
     runner_names = sorted({result.runner for result in results})
     if not runner_names:
@@ -131,14 +135,16 @@ def scan_results(
     )
     if not diagnoses:
         raise ValueError("saved eval and judge data contain no diagnosed failures")
-    resolved_review_path = review_path or _default_review_path(results_path)
-    _require_loop_child(resolved_review_path, name="review worksheet")
-    if resolved_review_path.exists():
-        raise ValueError(f"review worksheet already exists: {resolved_review_path}")
     results_by_case = {result.case_id: result for result in results}
     judges_by_case = {judge.case_id: judge for judge in judges}
     now = _now()
-    events = [
+    diagnosed_events_by_id = {
+        event.proposal_id: event for event in existing_events if event.event_type == "diagnosed"
+    }
+    event_types_by_id: dict[object, list[ImprovementEventType]] = {}
+    for event in existing_events:
+        event_types_by_id.setdefault(event.proposal_id, []).append(event.event_type)
+    diagnosed_events = [
         ImprovementEvent(
             proposal_id=diagnosis.id,
             case_id=diagnosis.case_id,
@@ -150,13 +156,28 @@ def scan_results(
         )
         for diagnosis in diagnoses
     ]
-    _require_appendable_events(load_events(resolved_events_path), events)
+    new_events: list[ImprovementEvent] = []
+    worksheet_events: list[ImprovementEvent] = []
+    for diagnosed_event in diagnosed_events:
+        existing_types = event_types_by_id.get(diagnosed_event.proposal_id)
+        if existing_types is None:
+            new_events.append(diagnosed_event)
+            worksheet_events.append(diagnosed_event)
+        elif existing_types == ["diagnosed"]:
+            worksheet_events.append(diagnosed_events_by_id[diagnosed_event.proposal_id])
+    if not worksheet_events:
+        raise ValueError("all diagnosed cases already have a recommendation decision")
+    resolved_review_path = review_path or _default_review_path(results_path)
+    _require_loop_child(resolved_review_path, name="review worksheet")
+    if resolved_review_path.exists():
+        raise ValueError(f"review worksheet already exists: {resolved_review_path}")
+    _require_appendable_events(existing_events, new_events)
     resolved_review_path.parent.mkdir(parents=True, exist_ok=True)
-    resolved_review_path.write_text(_render_worksheet(events), encoding="utf-8")
-    append_events(events, path=resolved_events_path)
+    resolved_review_path.write_text(_render_worksheet(worksheet_events), encoding="utf-8")
+    append_events(new_events, path=resolved_events_path)
     logger.info(
         "improvement_scan_completed",
-        extra={"diagnosed_case_count": len(events), "review_path": str(resolved_review_path)},
+        extra={"diagnosed_case_count": len(worksheet_events), "review_path": str(resolved_review_path)},
     )
     return resolved_review_path
 
@@ -198,6 +219,134 @@ def decide_review(
         extra={"case_count": len(worksheets), "review_path": str(resolved_review_path)},
     )
     return events
+
+
+def plan_case(
+    case_id: str,
+    *,
+    change_kind: str,
+    proposed_change: str,
+    implementer_prompt: str,
+    expected_metric: str,
+    expected_effect: str,
+    events_path: Path | None = None,
+    proposals_dir: Path | None = None,
+) -> tuple[ImprovementEvent, Path, Path]:
+    """Write one planner proposal for an approved case and record its planned event.
+
+    Args:
+        case_id: Approved saved case the planner is addressing.
+        change_kind: Reviewed type of repository change selected by the planner.
+        proposed_change: Concise description of the change for the plan reviewer.
+        implementer_prompt: Complete words-only instruction for the later implementer.
+        expected_metric: One frozen-set rate that the planner expects to move.
+        expected_effect: Direction the planner expects that rate to move.
+        events_path: Transition file that contains the approved recommendation.
+        proposals_dir: Directory beside the selected loop directory for proposal JSON and Markdown.
+
+    Returns:
+        Planned event, saved JSON path, and generated Markdown path, in that order.
+
+    Raises:
+        ValueError: If the case is not ready for planning, the plan values are invalid, or either
+            output path is outside the selected scratch or repository directories.
+    """
+
+    resolved_events_path = events_path or _events_path()
+    _require_loop_child(resolved_events_path, name="events file")
+    resolved_proposals_dir = proposals_dir or _proposals_dir()
+    _require_paired_proposals_dir(resolved_proposals_dir)
+    existing_events = load_events(resolved_events_path)
+    _require_appendable_events((), existing_events)
+    diagnosed_event, plan_count = _planning_diagnosis(existing_events, case_id)
+    if diagnosed_event.diagnosis is None:
+        raise ValueError(f"case {case_id} has no diagnosed evidence for planning")
+    proposal = build_proposal(
+        diagnosed_event.diagnosis,
+        change_kind=change_kind,
+        proposed_change=proposed_change,
+        implementer_prompt=implementer_prompt,
+        expected_metric=expected_metric,
+        expected_effect=expected_effect,
+    )
+    planned_event = ImprovementEvent(
+        proposal_id=proposal.id,
+        case_id=case_id,
+        event_type="planned",
+        recorded_at=_now(),
+        proposal=proposal,
+    )
+    _require_appendable_events(existing_events, [planned_event])
+    json_path, markdown_path = write_proposal(
+        proposal,
+        output_dir=resolved_proposals_dir,
+        proposals_root=resolved_proposals_dir,
+        # why: Each rejected plan keeps its own readable file beside the same lifecycle history.
+        plan_number=plan_count + 1,
+    )
+    append_events([planned_event], path=resolved_events_path)
+    logger.info(
+        "improvement_plan_written",
+        extra={"case_id": case_id, "proposal_id": str(proposal.id), "change_kind": change_kind},
+    )
+    return planned_event, json_path, markdown_path
+
+
+def approve_plan(
+    case_id: str,
+    *,
+    decision: str,
+    comment: str | None = None,
+    events_path: Path | None = None,
+) -> ImprovementEvent:
+    """Record a human approval or rejection for the most recent plan of one case.
+
+    Args:
+        case_id: Saved case whose planned change a person reviewed.
+        decision: ``approved`` or ``rejected`` decision supplied by the reviewer.
+        comment: Optional approval note, or required rejection reason.
+        events_path: Transition file containing the planned event.
+
+    Returns:
+        Dated plan-decision event appended to the selected event file.
+
+    Raises:
+        ValueError: If the case has no single plan awaiting review, the decision is invalid, or a
+            rejection lacks a reason.
+    """
+
+    resolved_events_path = events_path or _events_path()
+    _require_loop_child(resolved_events_path, name="events file")
+    existing_events = load_events(resolved_events_path)
+    planned_event = _planned_event_awaiting_review(existing_events, case_id)
+    if decision == "rejected" and (comment is None or not comment.strip()):
+        raise ValueError(f"case {case_id} needs a rejection reason")
+    completed_decision = _complete_decision(
+        ReviewDecisionDraft(
+            case_id=case_id,
+            proposal_id=planned_event.proposal_id,
+            decision=decision,
+            comment=comment,
+        ),
+        recorded_at=_now(),
+    )
+    event_type: ImprovementEventType = (
+        "plan_approved" if completed_decision.decision == "approved" else "plan_rejected"
+    )
+    decision_event = ImprovementEvent(
+        proposal_id=planned_event.proposal_id,
+        case_id=case_id,
+        event_type=event_type,
+        recorded_at=completed_decision.decided_at,
+        decision=completed_decision,
+    )
+    _require_appendable_events(existing_events, [decision_event])
+    append_events([decision_event], path=resolved_events_path)
+    logger.info(
+        "improvement_plan_decided",
+        extra={"case_id": case_id, "proposal_id": str(planned_event.proposal_id), "decision": decision},
+    )
+    return decision_event
 
 
 def view_cases(
@@ -398,7 +547,7 @@ def render_case_view(records: Sequence[CaseImprovementRecord]) -> str:
 
 
 def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> int:
-    """Run an offline scan, recommendation decision, or generated case-view command.
+    """Run an offline scan, review, planning, or generated case-view command.
 
     Args:
         argv: Command arguments excluding the program name.
@@ -408,7 +557,7 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         Process-style success code after the selected local operation finishes.
 
     Raises:
-        ValueError: If saved evidence, a worksheet, or an output path is invalid.
+        ValueError: If saved evidence, a worksheet, a plan, or an output path is invalid.
     """
 
     load_local_env()
@@ -420,6 +569,17 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     scan_parser.add_argument("--review", type=Path)
     decide_parser = commands.add_parser("decide")
     decide_parser.add_argument("--review", type=Path)
+    plan_parser = commands.add_parser("plan")
+    plan_parser.add_argument("--case", required=True)
+    plan_parser.add_argument("--kind", required=True)
+    plan_parser.add_argument("--proposed-change", required=True)
+    plan_parser.add_argument("--implementer-prompt", required=True)
+    plan_parser.add_argument("--expected-metric", required=True)
+    plan_parser.add_argument("--expected-effect", required=True)
+    approve_plan_parser = commands.add_parser("approve-plan")
+    approve_plan_parser.add_argument("--case", required=True)
+    approve_plan_parser.add_argument("--decision", required=True)
+    approve_plan_parser.add_argument("--comment")
     commands.add_parser("view")
     parsed = parser.parse_args(argv)
     stream = output or sys.stdout
@@ -436,6 +596,28 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     elif parsed.command == "decide":
         events = decide_review(parsed.review, events_path=events_path)
         print(f"Recorded events: {len(events)}", file=stream)
+    elif parsed.command == "plan":
+        planned_event, json_path, markdown_path = plan_case(
+            parsed.case,
+            change_kind=parsed.kind,
+            proposed_change=parsed.proposed_change,
+            implementer_prompt=parsed.implementer_prompt,
+            expected_metric=parsed.expected_metric,
+            expected_effect=parsed.expected_effect,
+            events_path=events_path,
+            proposals_dir=_proposals_dir(),
+        )
+        print(f"Plan event: {planned_event.proposal_id}", file=stream)
+        print(f"Plan: {json_path}", file=stream)
+        print(f"View: {markdown_path}", file=stream)
+    elif parsed.command == "approve-plan":
+        event = approve_plan(
+            parsed.case,
+            decision=parsed.decision,
+            comment=parsed.comment,
+            events_path=events_path,
+        )
+        print(f"Recorded event: {event.event_type}", file=stream)
     else:
         cases_path, markdown_path = view_cases(
             events_path=events_path,
@@ -807,6 +989,77 @@ def _transition_event_types() -> set[ImprovementEventType]:
     return {event_type for next_types in _NEXT_EVENT_TYPES.values() for event_type in next_types}
 
 
+def _planning_diagnosis(
+    events: Sequence[ImprovementEvent], case_id: str
+) -> tuple[ImprovementEvent, int]:
+    """Return the diagnosed event and prior plan count for one case ready to plan.
+
+    Args:
+        events: Saved improvement rows in append order.
+        case_id: Case selected by the planner.
+
+    Returns:
+        Diagnosed event for the single lifecycle ready for planning and its prior plan count.
+
+    Raises:
+        ValueError: If the case has no single lifecycle after an approved recommendation, rejected
+            plan, or measured result.
+    """
+
+    events_by_id: dict[object, list[ImprovementEvent]] = {}
+    for event in events:
+        events_by_id.setdefault(event.proposal_id, []).append(event)
+    candidates: list[tuple[ImprovementEvent, int]] = []
+    for lifecycle_events in events_by_id.values():
+        diagnosed_event = lifecycle_events[0]
+        event_types = [event.event_type for event in lifecycle_events]
+        if diagnosed_event.case_id != case_id or "planned" not in _expected_next_event(event_types):
+            continue
+        candidates.append(
+            (
+                diagnosed_event,
+                sum(event.event_type == "planned" for event in lifecycle_events),
+            )
+        )
+    if len(candidates) != 1:
+        if not candidates:
+            raise ValueError(f"case {case_id} has no approved recommendation ready for planning")
+        raise ValueError(f"case {case_id} has more than one lifecycle ready for planning")
+    return candidates[0]
+
+
+def _planned_event_awaiting_review(
+    events: Sequence[ImprovementEvent], case_id: str
+) -> ImprovementEvent:
+    """Return the one planned event that a person can approve or reject.
+
+    Args:
+        events: Saved improvement rows in append order.
+        case_id: Case selected by the plan reviewer.
+
+    Returns:
+        Planned event for the selected case whose next event is a plan decision.
+
+    Raises:
+        ValueError: If the case has no single plan awaiting a decision.
+    """
+
+    events_by_id: dict[object, list[ImprovementEvent]] = {}
+    for event in events:
+        events_by_id.setdefault(event.proposal_id, []).append(event)
+    candidates = [
+        lifecycle_events[-1]
+        for lifecycle_events in events_by_id.values()
+        if lifecycle_events[0].case_id == case_id
+        and lifecycle_events[-1].event_type == "planned"
+    ]
+    if len(candidates) != 1:
+        if not candidates:
+            raise ValueError(f"case {case_id} has no plan awaiting review")
+        raise ValueError(f"case {case_id} has more than one plan awaiting review")
+    return candidates[0]
+
+
 def _default_review_path(results_path: Path) -> Path:
     """Return the dated YAML worksheet path for one results artifact.
 
@@ -823,7 +1076,18 @@ def _default_review_path(results_path: Path) -> Path:
     match = _RESULTS_DATE_PATTERN.match(results_path.name)
     if match is None:
         raise ValueError(f"results filename must start with YYYY-MM-DD: {results_path}")
-    return _loop_dir() / f"review-{match.group(1)}.yaml"
+    loop_dir = _loop_dir()
+    date = match.group(1)
+    first_path = loop_dir / f"review-{date}.yaml"
+    if not first_path.exists():
+        return first_path
+    # why: The first worksheet keeps the simple date name, so the next same-day sheet starts at 2.
+    review_number = 2
+    while True:
+        next_path = loop_dir / f"review-{date}-{review_number}.yaml"
+        if not next_path.exists():
+            return next_path
+        review_number += 1
 
 
 def _single_unfinished_review(events_path: Path) -> Path:
@@ -907,6 +1171,21 @@ def _require_loop_child(path: Path, *, name: str) -> None:
         raise ValueError(f"{name} must be directly under {loop_dir}: {path}")
 
 
+def _require_paired_proposals_dir(path: Path) -> None:
+    """Reject a proposal destination outside the selected loop directory's sibling.
+
+    Args:
+        path: Candidate directory for planner-created proposal files.
+
+    Raises:
+        ValueError: If the destination is not the proposals directory paired with the loop.
+    """
+
+    proposals_dir = _proposals_dir()
+    if path.resolve() != proposals_dir.resolve():
+        raise ValueError(f"proposal files must be written only to {proposals_dir}: {path}")
+
+
 def _loop_dir() -> Path:
     """Return the configured loop directory when one improvement operation starts.
 
@@ -925,6 +1204,16 @@ def _events_path() -> Path:
     """
 
     return _loop_dir() / "events.jsonl"
+
+
+def _proposals_dir() -> Path:
+    """Return the proposal directory paired with the selected loop directory.
+
+    Returns:
+        Repository proposal directory or a scratch sibling of the configured loop directory.
+    """
+
+    return _loop_dir().parent / "proposals"
 
 
 def _render_jsonl(records: Iterable[BaseModel]) -> str:

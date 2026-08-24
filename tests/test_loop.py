@@ -45,9 +45,10 @@ def _proposal() -> ImprovementProposal:
     return proposal_module.build_proposal(
         diagnosis,
         proposed_change="Update the retrieval rule for the saved diagnosis.",
+        implementer_prompt="Update the retrieval rule and add focused coverage.",
         applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
         expected_metric="check.retrieval_hit",
-        expected_effect="Increase check.retrieval_hit on the frozen set.",
+        expected_effect="increase",
     )
 
 
@@ -412,9 +413,10 @@ def test_loop_ledger_uses_repository_relative_evidence_paths(
     proposal = proposal_module.build_proposal(
         diagnosis,
         proposed_change="Update the retrieval rule for the saved diagnosis.",
+        implementer_prompt="Update the retrieval rule and add focused coverage.",
         applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
         expected_metric="check.retrieval_hit",
-        expected_effect="Increase check.retrieval_hit on the frozen set.",
+        expected_effect="increase",
     )
     diagnosis_path = results_dir / "diagnosis.jsonl"
     proposal_path = proposal_dir / f"{proposal.id}.json"

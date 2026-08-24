@@ -275,8 +275,9 @@ def test_applied_change_keeps_the_implementer_output_separate_from_a_proposal() 
     proposal = proposal_module.build_proposal(
         diagnosis,
         proposed_change="Tune the retrieval query before the answerer requests policy text.",
+        implementer_prompt="Tune the retrieval query and add focused coverage.",
         expected_metric="check.retrieval_hit",
-        expected_effect="Increase check.retrieval_hit on the frozen set.",
+        expected_effect="increase",
     )
     applied_change = AppliedChange(
         change_kind=proposal.change_kind,
@@ -574,8 +575,9 @@ def test_rejected_recommendation_records_a_final_event_for_that_case(
     proposal = proposal_module.build_proposal(
         diagnosis,
         proposed_change="A planner must not run after a rejected recommendation.",
+        implementer_prompt="Do not plan this rejected recommendation.",
         expected_metric="check.retrieval_hit",
-        expected_effect="Keep check.retrieval_hit unchanged.",
+        expected_effect="increase",
     ).model_copy(update={"id": rejected.proposal_id})
     planned = ImprovementEvent(
         proposal_id=rejected.proposal_id,
@@ -754,6 +756,331 @@ def test_main_scan_decide_and_view_use_the_configured_scratch_loop(
     assert not proposals_dir.exists()
     assert _directory_state(PROJECT_ROOT / "dev" / "loop") == repository_loop_before
     assert _directory_state(PROJECT_ROOT / "dev" / "proposals") == repository_proposals_before
+
+
+def test_plan_case_writes_a_prompt_without_a_patch_for_an_approved_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the planner saves words-only intent beside an approved lifecycle."""
+
+    review_path, events_path, proposals_dir = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    improve_module.decide_review(review_path, events_path=events_path)
+
+    planned_event, json_path, markdown_path = improve_module.plan_case(
+        "diagnosis-missing-retrieval",
+        change_kind="retrieval_parameter",
+        proposed_change="Request enough candidates to keep the active refund policy in view.",
+        implementer_prompt="Adjust the retrieval candidate setting and add a focused regression test.",
+        expected_metric="check.retrieval_hit",
+        expected_effect="increase",
+        events_path=events_path,
+    )
+
+    assert planned_event.event_type == "planned"
+    assert planned_event.proposal is not None
+    assert planned_event.proposal.implementer_prompt.startswith("Adjust the retrieval")
+    assert "applied_diff" not in planned_event.proposal.model_dump()
+    assert json_path.parent == proposals_dir
+    assert markdown_path.parent == proposals_dir
+    assert json_path.exists()
+    assert markdown_path.exists()
+    assert "Adjust the retrieval candidate setting" in markdown_path.read_text(encoding="utf-8")
+    assert sorted(path.parent for path in (json_path, markdown_path)) == [proposals_dir, proposals_dir]
+
+
+def test_plan_case_refuses_a_case_without_an_approved_recommendation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a planner cannot attach a valid plan to a different saved case."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    improve_module.decide_review(review_path, events_path=events_path)
+
+    with pytest.raises(ValueError, match="case another-case has no approved recommendation"):
+        improve_module.plan_case(
+            "another-case",
+            change_kind="prompt_patch",
+            proposed_change="Do not plan another case.",
+            implementer_prompt="Do not write code.",
+            expected_metric="passed",
+            expected_effect="increase",
+            events_path=events_path,
+        )
+
+
+def test_plan_case_refuses_a_case_with_a_rejected_recommendation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a rejected recommendation cannot reach the planner."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(
+        review_path,
+        decision="rejected",
+        comment="This evidence does not justify a repository change.",
+    )
+    improve_module.decide_review(review_path, events_path=events_path)
+
+    with pytest.raises(
+        ValueError,
+        match="case diagnosis-missing-retrieval has no approved recommendation",
+    ):
+        improve_module.plan_case(
+            "diagnosis-missing-retrieval",
+            change_kind="retrieval_parameter",
+            proposed_change="Do not plan a rejected recommendation.",
+            implementer_prompt="Do not write code.",
+            expected_metric="check.retrieval_hit",
+            expected_effect="increase",
+            events_path=events_path,
+        )
+
+
+def test_plan_case_refuses_a_proposals_directory_outside_the_paired_loop_dir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a planner cannot direct plan files outside the paired proposals directory."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    improve_module.decide_review(review_path, events_path=events_path)
+    outside_directory = tmp_path / "elsewhere"
+
+    with pytest.raises(ValueError, match="proposal files must be written only"):
+        improve_module.plan_case(
+            "diagnosis-missing-retrieval",
+            change_kind="retrieval_parameter",
+            proposed_change="Keep active policy chunks in the retrieval candidates.",
+            implementer_prompt="Adjust retrieval candidates and add focused coverage.",
+            expected_metric="check.retrieval_hit",
+            expected_effect="increase",
+            events_path=events_path,
+            proposals_dir=outside_directory,
+        )
+
+    assert not outside_directory.exists()
+
+
+def test_plan_case_rejects_saved_events_that_do_not_start_with_a_diagnosis(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert planning reports a malformed saved lifecycle instead of relying on an assertion."""
+
+    _, events_path, _ = _scan(tmp_path, monkeypatch)
+    diagnosed_event = improve_module.load_events(events_path)[0]
+    malformed_event = diagnosed_event.model_copy(
+        update={
+            "event_type": "recommendation_approved",
+            "observed_case": None,
+            "judge_result": None,
+            "diagnosis": None,
+            "decision": ReviewDecision(
+                decision="approved",
+                decided_at=datetime(2026, 8, 23, tzinfo=UTC),
+            ),
+        }
+    )
+    events_path.write_text(malformed_event.model_dump_json() + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="cannot add recommendation_approved.*expected diagnosed"):
+        improve_module.plan_case(
+            "diagnosis-missing-retrieval",
+            change_kind="retrieval_parameter",
+            proposed_change="Reject malformed saved event order.",
+            implementer_prompt="Do not write code.",
+            expected_metric="check.retrieval_hit",
+            expected_effect="increase",
+            events_path=events_path,
+        )
+
+
+@pytest.mark.parametrize(
+    ("change_kind", "expected_metric", "message"),
+    (
+        (
+            "database_rewrite",
+            "passed",
+            "prompt_patch, retrieval_parameter, new_regression_test, tool_schema_fix, doc_gap_fill",
+        ),
+        (
+            "retrieval_parameter",
+            "check.invented",
+            (
+                "passed, check.answer_groundedness, check.citation_support, "
+                "check.escalation_accuracy, check.retrieval_hit, check.tool_call_correctness"
+            ),
+        ),
+    ),
+)
+def test_plan_case_refuses_unreviewed_kind_and_unknown_metric(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change_kind: str,
+    expected_metric: str,
+    message: str,
+) -> None:
+    """Assert plans can predict only reviewed change kinds and frozen-set rates."""
+
+    review_path, events_path, proposals_dir = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    improve_module.decide_review(review_path, events_path=events_path)
+
+    with pytest.raises(ValueError, match=message):
+        improve_module.plan_case(
+            "diagnosis-missing-retrieval",
+            change_kind=change_kind,
+            proposed_change="Reject the invalid plan value.",
+            implementer_prompt="Do not make this change.",
+            expected_metric=expected_metric,
+            expected_effect="increase",
+            events_path=events_path,
+        )
+
+    assert not proposals_dir.exists()
+
+
+def test_approve_plan_records_both_outcomes_and_reopens_rejected_plan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a plan review records its result and can return one case to planning."""
+
+    review_path, events_path, proposals_dir = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    improve_module.decide_review(review_path, events_path=events_path)
+    plan_args = {
+        "change_kind": "retrieval_parameter",
+        "proposed_change": "Keep active policy chunks in the retrieval candidates.",
+        "implementer_prompt": "Adjust retrieval candidates and add a focused test.",
+        "expected_metric": "check.retrieval_hit",
+        "expected_effect": "increase",
+        "events_path": events_path,
+    }
+    first_plan, first_json_path, _ = improve_module.plan_case(
+        "diagnosis-missing-retrieval", **plan_args
+    )
+    rejected = improve_module.approve_plan(
+        "diagnosis-missing-retrieval",
+        decision="rejected",
+        comment="Use the current-policy source before changing candidate counts.",
+        events_path=events_path,
+    )
+    second_plan, second_json_path, _ = improve_module.plan_case(
+        "diagnosis-missing-retrieval", **plan_args
+    )
+    approved = improve_module.approve_plan(
+        "diagnosis-missing-retrieval",
+        decision="approved",
+        events_path=events_path,
+    )
+
+    assert first_plan.event_type == "planned"
+    assert rejected.event_type == "plan_rejected"
+    assert rejected.decision is not None
+    assert rejected.decision.comment == "Use the current-policy source before changing candidate counts."
+    assert second_plan.event_type == "planned"
+    assert second_json_path != first_json_path
+    assert second_json_path.parent == proposals_dir
+    assert approved.event_type == "plan_approved"
+
+
+def test_main_plans_and_approves_a_case_in_the_configured_scratch_directories(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the two planner CLI commands use the configured loop and sibling proposals paths."""
+
+    results_path, judge_path, loop_dir, proposals_dir = _artifact_paths(tmp_path)
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(loop_dir))
+    monkeypatch.setattr(improve_module, "_now", lambda: datetime(2026, 8, 23, tzinfo=UTC))
+    assert improve_module.main(
+        ["scan", "--results", str(results_path), "--judge", str(judge_path)]
+    ) == 0
+    _write_decisions(loop_dir / "review-2026-08-23.yaml")
+    assert improve_module.main(["decide"]) == 0
+    output = StringIO()
+    assert improve_module.main(
+        [
+            "plan",
+            "--case",
+            "diagnosis-missing-retrieval",
+            "--kind",
+            "retrieval_parameter",
+            "--proposed-change",
+            "Keep active policy chunks in the retrieval candidates.",
+            "--implementer-prompt",
+            "Adjust retrieval candidates and add a focused test.",
+            "--expected-metric",
+            "check.retrieval_hit",
+            "--expected-effect",
+            "increase",
+        ],
+        output=output,
+    ) == 0
+    assert improve_module.main(
+        ["approve-plan", "--case", "diagnosis-missing-retrieval", "--decision", "approved"],
+        output=output,
+    ) == 0
+
+    assert "Plan event:" in output.getvalue()
+    assert "Recorded event: plan_approved" in output.getvalue()
+    assert len(list(proposals_dir.glob("*.json"))) == 1
+    assert len(list(proposals_dir.glob("*.md"))) == 1
+
+
+def test_scan_again_writes_only_cases_without_a_recommendation_decision(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a repeated scan preserves rows and offers only cases a person skipped."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    rows = _worksheet_rows(review_path)
+    rows[0]["decision"] = "approved"
+    rows[0]["comment"] = "Plan the first diagnosed case."
+    review_path.write_text(yaml.safe_dump(rows[:1], sort_keys=False), encoding="utf-8")
+    first_review_text = review_path.read_text(encoding="utf-8")
+    improve_module.decide_review(review_path, events_path=events_path)
+    results_path = tmp_path / "evals" / "results" / "2026-08-23-live.jsonl"
+    judge_path = tmp_path / "evals" / "results" / "2026-08-23-judge.jsonl"
+
+    next_review_path = improve_module.scan_results(
+        results_path,
+        judge_path=judge_path,
+        events_path=events_path,
+    )
+
+    assert review_path.read_text(encoding="utf-8") == first_review_text
+    assert next_review_path.name == "review-2026-08-23-2.yaml"
+    assert next_review_path != review_path
+    assert len(_worksheet_rows(next_review_path)) == len(rows) - 1
+    assert sum(event.event_type == "diagnosed" for event in improve_module.load_events(events_path)) == len(rows)
+
+
+def test_scan_again_refuses_after_every_diagnosed_case_has_a_decision(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a repeated scan explains that no case still needs a recommendation decision."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    improve_module.decide_review(review_path, events_path=events_path)
+    results_path = tmp_path / "evals" / "results" / "2026-08-23-live.jsonl"
+    judge_path = tmp_path / "evals" / "results" / "2026-08-23-judge.jsonl"
+    loop_dir = events_path.parent
+
+    with pytest.raises(ValueError, match="all diagnosed cases already have a recommendation decision"):
+        improve_module.scan_results(results_path, judge_path=judge_path, events_path=events_path)
+
+    assert not (loop_dir / "review-2026-08-23-2.yaml").exists()
 
 
 def _stored_evidence_value(
