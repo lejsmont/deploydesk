@@ -582,6 +582,7 @@
     - [ ] the brief carries the approved `implementer_prompt` word for word
     - [ ] `improve brief` refuses a case whose plan the person has not approved
     - [ ] the recorded `AppliedChange` names the changed files and whether `make check` passed, and `improve ingest` records an `implemented` event
+    - [ ] *(carries a T5d gap)* `dev/loop/cases.md` shows the plan and both decisions, not only the first one: the change kind, the expected rate and its direction, the plan decision with its comment, and the implemented result with its changed files. `cases.jsonl` already carries `planned_at`, `proposal`, and `plan_decision`; only `render_case_view` stopped at the recommendation decision, so nobody reading the Markdown can tell that a plan exists
     - [ ] `dev/skills/implement-approved-fix.md` passes the no-tool-no-vendor test from T5d
     - [ ] `dev/skills/review-pr.md` gains one line: check the diff against what the approved plan said it would do
     - [ ] `docs/ARCHITECTURE.md` updated in-change
