@@ -1,6 +1,31 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-25 — A weak model can look like a weak prompt
+
+Context: a saved failure held a conclusion and its opposite in one answer. The rule-based
+diagnosis called it an unsupported answer, and the planner proposed a prompt patch, because a
+prompt patch is what the change kinds offer for that class. The patch changed nothing.
+
+Lesson: try the model before planning a prompt fix. `--dataset` takes a one-line file, and a shell
+value for `DEPLOYDESK_LLM_MODEL` beats the one in `.env`, so running a single case against a
+stronger model is two commands and under two cents. That probe answered the question the whole
+review cycle was built to answer. The prompt patch that failed cost a plan, a human review, a
+branch, an implementer, and a paid run of all 53 cases. See
+[ADR-0026](docs/adr/0026-answerer-and-judge-models.md).
+
+## 2026-08-25 — Three fixes the improvement loop cannot express
+
+Context: running the loop end to end for the first time turned up three real repository changes it
+has no way to record.
+
+Lesson: the five change kinds cover prompt, retrieval, test, tool schema, and documentation. They
+do not cover choosing a different model, which is an environment value and produces no diff at all,
+so `improve ingest` rejects it as an empty change. They do not cover one cause shared by several
+cases: five of the nine saved diagnoses stopped failing after that single model change. They do not
+cover a wrong label in the comparison set, because `improve ingest` refuses every path under
+`evals/datasets/`. Settle what each of those does before building the measure-and-close task.
+
 ## 2026-08-25 — A warning cannot contain untrusted text in an implementer brief
 
 Context: the saved question and answer are evidence, but the answer can contain model-written

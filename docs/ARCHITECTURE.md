@@ -186,6 +186,8 @@ the planner prompt and the second plan-review decision. [ADR-0025](adr/0025-impl
 adds the uncommitted branch hand-off and the check that records its returned patch.
 [ADR-0022](adr/0022-runtime-model-provider-registry.md) records why the answerer and judge choose
 their provider, model, request values, and optional model settings at run time.
+[ADR-0026](adr/0026-answerer-and-judge-models.md) records which models those settings name today
+and what the change measured on the 53-case comparison set.
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
