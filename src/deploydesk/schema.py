@@ -645,7 +645,7 @@ class AppliedChange(BaseModel):
         applied_diff: Exact patch produced on the approved branch.
         branch: Branch where the implementer made the change.
         changed_files: Repository-relative files named by the returned patch.
-        make_check_passed: Whether the implementer reported a clean quality gate.
+        make_check_passed: Whether the local ``ingest`` command observed a clean quality gate.
     """
 
     change_kind: ProposalChangeKind
@@ -721,6 +721,7 @@ class ImprovementEvent(BaseModel):
         diagnosis: Rule-based classification on a diagnosed event.
         proposal: Change intent on a planned event.
         decision: Human decision on a recommendation or plan review event.
+        applied_change: Checked implementer result on an implemented event.
     """
 
     proposal_id: UUID
@@ -732,6 +733,7 @@ class ImprovementEvent(BaseModel):
     diagnosis: DiagnosisRecord | None = None
     proposal: ImprovementProposal | None = None
     decision: ReviewDecision | None = None
+    applied_change: AppliedChange | None = None
 
     @model_validator(mode="after")
     def require_event_data(self) -> Self:
@@ -749,6 +751,8 @@ class ImprovementEvent(BaseModel):
                 raise ValueError("a diagnosed event requires observed_case, judge_result, and diagnosis")
         elif self.event_type == "planned" and self.proposal is None:
             raise ValueError("a planned event requires proposal")
+        elif self.event_type == "implemented" and self.applied_change is None:
+            raise ValueError("an implemented event requires applied_change")
         elif self.event_type in {
             "recommendation_approved",
             "recommendation_rejected",
@@ -789,6 +793,7 @@ class CaseImprovementLifecycle(BaseModel):
         planned_at: Time the planned event was added.
         plan_decision: Human decision about whether the planned change should proceed.
         plan_decided_at: Time the plan decision was added.
+        applied_change: Checked patch returned by the implementer.
         implemented_at: Time the implementer returned the approved change.
         measured_at: Time a frozen-set re-test was recorded.
         closed_at: Time the lifecycle was closed.
@@ -805,6 +810,7 @@ class CaseImprovementLifecycle(BaseModel):
     planned_at: datetime | None = None
     plan_decision: ReviewDecision | None = None
     plan_decided_at: datetime | None = None
+    applied_change: AppliedChange | None = None
     implemented_at: datetime | None = None
     measured_at: datetime | None = None
     closed_at: datetime | None = None

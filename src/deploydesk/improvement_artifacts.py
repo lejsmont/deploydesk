@@ -1,11 +1,12 @@
-"""Share selection and path rules for offline improvement artifacts.
+"""Share rendering, selection, and path rules for offline improvement artifacts.
 
-The eval, diagnosis, proposal, and ledger commands use these helpers so they apply
-the same rules without each carrying another copy of the rule.
+The eval, diagnosis, proposal, and ledger commands use these helpers so they apply the
+same Markdown and artifact rules without each carrying another copy of a rule.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from shlex import split as split_shell_words
@@ -19,6 +20,23 @@ if TYPE_CHECKING:
 PROJECT_ROOT = project_root_from(Path(__file__))
 SAVED_RESULTS_DIR = PROJECT_ROOT / "evals" / "results"
 PROPOSALS_DIR = PROJECT_ROOT / "dev" / "proposals"
+# why: CommonMark permits three backticks; a longer fence contains every backtick run in the value.
+_MINIMUM_MARKDOWN_FENCE_LENGTH = 3
+
+
+def fenced_markdown_text(value: str) -> str:
+    """Return text in a Markdown fence longer than any backtick run it contains.
+
+    Args:
+        value: Saved plan or evidence text that can contain Markdown punctuation.
+
+    Returns:
+        One ``text`` Markdown block whose closing marker cannot appear inside ``value``.
+    """
+
+    longest_run = max((len(match.group()) for match in re.finditer(r"`+", value)), default=0)
+    fence = "`" * max(_MINIMUM_MARKDOWN_FENCE_LENGTH, longest_run + 1)
+    return f"{fence}text\n{value}\n{fence}"
 
 
 def changed_patch_paths(applied_diff: str) -> set[str]:

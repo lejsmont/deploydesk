@@ -31,6 +31,10 @@
 - Evidence: `retrieved_text_supports_answer`: unsupported
 - Recommendation decision (2026-08-23T18:11:41.768363Z): `approved`
 - Comment (2026-08-23T18:11:41.768363Z): The answer's initial claim of "No" is unsupported and contradicts the policy. The correct answer should be "Yes, they could be eligible," as 12 resolved tickets is fewer than 25 and 10 days is within the 14-day window. Agent should review the entire response before sending it for any contradictions or inconsistencies.
+- Plan (2026-08-24T20:00:00.936257Z): `prompt_patch` — Add one rule to the answerer prompt in `src/deploydesk/answer.py`: apply every condition the retrieved policy names to the facts in the question before writing a conclusion, give one conclusion and put it first, and read the answer back before returning it rather than stating one conclusion and reversing it later. The prompt is the only place to ask for that re-read the person asked for, because the checking step in `answer.py` compares cited chunk ids against the retrieved chunks and never reads what the answer says. Nothing here can move a rate on its own — this case already passes all five checks — so `passed` is named as the rate that would show the new rule either helping the four cases that hand a policy question to a human today, or costing a case that passes now.
+- Expected metric: `passed` should increase
+- Plan decision (2026-08-24T20:18:47.784674Z): `approved`
+- Plan comment (2026-08-24T20:18:47.784674Z): Watch check.escalation_accuracy as well as passed: tool_signed_order and tool_customer_signed_order_terms already miss an escalation, and this rule pushes toward answering. Write the LEARNINGS entry when the case closes, not never.
 
 ## `t0_current_refund_over_archived`
 

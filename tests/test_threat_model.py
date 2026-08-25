@@ -63,3 +63,14 @@ def test_readme_security_section_links_to_the_threat_model() -> None:
 
     assert "# Security" in readme
     assert "[OWASP LLM Top 10 threat model](docs/threat-model.md)" in readme
+
+
+def test_threat_model_names_the_implementer_brief_and_pre_review_check_risks() -> None:
+    """Assert the two T5e execution paths remain visible in their OWASP rows."""
+
+    threat_model = THREAT_MODEL.read_text(encoding="utf-8")
+
+    assert "implementer brief" in threat_model
+    assert "fence longer than any backtick run" in threat_model
+    assert "before a person reads the diff" in threat_model
+    assert "The path check is not a sandbox." in threat_model

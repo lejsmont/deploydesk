@@ -545,8 +545,19 @@ def test_architecture_doc_keeps_the_editable_worksheet_and_legacy_ledger_visible
 
     assert len(improvement_maps) == 1
     improvement_map = improvement_maps[0]
-    assert "Review[(dev/loop/review-*.yaml)]" in improvement_map
+    assert "Review[(dev/loop/review-*.yaml<br/>+ dev/proposals/*)]" in improvement_map
     assert "LegacyLedger[(dev/loop/ledger.jsonl<br/>loop.py)]" in improvement_map
+
+
+def test_architecture_doc_shows_the_implementer_branch_and_return_check() -> None:
+    """Assert the offline map describes the approved-plan hand-off without hiding its check."""
+
+    text = _doc_text()
+
+    assert "fix/&lt;case-id&gt; branch" in text
+    assert "returned patch and check" in text
+    assert "improve ingest" in text
+    assert "ADR-0025" in text
 
 
 def test_architecture_doc_names_the_shared_model_provider_registry() -> None:

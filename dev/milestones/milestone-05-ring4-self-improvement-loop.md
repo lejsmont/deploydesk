@@ -559,7 +559,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
-- [ ] **T5e — Hand the approved plan to an implementer, and check what comes back**
+- [x] **T5e — Hand the approved plan to an implementer, and check what comes back**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
   - Why: The implementer is a different vendor's agent with read and write access to the whole repository. A prompt cannot constrain it — only a check on what it produced can. This task builds the hand-off and the return check, and the return check is where the rules actually live.
   - Design decisions (locked):
@@ -574,18 +574,18 @@
     # Claude Code:  /dd-implement dev/loop/briefs/<case>.md
     # Codex:        /dd-implement dev/loop/briefs/<case>.md
     python3 -m src.improve ingest --case <case-id>
-    git diff master..fix/<case>                     # then you review it
+    git diff master                                  # then you review it
     ```
   - Done when (each asserted):
-    - [ ] `improve ingest` refuses a branch touching `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/` — one test per path, each proving the refusal fails when it is removed
-    - [ ] `improve ingest` refuses a branch already merged into master
-    - [ ] the brief carries the approved `implementer_prompt` word for word
-    - [ ] `improve brief` refuses a case whose plan the person has not approved
-    - [ ] the recorded `AppliedChange` names the changed files and whether `make check` passed, and `improve ingest` records an `implemented` event
-    - [ ] *(carries a T5d gap)* `dev/loop/cases.md` shows the plan and both decisions, not only the first one: the change kind, the expected rate and its direction, the plan decision with its comment, and the implemented result with its changed files. `cases.jsonl` already carries `planned_at`, `proposal`, and `plan_decision`; only `render_case_view` stopped at the recommendation decision, so nobody reading the Markdown can tell that a plan exists
-    - [ ] `dev/skills/implement-approved-fix.md` passes the no-tool-no-vendor test from T5d
-    - [ ] `dev/skills/review-pr.md` gains one line: check the diff against what the approved plan said it would do
-    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [x] `improve ingest` refuses a branch touching `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/` — one test per path, each proving the refusal fails when it is removed
+    - [x] `improve ingest` refuses a branch already merged into master
+    - [x] the brief carries the approved `implementer_prompt` word for word
+    - [x] `improve brief` refuses a case whose plan the person has not approved
+    - [x] the recorded `AppliedChange` names the changed files and whether `make check` passed, and `improve ingest` records an `implemented` event
+    - [x] *(carries a T5d gap)* `dev/loop/cases.md` shows the plan and both decisions, not only the first one: the change kind, the expected rate and its direction, the plan decision with its comment, and the implemented result with its changed files. `cases.jsonl` already carries `planned_at`, `proposal`, and `plan_decision`; only `render_case_view` stopped at the recommendation decision, so nobody reading the Markdown can tell that a plan exists
+    - [x] `dev/skills/implement-approved-fix.md` passes the no-tool-no-vendor test from T5d
+    - [x] `dev/skills/review-pr.md` gains one line: check the diff against what the approved plan said it would do
+    - [x] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
 - [ ] **T5f — Measure against the baseline, then close the case or send it back**

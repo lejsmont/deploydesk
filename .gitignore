@@ -13,3 +13,4 @@ evals/results/*
 !evals/results/sample-case-result.jsonl
 data/chunk-summaries.jsonl.partial
 notes/
+dev/loop/briefs/

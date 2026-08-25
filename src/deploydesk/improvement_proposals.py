@@ -17,6 +17,7 @@ from typing import TextIO, TypeGuard
 from deploydesk.improvement_artifacts import (
     PROPOSALS_DIR,
     changed_patch_paths,
+    fenced_markdown_text,
     require_allowed_change_paths,
     select_diagnosis,
 )
@@ -174,9 +175,7 @@ def render_proposal(proposal: ImprovementProposal) -> str:
             f"- Proposed change: {proposal.proposed_change}",
             "- Implementer prompt:",
             "",
-            "```text",
-            proposal.implementer_prompt,
-            "```",
+            fenced_markdown_text(proposal.implementer_prompt),
             f"- Expected metric: `{proposal.expected_metric}`",
             f"- Expected effect: {proposal.expected_effect}",
             "",

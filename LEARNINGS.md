@@ -1,6 +1,28 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-25 — A warning cannot contain untrusted text in an implementer brief
+
+Context: the saved question and answer are evidence, but the answer can contain model-written
+Markdown. A three-backtick block lets that text close the block and turn the rest of the brief into
+agent instructions.
+
+Lesson: choose a Markdown fence longer than every backtick run in the saved value, then test a
+payload that contains a normal closing fence. A path check limits which files a returned patch can
+name, but it does not sandbox `make check`; record that pre-review code execution risk in the threat
+model and require an isolated runner before accepting code from outside the repository.
+
+## 2026-08-25 — Record an implementer's uncommitted patch before a person commits it
+
+Context: an approved plan can name the right change, but a coding agent can still alter the
+comparison cases or the saved review history. The agent must not commit, so a normal branch range
+has no patch to inspect until a person has already made a history entry.
+
+Lesson: create one clean `fix/<case-id>` branch, give the implementer the exact approved prompt,
+and read its working-tree patch when it returns. Reject changes to evaluation inputs, saved results,
+and loop history before saving the returned patch, file list, and `make check` result. Ignore the
+generated brief itself so the return check sees the code change, not its own hand-off file.
+
 ## 2026-08-23 — Store the planner's exact implementer prompt
 
 Context: a person can approve that a diagnosed case is worth fixing without knowing the exact code

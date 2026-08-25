@@ -980,6 +980,42 @@ A rejected plan adds a `plan_rejected` row and lets the planner write another pl
 case. An approved plan adds `plan_approved` and is the only route that can later reach an
 implementer.
 
+From a clean `master` branch, create the approved implementer's brief. This command creates and
+switches to `fix/<case-id>`. The brief keeps the approved implementer prompt word for word, then
+adds the saved question and answer, the two free checks, and the four paths the implementation may
+not change.
+
+```bash
+python3 -m src.improve brief --case <case-id>
+```
+
+To add the shared implementer prompt to Codex, run this once from the repository root, start a new
+session, then use `/dd-implement <brief-path>` with the path printed by `brief`.
+
+```bash
+mkdir -p "${CODEX_HOME:-$HOME/.codex}/prompts" && ln -sfn "$PWD/dev/prompts/codex/dd-implement.md" "${CODEX_HOME:-$HOME/.codex}/prompts/dd-implement.md"
+```
+
+If this Codex version has no custom prompts, open
+[`dev/prompts/codex/dd-implement.md`](dev/prompts/codex/dd-implement.md), paste its contents into a
+new session, and add the printed brief path. The implementer changes only its `fix/<case-id>`
+branch, runs `make check` and `python3 -m src.eval --runner product_mock`, and leaves every change
+uncommitted. The mock runner only shows that the fixed checks still run; the later frozen-set run
+measures whether the change helped.
+
+Back on that checked-out branch, record what came back before reviewing it. `ingest` refuses changes
+below `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/`, refuses a branch already
+merged into `master`, runs `make check` again, and saves the returned patch, changed-file list, and
+quality-gate result. It does not commit or merge anything.
+
+```bash
+python3 -m src.improve ingest --case <case-id>
+git diff master
+```
+
+Review that diff against the approved plan. A person decides whether to commit it; the next task
+measures an approved change against the frozen comparison run.
+
 For a command check that must not create `dev/loop/` or `dev/proposals/`, set
 `IMPROVEMENT_LOOP_DIR` to a scratch `loop` directory outside this repository. The command writes
 the worksheet, events, and case views there; the planner writes its JSON and Markdown to the paired
@@ -1280,6 +1316,8 @@ A quick reference for every command mentioned above.
 | `python3 -m src.improve decide` | Reads one completed YAML worksheet and records dated recommendation decisions. |
 | `python3 -m src.improve plan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a planner's words-only plan for an approved recommendation, then records its planned event. |
 | `python3 -m src.improve approve-plan --case <case-id> --decision approved\|rejected [--comment "<text>"]` | Records the person's approval or rejection of the most recent plan. A rejection needs a comment. |
+| `python3 -m src.improve brief --case <case-id>` | From clean `master`, creates and selects `fix/<case-id>`, then writes the approved prompt and saved failure for the implementer. |
+| `python3 -m src.improve ingest --case <case-id>` | Checks the returned branch diff, saves its patch and quality-gate result as an implemented event, and does not commit or merge it. |
 | `python3 -m src.improve view` | Rebuilds the per-case JSONL and Markdown views from `dev/loop/events.jsonl`. |
 | `python3 -m src.improvement_proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `src.loop` for older patch-first proposal records. |
 | `python3 -m src.loop --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `dev/loop/ledger.jsonl`; it does not read the newer worksheet events. |

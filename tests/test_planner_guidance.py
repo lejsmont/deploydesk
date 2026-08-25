@@ -17,6 +17,7 @@ FORBIDDEN_SKILL_NAMES = (
     "Gemini",
 )
 PLANNER_WRAPPER = "Follow `dev/skills/plan-fix.md` for case `$ARGUMENTS`.\n"
+IMPLEMENTER_WRAPPER = "Follow `dev/skills/implement-approved-fix.md` for brief `$ARGUMENTS`.\n"
 
 
 def test_skills_name_no_coding_assistant_or_vendor() -> None:
@@ -36,3 +37,21 @@ def test_planner_wrappers_only_select_the_shared_skill_and_case_id() -> None:
         PROJECT_ROOT / "dev" / "prompts" / "codex" / "dd-plan.md",
     ):
         assert wrapper_path.read_text(encoding="utf-8") == PLANNER_WRAPPER
+
+
+def test_implementer_wrappers_only_select_the_shared_skill_and_brief() -> None:
+    """Assert each implementer entry file delegates all rules to the one procedure."""
+
+    for wrapper_path in (
+        PROJECT_ROOT / ".claude" / "commands" / "dd-implement.md",
+        PROJECT_ROOT / "dev" / "prompts" / "codex" / "dd-implement.md",
+    ):
+        assert wrapper_path.read_text(encoding="utf-8") == IMPLEMENTER_WRAPPER
+
+
+def test_review_procedure_checks_the_returned_diff_against_the_approved_plan() -> None:
+    """Assert the human review checklist includes the new plan-to-diff comparison."""
+
+    review_skill = (SKILL_DIR / "review-pr.md").read_text(encoding="utf-8")
+
+    assert "Check the diff against what the approved plan said it would do." in review_skill
