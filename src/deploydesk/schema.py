@@ -93,6 +93,7 @@ ImprovementEventType = Literal[
     "plan_rejected",
     "implemented",
     "measured",
+    "closing",
     "closed",
 ]
 ReviewDecisionType = Literal["approved", "rejected"]
@@ -364,6 +365,9 @@ class CaseResult(BaseModel):
         trace: Full execution trace returned by the answer path.
         usage: Provider token delta for this case, when available.
         latency_ms: Wall-clock time for the case.
+        reviewer_answer_requirement: Sentence a reviewer supplied for a closed
+            regression case. ``None`` means the source was the frozen comparison
+            set or a case saved before regression cases carried this sentence.
     """
 
     case_id: str
@@ -388,6 +392,7 @@ class CaseResult(BaseModel):
     trace: AnswerTrace
     usage: LLMUsage | None
     latency_ms: float
+    reviewer_answer_requirement: str | None = None
 
 
 class ObservedCase(BaseModel):
@@ -416,6 +421,8 @@ class ObservedCase(BaseModel):
         citations: Chunks cited by the saved answer.
         tool_names: Read-only tool names recorded in the trace.
         trace: Saved retrieval and tool-call trace used by the judge.
+        reviewer_answer_requirement: Sentence a reviewer supplied for a closed
+            regression case, when the eval source carried one.
     """
 
     case_id: str
@@ -436,6 +443,7 @@ class ObservedCase(BaseModel):
     citations: list[Citation]
     tool_names: list[str] = Field(default_factory=list)
     trace: AnswerTrace
+    reviewer_answer_requirement: str | None = None
 
     @model_validator(mode="after")
     def require_source_specific_evidence(self) -> Self:
@@ -515,6 +523,7 @@ class ObservedCase(BaseModel):
             citations=result.citations,
             tool_names=result.tool_names,
             trace=result.trace,
+            reviewer_answer_requirement=result.reviewer_answer_requirement,
         )
 
 
@@ -531,6 +540,9 @@ class JudgeCaseResult(BaseModel):
         judge_needs_escalation: The judge's decision before comparing it to the label.
         retrieved_text_supports_answer: Whether the retrieved policy text backs the answer.
         tool_supports_answer: Whether the recorded tool result backs the answer.
+        reviewer_answer_requirement: Sentence the judge received from the saved regression case.
+        reviewer_answer_requirement_met: Whether the answer met the sentence a reviewer
+            supplied for a closed regression case, absent when there was no sentence.
         reason: Short explanation of the verdict or named failure.
         unresolved_citation_count: Cited chunks unavailable from the current corpus.
         usage: Token change for this verdict when provider accounting is usable.
@@ -548,6 +560,8 @@ class JudgeCaseResult(BaseModel):
         "supported", "unsupported", "not_applicable"
     ] | None = None
     tool_supports_answer: Literal["supported", "unsupported", "not_applicable"] | None = None
+    reviewer_answer_requirement: str | None = None
+    reviewer_answer_requirement_met: bool | None = None
     reason: str
     unresolved_citation_count: int = Field(default=0, ge=0)
     usage: LLMUsage | None = None
@@ -722,6 +736,8 @@ class ImprovementEvent(BaseModel):
         proposal: Change intent on a planned event.
         decision: Human decision on a recommendation or plan review event.
         applied_change: Checked implementer result on an implemented event.
+        measurement: Frozen-set comparison and free regression result on a measured event.
+        reviewer_answer_requirement: Sentence supplied by a reviewer for a pending or closed case.
     """
 
     proposal_id: UUID
@@ -734,6 +750,8 @@ class ImprovementEvent(BaseModel):
     proposal: ImprovementProposal | None = None
     decision: ReviewDecision | None = None
     applied_change: AppliedChange | None = None
+    measurement: ImprovementMeasurement | None = None
+    reviewer_answer_requirement: str | None = None
 
     @model_validator(mode="after")
     def require_event_data(self) -> Self:
@@ -753,6 +771,14 @@ class ImprovementEvent(BaseModel):
             raise ValueError("a planned event requires proposal")
         elif self.event_type == "implemented" and self.applied_change is None:
             raise ValueError("an implemented event requires applied_change")
+        elif self.event_type == "measured" and self.measurement is None:
+            raise ValueError("a measured event requires measurement")
+        elif self.event_type in {"closing", "closed"}:
+            if (
+                self.reviewer_answer_requirement is None
+                or not self.reviewer_answer_requirement.strip()
+            ):
+                raise ValueError(f"a {self.event_type} event requires the reviewer answer requirement")
         elif self.event_type in {
             "recommendation_approved",
             "recommendation_rejected",
@@ -795,7 +821,10 @@ class CaseImprovementLifecycle(BaseModel):
         plan_decided_at: Time the plan decision was added.
         applied_change: Checked patch returned by the implementer.
         implemented_at: Time the implementer returned the approved change.
+        measurement: Frozen-set comparison recorded after implementation.
         measured_at: Time a frozen-set re-test was recorded.
+        closing_at: Time a sentence was saved while a paid judge check is pending.
+        reviewer_answer_requirement: Sentence the reviewer required in the fixed answer.
         closed_at: Time the lifecycle was closed.
     """
 
@@ -812,7 +841,10 @@ class CaseImprovementLifecycle(BaseModel):
     plan_decided_at: datetime | None = None
     applied_change: AppliedChange | None = None
     implemented_at: datetime | None = None
+    measurement: ImprovementMeasurement | None = None
     measured_at: datetime | None = None
+    closing_at: datetime | None = None
+    reviewer_answer_requirement: str | None = None
     closed_at: datetime | None = None
 
 
@@ -870,6 +902,64 @@ class RetestCaseChange(BaseModel):
 
         if self.before_passed == self.after_passed:
             raise ValueError("retest case changes must have different before and after results")
+        return self
+
+
+class RegressionRun(BaseModel):
+    """One free run of the closed-case regression file.
+
+    Attributes:
+        case_count: Number of regression cases run with the stand-in answerer.
+        failed_case_ids: Case ids whose label-based checks failed in that run.
+    """
+
+    case_count: int = Field(ge=0)
+    failed_case_ids: list[str] = Field(default_factory=list)
+
+
+class ImprovementMeasurement(BaseModel):
+    """Frozen-set before-and-after rates recorded for one implemented change.
+
+    Attributes:
+        runner: Eval runner shared by the two compared saved runs.
+        case_count: Number of frozen cases in both compared runs.
+        expected_metric: Rate the plan predicted would move.
+        expected_effect: Direction the plan predicted for that rate.
+        before_rates: The six rates from the run before implementation.
+        after_rates: The six rates from the run after implementation.
+        changed_cases: Cases whose whole-case pass result changed direction.
+        regression_run: Result of the free regression-case run at measurement time.
+    """
+
+    runner: str = Field(min_length=1)
+    case_count: int = Field(ge=1)
+    expected_metric: ImprovementMetric
+    expected_effect: ExpectedMetricEffect
+    before_rates: dict[str, float]
+    after_rates: dict[str, float]
+    changed_cases: list[RetestCaseChange]
+    regression_run: RegressionRun
+
+    @model_validator(mode="after")
+    def require_all_frozen_set_rates(self) -> Self:
+        """Require exactly the six rates that every frozen-set run reports.
+
+        Returns:
+            The measurement after checking its rate names and range.
+
+        Raises:
+            ValueError: If either run omits, adds, or records an invalid rate.
+        """
+
+        expected_rates = set(IMPROVEMENT_METRICS)
+        for label, rates in (("before", self.before_rates), ("after", self.after_rates)):
+            if set(rates) != expected_rates:
+                raise ValueError(f"{label} rates must name every frozen-set metric")
+            invalid_rates = [
+                metric for metric, value in rates.items() if value < 0.0 or value > 1.0
+            ]
+            if invalid_rates:
+                raise ValueError(f"{label} rates must be between 0 and 1")
         return self
 
 

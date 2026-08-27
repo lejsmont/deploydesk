@@ -8,6 +8,7 @@ import subprocess
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
+from typing import get_args
 
 import pytest
 import yaml
@@ -15,11 +16,14 @@ import yaml
 import deploydesk.improve as improve_module
 import deploydesk.improvement_proposals as proposal_module
 from deploydesk.schema import (
+    IMPROVEMENT_METRICS,
     AppliedChange,
     CaseImprovementRecord,
+    DiagnosisClass,
     ImprovementEvent,
     JudgeCaseResult,
     ObservedCase,
+    RegressionRun,
     ReviewDecision,
     load_case_id_records,
     load_case_results,
@@ -212,6 +216,131 @@ def _command_result(
     """Return one captured local-command result for an improvement test double."""
 
     return subprocess.CompletedProcess(arguments, returncode, stdout=stdout, stderr=stderr)
+
+
+def _frozen_result_records(*, passed_case_id: str | None = None) -> list[dict[str, object]]:
+    """Return one synthetic live result for every case in the frozen comparison set.
+
+    Args:
+        passed_case_id: Optional case whose saved checks pass in this synthetic run.
+
+    Returns:
+        Valid result dictionaries with one shared runner and every frozen case id.
+    """
+
+    template = json.loads((FIXTURES_DIR / "six-class-results.jsonl").read_text().splitlines()[0])
+    case_ids = [
+        json.loads(line)["id"]
+        for line in (PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.strip()
+    ]
+    records: list[dict[str, object]] = []
+    for frozen_case_id in case_ids:
+        checks = {name: frozen_case_id == passed_case_id for name in template["checks"]}
+        records.append(
+            {
+                **template,
+                "case_id": frozen_case_id,
+                "passed": frozen_case_id == passed_case_id,
+                "checks": checks,
+            }
+        )
+    return records
+
+
+def _write_jsonl(path: Path, records: list[dict[str, object]]) -> None:
+    """Write JSONL evidence for one test-only frozen-set comparison.
+
+    Args:
+        path: Pytest-managed evidence destination.
+        records: JSON-shaped eval results written in order.
+    """
+
+    path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+
+
+def _implemented_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Path, str]:
+    """Create one implemented lifecycle ready for a free measurement test.
+
+    Args:
+        tmp_path: Pytest-managed loop and proposal directories.
+        monkeypatch: Fixture that directs the loop into that temporary directory.
+
+    Returns:
+        Event file and case id for the sole lifecycle ready to measure.
+    """
+
+    events_path, case_id = _approved_plan(tmp_path, monkeypatch)
+    events = improve_module.load_events(events_path)
+    planned_event = next(event for event in events if event.event_type == "planned")
+    assert planned_event.proposal is not None
+    implemented_event = ImprovementEvent(
+        proposal_id=planned_event.proposal_id,
+        case_id=case_id,
+        event_type="implemented",
+        recorded_at=datetime(2026, 8, 24, tzinfo=UTC),
+        applied_change=AppliedChange(
+            change_kind=planned_event.proposal.change_kind,
+            applied_diff="diff --git a/src/deploydesk/retrieve.py b/src/deploydesk/retrieve.py\n",
+            branch=f"fix/{case_id}",
+            changed_files=["src/deploydesk/retrieve.py"],
+            make_check_passed=True,
+        ),
+    )
+    improve_module.append_events([implemented_event], path=events_path)
+    return events_path, case_id
+
+
+def _implemented_comparison_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    paid_judge_diagnosis: bool = False,
+) -> tuple[Path, str]:
+    """Create an implemented lifecycle whose case id belongs to the comparison file.
+
+    Args:
+        tmp_path: Pytest-managed loop and proposal directories.
+        monkeypatch: Fixture that directs the loop into that temporary directory.
+        paid_judge_diagnosis: Whether to mark the saved diagnosis as answer meaning.
+
+    Returns:
+        Event file and a real frozen-comparison case id ready to measure.
+    """
+
+    events_path, source_case_id = _implemented_case(tmp_path, monkeypatch)
+    case_id = "tool_invoice_duplicate"
+    updated_events: list[ImprovementEvent] = []
+    for event in improve_module.load_events(events_path):
+        if event.case_id != source_case_id:
+            updated_events.append(event)
+            continue
+        updates: dict[str, object] = {"case_id": case_id}
+        if event.observed_case is not None:
+            updates["observed_case"] = event.observed_case.model_copy(
+                update={"case_id": case_id}
+            )
+        if event.judge_result is not None:
+            updates["judge_result"] = event.judge_result.model_copy(update={"case_id": case_id})
+        if event.diagnosis is not None:
+            diagnosis_update: dict[str, str] = {"case_id": case_id}
+            if paid_judge_diagnosis:
+                diagnosis_update["diagnosis_class"] = "unsupported_answer"
+            updates["diagnosis"] = event.diagnosis.model_copy(update=diagnosis_update)
+        updated_events.append(event.model_copy(update=updates))
+    events_path.write_text(
+        "\n".join(event.model_dump_json() for event in updated_events) + "\n",
+        encoding="utf-8",
+    )
+    return events_path, case_id
 
 
 def test_observed_case_round_trips_saved_eval_fields_the_judge_reads() -> None:
@@ -669,7 +798,8 @@ def test_decide_writes_no_proposal_files(
         (("diagnosed", "recommendation_approved", "planned", "plan_rejected"), ("planned",)),
         (("diagnosed", "recommendation_approved", "planned", "plan_approved"), ("implemented",)),
         (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented"), ("measured",)),
-        (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented", "measured"), ("closed", "planned")),
+        (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented", "measured"), ("closing", "closed", "planned")),
+        (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented", "measured", "closing"), ("closed", "planned")),
         (("diagnosed", "recommendation_approved", "planned", "plan_approved", "implemented", "measured", "closed"), ()),
     ),
 )
@@ -682,10 +812,637 @@ def test_lifecycle_transition_rule_covers_every_transition(
     assert improve_module._expected_next_event(history) == expected
 
 
+def test_measure_records_all_frozen_rates_prediction_and_case_movements(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a completed comparison preserves rates without result-file paths.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and JSONL evidence files.
+        monkeypatch: Fixture that supplies the free regression result without an index run.
+    """
+
+    events_path, case_id = _implemented_case(tmp_path, monkeypatch)
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    changed_case_id = "ans_refund_first_charge"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records(passed_case_id=changed_case_id))
+    monkeypatch.setattr(
+        improve_module,
+        "run_regression_cases",
+        lambda: RegressionRun(case_count=2, failed_case_ids=["earlier-regression"]),
+    )
+    output = StringIO()
+
+    assert improve_module.main(
+        [
+            "measure",
+            "--case",
+            case_id,
+            "--before",
+            str(before_path),
+            "--after",
+            str(after_path),
+        ],
+        output=output,
+    ) == 0
+
+    measured_event = improve_module.load_events(events_path)[-1]
+    assert measured_event.event_type == "measured"
+    assert measured_event.measurement is not None
+    measurement = measured_event.measurement
+    assert set(measurement.before_rates) == set(IMPROVEMENT_METRICS)
+    assert set(measurement.after_rates) == set(IMPROVEMENT_METRICS)
+    assert measurement.changed_cases[0].case_id == changed_case_id
+    assert measurement.regression_run.failed_case_ids == ["earlier-regression"]
+    assert "results_path" not in measurement.model_dump()
+    rendered = output.getvalue()
+    for metric in IMPROVEMENT_METRICS:
+        assert f"- {metric}:" in rendered
+    assert "Planner prediction: check.retrieval_hit should increase; met." in rendered
+    assert f"`{changed_case_id}`: failed → passed" in rendered
+    assert "Regression cases: 2; failed: earlier-regression" in rendered
+
+    cases_path, markdown_path = improve_module.view_cases(events_path=events_path)
+    assert '"before_rates"' in cases_path.read_text(encoding="utf-8")
+    case_record = next(
+        json.loads(line)
+        for line in cases_path.read_text(encoding="utf-8").splitlines()
+        if json.loads(line)["case_id"] == case_id
+    )
+    stored_measurement = case_record["lifecycles"][0]["measurement"]
+    assert "results_path" not in stored_measurement
+    assert "Planner prediction: `check.retrieval_hit` should increase — met" in markdown_path.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_replan_records_a_second_planned_event_after_measurement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a person can send a measured result back to the planner.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and proposal directories.
+        monkeypatch: Fixture that prevents a free regression index run.
+    """
+
+    events_path, case_id = _implemented_case(tmp_path, monkeypatch)
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records())
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+    improve_module.measure_case(
+        case_id,
+        before_results_path=before_path,
+        after_results_path=after_path,
+        events_path=events_path,
+    )
+
+    planned_event, proposal_path, markdown_path = improve_module.replan_case(
+        case_id,
+        change_kind="retrieval_parameter",
+        proposed_change="Try a different candidate rule after the comparison did not improve.",
+        implementer_prompt="Change the retrieval rule and add focused coverage.",
+        expected_metric="check.tool_call_correctness",
+        expected_effect="decrease",
+        events_path=events_path,
+        proposals_dir=events_path.parent.parent / "proposals",
+    )
+
+    assert planned_event.event_type == "planned"
+    assert proposal_path.name.endswith("-plan-2.json")
+    assert markdown_path.name.endswith("-plan-2.md")
+    assert [event.event_type for event in improve_module.load_events(events_path)][-2:] == [
+        "measured",
+        "planned",
+    ]
+    _, markdown_path = improve_module.view_cases(events_path=events_path)
+    assert "Planner prediction: `check.retrieval_hit` should increase — not met" in markdown_path.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_measure_refuses_a_free_runner_as_before_and_after_evidence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a label-backed run cannot become the paid improvement comparison.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and saved-result files.
+        monkeypatch: Fixture that supplies an empty free regression result.
+    """
+
+    events_path, case_id = _implemented_case(tmp_path, monkeypatch)
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    mock_records = [{**record, "runner": "product_mock"} for record in _frozen_result_records()]
+    _write_jsonl(before_path, mock_records)
+    _write_jsonl(after_path, mock_records)
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+
+    with pytest.raises(ValueError, match="requires product_live"):
+        improve_module.measure_case(
+            case_id,
+            before_results_path=before_path,
+            after_results_path=after_path,
+            events_path=events_path,
+        )
+
+    assert improve_module.load_events(events_path)[-1].event_type == "implemented"
+
+
+def test_measure_refuses_before_and_after_runs_with_different_runners(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a full paid run cannot be compared with a full stand-in run.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and saved-result files.
+        monkeypatch: Fixture that supplies an empty free regression result.
+    """
+
+    events_path, case_id = _implemented_case(tmp_path, monkeypatch)
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    mock_records = [{**record, "runner": "product_mock"} for record in _frozen_result_records()]
+    _write_jsonl(after_path, mock_records)
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+
+    with pytest.raises(ValueError, match="before and after results must use the same runner"):
+        improve_module.measure_case(
+            case_id,
+            before_results_path=before_path,
+            after_results_path=after_path,
+            events_path=events_path,
+        )
+
+    assert improve_module.load_events(events_path)[-1].event_type == "implemented"
+
+
+def test_close_requires_reviewer_sentence_and_writes_only_the_regression_dataset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert closure keeps the frozen comparison file unchanged and preserves reviewer text.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and regression-data directories.
+        monkeypatch: Fixture that prevents a free regression index run and redirects its file.
+    """
+
+    events_path, case_id = _implemented_comparison_case(tmp_path, monkeypatch)
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records(passed_case_id=case_id))
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+    improve_module.measure_case(
+        case_id,
+        before_results_path=before_path,
+        after_results_path=after_path,
+        events_path=events_path,
+    )
+    regression_path = tmp_path / "evals" / "datasets" / "regression_cases.jsonl"
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", regression_path)
+    monkeypatch.setattr(
+        improve_module,
+        "_run_regression_cases",
+        lambda cases: RegressionRun(case_count=len(cases)),
+    )
+    frozen_path = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+    frozen_before = frozen_path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="--reviewer-answer-requirement is required"):
+        improve_module.close_case(case_id, reviewer_answer_requirement=None, events_path=events_path)
+
+    requirement = "Name the retrieved policy condition before giving the conclusion."
+    event = improve_module.close_case(
+        case_id,
+        reviewer_answer_requirement=requirement,
+        events_path=events_path,
+    )
+
+    assert event.event_type == "closed"
+    assert event.reviewer_answer_requirement == requirement
+    regression_record = json.loads(regression_path.read_text(encoding="utf-8"))
+    assert regression_record["reviewer_answer_requirement"] == requirement
+    assert regression_record["id"] == case_id
+    assert frozen_path.read_text(encoding="utf-8") == frozen_before
+    assert improve_module.load_events(events_path)[-1].reviewer_answer_requirement == requirement
+
+
+def test_close_requires_the_measured_case_to_change_from_failed_to_passed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a fixed-case label cannot be added when the paid comparison did not fix it.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and saved comparison files.
+        monkeypatch: Fixture that supplies no earlier regression cases.
+    """
+
+    events_path, case_id = _implemented_case(tmp_path, monkeypatch)
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records())
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+    improve_module.measure_case(
+        case_id,
+        before_results_path=before_path,
+        after_results_path=after_path,
+        events_path=events_path,
+    )
+
+    with pytest.raises(ValueError, match="must change from failed to passed"):
+        improve_module.close_case(
+            case_id,
+            reviewer_answer_requirement="Name the policy condition before the conclusion.",
+            events_path=events_path,
+        )
+
+
+def test_close_allows_an_answer_meaning_case_without_a_code_check_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert answer-meaning cases wait for the paid judge instead of a free check change.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and regression-data directories.
+        monkeypatch: Fixture that supplies successful free regression results.
+    """
+
+    events_path, case_id = _implemented_comparison_case(
+        tmp_path,
+        monkeypatch,
+        paid_judge_diagnosis=True,
+    )
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records())
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+    improve_module.measure_case(
+        case_id,
+        before_results_path=before_path,
+        after_results_path=after_path,
+        events_path=events_path,
+    )
+    regression_path = tmp_path / "evals" / "datasets" / "regression_cases.jsonl"
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", regression_path)
+    monkeypatch.setattr(
+        improve_module,
+        "_run_regression_cases",
+        lambda cases: RegressionRun(case_count=len(cases)),
+    )
+
+    closing_event = improve_module.close_case(
+        case_id,
+        reviewer_answer_requirement="State the policy condition before the conclusion.",
+        events_path=events_path,
+    )
+    pending_case = improve_module._pending_regression_case_path(case_id)
+    assert pending_case.exists()
+    assert not regression_path.exists()
+    pending_steps = improve_module.render_next_steps(improve_module.load_events(events_path))
+    live_results = f"/tmp/deploydesk-{case_id}-regression-live.jsonl"
+    judge_results = f"/tmp/deploydesk-{case_id}-regression-judge.jsonl"
+    assert f"--results-json {live_results}" in pending_steps
+    assert f"python3 -m src.judge --results {live_results}" in pending_steps
+    assert f"--judge-results-json {judge_results}" in pending_steps
+    assert f"--after-judge {judge_results}" in pending_steps
+    assert str(pending_case) in pending_steps
+    judge_path = tmp_path / "paid-regression-judge.jsonl"
+    judge_path.write_text(
+        JudgeCaseResult(
+            case_id=case_id,
+            source_runner="product_live",
+            status="completed",
+            checks={"reviewer_answer_requirement": False},
+            reviewer_answer_requirement="State the policy condition before the conclusion.",
+            reviewer_answer_requirement_met=False,
+            reason="The answer misses the required policy condition.",
+        ).model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="did not confirm the reviewer answer requirement"):
+        improve_module.close_case(
+            case_id,
+            reviewer_answer_requirement="State the policy condition before the conclusion.",
+            after_judge_path=judge_path,
+            events_path=events_path,
+        )
+    judge_path.write_text(
+        JudgeCaseResult(
+            case_id=case_id,
+            source_runner="product_live",
+            status="completed",
+            checks={"reviewer_answer_requirement": True},
+            reviewer_answer_requirement="State the refund policy before the conclusion.",
+            reviewer_answer_requirement_met=True,
+            reason="The answer states the required policy condition.",
+        ).model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="did not confirm the reviewer answer requirement"):
+        improve_module.close_case(
+            case_id,
+            reviewer_answer_requirement="State the policy condition before the conclusion.",
+            after_judge_path=judge_path,
+            events_path=events_path,
+        )
+    judge_path.write_text(
+        JudgeCaseResult(
+            case_id=case_id,
+            source_runner="product_live",
+            status="completed",
+            checks={"reviewer_answer_requirement": True},
+            reviewer_answer_requirement=None,
+            reviewer_answer_requirement_met=True,
+            reason="The answer states the required policy condition.",
+        ).model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="did not confirm the reviewer answer requirement"):
+        improve_module.close_case(
+            case_id,
+            reviewer_answer_requirement="State the policy condition before the conclusion.",
+            after_judge_path=judge_path,
+            events_path=events_path,
+        )
+    judge_path.write_text(
+        JudgeCaseResult(
+            case_id=case_id,
+            source_runner="product_live",
+            status="completed",
+            checks={"reviewer_answer_requirement": True},
+            reviewer_answer_requirement="State the policy condition before the conclusion.",
+            reviewer_answer_requirement_met=True,
+            reason="The answer states the required policy condition.",
+        ).model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+    event = improve_module.close_case(
+        case_id,
+        reviewer_answer_requirement="State the policy condition before the conclusion.",
+        after_judge_path=judge_path,
+        events_path=events_path,
+    )
+
+    assert closing_event.event_type == "closing"
+    assert event.event_type == "closed"
+    assert not pending_case.exists()
+    assert json.loads(regression_path.read_text(encoding="utf-8"))["id"] == case_id
+
+
+def test_replan_after_a_failed_paid_judge_keeps_the_regression_set_unchanged(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a failed answer-meaning check returns to planning without a permanent test row.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and regression-data directories.
+        monkeypatch: Fixture that supplies successful free regression results.
+    """
+
+    events_path, case_id = _implemented_comparison_case(
+        tmp_path,
+        monkeypatch,
+        paid_judge_diagnosis=True,
+    )
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records())
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+    improve_module.measure_case(
+        case_id,
+        before_results_path=before_path,
+        after_results_path=after_path,
+        events_path=events_path,
+    )
+    regression_path = tmp_path / "evals" / "datasets" / "regression_cases.jsonl"
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", regression_path)
+    monkeypatch.setattr(
+        improve_module,
+        "_run_regression_cases",
+        lambda cases: RegressionRun(case_count=len(cases)),
+    )
+    requirement = "State the policy condition before the conclusion."
+    improve_module.close_case(
+        case_id,
+        reviewer_answer_requirement=requirement,
+        events_path=events_path,
+    )
+    failed_judge_path = tmp_path / "failed-paid-judge.jsonl"
+    failed_judge_path.write_text(
+        JudgeCaseResult(
+            case_id=case_id,
+            source_runner="product_live",
+            status="completed",
+            checks={"reviewer_answer_requirement": False},
+            reviewer_answer_requirement=requirement,
+            reviewer_answer_requirement_met=False,
+            reason="The answer misses the policy condition.",
+        ).model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="did not confirm the reviewer answer requirement"):
+        improve_module.close_case(
+            case_id,
+            reviewer_answer_requirement=requirement,
+            after_judge_path=failed_judge_path,
+            events_path=events_path,
+        )
+
+    planned_event, json_path, markdown_path = improve_module.replan_case(
+        case_id,
+        change_kind="prompt_patch",
+        proposed_change="Make the answer name the policy condition before the conclusion.",
+        implementer_prompt="Update the answer prompt and add focused coverage.",
+        expected_metric="check.answer_groundedness",
+        expected_effect="increase",
+        events_path=events_path,
+        proposals_dir=events_path.parent.parent / "proposals",
+    )
+
+    assert planned_event.event_type == "planned"
+    assert json_path.name.endswith("-plan-2.json")
+    assert markdown_path.name.endswith("-plan-2.md")
+    assert not regression_path.exists()
+    assert [event.event_type for event in improve_module.load_events(events_path)][-2:] == [
+        "closing",
+        "planned",
+    ]
+
+
+def test_close_refuses_to_write_a_case_that_fails_the_current_free_check(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a code-check regression remains outside the saved file until it passes.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and regression-data directories.
+        monkeypatch: Fixture that makes the new free check fail.
+    """
+
+    events_path, case_id = _implemented_comparison_case(tmp_path, monkeypatch)
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records(passed_case_id=case_id))
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+    improve_module.measure_case(
+        case_id,
+        before_results_path=before_path,
+        after_results_path=after_path,
+        events_path=events_path,
+    )
+    regression_path = tmp_path / "evals" / "datasets" / "regression_cases.jsonl"
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", regression_path)
+    monkeypatch.setattr(
+        improve_module,
+        "_run_regression_cases",
+        lambda cases: RegressionRun(case_count=len(cases), failed_case_ids=[case_id]),
+    )
+
+    with pytest.raises(ValueError, match="closed regression case still fails"):
+        improve_module.close_case(
+            case_id,
+            reviewer_answer_requirement="State the invoice policy condition before the conclusion.",
+            events_path=events_path,
+        )
+
+    assert not regression_path.exists()
+    assert improve_module.load_events(events_path)[-1].event_type == "measured"
+
+
+def test_regression_case_uses_frozen_tool_labels_instead_of_saved_actual_calls() -> None:
+    """Assert a wrong-tool failure cannot become its own expected tool label."""
+
+    wrong_tool_result = next(
+        result
+        for result in load_case_results(FIXTURES_DIR / "six-class-results.jsonl")
+        if result.case_id == "diagnosis-wrong-tool"
+    )
+    observed_case = ObservedCase.from_case_result(wrong_tool_result).model_copy(
+        update={"case_id": "tool_invoice_duplicate"}
+    )
+
+    regression_case = improve_module._regression_case(
+        observed_case,
+        "Name the duplicate-charge policy condition before the conclusion.",
+    )
+
+    assert observed_case.tool_names == ["unexpected_tool"]
+    assert regression_case.expected_tool_names == ["get_invoice"]
+
+
+def test_close_refuses_the_frozen_comparison_file_as_a_regression_destination(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a redirected close command cannot overwrite the before-and-after input.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and saved comparison files.
+        monkeypatch: Fixture that supplies no earlier regression cases and redirects the destination.
+    """
+
+    frozen_path = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+    frozen_before = frozen_path.read_text(encoding="utf-8")
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", frozen_path)
+    monkeypatch.setattr(improve_module, "DEFAULT_COMPARISON_DATASET_PATH", frozen_path)
+
+    with pytest.raises(ValueError, match="must not be written to the frozen eval dataset"):
+        improve_module._append_regression_case(
+            improve_module.load_cases(frozen_path)[0]
+        )
+
+    assert frozen_path.read_text(encoding="utf-8") == frozen_before
+
+
+def test_regression_command_fails_the_quality_gate_when_a_closed_case_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert a failed closed case produces a nonzero command result for ``make test``."""
+
+    monkeypatch.setattr(
+        improve_module,
+        "run_regression_cases",
+        lambda: RegressionRun(case_count=1, failed_case_ids=["closed-case"]),
+    )
+
+    assert improve_module.main(["regression"], output=StringIO()) == 1
+
+
+def test_next_names_the_waiting_actor_and_command_for_each_open_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert the next-step view makes an implemented or measured case actionable.
+
+    Args:
+        tmp_path: Pytest-managed lifecycle and saved comparison files.
+        monkeypatch: Fixture that supplies an empty free regression result.
+    """
+
+    events_path, case_id = _implemented_case(tmp_path, monkeypatch)
+    implemented_steps = improve_module.render_next_steps(improve_module.load_events(events_path))
+    assert f"{case_id}: person paid run — `make eval-live`" in implemented_steps
+
+    before_path = tmp_path / "before.jsonl"
+    after_path = tmp_path / "after.jsonl"
+    _write_jsonl(before_path, _frozen_result_records())
+    _write_jsonl(after_path, _frozen_result_records())
+    monkeypatch.setattr(improve_module, "run_regression_cases", lambda: RegressionRun(case_count=0))
+    improve_module.measure_case(
+        case_id,
+        before_results_path=before_path,
+        after_results_path=after_path,
+        events_path=events_path,
+    )
+
+    measured_steps = improve_module.render_next_steps(improve_module.load_events(events_path))
+    assert f"{case_id}: person — `python3 -m src.improve close --case {case_id}" in measured_steps
+    assert "improve replan" in measured_steps
+
+
 def test_event_names_are_derived_from_the_transition_rule() -> None:
     """Assert the import-time lifecycle check compares schema names with transition behavior."""
 
     assert improve_module._transition_event_types() == set(improve_module.IMPROVEMENT_EVENT_TYPES)
+
+
+def test_close_diagnosis_sets_name_every_supported_class_once() -> None:
+    """Assert each diagnosis uses one closing path when the schema adds a class.
+
+    A new class must enter exactly one explicit set rather than silently taking
+    the code-check branch.
+    """
+
+    paid_judge_classes = improve_module._PAID_JUDGE_DIAGNOSIS_CLASSES
+    code_check_classes = improve_module._CODE_CHECK_DIAGNOSIS_CLASSES
+
+    assert not paid_judge_classes & code_check_classes
+    assert paid_judge_classes | code_check_classes == set(get_args(DiagnosisClass))
 
 
 def test_improve_view_regenerates_one_dated_case_record_from_events(

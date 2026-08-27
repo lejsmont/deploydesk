@@ -1,6 +1,15 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-08-26 — A later validation worksheet loses earlier escalation labels
+
+Context: `validate sample` can create a new dated worksheet from a later judge file, but the
+repository has no saved case-id record of the earlier escalation decisions. The new worksheet cannot
+carry those decisions forward, even when it still names the same case.
+
+Lesson: store completed escalation labels by case id before asking a person to label a later dated
+file. This needs its own small change; the measurement and close commands do not invent that record.
+
 ## 2026-08-25 — A weak model can look like a weak prompt
 
 Context: a saved failure held a conclusion and its opposite in one answer. The rule-based

@@ -519,6 +519,10 @@ python3 -m pip install -e ".[dev]"
 make check
 ```
 
+After a person closes an improvement case, this also runs the closed-case file at
+`evals/datasets/regression_cases.jsonl` with the stand-in answerer. Before the first case closes,
+the file has no rows and that part reports that there is nothing to run.
+
 ### 1a. Running the pieces separately
 
 If you'd rather run one part at a time:
@@ -526,7 +530,7 @@ If you'd rather run one part at a time:
 ```bash
 make lint       # code style, via ruff
 make typecheck  # type checking, via mypy
-make test       # the test suite, via pytest
+make test       # pytest, then the closed-case regression set
 ```
 
 ### 1b. If your virtual environment isn't in `.venv`
@@ -1014,7 +1018,54 @@ git diff master
 ```
 
 Review that diff against the approved plan. A person decides whether to commit it; the next task
-measures an approved change against the frozen comparison run.
+measures an approved change against the frozen comparison run. **The next command calls a paid
+model, so a person runs it deliberately.** Keep the resulting JSONL file beside the other saved
+results, then compare it with the saved run from before the change.
+
+```bash
+make eval-live
+python3 -m src.improve measure --case <case-id> \
+  --before evals/results/YYYY-MM-DD-before-live.jsonl \
+  --after evals/results/YYYY-MM-DD-after-live.jsonl
+```
+
+`measure` prints the six code-check rates from both runs, every case whose overall result changed,
+the planner's predicted rate and whether it moved as predicted, and the current free regression
+result. It stores the rates in the dated case history, so later readers do not need ignored result
+files to check a published number. The person reviews the whole comparison rather than accepting a
+single predicted rate. They can ask the planner for another plan, or close the case with the
+sentence the fixed answer must contain:
+
+```bash
+python3 -m src.improve replan --case <case-id> \
+  --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" \
+  --expected-metric <name> --expected-effect increase|decrease
+
+python3 -m src.improve close --case <case-id> \
+  --reviewer-answer-requirement "<sentence>"
+python3 -m src.improve next
+```
+
+Only a final close appends a label to `evals/datasets/regression_cases.jsonl`; it never changes the
+frozen comparison file. The required reviewer sentence travels with the new regression case into a
+later paid judge run. For retrieval, tool, and escalation failures, closing also requires that the
+chosen case moved from failed to passed in the paid comparison and that its free check passes now.
+For an answer-meaning failure, the first close writes one pending case named
+`dev/loop/pending-regression-<case-id>.jsonl` instead. The person then runs these commands and
+repeats close with the saved judge result:
+
+```bash
+python3 -m src.eval --dataset dev/loop/pending-regression-<case-id>.jsonl \
+  --runner product_live --report --results-json /tmp/deploydesk-regression-live.jsonl
+python3 -m src.judge --results /tmp/deploydesk-regression-live.jsonl \
+  --judge-results-json /tmp/deploydesk-regression-judge.jsonl
+python3 -m src.improve close --case <case-id> \
+  --reviewer-answer-requirement "<sentence>" \
+  --after-judge /tmp/deploydesk-regression-judge.jsonl
+```
+
+The stand-in check still grades only the existing retrieval, citation, tool, and escalation labels;
+the paid judge records whether the answer met the reviewer sentence.
 
 For a command check that must not create `dev/loop/` or `dev/proposals/`, set
 `IMPROVEMENT_LOOP_DIR` to a scratch `loop` directory outside this repository. The command writes
@@ -1318,10 +1369,15 @@ A quick reference for every command mentioned above.
 | `python3 -m src.improve approve-plan --case <case-id> --decision approved\|rejected [--comment "<text>"]` | Records the person's approval or rejection of the most recent plan. A rejection needs a comment. |
 | `python3 -m src.improve brief --case <case-id>` | From clean `master`, creates and selects `fix/<case-id>`, then writes the approved prompt and saved failure for the implementer. |
 | `python3 -m src.improve ingest --case <case-id>` | Checks the returned branch diff, saves its patch and quality-gate result as an implemented event, and does not commit or merge it. |
+| `python3 -m src.improve measure --case <case-id> --before <path> --after <path>` | Compares two saved full comparison runs, records all six before-and-after rates and changed cases, and prints the free regression result. |
+| `python3 -m src.improve replan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a new planner proposal after a person sends a measured case back. |
+| `python3 -m src.improve close --case <case-id> --reviewer-answer-requirement "<sentence>" [--after-judge <path>]` | Adds a code-check case to the regression file, or completes an answer-meaning case after the paid judge passes its reviewer-sentence check. |
+| `python3 -m src.improve next` | Lists every open case, who needs to act, and its next command. |
+| `python3 -m src.improve regression` | Runs closed regression cases with the free label-backed answerer and returns failure when any case fails. |
 | `python3 -m src.improve view` | Rebuilds the per-case JSONL and Markdown views from `dev/loop/events.jsonl`. |
 | `python3 -m src.improvement_proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `src.loop` for older patch-first proposal records. |
 | `python3 -m src.loop --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `dev/loop/ledger.jsonl`; it does not read the newer worksheet events. |
-| `make check` | Lint + type check + tests |
+| `make check` | Lint + type check + tests, including closed regression cases when the file has rows |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
 

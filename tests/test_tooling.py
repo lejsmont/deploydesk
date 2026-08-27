@@ -40,7 +40,7 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
         "check",
     ):
         assert target in phony_line.split()
-    assert "test:\n\t$(PYTHON) -m pytest -q" in makefile
+    assert "test:\n\t$(PYTHON) -m pytest -q\n\t$(PYTHON) -m src.improve regression" in makefile
     assert "migrate-governance:\n\t$(PYTHON) -m src.governance" in makefile
     assert "migrate-pgvector:\n\t$(PYTHON) -m src.migrate_pgvector" in makefile
     assert (

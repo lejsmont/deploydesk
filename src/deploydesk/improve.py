@@ -2,9 +2,10 @@
 
 The command reads saved eval and judge data, records dated lifecycle rows, and
 writes planner-created proposal views and approved implementer briefs below the
-selected loop directory. It checks a returned local branch but never calls a
-model, changes source code or evaluation data, commits, merges, or replaces an
-event row.
+selected loop directory. It checks a returned local branch, writes closed-case
+labels only to the separate regression file, and never calls a paid model,
+changes source code or the frozen comparison set, commits, merges, or replaces
+an event row.
 """
 
 from __future__ import annotations
@@ -18,26 +19,33 @@ import sys
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import Any, TextIO, cast, get_args
 
 import yaml  # type: ignore[import-untyped]  # why: PyYAML does not package type hints.
 from pydantic import BaseModel, ValidationError
 
 from deploydesk.config import configured_improvement_loop_dir, load_local_env
 from deploydesk.diagnose import diagnose_cases
+from deploydesk.eval import LIVE_RUNNER, EvalCase, load_cases, run_evaluations
 from deploydesk.improvement_artifacts import PROJECT_ROOT, changed_patch_paths, fenced_markdown_text
 from deploydesk.improvement_proposals import build_proposal, write_proposal
+from deploydesk.loop import changed_case_directions, metrics_from_results
 from deploydesk.schema import (
     IMPROVEMENT_EVENT_TYPES,
+    IMPROVEMENT_METRICS,
     AppliedChange,
     CaseImprovementLifecycle,
     CaseImprovementRecord,
+    DiagnosisClass,
     DiagnosisRecord,
     ImprovementEvent,
     ImprovementEventType,
+    ImprovementMeasurement,
     ImprovementProposal,
     JudgeCaseResult,
     ObservedCase,
+    RegressionRun,
+    RetestCaseChange,
     ReviewDecision,
     ReviewDecisionDraft,
     ReviewDecisionType,
@@ -52,6 +60,8 @@ TODO_MARKER = "TODO"
 PRIMARY_BRANCH = "master"
 _BRANCH_NAME_PREFIX = "fix/"
 _SAFE_CASE_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+DEFAULT_REGRESSION_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "regression_cases.jsonl"
+DEFAULT_COMPARISON_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 _INGEST_FORBIDDEN_PATHS = (
     "evals/datasets/",
     "evals/labels/",
@@ -60,10 +70,32 @@ _INGEST_FORBIDDEN_PATHS = (
 )
 # why: As optional lifecycle fields grow, list each one here until it has a value; adding a schema
 # field must not rewrite every earlier case record with ``null``.
-_OPTIONAL_CASE_VIEW_LIFECYCLE_FIELDS = ("applied_change",)
+_OPTIONAL_CASE_VIEW_LIFECYCLE_FIELDS = (
+    "applied_change",
+    "measurement",
+    "closing_at",
+    "reviewer_answer_requirement",
+)
 JUDGE_EVIDENCE_FIELDS = frozenset(
     {"retrieved_text_supports_answer", "tool_supports_answer"}
 )
+# why: These two diagnoses need a paid judge to assess the answer text; no free eval label can
+# say whether the person's sentence is present. The other four diagnoses have code checks.
+_PAID_JUDGE_DIAGNOSIS_CLASSES = frozenset({"unsupported_answer", "weak_prompt"})
+_CODE_CHECK_DIAGNOSIS_CLASSES = frozenset(
+    {
+        "missing_retrieval",
+        "wrong_tool",
+        "tool_failure_mishandled",
+        "escalation_error",
+    }
+)
+if (
+    _PAID_JUDGE_DIAGNOSIS_CLASSES & _CODE_CHECK_DIAGNOSIS_CLASSES
+    or _PAID_JUDGE_DIAGNOSIS_CLASSES | _CODE_CHECK_DIAGNOSIS_CLASSES
+    != set(get_args(DiagnosisClass))
+):
+    raise RuntimeError("every diagnosis class must name a paid or code-check close path")
 _WORKSHEET_FIELDS = ("case_id", "proposal_id", "decision", "comment")
 _NEXT_EVENT_TYPES: dict[ImprovementEventType | None, tuple[ImprovementEventType, ...]] = {
     None: ("diagnosed",),
@@ -74,7 +106,8 @@ _NEXT_EVENT_TYPES: dict[ImprovementEventType | None, tuple[ImprovementEventType,
     "plan_rejected": ("planned",),
     "plan_approved": ("implemented",),
     "implemented": ("measured",),
-    "measured": ("closed", "planned"),
+    "measured": ("closing", "closed", "planned"),
+    "closing": ("closed", "planned"),
     "closed": (),
 }
 
@@ -479,6 +512,246 @@ def ingest_change(
     return implemented_event
 
 
+def measure_case(
+    case_id: str,
+    *,
+    before_results_path: Path,
+    after_results_path: Path,
+    events_path: Path | None = None,
+) -> ImprovementMeasurement:
+    """Compare one implemented change with two complete frozen-set runs.
+
+    Args:
+        case_id: Saved case whose latest implemented change is being measured.
+        before_results_path: Full frozen-set run saved before the change.
+        after_results_path: Full frozen-set run saved after the change.
+        events_path: Transition file that receives the measured event.
+
+    Returns:
+        Saved before-and-after rates, changed cases, and the free regression result.
+
+    Raises:
+        ValueError: If the lifecycle is not ready, either run is not the frozen
+            comparison set, or the two runs used different runners.
+    """
+
+    resolved_events_path = events_path or _events_path()
+    _require_loop_child(resolved_events_path, name="events file")
+    existing_events = load_events(resolved_events_path)
+    planned_event, _ = _implemented_plan(existing_events, case_id)
+    if planned_event.proposal is None:
+        raise ValueError(f"case {case_id} has no approved plan to measure")
+    before_metrics = metrics_from_results(before_results_path)
+    after_metrics = metrics_from_results(after_results_path)
+    if before_metrics.runner != after_metrics.runner:
+        raise ValueError("before and after results must use the same runner")
+    if before_metrics.runner != LIVE_RUNNER:
+        raise ValueError("improve measure requires product_live results from the paid comparison run")
+    changed_cases = changed_case_directions(before_results_path, after_results_path)
+    measurement = ImprovementMeasurement(
+        runner=before_metrics.runner,
+        case_count=before_metrics.case_count,
+        expected_metric=planned_event.proposal.expected_metric,
+        expected_effect=planned_event.proposal.expected_effect,
+        before_rates=before_metrics.rates,
+        after_rates=after_metrics.rates,
+        changed_cases=changed_cases,
+        regression_run=run_regression_cases(),
+    )
+    measured_event = ImprovementEvent(
+        proposal_id=planned_event.proposal_id,
+        case_id=case_id,
+        event_type="measured",
+        recorded_at=_now(),
+        measurement=measurement,
+    )
+    _require_appendable_events(existing_events, [measured_event])
+    append_events([measured_event], path=resolved_events_path)
+    logger.info(
+        "improvement_measured",
+        extra={
+            "case_id": case_id,
+            "proposal_id": str(planned_event.proposal_id),
+            "runner": measurement.runner,
+            "changed_case_count": len(measurement.changed_cases),
+        },
+    )
+    return measurement
+
+
+def replan_case(
+    case_id: str,
+    *,
+    change_kind: str,
+    proposed_change: str,
+    implementer_prompt: str,
+    expected_metric: str,
+    expected_effect: str,
+    events_path: Path | None = None,
+    proposals_dir: Path | None = None,
+) -> tuple[ImprovementEvent, Path, Path]:
+    """Save a replacement plan after a person sends a measured case back.
+
+    Args:
+        case_id: Measured case or paid-judge candidate that needs a new plan.
+        change_kind: Reviewed type of repository change selected by the planner.
+        proposed_change: Concise replacement change for the plan reviewer.
+        implementer_prompt: Complete instruction for the later implementer.
+        expected_metric: Frozen-set rate the replacement plan expects to move.
+        expected_effect: Direction the replacement plan expects that rate to move.
+        events_path: Transition file containing the measured event.
+        proposals_dir: Paired proposal directory for the replacement plan files.
+
+    Returns:
+        Replacement planned event and its JSON and Markdown files.
+
+    Raises:
+        ValueError: If this case is not waiting on a post-measurement plan.
+    """
+
+    resolved_events_path = events_path or _events_path()
+    _require_loop_child(resolved_events_path, name="events file")
+    return plan_case(
+        case_id,
+        change_kind=change_kind,
+        proposed_change=proposed_change,
+        implementer_prompt=implementer_prompt,
+        expected_metric=expected_metric,
+        expected_effect=expected_effect,
+        events_path=resolved_events_path,
+        proposals_dir=proposals_dir,
+    )
+
+
+def close_case(
+    case_id: str,
+    *,
+    reviewer_answer_requirement: str | None,
+    after_judge_path: Path | None = None,
+    events_path: Path | None = None,
+) -> ImprovementEvent:
+    """Close one measured eval case and add its checked labels to the regression file.
+
+    Args:
+        case_id: Measured eval case that a person chose to keep.
+        reviewer_answer_requirement: Person-written sentence the fixed answer must contain.
+        after_judge_path: Paid judge JSONL that checks a pending answer-meaning case.
+        events_path: Transition file that receives the closed event.
+
+    Returns:
+        Closing or closed event after the required evidence is saved.
+
+    Raises:
+        ValueError: If the sentence is blank, a code-checked case did not move from
+            failed to passed in the paid comparison, the current free check fails,
+            or a paid judge did not confirm a pending answer-meaning case.
+    """
+
+    if reviewer_answer_requirement is None or not reviewer_answer_requirement.strip():
+        raise ValueError("--reviewer-answer-requirement is required to close a case")
+    resolved_events_path = events_path or _events_path()
+    _require_loop_child(resolved_events_path, name="events file")
+    existing_events = load_events(resolved_events_path)
+    if after_judge_path is not None:
+        return _complete_paid_judge_close(
+            case_id,
+            reviewer_answer_requirement=reviewer_answer_requirement,
+            after_judge_path=after_judge_path,
+            events=existing_events,
+            events_path=resolved_events_path,
+        )
+    diagnosed_event = _measured_lifecycle(existing_events, case_id)
+    if diagnosed_event.observed_case is None:
+        raise ValueError(f"case {case_id} has no saved eval case to close")
+    measurement = _measurement_for_case(existing_events, case_id)
+    if (
+        diagnosed_event.diagnosis is not None
+        and diagnosed_event.diagnosis.diagnosis_class in _CODE_CHECK_DIAGNOSIS_CLASSES
+        and not any(
+            change.case_id == case_id and not change.before_passed and change.after_passed
+            for change in measurement.changed_cases
+        )
+    ):
+        raise ValueError(
+            f"case {case_id} must change from failed to passed in the frozen-set comparison"
+        )
+    regression_case = _regression_case(diagnosed_event.observed_case, reviewer_answer_requirement)
+    regression_run = _run_regression_cases([*load_regression_cases(), regression_case])
+    if case_id in regression_run.failed_case_ids:
+        raise ValueError(f"closed regression case still fails the free check: {case_id}")
+    event_type: ImprovementEventType = (
+        "closing"
+        if diagnosed_event.diagnosis is not None
+        and diagnosed_event.diagnosis.diagnosis_class in _PAID_JUDGE_DIAGNOSIS_CLASSES
+        else "closed"
+    )
+    closing_event = ImprovementEvent(
+        proposal_id=diagnosed_event.proposal_id,
+        case_id=case_id,
+        event_type=event_type,
+        recorded_at=_now(),
+        reviewer_answer_requirement=reviewer_answer_requirement,
+    )
+    _require_appendable_events(existing_events, [closing_event])
+    if event_type == "closing":
+        _write_pending_regression_case(regression_case)
+    else:
+        _append_regression_case(regression_case)
+    append_events([closing_event], path=resolved_events_path)
+    logger.info(
+        "improvement_case_closing" if event_type == "closing" else "improvement_case_closed",
+        extra={"case_id": case_id, "proposal_id": str(diagnosed_event.proposal_id)},
+    )
+    return closing_event
+
+
+def load_regression_cases() -> list[EvalCase]:
+    """Load saved regression labels without treating a missing file as an error.
+
+    Returns:
+        Closed regression cases, or an empty list before the first closure.
+    """
+
+    if not DEFAULT_REGRESSION_DATASET_PATH.exists():
+        return []
+    return load_cases(DEFAULT_REGRESSION_DATASET_PATH)
+
+
+def _run_regression_cases(cases: Sequence[EvalCase]) -> RegressionRun:
+    """Run supplied closed cases through the free answer path.
+
+    Args:
+        cases: Closed cases to run together so every stored case remains checked.
+
+    Returns:
+        Count and failed ids from the free code checks.
+    """
+
+    if not cases:
+        return RegressionRun(case_count=0)
+    report = run_evaluations(
+        cases,
+        runners=("product_mock",),
+        dataset_path=DEFAULT_REGRESSION_DATASET_PATH,
+    )
+    results = report.reports[0].results
+    return RegressionRun(
+        case_count=len(results),
+        failed_case_ids=sorted(result.case_id for result in results if not result.passed),
+    )
+
+
+def run_regression_cases() -> RegressionRun:
+    """Run closed regression cases with the free label-backed answerer.
+
+    Returns:
+        Count and failed ids from the current regression file. A missing or empty
+        file represents no case closed yet and succeeds without constructing an index.
+    """
+
+    return _run_regression_cases(load_regression_cases())
+
+
 def view_cases(
     *,
     events_path: Path | None = None,
@@ -620,8 +893,13 @@ def fold_events(events: Sequence[ImprovementEvent]) -> list[CaseImprovementRecor
             lifecycle.applied_change = event.applied_change
             lifecycle.implemented_at = event.recorded_at
         elif event.event_type == "measured":
+            lifecycle.measurement = event.measurement
             lifecycle.measured_at = event.recorded_at
+        elif event.event_type == "closing":
+            lifecycle.reviewer_answer_requirement = event.reviewer_answer_requirement
+            lifecycle.closing_at = event.recorded_at
         elif event.event_type == "closed":
+            lifecycle.reviewer_answer_requirement = event.reviewer_answer_requirement
             lifecycle.closed_at = event.recorded_at
     return [
         CaseImprovementRecord(case_id=case_id, lifecycles=lifecycles_by_case[case_id])
@@ -706,6 +984,46 @@ def render_case_view(records: Sequence[CaseImprovementRecord]) -> str:
                     f"- Implemented ({displayed_time}) on `{applied_change.branch}`: "
                     f"{changed_files}; `make check` {quality_gate}"
                 )
+            measurement = lifecycle.measurement
+            measured_at = lifecycle.measured_at
+            if measurement is not None and measured_at is not None:
+                displayed_time = _display_time(measured_at)
+                lines.append(f"- Measured ({displayed_time}) with `{measurement.runner}`:")
+                for metric in IMPROVEMENT_METRICS:
+                    lines.append(
+                        f"  - `{metric}`: {_format_rate(measurement.before_rates[metric])} → "
+                        f"{_format_rate(measurement.after_rates[metric])}"
+                    )
+                before_rate = measurement.before_rates[measurement.expected_metric]
+                after_rate = measurement.after_rates[measurement.expected_metric]
+                prediction = "met" if _prediction_met(
+                    before_rate,
+                    after_rate,
+                    measurement.expected_effect,
+                ) else "not met"
+                lines.append(
+                    f"  - Planner prediction: `{measurement.expected_metric}` should "
+                    f"{measurement.expected_effect} — {prediction}"
+                )
+                changed_cases = _render_changed_cases(measurement.changed_cases)
+                lines.append(f"  - Changed cases: {changed_cases}")
+                regression = measurement.regression_run
+                failed_cases = ", ".join(f"`{case_id}`" for case_id in regression.failed_case_ids)
+                regression_result = "passed" if not failed_cases else f"failed: {failed_cases}"
+                lines.append(
+                    f"  - Regression cases: {regression.case_count}; {regression_result}"
+                )
+            closed_at = lifecycle.closed_at
+            if closed_at is not None and lifecycle.reviewer_answer_requirement is not None:
+                lines.append(
+                    f"- Closed ({_display_time(closed_at)}): fixed answer must contain "
+                    f"{_single_line(lifecycle.reviewer_answer_requirement)}"
+                )
+            elif lifecycle.closing_at is not None and lifecycle.reviewer_answer_requirement is not None:
+                lines.append(
+                    f"- Waiting for paid judge ({_display_time(lifecycle.closing_at)}): fixed "
+                    f"answer must contain {_single_line(lifecycle.reviewer_answer_requirement)}"
+                )
     return "\n".join(lines) + "\n"
 
 
@@ -747,6 +1065,23 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     brief_parser.add_argument("--case", required=True)
     ingest_parser = commands.add_parser("ingest")
     ingest_parser.add_argument("--case", required=True)
+    measure_parser = commands.add_parser("measure")
+    measure_parser.add_argument("--case", required=True)
+    measure_parser.add_argument("--before", type=Path, required=True)
+    measure_parser.add_argument("--after", type=Path, required=True)
+    replan_parser = commands.add_parser("replan")
+    replan_parser.add_argument("--case", required=True)
+    replan_parser.add_argument("--kind", required=True)
+    replan_parser.add_argument("--proposed-change", required=True)
+    replan_parser.add_argument("--implementer-prompt", required=True)
+    replan_parser.add_argument("--expected-metric", required=True)
+    replan_parser.add_argument("--expected-effect", required=True)
+    close_parser = commands.add_parser("close")
+    close_parser.add_argument("--case", required=True)
+    close_parser.add_argument("--reviewer-answer-requirement", required=True)
+    close_parser.add_argument("--after-judge", type=Path)
+    commands.add_parser("regression")
+    commands.add_parser("next")
     commands.add_parser("view")
     parsed = parser.parse_args(argv)
     stream = output or sys.stdout
@@ -791,6 +1126,64 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     elif parsed.command == "ingest":
         event = ingest_change(parsed.case, events_path=events_path)
         print(f"Recorded event: {event.event_type}", file=stream)
+    elif parsed.command == "measure":
+        measurement = measure_case(
+            parsed.case,
+            before_results_path=parsed.before,
+            after_results_path=parsed.after,
+            events_path=events_path,
+        )
+        print(_render_measurement(parsed.case, measurement), file=stream)
+        print(
+            "Next: a person reviews the comparison, then runs either "
+            f"`python3 -m src.improve close --case {parsed.case} "
+            '--reviewer-answer-requirement "<sentence>"` or asks the planner for a new plan.',
+            file=stream,
+        )
+    elif parsed.command == "replan":
+        planned_event, json_path, markdown_path = replan_case(
+            parsed.case,
+            change_kind=parsed.kind,
+            proposed_change=parsed.proposed_change,
+            implementer_prompt=parsed.implementer_prompt,
+            expected_metric=parsed.expected_metric,
+            expected_effect=parsed.expected_effect,
+            events_path=events_path,
+            proposals_dir=_proposals_dir(),
+        )
+        print(f"Plan event: {planned_event.proposal_id}", file=stream)
+        print(f"Plan: {json_path}", file=stream)
+        print(f"View: {markdown_path}", file=stream)
+        print(
+            f"Next: a person runs `python3 -m src.improve approve-plan --case {parsed.case} "
+            "--decision approved` or rejects this plan with a reason.",
+            file=stream,
+        )
+    elif parsed.command == "close":
+        event = close_case(
+            parsed.case,
+            reviewer_answer_requirement=parsed.reviewer_answer_requirement,
+            after_judge_path=parsed.after_judge,
+            events_path=events_path,
+        )
+        print(f"Recorded event: {event.event_type}", file=stream)
+        if event.event_type == "closing":
+            next_command = _next_command(parsed.case, event.event_type)
+            assert next_command is not None
+            print(f"Next: {next_command.removeprefix('- ')}", file=stream)
+        else:
+            print(
+                "Next: run `make check` to include this case in the free regression set.",
+                file=stream,
+            )
+    elif parsed.command == "regression":
+        regression = run_regression_cases()
+        print(_render_regression_run(regression), file=stream)
+        print("Next: run `make check` for the complete local quality gate.", file=stream)
+        if regression.failed_case_ids:
+            return 1
+    elif parsed.command == "next":
+        print(render_next_steps(load_events(events_path)), file=stream)
     else:
         cases_path, markdown_path = view_cases(
             events_path=events_path,
@@ -1117,6 +1510,24 @@ def _require_appendable_events(
         existing_types.append(event.event_type)
 
 
+def _events_by_proposal_id(
+    events: Sequence[ImprovementEvent],
+) -> dict[object, list[ImprovementEvent]]:
+    """Group lifecycle rows by proposal id without changing their file order.
+
+    Args:
+        events: Saved improvement rows in append order.
+
+    Returns:
+        Event rows for each proposal id, preserving their append order.
+    """
+
+    events_by_id: dict[object, list[ImprovementEvent]] = {}
+    for event in events:
+        events_by_id.setdefault(event.proposal_id, []).append(event)
+    return events_by_id
+
+
 def _require_lifecycle_case_id(
     case_ids_by_id: dict[object, str], event: ImprovementEvent
 ) -> None:
@@ -1162,6 +1573,530 @@ def _transition_event_types() -> set[ImprovementEventType]:
     return {event_type for next_types in _NEXT_EVENT_TYPES.values() for event_type in next_types}
 
 
+def _implemented_plan(
+    events: Sequence[ImprovementEvent], case_id: str
+) -> tuple[ImprovementEvent, ImprovementEvent]:
+    """Return the approved plan and diagnosis waiting on one measurement.
+
+    Args:
+        events: Saved improvement rows in append order.
+        case_id: Case selected for the before-and-after comparison.
+
+    Returns:
+        Latest planned event and its diagnosed event for the one implemented lifecycle.
+
+    Raises:
+        ValueError: If the case has no single implemented lifecycle awaiting a measurement.
+    """
+
+    candidates: list[tuple[ImprovementEvent, ImprovementEvent]] = []
+    for lifecycle_events in _events_by_proposal_id(events).values():
+        diagnosed_event = lifecycle_events[0]
+        if diagnosed_event.case_id != case_id or lifecycle_events[-1].event_type != "implemented":
+            continue
+        planned_events = [event for event in lifecycle_events if event.event_type == "planned"]
+        if not planned_events:
+            raise ValueError(f"case {case_id} has an implemented change without a saved plan")
+        candidates.append((planned_events[-1], diagnosed_event))
+    if len(candidates) != 1:
+        if not candidates:
+            raise ValueError(f"case {case_id} has no implemented change ready for measurement")
+        raise ValueError(f"case {case_id} has more than one implemented change ready for measurement")
+    return candidates[0]
+
+
+def _measured_lifecycle(events: Sequence[ImprovementEvent], case_id: str) -> ImprovementEvent:
+    """Return the diagnosed event for one measured lifecycle waiting on a person.
+
+    Args:
+        events: Saved improvement rows in append order.
+        case_id: Case selected for closing or a replacement plan.
+
+    Returns:
+        Diagnosed event for the one lifecycle whose latest row is measured.
+
+    Raises:
+        ValueError: If the case has no single measured lifecycle awaiting a decision.
+    """
+
+    candidates = [
+        lifecycle_events[0]
+        for lifecycle_events in _events_by_proposal_id(events).values()
+        if lifecycle_events[0].case_id == case_id
+        and lifecycle_events[-1].event_type == "measured"
+    ]
+    if len(candidates) != 1:
+        if not candidates:
+            raise ValueError(f"case {case_id} has no measured result awaiting a decision")
+        raise ValueError(f"case {case_id} has more than one measured result awaiting a decision")
+    return candidates[0]
+
+
+def _measurement_for_case(
+    events: Sequence[ImprovementEvent], case_id: str
+) -> ImprovementMeasurement:
+    """Return the one recorded frozen-set comparison for a measured case.
+
+    Args:
+        events: Saved improvement rows in append order.
+        case_id: Case selected for closure.
+
+    Returns:
+        The comparison attached to the lifecycle's measured event.
+
+    Raises:
+        ValueError: If the measured lifecycle has no single comparison record.
+    """
+
+    diagnosed_event = _measured_lifecycle(events, case_id)
+    measurements = [
+        event.measurement
+        for event in events
+        if event.proposal_id == diagnosed_event.proposal_id and event.event_type == "measured"
+    ]
+    if len(measurements) != 1 or measurements[0] is None:
+        raise ValueError(f"case {case_id} has no single frozen-set comparison")
+    return measurements[0]
+
+
+def _complete_paid_judge_close(
+    case_id: str,
+    *,
+    reviewer_answer_requirement: str,
+    after_judge_path: Path,
+    events: Sequence[ImprovementEvent],
+    events_path: Path,
+) -> ImprovementEvent:
+    """Close one answer-meaning case after its paid judge accepts the reviewer sentence.
+
+    Args:
+        case_id: Case whose earlier close request is waiting on the paid judge.
+        reviewer_answer_requirement: Sentence that must exactly match the saved request.
+        after_judge_path: Judge JSONL from the paid regression run.
+        events: Saved lifecycle history including the pending close request.
+        events_path: History destination for the final closed event.
+
+    Returns:
+        Final closed event after the paid judge check passes.
+
+    Raises:
+        ValueError: If no matching pending request exists or the judge did not
+            complete and pass the reviewer-sentence check.
+    """
+
+    closing_event = _closing_lifecycle(events, case_id)
+    if closing_event.reviewer_answer_requirement != reviewer_answer_requirement:
+        raise ValueError("--reviewer-answer-requirement must match the pending close request")
+    judge_results = load_case_id_records(
+        after_judge_path,
+        JudgeCaseResult,
+        label="paid judge result",
+        identity=lambda result: (result.case_id, result.source_runner),
+        identity_name="case_id and source_runner",
+    )
+    matches = [
+        result
+        for result in judge_results
+        if result.case_id == case_id and result.source_runner == LIVE_RUNNER
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"paid judge result has no single product_live row for case {case_id}")
+    judge_result = matches[0]
+    if (
+        judge_result.status != "completed"
+        or judge_result.reviewer_answer_requirement != reviewer_answer_requirement
+        or judge_result.reviewer_answer_requirement_met is not True
+        or judge_result.checks.get("reviewer_answer_requirement") is not True
+    ):
+        raise ValueError(f"paid judge did not confirm the reviewer answer requirement for {case_id}")
+    pending_case_path = _pending_regression_case_path(case_id)
+    regression_case = _load_pending_regression_case(
+        case_id,
+        reviewer_answer_requirement=reviewer_answer_requirement,
+    )
+    regression_run = _run_regression_cases([*load_regression_cases(), regression_case])
+    if case_id in regression_run.failed_case_ids:
+        raise ValueError(f"closed regression case still fails the free check: {case_id}")
+    closed_event = ImprovementEvent(
+        proposal_id=closing_event.proposal_id,
+        case_id=case_id,
+        event_type="closed",
+        recorded_at=_now(),
+        reviewer_answer_requirement=reviewer_answer_requirement,
+    )
+    _require_appendable_events(events, [closed_event])
+    _append_regression_case(regression_case)
+    append_events([closed_event], path=events_path)
+    pending_case_path.unlink()
+    logger.info(
+        "improvement_case_closed",
+        extra={"case_id": case_id, "proposal_id": str(closing_event.proposal_id)},
+    )
+    return closed_event
+
+
+def _closing_lifecycle(events: Sequence[ImprovementEvent], case_id: str) -> ImprovementEvent:
+    """Return the pending close request for one answer-meaning case.
+
+    Args:
+        events: Saved improvement rows in append order.
+        case_id: Case selected for final paid-judge closure.
+
+    Returns:
+        The sole closing event for the selected case.
+
+    Raises:
+        ValueError: If the case has no single pending close request.
+    """
+
+    candidates = [
+        lifecycle_events[-1]
+        for lifecycle_events in _events_by_proposal_id(events).values()
+        if lifecycle_events[0].case_id == case_id and lifecycle_events[-1].event_type == "closing"
+    ]
+    if len(candidates) != 1:
+        if not candidates:
+            raise ValueError(f"case {case_id} has no pending paid judge close")
+        raise ValueError(f"case {case_id} has more than one pending paid judge close")
+    return candidates[0]
+
+
+def _regression_case(
+    observed_case: ObservedCase,
+    reviewer_answer_requirement: str,
+) -> EvalCase:
+    """Build one free regression case from the measured eval record.
+
+    Args:
+        observed_case: Frozen-set source record retained with the diagnosis.
+        reviewer_answer_requirement: Reviewer sentence retained for a later paid judge run.
+
+    Returns:
+        Eval labels copied from the saved source case and the reviewer sentence.
+
+    Raises:
+        ValueError: If a traffic case or incomplete saved labels cannot supply a free test.
+    """
+
+    if observed_case.source != "eval":
+        raise ValueError(
+            f"case {observed_case.case_id} has no frozen-eval labels for a regression case"
+        )
+    matching_cases = [
+        case
+        for case in load_cases(DEFAULT_COMPARISON_DATASET_PATH)
+        if case.id == observed_case.case_id
+    ]
+    if len(matching_cases) != 1:
+        raise ValueError(
+            f"case {observed_case.case_id} is not in the frozen comparison dataset"
+        )
+    # why: The saved result carries actual tool calls, which can differ from the expected labels.
+    # Copying it would make a wrong-tool failure look correct in the permanent test.
+    return matching_cases[0].model_copy(
+        update={"reviewer_answer_requirement": reviewer_answer_requirement}
+    )
+
+
+def _pending_regression_case_path(case_id: str) -> Path:
+    """Return the loop-local paid-judge input for one not-yet-closed case.
+
+    Args:
+        case_id: Safe case id used as the pending-file name.
+
+    Returns:
+        JSONL file below the selected loop directory for one paid regression run.
+
+    Raises:
+        ValueError: If the case id cannot safely become a file name.
+    """
+
+    _require_safe_case_id(case_id)
+    path = _loop_dir() / f"pending-regression-{case_id}.jsonl"
+    _require_loop_child(path, name="pending regression file")
+    return path
+
+
+def _write_pending_regression_case(regression_case: EvalCase) -> Path:
+    """Write the paid-judge input without adding an unconfirmed case to the test set.
+
+    Args:
+        regression_case: Reviewer-labeled case awaiting a paid answer-meaning check.
+
+    Returns:
+        Pending JSONL path after writing the selected case.
+    """
+
+    path = _pending_regression_case_path(regression_case.id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # why: A rejected paid judge result sends the case back to planning, so the next close replaces
+    # this unconfirmed input instead of adding a second row for the same case.
+    path.write_text(regression_case.model_dump_json() + "\n", encoding="utf-8")
+    return path
+
+
+def _load_pending_regression_case(
+    case_id: str,
+    *,
+    reviewer_answer_requirement: str,
+) -> EvalCase:
+    """Load the exact candidate that the paid judge reviewed before closing it.
+
+    Args:
+        case_id: Pending case selected for final closure.
+        reviewer_answer_requirement: Sentence that must match the saved candidate.
+
+    Returns:
+        The one pending regression case for this closing lifecycle.
+
+    Raises:
+        ValueError: If the candidate is missing, names another case, or carries a
+            different reviewer sentence.
+    """
+
+    path = _pending_regression_case_path(case_id)
+    if not path.exists():
+        raise ValueError(f"case {case_id} has no pending regression input for the paid judge")
+    cases = load_cases(path)
+    if len(cases) != 1 or cases[0].id != case_id:
+        raise ValueError(f"pending regression input must contain one case named {case_id}")
+    if cases[0].reviewer_answer_requirement != reviewer_answer_requirement:
+        raise ValueError("pending regression input has a different reviewer answer requirement")
+    return cases[0]
+
+
+def _append_regression_case(regression_case: EvalCase) -> None:
+    """Append one closed-case label without changing the frozen comparison file.
+
+    Args:
+        regression_case: New reviewer-approved regression case to save.
+
+    Raises:
+        ValueError: If the destination is the frozen set or already names this case id.
+    """
+
+    if DEFAULT_REGRESSION_DATASET_PATH.resolve() == DEFAULT_COMPARISON_DATASET_PATH.resolve():
+        raise ValueError("regression cases must not be written to the frozen eval dataset")
+    existing_cases = load_regression_cases()
+    if any(case.id == regression_case.id for case in existing_cases):
+        raise ValueError(f"regression cases already include: {regression_case.id}")
+    DEFAULT_REGRESSION_DATASET_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with DEFAULT_REGRESSION_DATASET_PATH.open("a", encoding="utf-8") as regression_file:
+        regression_file.write(regression_case.model_dump_json() + "\n")
+
+
+def _prediction_met(before_rate: float, after_rate: float, expected_effect: str) -> bool:
+    """Return whether a measured rate moved in the planner's named direction.
+
+    Args:
+        before_rate: Rate from the saved run before the implementation.
+        after_rate: Rate from the saved run after the implementation.
+        expected_effect: Planner's requested direction, either increase or decrease.
+
+    Returns:
+        ``True`` only when the rate moved strictly in the named direction.
+
+    Raises:
+        ValueError: If a caller supplies a direction outside the proposal contract.
+    """
+
+    if expected_effect == "increase":
+        return after_rate > before_rate
+    if expected_effect == "decrease":
+        return after_rate < before_rate
+    raise ValueError(f"unknown expected metric effect: {expected_effect}")
+
+
+def _format_rate(rate: float) -> str:
+    """Render one saved fraction at the precision used by measurement output.
+
+    Args:
+        rate: Fraction from zero through one.
+
+    Returns:
+        Percentage with two decimal places for before-and-after comparison.
+    """
+
+    # why: Two decimal places keep all six rates readable while preserving movement smaller than
+    # one full percentage point in the 53-case comparison.
+    return format(rate, ".2%")
+
+
+def _render_changed_cases(changed_cases: Sequence[RetestCaseChange]) -> str:
+    """Render whole-case pass movements without depending on a result-file path.
+
+    Args:
+        changed_cases: Typed case movements from a frozen-set comparison.
+
+    Returns:
+        Readable movement list, or ``none`` when no whole-case pass changed.
+    """
+
+    if not changed_cases:
+        return "none"
+    rendered_changes = []
+    for changed_case in changed_cases:
+        before_label = "passed" if changed_case.before_passed else "failed"
+        after_label = "passed" if changed_case.after_passed else "failed"
+        rendered_changes.append(f"`{changed_case.case_id}`: {before_label} → {after_label}")
+    return ", ".join(rendered_changes)
+
+
+def _render_regression_run(regression_run: RegressionRun) -> str:
+    """Render the result of the free closed-case regression command.
+
+    Args:
+        regression_run: Count and failed ids from the stand-in evaluation.
+
+    Returns:
+        One readable sentence for an empty, passing, or failing regression file.
+    """
+
+    if regression_run.case_count == 0:
+        return "Regression cases: none have been closed yet."
+    if not regression_run.failed_case_ids:
+        return f"Regression cases: {regression_run.case_count}; all passed."
+    return (
+        f"Regression cases: {regression_run.case_count}; failed: "
+        + ", ".join(regression_run.failed_case_ids)
+    )
+
+
+def _render_measurement(
+    case_id: str,
+    measurement: ImprovementMeasurement,
+) -> str:
+    """Render all measurement evidence and the planner prediction for terminal output.
+
+    Args:
+        case_id: Measured case used to find the saved plan prediction.
+        measurement: Complete before-and-after frozen-set comparison.
+
+    Returns:
+        Multi-line terminal summary with every rate, case movement, and regression result.
+    """
+
+    lines = [f"Measurement for {case_id} ({measurement.runner}):"]
+    for metric in IMPROVEMENT_METRICS:
+        lines.append(
+            f"- {metric}: {_format_rate(measurement.before_rates[metric])} → "
+            f"{_format_rate(measurement.after_rates[metric])}"
+        )
+    before_rate = measurement.before_rates[measurement.expected_metric]
+    after_rate = measurement.after_rates[measurement.expected_metric]
+    prediction = "met" if _prediction_met(
+        before_rate,
+        after_rate,
+        measurement.expected_effect,
+    ) else "not met"
+    lines.append(
+        f"- Planner prediction: {measurement.expected_metric} should {measurement.expected_effect}; "
+        f"{prediction}."
+    )
+    lines.append(f"- Changed cases: {_render_changed_cases(measurement.changed_cases)}")
+    lines.append(f"- {_render_regression_run(measurement.regression_run)}")
+    return "\n".join(lines)
+
+
+def render_next_steps(events: Sequence[ImprovementEvent]) -> str:
+    """Describe the next human, planner, implementer, or paid-run action for open cases.
+
+    Args:
+        events: Saved lifecycle rows in append order.
+
+    Returns:
+        One line per case whose latest lifecycle step is not final, with the actor
+        and the command that advances it.
+
+    Raises:
+        ValueError: If the saved history skips or repeats a lifecycle transition.
+    """
+
+    _require_appendable_events((), events)
+    latest_by_case: dict[str, ImprovementEvent] = {}
+    for event in events:
+        latest_by_case[event.case_id] = event
+    lines = ["Next steps:"]
+    for case_id in sorted(latest_by_case):
+        event = latest_by_case[case_id]
+        command = _next_command(case_id, event.event_type)
+        if command is not None:
+            lines.append(command)
+    if len(lines) == 1:
+        lines.append("No cases are waiting for work.")
+    return "\n".join(lines)
+
+
+def _next_command(case_id: str, event_type: ImprovementEventType) -> str | None:
+    """Return the one next-action line selected by a lifecycle's latest event.
+
+    Args:
+        case_id: Case id used in the suggested command.
+        event_type: Latest saved lifecycle step.
+
+    Returns:
+        Actor and command, or ``None`` after a final decision.
+    """
+
+    if event_type == "diagnosed":
+        return "- " + case_id + ": person — `python3 -m src.improve decide`"
+    if event_type == "recommendation_approved":
+        return (
+            f"- {case_id}: planner — `python3 -m src.improve plan --case {case_id} "
+            "--kind <kind> --proposed-change \"<text>\" --implementer-prompt \"<text>\" "
+            "--expected-metric <name> --expected-effect increase|decrease`"
+        )
+    if event_type == "planned":
+        return (
+            f"- {case_id}: person — `python3 -m src.improve approve-plan --case "
+            f"{case_id} --decision approved`"
+        )
+    if event_type == "plan_rejected":
+        return (
+            f"- {case_id}: planner — `python3 -m src.improve plan --case {case_id} "
+            "--kind <kind> --proposed-change \"<text>\" --implementer-prompt \"<text>\" "
+            "--expected-metric <name> --expected-effect increase|decrease`"
+        )
+    if event_type == "plan_approved":
+        return f"- {case_id}: implementer — `python3 -m src.improve brief --case {case_id}`"
+    if event_type == "implemented":
+        return f"- {case_id}: person paid run — `make eval-live`"
+    if event_type == "measured":
+        return (
+            f"- {case_id}: person — `python3 -m src.improve close --case {case_id} "
+            '--reviewer-answer-requirement "<sentence>"` or planner — '
+            f"`python3 -m src.improve replan --case {case_id} --kind <kind> "
+            '--proposed-change "<text>" --implementer-prompt "<text>" '
+            "--expected-metric <name> --expected-effect increase|decrease`."
+        )
+    if event_type == "closing":
+        return _paid_judge_close_commands(case_id)
+    return None
+
+
+def _paid_judge_close_commands(case_id: str) -> str:
+    """Return every human command that finishes one pending answer-meaning case.
+
+    Args:
+        case_id: Case id used in a safe temporary result-file name.
+
+    Returns:
+        Actor and the paid eval, paid judge, and final close commands in order.
+    """
+
+    pending_case = _pending_regression_case_path(case_id)
+    live_results = f"/tmp/deploydesk-{case_id}-regression-live.jsonl"
+    judge_results = f"/tmp/deploydesk-{case_id}-regression-judge.jsonl"
+    return (
+        f"- {case_id}: person paid run — `python3 -m src.eval --dataset "
+        f"{pending_case} --runner product_live --report "
+        f"--results-json {live_results}`; then `python3 -m src.judge --results {live_results} "
+        f"--judge-results-json {judge_results}`; then `python3 -m src.improve close --case "
+        f"{case_id} --reviewer-answer-requirement \"<same sentence>\" --after-judge "
+        f"{judge_results}`"
+    )
+
+
 def _planning_diagnosis(
     events: Sequence[ImprovementEvent], case_id: str
 ) -> tuple[ImprovementEvent, int]:
@@ -1179,11 +2114,8 @@ def _planning_diagnosis(
             plan, or measured result.
     """
 
-    events_by_id: dict[object, list[ImprovementEvent]] = {}
-    for event in events:
-        events_by_id.setdefault(event.proposal_id, []).append(event)
     candidates: list[tuple[ImprovementEvent, int]] = []
-    for lifecycle_events in events_by_id.values():
+    for lifecycle_events in _events_by_proposal_id(events).values():
         diagnosed_event = lifecycle_events[0]
         event_types = [event.event_type for event in lifecycle_events]
         if diagnosed_event.case_id != case_id or "planned" not in _expected_next_event(event_types):
@@ -1217,12 +2149,9 @@ def _planned_event_awaiting_review(
         ValueError: If the case has no single plan awaiting a decision.
     """
 
-    events_by_id: dict[object, list[ImprovementEvent]] = {}
-    for event in events:
-        events_by_id.setdefault(event.proposal_id, []).append(event)
     candidates = [
         lifecycle_events[-1]
-        for lifecycle_events in events_by_id.values()
+        for lifecycle_events in _events_by_proposal_id(events).values()
         if lifecycle_events[0].case_id == case_id
         and lifecycle_events[-1].event_type == "planned"
     ]
@@ -1249,11 +2178,8 @@ def _approved_plan(
         ValueError: If the case has no single lifecycle whose latest event approves a plan.
     """
 
-    events_by_id: dict[object, list[ImprovementEvent]] = {}
-    for event in events:
-        events_by_id.setdefault(event.proposal_id, []).append(event)
     candidates: list[tuple[ImprovementEvent, ImprovementEvent]] = []
-    for lifecycle_events in events_by_id.values():
+    for lifecycle_events in _events_by_proposal_id(events).values():
         diagnosed_event = lifecycle_events[0]
         if diagnosed_event.case_id != case_id or lifecycle_events[-1].event_type != "plan_approved":
             continue

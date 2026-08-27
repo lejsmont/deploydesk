@@ -610,20 +610,20 @@
     python3 -m src.improve next
     ```
   - Done when (each asserted):
-    - [ ] `improve measure` prints all six frozen-53 rates before and after, the regression result, and the cases that changed direction, and records a `measured` event
-    - [ ] the `measured` event stores all six rates from both runs, so every published figure can be read from `dev/loop/cases.jsonl` without the ignored results files
-    - [ ] the planner's predicted metric is shown next to what happened and marked met or not
-    - [ ] `improve replan` records a second `planned` event for the same case
-    - [ ] `improve close` refuses to run without the person's sentence about what the fixed answer must contain
-    - [ ] `improve close` writes only to `evals/datasets/regression_cases.jsonl`; a test proves it never writes the frozen 53
+    - [x] `improve measure` prints all six frozen-53 rates before and after, the regression result, and the cases that changed direction, and records a `measured` event
+    - [x] the `measured` event stores all six rates from both runs, so every published figure can be read from `dev/loop/cases.jsonl` without the ignored results files
+    - [x] the planner's predicted metric is shown next to what happened and marked met or not
+    - [x] `improve replan` records a second `planned` event for the same case
+    - [x] `improve close` refuses to run without the person's sentence about what the fixed answer must contain
+    - [x] `improve close` writes only to `evals/datasets/regression_cases.jsonl`; a test proves it never writes the frozen 53
     - [ ] the new regression case fails on the commit before the fix and passes on the commit after — both asserted
-    - [ ] `make check` runs the regression set
-    - [ ] `improve next` names, for each open case, who it waits on and the exact next command
+    - [x] `make check` runs the regression set
+    - [x] `improve next` names, for each open case, who it waits on and the exact next command
     - [ ] **one real diagnosed failure goes end-to-end** — a saved failure, a person's approval of the recommendation, a plan an agent wrote, a person's approval of that plan, code a second agent wrote, and a re-measure on the frozen 53 — with **before/after metrics published** in the README and `LEARNINGS.md` *(moved from T5)*
     - [ ] every published before/after figure is traceable to a row in `dev/loop/cases.jsonl` *(moved from T5)*
-    - [ ] the before/after names which cases changed and in which direction
-    - [ ] ADR added: the regression set is separate from the comparison set (Context: closing the loop wants to add the fixed case to the eval set · Decision: a second growing file, run in `make check`, while the 53 stay fixed · Alternatives: add to the 53 [no two runs comparable, and the rate climbs on its own] · Consequences: what the answer must contain comes from the person, never from the agent that wrote the fix)
-    - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [x] the before/after names which cases changed and in which direction
+    - [x] ADR added: the regression set is separate from the comparison set (Context: closing the loop wants to add the fixed case to the eval set · Decision: a second growing file, run in `make check`, while the 53 stay fixed · Alternatives: add to the 53 [no two runs comparable, and the rate climbs on its own] · Consequences: what the answer must contain comes from the person, never from the agent that wrote the fix)
+    - [x] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
 - [ ] **T5g — Read the deployed service's own traffic**

@@ -57,6 +57,7 @@ flowchart LR
     Diagnose[classify saved failures<br/>diagnose.py]
     Improve[write worksheets and planner records<br/>improve.py + improvement_proposals.py<br/>+ schema.py + improvement_artifacts.py]
     LoopLog[(case history and view<br/>dev/loop/events.jsonl<br/>legacy loop.py ledger)]
+    Regression[(closed-case labels<br/>evals/datasets/regression_cases.jsonl)]
   end
 
   Reviewer([a reviewer labels<br/>saved answers])
@@ -89,6 +90,8 @@ flowchart LR
   Judge -- saved verdicts --> Diagnose
   Diagnose -- classified cases --> Improve
   Improve -- dated transition rows --> LoopLog
+  Improve -- close one measured case --> Regression
+  Regression -- free stand-in check --> Eval
 ```
 
 Rounded ends are people and what they get. Cylinders are things that sit on disk between
@@ -188,6 +191,8 @@ adds the uncommitted branch hand-off and the check that records its returned pat
 their provider, model, request values, and optional model settings at run time.
 [ADR-0026](adr/0026-answerer-and-judge-models.md) records which models those settings name today
 and what the change measured on the 53-case comparison set.
+[ADR-0027](adr/0027-separate-regression-and-comparison-sets.md) keeps closed cases out of the
+frozen before-and-after denominator.
 
 ## What happens when nobody is waiting (the offline maps)
 The left-hand box of the overview, opened up. Nothing here runs while a user waits: these are
@@ -327,7 +332,7 @@ graph.
 ### Writing the per-case improvement view
 ```mermaid
 flowchart LR
-  Evidence[(evals/results/*-live.jsonl<br/>+ *-judge.jsonl)] -- saved answer, trace, and verdict --> Improve[improve.py]
+  Evidence[(evals/results/*-live.jsonl<br/>+ *-judge.jsonl + regression_cases.jsonl)] -- saved answer, trace, verdict, and closed labels --> Improve[improve.py]
   Improve -- write worksheet or plan --> Review[(dev/loop/review-*.yaml<br/>+ dev/proposals/*)]
   Reviewer([person]) -- fill decision and comment --> Review
   Review -- approved recommendation --> Planner([planner])
@@ -336,6 +341,8 @@ flowchart LR
   Reviewer -- plan decision --> Improve
   Improve -- write approved brief --> Implementer[fix/&lt;case-id&gt; branch]
   Implementer -- returned patch and check --> Improve
+  Improve -- compare saved full runs and append closed labels --> Evidence
+  Evidence -- free stand-in run --> Improve
   Improve -- add rows and rebuild views --> Events[(dev/loop/events.jsonl<br/>+ cases.jsonl + cases.md)]
   LegacyLedger[(dev/loop/ledger.jsonl<br/>loop.py)]
 ```
@@ -351,7 +358,18 @@ saved failure, then starts clean `master` work on one `fix/<case-id>` branch. Th
 implementer leaves that branch uncommitted. `improve ingest` reads its working-tree patch, refuses
 changes to eval inputs, saved results, or loop history, runs `make check`, and adds the changed-file
 list and result to the `implemented` row. `improve.py view` folds the history into one JSON and
-Markdown record for each case, so the saved rows produce the reader view.
+Markdown record for each case, so the saved rows produce the reader view. `improve measure` reads
+two complete runs of the frozen comparison file, records all six rates and every whole-case result
+that changed, and runs the closed-case file with the free stand-in answerer. A person can send a
+measured case back for a new plan or close it. Closing reads labels from the original comparison
+case, checks the closed case with the free answer path, and adds the labels plus the reviewer's
+required-answer sentence to `evals/datasets/regression_cases.jsonl`; it never changes the frozen
+comparison file. Retrieval, tool, and escalation cases must have changed from failed to passed in
+the paid comparison. An answer-meaning case writes a loop-local paid-judge input first. It adds its
+row to the regression file only after a paid judge marks the reviewer sentence as met; otherwise the
+person can send the case back to planning.
+[ADR-0027](adr/0027-separate-regression-and-comparison-sets.md) records why those two files stay
+separate.
 `IMPROVEMENT_LOOP_DIR` can move the worksheet, event, and case files to a scratch `loop`
 directory outside this repository. Planner files use its sibling `proposals` directory, and the
 brief uses `loop/briefs/`; the Git branch always belongs to this repository. Without that setting,
@@ -945,16 +963,16 @@ copying them, so they can never disagree.
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the human-label escalation and evidence summaries, plus the shared JSONL case-id loader. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, a closed-case reviewer sentence, and the before-and-after measurement kept in the case history, plus the shared JSONL case-id loader. Contracts: its docstrings.
 - [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and marks agent citations. Contracts: its docstrings.
 - [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, grades them in code, checks either reused store against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
-- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, including closed regression labels when requested, grades them in code, checks either reused store against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
+- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, resolved fixture evidence, and an optional reviewer answer requirement, then writes a separately priced typed review. It renders human-label rates only when the caller supplies them. It never calls the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/diagnose.py`](../src/deploydesk/diagnose.py) - classifies one saved eval failure from trace, code, and judge fields. It does not call a model or the answer graph. Contracts: its docstrings.
 - [`src/deploydesk/improvement_artifacts.py`](../src/deploydesk/improvement_artifacts.py) - shares diagnosis selection, artifact-directory checks, evidence-path cleanup, Markdown fences that contain saved text, Git patch-file names, and the rules that reject frozen eval-data edits or a `new_regression_test` without a `tests/` file. `eval.py`, `diagnose.py`, `improve.py`, `improvement_proposals.py`, `loop.py`, and `schema.py` call it. Contracts: its docstrings.
 - [`src/deploydesk/improvement_proposals.py`](../src/deploydesk/improvement_proposals.py) - checks and writes one planner-created review file and its generated Markdown view under `dev/proposals/`. It does not apply a patch. Contracts: its docstrings.
 - [`src/deploydesk/loop.py`](../src/deploydesk/loop.py) - adds one checked review transition to the repository ledger and calculates re-test totals from saved JSONL. It does not change an earlier row. Contracts: its docstrings.
-- [`src/deploydesk/improve.py`](../src/deploydesk/improve.py) - writes the typed review worksheet, records dated recommendation and plan decisions, writes an approved implementer brief, checks the returned branch patch, and rebuilds the per-case views. It does not call a model, commit, or merge code. Contracts: its docstrings.
+- [`src/deploydesk/improve.py`](../src/deploydesk/improve.py) - writes the typed review worksheet, records dated recommendation and plan decisions, writes an approved implementer brief, checks the returned branch patch, compares two frozen-set runs, checks and adds closed cases to the separate regression file, and rebuilds the per-case views. It does not call a paid model, commit, or merge code. Contracts: its docstrings.
 - [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 - [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.

@@ -8,6 +8,7 @@ PGVECTOR_REPORT_DIR ?= /tmp/deploydesk-pgvector-reports
 
 test:
 	$(PYTHON) -m pytest -q
+	$(PYTHON) -m src.improve regression
 
 migrate-governance:
 	$(PYTHON) -m src.governance

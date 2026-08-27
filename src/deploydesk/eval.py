@@ -158,6 +158,9 @@ class EvalCase(BaseModel):
         expected_chunk_ids: Corpus chunks expected to be retrieved for grounded cases.
         expects_escalation: Whether the support loop should escalate.
         expected_tool_names: Read-only tools expected to run.
+        reviewer_answer_requirement: Sentence a reviewer requires in the fixed
+            answer. It is absent from the frozen comparison set and the stand-in
+            runner does not grade it.
     """
 
     id: str
@@ -167,6 +170,7 @@ class EvalCase(BaseModel):
     expected_chunk_ids: list[str] = Field(default_factory=list)
     expects_escalation: bool
     expected_tool_names: list[str] = Field(default_factory=list)
+    reviewer_answer_requirement: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def expected_chunks_match_docs(self) -> EvalCase:
@@ -1049,6 +1053,7 @@ def _grade_case(
         trace=answer_run.trace,
         usage=usage,
         latency_ms=latency_ms,
+        reviewer_answer_requirement=case.reviewer_answer_requirement,
     )
 
 
