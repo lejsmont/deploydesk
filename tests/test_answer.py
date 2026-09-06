@@ -610,17 +610,27 @@ def test_answer_query_synthesizes_cross_chunk_answer_with_mocked_model(
     assert "invoices" in answer.text
 
 
-def test_answer_query_client_error_fails_closed_to_escalation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("log_text", ["false", "true"])
+def test_answer_query_client_error_fails_closed_to_escalation(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    log_text: str,
+) -> None:
     """Assert model API failures are handled and logged as escalation.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+        caplog: Captures every emitted error record.
+        monkeypatch: Isolates the text setting.
+        log_text: Tests both logging modes.
     """
 
+    monkeypatch.setenv("LOG_ANSWER_TEXT", log_text)
     chroma_dir = tmp_path / "chroma"
     ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
     client = Mock()
-    client.generate.side_effect = TimeoutError("model timed out")
+    client.generate.side_effect = TimeoutError("private question, draft answer, customer identifier")
 
     answer = answer_query(
         "Can I get a refund after 40 days on a renewal?",
@@ -632,19 +642,36 @@ def test_answer_query_client_error_fails_closed_to_escalation(tmp_path: Path) ->
     assert answer.needs_escalation is True
     assert answer.citations == []
     assert "could not reach" in answer.text
+    assert "private question" not in caplog.text
+    assert "draft answer" not in caplog.text
+    assert "customer identifier" not in caplog.text
+    failures = [record for record in caplog.records if record.levelname == "ERROR"]
+    assert len(failures) == 1
+    assert failures[0].error_type == "TimeoutError"
+    assert failures[0].exc_info is None
 
 
-def test_answer_query_retry_client_error_fails_closed_to_escalation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("log_text", ["false", "true"])
+def test_answer_query_retry_client_error_fails_closed_to_escalation(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    log_text: str,
+) -> None:
     """Assert a validator-repair model failure escalates after two calls.
 
     Args:
         tmp_path: Pytest-managed temporary directory for an isolated Chroma store.
+        caplog: Captures every emitted error record.
+        monkeypatch: Isolates the text setting.
+        log_text: Tests both logging modes.
     """
 
+    monkeypatch.setenv("LOG_ANSWER_TEXT", log_text)
     chroma_dir = tmp_path / "chroma"
     ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
     client = Mock()
-    client.generate.side_effect = ["not json", TimeoutError("model retry timed out")]
+    client.generate.side_effect = ["not json", TimeoutError("private question, draft answer, customer identifier")]
 
     answer = answer_query(
         "Can I get a refund after 40 days on a renewal?",
@@ -657,6 +684,13 @@ def test_answer_query_retry_client_error_fails_closed_to_escalation(tmp_path: Pa
     assert answer.needs_escalation is True
     assert answer.citations == []
     assert "could not reach" in answer.text
+    assert "private question" not in caplog.text
+    assert "draft answer" not in caplog.text
+    assert "customer identifier" not in caplog.text
+    failures = [record for record in caplog.records if record.levelname == "ERROR"]
+    assert len(failures) == 1
+    assert failures[0].error_type == "TimeoutError"
+    assert failures[0].exc_info is None
 
 
 @pytest.mark.parametrize(

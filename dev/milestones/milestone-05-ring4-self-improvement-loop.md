@@ -639,19 +639,19 @@
     - **Logging the question and the answer is a setting, off by default.** `obs.py` keeps customer text out of logs deliberately, and that stays the right default for a support desk. A new `LOG_ANSWER_TEXT` setting adds `question_text` and `answer_text` when a person turns it on. Tool argument values stay out in both modes — they carry customer identifiers and the loop never needs them.
     - **Exporting the log is a read.** `gcloud logging read` creates nothing and changes nothing, so it does not fall under the rule that a person runs anything billable.
   - Steps:
-    ```bash
-    python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
-    LOG_ANSWER_TEXT=true python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
-    # read both printed JSON lines and compare what each one carries
-    ```
+    Follow README option 2a to start the HTTP server and send its Step 5 request.
+    Compare the `request_completed` event with `LOG_ANSWER_TEXT=false`, then restart
+    with `LOG_ANSWER_TEXT=true` and repeat. The CLI prints a human-readable trace,
+    not this request event.
+
   - Done when (each asserted):
-    - [ ] with `LOG_ANSWER_TEXT` unset, no question text and no answer text reaches any log line
-    - [ ] with `LOG_ANSWER_TEXT=true`, `question_text` and `answer_text` reach the request log line and nothing else new does
-    - [ ] tool argument values reach no log line in either mode
-    - [ ] `.env.example` and the README carry `LOG_ANSWER_TEXT` and say plainly what turning it on means
-    - [ ] ADR added: logging the question and answer is a setting that stays off by default (Context: an offline judge cannot grade what the log withholds · Decision: one setting, off unless a person turns it on, tool arguments never logged · Alternatives: log everything always [customer text in a cloud log for a check that runs a few times a year]; log nothing and use eval cases only [the loop never sees a failure nobody predicted] · Consequences: on real customer data this stays off and the loop runs on eval cases)
-    - [ ] `docs/ARCHITECTURE.md` updated in-change
-    - [ ] committed
+    - [x] with `LOG_ANSWER_TEXT` unset, no question text and no answer text reaches any log line
+    - [x] with `LOG_ANSWER_TEXT=true`, `question_text` and `answer_text` reach the request log line and nothing else new does
+    - [x] tool argument values reach no log line in either mode
+    - [x] `.env.example` and the README carry `LOG_ANSWER_TEXT` and say plainly what turning it on means
+    - [x] ADR added: logging the question and answer is a setting that stays off by default (Context: an offline judge cannot grade what the log withholds · Decision: one setting, off unless a person turns it on, tool arguments never logged · Alternatives: log everything always [customer text in a cloud log for a check that runs a few times a year]; log nothing and use eval cases only [the loop never sees a failure nobody predicted] · Consequences: on real customer data this stays off and the loop runs on eval cases)
+    - [x] `docs/ARCHITECTURE.md` updated in-change
+    - [ ] committed — intentionally left uncommitted at the user’s request
 
 - [ ] **T5g-b — Turn exported traffic into cases** *(carried to Milestone 07, task L1)*
   - Moved on 2026-09-06 to `dev/milestones/milestone-07-close-the-loop.md`. The three locked decisions below travel with it word for word; nothing about them is reopened.

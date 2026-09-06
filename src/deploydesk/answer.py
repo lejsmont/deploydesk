@@ -1259,7 +1259,8 @@ def _llm_client_error_answer(error: Exception) -> Answer:
         Escalation answer used for an unavailable generation service.
     """
 
-    logger.exception(
+    # why: Provider exception bodies can repeat questions, drafts, or tool values.
+    logger.error(
         "answer_escalated",
         extra={"reason": "llm_client_error", "error_type": type(error).__name__},
     )

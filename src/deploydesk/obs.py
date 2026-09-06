@@ -1,7 +1,7 @@
 """Structured request logging for proto-observability.
 
 This module owns the single JSON request log emitted by HTTP callers. It keeps
-customer-supplied text and tool argument values out of logs while preserving the
+customer-supplied text out by default and tool argument values out always, preserving the
 trace fields needed for debugging request behavior.
 """
 
@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 
+from deploydesk.config import configured_log_answer_text
 from deploydesk.schema import AnswerRun, TraceToolCall
 
 logger = logging.getLogger(__name__)
@@ -20,15 +21,22 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
     """Emit one JSON log line for a completed support request.
 
     Args:
-        query: Customer or agent support question. The raw text is never logged.
+        query: Customer or agent support question. Raw text is logged only with LOG_ANSWER_TEXT=true.
         run: Answer plus compact execution trace from the support loop.
         latency_ms: End-to-end HTTP request latency in milliseconds.
     """
 
+    # why: Add only the two reviewed text fields; serializing the run would expose tool values.
+    text_fields = (
+        {"question_text": query, "answer_text": run.answer.text}
+        if configured_log_answer_text()
+        else {}
+    )
     logger.info(
         json.dumps(
             {
                 "event": "request_completed",
+                **text_fields,
                 "query": _query_metadata(query),
                 "retrieved_chunk_ids": run.trace.retrieved_chunk_ids,
                 "tool_calls": [_tool_call_metadata(tool_call) for tool_call in run.trace.tool_calls],

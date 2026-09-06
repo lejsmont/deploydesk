@@ -1402,3 +1402,35 @@ model, prompt, or cap recorded in the answerer or judge settings.
 Lesson: reject only the adapter-owned fields before creating an SDK client. Keep every other
 provider field available through extra JSON, and test the configured reply-cap spelling for each
 request format.
+
+
+## 2026-09-06 — Optional text belongs in the existing request event
+
+Context: later review needs the question and answer, but serializing an entire
+answer run would also expose tool arguments and retrieved evidence. The task's
+CLI example did not emit the HTTP request event it asked a person to inspect.
+
+Lesson: add only the two reviewed text fields to the existing event and compare
+its exact keys in both modes. Exercise the HTTP route that actually logs it.
+Tool values stay out of trace metadata, but identifiers in the question or answer
+still enter the log when text is enabled. See [ADR-0029](docs/adr/0029-optional-request-text-logging.md).
+
+A fresh-process check also matters: Uvicorn configured only its own loggers, so
+application INFO events disappeared outside tests that enabled log capture.
+HTTP startup now enables only the request logger at INFO; a subprocess test checks the actual
+JSON line on stderr after Uvicorn's configuration, without pytest log capture.
+
+Provider error bodies can repeat the same private text, so both generation and
+retry failures now log the error type without an exception body or traceback.
+
+
+## 2026-09-06 — HTTP logging starts with the service, not an import
+
+Context: human review caught an omitted text setting in the prepared deployment
+command and logging setup that ran when another program imported the HTTP module.
+The fresh-process test also rejected harmless dependency warnings on stderr.
+
+Lesson: configure HTTP logging in FastAPI lifespan startup so importing the module
+leaves another caller's logging setup alone. Check the emitted JSON event and text
+privacy separately from dependency warnings. Keep the deployment command's settings
+complete; the settings table alone cannot make the human-run deployment correct.

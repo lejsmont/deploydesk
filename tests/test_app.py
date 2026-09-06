@@ -641,17 +641,24 @@ def test_post_query_does_not_translate_graph_invariants_to_unavailable(
     assert response.status_code == 500
 
 
+@pytest.mark.parametrize("log_text", [False, True])
 def test_post_query_emits_structured_request_log_for_escalation(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    log_text: bool,
 ) -> None:
     """Assert completed HTTP requests emit one JSON trace log line.
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through app dependencies.
         caplog: Pytest log capture fixture for structured request fields.
+        monkeypatch: Isolates the logging setting.
+        log_text: Whether to include question and answer text.
     """
 
+    if log_text:
+        monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
     raw_question = "Please issue a refund for ada@example.com customer cus_acme."
     retriever = Mock()
     client = Mock()
@@ -680,8 +687,15 @@ def test_post_query_emits_structured_request_log_for_escalation(
     assert payload["tool_calls"] == []
     assert payload["escalated"] is True
     assert payload["latency_ms"] >= 0
-    assert "ada@example.com" not in records[0].message
-    assert "cus_acme" not in records[0].message
+    if log_text:
+        assert payload["question_text"] == raw_question
+        assert payload["answer_text"] == response.json()["text"]
+    else:
+        assert "question_text" not in payload
+        assert "answer_text" not in payload
+        assert "ada@example.com" not in caplog.text
+        assert "cus_acme" not in caplog.text
+        assert response.json()["text"] not in caplog.text
     retriever.assert_not_called()
     client.generate.assert_not_called()
 

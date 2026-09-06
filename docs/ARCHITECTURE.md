@@ -95,7 +95,7 @@ Details: [data preparation and search](#preparing-data-and-starting-the-service)
   action, rather than allowing the model to run arbitrary code or choose unknown tools.
 - **Approval before action:** save a proposal before execution. A database transaction and row
   lock protect competing decisions; repeating an approval returns the existing finished result.
-- **Limited logging of user data:** request logs omit raw questions and tool argument values.
+- **Limited logging of user data:** request logs omit questions and answers by default; tool argument values are never copied from the trace.
   Proposal arguments and evaluation files can contain request text and need their own care.
 - **Synthetic support data:** demonstrate policy and account workflows without using real
   customer records. The image runs as a user without root privileges.
@@ -589,8 +589,9 @@ flowchart LR
 - **`AnswerTrace`:** retrieval steps, tool outcomes, iteration causes, validation results, and
   the final decision. Evaluation files also retain the exact retrieved text.
 - **`ProposalDetail`:** current proposal and time-ordered audit events, read through the proposal route.
-- **`obs.py`:** records request metadata and trace fields without raw question text or tool argument
-  values. This is Python logging, not an implemented Langfuse service.
+- **`obs.py`:** records request metadata and trace fields. `LOG_ANSWER_TEXT=true` adds the question
+  and answer; tool argument values are never copied from the trace. This is not
+  an implemented Langfuse service.
 - **Exact field contracts:** live in [schema.py](../src/deploydesk/schema.py), not this page.
 
 ### Worked request 1: a policy answer over HTTP
@@ -630,7 +631,7 @@ sequenceDiagram
   LLM-->>generate: JSON answer citing chunk ids
   generate->>validate: the draft and the chunks it was given
   validate-->>Entry: every citation matches a retrieved id, AnswerRun(answered)
-  Entry->>Obs: one JSON log line, without the question text
+  Entry->>Obs: one JSON log line, text off by default
   Entry-->>User: answer and citations
 ```
 
@@ -1146,7 +1147,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package. Contracts: its docstring.
 
-- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store is reachable. Answering stays in the graph. Contracts: its docstrings.
+- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store is reachable. Its FastAPI lifespan startup adds a root stderr handler when none exists and raises `deploydesk.obs` to INFO. Importing the module does not configure logging. Answering stays in the graph. Contracts: its docstrings.
 
 - [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - checks the HTTP API key and counts each key's requests inside this one process. It has nothing to do with answering. Contracts: its docstrings.
 
@@ -1188,7 +1189,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
 
-- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, never including the question text or tool argument values. Contracts: its docstrings.
+- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, including question and answer text only when configured, and never copying tool argument values. Contracts: its docstrings.
 
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the write-approval proposal records, plus the shared JSONL case-id loader. The self-improvement loop's shapes live in `improvement_loop/schema.py`, not here. Contracts: its docstrings.
 
@@ -1239,6 +1240,8 @@ Exact contracts remain in docstrings.
 ## Decision records and further reading
 
 The diagrams show structure; these records explain the choices behind it.
+
+- **Request logging:** [optional question and answer text](adr/0029-optional-request-text-logging.md).
 
 - **Foundations:** [initial search store](adr/0001-vector-store-chroma.md),
   [original answer loop](adr/0002-framework-free-loop.md),

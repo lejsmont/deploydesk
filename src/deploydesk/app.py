@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -48,7 +49,19 @@ from deploydesk.tools import READ_ONLY_TOOLS, ToolRegistry
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="DeployDesk", version="0.1.0")
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Configure request logging when the HTTP service starts, then yield control."""
+
+    # why: Enable only the request INFO line; other application and library INFO logs
+    # stay off to keep unrelated output out of the request log stream.
+    logging.basicConfig(format="%(message)s")
+    logging.getLogger("deploydesk.obs").setLevel(logging.INFO)
+    yield
+
+
+app = FastAPI(title="DeployDesk", version="0.1.0", lifespan=_lifespan)
 
 
 class QueryRequest(BaseModel):

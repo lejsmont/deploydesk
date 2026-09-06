@@ -197,6 +197,14 @@ curl --fail --request POST http://localhost:8000/query \
 Note: this option can answer questions, but it can't handle requests that ask
 the agent to *change* something — those need the database from option 2b.
 
+For synthetic-data log review, set `LOG_ANSWER_TEXT=true` in `.env` before starting
+the server. Each completed `/query` request then logs its full question and answer;
+on Cloud Run that text is retained in Cloud Logging. Keep this off for real customer
+data. Tool argument values are not copied from the trace, but identifiers written
+in a question or answer are included with that text. Restart with
+`LOG_ANSWER_TEXT=false` to stop recording text. The CLI's printed answer and trace
+are separate from this HTTP setting.
+
 ### 2b. With Postgres (the same setup the cloud version uses)
 
 Takes about 10–15 minutes the first time. This gives you the full feature set,
@@ -422,7 +430,7 @@ gcloud run deploy deploydesk --source . \
   --region europe-central2 \
   --max-instances 1 \
   --add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg \
-  --set-env-vars VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5 \
+  --set-env-vars LOG_ANSWER_TEXT=true,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5 \
   --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest \
   --no-allow-unauthenticated
 ```
@@ -434,7 +442,9 @@ What each flag does:
 - `--max-instances 1` — caps how much it can spend, and keeps the built-in rate
   limit accurate (the limiter counts requests inside one instance only)
 - `--add-cloudsql-instances` — connects the service to the database
-- `--set-env-vars` — the non-secret settings
+- `--set-env-vars` — the non-secret settings, including `LOG_ANSWER_TEXT=true`
+  so synthetic questions and answers reach Cloud Logging for later review. Keep
+  this false for real customer data.
 - `--set-secrets` — pulls the database URL and both keys from Secret Manager, so
   no secret ever appears in the command or in source control
 - `--no-allow-unauthenticated` — keeps the service private. The `X-API-Key`
@@ -1187,6 +1197,7 @@ read from the environment — no secret ever belongs in the source code.
 | `EMBEDDING_MODEL_CACHE` | optional | Where the downloaded embedding model is stored; defaults to `.fastembed` |
 | `IMPROVEMENT_LOOP_DIR` | optional | Scratch loop directory outside this repository for `improvement_loop.improve`; the default is `improvement_loop/data/loop` |
 | `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8`. This count is load-bearing: changing it changes the evidence the answerer can see. |
+| `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` (case-insensitive, surrounding whitespace ignored) adds full `question_text` and `answer_text` to HTTP request logs. Other values keep text off. Keep off for real customer data; tool argument values are never added from the trace. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |

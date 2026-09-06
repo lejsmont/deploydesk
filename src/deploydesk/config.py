@@ -525,6 +525,17 @@ def configured_rate_limit_window_seconds() -> int:
     )
 
 
+def configured_log_answer_text() -> bool:
+    """Return whether HTTP request logs include the full question and answer.
+
+    Returns:
+        True only for LOG_ANSWER_TEXT=true, ignoring case and surrounding
+        whitespace. An unset or unrecognized value returns False.
+    """
+
+    return os.environ.get("LOG_ANSWER_TEXT", "").strip().lower() == "true"
+
+
 def configured_retrieve_k() -> int:
     """Return the configured retrieval context size.
 
