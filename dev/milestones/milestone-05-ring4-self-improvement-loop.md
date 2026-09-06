@@ -389,7 +389,7 @@
     - [x] **by hand:** one PostgreSQL run with summaries, its report committed, and the per-case mean rank compared against the local 1.653846. If they differ, the difference is written up before anything else is ticked
     - [x] `LEARNINGS.md` records whether the two stores agreed, since nothing had checked it before
     - [x] the architecture note says both stores carry the summaries and where each keeps its load record
-    - [ ] committed
+    - [x] committed
 
 - [x] **T5 — The loop: Diagnose → Propose → Approve → Re-test (the ring's differentiator)**
   - Tool: implementer + VS Code (+ human for approval and the billable re-run).
@@ -560,7 +560,7 @@
     - [x] a second worksheet on the same date does not overwrite the first
     - [x] the README documents the one-line Codex install and what to do instead if that version has no custom prompts
     - [x] `docs/ARCHITECTURE.md` updated in-change
-    - [ ] committed
+    - [x] committed
 
 - [x] **T5e — Hand the approved plan to an implementer, and check what comes back**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
@@ -589,9 +589,9 @@
     - [x] `dev/skills/implement-approved-fix.md` passes the no-tool-no-vendor test from T5d
     - [x] `dev/skills/review-pr.md` gains one line: check the diff against what the approved plan said it would do
     - [x] `docs/ARCHITECTURE.md` updated in-change
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T5f — Measure against the baseline, then close the case or send it back**
+- [ ] **T5f — Measure against the baseline, then close the case or send it back** *(carried in part to Milestone 07, task L2)*
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code · human for the paid re-run.
   - Why: A fix that moved a number is not finished. It has to be measured on the frozen 53 next to the run before it, with the changed cases named, and it has to become a test so the same failure cannot return quietly. A fix that made things worse has to be able to go back to the planner instead of being argued into the record.
   - **Superseded in part by ADR-0028 (2026-08-27):** the closed-case file is now `improvement_loop/data/regression_cases.jsonl` and `make improvement-check` runs it, because `make check` no longer runs loop code. Loop data moved with it: `dev/loop/` is now `improvement_loop/data/loop/` and `dev/proposals/` is now `improvement_loop/data/proposals/`. Every command below is now `python3 -m improvement_loop.improve …`. Read the locked decisions with those substitutions; they are not otherwise changed.
@@ -629,7 +629,7 @@
     - [x] the before/after names which cases changed and in which direction
     - [x] ADR added: the regression set is separate from the comparison set (Context: closing the loop wants to add the fixed case to the eval set · Decision: a second growing file, run in `make check`, while the 53 stay fixed · Alternatives: add to the 53 [no two runs comparable, and the rate climbs on its own] · Consequences: what the answer must contain comes from the person, never from the agent that wrote the fix)
     - [x] `docs/ARCHITECTURE.md` updated in-change
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T5g-a — Log the question and the answer, off by default**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
@@ -774,7 +774,7 @@
 - 2026-__-__: …
 
 ## Close checklist
-- [ ] All tasks checked
+- [ ] Every task either checked or marked *(carried to Milestone 07)*
 - [ ] Exit criteria met (per-case artifact written automatically and round-trip tested; injection probes escalate under a hostile double with no over-escalation regression; five tool failure modes named on the trace; judge validated and its disagreement rate published before its numbers; F2 resolved or written up; the loop is a separate package whose own gate is green in CI; deployed service re-measured). The two loop criteria moved to Milestone 07 on 2026-09-06 and are not met here.
 - [ ] Carry-over recorded: `dev/milestones/milestone-07-close-the-loop.md` is committed, and it holds every moved exit criterion and open loop task with its locked decisions
 - [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016 judge reads the retrieved set · 0017 retrieval supersession · 0018 rank fusion · 0019 summary retrieval if adopted · 0019 or 0020 self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
