@@ -1,96 +1,148 @@
-# Skill: update-architecture  (maintainer = implementer; enforced by reviewer)
+# Skill: update-architecture (maintainer = implementer; enforced by reviewer)
 
-Keep `docs/ARCHITECTURE.md` a true, ELI5 map of how the system fits together. Load
-this skill only when the Definition of Done triggers it.
+Keep [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) accurate and easy for a new engineer
+to follow, from the customer problem down to the code. Use the agreed structure, writing
+style, and diagrams described below. Check existing claims against the current code
+rather than copying them as permanent facts.
 
-## When to load (the trigger)
-The change does at least one of: adds / removes / renames a module; changes a
-cross-module interaction; changes a public function's signature or contract.
-If none of those changed, **skip** — do not touch the doc, do not record a no-op update.
+## When to use it and which file to edit
 
-## What the doc owns (and what it does not)
-- **Owns:** a plain-English system summary, the module map(s), per-scenario flows, and
-  one worked example per scenario.
-- **Does NOT own:** per-function contracts. Those live in docstrings (single source of
-  truth) — link to them, never restate them. A restated/stale contract is worse than none.
-- **Does NOT own:** how to run or test the system — that's `README.md`. This doc explains how
-  the parts fit together; the README explains how to operate them.
+- Use this skill when a change adds, removes, or renames a module; changes a cross-module
+  interaction; or changes a public function's signature or contract. Also use it for an
+  explicit request to create, revise, or reorganize architecture documentation.
+- For a code change that triggers none of those conditions, skip the architecture edit
+  and do not record a no-op update.
+- Edit the document named by the user; otherwise update `docs/ARCHITECTURE.md`, the primary
+  guide. `docs/ARCHITECTURE-old.md` is an archive, not a format reference or a second guide
+  to update with code changes.
+- Proposal notes explain a draft's status. Remove or revise them when adopting the guide
+  so its introduction and closing notes correctly identify it as the primary document.
 
-## Readability rules (these are what keep it usable)
-1. **Open with one overview, then zoom.** The first picture spans the whole system — every
-   component, both ends of every human route, and the offline work beside the request path —
-   grouped into named clusters, not drawn as one flat graph. It is the only map allowed to
-   cross "while a user waits" and "when nobody is waiting"; say in one line under each later
-   map which part of the overview it magnifies.
-2. **Name every other map by *when* it runs, not by what it draws.** "Runtime map" next to
-   "build/eval map" leaves the reader to infer the difference; "while a user waits" next to
-   "when nobody is waiting" states it. The live map shows only what a request flows through
-   (aim for ≤8 nodes) — push plumbing (config loaders, embedding helpers, thin shims) into a
-   footnote or an offline map. **Every arrow carries a label.** A map whose arrows can't all
-   be labelled is too big: split it.
-3. **When the runtime path is a compiled graph, draw its topology as its own map.** Mirror it
-   1:1 — every node, every real edge — generated from `compiled.get_graph().draw_mermaid()`;
-   hand-drawing misses edges. Keep the error/short-circuit edges (an action routing straight
-   to `validate`) and the convergence onto one decision node: those are exactly the branches a
-   single-path scenario can't show. A loop *inside* a node (malformed-output repair under
-   `max_parse_attempts`) is **not** a graph edge; it belongs in that node's docstring. Give
-   every node an explicit `color:` as well as a `fill:` — the generator emits fill only, which
-   is unreadable on a dark theme. Gloss each router key in one line beneath, not in the diagram.
-4. **One sequence diagram per scenario — never one mega-diagram.** Each is a single linear
-   path, **no nested alt/opt/alt**, and **no `;` inside a message** — mermaid reads a bare
-   semicolon as end-of-statement and the whole block silently fails to render (encode a
-   literal one as `#59;`). At most 6 participants *outside* the graph. When a scenario runs
-   through the compiled graph, give each node it visits its own lifeline inside a `box`
-   rather than `Graph->>Graph:` self-messages, or the reader can't see which node called
-   what; those lifelines don't count against the 6, but each must be a real node id and the
-   set must match the scenario's `**Graph path:**` line. A branch = its own scenario.
-5. **One worked example per scenario, aligned 1:1** — same order, same names as the
-   sequence diagrams. The prose and the diagram must reinforce each other, not diverge.
-6. **ELI5 — enforced by vocabulary, not intent.** Short sentences that name the data moving
-   between units. Apply **AGENTS.md § Plain language** — the word list binds every file, and
-   bites hardest in **What it does**, the only section most readers finish. Do not restate
-   the list here. Diagrams over paragraphs. A new engineer
-   follows any single scenario in under a minute.
-7. **Explanation first, reference last.** Front to back the reader meets the maps, then the
-   graph and its *why*, then the scenarios. The per-module list is look-up material: it goes
-   at the end, never between the maps and the scenarios.
+## Read before writing
 
-## Choosing the scenario set
-Pick the smallest set whose union touches every module — the live one in
-`docs/ARCHITECTURE.md` is the worked example. Error paths are a required category, not an
-extra: an answer the evidence can't support, and a request that stops for a person. Resist
-scenarios that touch nothing new.
+- Read AGENTS.md, LEARNINGS.md, and the relevant parts of the primary guide (or its
+  pre-rename filename above). The archived guide is for historical questions only.
+- Read `src/`, the changed modules, and any relevant offline package. Use README.md,
+  Makefile, Dockerfile, Compose, and documented cloud commands to establish what runs,
+  where it runs, and why those options exist.
+- Distinguish implemented behavior, optional configuration, simulated actions, and future
+  plans. A documented cloud configuration is not proof of what is currently deployed.
 
-## Procedure
-1. Diff the change against the doc: which map(s), scenario diagram(s), or example(s) is now
-   wrong or missing a newly-touched module?
-2. Update only those parts. Leave the rest byte-for-byte.
-3. Regenerate any affected `mermaid` block and render it — a broken block fails silently,
-   and `tests/test_architecture_doc.py` only gates the failure modes already seen.
-4. If a public contract changed: fix the **docstring** (source of truth); here, update only
-   the flow/example, not a prose restatement of the contract.
-5. Verify every module still appears in at least one map or scenario (coverage check).
-6. Commit the doc edit in the **same change** as the code, so they never diverge.
+## Reading order
 
----
+Use this order for a new guide or a requested restructure. For routine maintenance, update
+only affected sections; do not turn a small code change into a whole-document rewrite.
 
-## Template (copy this shape)
+1. **Introduction:** explain the support problem with a concrete question, then walk through
+   how DeployDesk checks the request, finds facts, drafts, checks the answer, and records
+   evidence. Explain RAG and the answer graph in everyday language. State who benefits,
+   what they receive, and what the demo's actions actually do. Give this enough space to
+   make sense on a first read; do not restrict it to a two-sentence product summary.
+2. **Features at a glance:** group functional features, search/RAG improvements, information
+   security and approval controls, reliability/cost/operation, quality checks and improvement,
+   and technology choices. Cover the implemented features across these groups, with a short
+   explanation of the benefit of each. Include rate limits, access checks, secrets, traces,
+   evaluation, and search optimization when present. State material limits beside the claim;
+   demonstrate a thoughtful design through concrete behavior, not unsupported praise.
+3. **How to read this page:** link the sections in reading order, so a new engineer can follow
+   the whole guide or jump to the workflow they are changing.
+4. **C4 Level 1 — system context:** users, DeployDesk, and outside systems; no internal modules,
+   databases, or hosting details.
+5. **C4 Level 2 — containers:** separately runnable programs and databases, each with its
+   technology. Keep developer commands outside the deployed service.
+6. **Why there are four run options:** compare terminal, local HTTP API, Docker, and Cloud Run
+   in a table, then explain each with short bullets: purpose, request path, data, and access.
+   Explain the shared implementation once. Distinguish how to call it, where it is hosted,
+   which search store it uses, and which embedding mode it uses.
+7. **C4 Level 3 — components:** major responsibilities inside the web-service process, with
+   a table linking those responsibilities to files. Explain which code the CLI also reuses.
+8. **Running live requests:** one answer graph, box explanations, request rules and limits,
+   approval transitions, returned data/logs, and worked request sequences.
+9. **Running evaluations and human review:** runners, saved evidence, judging, human labels,
+   and a worked sequence. Identify outputs used by the improvement workflow.
+10. **Running the self-improvement loop:** review stages, saved files, human decisions, and
+    a worked fix. Distinguish the separate development program from the live answer graph.
+11. **Preparing data and starting the service:** chunk loading, ranking, summaries, database
+    setup, image build/startup, and the scope of readiness checks.
+12. **Module reference, then decision records:** linked file responsibilities for lookup,
+    followed by ADRs and further reading. Describe a release or deployed version only when
+    the document has actually been checked against it.
 
-`docs/ARCHITECTURE.md` is the live worked example — read it for the real thing. Section
-order only; the rules above carry the content.
+## Writing and ownership
 
-1. `# <System> — Architecture`, then `## What it does` — 2-4 plain sentences, then how to
-   read the page.
-2. the **overview** (rule 1) — every component in named clusters, plus a shape legend
-   and a short list of what the picture is meant to give away.
-3. the **live map** (rule 2), plus a prose footnote naming the plumbing left off it.
-4. the **offline maps** (rule 2) — loading the documents; grading answers. Say plainly that
-   the eval runner calls the same graph a live request calls: that is what the split is for.
-5. the **graph section** (rule 3) — diagram, router glosses, then per node what it decides
-   *and why it exists*. Say outright which steps are plain code rather than model calls;
-   readers assume the opposite.
-6. the **scenarios** (rules 4-5).
-7. `## Module responsibilities` — one line each: what it owns, what it deliberately does not.
-   End each with "Contracts: its docstrings." and link the path.
-8. a closing **version section** — the git tag this doc matches, its date, one plain sentence
-   on what that release added, and who keeps it true.
+- Write for an engineer seeing this repository for the first time. Use short sentences,
+  familiar words, and concrete examples; apply AGENTS.md's Plain language rules.
+- Prefer bullets for features and explanations, tables for comparisons and decisions, and
+  a numbered list for an ordered walkthrough. Avoid long paragraphs and nested lists.
+- Under each C4 diagram, explain what it shows and what it deliberately leaves out.
+  Name ambiguous choices, especially whether something is a separate process or code
+  inside one. For example, embedded Chroma is not a running database server, and an
+  offline command group is not one always-running service.
+- The feature overview gives benefits; later sections explain mechanics. Link between
+  them instead of repeating the same explanation or adding overlapping overview maps.
+- Architecture owns structure and data flow. README owns complete operating commands and
+  settings; explain why run options exist here and link to their steps there. ADRs own
+  decision rationale. Docstrings own function contracts; link rather than restating them.
+- A module reference should cover the files an engineer needs to find. Small helpers and
+  command shims do not each need a diagram node or an artificial scenario for coverage.
+
+## Diagrams
+
+Follow [mermaid-c4/SKILL.md](mermaid-c4/SKILL.md) and its C4 conventions and palette.
+C4 views show dependencies; worked sequences show calls in order. Keep the three C4
+levels distinct rather than mixing modules, processes, and deployment platforms.
+
+### The answer graph
+
+- Keep **one horizontal graph**. Place `observe` above the main flow, with its return to
+  `plan` along the top. Put `validate`, `abstain`, and `answer returned` on the right.
+- Take nodes and routes from `compiled.get_graph().draw_mermaid()`. Reorder declarations
+  and adjust Mermaid layout for readability, while preserving every registered route
+  and the distinction between unconditional and router-selected connections.
+- Explain every box directly below the diagram: its logic in plain language and where
+  it goes next. Include the displayed exit and say which steps use Python rules or model
+  calls. Explain arrow styles, colours, early exits, and retry routes.
+- Distinguish a registered route from one current code can actually select. A drawn edge
+  does not establish that dependency errors are caught. Repairs inside a node are not
+  additional graph edges; explain their limits in the request rules.
+- Minimize crossings, but preserve this single complete view rather than splitting it to
+  satisfy the layout checker. A few crossings are accepted for this graph. If needed,
+  add `%% mermaid-c4: allow CROSSING` with a short reason in this block only. Fix label
+  collisions, edges through unrelated nodes, and unreadable colours; do not give them
+  automatic exceptions or extend this exception to the C4 diagrams.
+
+### Worked sequences
+
+- Choose a small set covering the important workflows and distinct failure paths, including
+  missing evidence and a request that waits for a person. Each sequence shows one path;
+  explain a minor variant in bullets or give a substantial branch its own scenario.
+- Keep each example beside its sequence, with matching names, order, and inputs. A special
+  test configuration must be identified as such, not presented as the normal API behavior.
+- For a graph-based sequence, give each visited node its own lifeline inside a transparent
+  `box`. Its node set must match the example's `**Graph path:**` line. Keep at most six
+  participants outside that box; avoid nested `alt`/`opt` branches.
+- Mermaid sequence messages cannot contain a bare semicolon; encode a literal one as `#59;`.
+  Participant ids cannot be sequence keywords, including differently capitalized versions.
+  Use a distinct id and a readable label, such as `LoopJudge as loop judge`.
+
+## Update and verify
+
+1. Identify which feature claims, C4 elements, module entries, routes, or worked examples
+   the change affects. Update those together; keep unrelated sections intact.
+2. If a public contract changed, update its docstring and the affected architectural flow
+   or example. Do not copy the full function contract into the guide.
+3. Check file/section links and compare an edited answer graph's routes against the compiled
+   graph, including conditional versus unconditional arrows and the displayed exit name.
+4. Run the verifier against the document edited. For the main guide:
+   `node dev/skills/mermaid-c4/tools/verify.mjs --render .c4-renders docs/ARCHITECTURE.md`.
+   When editing a draft instead, substitute its actual path as the final argument.
+   Iterate until it exits 0, using only the graph-specific crossing exception above.
+5. Open light and dark renders of every changed diagram at original resolution. Check
+   reading order, visible labels, and whether arrows make sense; automated checks alone
+   do not establish readability. Report any accepted crossings with the check results.
+6. Run `make check` and obtain the independent review required by AGENTS.md. Architecture
+   tests must check the primary guide's current structure and graph, not archived headings
+   or the old layout. When adopting the new guide, update any tests tied to the old format
+   while retaining checks that compare documented routes and examples with the code.
+   When editing a draft, do not claim tests targeting the main guide verify that draft.
+   Keep documentation with its related code change for human review; do not auto-commit.

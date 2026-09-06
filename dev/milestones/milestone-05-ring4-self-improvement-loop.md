@@ -8,9 +8,12 @@
 - Each of the three tools has asserted behavior for **timeout, upstream error, empty result, ambiguous multi-match, and stale data**: the agent escalates or abstains with a **named reason recorded on the trace**, never answers as if the lookup succeeded, and the attempted call **appears in `trace.tool_calls`** (today a failed call leaves no record at all).
 - An **offline** LLM-judge grades escalation direction, whether cited policy text backs the answer, and tool choice over the stored dump — never in the request path, never re-running the agent — and **its disagreement rate against human labels is published before any judge-derived number is used anywhere.**
 - F2 retrieval supersession: **at most three mechanisms attempted**, each measured against the frozen case set and recorded with the gold chunk's rank; either one is adopted (with an ADR) or the **negative result is written up** with what was tried and what's next.
-- The loop runs end-to-end on **at least one real diagnosed failure**: Diagnose classifies it from recorded signals, Propose emits a change of one allowed kind, a human approves, and **before/after metrics on the frozen case set are published**.
-- A failure found in the **deployed service's own traffic** goes all the way round with nobody writing the fix by hand: one agent proposes the change from the judge's verdict, a person approves it, a **second agent writes the code**, the person approves that too, and the case ends as a permanent regression test plus a named Cloud Run revision. **One file shows every stage with its date**, and the person who wrote the expected answer for the new regression test is the reviewer, never the agent that wrote the fix.
+- **Moved to Milestone 07 on 2026-09-06.** The loop runs end-to-end on **at least one real diagnosed failure**: Diagnose classifies it from recorded signals, Propose emits a change of one allowed kind, a human approves, and **before/after metrics on the frozen case set are published**.
+- **Moved to Milestone 07 on 2026-09-06.** A failure found in the **deployed service's own traffic** goes all the way round with nobody writing the fix by hand: one agent proposes the change from the judge's verdict, a person approves it, a **second agent writes the code**, the person approves that too, and the case ends as a permanent regression test plus a named Cloud Run revision. **One file shows every stage with its date**, and the person who wrote the expected answer for the new regression test is the reviewer, never the agent that wrote the fix.
 - The **deployed** Cloud Run service runs the current image with the governance schema migrated; auth, rate limiting, and the approval path are verified against the deployed service; **p50 and cost/request are re-measured** and replace the Ring 2 figures.
+- The self-improvement loop is a separate top-level package with its own gate: `make check` runs no loop code, `make improvement-check` is green in CI, and `tests/test_agentic_flow_has_no_loop_imports.py` fails the build if any `deploydesk` module imports it. See ADR-0028.
+
+**What moved out of this ring, and why (2026-09-06):** the answer flow has more rings ahead of it and the loop is finished enough to park. ADR-0028 made the loop a separate top-level package with its own gate, so no agent work depends on it. Every remaining loop task is carried, with its locked decisions, to `dev/milestones/milestone-07-close-the-loop.md`, which runs after Ring 5. Nothing is dropped: this ring does not close until that file is committed and the close chat has been told to put it in `PLAN.md`.
 
 **Seven decisions I pre-made (override at kickoff if you disagree — you arbitrate):**
 
@@ -591,6 +594,8 @@
 - [ ] **T5f — Measure against the baseline, then close the case or send it back**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code · human for the paid re-run.
   - Why: A fix that moved a number is not finished. It has to be measured on the frozen 53 next to the run before it, with the changed cases named, and it has to become a test so the same failure cannot return quietly. A fix that made things worse has to be able to go back to the planner instead of being argued into the record.
+  - **Superseded in part by ADR-0028 (2026-08-27):** the closed-case file is now `improvement_loop/data/regression_cases.jsonl` and `make improvement-check` runs it, because `make check` no longer runs loop code. Loop data moved with it: `dev/loop/` is now `improvement_loop/data/loop/` and `dev/proposals/` is now `improvement_loop/data/proposals/`. Every command below is now `python3 -m improvement_loop.improve …`. Read the locked decisions with those substitutions; they are not otherwise changed.
+  - **Carried to Milestone 07 (2026-09-06):** the open done-whens below stay unchecked here and are repeated in `dev/milestones/milestone-07-close-the-loop.md`, task L2. Everything else in T5f is finished.
   - Design decisions (locked):
     - **Two eval sets doing two different jobs.** `evals/datasets/ring1_cases.jsonl` stays at 53 and is the only source of before/after numbers. `evals/datasets/regression_cases.jsonl` gains one case each time the loop closes and runs inside `make check`. Adding cases to the comparison set would change the denominator so no two runs could be compared — and the cases being added are ones just fixed, so the rate would climb on its own.
     - **The person's gate is the whole comparison, not the planner's prediction.** `improve measure` prints all six rates from the run before and the run after, the regression result, and which cases changed direction. The planner's predicted metric is shown beside what actually happened and marked met or not, because a fix that moved a different number is worth seeing — but whether to keep the change is the person's read of everything.
@@ -616,46 +621,67 @@
     - [x] `improve replan` records a second `planned` event for the same case
     - [x] `improve close` refuses to run without the person's sentence about what the fixed answer must contain
     - [x] `improve close` writes only to `evals/datasets/regression_cases.jsonl`; a test proves it never writes the frozen 53
-    - [ ] the new regression case fails on the commit before the fix and passes on the commit after — both asserted
-    - [x] `make check` runs the regression set
+    - [ ] the new regression case fails on the commit before the fix and passes on the commit after — both asserted *(carried to Milestone 07)*
+    - [x] the regression set runs in a gate — `make check` when this was written, `make improvement-check` since ADR-0028
     - [x] `improve next` names, for each open case, who it waits on and the exact next command
-    - [ ] **one real diagnosed failure goes end-to-end** — a saved failure, a person's approval of the recommendation, a plan an agent wrote, a person's approval of that plan, code a second agent wrote, and a re-measure on the frozen 53 — with **before/after metrics published** in the README and `LEARNINGS.md` *(moved from T5)*
-    - [ ] every published before/after figure is traceable to a row in `dev/loop/cases.jsonl` *(moved from T5)*
+    - [ ] **one real diagnosed failure goes end-to-end** — a saved failure, a person's approval of the recommendation, a plan an agent wrote, a person's approval of that plan, code a second agent wrote, and a re-measure on the frozen 53 — with **before/after metrics published** in the README and `LEARNINGS.md` *(moved from T5)* *(carried to Milestone 07)*
+    - [ ] every published before/after figure is traceable to a row in `dev/loop/cases.jsonl` *(moved from T5)* *(carried to Milestone 07)*
     - [x] the before/after names which cases changed and in which direction
     - [x] ADR added: the regression set is separate from the comparison set (Context: closing the loop wants to add the fixed case to the eval set · Decision: a second growing file, run in `make check`, while the 53 stay fixed · Alternatives: add to the 53 [no two runs comparable, and the rate climbs on its own] · Consequences: what the answer must contain comes from the person, never from the agent that wrote the fix)
     - [x] `docs/ARCHITECTURE.md` updated in-change
     - [ ] committed
 
-- [ ] **T5g — Read the deployed service's own traffic**
+- [ ] **T5g-a — Log the question and the answer, off by default**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
-  - Why: Everything up to here runs on eval cases somebody wrote in advance. The failures worth fixing are the ones nobody thought to write a case for, and those only show up in the deployed service. Cloud Run throws the container filesystem away, so the loop cannot read a file the service wrote — but `obs.py` already prints one JSON line per request, and Cloud Run already puts it in Cloud Logging. Two fields are missing from that line on purpose. **This lands before T6 so one deploy carries it, rather than deploying twice.**
+  - Split from T5g on 2026-09-06. The reader that turns exported log lines into cases is loop work and is now T5g-b, carried to Milestone 07. The setting that puts the text in the log is agent work and has to land before T6, or T6 costs a second deploy.
+  - Why: Everything up to here runs on eval cases somebody wrote in advance. The failures worth fixing are the ones nobody thought to write a case for, and those only show up in the deployed service. Cloud Run throws the container filesystem away, so the loop cannot read a file the service wrote — but `obs.py` already prints one JSON line per request, and Cloud Run already puts it in Cloud Logging. Turning the text on costs one setting; turning it on later costs a second human-run deploy.
   - Design decisions (locked):
     - **Logging the question and the answer is a setting, off by default.** `obs.py` keeps customer text out of logs deliberately, and that stays the right default for a support desk. A new `LOG_ANSWER_TEXT` setting adds `question_text` and `answer_text` when a person turns it on. Tool argument values stay out in both modes — they carry customer identifiers and the loop never needs them.
-    - **The case id is the date plus the query hash the service already logs.** No customer text inside an id, and the same question asked twice becomes one case rather than two.
-    - **Live requests carry no labels, so most checks cannot run on them, and that is the point.** Traffic finds failures; the frozen 53 measures whether the fix worked. `metrics_from_results` already refuses any file that is not the full 53, so a traffic dump can never turn into a before/after number.
-    - **The judge needs a mode that works without labels.** Its escalation verdict today compares its own answer to the human label, so with no label it has nothing to compare. Without one it still records its own verdict, and Diagnose compares that verdict to what the agent actually did — which is the comparison the loop wanted in the first place, and it also settles an oddity in the current code, where a judge disagreeing with a label is reported as the agent making an escalation error.
     - **Exporting the log is a read.** `gcloud logging read` creates nothing and changes nothing, so it does not fall under the rule that a person runs anything billable.
   - Steps:
     ```bash
-    gcloud logging read \
-      'resource.type="cloud_run_revision"
-       AND resource.labels.service_name="deploydesk"
-       AND jsonPayload.event="request_completed"
-       AND timestamp>="<date>T00:00:00Z"' \
-      --project deploydesk --format json > /tmp/dd-log.json
-
-    python3 -m src.improve scan --logs /tmp/dd-log.json
+    python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
+    LOG_ANSWER_TEXT=true python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
+    # read both printed JSON lines and compare what each one carries
     ```
   - Done when (each asserted):
     - [ ] with `LOG_ANSWER_TEXT` unset, no question text and no answer text reaches any log line
+    - [ ] with `LOG_ANSWER_TEXT=true`, `question_text` and `answer_text` reach the request log line and nothing else new does
     - [ ] tool argument values reach no log line in either mode
-    - [ ] a real exported Cloud Logging payload becomes valid `ObservedCase` rows, including one escalated request and one answered request
-    - [ ] the judge with no labels records its own escalation verdict and leaves the label comparison empty
-    - [ ] Diagnose classifies a case with no label by comparing the judge's verdict to what the agent decided
-    - [ ] a traffic dump is refused as a source of before/after numbers, and the refusal names the frozen set
     - [ ] `.env.example` and the README carry `LOG_ANSWER_TEXT` and say plainly what turning it on means
-    - [ ] ADR added: logging the question and answer is a setting that stays off by default (Context: the judge cannot grade what the log withholds · Decision: one setting, off unless a person turns it on, tool arguments never logged · Alternatives: log everything always [customer text in a cloud log for a loop that runs weekly]; log nothing and use eval cases only [the loop never sees a failure nobody predicted] · Consequences: on real customer data this stays off and the loop runs on eval cases)
+    - [ ] ADR added: logging the question and answer is a setting that stays off by default (Context: an offline judge cannot grade what the log withholds · Decision: one setting, off unless a person turns it on, tool arguments never logged · Alternatives: log everything always [customer text in a cloud log for a check that runs a few times a year]; log nothing and use eval cases only [the loop never sees a failure nobody predicted] · Consequences: on real customer data this stays off and the loop runs on eval cases)
     - [ ] `docs/ARCHITECTURE.md` updated in-change
+    - [ ] committed
+
+- [ ] **T5g-b — Turn exported traffic into cases** *(carried to Milestone 07, task L1)*
+  - Moved on 2026-09-06 to `dev/milestones/milestone-07-close-the-loop.md`. The three locked decisions below travel with it word for word; nothing about them is reopened.
+  - Design decisions (locked, carried):
+    - **The case id is the date plus the query hash the service already logs.** No customer text inside an id, and the same question asked twice becomes one case rather than two.
+    - **Live requests carry no labels, so most checks cannot run on them, and that is the point.** Traffic finds failures; the frozen 53 measures whether the fix worked. `metrics_from_results` already refuses any file that is not the full 53, so a traffic dump can never turn into a before/after number.
+    - **The judge needs a mode that works without labels.** Its escalation verdict today compares its own answer to the human label, so with no label it has nothing to compare. Without one it still records its own verdict, and Diagnose compares that verdict to what the agent actually did — which is the comparison the loop wanted in the first place, and it also settles an oddity in the current code, where a judge disagreeing with a label is reported as the agent making an escalation error.
+  - Steps and done-whens: see Milestone 07, task L1.
+
+- [ ] **T5h — Name the comparison set so a later ring cannot move it**
+  - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
+  - Added on 2026-09-06, because parking the loop puts a whole ring between the before-run and the after-run.
+  - Why: `_frozen_case_ids()` in `improvement_loop/ledger.py` reads `evals/datasets/ring1_cases.jsonl` at the moment a measurement runs, and `metrics_from_results` demands that a saved run hold exactly that set of case ids. Ring 5 adds eval cases. The first case added makes every run saved today useless as a before-run, and `evals/results/` is not committed, so those runs exist on one machine only. Re-creating a before-run then means a paid `make eval-live` off the commit before the fix. One small change now removes that for the whole gap between this ring and Milestone 07.
+  - Design decisions (locked):
+    - **The comparison set becomes its own named file that nothing else grows.** `evals/datasets/comparison_53.jsonl` is a byte-for-byte copy of today's `ring1_cases.jsonl`. The loop's `DEFAULT_COMPARISON_DATASET_PATH` and `DEFAULT_DATASET_PATH` point at the copy. `ring1_cases.jsonl` stays where it is and later rings may grow it.
+    - **The agent's eval still reads the growing file.** `src.eval` keeps `evals/datasets/ring1_cases.jsonl` as its default so Ring 5's new cases score normally; `make eval-live` gains an `EVAL_DATASET` variable so the loop's paid run can name the copy instead. Freezing the agent's own default would hand the loop a veto over every later ring's eval work.
+    - **This task copies data and repoints two constants. It changes no case.** No case text, label, id, or count changes here, and a test asserts the two files still hold the same 53 ids on the day of the copy.
+  - Steps:
+    ```bash
+    cp evals/datasets/ring1_cases.jsonl evals/datasets/comparison_53.jsonl
+    make check
+    make improvement-check
+    EVAL_DATASET=evals/datasets/comparison_53.jsonl make eval-live   # human-run, only when a measurement is due
+    ```
+  - Done when (each asserted):
+    - [ ] `evals/datasets/comparison_53.jsonl` holds the same 53 case ids as `evals/datasets/ring1_cases.jsonl` held on the day of the copy, asserted by a test that names the count
+    - [ ] `improvement_loop/ledger.py` and `improvement_loop/improve.py` read the copy; neither names `ring1_cases.jsonl`
+    - [ ] a test adds a case to a stand-in `ring1_cases.jsonl` and proves what a measurement compares against does not change
+    - [ ] `make eval-live` accepts `EVAL_DATASET` and defaults to `evals/datasets/ring1_cases.jsonl`; the README says which file supplies before/after numbers and which one the agent's own runs score
+    - [ ] `make check` and `make improvement-check` both green
     - [ ] committed
 
 - [ ] **T6 — Redeploy, migrate, re-measure (human-run close item)**
@@ -664,8 +690,8 @@
   - Steps:
     ```bash
     gcloud run deploy deploydesk --source . ...   # the prepared command in README, unchanged shape
-    #   its --set-env-vars now also carries LOG_ANSWER_TEXT=true, so T5g's importer has
-    #   something to read; T5g must land before this deploy or it takes a second one
+    #   its --set-env-vars now also carries LOG_ANSWER_TEXT=true, so Milestone 07 has
+    #   something to read; T5g-a must land before this deploy or it takes a second one
     DATABASE_URL='...' python3 -m src.governance  # governance schema against Cloud SQL
     DATABASE_URL='...' VECTOR_STORE=pgvector python3 -m src.ingest
     # then verify over the deployed surface, and re-measure with the 2026-07-10 method:
@@ -673,7 +699,7 @@
     ```
   - Done when:
     - [ ] deployed service runs the current image; governance schema migrated; service stays `--no-allow-unauthenticated`
-    - [ ] one request to the **deployed** service produces a Cloud Logging line that T5g's importer turns into a valid case, with its question and answer present
+    - [ ] one request to the **deployed** service produces a `request_completed` Cloud Logging line carrying its question and answer text, read back with `gcloud logging read` *(turning that line into a case is T5g-b, carried to Milestone 07)*
     - [ ] against the **deployed** service: missing key rejected, rate limit returns 429, the propose → approve → execute path completes with a readable audit trail, and an abstain case returns its typed deficiency
     - [ ] **p50 and cost/request re-measured** by the same method and date-stamped; README's deployed table replaced, not appended to
     - [ ] the re-measured p50 and cost/request name the vendor and model that produced them
@@ -681,8 +707,9 @@
     - [ ] the README assertions in `tests/test_readme.py` / `test_container.py` that pin these figures move in the same commit
     - [ ] committed
 
-- [ ] **T6b — Run the whole loop once against the live service (the ring's headline evidence)**
+- [ ] **T6b — Run the whole loop once against the live service (the ring's headline evidence)** *(carried to Milestone 07, task L3)*
   - Tool: you, driving both agents · reviewer: Claude Code on the resulting diff.
+  - Moved on 2026-09-06 to `dev/milestones/milestone-07-close-the-loop.md`. It needs a deployed service, fresh traffic, two agents, and a paid re-run, and none of that gets cheaper or dearer for waiting. The why and the three locked decisions below travel with it unchanged.
   - Why: T5c–T5g build the loop and prove each piece with tests; nothing so far proves the pieces work together on a failure nobody wrote a case for. This is the only task that produces the claim the ring is for, and it needs the deployed service from T6 in front of it.
   - Design decisions (locked):
     - **The failure has to come from real traffic, not from the eval set.** Ask the deployed service enough real support questions to produce one the judge objects to. A failure picked from the 53 would prove the machinery and skip the part that matters, which is that the loop finds problems nobody predicted.
@@ -711,14 +738,14 @@
   - Tool: VS Code (+ implementer for the write-up).
   - Docs split (per `dev/skills/write-readme.md` + `update-architecture.md`): README owns how to run and test it; ARCHITECTURE owns how it fits together; ADRs own why. Plain-language banned-word list applies. Do not put graph shape, node names, or module maps in the README.
   - Steps:
-    - README: publish the **before/after table** from T5f and T6b and the judge's **disagreement rate**; say in plain language who proposes a fix, who writes it, and where a person approves — the two approval points are the claim, not the automation; rewrite "Where it currently falls short" from Ring 4 evidence (F2's outcome either way; whichever escalation classes remain open); document in plain language what the agent does when a lookup fails; replace the deployed measurements from T6; name the vendor and model beside every latency, cost, and judge figure.
+    - README: publish the judge's **disagreement rate**; say in plain language who proposes a fix, who writes it, and where a person approves — the two approval points are the claim, not the automation; say plainly that the loop is built and gated but has not yet closed a case end to end, and name Milestone 07 as where that happens; rewrite "Where it currently falls short" from Ring 4 evidence (F2's outcome either way; whichever escalation classes remain open); document in plain language what the agent does when a lookup fails; replace the deployed measurements from T6; name the vendor and model beside every latency, cost, and judge figure. *(The before/after table from T5f and T6b is carried to Milestone 07, task L4.)*
     - ARCHITECTURE: the grading-answers map gains the results dump, the judge, diagnose, and propose — keep each offline map at or under 8 nodes and split rather than grow it (`update-architecture.md` rule 1); `## Which version of the system this describes` updated to the ring's end state. **Three tests break on structural change** — edge-completeness, every-module-in-a-diagram, and the scenario-lifelines/graph-path match — and `tests/test_architecture_doc.py` pins the section-heading list and the `m4-ring3` version strings; budget those edits into this commit.
     - `docs/threat-model.md`: LLM01 evidence → the hostile-double test with the caveat that model judgment alone proved insufficient; LLM09 gains the offline citation check as evidence, with the caveat that it is offline and inherits the judge's published error rate. Do not claim injection coverage the live path has not demonstrated.
     ```bash
     git add -A && git commit -m "ring4: per-case artifacts + injection control + tool failure modes + judge + self-improvement loop"
     git tag -a m5-ring4 -m "Ring 4 complete: diagnosable evals, validated judge, bounded self-improvement loop, deployed architecture re-measured"
     ```
-  - Done when: `make check` green; a fresh engineer can follow the README to produce a dump, run Diagnose on it, and read a proposal; every published judge number carries its disagreement rate; ARCHITECTURE's stamp matches the ring; tagged `m5-ring4`.
+  - Done when: `make check` green; `make improvement-check` green; a fresh engineer can follow the README to produce a dump, run Diagnose on it, and read a proposal; every published judge number carries its disagreement rate; ARCHITECTURE's stamp matches the ring; `dev/milestones/milestone-07-close-the-loop.md` is committed; tagged `m5-ring4`.
   - Handoff: implementation stops after staging. A human reviewer creates the commit, then the annotated `m5-ring4` tag.
 
 ---
@@ -742,11 +769,14 @@
 - New: **a loop is legible because its artifacts are structured and joinable, not because they live in a database.** Prose proposals are unrenderable and the outcome had no home at all until the ledger existed. Structure the record, generate the human view from it, and append every transition — then any later view can show the whole lifecycle with no service running behind it.
 - Watch: **three architecture tests break on any graph or module change** — edge-completeness, every-module-in-a-diagram, and scenario lifelines vs the stated `**Graph path:**` — plus the pinned section-heading list and version strings. Budget the doc edit into the same commit, per the Ring 3 doc-conventions lesson.
 - Watch: **F2 may end in a measured negative result.** That is a legitimate outcome and the write-up is the deliverable; the failure mode to avoid is a quietly dropped task.
+- New: **a task guide can be parked, but only against a named file.** Ring 4's loop work stopped part-finished so the answer flow could go on. What keeps it from evaporating is not intent: it is `dev/milestones/milestone-07-close-the-loop.md` committed in this ring, the two moved exit criteria still readable above with the date they moved, and a close checklist that will not tick until the planning chat has been handed that file for `PLAN.md`.
+- Watch: **a measurement guard that reads a growing file has a shelf life.** `metrics_from_results` demands a saved run hold exactly the case ids in `evals/datasets/ring1_cases.jsonl` as it reads today, so one case added in a later ring ends the usefulness of every before-run saved now. T5h names a copy instead; without it the parked loop restarts with a paid run.
 - 2026-__-__: …
 
 ## Close checklist
 - [ ] All tasks checked
-- [ ] Exit criteria met (per-case artifact written automatically and round-trip tested; injection probes escalate under a hostile double with no over-escalation regression; five tool failure modes named on the trace; judge validated and its disagreement rate published before its numbers; F2 resolved or written up; the loop closed on one real failure with published before/after; deployed service re-measured)
+- [ ] Exit criteria met (per-case artifact written automatically and round-trip tested; injection probes escalate under a hostile double with no over-escalation regression; five tool failure modes named on the trace; judge validated and its disagreement rate published before its numbers; F2 resolved or written up; the loop is a separate package whose own gate is green in CI; deployed service re-measured). The two loop criteria moved to Milestone 07 on 2026-09-06 and are not met here.
+- [ ] Carry-over recorded: `dev/milestones/milestone-07-close-the-loop.md` is committed, and it holds every moved exit criterion and open loop task with its locked decisions
 - [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016 judge reads the retrieved set · 0017 retrieval supersession · 0018 rank fusion · 0019 summary retrieval if adopted · 0019 or 0020 self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
 - [ ] `make check` green locally; CI runs the same gate; no judge or live model call in CI
 - [ ] F2 closed either way: every attempt written up with the embedding model beside its numbers, plus the re-splitting finding — that no rank can be taken against the current answer key, with the counts that show why
@@ -755,4 +785,4 @@
 - [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead or false-firing check; record the reviewer-miss and false-positive counts
 - [ ] Tagged `m5-ring4`
 - [ ] `docs/ARCHITECTURE.md` reflects the ring's end state (results dump, judge, diagnose/propose in the offline maps; tool-failure outcomes; enriched trace contract)
-- [ ] Kick off **M6 · Ring 5** in a new planning chat (packaging, MCP server, walkthrough)
+- [ ] Kick off **M6 · Ring 5** in a new planning chat (packaging, MCP server, walkthrough), and hand that chat `dev/milestones/milestone-07-close-the-loop.md` alongside this milestone's Learnings, so `PLAN.md` carries Milestone 07 before Ring 5 starts

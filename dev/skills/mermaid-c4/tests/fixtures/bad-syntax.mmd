@@ -1,0 +1,12 @@
+---
+title: Three parse errors
+---
+flowchart LR
+  accDescr: Reserved id, brace in a label, and a dotted edge in the solid form.
+  graph["<b>Answer graph</b><br><i>[Python]</i><br>Runs the loop."]
+  api["<b>Routes</b><br><i>[FastAPI]</i><br>Entry point."]
+  db[("<b>Store</b><br><i>[Postgres]</i><br>Rows.")]
+  api -- "POST /items/{id}/approve" --> graph
+  graph -- "Reads rows" -.-> db
+  classDef c fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  class graph,api,db c

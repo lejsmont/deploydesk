@@ -16,9 +16,9 @@ or commit.
    set metric, and `increase` or `decrease`. The implementer prompt names the
    failing behavior, the intended code and test work, and the free checks to run.
    It must not contain code or a patch.
-5. Save the plan with `python3 -m src.improve plan --case <case-id>` and the
+5. Save the plan with `python3 -m improvement_loop.improve plan --case <case-id>` and the
    four values from step 4. Read the generated Markdown plan to check that it
    matches the saved case. Then stop for the person's plan approval.
 
-The person reviews the plan with `python3 -m src.improve approve-plan --case
+The person reviews the plan with `python3 -m improvement_loop.improve approve-plan --case
 <case-id> --decision approved` or rejects it with a one-sentence `--comment`.

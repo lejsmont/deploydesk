@@ -1,0 +1,16 @@
+{
+  "name": "mermaid-c4-skill",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Agent skill for C4-style Mermaid diagrams that stay readable in light and dark mode, with a deterministic quality gate.",
+  "license": "MIT",
+  "scripts": {
+    "verify": "node tools/verify.mjs",
+    "setup": "bash setup.sh"
+  },
+  "dependencies": {
+    "mermaid": "^11.17.0",
+    "puppeteer": "^24.0.0"
+  }
+}

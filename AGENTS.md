@@ -4,10 +4,12 @@
 - Only use commands actually defined in this repo (pyproject / Makefile / README).
   Don't invent build/lint/run commands; if a needed one is missing, add it to the
   Makefile/pyproject (and README) rather than fabricating an invocation — or say so.
-- Canonical layout: `src/` (app) · `tests/` mirroring `src/` (pytest) ·
-  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp,
-  prompts/, proposals/, loop/ledger.jsonl) ·
+- Canonical layout: `src/` (agent app + its command shims) · `tests/` mirroring `src/` (pytest) ·
+  `improvement_loop/` (the offline self-improvement loop as its own top-level package: its modules,
+  `tests/`, and `data/loop/` + `data/proposals/` + `data/regression_cases.jsonl`) ·
+  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp, prompts/) ·
   `docs/` (ARCHITECTURE.md, adr/, threat-model.md).
+  `deploydesk` never imports `improvement_loop`; the loop reuses `deploydesk`. See ADR-0028.
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
   Tool-specific agent files (e.g. `CLAUDE.md`) stay thin: import this file and add only
   their tool-specific role. Never duplicate AGENTS.md content into them.
@@ -192,3 +194,4 @@ Output findings as **blocker / should-fix / nit**.
 - Evaluations → follow `dev/skills/eval-runner.md`
 - Architecture → follow `dev/skills/update-architecture.md`
 - README → follow `dev/skills/write-readme.md`
+- Mermaid diagrams → follow `dev/skills/mermaid-c4/SKILL.md`

@@ -1,6 +1,66 @@
 <!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
 # LEARNINGS — code
 
+## 2026-09-06 — Share the repository file inventory
+
+Context: the Markdown and text helpers independently asked Git for live files. The Markdown
+helper still returned tracked files deleted from disk and tracked files matching ignore rules.
+Reading a deleted document then crashed the writing check. Human review caught the divergence.
+
+Lesson: derive Markdown files from the text inventory and run both helpers through the same
+temporary-repository regression test. Both require Git: walking directories cannot reproduce
+its tracking and ignore rules, so an unavailable Git inventory must raise an error.
+
+## 2026-09-06 — Check retired paths beyond Markdown
+
+Context: moving the improvement loop left old paths in `.gitignore` and `.env.example`.
+The existing checks missed both. The Docker build imports ingestion, so it cannot prove
+that every agent module avoids importing the loop; the source-scanning test supplies that check.
+
+Lesson: scan Git's tracked and new, non-ignored UTF-8 files for reviewed retired paths,
+including dotfiles. Keep historical records and saved loop data out of the scan. Stand-in
+files prove that both bare paths in prose and paths ending in a slash are reported.
+
+## 2026-09-06 — Architecture tests follow the adopted guide
+
+Context: the C4 rewrite became `docs/ARCHITECTURE.md` while 28 tests still named the old
+maps, headings, and examples. Its draft notes also denied that it was the primary guide.
+
+Lesson: pin the three C4 views and nine worked sequences in their current sections. Compare
+all answer routes, arrow types, and router labels with the compiled graph, and check each
+worked path's transitions as well as its lifelines. Discover ADR files and work modules
+from the repository so new files cannot silently escape documentation checks. Give the
+live and improvement packages distinct names when both contain a judge or schema file.
+
+## 2026-09-05 — Architecture should explain the product before the code
+
+Context: review of `docs/ARCHITECTURE-2.md` called for a fuller introduction, a feature
+overview, and an explanation of why the same app can run through the terminal, a local
+API, Docker, or Cloud Run. Splitting the answer graph into two views removed crossings
+but made the workflow harder to follow.
+
+Lesson: `dev/skills/update-architecture.md` now records that document's agreed format:
+purpose and features, C4 levels and run options, detailed workflows, then the module
+reference. Keep one horizontal answer graph with observation above the main flow and
+explain every box below it. A few crossings are acceptable when they preserve the whole
+workflow in one picture; the diagram check records that exception explicitly.
+The planned rename makes the revised guide `docs/ARCHITECTURE.md`; the previous guide
+will be `docs/ARCHITECTURE-old.md` for history, outside routine architecture updates.
+
+## 2026-08-27 — The self-improvement loop is its own top-level package
+
+Context: the loop had grown up inside `src/deploydesk/`. It left dead code in the agent — a fourth
+judge check and an `EvalCase` field the frozen 53-case set never sets — ran inside `make check`, and
+shipped in the Docker image the running service never uses. A reader could not tell agent code from
+loop code.
+
+Lesson: the loop now lives in one top-level package, `improvement_loop/`, that imports `deploydesk`
+but is never imported by it. A test, `tests/test_agentic_flow_has_no_loop_imports.py`, walks every
+agent module and fails the build if one imports the loop, so the split cannot silently regress — a
+gate no reviewer can miss. The loop has its own gate, `make improvement-check`; `make check` runs no
+loop code. Its added answer-meaning judge check lives in `improvement_loop/judge.py`, which reuses
+the agent's judge rather than copying it. See ADR-0028.
+
 ## 2026-08-26 — A later validation worksheet loses earlier escalation labels
 
 Context: `validate sample` can create a new dated worksheet from a later judge file, but the

@@ -1,8 +1,9 @@
-"""Tests that pin the Ring 3 architecture document contract."""
+"""Tests that pin the primary architecture guide and compare its graph with code."""
 
 from __future__ import annotations
 
 import re
+from html import unescape
 from pathlib import Path
 
 from deploydesk.answer import _build_answer_graph
@@ -16,7 +17,7 @@ TERMINAL_NODE = "done"
 
 _EDGE_PATTERN = re.compile(r"^\s*(\w+)\s*(-->|-\.->|-\..*?\.->)\s*(\w+);?\s*$")
 _LIFELINE_PATTERN = re.compile(r"(?:actor|participant)\s+(\w+)")
-_GRAPH_PATH_PATTERN = re.compile(r"\*\*Graph path:\*\* `([^`]+)`\.")
+_GRAPH_PATH_PATTERN = re.compile(r"\*\*Graph path(?: for the initial request)?:\*\* `([^`]+)`\.")
 
 
 def _doc_text() -> str:
@@ -46,14 +47,14 @@ def _section(text: str, heading_fragment: str) -> str:
 
 def _scenario_sections(text: str) -> list[str]:
     return re.findall(
-        r"^### S\d(?: \((?:developer|runtime)\))? - .+?(?=^### S\d|\n## )",
+        r"^### Worked .+?(?=^#{2,3} |\Z)",
         text,
         flags=re.MULTILINE | re.DOTALL,
     )
 
 
 def _graph_edges(mermaid_text: str) -> set[str]:
-    """Return `source arrow target` statements, ignoring node styling and layout."""
+    """Return routes with arrow types and visible router labels; ignore node styling and layout."""
 
     edges = set()
     for line in mermaid_text.splitlines():
@@ -63,6 +64,8 @@ def _graph_edges(mermaid_text: str) -> set[str]:
         if match is None:
             continue
         source, arrow, target = match.groups()
+        # why: LangGraph pads labels with HTML spaces; compare their visible text.
+        arrow = unescape(arrow)
         statement = f"{source} {' '.join(arrow.split())} {target}"
         edges.add(statement.replace("__end__", TERMINAL_NODE))
     return edges
@@ -101,242 +104,270 @@ def test_user_facing_command_references_use_python3() -> None:
         "governance",
         "ingest",
         "judge",
-        "diagnose",
-        "improve",
-        "improvement_proposals",
-        "loop",
         "summarize_chunks",
         "validate",
     ):
         shim_text = (PROJECT_ROOT / "src" / f"{module_name}.py").read_text(encoding="utf-8")
         assert f"python3 -m src.{module_name}" in shim_text
         assert "python -m src." not in shim_text
+    # why: the self-improvement loop moved to its own top-level package, so the doc must not
+    # reference the deleted `src.` loop commands.
+    for removed_shim in ("src.improve", "src.diagnose", "src.loop", "src.improvement_proposals"):
+        assert removed_shim not in architecture_text
 
 
 def test_architecture_doc_follows_required_section_order() -> None:
-    """Assert the architecture doc keeps the skill-defined section order."""
+    """Keep the introduction, three C4 levels, workflows, and lookup sections in order."""
 
-    headings = re.findall(r"^## .+$", _doc_text(), flags=re.MULTILINE)
-
-    assert headings == [
-        "## What it does",
-        "## The whole system on one page",
-        "## What happens while a user waits (the live request map)",
-        "## What happens when nobody is waiting (the offline maps)",
-        "## Inside the graph - what each step decides, and why",
-        "## Write actions - nothing runs without human approval",
-        "## Eight paths through the system, end to end",
-        "## Module responsibilities - one line each",
-        "## Which version of the system this describes",
+    text = _doc_text()
+    assert text.splitlines()[0] == "# DeployDesk — Architecture"
+    assert "Draft status" not in text
+    assert re.findall(r"^## .+$", text, flags=re.MULTILINE) == [
+        "## Features at a glance",
+        "## How to read this page",
+        "## System context — C4 Level 1",
+        "## Running programs — C4 Level 2",
+        "## Why there are four run options",
+        "## Inside the web service — C4 Level 3",
+        "## Running live requests",
+        "## Running evaluations and human review",
+        "## Running the self-improvement loop",
+        "## Preparing data and starting the service",
+        "## Module reference",
+        "## Decision records and further reading",
     ]
 
 
-def test_architecture_doc_opens_with_a_whole_system_overview() -> None:
-    """Assert the first picture spans the whole system, not just the request path."""
+def test_architecture_doc_opens_with_system_context() -> None:
+    """Keep people and outside systems in the first diagram, before program details."""
 
     text = _doc_text()
-    overview = _mermaid_blocks(_section(text, "The whole system on one page"))[0]
+    block = _mermaid_blocks(_section(text, "System context"))[0]
+    assert _mermaid_blocks(text)[0] == block
+    for name in ("Support agent", "Billing operator", "Developer or reviewer", "DeployDesk",
+                 "Model provider"):
+        assert f"<b>{name}</b>" in block
+    for internal in (".py", "Cloud Run", "PostgreSQL", "Chroma"):
+        assert internal not in block
 
-    assert _mermaid_blocks(text)[0] == overview, "the overview must be the first diagram"
-    # why: At this altitude the grouping is what makes it readable; an ungrouped graph of
-    # every component is the one-big-graph the skill exists to prevent.
-    assert overview.count("subgraph ") >= 2
-    # why: The overview earns its place only by showing what the zoomed-in maps cannot -
-    # both humans, and the offline work, next to the request path.
-    for span in (
-        "support agent",
-        "billing operator",
-        "ingest.py",
-        "eval.py",
-        "judge.py",
-        "diagnose.py",
-        "improve.py",
-        "improvement_proposals.py",
-        "improvement_artifacts.py",
-        "loop.py",
-        "validation.py",
-        "proposals.py",
+
+def test_architecture_doc_separates_running_programs() -> None:
+    """Show the service, terminal, database, and separate developer commands at Level 2."""
+
+    text = _doc_text()
+    block = _mermaid_blocks(_section(text, "Running programs"))[0]
+    assert _mermaid_blocks(text)[1] == block
+    for name in ("Web service", "Terminal program", "Application database",
+                 "Index and database preparation", "Evaluation and human review",
+                 "Improvement loop"):
+        assert f"<b>{name}</b>" in block
+    assert 'subgraph offline ["Developer workstation or CI · separate command runs"]' in block
+    assert "Python, FastAPI, Uvicorn" in block
+    assert "PostgreSQL; optional pgvector" in block
+
+
+def test_architecture_doc_components_share_one_service_process() -> None:
+    """Keep six responsibilities inside the service and its two dependencies outside."""
+
+    text = _doc_text()
+    block = _mermaid_blocks(_section(text, "Inside the web service"))[0]
+    assert _mermaid_blocks(text)[2] == block
+    service = block.split('subgraph service ["Web service · one Python process"]')[1].split("\n  end")[0]
+    assert set(re.findall(r"^    (\w+)\[", service, flags=re.MULTILINE)) == {
+        "routes", "agent", "proposals", "search", "tools", "client",
+    }
+    assert "database[(" not in service
+    assert "provider[[" not in service
+
+
+def test_architecture_doc_pins_diagrams_per_workflow() -> None:
+    """Keep one graph, three C4 views, and the nine selected worked sequences."""
+
+    text = _doc_text()
+    for heading, expected in (
+        ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
+        ("Running live requests", 5), ("Running evaluations and human review", 1),
+        ("Running the self-improvement loop", 1),
+        ("Preparing data and starting the service", 3),
     ):
-        assert span in overview
-
-
-def test_architecture_doc_live_map_stays_small_and_free_of_plumbing() -> None:
-    """Assert the request map keeps to the modules a request actually flows through."""
-
-    live_map = _mermaid_blocks(_section(_doc_text(), "while a user waits"))[0]
-
-    assert live_map.startswith("flowchart LR\n")
-    assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)\[", live_map))) == 8
-    assert "config.py" not in live_map
-    assert "embeddings.py" not in live_map
-    assert "answer.py compiled LangGraph" in live_map
-    assert "gate →" not in live_map
-
-
-def test_architecture_doc_splits_offline_work_into_small_labelled_maps() -> None:
-    """Assert the offline section uses eight readable maps for distinct jobs."""
-
-    offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
-
-    assert len(offline_maps) == 8
-    for offline_map in offline_maps:
-        assert offline_map.startswith("flowchart LR\n")
-        # why: A map only stays readable while every arrow can carry a label; that ceiling
-        # is what keeps the offline view split instead of growing back into one big graph.
-        assert len(set(re.findall(r"\b([A-Za-z][A-Za-z0-9]*)[\[(]", offline_map))) <= 8
+        assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
+    assert len(_mermaid_blocks(text)) == 13
 
 
 def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> None:
-    """Assert the eval map keeps every runner route and its saved output visible."""
+    """Keep all runner choices and the saved-run sequence's calls and output order."""
 
-    offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
-    grading_maps = [block for block in offline_maps if "Cases[(evals/datasets/*.jsonl)]" in block]
-
-    assert len(grading_maps) == 1
-    # why: Three consecutive review rounds each accidentally removed one of these edges while
-    # restoring another.
-    for edge in (
-        "Eval -- reload the selected store --> Ingest",
-        "Eval -- the same graph a live question uses --> Graph",
-        "Eval -- no model at all --> Baseline",
-        "Graph -- one prompt per case --> LLM",
-        "Graph -- returns --> Schema",
-        "Eval -- write scores and per-case evidence --> Reports",
+    section = _section(_doc_text(), "Running evaluations and human review")
+    for row in (
+        "| `product_mock` | Same graph with a stand-in model |",
+        "| `baseline_extract` | Extracts text directly from retrieved chunks |",
+        "| `product_live` | Same graph with the configured paid model |",
     ):
-        assert edge in grading_maps[0]
+        assert row in section
+    assert "evaluation refreshes the selected index" in section
+    block = _mermaid_blocks(section)[0]
+    messages = re.findall(r"^  (\w+[-]+>>.*)$", block, flags=re.MULTILINE)
+    assert messages == [
+        "Developer->>Eval: select product_live and use-loaded-index",
+        "Eval->>Store: check embedding settings against the saved load",
+        "Store-->>Eval: matching load details",
+        "Eval->>Agent: run one dataset question",
+        "Agent->>Store: retrieve policy evidence",
+        "Agent->>Model: draft from gathered evidence",
+        "Model-->>Agent: response and token counts",
+        "Agent-->>Eval: AnswerRun with the trace",
+        "Eval->>Files: write per-case JSONL",
+        "Eval->>Files: write the Markdown summary",
+    ]
 
 
 def test_architecture_doc_records_summary_restart_and_exact_review_text() -> None:
-    """Assert the changed paid-run and review flows are visible in the system map."""
+    """Keep restart checks, both stores, exact evidence, and paired-run comparisons visible."""
 
-    text = _doc_text()
-
-    assert "reads the `.partial` file, checks the full-corpus hash" in text
-    assert "skips completed chunks" in text
-    assert "Chroma and PostgreSQL loads with local embeddings" in text
-    assert "compares the embedding mode and model" in text
-    assert "completed load record from either store" in text
-    assert "Eval[eval.py] -- read a local-index load record --> Ingest[ingest.py]" in text
-    assert "Eval -- read a PostgreSQL load record --> Pgvector[retrieval/pgvector_store.py]" in text
-    assert "Pgvector -- return --> LoadRecord" in text
-    assert re.search(r"exact\s+retrieved text the answerer saw", text)
-    assert "reads the prior paired JSONL file" in text
-    assert re.search(r"improved,\s+stayed\s+level, or got worse", text)
+    text = " ".join(_doc_text().split())
+    for claim in (
+        "Restart checks the model and full-corpus hash before reusing completed work",
+        "local-embedding loads use the adopted lines unless disabled",
+        "Hash-mode loads stay plain unless a summary file is explicitly selected",
+        "Chroma index or in the PostgreSQL one-row load table",
+        "check embedding settings against the saved load",
+        "exact retrieved text",
+        "a later report uses the earlier paired results to count rank movement and changed cases",
+    ):
+        assert claim in text
 
 
 def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     """Assert every scenario diagram is a single readable linear path."""
 
     text = _doc_text()
-    scenario_blocks = _mermaid_blocks(_section(text, "Eight paths"))
+    scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
-    assert len(_mermaid_blocks(text)) == 21
-    assert len(scenario_blocks) == 8
+    assert len(_mermaid_blocks(text)) == 13
+    assert len(scenario_blocks) == 9
     for block in scenario_blocks:
-        assert block.startswith("sequenceDiagram\n")
+        assert "\nsequenceDiagram\n" in block
         assert "alt " not in block
         assert "opt " not in block
         # why: mermaid treats a bare `;` as end-of-statement, so one inside a message text
         # silently breaks the whole diagram. This gate is the fix for that class of bug.
-        assert ";" not in block, "encode a literal semicolon as #59; instead"
+        assert ";" not in block.replace("#59;", ""), "encode a literal semicolon as #59;"
         assert len(_lifelines(block, inside_box=False)) <= 6
 
 
 def test_architecture_doc_agent_graph_matches_compiled_topology() -> None:
     """Assert the drawn graph has exactly the compiled graph's edges - no more, no fewer."""
 
-    block = _mermaid_blocks(_section(_doc_text(), "Inside the graph"))[0]
+    live_blocks = _mermaid_blocks(_section(_doc_text(), "Running live requests"))
+    graphs = [block for block in live_blocks if "\nflowchart LR\n" in block]
+    assert len(graphs) == 1
+    block = graphs[0]
     generated = _build_answer_graph().get_graph().draw_mermaid()
 
-    # why: Styling belongs to the document and topology belongs to the code, so only the
-    # edge set is compared. Equality in both directions means the doc can neither omit a
-    # real edge nor invent one.
+    # why: Node styling belongs to the document. Equality with generated routes keeps
+    # every connection, arrow type, and router label while rejecting invented ones.
     assert _graph_edges(block) == _graph_edges(generated)
     assert "__start__" not in block
     assert "__end__" not in block
     assert TERMINAL_NODE in block
-    # why: The generator emits a fill with no text colour, which is unreadable on a dark
-    # theme; pinning both properties is what keeps the picture legible either way.
-    assert "classDef default fill:" in block
-    assert "color:#111827" in block
+    assert "done([answer returned])" in block
+    drawn_nodes = set(re.findall(r"^  (\w+)\(", block, flags=re.MULTILINE))
+    expected_nodes = set(_build_answer_graph().get_graph().nodes) - {"__start__", "__end__"}
+    assert drawn_nodes == expected_nodes | {TERMINAL_NODE}
+    assert len(_graph_edges(block)) == 16
+    # why: Every graph class needs explicit light text over its dark fill in both themes.
+    classes = re.findall(r"^  classDef .+$", block, flags=re.MULTILINE)
+    assert len(classes) == 4
+    assert all("fill:" in style and "color:#ffffff" in style for style in classes)
 
 
-def test_architecture_doc_glosses_every_router_key() -> None:
-    """Assert each conditional edge keeps its one-line plain-language gloss."""
+def test_architecture_doc_glosses_every_router_destination() -> None:
+    """Every graph box must explain all its compiled outgoing destinations in its table row."""
 
-    text = _doc_text()
-
-    for gloss in (
-        "`gate`: a read-only question goes to `plan`. A request to change something saves a "
-        "pending proposal first. A request that names an unknown tool or hides a write request "
-        "in Base64 stops without creating a proposal. Both paths go to `validate`. A blank "
-        "question also goes straight to `validate`.",
-        "`plan`: picks `retrieve`, `tool`, or `generate` — or goes to `validate` when the "
-        "three-action limit is used up.",
-        "`act_retrieve` / `act_tool`: an action that works goes to `observe`; a look-up that "
-        "raises is caught and goes straight to `validate`.",
-        "`validate`: sends a retry back to `plan`, a dead end to `abstain`, or a finished "
-        "answer to the end.",
-    ):
-        assert gloss in text
+    section = _section(_doc_text(), "Running live requests")
+    table = section.split("### What each step decides\n", 1)[1].split("\n### ", 1)[0]
+    rows = dict(re.findall(r"^\| `([^`]+)` \| (.+) \|$", table, flags=re.MULTILINE))
+    graph = _build_answer_graph().get_graph()
+    assert set(rows) == (set(graph.nodes) - {"__start__", "__end__"}) | {"answer returned"}
+    for edge in graph.edges:
+        if edge.source == "__start__":
+            continue
+        destination = "answer returned" if edge.target == "__end__" else edge.target
+        assert f"`{destination}`" in rows[edge.source].split(" | ")[-1]
+    assert "A retrieval\n  exception propagates to the caller" in section
 
 
 def test_architecture_doc_explains_how_each_node_decides() -> None:
-    """Assert the graph section says what the planner and the answer check actually do."""
+    """Distinguish Python planning and citation checks from model drafting and review."""
 
-    graph_section = _section(_doc_text(), "Inside the graph")
-
-    for node_heading in (
-        "### `gate`",
-        "### `plan`",
-        "### `act_retrieve` and `act_tool`",
-        "### `observe`",
-        "### `generate`",
-        "### `validate`",
-        "### `abstain`",
+    section = " ".join(_section(_doc_text(), "Running live requests").split())
+    for claim in (
+        "**The runtime planner is Python:**", "does not call a planning model",
+        "cited document/chunk pairs must have been retrieved",
+        "these checks do not prove that a cited sentence supports the answer",
+        "`max_parse_attempts`",
     ):
-        assert node_heading in graph_section
-    # why: Both steps read as model calls unless the doc says otherwise, and that
-    # misreading is what the whole section exists to prevent.
-    assert "There is no planner prompt anywhere in this repository" in graph_section
-    assert "**Why code and not a model.**" in graph_section
-    assert "**Why not a model as the judge.**" in graph_section
-    assert "`max_parse_attempts`" in graph_section
+        assert claim in section
 
 
 def test_architecture_doc_scenarios_have_aligned_examples() -> None:
-    """Assert each scenario has exactly one worked example directly below it."""
+    """Each named workflow keeps one sequence beside its inputs and outcome."""
 
-    scenario_sections = _scenario_sections(_doc_text())
+    sections = _scenario_sections(_doc_text())
+    assert [section.splitlines()[0] for section in sections] == [
+        "### Worked request 1: a policy answer over HTTP",
+        "### Worked request 2: a saved action and later approval",
+        "### Worked request 3: account facts followed by policy search",
+        "### Worked request 4: a retry still finds no evidence",
+        "### Worked evaluation: score the already loaded index",
+        "### Worked improvement: correct a renewal-refund answer",
+        "### Worked preparation: write, load, then measure summaries",
+        "### Worked startup: build once, then start the server",
+        "### Worked readiness check",
+    ]
+    details = [
+        ("Question", "Evidence", "Result"),
+        ("Question", "First response", "Later request", "What actually changes"),
+        ("Question", "First look-up", "Second look-up", "Result"),
+        ("Question", "First attempt", "Second attempt", "Why the test matters"),
+        ("Starting point", "Chosen path", "One case shown", "Next reader"),
+        ("Saved failure", "First decision", "Second decision", "Measurement", "Meaning check"),
+        ("First", "Then", "Finally"),
+        ("What is reused", "What changes at startup", "What has to exist first"),
+        ("Caller", "Work", "Outcome", "Limits"),
+    ]
+    for section, labels in zip(sections, details, strict=True):
+        assert len(_mermaid_blocks(section)) == 1
+        explanation = section.split("```\n", 1)[1]
+        for label in labels:
+            assert len(re.findall(r"^- \*\*" + label + r":\*\* .+", explanation, re.MULTILINE)) == 1
+    assert '**Question:** “Can I get a refund after 40 days on a renewal?”' in sections[0]
 
-    assert len(scenario_sections) == 8
-    for section in scenario_sections:
-        assert section.count("```mermaid") == 1
-        assert section.count("**Example:**") == 1
-        assert section.index("```mermaid") < section.index("**Example:**")
 
-
-def test_architecture_doc_walks_s1_through_s4_examples_through_agent_nodes() -> None:
-    """Assert the worked examples name their concrete compiled-graph routes."""
+def test_architecture_doc_worked_requests_pin_four_distinct_paths() -> None:
+    """Keep policy, approval, account-plus-policy, and missing-evidence retry examples."""
 
     text = _doc_text()
-
-    for graph_path in (
+    assert re.findall(r"Its path is `([^`]+)`", text) == [
+        "gate → plan → act_tool → validate → END",
+    ]
+    paths = _GRAPH_PATH_PATTERN.findall(text)
+    assert paths == [
         "gate → plan → act_retrieve → observe → plan → generate → validate → END",
         "gate → validate → END",
         "gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → "
         "generate → validate → END",
-        "gate → plan → act_tool → validate → END",
         "gate → plan → act_retrieve → observe → plan → generate → validate → plan → "
         "act_retrieve → observe → plan → generate → validate → abstain → END",
-    ):
-        assert f"**Graph path:** `{graph_path}`." in text
+    ]
 
 
 def test_architecture_doc_scenario_lifelines_match_their_graph_paths() -> None:
     """Assert each scenario's drawn graph nodes are the real nodes its route visits."""
 
-    graph_nodes = set(_build_answer_graph().get_graph().nodes)
+    graph = _build_answer_graph().get_graph()
+    graph_nodes = set(graph.nodes)
+    routes = {(edge.source, edge.target) for edge in graph.edges}
 
     for section in _scenario_sections(_doc_text()):
         block = _mermaid_blocks(section)[0]
@@ -348,7 +379,13 @@ def test_architecture_doc_scenario_lifelines_match_their_graph_paths() -> None:
             assert not drawn, "a scenario without a graph path must draw no graph nodes"
             continue
 
-        for path in stated_paths:
+        assert len(stated_paths) == 1
+        variants = re.findall(r"Its path is `([^`]+)`", section)
+        for path in stated_paths + variants:
+            nodes = path.replace("END", "__end__").split(" → ")
+            assert ("__start__", nodes[0]) in routes
+            assert nodes[-1] == "__end__"
+            assert all(pair in routes for pair in zip(nodes, nodes[1:], strict=False))
             walked_path = {node for node in path.split(" → ") if node != "END"}
             assert walked_path <= graph_nodes, "every stated graph node must be a real node"
         walked = {node for node in stated_paths[0].split(" → ") if node != "END"}
@@ -359,7 +396,8 @@ def test_architecture_doc_scenario_lifelines_match_their_graph_paths() -> None:
 def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     """Assert module sections link to source docstrings without copying contract blocks."""
 
-    text = _doc_text()
+    text = _section(_doc_text(), "Module reference")
+    linked = set(re.findall(r"\[[^]]+\]\(([^)]+)\)", text))
 
     for module_path in (
         "../src/deploydesk/__init__.py",
@@ -377,12 +415,15 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
         "../src/deploydesk/judge.py",
-        "../src/deploydesk/diagnose.py",
-        "../src/deploydesk/improve.py",
-        "../src/deploydesk/improvement_artifacts.py",
-        "../src/deploydesk/improvement_proposals.py",
-        "../src/deploydesk/loop.py",
         "../src/deploydesk/validation.py",
+        "../improvement_loop/diagnose.py",
+        "../improvement_loop/artifacts.py",
+        "../improvement_loop/proposals.py",
+        "../improvement_loop/ledger.py",
+        "../improvement_loop/improve.py",
+        "../improvement_loop/schema.py",
+        "../improvement_loop/config.py",
+        "../improvement_loop/judge.py",
         "../src/deploydesk/llm.py",
         "../src/deploydesk/obs.py",
         "../src/deploydesk/prompting.py",
@@ -401,163 +442,63 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/summarize_chunks.py",
         "../src/migrate_pgvector.py",
         "../src/judge.py",
-        "../src/diagnose.py",
-        "../src/improve.py",
-        "../src/improvement_proposals.py",
-        "../src/loop.py",
         "../src/validate.py",
     ):
-        assert module_path in text
+        assert module_path in linked
+        assert (ARCHITECTURE_DOC.parent / module_path).is_file()
 
     assert "Args:" not in text
     assert "Returns:" not in text
     assert "Raises:" not in text
-    assert '**Example:** *"Can I get a refund after 40 days on a renewal?"*' in text
     # why: Compared against rewrapped text so improving the prose cannot fail the test;
     # what is pinned is that obs.py owns log fields for both log lines, not command shims.
     unwrapped = " ".join(text.split())
     assert (
-        "`obs.py` owns the approved log fields for the HTTP request line and the "
-        "answer-graph trace line." in unwrapped
+        "writes the HTTP request line and owns the approved fields for it and the "
+        "answer-graph trace line" in unwrapped
     )
     assert "`obs.py`, `src/app.py`" not in unwrapped
 
 
-def test_architecture_doc_states_which_commit_it_describes() -> None:
-    """Assert the closing section names a git ref a reader can diff against."""
+def test_architecture_doc_links_every_decision_record() -> None:
+    """Every numbered decision, excluding the template, has a working Markdown link."""
 
-    version_section = _section(_doc_text(), "Which version of the system this describes")
-
-    assert "m4-ring3" in version_section
-    assert "git log m4-ring3..HEAD" in version_section
-    assert "dev/skills/update-architecture.md" in version_section
-
-
-def test_architecture_doc_links_current_cloud_sql_connection_adr() -> None:
-    """Assert the architecture map points readers to the active deployment decision."""
-
-    text = _doc_text()
-
-    assert "ADR-0007" in text
-    assert "adr/0007-cloud-run-cloud-sql-socket-private-access.md" in text
-
-
-def test_architecture_doc_links_embedding_mode_decision() -> None:
-    """Assert the system map points to the local embedding tradeoff record."""
-
-    text = _doc_text()
-
-    assert "ADR-0008" in text
-    assert "adr/0008-local-embedding-model.md" in text
-
-
-def test_architecture_doc_links_langgraph_orchestration_decision() -> None:
-    """Assert the system map links to the graph-adoption tradeoff record."""
-
-    text = _doc_text()
-
-    assert "ADR-0009" in text
-    assert "adr/0009-langgraph-orchestrator.md" in text
-
-
-def test_architecture_doc_links_runtime_validator_decision() -> None:
-    """Assert the system map links the validator retry/abstain tradeoff record."""
-
-    text = _doc_text()
-
-    assert "ADR-0011" in text
-    assert "adr/0011-runtime-validator.md" in text
-
-
-def test_architecture_doc_links_write_path_governance_decision() -> None:
-    """Assert the system map links the human approval and execute-once decision."""
-
-    text = _doc_text()
-
-    assert "ADR-0010" in text
-    assert "adr/0010-write-path-governance.md" in text
-
-
-def test_architecture_doc_links_governance_schema_migration_decision() -> None:
-    """Assert the system map links the decision about running DDL during a request."""
-
-    text = _doc_text()
-
-    assert "ADR-0012" in text
-    assert "adr/0012-governance-schema-migration.md" in text
-
-
-def test_architecture_doc_links_stale_account_data_decision() -> None:
-    """Assert the system map links the fixture-date comparison decision."""
-
-    text = _doc_text()
-
-    assert "ADR-0014" in text
-    assert "adr/0014-stale-account-data.md" in text
-
-
-def test_architecture_doc_links_offline_judge_decision() -> None:
-    """Assert the system map links the offline judge decision record."""
-
-    text = _doc_text()
-
-    assert "ADR-0015" in text
-    assert "adr/0015-offline-llm-judge.md" in text
-    assert "ADR-0016" in text
-    assert "adr/0016-retrieved-set-judge.md" in text
-
-
-def test_architecture_doc_links_retrieval_ordering_decisions() -> None:
-    """Assert the map links the three accepted retrieval decisions."""
-
-    text = _doc_text()
-
-    assert "ADR-0017" in text
-    assert "adr/0017-retrieval-supersession.md" in text
-    assert "ADR-0018" in text
-    assert "adr/0018-retrieval-rank-fusion.md" in text
-    assert "ADR-0019" in text
-    assert "adr/0019-chunk-summary-retrieval.md" in text
-    assert "ADR-0020" in text
-    assert "adr/0020-postgresql-summary-load-record.md" in text
-    assert "chroma and postgresql loads with local embeddings" in text.lower()
-    assert "hash-mode loads stay plain" in text.lower()
-
-
-def test_architecture_doc_links_saved_improvement_loop_decisions() -> None:
-    """Assert the offline diagnosis and proposal map links every improvement decision record."""
-
-    text = _doc_text()
-
-    assert "ADR-0021" in text
-    assert "adr/0021-self-improvement-loop.md" in text
-    assert "ADR-0023" in text
-    assert "adr/0023-proposal-intent-and-case-views.md" in text
-    assert "ADR-0024" in text
-    assert "adr/0024-planner-prompt-and-plan-review.md" in text
+    section = _section(_doc_text(), "Decision records and further reading")
+    linked = set(re.findall(r"\[[^]]+\]\((adr/[^)]+)\)", section))
+    expected = {
+        f"adr/{path.name}" for path in (PROJECT_ROOT / "docs/adr").glob("[0-9]*.md")
+        if path.name != "0000-adr-template.md"
+    }
+    assert expected
+    assert linked == expected
 
 
 def test_architecture_doc_keeps_the_editable_worksheet_and_legacy_ledger_visible() -> None:
-    """Assert the improvement map names both files a reader must distinguish."""
+    """Distinguish current worksheet events and plans from the older ledger file."""
 
-    offline_maps = _mermaid_blocks(_section(_doc_text(), "when nobody is waiting"))
-    improvement_maps = [map_text for map_text in offline_maps if "review-*.yaml" in map_text]
-
-    assert len(improvement_maps) == 1
-    improvement_map = improvement_maps[0]
-    assert "Review[(dev/loop/review-*.yaml<br/>+ dev/proposals/*)]" in improvement_map
-    assert "LegacyLedger[(dev/loop/ledger.jsonl<br/>loop.py)]" in improvement_map
+    section = " ".join(_section(_doc_text(), "Running the self-improvement loop").split())
+    for claim in (
+        "Only the decision fields are accepted back",
+        "`improvement_loop/data/loop/events.jsonl`",
+        "`improvement_loop/data/proposals/`",
+        "`ledger.py` handles the earlier `ledger.jsonl` flow",
+        "current worksheet flow does not add its events to that older file",
+    ):
+        assert claim in section
 
 
 def test_architecture_doc_shows_the_implementer_branch_and_return_check() -> None:
-    """Assert the offline map describes the approved-plan hand-off without hiding its check."""
+    """Keep the approved brief, protected-file check, and uncommitted result visible."""
 
-    text = _doc_text()
-
-    assert "fix/&lt;case-id&gt; branch" in text
-    assert "returned patch and check" in text
-    assert "improve ingest" in text
-    assert "ADR-0025" in text
+    section = " ".join(_section(_doc_text(), "Running the self-improvement loop").split())
+    for claim in (
+        "Create a clean fix branch and approved brief",
+        "Uncommitted patch on the fix branch",
+        "Reject protected-file edits and invalid branch state",
+        "record the patch and `make check` result",
+        "The commands do not commit or merge",
+    ):
+        assert claim in section
 
 
 def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
@@ -576,63 +517,46 @@ def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
     """Assert each module that does work appears in at least one diagram."""
 
-    mermaid_text = "\n".join(_mermaid_blocks(_doc_text()))
-
-    # why: The two package markers are omitted deliberately - they carry no flow, and the
-    # orphan node that used to satisfy this list existed only for the test. Both stay
-    # pinned by test_architecture_doc_links_contracts_instead_of_repeating_them.
-    for module_name in (
-        "answer.py",
-        "audit.py",
-        "auth.py",
-        "app.py",
-        "cited_chunks.py",
-        "chunk_summaries.py",
-        "chunk_summary_file.py",
-        "cli.py",
-        "config.py",
-        "embeddings.py",
-        "eval.py",
-        "evidence.py",
-        "governance.py",
-        "ingest.py",
-        "judge.py",
-        "diagnose.py",
-        "improve.py",
-        "improvement_artifacts.py",
-        "improvement_proposals.py",
-        "loop.py",
-        "validation.py",
-        "llm.py",
-        "obs.py",
-        "proposals.py",
-        "retrieve.py",
-        "retrieval/chroma_store.py",
-        "retrieval/pgvector_store.py",
-        "retrieval/store.py",
-        "pgvector_migration.py",
-        "migrate_pgvector.py",
-        "schema.py",
-        "tools.py",
-    ):
-        assert module_name in mermaid_text
+    # why: Only rendered labels count; comments and accessibility text cannot hide missing files.
+    visible = "\n".join(
+        line for block in _mermaid_blocks(_doc_text()) for line in block.splitlines()
+        if not line.strip().startswith(("%%", "accDescr:", "title:"))
+    )
+    tokens = set(re.findall(r"[\w/]+\.py", visible))
+    # why: The guide defines bare file names relative to the live package; the offline
+    # package must be explicit so its judge or schema cannot stand in for the live one.
+    mentioned = {
+        token if token.startswith(("src/", "improvement_loop/"))
+        else f"src/{token}" if token.startswith("deploydesk/")
+        else f"src/deploydesk/{token}"
+        for token in tokens
+    }
+    modules = list((PROJECT_ROOT / "src/deploydesk").rglob("*.py"))
+    modules += list((PROJECT_ROOT / "improvement_loop").glob("*.py"))
+    # why: Package markers carry no workflow. Command shims are covered by source links,
+    # except the migration entry point retained from the original diagram check.
+    expected = {
+        path.relative_to(PROJECT_ROOT).as_posix() for path in modules
+        if path.name != "__init__.py"
+    } | {"src/migrate_pgvector.py"}
+    assert expected - mentioned == set(), f"modules missing from diagrams: {expected - mentioned}"
 
 
 def test_architecture_doc_names_the_patch_path_rule_callers() -> None:
     """Assert the artifact helper map names its patch-path rules and direct callers."""
 
-    text = _doc_text()
+    text = _section(_doc_text(), "Module reference")
     module_line = next(
-        line for line in text.splitlines() if "src/deploydesk/improvement_artifacts.py" in line
+        line for line in text.splitlines() if "improvement_loop/artifacts.py" in line
     )
 
     assert "Git patch-file names" in module_line
     assert "frozen eval-data edits" in module_line
     for caller_name in (
-        "eval.py",
         "diagnose.py",
-        "improvement_proposals.py",
-        "loop.py",
+        "improve.py",
+        "proposals.py",
+        "ledger.py",
         "schema.py",
     ):
         assert caller_name in module_line

@@ -3,12 +3,12 @@ PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
 PGVECTOR_COMPOSE_PROJECT ?= deploydesk-pgvector-test
 PGVECTOR_REPORT_DIR ?= /tmp/deploydesk-pgvector-reports
+DIAGRAM_SOURCES := $(shell git ls-files 'docs/*.md' 'README.md' '*.mmd')
 
-.PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck check
+.PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck diagrams check improvement-test improvement-check
 
 test:
 	$(PYTHON) -m pytest -q
-	$(PYTHON) -m src.improve regression
 
 migrate-governance:
 	$(PYTHON) -m src.governance
@@ -38,4 +38,18 @@ lint:
 typecheck:
 	$(PYTHON) -m mypy src
 
+diagrams:
+	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
+
 check: lint typecheck test
+
+# why: The self-improvement loop is a separate top-level package with its own gate, so the
+# agentic `check` never runs loop code. Run this to check the loop and its closed-case regression.
+improvement-test:
+	$(PYTHON) -m pytest -q improvement_loop/tests
+	$(PYTHON) -m improvement_loop.improve regression
+
+improvement-check:
+	$(PYTHON) -m ruff check improvement_loop
+	$(PYTHON) -m mypy improvement_loop --exclude 'improvement_loop/tests/'
+	$(MAKE) improvement-test

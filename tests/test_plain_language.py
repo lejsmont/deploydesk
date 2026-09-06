@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._repo_files import repo_markdown
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 AGENTS_DOC = PROJECT_ROOT / "AGENTS.md"
 RULE_HEADING = "## Plain language"
@@ -34,7 +36,7 @@ SEALED_MILESTONES = (
     "milestone-04-ring3-orchestration-governance.md",
 )
 # why: The generated case view copies saved judge reasons, which must stay word-for-word readable.
-GENERATED_CASE_VIEW = PROJECT_ROOT / "dev" / "loop" / "cases.md"
+GENERATED_CASE_VIEW = PROJECT_ROOT / "improvement_loop" / "data" / "loop" / "cases.md"
 
 # why: Single-star italics only; the rule text also uses ** for bold, which must not match.
 ITALIC_SPAN = re.compile(r"(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)")
@@ -181,9 +183,12 @@ def _checked_markdown() -> Iterator[Path]:
         Repository-root docs plus everything under `docs/` and `dev/`, minus sealed records.
     """
 
-    paths = [*sorted(PROJECT_ROOT.glob("*.md"))]
-    for folder in ("docs", "dev"):
-        paths.extend(sorted((PROJECT_ROOT / folder).rglob("*.md")))
+    owned = ("docs", "dev", "improvement_loop")
+    paths = [
+        path
+        for path in repo_markdown()
+        if path.parent == PROJECT_ROOT or path.relative_to(PROJECT_ROOT).parts[0] in owned
+    ]
     for path in paths:
         number = ADR_NUMBER.match(path.name)
         # why: 0000 is the live template every new ADR is copied from, so it is never sealed.
@@ -192,6 +197,18 @@ def _checked_markdown() -> Iterator[Path]:
         if path.name in SEALED_MILESTONES:
             continue
         yield path
+
+
+def test_the_word_list_skips_installed_packages() -> None:
+    """Assert an installed tool's own documents stay out of our word list."""
+
+    checked = {path.as_posix() for path in _checked_markdown()}
+    assert not [p for p in checked if "node_modules" in p], (
+        "an installed package's documents are being checked against our word list"
+    )
+    assert not [p for p in checked if "/mermaid-c4/" in p], (
+        "vendored documents are being checked against our word list"
+    )
 
 
 def _readable_text(path: Path) -> str:
@@ -355,7 +372,7 @@ def test_every_file_names_the_concrete_thing() -> None:
     """Assert no comment, docstring, or Markdown line uses a word AGENTS.md rules out."""
 
     found: list[str] = []
-    for folder in ("src", "tests"):
+    for folder in ("src", "tests", "improvement_loop"):
         for path in sorted((PROJECT_ROOT / folder).rglob("*.py")):
             for line, prose in _python_prose(path):
                 found.extend(_offences(prose, line, path))

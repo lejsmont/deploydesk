@@ -353,7 +353,7 @@ The build creates its own copy of the search index from the policy documents,
 so you don't need to run `python3 -m src.ingest` first and it won't pick up your
 local `.chroma` folder.
 
-The deployment command selects PostgreSQL, so the deployed service never reads the baked local
+The deployment command selects PostgreSQL, so the deployed service never reads the built-in local
 index. The Dockerfile keeps that fallback index plain and hash-mode, avoiding a local-model
 download during every image build.
 
@@ -519,9 +519,11 @@ python3 -m pip install -e ".[dev]"
 make check
 ```
 
-After a person closes an improvement case, this also runs the closed-case file at
-`evals/datasets/regression_cases.jsonl` with the stand-in answerer. Before the first case closes,
-the file has no rows and that part reports that there is nothing to run.
+This is the agent's gate only; it runs no self-improvement loop code. The loop has its own gate,
+`make improvement-check`, which runs the loop's tests and then its closed-case file at
+`improvement_loop/data/regression_cases.jsonl` with the stand-in answerer. Before the first case
+closes, that file has no rows and the run reports that there is nothing to run. See
+[the self-improvement loop section](#the-self-improvement-loop) below.
 
 ### 1a. Running the pieces separately
 
@@ -530,7 +532,8 @@ If you'd rather run one part at a time:
 ```bash
 make lint       # code style, via ruff
 make typecheck  # type checking, via mypy
-make test       # pytest, then the closed-case regression set
+make test       # pytest (the agent's tests only)
+make diagrams   # checks Mermaid diagrams in tracked Markdown and .mmd files
 ```
 
 ### 1b. If your virtual environment isn't in `.venv`
@@ -600,7 +603,7 @@ This frees port 5432 for `docker compose up -d db`.
 
 ## Test option 3 — Quality scores with a fake model
 
-These runs use a stand-in model with known-correct answers baked in. That makes
+These runs use a stand-in model with known-correct answers built in. That makes
 them free, fast, and identical every time — so they can catch it when a change
 breaks something. They test the machinery around the model: document retrieval,
 citations, tool calls, escalation, and output format.
@@ -914,32 +917,50 @@ python3 -m src.validate report \
 
 What each comparison found is recorded in [`LEARNINGS.md`](LEARNINGS.md).
 
+## The self-improvement loop
+
+The self-improvement loop is an offline, occasionally-run check on the live agent's answer quality.
+It reads saved eval and judge results, classifies a repeated failure, and walks that one case
+through propose → approve → implement → measure → close, stopping at a person before anything ships.
+
+It is a separate program in the `improvement_loop/` folder. Running the agent, or its `make check`
+gate, never touches it; the loop has its own gate, `make improvement-check`. You do not need the
+loop to run or test the agent. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#running-the-self-improvement-loop) for the full flow diagram and
+[ADR-0028](docs/adr/0028-detach-self-improvement-loop.md) for why it is kept separate.
+
+You do not run the loop with one command: each stage stops for a person, so it is a short sequence
+of commands with a review between them. At any point, `python3 -m improvement_loop.improve next`
+prints every open case, who needs to act, and the exact command they run.
+
+The steps below follow one case all the way from a finished live run to a closed, re-tested fix.
+
 **Optional step 10.** Classify one finished live run before planning a repository change.
 Diagnosis reads the saved eval and judge files. It does not call a model, run the agent, or run a
 tool. It writes a JSONL file of fixed failure classes and a Markdown view beside it.
 
 ```bash
-python3 -m src.diagnose \
+python3 -m improvement_loop.diagnose \
   --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl \
   --judge evals/results/YYYY-MM-DD-judge.jsonl \
   --report
 ```
 
-`src.diagnose` can read a file with more than one runner when you add `--runner <name>` to choose
+`improvement_loop.diagnose` can read a file with more than one runner when you add `--runner <name>` to choose
 the saved answers that the judge reviewed.
 
 Make a review worksheet for the diagnosed cases. The command writes the question, saved answer,
 judge reason, diagnosis evidence, and recommended change kind for each case. It does not call a
-model, apply code, or change the frozen eval data. `src.improve scan` requires a single-runner
+model, apply code, or change the frozen eval data. `improvement_loop.improve scan` requires a single-runner
 result file and has no `--runner` option.
 
 ```bash
-python3 -m src.improve scan \
+python3 -m improvement_loop.improve scan \
   --results evals/results/YYYY-MM-DD-live.jsonl \
   --judge evals/results/YYYY-MM-DD-judge.jsonl
 ```
 
-Open the new `dev/loop/review-YYYY-MM-DD.yaml` file and fill `decision` for every case. Each
+Open the new `improvement_loop/data/loop/review-YYYY-MM-DD.yaml` file and fill `decision` for every case. Each
 `decision` starts as `TODO: set to approved or rejected`; replace it with `approved` or `rejected`.
 Leave `comment` empty or write one sentence if the later planner needs direction. The command reads
 only `case_id`, `proposal_id`, `decision`, and `comment`; it ignores edits to the displayed evidence
@@ -947,12 +968,12 @@ and writes the decision date itself. It refuses a worksheet with a `TODO` value 
 than `approved` or `rejected`.
 
 ```bash
-python3 -m src.improve decide
-python3 -m src.improve view
+python3 -m improvement_loop.improve decide
+python3 -m improvement_loop.improve view
 ```
 
-`dev/loop/events.jsonl` adds diagnosis and recommendation-decision rows. The command generates
-`dev/loop/cases.jsonl` and `dev/loop/cases.md` from those rows, so one case has one view even if a
+`improvement_loop/data/loop/events.jsonl` adds diagnosis and recommendation-decision rows. The command generates
+`improvement_loop/data/loop/cases.jsonl` and `improvement_loop/data/loop/cases.md` from those rows, so one case has one view even if a
 later saved run starts another improvement attempt. A later planner writes a change request only
 after a person approves the recommendation. Scanning the same saved run again writes a new
 worksheet with only cases that still need a recommendation decision; it never adds another
@@ -969,15 +990,15 @@ If this Codex version has no custom prompts, open
 [`dev/prompts/codex/dd-plan.md`](dev/prompts/codex/dd-plan.md), paste its contents into a new
 session, and add the case id. The shared procedure reads the saved judge reason and the person's
 comment, then writes a plan with one change kind, an implementer prompt, and one expected frozen-set
-rate. It writes JSON and Markdown under `dev/proposals/` and adds a `planned` row; it does not write
+rate. It writes JSON and Markdown under `improvement_loop/data/proposals/` and adds a `planned` row; it does not write
 code or a patch.
 
 The person then reviews the plan before any implementation starts:
 
 ```bash
-python3 -m src.improve approve-plan --case <case-id> --decision approved
+python3 -m improvement_loop.improve approve-plan --case <case-id> --decision approved
 # Or send it back with a reason:
-python3 -m src.improve approve-plan --case <case-id> --decision rejected --comment "Explain what the next plan must change."
+python3 -m improvement_loop.improve approve-plan --case <case-id> --decision rejected --comment "Explain what the next plan must change."
 ```
 
 A rejected plan adds a `plan_rejected` row and lets the planner write another plan for the same
@@ -990,7 +1011,7 @@ adds the saved question and answer, the two free checks, and the four paths the 
 not change.
 
 ```bash
-python3 -m src.improve brief --case <case-id>
+python3 -m improvement_loop.improve brief --case <case-id>
 ```
 
 To add the shared implementer prompt to Codex, run this once from the repository root, start a new
@@ -1008,12 +1029,12 @@ uncommitted. The mock runner only shows that the fixed checks still run; the lat
 measures whether the change helped.
 
 Back on that checked-out branch, record what came back before reviewing it. `ingest` refuses changes
-below `evals/datasets/`, `evals/labels/`, `evals/results/`, or `dev/loop/`, refuses a branch already
+below `evals/datasets/`, `evals/labels/`, `evals/results/`, or `improvement_loop/data/`, refuses a branch already
 merged into `master`, runs `make check` again, and saves the returned patch, changed-file list, and
 quality-gate result. It does not commit or merge anything.
 
 ```bash
-python3 -m src.improve ingest --case <case-id>
+python3 -m improvement_loop.improve ingest --case <case-id>
 git diff master
 ```
 
@@ -1024,7 +1045,7 @@ results, then compare it with the saved run from before the change.
 
 ```bash
 make eval-live
-python3 -m src.improve measure --case <case-id> \
+python3 -m improvement_loop.improve measure --case <case-id> \
   --before evals/results/YYYY-MM-DD-before-live.jsonl \
   --after evals/results/YYYY-MM-DD-after-live.jsonl
 ```
@@ -1037,29 +1058,29 @@ single predicted rate. They can ask the planner for another plan, or close the c
 sentence the fixed answer must contain:
 
 ```bash
-python3 -m src.improve replan --case <case-id> \
+python3 -m improvement_loop.improve replan --case <case-id> \
   --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" \
   --expected-metric <name> --expected-effect increase|decrease
 
-python3 -m src.improve close --case <case-id> \
+python3 -m improvement_loop.improve close --case <case-id> \
   --reviewer-answer-requirement "<sentence>"
-python3 -m src.improve next
+python3 -m improvement_loop.improve next
 ```
 
-Only a final close appends a label to `evals/datasets/regression_cases.jsonl`; it never changes the
+Only a final close appends a label to `improvement_loop/data/regression_cases.jsonl`; it never changes the
 frozen comparison file. The required reviewer sentence travels with the new regression case into a
 later paid judge run. For retrieval, tool, and escalation failures, closing also requires that the
 chosen case moved from failed to passed in the paid comparison and that its free check passes now.
 For an answer-meaning failure, the first close writes one pending case named
-`dev/loop/pending-regression-<case-id>.jsonl` instead. The person then runs these commands and
+`improvement_loop/data/loop/pending-regression-<case-id>.jsonl` instead. The person then runs these commands and
 repeats close with the saved judge result:
 
 ```bash
-python3 -m src.eval --dataset dev/loop/pending-regression-<case-id>.jsonl \
+python3 -m src.eval --dataset improvement_loop/data/loop/pending-regression-<case-id>.jsonl \
   --runner product_live --report --results-json /tmp/deploydesk-regression-live.jsonl
-python3 -m src.judge --results /tmp/deploydesk-regression-live.jsonl \
+python3 -m improvement_loop.judge --results /tmp/deploydesk-regression-live.jsonl \
   --judge-results-json /tmp/deploydesk-regression-judge.jsonl
-python3 -m src.improve close --case <case-id> \
+python3 -m improvement_loop.improve close --case <case-id> \
   --reviewer-answer-requirement "<sentence>" \
   --after-judge /tmp/deploydesk-regression-judge.jsonl
 ```
@@ -1067,14 +1088,14 @@ python3 -m src.improve close --case <case-id> \
 The stand-in check still grades only the existing retrieval, citation, tool, and escalation labels;
 the paid judge records whether the answer met the reviewer sentence.
 
-For a command check that must not create `dev/loop/` or `dev/proposals/`, set
+For a command check that must not create `improvement_loop/data/loop/` or `improvement_loop/data/proposals/`, set
 `IMPROVEMENT_LOOP_DIR` to a scratch `loop` directory outside this repository. The command writes
 the worksheet, events, and case views there; the planner writes its JSON and Markdown to the paired
 scratch `proposals` directory. Leave the setting empty for the normal repository location.
 
 ```bash
 IMPROVEMENT_LOOP_DIR=/tmp/deploydesk-improvement/loop \
-  python3 -m src.improve scan \
+  python3 -m improvement_loop.improve scan \
     --results evals/results/YYYY-MM-DD-live.jsonl \
     --judge evals/results/YYYY-MM-DD-judge.jsonl
 ```
@@ -1164,7 +1185,7 @@ read from the environment — no secret ever belongs in the source code.
 | `DATABASE_URL` | using Postgres, or handling action requests | Postgres connection string |
 | `EMBEDDINGS` | optional | `hash` (fast and fake, the default) or `local` (the real model) |
 | `EMBEDDING_MODEL_CACHE` | optional | Where the downloaded embedding model is stored; defaults to `.fastembed` |
-| `IMPROVEMENT_LOOP_DIR` | optional | Scratch loop directory outside this repository for `src.improve`; the default is `dev/loop` |
+| `IMPROVEMENT_LOOP_DIR` | optional | Scratch loop directory outside this repository for `improvement_loop.improve`; the default is `improvement_loop/data/loop` |
 | `RETRIEVE_K` | optional | How many document chunks to pull in per question; defaults to `8`. This count is load-bearing: changing it changes the evidence the answerer can see. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
@@ -1362,22 +1383,24 @@ A quick reference for every command mentioned above.
 | `python3 -m src.eval --runner product_mock` | Scores the agent against every case in `evals/datasets/ring1_cases.jsonl`, using a stand-in model |
 | `python3 -m src.eval --report` | Scores the agent and the baseline over every dataset case, and saves a UTC-timestamped Markdown report plus inspectable per-case JSONL in `evals/results/` |
 | `python3 -m src.eval --use-loaded-index --report` | Checks and scores the index already on disk, then reports the load file and hash without replacing that index first. |
-| `python3 -m src.diagnose --results <path> --judge <path> --runner <name> --report` | Classifies saved eval failures from trace, code checks, and saved judge verdicts. Calls no model. Use `--runner` only for a multi-runner result file. |
-| `python3 -m src.improve scan --results <path> --judge <path>` | Writes one YAML worksheet and diagnosis rows from saved eval and judge results. It calls no model. |
-| `python3 -m src.improve decide` | Reads one completed YAML worksheet and records dated recommendation decisions. |
-| `python3 -m src.improve plan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a planner's words-only plan for an approved recommendation, then records its planned event. |
-| `python3 -m src.improve approve-plan --case <case-id> --decision approved\|rejected [--comment "<text>"]` | Records the person's approval or rejection of the most recent plan. A rejection needs a comment. |
-| `python3 -m src.improve brief --case <case-id>` | From clean `master`, creates and selects `fix/<case-id>`, then writes the approved prompt and saved failure for the implementer. |
-| `python3 -m src.improve ingest --case <case-id>` | Checks the returned branch diff, saves its patch and quality-gate result as an implemented event, and does not commit or merge it. |
-| `python3 -m src.improve measure --case <case-id> --before <path> --after <path>` | Compares two saved full comparison runs, records all six before-and-after rates and changed cases, and prints the free regression result. |
-| `python3 -m src.improve replan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a new planner proposal after a person sends a measured case back. |
-| `python3 -m src.improve close --case <case-id> --reviewer-answer-requirement "<sentence>" [--after-judge <path>]` | Adds a code-check case to the regression file, or completes an answer-meaning case after the paid judge passes its reviewer-sentence check. |
-| `python3 -m src.improve next` | Lists every open case, who needs to act, and its next command. |
-| `python3 -m src.improve regression` | Runs closed regression cases with the free label-backed answerer and returns failure when any case fails. |
-| `python3 -m src.improve view` | Rebuilds the per-case JSONL and Markdown views from `dev/loop/events.jsonl`. |
-| `python3 -m src.improvement_proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `src.loop` for older patch-first proposal records. |
-| `python3 -m src.loop --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `dev/loop/ledger.jsonl`; it does not read the newer worksheet events. |
-| `make check` | Lint + type check + tests, including closed regression cases when the file has rows |
+| `python3 -m improvement_loop.diagnose --results <path> --judge <path> --runner <name> --report` | Classifies saved eval failures from trace, code checks, and saved judge verdicts. Calls no model. Use `--runner` only for a multi-runner result file. |
+| `python3 -m improvement_loop.improve scan --results <path> --judge <path>` | Writes one YAML worksheet and diagnosis rows from saved eval and judge results. It calls no model. |
+| `python3 -m improvement_loop.improve decide` | Reads one completed YAML worksheet and records dated recommendation decisions. |
+| `python3 -m improvement_loop.improve plan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a planner's words-only plan for an approved recommendation, then records its planned event. |
+| `python3 -m improvement_loop.improve approve-plan --case <case-id> --decision approved\|rejected [--comment "<text>"]` | Records the person's approval or rejection of the most recent plan. A rejection needs a comment. |
+| `python3 -m improvement_loop.improve brief --case <case-id>` | From clean `master`, creates and selects `fix/<case-id>`, then writes the approved prompt and saved failure for the implementer. |
+| `python3 -m improvement_loop.improve ingest --case <case-id>` | Checks the returned branch diff, saves its patch and quality-gate result as an implemented event, and does not commit or merge it. |
+| `python3 -m improvement_loop.improve measure --case <case-id> --before <path> --after <path>` | Compares two saved full comparison runs, records all six before-and-after rates and changed cases, and prints the free regression result. |
+| `python3 -m improvement_loop.improve replan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a new planner proposal after a person sends a measured case back. |
+| `python3 -m improvement_loop.improve close --case <case-id> --reviewer-answer-requirement "<sentence>" [--after-judge <path>]` | Adds a code-check case to the regression file, or completes an answer-meaning case after the paid judge passes its reviewer-sentence check. |
+| `python3 -m improvement_loop.improve next` | Lists every open case, who needs to act, and its next command. |
+| `python3 -m improvement_loop.improve regression` | Runs closed regression cases with the free label-backed answerer and returns failure when any case fails. |
+| `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
+| `python3 -m improvement_loop.proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `improvement_loop.ledger` for older patch-first proposal records. |
+| `python3 -m improvement_loop.ledger --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `improvement_loop/data/loop/ledger.jsonl`; it does not read the newer worksheet events. |
+| `make check` | Lint + type check + the agent's tests (no self-improvement loop code runs) |
+| `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |
+| `make improvement-check` | The self-improvement loop's own gate: its lint, type check, tests, and closed-case regression |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
 

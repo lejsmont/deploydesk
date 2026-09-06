@@ -1,0 +1,44 @@
+---
+title: DeployDesk · C4 Level 3 — Components of the Cloud Run container
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 45, "rankSpacing": 85}}}%%
+flowchart LR
+  accDescr: Routes check the API key, then run the answer graph. The graph reads evidence and account facts, drafts once through the model client, and the answer check either returns the draft or sends it back.
+  caller(["<b>Support agent or operator</b><br><i>[Person]</i><br>Arrives over HTTPS with<br>an API key."])
+
+  subgraph container ["Cloud Run service · one container"]
+    direction LR
+    routes["<b>Routes</b><br><i>[app.py, FastAPI]</i><br>One entry point per action.<br>Rejects before doing work."]
+    authc["<b>API-key check</b><br><i>[auth.py]</i><br>Constant-time comparison,<br>then a per-key rate limit."]
+    answerGraph["<b>Answer graph</b><br><i>[answer.py, LangGraph]</i><br>plan → act → observe, capped<br>at three look-ups, then one draft."]
+    search["<b>Policy search</b><br><i>[retrieve.py]</i><br>Ranks chunks and returns the<br>ids the answer must cite."]
+    lookups["<b>Account look-ups</b><br><i>[tools.py]</i><br>Two read-only tools behind<br>an allowlist. Never writes."]
+    drafting["<b>Model client</b><br><i>[llm.py]</i><br>One provider call per answer,<br>with a bounded JSON repair."]
+    checker["<b>Answer check</b><br><i>[validate]</i><br>Ordinary code. Rejects an<br>unsupported draft, or abstains."]
+    writes["<b>Proposal + audit</b><br><i>[proposals.py, audit.py]</i><br>Saves a change that waits, and<br>an append-only history row."]
+  end
+
+  stores[("<b>Policy chunks and<br>account records</b><br><i>[Chroma / pgvector / JSONL]</i>")]
+  llm[["<b>LLM provider</b><br><i>[External system]</i>"]]
+
+  caller -- "<i>[HTTPS]</i>" --> routes
+  routes -- "Checks every request" --> authc
+  routes -- "Runs one question" --> answerGraph
+  routes -- "Approves one change" --> writes
+  answerGraph -- "Asks for evidence" --> search
+  answerGraph -- "Asks for account facts" --> lookups
+  answerGraph -- "Drafts from evidence only" --> drafting
+  answerGraph -- "Checks every draft" --> checker
+  search -- "Reads chunks" --> stores
+  lookups -- "Reads records" --> stores
+  drafting -- "One call per answer" --> llm
+
+  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  classDef component fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
+  class caller person
+  class routes,authc,answerGraph,search,lookups,drafting,checker,writes component
+  class stores datastore
+  class llm external
+  style container fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4

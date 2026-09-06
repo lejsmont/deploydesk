@@ -197,25 +197,25 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "Re-run a failed-tail pass" in text
     assert "writes a `-2` suffix" in text
     assert "python3 -m src.validate sample" in text
-    assert "python3 -m src.diagnose" in text
-    assert "python3 -m src.improve scan" in text
-    assert "python3 -m src.improve decide" in text
-    assert "python3 -m src.improve plan" in text
-    assert "python3 -m src.improve approve-plan" in text
-    assert "python3 -m src.improve brief" in text
-    assert "python3 -m src.improve ingest" in text
-    assert "python3 -m src.improve view" in text
+    assert "python3 -m improvement_loop.diagnose" in text
+    assert "python3 -m improvement_loop.improve scan" in text
+    assert "python3 -m improvement_loop.improve decide" in text
+    assert "python3 -m improvement_loop.improve plan" in text
+    assert "python3 -m improvement_loop.improve approve-plan" in text
+    assert "python3 -m improvement_loop.improve brief" in text
+    assert "python3 -m improvement_loop.improve ingest" in text
+    assert "python3 -m improvement_loop.improve view" in text
     assert "dev/prompts/codex/dd-plan.md" in text
     assert "dev/prompts/codex/dd-implement.md" in text
     assert "${CODEX_HOME:-$HOME/.codex}/prompts" in text
     assert "If this Codex version has no custom prompts" in text
     assert "git diff master" in text
-    assert "python3 -m src.improvement_proposals" in text
+    assert "python3 -m improvement_loop.proposals" in text
     assert "--implementer-prompt \"<text>\"" in text
     assert "--expected-effect increase\\|decrease" in text
-    assert "python3 -m src.loop" in text
-    assert "dev/loop/ledger.jsonl" in text
-    assert "dev/loop/events.jsonl" in text
+    assert "python3 -m improvement_loop.ledger" in text
+    assert "improvement_loop/data/loop/ledger.jsonl" in text
+    assert "improvement_loop/data/loop/events.jsonl" in text
     assert "IMPROVEMENT_LOOP_DIR" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.meta.json" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.jsonl" in text
@@ -227,7 +227,7 @@ def test_readme_says_improve_scan_needs_a_single_runner_result_file() -> None:
 
     text = README.read_text(encoding="utf-8")
     scan_section = text[
-        text.index("Make a review worksheet") : text.index("python3 -m src.improve decide")
+        text.index("Make a review worksheet") : text.index("python3 -m improvement_loop.improve decide")
     ]
 
     assert "YYYY-MM-DD-live.jsonl" in scan_section

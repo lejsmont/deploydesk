@@ -1,0 +1,32 @@
+---
+title: DeployDesk · C4 Level 1 — System context
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 55, "rankSpacing": 90}}}%%
+flowchart LR
+  accDescr: Two operational roles and one engineer talk to the support desk. The desk and the offline eval loop both call one external model provider. Only the operator can release a change.
+  support(["<b>Support agent</b><br><i>[Person]</i><br>Asks billing questions.<br>Cannot change an account."])
+  operator(["<b>Billing operator</b><br><i>[Person]</i><br>The only role that can<br>let a change run."])
+  engineer(["<b>DeployDesk engineer</b><br><i>[Person]</i><br>Runs evals by hand,<br>with nobody waiting."])
+
+  desk["<b>DeployDesk support desk</b><br><i>[Software system]</i><br>Answers billing questions from<br>synthetic policy documents, with<br>citations. A change request becomes<br>a row that waits for a person."]
+
+  subgraph offline ["Developer workstation · not deployed"]
+    loop["<b>Evals and the fix loop</b><br><i>[Software system]</i><br>Grades saved answers, sorts each<br>failure into one of six classes,<br>and turns a repeated failure into<br>a change a person approves."]
+  end
+
+  llm[["<b>LLM provider</b><br><i>[External system]</i><br>Anthropic or an OpenAI-compatible<br>API. One call per answer."]]
+
+  support -- "Asks a question,<br>gets a cited answer<br><i>[HTTPS + API key]</i>" --> desk
+  operator -- "Approves or rejects<br>one saved change<br><i>[HTTPS + API key]</i>" --> desk
+  engineer -- "Runs every step by hand<br><i>[make targets]</i>" --> loop
+  loop -- "Re-runs the answer code<br>against saved files<br><i>[Python import]</i>" --> desk
+  desk -- "Drafts one answer<br><i>[provider SDK]</i>" --> llm
+  loop -- "Grades saved answers<br><i>[provider SDK]</i>" --> llm
+
+  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  classDef focus fill:#124E8C,stroke:#7DD3FC,stroke-width:2px,color:#ffffff
+  classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
+  class support,operator,engineer person
+  class desk,loop focus
+  class llm external
+  style offline fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4

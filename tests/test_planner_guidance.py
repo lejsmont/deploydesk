@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests._repo_files import is_vendored
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = PROJECT_ROOT / "dev" / "skills"
 FORBIDDEN_SKILL_NAMES = (
@@ -24,6 +26,8 @@ def test_skills_name_no_coding_assistant_or_vendor() -> None:
     """Assert every shared procedure stays usable by any coding assistant."""
 
     for skill_path in sorted(SKILL_DIR.rglob("*.md")):
+        if is_vendored(skill_path):
+            continue
         skill_text = skill_path.read_text(encoding="utf-8")
         for forbidden_name in FORBIDDEN_SKILL_NAMES:
             assert forbidden_name not in skill_text, f"{skill_path} names {forbidden_name}"

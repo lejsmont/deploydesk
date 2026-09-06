@@ -1,0 +1,20 @@
+name: diagrams
+on:
+  pull_request:
+    paths: ['**/*.mmd', '**/*.md']
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: npm }
+      - run: bash setup.sh
+      - run: node tools/verify.mjs $(git ls-files '*.mmd' 'docs/*.md' 'README.md')
+      # Renders are worth keeping: a reviewer can open the light/dark pair
+      # without checking the branch out.
+      - if: always()
+        run: node tools/verify.mjs --render .diagram-renders $(git ls-files '*.mmd' 'docs/*.md') || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: diagram-renders, path: .diagram-renders/ }

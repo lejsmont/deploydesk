@@ -1,0 +1,12 @@
+---
+title: Two roles a colourblind reader cannot separate
+---
+flowchart LR
+  accDescr: Slate and plum collapse under protanopia.
+  a["<b>Offline job</b><br><i>[Python]</i><br>Runs by hand."]
+  b[["<b>Provider</b><br><i>[External system]</i><br>Called once."]]
+  a -- "Calls once" --> b
+  classDef offline fill:#5A6472,stroke:#D7DDE5,stroke-width:2px,color:#ffffff
+  classDef external fill:#7A4585,stroke:#E9D5FF,stroke-width:2px,color:#ffffff
+  class a offline
+  class b external

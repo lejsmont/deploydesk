@@ -19,7 +19,7 @@ def test_pyproject_configures_dev_quality_tools() -> None:
     assert any(dependency.startswith("pytest==") for dependency in dev_dependencies)
 
     assert pyproject["tool"]["ruff"]["target-version"] == "py312"
-    assert pyproject["tool"]["mypy"]["files"] == ["src"]
+    assert pyproject["tool"]["mypy"]["files"] == ["src", "improvement_loop"]
     assert pyproject["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests"]
     assert pyproject["tool"]["pytest"]["ini_options"]["addopts"] == "-q"
 
@@ -37,10 +37,19 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
         "eval-live",
         "lint",
         "typecheck",
+        "diagrams",
         "check",
+        "improvement-test",
+        "improvement-check",
     ):
         assert target in phony_line.split()
-    assert "test:\n\t$(PYTHON) -m pytest -q\n\t$(PYTHON) -m src.improve regression" in makefile
+    # why: the loop's closed-case regression left the agentic gate; it now has its own target.
+    assert "test:\n\t$(PYTHON) -m pytest -q\n" in makefile
+    assert "src.improve regression" not in makefile
+    assert (
+        "improvement-test:\n\t$(PYTHON) -m pytest -q improvement_loop/tests\n"
+        "\t$(PYTHON) -m improvement_loop.improve regression"
+    ) in makefile
     assert "migrate-governance:\n\t$(PYTHON) -m src.governance" in makefile
     assert "migrate-pgvector:\n\t$(PYTHON) -m src.migrate_pgvector" in makefile
     assert (
@@ -49,6 +58,8 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     ) in makefile
     assert "lint:\n\t$(PYTHON) -m ruff check ." in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
+    assert "DIAGRAM_SOURCES := $(shell git ls-files 'docs/*.md' 'README.md' '*.mmd')" in makefile
+    assert "diagrams:\n\t@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)" in makefile
     check_line = next(line for line in makefile.splitlines() if line.startswith("check:"))
     check_dependencies = check_line.split(":", maxsplit=1)[1].split()
     assert check_dependencies == ["lint", "typecheck", "test"]
@@ -109,3 +120,4 @@ def test_readme_documents_quality_gate_commands() -> None:
     assert "make lint" in readme
     assert "make typecheck" in readme
     assert "make test" in readme
+    assert "make diagrams" in readme

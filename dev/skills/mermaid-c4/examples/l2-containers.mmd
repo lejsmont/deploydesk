@@ -1,0 +1,45 @@
+---
+title: DeployDesk · C4 Level 2 — Containers
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 95}}}%%
+flowchart LR
+  accDescr: An HTTP surface and an answer agent share one Cloud Run container alongside two in-image stores. Approval tables live in Cloud SQL. The model provider is external.
+  support(["<b>Support agent</b><br><i>[Person]</i><br>Asks billing questions."])
+  operator(["<b>Billing operator</b><br><i>[Person]</i><br>Approves or rejects<br>one saved change."])
+
+  subgraph gcp ["Google Cloud"]
+    direction LR
+    subgraph run ["Cloud Run service · one container"]
+      direction TB
+      api["<b>HTTP surface</b><br><i>[FastAPI, Python]</i><br>Checks the API key, then hands<br>the question to the agent."]
+      agent["<b>Answer agent</b><br><i>[LangGraph, Python]</i><br>plan → act → observe, at most<br>three look-ups, then one draft."]
+      fixtures[("<b>Account records</b><br><i>[JSONL in the image]</i><br>What the read-only tools<br>return. Synthetic data.")]
+      chroma[("<b>Policy chunk store</b><br><i>[Chroma in-image, or pgvector]</i><br>The same chunks either way.<br>One setting picks the backend.")]
+      api -- "Hands over the question" --> agent
+      agent -- "Reads account facts" --> fixtures
+      agent -- "Searches for evidence" --> chroma
+    end
+    subgraph sql ["Cloud SQL for PostgreSQL"]
+      direction LR
+      governance[("<b>Approval tables</b><br><i>[Postgres]</i><br>Proposed changes and their<br>history. Rows are never edited.")]
+    end
+  end
+
+  llm[["<b>LLM provider</b><br><i>[External system]</i><br>Anthropic or an OpenAI-compatible<br>API. One call per answer."]]
+
+  support -- "Asks a question<br><i>[POST /query]</i>" --> api
+  operator -- "Approves one change<br><i>[POST /proposals/../approve]</i>" --> api
+  agent -- "Saves a row that waits<br><i>[SQL]</i>" --> governance
+  agent -- "Drafts one answer<br><i>[provider SDK]</i>" --> llm
+
+  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
+  class support,operator person
+  class api,agent container
+  class fixtures,chroma,governance datastore
+  class llm external
+  style gcp fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
+  style run fill:none,stroke:#6E7781,stroke-width:1px
+  style sql fill:none,stroke:#6E7781,stroke-width:1px
