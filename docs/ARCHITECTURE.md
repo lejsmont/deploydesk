@@ -933,7 +933,8 @@ and judge files described above; it does not run inside a support request.
   paths include evaluation inputs, saved results, human labels, and improvement history.
   The commands do not commit or merge.
 - **`improve measure`:** compares complete before-and-after runs on the unchanged 53-case
-  `evals/datasets/ring1_cases.jsonl`. The regression dataset is kept separate.
+  `evals/datasets/comparison_53.jsonl`. Agent evaluations use the growing
+  `evals/datasets/ring1_cases.jsonl`; the regression dataset is kept separate.
 - **`improve close`:** records a corrected case in `improvement_loop/data/regression_cases.jsonl`.
   An answer-meaning case first writes a pending input for a human-run live evaluation and
   `improvement_loop.judge`; the latter adds the reviewer's required-answer check to the base judge.
@@ -1269,7 +1270,8 @@ The diagrams show structure; these records explain the choices behind it.
   [case views](adr/0023-proposal-intent-and-case-views.md),
   [planner review](adr/0024-planner-prompt-and-plan-review.md),
   [returned patch checks](adr/0025-implementer-branch-and-return-check.md),
-  [separate datasets](adr/0027-separate-regression-and-comparison-sets.md), and
+  [separate datasets](adr/0027-separate-regression-and-comparison-sets.md),
+  [fixed comparison input](adr/0030-fixed-comparison-dataset.md), and
   [separate package](adr/0028-detach-self-improvement-loop.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [current quality gaps](../README.md#where-it-currently-falls-short).

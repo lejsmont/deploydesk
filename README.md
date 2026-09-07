@@ -1051,10 +1051,15 @@ git diff master
 Review that diff against the approved plan. A person decides whether to commit it; the next task
 measures an approved change against the frozen comparison run. **The next command calls a paid
 model, so a person runs it deliberately.** Keep the resulting JSONL file beside the other saved
-results, then compare it with the saved run from before the change.
+results, then compare it with the saved run from before the change. Both runs use
+`evals/datasets/comparison_53.jsonl`, the fixed copy used for loop before/after numbers.
+Count its cases with `wc -l < evals/datasets/comparison_53.jsonl`; each case uses the paid
+agent calls described above. Ordinary agent evaluations continue to score
+`evals/datasets/ring1_cases.jsonl`, which may grow.
+`EVAL_DATASET` selects a different input for `make eval-live`; it defaults to that growing file.
 
 ```bash
-make eval-live
+EVAL_DATASET=evals/datasets/comparison_53.jsonl make eval-live
 python3 -m improvement_loop.improve measure --case <case-id> \
   --before evals/results/YYYY-MM-DD-before-live.jsonl \
   --after evals/results/YYYY-MM-DD-after-live.jsonl
@@ -1200,6 +1205,7 @@ read from the environment — no secret ever belongs in the source code.
 | `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` (case-insensitive, surrounding whitespace ignored) adds full `question_text` and `answer_text` to HTTP request logs. Other values keep text off. Keep off for real customer data; tool argument values are never added from the trace. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
+| `EVAL_DATASET` | optional; used by `make eval-live` | Defaults to `evals/datasets/ring1_cases.jsonl`; use `evals/datasets/comparison_53.jsonl` for loop before/after runs |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |
 | `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | running `make eval-live` | Current output price, dollars per million tokens |
 | `JUDGE_MODEL` | running `python3 -m src.judge` | Model id paired with `JUDGE_PROVIDER`, different from the answerer pair |

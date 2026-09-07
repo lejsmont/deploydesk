@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -54,7 +56,7 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     assert "migrate-pgvector:\n\t$(PYTHON) -m src.migrate_pgvector" in makefile
     assert (
         "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
-        "--runner product_live --report"
+        '--runner product_live --report --dataset "$(EVAL_DATASET)"'
     ) in makefile
     assert "lint:\n\t$(PYTHON) -m ruff check ." in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
@@ -121,3 +123,25 @@ def test_readme_documents_quality_gate_commands() -> None:
     assert "make typecheck" in readme
     assert "make test" in readme
     assert "make diagrams" in readme
+
+
+def test_eval_live_selects_default_or_requested_dataset() -> None:
+    """Verify Make selects the agent default or the requested comparison file.
+
+    Dry-run expansion checks the paid command without making a model call.
+    """
+    environment = {key: value for key, value in os.environ.items() if key != "EVAL_DATASET"}
+    for dataset in (None, "evals/datasets/comparison_53.jsonl"):
+        selected_environment = dict(environment)
+        if dataset is not None:
+            selected_environment["EVAL_DATASET"] = dataset
+        command = subprocess.run(
+            ["make", "-n", "eval-live"],
+            cwd=PROJECT_ROOT,
+            env=selected_environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        expected = dataset or "evals/datasets/ring1_cases.jsonl"
+        assert f'--dataset "{expected}"' in command

@@ -1434,3 +1434,27 @@ Lesson: configure HTTP logging in FastAPI lifespan startup so importing the modu
 leaves another caller's logging setup alone. Check the emitted JSON event and text
 privacy separately from dependency warnings. Keep the deployment command's settings
 complete; the settings table alone cannot make the human-run deployment correct.
+
+
+## 2026-09-06 — Give saved comparisons their own input file
+
+Context: measurement checked saved results against the agent dataset as it exists today.
+Adding an agent case would reject an older paid run as incomplete.
+
+Lesson: keep the comparison input in `evals/datasets/comparison_53.jsonl` and let the
+agent dataset grow separately. Pin the original copy bytes in a test and exercise measurement
+after adding a case to a temporary agent dataset. Both the README and the loop’s next-step
+command must select the comparison file for paid before/after runs.
+
+
+## 2026-09-06 — Test the selected input and task completion
+
+Context: human review caught a frozen-result fixture still reading the growing agent dataset
+and a paid next-step command repeating the comparison filename. A checked task header with
+an unfinished commit item also recurred after an earlier manual fix.
+
+Lesson: use the configured comparison path in fixtures and generated commands. Change the
+selected file in a test and expect measurement to reject the changed case list.
+[ADR-0030](docs/adr/0030-fixed-comparison-dataset.md) records the replacement of ADR-0027’s
+original comparison-source clause. Check milestone task lists automatically for unfinished
+items under checked headers; small Markdown examples verify that adjacent tasks stay separate.

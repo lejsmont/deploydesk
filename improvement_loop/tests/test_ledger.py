@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 import improvement_loop.diagnose as diagnose_module
+import improvement_loop.improve as improve_module
 import improvement_loop.ledger as loop_module
 import improvement_loop.proposals as proposal_module
 from deploydesk.schema import JudgeCaseResult, load_case_id_records, load_case_results
@@ -544,3 +546,55 @@ def test_loop_module_has_no_update_or_delete_file_call() -> None:
     assert "write_text" not in calls
     assert "unlink" not in calls
     assert "replace" not in calls
+
+
+def test_comparison_copy_preserves_original_53_cases() -> None:
+    """Verify the copy-day case count, file contents, and both loop defaults.
+
+    The saved hash checks the original copy without coupling it to later agent edits.
+    """
+    comparison = PROJECT_ROOT / "evals/datasets/comparison_53.jsonl"
+    copied = comparison.read_bytes()
+    ids = [json.loads(line)["id"] for line in copied.splitlines() if line.strip()]
+    assert len(ids) == len(set(ids)) == 53
+    # why: Pin the copy-day bytes so later agent cases need no update to this test.
+    assert hashlib.sha256(copied).hexdigest() == (
+        "75693a6800db8e5b3f3576a0c88cba6f205e73b1b5ec2d0cde9a48712e8836ae"
+    )
+    assert loop_module.DEFAULT_DATASET_PATH == comparison
+    assert improve_module.DEFAULT_COMPARISON_DATASET_PATH == comparison
+
+
+def test_measurement_ignores_growth_of_agent_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Adding an agent case must leave the saved comparison rates usable.
+
+    Args:
+        tmp_path: Temporary repository containing both datasets and saved results.
+        monkeypatch: Redirect the measurement reader to the temporary repository.
+    """
+    dataset_dir = tmp_path / "evals/datasets"
+    dataset_dir.mkdir(parents=True)
+    comparison = dataset_dir / loop_module.DEFAULT_DATASET_PATH.name
+    comparison.write_bytes(loop_module.DEFAULT_DATASET_PATH.read_bytes())
+    growing = dataset_dir / "ring1_cases.jsonl"
+    growing.write_bytes(comparison.read_bytes())
+    records = _frozen_result_records()
+    monkeypatch.setattr(loop_module, "DEFAULT_DATASET_PATH", comparison)
+    monkeypatch.setattr(loop_module, "PROJECT_ROOT", tmp_path)
+    results = tmp_path / "saved.jsonl"
+    _write_jsonl(results, records)
+    before = loop_module.metrics_from_results(results)
+    extra = json.loads(growing.read_text().splitlines()[0])
+    extra["id"] = "new-agent-case"
+    with growing.open("a") as output:
+        output.write(json.dumps(extra) + "\n")
+    after = loop_module.metrics_from_results(results)
+    assert after == before
+    assert after.case_count == 53
+
+    with comparison.open("a") as output:
+        output.write(json.dumps(extra) + "\n")
+    with pytest.raises(ValueError, match="must contain every frozen eval case exactly once"):
+        loop_module.metrics_from_results(results)

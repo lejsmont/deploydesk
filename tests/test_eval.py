@@ -2528,7 +2528,7 @@ def test_report_uses_default_results_path_without_changing_eval_live_command(
     assert (tmp_path / "results" / "2026-07-26T010203.000004Z.jsonl").exists()
     assert (
         "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
-        "--runner product_live --report"
+        '--runner product_live --report --dataset "$(EVAL_DATASET)"'
     ) in makefile
 
 

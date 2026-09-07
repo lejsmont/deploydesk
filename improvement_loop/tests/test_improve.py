@@ -230,8 +230,7 @@ def _frozen_result_records(*, passed_case_id: str | None = None) -> list[dict[st
     template = json.loads((FIXTURES_DIR / "six-class-results.jsonl").read_text().splitlines()[0])
     case_ids = [
         json.loads(line)["id"]
-        for line in (PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl")
-        .read_text(encoding="utf-8")
+        for line in improve_module.DEFAULT_COMPARISON_DATASET_PATH.read_text(encoding="utf-8")
         .splitlines()
         if line.strip()
     ]
@@ -1368,6 +1367,22 @@ def test_regression_command_fails_the_quality_gate_when_a_closed_case_fails(
     assert improve_module.main(["regression"], output=StringIO()) == 1
 
 
+def test_frozen_result_fixture_reads_selected_comparison_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep synthetic comparison results tied to the selected dataset.
+
+    Args:
+        tmp_path: Directory for a one-case stand-in comparison file.
+        monkeypatch: Select the stand-in instead of either repository dataset.
+    """
+    comparison = tmp_path / "comparison.jsonl"
+    comparison.write_text(json.dumps({"id": "selected-comparison-case"}) + "\n")
+    monkeypatch.setattr(improve_module, "DEFAULT_COMPARISON_DATASET_PATH", comparison)
+
+    assert [row["case_id"] for row in _frozen_result_records()] == ["selected-comparison-case"]
+
+
 def test_next_names_the_waiting_actor_and_command_for_each_open_case(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1380,8 +1395,16 @@ def test_next_names_the_waiting_actor_and_command_for_each_open_case(
     """
 
     events_path, case_id = _implemented_case(tmp_path, monkeypatch)
-    implemented_steps = improve_module.render_next_steps(improve_module.load_events(events_path))
-    assert f"{case_id}: person paid run — `make eval-live`" in implemented_steps
+    with monkeypatch.context() as selected_dataset:
+        selected_dataset.setattr(
+            improve_module, "DEFAULT_COMPARISON_DATASET_PATH",
+            PROJECT_ROOT / "evals/datasets/alternate-comparison.jsonl",
+        )
+        implemented_steps = improve_module.render_next_steps(improve_module.load_events(events_path))
+    assert (
+        f"{case_id}: person paid run — "
+        "`EVAL_DATASET=evals/datasets/alternate-comparison.jsonl make eval-live`"
+    ) in implemented_steps
 
     before_path = tmp_path / "before.jsonl"
     after_path = tmp_path / "after.jsonl"

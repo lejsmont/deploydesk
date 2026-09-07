@@ -42,7 +42,7 @@ from improvement_loop.schema import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+DEFAULT_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "comparison_53.jsonl"
 DEFAULT_LEDGER_PATH = PROJECT_ROOT / "improvement_loop" / "data" / "loop" / "ledger.jsonl"
 DEFAULT_PROPOSALS_DIR = PROPOSALS_DIR
 DEFAULT_RESULTS_DIR = SAVED_RESULTS_DIR
@@ -374,7 +374,7 @@ def _frozen_case_ids() -> set[str]:
     """Return the case ids from the committed frozen eval dataset.
 
     Returns:
-        Each nonempty case id from ``evals/datasets/ring1_cases.jsonl``.
+        Each nonempty case id from ``evals/datasets/comparison_53.jsonl``.
 
     Raises:
         ValueError: If the committed data cannot supply one unique id per row.

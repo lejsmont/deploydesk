@@ -1,5 +1,7 @@
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
+EVAL_DATASET ?= evals/datasets/ring1_cases.jsonl
+
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
 PGVECTOR_COMPOSE_PROJECT ?= deploydesk-pgvector-test
 PGVECTOR_REPORT_DIR ?= /tmp/deploydesk-pgvector-reports
@@ -30,7 +32,7 @@ stop-pgvector:
 
 # why: This calls a paid model API, so a human invokes it explicitly and it never enters `check`.
 eval-live:
-	EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval --runner product_live --report
+	EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval --runner product_live --report --dataset "$(EVAL_DATASET)"
 
 lint:
 	$(PYTHON) -m ruff check .

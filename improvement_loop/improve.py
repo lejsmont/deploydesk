@@ -77,7 +77,7 @@ _SAFE_CASE_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 DEFAULT_REGRESSION_DATASET_PATH = (
     PROJECT_ROOT / "improvement_loop" / "data" / "regression_cases.jsonl"
 )
-DEFAULT_COMPARISON_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+DEFAULT_COMPARISON_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "comparison_53.jsonl"
 _INGEST_FORBIDDEN_PATHS = (
     "evals/datasets/",
     "evals/labels/",
@@ -2139,7 +2139,11 @@ def _next_command(case_id: str, event_type: ImprovementEventType) -> str | None:
     if event_type == "plan_approved":
         return f"- {case_id}: implementer — `python3 -m improvement_loop.improve brief --case {case_id}`"
     if event_type == "implemented":
-        return f"- {case_id}: person paid run — `make eval-live`"
+        return (
+            f"- {case_id}: person paid run — "
+            f"`EVAL_DATASET={DEFAULT_COMPARISON_DATASET_PATH.relative_to(PROJECT_ROOT)} "
+            "make eval-live`"
+        )
     if event_type == "measured":
         return (
             f"- {case_id}: person — `python3 -m improvement_loop.improve close --case {case_id} "

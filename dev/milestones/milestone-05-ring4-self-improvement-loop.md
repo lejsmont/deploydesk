@@ -631,7 +631,7 @@
     - [x] `docs/ARCHITECTURE.md` updated in-change
     - [x] committed
 
-- [ ] **T5g-a — Log the question and the answer, off by default**
+- [x] **T5g-a — Log the question and the answer, off by default**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
   - Split from T5g on 2026-09-06. The reader that turns exported log lines into cases is loop work and is now T5g-b, carried to Milestone 07. The setting that puts the text in the log is agent work and has to land before T6, or T6 costs a second deploy.
   - Why: Everything up to here runs on eval cases somebody wrote in advance. The failures worth fixing are the ones nobody thought to write a case for, and those only show up in the deployed service. Cloud Run throws the container filesystem away, so the loop cannot read a file the service wrote — but `obs.py` already prints one JSON line per request, and Cloud Run already puts it in Cloud Logging. Turning the text on costs one setting; turning it on later costs a second human-run deploy.
@@ -651,7 +651,7 @@
     - [x] `.env.example` and the README carry `LOG_ANSWER_TEXT` and say plainly what turning it on means
     - [x] ADR added: logging the question and answer is a setting that stays off by default (Context: an offline judge cannot grade what the log withholds · Decision: one setting, off unless a person turns it on, tool arguments never logged · Alternatives: log everything always [customer text in a cloud log for a check that runs a few times a year]; log nothing and use eval cases only [the loop never sees a failure nobody predicted] · Consequences: on real customer data this stays off and the loop runs on eval cases)
     - [x] `docs/ARCHITECTURE.md` updated in-change
-    - [ ] committed — intentionally left uncommitted at the user’s request
+    - [x] committed
 
 - [ ] **T5g-b — Turn exported traffic into cases** *(carried to Milestone 07, task L1)*
   - Moved on 2026-09-06 to `dev/milestones/milestone-07-close-the-loop.md`. The three locked decisions below travel with it word for word; nothing about them is reopened.
@@ -677,11 +677,11 @@
     EVAL_DATASET=evals/datasets/comparison_53.jsonl make eval-live   # human-run, only when a measurement is due
     ```
   - Done when (each asserted):
-    - [ ] `evals/datasets/comparison_53.jsonl` holds the same 53 case ids as `evals/datasets/ring1_cases.jsonl` held on the day of the copy, asserted by a test that names the count
-    - [ ] `improvement_loop/ledger.py` and `improvement_loop/improve.py` read the copy; neither names `ring1_cases.jsonl`
-    - [ ] a test adds a case to a stand-in `ring1_cases.jsonl` and proves what a measurement compares against does not change
-    - [ ] `make eval-live` accepts `EVAL_DATASET` and defaults to `evals/datasets/ring1_cases.jsonl`; the README says which file supplies before/after numbers and which one the agent's own runs score
-    - [ ] `make check` and `make improvement-check` both green
+    - [x] `evals/datasets/comparison_53.jsonl` holds the same 53 case ids as `evals/datasets/ring1_cases.jsonl` held on the day of the copy, asserted by a test that names the count
+    - [x] `improvement_loop/ledger.py` and `improvement_loop/improve.py` read the copy; neither names `ring1_cases.jsonl`
+    - [x] a test adds a case to a stand-in `ring1_cases.jsonl` and proves what a measurement compares against does not change
+    - [x] `make eval-live` accepts `EVAL_DATASET` and defaults to `evals/datasets/ring1_cases.jsonl`; the README says which file supplies before/after numbers and which one the agent's own runs score
+    - [x] `make check` and `make improvement-check` both green
     - [ ] committed
 
 - [ ] **T6 — Redeploy, migrate, re-measure (human-run close item)**
