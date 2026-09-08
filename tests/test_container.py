@@ -2,10 +2,55 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
 from pathlib import Path
 
+from tests.conftest import LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _runtime_environment_names() -> set[str]:
+    """Return literal environment names read by product and improvement Python modules.
+
+    Returns:
+        Names passed to ``os.environ.get`` or DeployDesk's configuration helpers.
+    """
+
+    names: set[str] = set()
+    package_directories = (
+        PROJECT_ROOT / "src" / "deploydesk",
+        PROJECT_ROOT / "improvement_loop",
+    )
+    for package_directory in package_directories:
+        # why: Importing every module can run dependency setup; syntax parsing finds names without
+        # executing application code.
+        for source_file in package_directory.rglob("*.py"):
+            if "tests" in source_file.relative_to(package_directory).parts:
+                continue
+            module = ast.parse(source_file.read_text(encoding="utf-8"))
+            for node in ast.walk(module):
+                if not isinstance(node, ast.Call) or not node.args:
+                    continue
+                name = node.args[0]
+                if not isinstance(name, ast.Constant) or not isinstance(name.value, str):
+                    continue
+                function = node.func
+                reads_environment = (
+                    isinstance(function, ast.Name)
+                    and function.id.startswith("_configured_")
+                ) or (
+                    isinstance(function, ast.Attribute)
+                    and function.attr == "get"
+                    and isinstance(function.value, ast.Attribute)
+                    and function.value.attr == "environ"
+                    and isinstance(function.value.value, ast.Name)
+                    and function.value.value.id == "os"
+                )
+                if reads_environment:
+                    names.add(name.value)
+    return names
 
 
 def test_dockerfile_uses_slim_python_and_env_port() -> None:
@@ -77,36 +122,9 @@ def test_env_example_documents_runtime_env_without_real_secrets() -> None:
 
     env_example = (PROJECT_ROOT / ".env.example").read_text(encoding="utf-8")
 
-    for variable in [
-        "DEPLOYDESK_LLM_MODEL=",
-        "LLM_API_KEY=",
-        "LLM_PROVIDER=",
-        "LLM_BASE_URL=",
-        "LLM_MAX_OUTPUT_TOKENS=",
-        "LLM_OUTPUT_TOKEN_PARAMETER=",
-        "LLM_EXTRA_PARAMS=",
-        "ANTHROPIC_API_KEY=",
-        "JUDGE_MODEL=",
-        "JUDGE_PROVIDER=",
-        "JUDGE_API_KEY=",
-        "JUDGE_BASE_URL=",
-        "JUDGE_MAX_OUTPUT_TOKENS=",
-        "JUDGE_OUTPUT_TOKEN_PARAMETER=",
-        "JUDGE_EXTRA_PARAMS=",
-        "JUDGE_INPUT_USD_PER_MTOK=",
-        "JUDGE_OUTPUT_USD_PER_MTOK=",
-        "API_KEY=",
-        "DATABASE_URL=",
-        "VECTOR_STORE=",
-        "EMBEDDINGS=",
-        "EMBEDDING_MODEL_CACHE=",
-        "IMPROVEMENT_LOOP_DIR=",
-        "RETRIEVE_K=",
-        "RATE_LIMIT_REQUESTS=",
-        "RATE_LIMIT_WINDOW_SECONDS=",
-        "PORT=",
-    ]:
-        assert variable in env_example
+    assert _runtime_environment_names() <= LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
+    # why: Docker's shell expands PORT, so Python source scanning cannot find this setting.
+    assert "PORT" in LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
     assert "replace-with" in env_example
     assert "sk-" not in env_example
     assert "sk-ant-" not in env_example

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -31,6 +32,46 @@ from deploydesk.config import (
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
+from tests.conftest import isolate_runtime_environment
+
+
+@pytest.mark.parametrize("requires_database_url", [False, True])
+def test_isolate_runtime_environment_clears_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+    requires_database_url: bool,
+) -> None:
+    """Assert every test clears both LLM credentials and respects the database marker.
+
+    Args:
+        monkeypatch: Pytest fixture for synthetic runtime settings.
+        requires_database_url: Whether the test request opts into a database URL.
+    """
+
+    credential_names = ("LLM_API_KEY", "ANTHROPIC_API_KEY")
+    for variable_name in credential_names:
+        monkeypatch.setenv(variable_name, "synthetic-test-value")
+    monkeypatch.setenv("DATABASE_URL", "synthetic-test-value")
+    request = SimpleNamespace(
+        node=SimpleNamespace(
+            get_closest_marker=lambda marker: (
+                object() if requires_database_url and marker == "requires_database_url" else None
+            )
+        )
+    )
+    fixture_monkeypatch = pytest.MonkeyPatch()
+    try:
+        isolate_runtime_environment.__wrapped__(fixture_monkeypatch, request)
+        remaining_credential_names = {
+            variable_name
+            for variable_name in credential_names
+            if variable_name in os.environ
+        }
+        remaining_database_names = {"DATABASE_URL"} if "DATABASE_URL" in os.environ else set()
+
+        assert remaining_credential_names == set()
+        assert remaining_database_names == ({"DATABASE_URL"} if requires_database_url else set())
+    finally:
+        fixture_monkeypatch.undo()
 
 
 def test_load_local_env_reads_values_without_overriding_existing_env(

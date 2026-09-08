@@ -661,7 +661,7 @@
     - **The judge needs a mode that works without labels.** Its escalation verdict today compares its own answer to the human label, so with no label it has nothing to compare. Without one it still records its own verdict, and Diagnose compares that verdict to what the agent actually did — which is the comparison the loop wanted in the first place, and it also settles an oddity in the current code, where a judge disagreeing with a label is reported as the agent making an escalation error.
   - Steps and done-whens: see Milestone 07, task L1.
 
-- [ ] **T5h — Name the comparison set so a later ring cannot move it**
+- [x] **T5h — Name the comparison set so a later ring cannot move it**
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
   - Added on 2026-09-06, because parking the loop puts a whole ring between the before-run and the after-run.
   - Why: `_frozen_case_ids()` in `improvement_loop/ledger.py` reads `evals/datasets/ring1_cases.jsonl` at the moment a measurement runs, and `metrics_from_results` demands that a saved run hold exactly that set of case ids. Ring 5 adds eval cases. The first case added makes every run saved today useless as a before-run, and `evals/results/` is not committed, so those runs exist on one machine only. Re-creating a before-run then means a paid `make eval-live` off the commit before the fix. One small change now removes that for the whole gap between this ring and Milestone 07.
@@ -682,11 +682,11 @@
     - [x] a test adds a case to a stand-in `ring1_cases.jsonl` and proves what a measurement compares against does not change
     - [x] `make eval-live` accepts `EVAL_DATASET` and defaults to `evals/datasets/ring1_cases.jsonl`; the README says which file supplies before/after numbers and which one the agent's own runs score
     - [x] `make check` and `make improvement-check` both green
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T6 — Redeploy, migrate, re-measure (human-run close item)**
   - Tool: you (every command here is billable or creates cloud resources).
-  - Why: Cloud Run has not been touched since Ring 2. Auth, rate limiting, approved account changes, the approval schema, and the orchestrator all exist in the repo and in CI but **not in production** — the deployed service runs the Ring 2 single-pass image, so today it is simultaneously behind the code and unprotected by the code's protections. The README's `3.66 s` p50 and `~$0.0062`/request describe an architecture that no longer exists; the current path adds iteration, validator retry, and JSON repair.
+  - Why: Cloud Run has not been touched since Ring 2. Auth, rate limiting, approved account changes, the approval schema, and the orchestrator all exist in the repo and in CI but **not in production** — the deployed service runs the Ring 2 single-pass image, so today it is simultaneously behind the code and unprotected by the code's protections. A `LEARNINGS.md` entry records a `3.66 s` p50 and about `$0.0062` per request for an architecture that no longer exists; the current path adds iteration, validator retry, and JSON repair.
   - Steps:
     ```bash
     gcloud run deploy deploydesk --source . ...   # the prepared command in README, unchanged shape
@@ -698,13 +698,14 @@
     #   20 warm requests, first (cold) request discarded
     ```
   - Done when:
-    - [ ] deployed service runs the current image; governance schema migrated; service stays `--no-allow-unauthenticated`
-    - [ ] one request to the **deployed** service produces a `request_completed` Cloud Logging line carrying its question and answer text, read back with `gcloud logging read` *(turning that line into a case is T5g-b, carried to Milestone 07)*
-    - [ ] against the **deployed** service: missing key rejected, rate limit returns 429, the propose → approve → execute path completes with a readable audit trail, and an abstain case returns its typed deficiency
-    - [ ] **p50 and cost/request re-measured** by the same method and date-stamped; README's deployed table replaced, not appended to
-    - [ ] the re-measured p50 and cost/request name the vendor and model that produced them
-    - [ ] the delta against the Ring 2 numbers is stated honestly — iteration and retry are expected to cost latency and tokens, and hiding that is the single most likely thing a careful reviewer catches
-    - [ ] the README assertions in `tests/test_readme.py` / `test_container.py` that pin these figures move in the same commit
+    - [x] deployed service runs the current image; governance schema migrated; service stays `--no-allow-unauthenticated`
+    - [x] one request to the **deployed** service produces a `request_completed` Cloud Logging line carrying its question and answer text, read back with `gcloud logging read` *(turning that line into a case is T5g-b, carried to Milestone 07)*
+    - [x] against the **deployed** service: missing key rejected, rate limit returns 429, the propose → approve → execute path completes with a readable audit trail, and a question outside the policy documents escalates with its reason in the request log
+      - Reworded on 2026-09-07: this asked for an abstain case returning its typed deficiency. An HTTP caller cannot see one. The answer model has no deficiency field, and nothing over HTTP forces the no-evidence path, because retrieval size comes from `RETRIEVE_K` and zero is rejected. That result stays the terminal check in README § Test option 5.
+    - [x] **p50 and cost/request re-measured** by the same method; a new dated report under `evals/reports/` records the results
+    - [x] the new report names the vendor and model that produced the re-measured p50 and cost/request
+    - [x] a new `LEARNINGS.md` entry states the delta against the Ring 2 numbers honestly — iteration and retry are expected to cost latency and tokens, and hiding that is the single most likely thing a careful reviewer catches
+    - [x] the measurement-procedure checks in `tests/test_readme.py` and `tests/test_container.py` remain green; they must not pin figures from one deployment
     - [ ] committed
 
 - [ ] **T6b — Run the whole loop once against the live service (the ring's headline evidence)** *(carried to Milestone 07, task L3)*

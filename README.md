@@ -1481,7 +1481,7 @@ and how to read them.
 
 ## What each scored run can tell you
 
-Option 3 and option 4 above run all three of these against
+The two quality-score test sections above cover these three runners against
 [`evals/datasets/ring1_cases.jsonl`](evals/datasets/ring1_cases.jsonl).
 
 - **`product_mock`** — the real agent against a stand-in model. It shows the
@@ -1508,8 +1508,8 @@ Cloud Run compute cost is small next to model tokens. The Cloud SQL instance cos
 a fixed hourly rate while it runs and is stopped when idle, so track it separately
 rather than folding it into a per-question number.
 
-`make test-pgvector` checks that Postgres search returns the same documents in the
-same order as the local index.
+`make test-pgvector` makes that search comparison with `EMBEDDINGS=local`; it
+does not check the hash-mode search configuration used by the Cloud Run deployment.
 
 ## Where it currently falls short
 

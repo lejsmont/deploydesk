@@ -59,7 +59,8 @@ def test_anthropic_client_loads_local_env_before_reading_api_key(
 
     AnthropicLLMClient(model="claude-example")
 
-    assert captured["api_key"] == "key-from-local-env"
+    if captured["api_key"] != "key-from-local-env":
+        pytest.fail("Anthropic client did not use the local API key.")
 
 
 def test_anthropic_client_joins_text_blocks_and_skips_non_text_blocks(

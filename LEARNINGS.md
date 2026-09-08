@@ -1458,3 +1458,36 @@ selected file in a test and expect measurement to reject the changed case list.
 [ADR-0030](docs/adr/0030-fixed-comparison-dataset.md) records the replacement of ADR-0027’s
 original comparison-source clause. Check milestone task lists automatically for unfinished
 items under checked headers; small Markdown examples verify that adjacent tasks stay separate.
+
+
+## 2026-09-07 — Re-measure a deployment before trusting its published numbers
+
+Context: Cloud Run had not been redeployed since Ring 2, so auth, the request budget, and the
+approval path existed in the repository and in CI but not in the running service. The published
+3.66 s p50 and about $0.0062 per request described a single-pass architecture that the code had
+already left behind.
+
+Lesson: redeploying and re-running the same 21-call method gave a 3.466 s warm p50 and about
+$0.0093 per request, against 3.66 s and about $0.0062 in Ring 2. The two figures moved in
+opposite directions: answers came back slightly faster while costing roughly half again as much.
+Cost moving up is the expected result, because the current path adds iteration, validator retry,
+and JSON repair, and each buys tokens. Do not read the response time as a win: the two runs used
+different models, and no per-request iteration count was captured, so neither figure can be
+assigned to the extra loop alone. Capture the token totals during the run — the request log holds
+no token counts, so cost cannot be reconstructed from logs afterwards and needs the provider
+console while the window is still readable. Checking a change request end to end against the
+deployed service is worth the paid calls; use a read-only endpoint to trip the request budget so
+the limit check costs nothing. Results are in
+[the dated deployment report](evals/reports/2026-09-07-deployed.md).
+
+## 2026-09-07 — An HTTP caller cannot see the graph's evidence gap
+
+Context: a done-when asked for an abstain case returning its typed deficiency from the deployed
+service. An out-of-scope question escalated instead, and the response body carried no such field.
+
+Lesson: the HTTP answer model is text, citations, confidence, escalation, and proposal id only,
+so the deficiency reaches an operator through the request log field `deficiency_kind`, never
+through the response. Nothing over HTTP forces the no-evidence path either, because retrieval
+size comes from `RETRIEVE_K` and zero is rejected. Write acceptance checks against what the
+running service can actually show a caller; the no-evidence result stays a terminal-only
+demonstration.
