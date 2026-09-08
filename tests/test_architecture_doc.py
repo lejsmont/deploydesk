@@ -135,6 +135,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Preparing data and starting the service",
         "## Module reference",
         "## Decision records and further reading",
+        "## Which version of the system this describes",
     ]
 
 
@@ -186,12 +187,12 @@ def test_architecture_doc_pins_diagrams_per_workflow() -> None:
     text = _doc_text()
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
-        ("Running live requests", 5), ("Running evaluations and human review", 1),
+        ("Running live requests", 5), ("Running evaluations and human review", 2),
         ("Running the self-improvement loop", 1),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
-    assert len(_mermaid_blocks(text)) == 13
+    assert len(_mermaid_blocks(text)) == 14
 
 
 def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> None:
@@ -205,7 +206,7 @@ def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> Non
     ):
         assert row in section
     assert "evaluation refreshes the selected index" in section
-    block = _mermaid_blocks(section)[0]
+    block = next(block for block in _mermaid_blocks(section) if "sequenceDiagram" in block)
     messages = re.findall(r"^  (\w+[-]+>>.*)$", block, flags=re.MULTILINE)
     assert messages == [
         "Developer->>Eval: select product_live and use-loaded-index",
@@ -243,7 +244,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
-    assert len(_mermaid_blocks(text)) == 13
+    assert len(_mermaid_blocks(text)) == 14
     assert len(scenario_blocks) == 9
     for block in scenario_blocks:
         assert "\nsequenceDiagram\n" in block
@@ -560,3 +561,21 @@ def test_architecture_doc_names_the_patch_path_rule_callers() -> None:
         "schema.py",
     ):
         assert caller_name in module_line
+
+
+def test_architecture_close_stamp_distinguishes_implementation_from_measurement() -> None:
+    """Keep the planned release and unmeasured close explicit for new readers."""
+    section = _section(_doc_text(), "Which version of the system this describes")
+    assert "m5-ring4" in section
+    assert "No improvement case has closed end to end" in section
+    assert "milestone-07-close-the-loop.md" in section
+
+
+def test_architecture_saved_review_map_keeps_human_before_proposal() -> None:
+    """Keep the saved-input connections and human review before a proposal visible."""
+    section = _section(_doc_text(), "Running evaluations and human review")
+    block = next(block for block in _mermaid_blocks(section) if "flowchart LR" in block)
+    assert set(re.findall(r"(\w+)(?:\[.*?\])? --> (\w+)", block)) == {
+        ("Results", "Judge"), ("Results", "Diagnose"), ("Judge", "Diagnose"), ("Diagnose", "Person"),
+        ("Person", "Planner"), ("Planner", "Proposal"),
+    }

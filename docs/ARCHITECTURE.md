@@ -826,6 +826,38 @@ This expands the evaluation command group in Level 2. It runs when no support ca
 | Prepare human review | The saved run and optional judge case ids | Worksheet, blank/carried labels, input hashes, sample ids | `validation.py` |
 | Compare labels | Completed human labels and the matching judge dump | Disagreement counts and rates in the judge report | `validation.py` |
 
+### Saved answers become a proposed fix
+
+```mermaid
+---
+title: Saved evidence to a reviewed proposal
+---
+flowchart LR
+  accDescr: Saved answers pass through judging, diagnosis and human review before a planner proposes a fix.
+  Results["Per-case results dump"]
+  Judge["Offline judge"]
+  Diagnose["Diagnose saved failures"]
+  Person["Person reviews recommendation"]
+  Planner["Planner proposes fix"]
+  Proposal["JSON and Markdown proposal"]
+  Results --> Judge
+  Results --> Diagnose
+  Judge --> Diagnose
+  Diagnose --> Person
+  Person --> Planner
+  Planner --> Proposal
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  class Judge,Diagnose,Planner container
+  class Results,Proposal datastore
+  class Person person
+```
+
+The judge and diagnosis both read the saved answer evidence; the arrows show review order.
+The proposal stops for a person's plan approval before an implementer writes code.
+The separate improvement section below covers implementation, measurement, and closure.
+
 ### What an evaluation record keeps
 
 - **Answer evidence:** original question, answer, citations, exact retrieved text, tool trace,
@@ -1275,3 +1307,14 @@ The diagrams show structure; these records explain the choices behind it.
   [separate package](adr/0028-detach-self-improvement-loop.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [current quality gaps](../README.md#where-it-currently-falls-short).
+
+## Which version of the system this describes
+
+This guide describes the completed implementation for Milestone 05, prepared for the human-run
+`m5-ring4` tag. It includes saved per-case results, the offline judge, diagnosis and reviewed
+proposals, recorded lookup failures, and the separate improvement package. The tag is a release
+step, not evidence that a case has closed. No improvement case has closed end to end;
+[Milestone 07](../dev/milestones/milestone-07-close-the-loop.md) owns that measurement.
+The [deployment report](../evals/reports/2026-09-07-deployed.md) records the checked Cloud Run
+revision. [Worked improvement: correct a renewal-refund answer](#worked-improvement-correct-a-renewal-refund-answer)
+is an illustration, not a measured success.

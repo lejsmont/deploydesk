@@ -1491,3 +1491,27 @@ through the response. Nothing over HTTP forces the no-evidence path either, beca
 size comes from `RETRIEVE_K` and zero is rejected. Write acceptance checks against what the
 running service can actually show a caller; the no-evidence result stays a terminal-only
 demonstration.
+
+
+## 2026-09-08 — Separate a finished implementation from a measured improvement
+
+Context: the documentation close required saved judge and deployment evidence, while the first
+complete improvement case remains in Milestone 07. The newer judge report has no human labels,
+so the older judge's disagreement rates cannot establish its accuracy.
+
+Lesson: name the model and sample beside each published measurement, and state which workflow
+has only been tested with stand-ins. Keep the README's requested historical figures in one
+section; test that its exception ends at the next heading so operating instructions remain free
+of dated results. The release tag and process retrospective remain human close steps.
+
+
+## 2026-09-08 — Keep measurement exceptions narrower than content checks
+
+Context: human review caught a README exception that skipped case-id checks as well as
+measurement checks. It also found an unlinked handoff result outside the evidence table and
+verification wording that could be mistaken for a passing repository-wide diagram gate.
+
+Lesson: allow historical measurements only in their named section while checking case ids
+throughout the README. A regression example now combines an allowed rate with a forbidden
+case id. Tie the handoff claim to the saved report's recall column, and name the exact passing
+checks rather than implying that the broader diagram target passed.

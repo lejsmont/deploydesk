@@ -684,7 +684,7 @@
     - [x] `make check` and `make improvement-check` both green
     - [x] committed
 
-- [ ] **T6 — Redeploy, migrate, re-measure (human-run close item)**
+- [x] **T6 — Redeploy, migrate, re-measure (human-run close item)**
   - Tool: you (every command here is billable or creates cloud resources).
   - Why: Cloud Run has not been touched since Ring 2. Auth, rate limiting, approved account changes, the approval schema, and the orchestrator all exist in the repo and in CI but **not in production** — the deployed service runs the Ring 2 single-pass image, so today it is simultaneously behind the code and unprotected by the code's protections. A `LEARNINGS.md` entry records a `3.66 s` p50 and about `$0.0062` per request for an architecture that no longer exists; the current path adds iteration, validator retry, and JSON repair.
   - Steps:
@@ -706,7 +706,7 @@
     - [x] the new report names the vendor and model that produced the re-measured p50 and cost/request
     - [x] a new `LEARNINGS.md` entry states the delta against the Ring 2 numbers honestly — iteration and retry are expected to cost latency and tokens, and hiding that is the single most likely thing a careful reviewer catches
     - [x] the measurement-procedure checks in `tests/test_readme.py` and `tests/test_container.py` remain green; they must not pin figures from one deployment
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T6b — Run the whole loop once against the live service (the ring's headline evidence)** *(carried to Milestone 07, task L3)*
   - Tool: you, driving both agents · reviewer: Claude Code on the resulting diff.
@@ -735,7 +735,7 @@
     - [ ] the write-up says plainly what each agent got right and wrong, including any proposal you rejected
     - [ ] committed
 
-- [ ] **T7 — README + ARCHITECTURE + threat model + close**
+- [x] **T7 — README + ARCHITECTURE + threat model + close**
   - Tool: VS Code (+ implementer for the write-up).
   - Docs split (per `dev/skills/write-readme.md` + `update-architecture.md`): README owns how to run and test it; ARCHITECTURE owns how it fits together; ADRs own why. Plain-language banned-word list applies. Do not put graph shape, node names, or module maps in the README.
   - Steps:
@@ -747,6 +747,7 @@
     git tag -a m5-ring4 -m "Ring 4 complete: diagnosable evals, validated judge, bounded self-improvement loop, deployed architecture re-measured"
     ```
   - Done when: `make check` green; `make improvement-check` green; a fresh engineer can follow the README to produce a dump, run Diagnose on it, and read a proposal; every published judge number carries its disagreement rate; ARCHITECTURE's stamp matches the ring; `dev/milestones/milestone-07-close-the-loop.md` is committed; tagged `m5-ring4`.
+  - Implementation evidence: README names validated and unvalidated judge models, saved deployment figures, lookup failures, and the Milestone 07 carry-over. The architecture map and release stamp match the separate loop package. The new saved-evidence diagram passes the architecture-document verifier. `make check` and `make improvement-check` exit 0. The broader `make diagrams` target does not pass: its inputs include the tracked architecture archive and deliberately failing skill fixtures.
   - Handoff: implementation stops after staging. A human reviewer creates the commit, then the annotated `m5-ring4` tag.
 
 ---
@@ -775,15 +776,19 @@
 - 2026-__-__: …
 
 ## Close checklist
-- [ ] Every task either checked or marked *(carried to Milestone 07)*
+
+T7 implementation is complete for staging. The commit, annotated tag, retrospective counts,
+and new planning chat remain human actions. The unchecked combined evidence items retain
+their original wording; the first measured loop close and before/after table are in Milestone 07.
+- [x] Every task either checked or marked *(carried to Milestone 07)*
 - [ ] Exit criteria met (per-case artifact written automatically and round-trip tested; injection probes escalate under a hostile double with no over-escalation regression; five tool failure modes named on the trace; judge validated and its disagreement rate published before its numbers; F2 resolved or written up; the loop is a separate package whose own gate is green in CI; deployed service re-measured). The two loop criteria moved to Milestone 07 on 2026-09-06 and are not met here.
-- [ ] Carry-over recorded: `dev/milestones/milestone-07-close-the-loop.md` is committed, and it holds every moved exit criterion and open loop task with its locked decisions
-- [ ] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016 judge reads the retrieved set · 0017 retrieval supersession · 0018 rank fusion · 0019 summary retrieval if adopted · 0019 or 0020 self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
-- [ ] `make check` green locally; CI runs the same gate; no judge or live model call in CI
-- [ ] F2 closed either way: every attempt written up with the embedding model beside its numbers, plus the re-splitting finding — that no rank can be taken against the current answer key, with the counts that show why
+- [x] Carry-over recorded: `dev/milestones/milestone-07-close-the-loop.md` is committed, and it holds every moved exit criterion and open loop task with its locked decisions
+- [x] ADRs exist for the ring's eyebrow-raising picks (0013 injection escalation decided in code · 0014 stale account data · 0015 offline LLM-judge · 0016 judge reads the retrieved set · 0017 retrieval supersession · 0018 rank fusion · 0019 summary retrieval if adopted · 0019 or 0020 self-improvement loop with limits), contiguous and linked from `docs/ARCHITECTURE.md`
+- [x] `make check` green locally; CI runs the same gate; no judge or live model call in CI
+- [x] F2 closed either way: every attempt written up with the embedding model beside its numbers, plus the re-splitting finding — that no rank can be taken against the current answer key, with the counts that show why
 - [ ] Durable lessons in `LEARNINGS.md`; T0 trace/artifact contract, T1 hostile-double lesson, T2 failure-mode table, T3b judge error rate, T4b attempt log, T5 before/after, T6 re-measured figures all recorded
-- [ ] Retention decision honored: `evals/results/` gitignored, exactly one committed sample, human-authored labels committed
+- [x] Retention decision honored: `evals/results/` gitignored, exactly one committed sample, human-authored labels committed
 - [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead or false-firing check; record the reviewer-miss and false-positive counts
 - [ ] Tagged `m5-ring4`
-- [ ] `docs/ARCHITECTURE.md` reflects the ring's end state (results dump, judge, diagnose/propose in the offline maps; tool-failure outcomes; enriched trace contract)
+- [x] `docs/ARCHITECTURE.md` reflects the ring's end state (results dump, judge, diagnose/propose in the offline maps; tool-failure outcomes; enriched trace contract)
 - [ ] Kick off **M6 · Ring 5** in a new planning chat (packaging, MCP server, walkthrough), and hand that chat `dev/milestones/milestone-07-close-the-loop.md` alongside this milestone's Learnings, so `PLAN.md` carries Milestone 07 before Ring 5 starts

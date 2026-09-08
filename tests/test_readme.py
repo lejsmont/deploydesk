@@ -46,11 +46,17 @@ def _readme_run_result_findings(text: str) -> list[str]:
 
     findings: list[str] = []
     case_ids = _eval_case_ids()
+    in_saved_evidence = False
     for line_number, line in enumerate(text.splitlines(), start=1):
+        if line.startswith("## "):
+            # why: T7 requests historical measurements only in this named section.
+            in_saved_evidence = line == "## Recorded measurements"
         for case_id in case_ids:
             if case_id in line:
                 findings.append(f"line {line_number}: eval case id `{case_id}`")
 
+        if in_saved_evidence:
+            continue
         for match in _DATED_EVAL_ARTIFACT_PATTERN.finditer(line):
             findings.append(f"line {line_number}: dated eval artifact `{match.group()}`")
         for match in _PERCENTAGE_PATTERN.finditer(line):
@@ -118,14 +124,15 @@ def test_readme_says_what_each_scored_run_proves_and_where_it_falls_short() -> N
     assert "not** a claim about how good a real model's answers are" in text
     assert "the row the automated gate checks" in text
     assert "never the gate" in text
-    # why: These four gaps are the honest part of the page; losing one to an edit
+    # why: These five gaps are the honest part of the page; losing one to an edit
     # would leave a scoreboard with no failure modes beside it.
-    assert "Retrieval evidence comes from one narrow setup" in text
-    assert "With the local embedding model used for the\n  adoption report" in text
-    assert "explicit hash-mode summary experiment performed worse" in text
-    assert "omitted hash-mode ingest stays plain" in text
-    assert "RETRIEVE_K" in text
-    assert "wrong handoff decision in both directions" in text
+    assert "Retrieval improved in one narrow setup" in text
+    assert "Hash-mode summaries performed" in text
+    assert "default hash load stays plain" in text
+    assert "Unnecessary handoffs remain" in text
+    gaps = text.split("## Where it currently falls short", 1)[1]
+    assert "No improvement case has closed end to end" in gaps
+    assert "no missed handoffs" not in gaps
     assert "code checks cannot read cited text" in text
     assert "simple fallback breaks on multi-document questions" in text
 
@@ -521,3 +528,62 @@ def test_readme_documents_cloud_sql_production_population_and_deployed_results()
     assert "curl --write-out '%{time_total}'" in text
     assert "throw the first one away because it pays the" in text
     assert "make test-pgvector" in text
+
+
+def test_readme_close_evidence_matches_saved_reports() -> None:
+    """Keep the published sample counts and deployment figures tied to saved evidence."""
+    text = README.read_text(encoding="utf-8")
+    judge = (PROJECT_ROOT / "evals/reports/2026-08-07-judge.md").read_text()
+    deployed = (PROJECT_ROOT / "evals/reports/2026-09-07-deployed.md").read_text()
+    for count, rate in (("4 of 25", "16%"), ("3 of 25", "12%"), ("1 of 25", "4%")):
+        assert count in text and count in judge
+        assert rate in text and rate in judge
+    for value in ("3.466 s", "$0.0093", "claude-sonnet-5"):
+        assert value in text and value in deployed
+    assert "has not yet closed a case end to end" in text
+    assert "dev/milestones/milestone-07-close-the-loop.md" in text
+    assert "earlier model's rates do not validate this model" in text
+
+
+def test_readme_result_exception_ends_at_the_next_section() -> None:
+    """A saved-evidence section must not hide results in later instructions."""
+    text = "## Recorded measurements\n16%\n## Instructions\n20%\n"
+    findings = _readme_run_result_findings(text)
+    assert findings == ["line 4: percentage `20%`"]
+
+
+def test_readme_saved_evidence_still_rejects_case_ids() -> None:
+    """Allow historical rates without allowing dataset case ids into the README."""
+    case_id = _eval_case_ids()[0]
+    heading = "## Recorded measurements"
+    findings = _readme_run_result_findings(f"{heading}\n16% {case_id}\n")
+    assert findings == [f"line 2: eval case id `{case_id}`"]
+
+
+def test_readme_lookup_failures_belong_to_request_behavior() -> None:
+    """Keep account failures beside the request workflow, separate from code fixes."""
+    text = README.read_text()
+    request = text.split("# How the agent decides what to do\n", 1)[1].split("# Security", 1)[0]
+    loop = text.split("## The self-improvement loop\n", 1)[1].split("## Test option 5", 1)[0]
+    assert "If an account lookup times out" in request
+    assert "If an account lookup times out" not in loop
+
+
+def test_readme_handoff_measurement_names_the_saved_run_and_recall() -> None:
+    """Tie the no-missed-handoff claim to the cited run's model and recall column."""
+    text = README.read_text()
+    evidence = text.split("## Recorded measurements", 1)[1].split("\n## ", 1)[0]
+    row = next(line for line in evidence.splitlines() if "no missed handoffs" in line)
+    report_path = "evals/reports/2026-08-25T194527.720266Z-live.md"
+    report = (PROJECT_ROOT / report_path).read_text()
+    assert report_path in row
+    assert "2026-08-25" in row
+    assert "Anthropic `claude-sonnet-5`" in row
+    assert 'provider `anthropic`, model `claude-sonnet-5`' in report
+    metrics = report.split("## Metrics\n", 1)[1].split("\n## ", 1)[0]
+    lines = metrics.strip().splitlines()
+    columns = [cell.strip() for cell in lines[0].strip("|").split("|")]
+    values = next(line for line in lines if line.startswith("| product_live |"))
+    scores = dict(zip(columns, (cell.strip() for cell in values.strip("|").split("|")), strict=True))
+    assert scores["esc recall"] == "1.00"
+    assert "escalation recall 1.00" in row

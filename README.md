@@ -933,6 +933,12 @@ The self-improvement loop is an offline, occasionally-run check on the live agen
 It reads saved eval and judge results, classifies a repeated failure, and walks that one case
 through propose → approve → implement → measure → close, stopping at a person before anything ships.
 
+A planner agent proposes the concrete fix; an implementer agent writes the code and tests.
+A person first approves the diagnosis recommendation, then approves the written plan before
+implementation. Returned work still needs human review; the commands never commit or merge it.
+The loop is built and gated but has not yet closed a case end to end.
+[Milestone 07](dev/milestones/milestone-07-close-the-loop.md) owns that first measured close.
+
 It is a separate program in the `improvement_loop/` folder. Running the agent, or its `make check`
 gate, never touches it; the loop has its own gate, `make improvement-check`. You do not need the
 loop to run or test the agent. See
@@ -1433,6 +1439,10 @@ For a question like "what plan does this customer have, and what applies to it?"
 it looks up the subscription first, then searches for the policy that matches
 the plan it just found.
 
+If an account lookup times out, is unavailable, finds no record, finds ambiguous records, or
+finds stale data, the agent stops and asks for a person. It records the attempted lookup and
+its failure reason instead of inventing account facts or asking the model to answer anyway.
+
 Once it drafts an answer, a plain-code checker — not another model — looks at
 whether the answer is actually supported by what was retrieved. If it is, the
 answer goes out. If it isn't, the draft goes back for another look-up, still
@@ -1511,31 +1521,36 @@ rather than folding it into a per-question number.
 `make test-pgvector` makes that search comparison with `EMBEDDINGS=local`; it
 does not check the hash-mode search configuration used by the Cloud Run deployment.
 
+## Recorded measurements
+
+These are historical measurements, not promises for another model or deployment.
+
+| Evidence | Vendor and model | Saved result and limits |
+| --- | --- | --- |
+| Human validation of the offline judge | Anthropic `claude-sonnet-5` | Escalation disagreement: 4 of 25 (16%); retrieved-text support: 3 of 25 (12%); tool-result support: 1 of 25 (4%). These are separate comparisons on the same human sample, not a general error probability. [Validated report](evals/reports/2026-08-07-judge.md). |
+| Live handoff evaluation, 2026-08-25 | Anthropic `claude-sonnet-5` | It recorded no missed handoffs (escalation recall 1.00) but asked for a person on four questions that did not need one (escalation precision 0.84). That single run does not establish general injection protection. [Live evaluation report](evals/reports/2026-08-25T194527.720266Z-live.md). |
+| Later offline judge | Anthropic `claude-opus-5` | No linked human labels, so no published quality score or measured disagreement rate. The earlier model's rates do not validate this model. [Later report](evals/reports/2026-08-25-judge.md). |
+| Deployed response time and model cost | Anthropic `claude-sonnet-5` | Warm p50 3.466 s over 20 requests after discarding the first; about $0.0093 per request across all 21 calls. Hash embeddings and PostgreSQL; Cloud SQL charges excluded. Different models and missing iteration counts prevent attributing the change to the added answer retries. [Deployment report](evals/reports/2026-09-07-deployed.md). |
+
 ## Where it currently falls short
 
-Being honest about the gaps is more useful than a clean scoreboard.
-
-- **Retrieval evidence comes from one narrow setup.** With the local embedding model used for the
-  adoption report, the frozen evaluation finds every wanted passage and the summary lines move
-  wanted text nearer the top. An explicit hash-mode summary experiment performed worse than the
-  plain hash load, so omitted hash-mode ingest stays plain. Neither result proves what will happen
-  in another collection. The adoption evidence covers one small synthetic corpus, one embedding
-  model, and summaries written by one model on one day. Different summary lines can produce
-  different rankings. Search still depends on the corpus, embedding mode, and `RETRIEVE_K`, so
-  changing any of them requires a new measurement. The summary file is measured only with the
-  local embedding model, so the default hash-mode load stays plain.
-- **The real model makes the wrong handoff decision in both directions.** It
-  misses handoffs it should make, including some prompt-injection cases, and asks
-  for a person when none is needed. Escalation is its weakest score, well below its
-  search and tool scores.
-- **The code checks cannot read cited text.** They check which documents were
-  selected and whether citation ids are real, not whether the cited wording
-  supports the claim. Grading that is what the offline judge in step 7 is for, and
-  the judge's own disagreement rate against human labels is measured before any of
-  its numbers are used.
-- **The simple fallback breaks on multi-document questions**, cannot look up
-  accounts at all, and does not know when to stop. It misses required handoffs
-  and separately produces unsupported answers.
-
-The fallback gaps are exactly why the agent loop exists. The live-model gaps are
-the next quality problems to solve.
+- **Retrieval improved in one narrow setup.** The difficult paraphrased refund question now
+  retrieves the current policy. One-line summaries were adopted with `BAAI/bge-small-en-v1.5`
+  embeddings and Anthropic `claude-haiku-4-5-20251001` summaries. Hash-mode summaries performed
+  worse, so the default hash load stays plain. This does not establish a benefit for another
+  corpus. The evidence covers one small synthetic corpus.
+  Re-splitting was not scored: existing labels point at chunks containing several
+  different answers, so a finer split first needs a newly reviewed answer key.
+- **Unnecessary handoffs remain.** The latest saved live evaluation with Anthropic
+  `claude-sonnet-5` still handed off plan features, duplicate-invoice and tax-address questions,
+  and a benign refund question containing injection-like wording. A single run does not
+  establish general injection protection. Earlier model-decided misses remain relevant
+  regression risks.
+- **The code checks cannot read cited text.** They check citation membership, not whether the
+  wording supports the claim. The offline judge reviews meaning after the answer has already
+  been returned; its measured disagreements are listed above.
+- **No improvement case has closed end to end.** The loop is built and gated, but its first
+  measured fix and before/after comparison are carried to
+  [Milestone 07](dev/milestones/milestone-07-close-the-loop.md).
+- **The simple fallback breaks on multi-document questions**, cannot look up accounts,
+  misses required handoffs, and can produce unsupported answers.
