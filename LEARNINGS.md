@@ -1515,3 +1515,32 @@ Lesson: allow historical measurements only in their named section while checking
 throughout the README. A regression example now combines an allowed rate with a forbidden
 case id. Tie the handoff claim to the saved report's recall column, and name the exact passing
 checks rather than implying that the broader diagram target passed.
+
+
+## 2026-09-10 — Put diagram checks in the ordinary quality gate
+
+Context: the diagram command selected four deliberately bad fixtures and a replaced architecture
+file. Removing that noise let the command join `make check`. The independent review also caught
+that Puppeteer's Linux library installer requires root, even when Node is installed for the user.
+
+Lesson: name each bad fixture separately so a new file beside it still reaches the checker.
+Test Make's selected files and failure status, then inject malformed Mermaid into a real document
+to prove the browser checker stops the full gate. CI needs both the user's browser download and
+an elevated system-library install. Earlier architecture versions remain available in Git history.
+
+
+## 2026-09-10 — Human review of the diagram gate
+
+The milestone file landed in `25b01a5` with 20 lines containing words rejected by the
+plain-language test, so `make check` was already red on `master` for that test too;
+this change repairs both gates.
+
+Human review caught that Make's file-existence filter hid missing tracked diagrams and that
+the tests did not compare every exemption with the reviewed list. Keep missing paths in the
+checker input and assert the complete exemption list; regression tests now cover both mistakes.
+Task completion still waits for the human commit, even when the implementation is staged.
+
+Human review identified an unnecessary Node version declaration in the vendored skill.
+The README now follows the locked dependency's Node 20 requirement and names Node 22 as
+CI's choice. The upstream package metadata stays unchanged. A missing Mermaid or Puppeteer
+installation now prints the setup command; tests cover either dependency missing and both absent.

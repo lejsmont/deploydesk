@@ -60,11 +60,11 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     ) in makefile
     assert "lint:\n\t$(PYTHON) -m ruff check ." in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
-    assert "DIAGRAM_SOURCES := $(shell git ls-files 'docs/*.md' 'README.md' '*.mmd')" in makefile
-    assert "diagrams:\n\t@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)" in makefile
+    assert "diagrams:\n\t@test -d" in makefile
+    assert "\t@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)" in makefile
     check_line = next(line for line in makefile.splitlines() if line.startswith("check:"))
     check_dependencies = check_line.split(":", maxsplit=1)[1].split()
-    assert check_dependencies == ["lint", "typecheck", "test"]
+    assert check_dependencies == ["lint", "typecheck", "test", "diagrams"]
     assert "eval-live" not in check_dependencies
 
 
@@ -77,6 +77,13 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     assert "pull_request:" in workflow
     assert 'python-version: "3.12"' in workflow
     assert 'python -m pip install -e ".[dev]"' in workflow
+    assert 'node-version: "22"' in workflow
+    assert "cache: npm" in workflow
+    assert "cache-dependency-path: dev/skills/mermaid-c4/package-lock.json" in workflow
+    assert "path: ~/.cache/puppeteer" in workflow
+    assert "npm ci --prefix dev/skills/mermaid-c4" in workflow
+    assert 'sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps' in workflow
+    assert workflow.index("npm ci") < workflow.index("run: make check")
     assert "run: make check" in workflow
 
 

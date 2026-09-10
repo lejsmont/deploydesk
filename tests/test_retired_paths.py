@@ -11,6 +11,8 @@ from tests._repo_files import PROJECT_ROOT, repo_text_files
 
 # why: AGENTS.md keeps a list in code when adding an item must receive a reviewed diff.
 RETIRED_PATHS = {
+    # why: The current architecture guide replaces the deleted archive.
+    "docs/ARCHITECTURE-old.md": "docs/ARCHITECTURE.md",
     # why: ADR-0028 moved the loop's working records into its separate top-level package.
     "dev/loop": "improvement_loop/data/loop",
     # why: ADR-0028 moved proposed fixes beside the loop's other data.

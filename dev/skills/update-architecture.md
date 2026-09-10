@@ -13,15 +13,14 @@ rather than copying them as permanent facts.
 - For a code change that triggers none of those conditions, skip the architecture edit
   and do not record a no-op update.
 - Edit the document named by the user; otherwise update `docs/ARCHITECTURE.md`, the primary
-  guide. `docs/ARCHITECTURE-old.md` is an archive, not a format reference or a second guide
-  to update with code changes.
+  guide. Earlier versions are available in Git history.
 - Proposal notes explain a draft's status. Remove or revise them when adopting the guide
   so its introduction and closing notes correctly identify it as the primary document.
 
 ## Read before writing
 
-- Read AGENTS.md, LEARNINGS.md, and the relevant parts of the primary guide (or its
-  pre-rename filename above). The archived guide is for historical questions only.
+- Read AGENTS.md, LEARNINGS.md, and the relevant parts of the primary guide. Use Git history
+  for historical questions.
 - Read `src/`, the changed modules, and any relevant offline package. Use README.md,
   Makefile, Dockerfile, Compose, and documented cloud commands to establish what runs,
   where it runs, and why those options exist.

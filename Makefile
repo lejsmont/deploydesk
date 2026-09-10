@@ -5,7 +5,17 @@ EVAL_DATASET ?= evals/datasets/ring1_cases.jsonl
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
 PGVECTOR_COMPOSE_PROJECT ?= deploydesk-pgvector-test
 PGVECTOR_REPORT_DIR ?= /tmp/deploydesk-pgvector-reports
-DIAGRAM_SOURCES := $(shell git ls-files 'docs/*.md' 'README.md' '*.mmd')
+# why: Each fixture deliberately violates a rule; name files so new diagrams stay checked.
+DIAGRAM_EXEMPTIONS :=
+# why: Exercises unreadable text and stroke colours.
+DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-colours.mmd
+# why: Exercises colours that look alike with colour-vision differences.
+DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-cvd.mmd
+# why: Exercises the unsupported native C4 syntax rule.
+DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
+# why: Exercises syntax that Mermaid cannot render.
+DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
+DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
 .PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck diagrams check improvement-test improvement-check
 
@@ -41,9 +51,10 @@ typecheck:
 	$(PYTHON) -m mypy src
 
 diagrams:
+	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
 
-check: lint typecheck test
+check: lint typecheck test diagrams
 
 # why: The self-improvement loop is a separate top-level package with its own gate, so the
 # agentic `check` never runs loop code. Run this to check the loop and its closed-case regression.

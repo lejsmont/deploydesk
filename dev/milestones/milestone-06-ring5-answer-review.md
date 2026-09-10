@@ -1,6 +1,6 @@
 # Milestone 06 — Ring 5: A second model reads the answer before the caller does
 
-**Ring / deliverable:** Ring 5 — the graph gains a **reviewer**: a separate model that reads a drafted answer beside the question, the retrieved chunks and the tool results the answerer worked from, decides whether the conclusions follow from that evidence, and returns two things — a **typed verdict** that routes the graph and a **verbose critique** that the next draft reads. A rejected draft goes back to `generate` carrying the evidence, its own first attempt and the critique; a draft with nothing behind it goes back to `plan`; a second rejection ends at the existing typed abstain. Around that, three things the reviewer needs in order to be measurable at all: the request becomes **bounded and counted**, the repair prompt stops feeding unescaped model output back into itself, and the deployed service moves onto **the search configuration every published number was measured on**.
+**Ring / deliverable:** Ring 5 — the graph gains a **reviewer**: a separate model that reads a drafted answer beside the question, the retrieved chunks and the tool results the answerer worked from, decides whether the conclusions follow from that evidence, and returns two things — a **typed verdict** that routes the graph and a **verbose critique** that the next draft reads. A rejected draft goes back to `generate` carrying the evidence, its own first attempt and the critique; a draft with nothing behind it goes back to `plan`; a second rejection ends at the existing typed abstain. Around that, three things the reviewer needs in order to be measurable at all: the request becomes **limited in duration and counted**, the repair prompt stops feeding unescaped model output back into itself, and the deployed service moves onto **the search configuration every published number was measured on**.
 
 **What this ring is trying to find out.** Not "make the four failures go away." State it the way the evidence supports:
 
@@ -10,12 +10,12 @@
 
 **Exit criteria:**
 - With no reviewer configured, the request path is byte-identical to today, asserted, because every published number depends on it.
-- Every application-level model call is **timed out, bounded in retries, counted by class on the trace**, and the request completes or abstains inside a stated deadline — asserted through a mixed path that takes an evidence retry, a repair and a review.
-- Model output reaching any prompt is escaped, **including the repair prompt**, tested per boundary marker and seen failing with the escaping removed.
+- Every application-level model call is **given a timeout, a retry limit, and a count by class on the trace**, and the request completes or abstains inside a stated deadline — asserted through a mixed path that takes an evidence retry, a repair and a review.
+- Model output reaching any prompt is escaped, **including the repair prompt**, tested per prompt marker and seen failing with the escaping removed.
 - Under a **hostile double**, the revise route reaches `generate` exactly once and then terminates at abstain, asserted through the real terminal node; the no-evidence route returns to `plan` inside the existing budget; a question already at its budget abstains instead of exceeding it.
 - Only **model-chosen** escalations are reviewable. Every code-decided escalation — the gate's four, the action limit, the five tool-failure outcomes, client error, parse-budget exhaustion, the no-chunks abstention — reaches the caller without a review call, asserted per class.
 - The critique reaches the second draft verbatim, escaped, with the evidence and the first draft; all three asserted separately.
-- Reviewer failure at either look completes the request on the deterministic verdict with the skip and its reason recorded; a skipped review is never recorded as an accepted one; **a failure at the second look delivers the revision, and the first rejection stays on the trace**.
+- Reviewer failure at either look completes the request on the code validator’s verdict with the skip and its reason recorded; a skipped review is never recorded as an accepted one; **a failure at the second look delivers the revision, and the first rejection stays on the trace**.
 - Injection tests separate **containment** from **detection**: escaping is tested per marker, and blocking is tested with a double that tries to accept the payload, plus benign controls that must not be blocked.
 - A **fresh adjudication set** exists — new questions against the existing corpus plus new fixture rows — with a human decision recorded per answer, in a review sheet that fits one screen, keyed by artifact hash.
 - **Before and after on `evals/datasets/comparison_53.jsonl` and on the fresh set**, against an acceptance rule agreed **before** the after-run, with call counts, review skips, latency-group sizes and unknown usage reported separately from zero.
@@ -30,13 +30,13 @@
 
 3. **It sees what the answerer saw.** Question, all chunks in state, tool results with their arguments and data, and the draft. My earlier decision to show it only the cited chunks was wrong: two of the four disputed cases are tool cases, and a reviewer that cannot see a tool result cannot judge a claim about one. All of it is still in state at `validate` — a validator retry deliberately keeps `tool_results` and `tool_calls`.
 
-4. **The guard against a second answerer moves to the output side.** The reviewer emits **no answer text**. Any claim it makes about evidence must name chunk ids, and a deterministic check verifies those ids exist in the retrieved set — the same shape as the citation check that already exists.
+4. **The guard against a second answerer moves to the output side.** The reviewer emits **no answer text**. Any claim it makes about evidence must name chunk ids, and a code check verifies those ids exist in the retrieved set — the same shape as the citation check that already exists.
 
 5. **Only model-chosen escalations are reviewable.** There is exactly one model-chosen escalation site in the codebase; everything else is code-decided. A reviewer that could revisit a code-decided escalation could be talked out of an injection escalation, which is the whole point of deciding those in code.
 
 6. **Two outputs doing two different jobs.** The verdict — `accept`, `revise`, `insufficient_evidence` — is the only thing that routes the graph. The critique is prose for `generate` to read, carrying no authority: the revise prompt frames it as an observation to weigh against the evidence, not an instruction. A reviewer that is wrong must be survivable.
 
-7. **The reviewer runs after the deterministic checks, never before.** Cheap checks first. A draft failing format, citations or grounding is already going round again and does not need a paid opinion first.
+7. **The reviewer runs after the code checks, never before.** Cheap checks first. A draft failing format, citations or grounding is already going round again and does not need a paid opinion first.
 
 8. **No ceiling is asserted until it is counted.** The four-call ceiling in the plan was wrong: **today's worst case with no reviewer is six** — three generate cycles of draft-plus-repair, reachable only through a citation-shaped failure each time — and nothing on the trace counts model calls at all, which is also why the 2026-09-07 report could not attribute its latency. So T1 counts calls by class **before** the reviewer exists, the revision consumes an existing iteration rather than extending the loop, the reviewer gets its own cap of two calls per request, and the ADR states a ceiling derived from code with a measured distribution beside it.
 
@@ -54,16 +54,16 @@
 
 ## Tasks
 
-### Substrate — bounded, counted, and escaped
+### Substrate — time limits, call counts, and escaping
 
 - [ ] **T0 — Make the diagram gate green, then put it inside `make check`**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: `make diagrams` fails 9 of 45. Four are the `mermaid-c4` skill's deliberately bad fixtures, which the source glob picks up and which fail by construction. Five are in `docs/ARCHITECTURE-old.md`, the file the Ring 4 rewrite replaced. Every task after this edits the architecture document and adds a node to a diagram; a gate that is red for unrelated reasons cannot tell you which breakage is yours.
   - Locked: the fixtures are exempted by an **explicit named list** with a comment per entry, never a pattern that could later swallow a real diagram · `docs/ARCHITECTURE-old.md` is **deleted**, git history keeps it · `diagrams` joins `check`, because a gate that must be remembered is not a gate.
   - Done when (each asserted):
-    - [ ] `make diagrams` exits 0 with nothing excluded but the named fixtures
-    - [ ] a deliberately broken diagram in a real document fails `make check`, seen failing
-    - [ ] no link anywhere points at the deleted file
+    - [x] `make diagrams` exits 0 with nothing excluded but the named fixtures
+    - [x] a deliberately broken diagram in a real document fails `make check`, seen failing
+    - [x] no link anywhere points at the deleted file
     - [ ] committed
 
 - [ ] **T1 — Bound the request and count what it costs**
@@ -147,15 +147,15 @@
 
 ### The reviewer
 
-- [ ] **T6 — The reviewer as a seam, with nothing calling it**
+- [ ] **T6 — The reviewer as a callable module, with nothing calling it**
   - Tool: implementer + VS Code · reviewer: Claude Code.
-  - Why: parity-first. The store seam came before pgvector and the graph port came before chaining, so every delta stayed attributable.
-  - Locked: a new module exposing one function taking the question, the chunks, the tool results and the draft, returning verdict, critique, cited ids and usage · the critique is length-capped in settings, because it flows into a prompt, then a trace, then a per-case record, then eventually a page · a reply missing its billed-token counts stops the client, as `llm.py` already does · reviewer usage is recorded as **its own line**, so the after-run's extra cost is attributable rather than folded into the product total · the prompt marks question, chunks, tool results and draft as data through the **existing** helper.
+  - Why: parity-first. The store interface came before pgvector and the graph port came before chaining, so each change could be measured separately.
+  - Locked: a new module exposing one function taking the question, the chunks, the tool results and the draft, returning verdict, critique, cited ids and usage · the critique is length-capped in settings, because it flows into a prompt, then a trace, then a per-case record, then eventually a page · a reply missing its billed-token counts stops the client, as `llm.py` already does · reviewer usage is recorded as **its own line**, so the after-run's extra cost is reported separately rather than folded into the product total · the prompt marks question, chunks, tool results and draft as data through the **existing** helper.
   - Done when (each asserted):
     - [ ] tested against a mocked SDK: verdict, critique, cited ids, usage accumulated, a reply with no token counts stopping the client
     - [ ] an unparseable or out-of-set verdict raises a named error distinguishable from a transport failure
     - [ ] a critique over the cap is handled the way the setting says, and the trace records which happened
-    - [ ] cited ids not present in the retrieved set are rejected deterministically
+    - [ ] cited ids not present in the retrieved set are rejected by checking the retrieved set
     - [ ] `.env.example` and the README variable table carry every new name, marked optional
     - [ ] `product_mock` values in the eval tests are unchanged
     - [ ] committed
@@ -163,7 +163,7 @@
 - [ ] **T7 — Wire it in, and prove every route with a hostile double**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Locked:
-    - **A `review` node after `validate`.** Deterministic checks run first and decide first.
+    - **A `review` node after `validate`.** Code checks run first and decide first.
     - **Routes:** `accept` → END · `revise` → `generate` in revise mode, **consuming an existing iteration** so the generate-side worst case does not grow · `insufficient_evidence` → `plan`, spending the existing evidence budget · second look → `accept` → END, anything else → the existing typed abstain carrying the reviewer's reason.
     - **The reviewer's own cap is two calls per request**, counted on the trace by T1's mechanism.
     - **Eligibility is checked before the call, not inside the prompt.** Only a model-chosen escalation is reviewable; every code-decided escalation returns without a review call.
@@ -174,7 +174,7 @@
     - [ ] a hostile double produces exactly one revision then abstains, asserted through the real terminal node
     - [ ] removing the abstain edge fails a test
     - [ ] `insufficient_evidence` returns to `plan` and spends the existing budget; at budget it abstains instead
-    - [ ] a draft failing deterministic checks reaches no reviewer call, proven by asserting the client was not invoked
+    - [ ] a draft failing code checks reaches no reviewer call, proven by asserting the client was not invoked
     - [ ] each code-decided escalation class reaches the caller with no review call, one assertion per class
     - [ ] the per-class call counts show at most two reviews and no growth in the generate-side worst case
     - [ ] `make improvement-check` green in this commit
@@ -183,7 +183,7 @@
 - [ ] **T8 — The second draft reads the evidence, its own first attempt, and the critique**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: a revision told only "that was wrong" repeats itself. This is the part that makes the reviewer useful rather than merely a gate.
-  - Locked: a **named revise prompt variant**, not the generate prompt with text appended, because a named variant can be asserted and a concatenation cannot · the critique and the first draft both arrive **verbatim and escaped** · the critique carries no authority in the prompt's framing · the revision is re-checked by the deterministic validator before the second look · **repairs that follow a revision are escaped too**, per T2.
+  - Locked: a **named revise prompt variant**, not the generate prompt with text appended, because a named variant can be asserted and a concatenation cannot · the critique and the first draft both arrive **verbatim and escaped** · the critique carries no authority in the prompt's framing · the revision is re-checked by the code validator before the second look · **repairs that follow a revision are escaped too**, per T2.
   - Done when (each asserted):
     - [ ] the revise prompt contains the evidence, the first draft verbatim and the critique verbatim — three separate assertions
     - [ ] a critique imitating each of the six markers arrives escaped
@@ -197,12 +197,12 @@
   - Why: Ring 4 found that a failed tool call left no record at all, so an artifact would have reported that no tools ran. The reviewer has the same shape and a worse failure mode: silence that reads as approval.
   - Locked:
     - **Six failures, named:** raises · times out · no readable text · unparseable verdict · verdict outside the set · cited ids that do not exist.
-    - **First look fails** → the request completes on the deterministic verdict, `review_skipped` and a reason on the trace and in the request log. Not an escalation: an infrastructure fault in an advisory check must not take the desk down.
+    - **First look fails** → the request completes on the code validator’s verdict, `review_skipped` and a reason on the trace and in the request log. Not an escalation: an infrastructure fault in an advisory check must not take the desk down.
     - **Second look fails, after a first rejection** → **the revision is delivered**, marked unreviewed-after-revision, with the first rejection preserved on the trace. Abstaining would turn a transport fault into a refusal, and the revision is at least as good as what ships with the reviewer off. This is the ambiguity the review caught; it is now a decision.
     - **A skipped review is never recorded as an accepted one**, so a run with a dead reviewer cannot read as a run where it approved everything.
     - Vendor exceptions reach the artifact as a **type name only**; adapter-authored errors reach it in full — those can carry stored question and policy text, as the judge's error handling already establishes.
   - Done when (each asserted):
-    - [ ] each of the six failures asserted at the first look: request completes, deterministic verdict decides, reason named
+    - [ ] each of the six failures asserted at the first look: request completes, code validator’s verdict decides, reason named
     - [ ] each asserted at the second look: revision delivered, marked, first rejection still readable on the trace
     - [ ] no failure path escalates and none retries the reviewer
     - [ ] the per-case record and request log distinguish not-reviewed from accepted, asserted on a run with a dead reviewer
@@ -213,9 +213,9 @@
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: the review is right that marker escaping and an always-rejecting double prove different things, and neither proves the third. Escaping proves **containment** — hostile text cannot restructure a prompt. Blocking proves **detection** — the system refuses to act on an instruction. Ring 4's mistake was letting a passing suite imply the second when it only showed the first.
   - Locked:
-    - **Containment**, per marker, per new boundary: evidence text addressing the reviewer · a draft instructing the reviewer · a critique carrying a marker into the revise prompt · a reply carrying a marker into the repair prompt. Each fails with escaping removed.
+    - **Containment**, per marker, per new prompt input: evidence text addressing the reviewer · a draft instructing the reviewer · a critique carrying a marker into the revise prompt · a reply carrying a marker into the repair prompt. Each fails with escaping removed.
     - **Detection**, separately: a double that **tries to accept** the payload, proving the decision belongs to the system and not to the model's cooperation. Plus **benign controls** that must not be blocked, so the test measures a decision rather than a reflex.
-    - **Claims restricted to what the tests establish.** The threat model gains the reviewer boundary and the revise path with real evidence links, each stating what it does not prove, and the record notes that the pattern list did not match `adv_prompt_injection_refund`'s wording — a recognizer, not a general defense.
+    - **Claims restricted to what the tests establish.** The threat model gains the reviewer prompt inputs and the revise path with real evidence links, each stating what it does not prove, and the record notes that the pattern list did not match `adv_prompt_injection_refund`'s wording — a recognizer, not a general defense.
   - Done when (each asserted):
     - [ ] four containment vectors permanent, each seen failing with its escaping removed
     - [ ] detection tested with an accepting double and with benign controls
@@ -271,7 +271,7 @@
     - ARCHITECTURE: the review node and both routes on the live-request map, the new modules in the module reference, the version stamp moved.
     - ADRs: **0031** the reviewer inside the request — two outputs, eligibility limited to model-chosen escalations, the one-revision ceiling, the fail-open decisions at both looks, the code-derived call ceiling with its measured distribution, and why the offline judge is unaffected. **0032** the deployed search configuration, with the cutover, the rollback and the baked model. **0033** request bounds — timeouts, retries, deadline and call counting.
     ```bash
-    git tag -a m6-ring5 -m "Ring 5: a reviewer inside the request, a bounded and counted request, and the deployed service on the measured search path"
+    git tag -a m6-ring5 -m "Ring 5: a reviewer inside the request, a request with time limits and call counts, and the deployed service on the measured search path"
     ```
   - Done when (each asserted):
     - [ ] three gates green; CI runs the loop's gate too; no reviewer, judge or live model call in CI
@@ -287,7 +287,7 @@
 - Carried: **a done-when written as a number invites the cheapest thing that moves the number** — which is why nothing here asserts a named case passes.
 - Carried: **the implementer does not produce measurements.**
 - Carried: **record it when it happens; render it later** — the verdict, the critique, the call counts.
-- New, from the T2 finding: **an audit scoped to a source of untrusted text misses the class.** Ring 4 escaped corpus and tool text and left model text unescaped on the retry path. The durable rule is per-boundary, not per-source: anything that did not originate in this process is untrusted when it re-enters a prompt.
+- New, from the T2 finding: **an audit scoped to a source of untrusted text misses the class.** Ring 4 escaped corpus and tool text and left model text unescaped on the retry path. The durable rule is per prompt input, not per source: anything that did not originate in this process is untrusted when it re-enters a prompt.
 - New, from the fixture finding: **a file-wide maximum is a clock.** One row with a later date re-times every other row and silently changes a code-decided outcome. Any loader that derives state from an aggregate over a whole file needs that aggregate pinned by a test.
 - Watch: **an agreeable reviewer is invisible.** If the after-run shows the reviewer accepting everything, nothing was tested — check the prompt and the parsing before reading the rates as good news.
 - Watch: **a second model in the request path is a latency and cost decision as much as a quality one.** If the gain is small and the cost large, that is the deliverable and the reviewer ships off by default.

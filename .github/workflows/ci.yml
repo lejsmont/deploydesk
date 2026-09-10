@@ -18,6 +18,19 @@ jobs:
           python-version: "3.12"
       - name: Install project and development dependencies
         run: python -m pip install -e ".[dev]"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dev/skills/mermaid-c4/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/puppeteer
+          key: ${{ runner.os }}-puppeteer-${{ hashFiles('dev/skills/mermaid-c4/package-lock.json') }}
+      - name: Install diagram tools and Chrome system libraries
+        run: |
+          npm ci --prefix dev/skills/mermaid-c4
+          sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps
       - name: Run quality gate
         run: make check
       - name: Run self-improvement loop gate

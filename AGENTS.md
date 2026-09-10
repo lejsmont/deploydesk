@@ -23,8 +23,8 @@
 ## Commands
 Python project. Canonical commands are Makefile targets (backed by pyproject config);
 they live here, never in tool-specific agent files.
-- `make check` — the quality gate: lint (**ruff**) + type-check (**mypy**) + tests (**pytest**).
-- `make test` · `make lint` · `make typecheck` — the individual steps.
+- `make check` — the quality gate: lint (**ruff**) + type-check (**mypy**) + tests (**pytest**) + diagrams.
+- `make test` · `make lint` · `make typecheck` · `make diagrams` — the individual steps.
 The gate must be defined in the Makefile and pass on every change (see Definition of done).
 
 ## Project
@@ -139,7 +139,7 @@ every docstring and `# why:` comment in `src/` and `tests/`. No file is exempt.
 
 ## Definition of done (per task)
 Tests pass (unit + integration + regression for any fixed bug); `make check` clean
-(lint + type-check + tests); structured logging present; secrets via env vars only;
+(lint + type-check + tests + diagrams); structured logging present; secrets via env vars only;
 README/AGENTS/LEARNINGS updated if behavior or rules changed.
 Once docs/ARCHITECTURE.md exists, update it in the *same change* when a task
 adds/removes/renames a module, changes a cross-module interaction, or changes a public

@@ -514,7 +514,7 @@ Again, pick the option you need. Each one stands on its own.
 
 This is the one gate every change has to pass.
 
-**You need:** Python 3 and `pip`. No API key, no Docker, no database — the tests
+**You need:** Python 3, `pip`, Node.js 20 or newer and npm. No API key, no Docker, no database — the tests
 use stand-ins for all of those.
 
 **Step 1.** Install the development tools:
@@ -523,7 +523,21 @@ use stand-ins for all of those.
 python3 -m pip install -e ".[dev]"
 ```
 
-**Step 2.** Run everything:
+**Step 2.** Install the diagram tools and their local Chrome browser. Install Node.js 20 or newer
+with npm first if it is missing; `node --version` should report `v20` or newer (CI uses 22):
+
+```bash
+npm ci --prefix dev/skills/mermaid-c4
+```
+
+The install downloads Chrome through Puppeteer. If the browser needs reinstalling, run
+`npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome`. On Linux, install
+its system libraries with `sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps`
+(which requires administrator access). Verify with `make diagrams`; every selected diagram
+should pass. The source list includes tracked Markdown under `docs/`, `README.md`, and tracked
+`.mmd` files, except the four deliberately bad fixtures named in `Makefile`.
+
+**Step 3.** Run everything:
 
 ```bash
 make check
@@ -1044,6 +1058,10 @@ branch, runs `make check` and `python3 -m src.eval --runner product_mock`, and l
 uncommitted. The mock runner only shows that the fixed checks still run; the later frozen-set run
 measures whether the change helped.
 
+Before `ingest`, complete Step 2 of [the standard check](#test-option-1--the-standard-check)
+to install Node, npm, and Chrome. `ingest` runs the diagram gate too; missing browser tools
+are recorded as a failed quality gate in the proposal.
+
 Back on that checked-out branch, record what came back before reviewing it. `ingest` refuses changes
 below `evals/datasets/`, `evals/labels/`, `evals/results/`, or `improvement_loop/data/`, refuses a branch already
 merged into `master`, runs `make check` again, and saves the returned patch, changed-file list, and
@@ -1421,7 +1439,7 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
 | `python3 -m improvement_loop.proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `improvement_loop.ledger` for older patch-first proposal records. |
 | `python3 -m improvement_loop.ledger --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `improvement_loop/data/loop/ledger.jsonl`; it does not read the newer worksheet events. |
-| `make check` | Lint + type check + the agent's tests (no self-improvement loop code runs) |
+| `make check` | Lint + type check + the agent's tests + diagrams (no self-improvement loop code runs) |
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |
 | `make improvement-check` | The self-improvement loop's own gate: its lint, type check, tests, and closed-case regression |
 | `make test-pgvector` | Integration tests against a real Postgres container |
