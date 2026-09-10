@@ -789,6 +789,6 @@ their original wording; the first measured loop close and before/after table are
 - [ ] Durable lessons in `LEARNINGS.md`; T0 trace/artifact contract, T1 hostile-double lesson, T2 failure-mode table, T3b judge error rate, T4b attempt log, T5 before/after, T6 re-measured figures all recorded
 - [x] Retention decision honored: `evals/results/` gitignored, exactly one committed sample, human-authored labels committed
 - [ ] Process retro (compound loop, step 5): classify this ring's reviewer misses / false-positives / implementer misses; for each recurring one apply the cheapest durable prevention (automate → fix the source → reviewer-check → log), upstream where possible, human-approved; prune any dead or false-firing check; record the reviewer-miss and false-positive counts
-- [ ] Tagged `m5-ring4`
+- [x] Tagged `m5-ring4`
 - [x] `docs/ARCHITECTURE.md` reflects the ring's end state (results dump, judge, diagnose/propose in the offline maps; tool-failure outcomes; enriched trace contract)
-- [ ] Kick off **M6 · Ring 5** in a new planning chat (packaging, MCP server, walkthrough), and hand that chat `dev/milestones/milestone-07-close-the-loop.md` alongside this milestone's Learnings, so `PLAN.md` carries Milestone 07 before Ring 5 starts
+- [x] Kick off **M6 · Ring 5** in a new planning chat (packaging, MCP server, walkthrough), and hand that chat `dev/milestones/milestone-07-close-the-loop.md` alongside this milestone's Learnings, so `PLAN.md` carries Milestone 07 before Ring 5 starts
