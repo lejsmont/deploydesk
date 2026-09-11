@@ -12,7 +12,7 @@ import json
 import logging
 
 from deploydesk.config import configured_log_answer_text
-from deploydesk.schema import AnswerRun, TraceToolCall
+from deploydesk.schema import AnswerRun, AnswerTrace, TraceToolCall
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
                 "event": "request_completed",
                 **text_fields,
                 "query": _query_metadata(query),
+                "model_calls": _model_call_metadata(run.trace),
                 "retrieved_chunk_ids": run.trace.retrieved_chunk_ids,
                 "tool_calls": [_tool_call_metadata(tool_call) for tool_call in run.trace.tool_calls],
                 "act_observe_iterations": run.trace.act_observe_iterations,
@@ -80,3 +81,11 @@ def _tool_call_metadata(tool_call: TraceToolCall) -> dict[str, object]:
         "arg_keys": sorted(tool_call.args),
         "outcome": tool_call.outcome,
     }
+
+
+def _model_call_metadata(trace: AnswerTrace) -> dict[str, dict[str, int | None]] | None:
+    """Serialize only call totals, preserving unknown counts in older traces."""
+
+    if trace.model_calls is None:
+        return None
+    return {kind: totals.model_dump(mode="json") for kind, totals in trace.model_calls.items()}

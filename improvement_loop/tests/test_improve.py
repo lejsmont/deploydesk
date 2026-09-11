@@ -15,7 +15,12 @@ import yaml
 
 import improvement_loop.improve as improve_module
 import improvement_loop.proposals as proposal_module
-from deploydesk.schema import JudgeCaseResult, load_case_id_records, load_case_results
+from deploydesk.schema import (
+    JudgeCaseResult,
+    ModelCallTotals,
+    load_case_id_records,
+    load_case_results,
+)
 from improvement_loop.schema import (
     IMPROVEMENT_METRICS,
     AppliedChange,
@@ -345,8 +350,15 @@ def test_observed_case_round_trips_saved_eval_fields_the_judge_reads() -> None:
     """Assert the loop input keeps the answer evidence available to the offline judge."""
 
     result = load_case_results(FIXTURES_DIR / "six-class-results.jsonl")[1]
+    # why: New request counters must survive conversion to the loop's saved case format.
+    result.trace = result.trace.model_copy(update={"model_calls": {
+        "draft": ModelCallTotals(application_calls=2, transport_attempts=3, input_tokens=40, output_tokens=8),
+        "repair": ModelCallTotals(application_calls=1, transport_attempts=None, unknown_usage_calls=1),
+        "review": ModelCallTotals(),
+    }})
     observed = ObservedCase.from_case_result(result)
     reloaded = ObservedCase.model_validate_json(observed.model_dump_json())
+    assert reloaded.trace.model_calls == result.trace.model_calls
 
     assert reloaded == observed
     assert reloaded.case_id == result.case_id

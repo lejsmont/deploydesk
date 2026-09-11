@@ -42,6 +42,56 @@ DEFAULT_JUDGE_MAX_OUTPUT_TOKENS = 2_000
 
 
 @dataclass(frozen=True)
+class LLMTimeoutSettings:
+    """Network inactivity limits in seconds and SDK retries for every model role.
+
+    Values must be finite and positive; retries must be a nonnegative integer.
+    These limits do not cancel a response that continues to deliver bytes.
+    """
+
+    # why: Re-measure provider response pauses before changing the proposed inactivity limit.
+    timeout_seconds: float = 30.0
+    # why: Re-measure connection establishment delays before changing this allowance.
+    connect_seconds: float = 5.0
+    # why: Re-measure transient failures and duplicate transport cost before adding retries.
+    max_retries: int = 1
+
+    def __post_init__(self) -> None:
+        """Reject settings that would remove a finite network wait limit."""
+
+        for value in (self.timeout_seconds, self.connect_seconds):
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError("LLM timeouts must be finite positive seconds")
+        if isinstance(self.max_retries, bool) or not isinstance(self.max_retries, int) or self.max_retries < 0:
+            raise ValueError("LLM_MAX_RETRIES must be a nonnegative integer")
+
+
+def configured_llm_timeouts() -> LLMTimeoutSettings:
+    """Read shared optional SDK limits; raise ValueError for invalid numbers."""
+
+    defaults = LLMTimeoutSettings()
+    try:
+        return LLMTimeoutSettings(
+            timeout_seconds=float(os.environ.get("LLM_TIMEOUT_SECONDS", defaults.timeout_seconds)),
+            connect_seconds=float(os.environ.get("LLM_CONNECT_TIMEOUT_SECONDS", defaults.connect_seconds)),
+            max_retries=int(os.environ.get("LLM_MAX_RETRIES", defaults.max_retries)),
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid LLM timeout or retry settings") from exc
+
+
+def configured_request_deadline_seconds() -> float:
+    """Return the request admission deadline in seconds; reject invalid values."""
+
+    # why: Re-measure request latency and abstentions before changing the proposed time budget.
+    default_seconds = 120.0
+    value = float(os.environ.get("REQUEST_DEADLINE_SECONDS", default_seconds))
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("REQUEST_DEADLINE_SECONDS must be finite positive seconds")
+    return value
+
+
+@dataclass(frozen=True)
 class LLMSettings:
     """All run-time settings needed to build one model client.
 

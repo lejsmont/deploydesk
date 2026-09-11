@@ -76,12 +76,20 @@
     - **Cloud Run's request timeout set explicitly** in the deploy command rather than inherited.
     - The trace change lands with its loop follow-through in this commit.
   - Done when (each asserted):
-    - [ ] a slow double proves the per-call timeout fires and the retry count is what the setting says
-    - [ ] a mixed path — evidence retry, then repair, then review — terminates inside the deadline and records why
-    - [ ] the per-class counts on a completed run match the calls a spy saw, tested on a path that takes at least one repair
-    - [ ] the code-derived worst case with no reviewer is stated in the ADR draft and matches a test that drives the path to its limit
-    - [ ] `make improvement-check` green in this same commit, message naming the cause
+    - [x] a slow double proves the per-call timeout fires and the retry count is what the setting says
+    - [x] a mixed path — evidence retry, then repair, then review — terminates inside the deadline and records why
+    - [x] the per-class counts on a completed run match the calls a spy saw, tested on a path that takes at least one repair
+    - [x] the code-derived worst case with no reviewer is stated in the ADR draft and matches a test that drives the path to its limit
+    - [x] `make improvement-check` green in this same commit, message naming the cause
     - [ ] committed
+
+  - Implementation note: the code follows the specified check between calls. The mixed
+    test reaches abstain at 75 simulated seconds; SDK socket tests verify inactivity
+    timeouts and retries. A hard 120-second completion promise is **not established**:
+    retries, active responses, and tools may continue. The timing conflict remains for
+    human review in [ADR-0031](../../docs/adr/0031-request-time-limits-and-model-call-counts.md).
+  - Loop follow-through: the new model-call trace fields survive `ObservedCase` conversion
+    and JSON saving/reloading; `make improvement-check` passes for this trace change.
 
 - [ ] **T2 — Escape model output in the repair prompt**
   - Tool: implementer + VS Code · reviewer: Claude Code.

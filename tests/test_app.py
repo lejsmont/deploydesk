@@ -1106,3 +1106,32 @@ def _answer_json(
             "needs_escalation": needs_escalation,
         }
     )
+
+
+@pytest.mark.parametrize("setting,value", [("LLM_TIMEOUT_SECONDS", "61"), ("LLM_MAX_RETRIES", "4")])
+def test_post_query_rejects_impossible_request_budget_as_unavailable(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, setting: str, value: str,
+) -> None:
+    """Bad timing configuration must produce a logged 503 before retrieval or model calls."""
+
+    monkeypatch.setenv(setting, value)
+    client = Mock()
+    retriever = Mock(return_value=[])
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
+    app.dependency_overrides[app_module.get_retriever] = lambda: retriever
+    caplog.set_level("INFO")
+    try:
+        response = TestClient(app).post(
+            "/query", json={"question": "What is the refund policy?"}, headers=API_KEY_HEADERS,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    for name in ("LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES", "REQUEST_DEADLINE_SECONDS"):
+        assert name in response.json()["detail"]
+    client.generate.assert_not_called()
+    retriever.assert_not_called()
+    errors = [record for record in caplog.records if record.message == "http_query_unavailable"]
+    assert errors and errors[-1].error_type == "ValueError"
+    assert not any('"event":"request_completed"' in record.message for record in caplog.records)

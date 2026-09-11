@@ -1,0 +1,123 @@
+"""Count application model calls and their provider usage within one answer request.
+
+This module does not retain prompts or provider exception bodies. Clients shared across
+requests must serialize calls if their usage counters are shared too.
+"""
+
+from __future__ import annotations
+
+from time import monotonic
+
+from deploydesk.config import (
+    LLMTimeoutSettings,
+    configured_llm_timeouts,
+    configured_request_deadline_seconds,
+)
+from deploydesk.llm import LLMClient, LLMUsage
+from deploydesk.schema import ModelCallClass, ModelCallTotals
+
+
+class RequestDeadlineExceeded(RuntimeError):
+    """No model call can start with its configured allowance before the request deadline."""
+
+
+class RequestCalls:
+    """Own fresh counters for one request; generate returns text or the client's error."""
+
+    def __init__(self) -> None:
+        """Start counters after validating that the configured deadline can admit a call.
+
+        Raises:
+            ValueError: Timing settings are invalid or the attempt allowance exceeds
+                the full request deadline.
+        """
+
+        deadline_seconds = configured_request_deadline_seconds()
+        self.deadline = monotonic() + deadline_seconds
+        self.timeouts = configured_llm_timeouts()
+        # why: A configuration that cannot admit even one call is an operator error, not an abstention.
+        if _call_allowance_seconds(self.timeouts) > deadline_seconds:
+            raise ValueError(
+                "LLM_TIMEOUT_SECONDS * (LLM_MAX_RETRIES + 1) must not exceed "
+                "REQUEST_DEADLINE_SECONDS"
+            )
+        self.totals: dict[ModelCallClass, ModelCallTotals] = {
+            "draft": ModelCallTotals(), "repair": ModelCallTotals(), "review": ModelCallTotals(),
+        }
+
+    def generate(self, client: LLMClient, prompt: str, kind: ModelCallClass) -> str:
+        """Call a model and record count and usage even when parsing or transport fails.
+
+        Args:
+            client: Text client with optional provider counters.
+            prompt: Complete caller-owned prompt, never retained here.
+            kind: Draft, repair, or review purpose.
+
+        Returns:
+            Raw model response text.
+
+        Raises:
+            RequestDeadlineExceeded: The next call would cross the admission deadline.
+            Exception: The original client failure after recording available counts.
+        """
+
+        # why: T1 checks only before a call; no thread or socket is cancelled during a reply.
+        client_timeouts = getattr(client, "timeouts", None)
+        timeouts = client_timeouts if isinstance(client_timeouts, LLMTimeoutSettings) else self.timeouts
+        call_allowance_seconds = _call_allowance_seconds(timeouts)
+        if monotonic() + call_allowance_seconds > self.deadline:
+            raise RequestDeadlineExceeded("request_deadline_exhausted")
+        totals = self.totals[kind]
+        before_usage = _usage(client)
+        before_attempts = _attempts(client)
+        totals.application_calls += 1
+        failed = True
+        try:
+            response = client.generate(prompt)
+            failed = False
+            return response
+        finally:
+            after_usage = _usage(client)
+            after_attempts = _attempts(client)
+            # why: A failed transport can still be billed even when no new usage reached the client.
+            if before_usage is None or after_usage is None or (failed and after_usage == before_usage) or (
+                after_usage.input_tokens < before_usage.input_tokens
+                or after_usage.output_tokens < before_usage.output_tokens
+            ):
+                totals.unknown_usage_calls += 1
+            else:
+                totals.input_tokens += after_usage.input_tokens - before_usage.input_tokens
+                totals.output_tokens += after_usage.output_tokens - before_usage.output_tokens
+            if before_attempts is None or after_attempts is None or after_attempts < before_attempts:
+                totals.transport_attempts = None
+            elif totals.transport_attempts is not None:
+                totals.transport_attempts += after_attempts - before_attempts
+
+
+def _call_allowance_seconds(timeouts: LLMTimeoutSettings) -> float:
+    """Share the attempt allowance between configuration validation and call admission."""
+
+    # why: One application call can use every SDK retry; reserve each attempt before starting.
+    return timeouts.timeout_seconds * (timeouts.max_retries + 1)
+
+
+def _usage(client: LLMClient) -> LLMUsage | None:
+    """Read counters without letting unavailable usage replace a response or error."""
+
+    try:
+        usage = client.usage
+    except Exception:
+        return None
+    if not isinstance(usage, LLMUsage):
+        return None
+    if any(isinstance(value, bool) or not isinstance(value, int) or value < 0
+           for value in (usage.input_tokens, usage.output_tokens)):
+        return None
+    return usage
+
+
+def _attempts(client: LLMClient) -> int | None:
+    """Read optional HTTP-send counts; a text-only double reports no transport data."""
+
+    value = getattr(client, "transport_attempts", None)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None

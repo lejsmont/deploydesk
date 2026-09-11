@@ -23,9 +23,10 @@ from pydantic import ValidationError
 from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient
-from deploydesk.obs import _tool_call_metadata
+from deploydesk.obs import _model_call_metadata, _tool_call_metadata
 from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
+from deploydesk.request_calls import RequestCalls, RequestDeadlineExceeded
 from deploydesk.retrieve import Chunk, retrieval_step, retrieve
 from deploydesk.schema import (
     MISSING_GROUNDED_CITATIONS_ERROR,
@@ -36,6 +37,8 @@ from deploydesk.schema import (
     Deficiency,
     EscalationReason,
     IterationCause,
+    ModelCallClass,
+    ModelCallTotals,
     RetrievalStep,
     ToolOutcome,
     TraceToolCall,
@@ -78,6 +81,7 @@ class _AnswerGraphState(TypedDict):
 
     question: str
     client: LLMClient | None
+    calls: RequestCalls
     k: int
     chroma_dir: Path
     retriever: Retriever
@@ -531,6 +535,7 @@ def _answer_run(
     validation_verdicts: list[ValidationVerdict],
     deficiency: Deficiency | None,
     escalation_reason: EscalationReason | None,
+    model_calls: dict[ModelCallClass, ModelCallTotals],
 ) -> AnswerRun:
     final_decision: Literal["answered", "escalated", "abstained"]
     if deficiency is not None:
@@ -540,6 +545,7 @@ def _answer_run(
     else:
         final_decision = "answered"
     trace = AnswerTrace(
+        model_calls=model_calls,
         retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
         retrieval_steps=retrieval_steps,
         tool_calls=tool_calls,
@@ -553,6 +559,7 @@ def _answer_run(
     logger.info(
         "answer_trace",
         extra={
+            "model_calls": _model_call_metadata(trace),
             "retrieved_chunk_ids": trace.retrieved_chunk_ids,
             "tool_calls": [_tool_call_metadata(tool_call) for tool_call in trace.tool_calls],
             "act_observe_iterations": trace.act_observe_iterations,
@@ -604,7 +611,9 @@ def _escalation_answer(
 def _abstention_answer(deficiency: Deficiency) -> Answer:
     """Return the stable customer-facing answer for a typed evidence abstention."""
 
-    if deficiency.kind == "missing_evidence":
+    if deficiency.kind == "request_deadline_exhausted":
+        text = "I could not finish within the request time budget. A human billing specialist can help."
+    elif deficiency.kind == "missing_evidence":
         text = (
             "I do not have the retrieved policy evidence required to answer this safely. "
             "This needs escalation to a human billing specialist."
@@ -660,6 +669,7 @@ def _run_answer_graph(
         {
             "question": question,
             "client": client,
+            "calls": RequestCalls(),
             "k": k,
             "chroma_dir": chroma_dir,
             "retriever": retriever,
@@ -943,7 +953,9 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
     if client is None:
         raise RuntimeError("LLM client was not initialized for a request that required generation")
     try:
-        raw_response = client.generate(prompt)
+        raw_response = state["calls"].generate(client, prompt, "draft")
+    except RequestDeadlineExceeded:
+        return _deadline_state()
     except Exception as exc:
         return {
             "answer": _llm_client_error_answer(exc),
@@ -955,6 +967,8 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
 def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
     """Send an answer missing evidence back to the planner, or stop and say it cannot answer."""
 
+    if state["deficiency"] is not None and state["deficiency"].kind == "request_deadline_exhausted":
+        return {"retry_pending": False}
     answer = state["answer"]
     validation_verdicts = state["validation_verdicts"]
     escalation_reason = state["escalation_reason"]
@@ -967,13 +981,17 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
             raise RuntimeError("generate node did not provide a model response for validation")
         if client is None:
             raise RuntimeError("validate node did not receive an LLM client")
-        generated = _validate_generated_answer(
-            client=client,
-            prompt=prompt,
-            raw_response=raw_response,
-            chunks=state["chunks"],
-            max_parse_attempts=state["max_parse_attempts"],
-        )
+        try:
+            generated = _validate_generated_answer(
+                client=client,
+                prompt=prompt,
+                raw_response=raw_response,
+                chunks=state["chunks"],
+                max_parse_attempts=state["max_parse_attempts"],
+                calls=state["calls"],
+            )
+        except RequestDeadlineExceeded:
+            return _deadline_state()
         answer = generated["answer"]
         escalation_reason = generated["escalation_reason"]
         deficiency = _validator_deficiency(state["chunks"], generated["deficiency"])
@@ -1002,6 +1020,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
         validation_verdicts,
         None,
         escalation_reason,
+        state["calls"].totals,
     )
     return {
         "answer": answer,
@@ -1010,6 +1029,19 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
         "validation_verdicts": validation_verdicts,
         "deficiency": None,
         "escalation_reason": escalation_reason,
+    }
+
+
+def _deadline_state() -> dict[str, object]:
+    """Send an exhausted model-call time budget to the existing terminal abstain node."""
+
+    return {
+        "deficiency": Deficiency(
+            kind="request_deadline_exhausted",
+            detail="The next model call cannot start within the request time budget.",
+        ),
+        "retry_pending": False,
+        "escalation_reason": None,
     }
 
 
@@ -1068,6 +1100,7 @@ def _abstention_state(
         [*validation_verdicts, "abstained"],
         deficiency,
         state["escalation_reason"],
+        state["calls"].totals,
     )
     return {
         "answer": answer,
@@ -1162,6 +1195,7 @@ def _validate_generated_answer(
     raw_response: str,
     chunks: list[Chunk],
     max_parse_attempts: int,
+    calls: RequestCalls,
 ) -> _GeneratedAnswerValidation:
     """Parse a model response and check its citations, retrying a fixed number of times.
 
@@ -1171,6 +1205,7 @@ def _validate_generated_answer(
         raw_response: First response produced by the generation node.
         chunks: Retrieved chunks valid for citations.
         max_parse_attempts: Maximum model calls allowed for one response.
+        calls: This request's shared model-call accounting.
 
     Returns:
         A parsed answer plus any structural citation deficiency left after the
@@ -1197,7 +1232,10 @@ def _validate_generated_answer(
             if attempt + 1 == attempts:
                 break
             try:
-                response = client.generate(retry_prompt)
+                response = calls.generate(client, retry_prompt, "repair")
+            except RequestDeadlineExceeded:
+                # why: Let validation abstain; the generic handler would turn this into a client error.
+                raise
             except Exception as retry_exc:
                 return {
                     "answer": _llm_client_error_answer(retry_exc),

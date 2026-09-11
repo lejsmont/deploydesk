@@ -17,6 +17,29 @@ situation without reading code.>
 ## Decision
 <What we chose, stated plainly and actively — "We use X." One short paragraph.>
 
+## Worked examples
+<At least three: the ordinary case, the case that made the choice hard, and the case where the
+rule stops something. Numbers come from a test that passes. `dev/skills/write-adr.md` says how
+to write them; `tests/test_adr_structure.py` checks that they are here.>
+
+### <The ordinary case, named in plain words>
+1. <What starts, and the state it starts in - a clock reading, a count, a setting.>
+2. <What happens next, and what changed.>
+3. <What the reader could observe: the answer, the logged record, the exit code.>
+Test: `tests/<file>.py::<test name>`
+
+### <The case that made this choice hard>
+1. <The step where the obvious option would have gone wrong.>
+2. <What this decision does instead.>
+3. <What the reader could observe.>
+Test: `tests/<file>.py::<test name>`
+
+### <The case where the rule stops something>
+1. <The input or setting that trips it.>
+2. <What the rule refuses, and when.>
+3. <What the reader sees instead of the ordinary result.>
+Test: `tests/<file>.py::<test name>`
+
 ## Alternatives considered
 - **<Option A>** — <why it was rejected / why it's worse here>.
 - **<Option B>** — <why rejected>.

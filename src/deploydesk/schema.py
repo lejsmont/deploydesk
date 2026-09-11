@@ -222,18 +222,36 @@ class Deficiency(BaseModel):
 
     Attributes:
         kind: Whether a sub-question remains unanswered or supporting evidence
-            is absent from retrieved context.
+            is absent from retrieved context, or the request cannot start another model call.
         detail: Safe operator-facing description of the unresolved gap.
     """
 
-    kind: Literal["unmet_subquestion", "missing_evidence"]
+    kind: Literal["unmet_subquestion", "missing_evidence", "request_deadline_exhausted"]
     detail: str = Field(min_length=1)
+
+
+ModelCallClass = Literal["draft", "repair", "review"]
+
+
+class ModelCallTotals(BaseModel):
+    """Application calls and known provider usage for one purpose within a request.
+
+    Unknown usage calls are counted separately; token totals cover known replies only.
+    Transport attempts are None when an injected client cannot report HTTP sends.
+    """
+
+    application_calls: int = Field(default=0, ge=0)
+    transport_attempts: int | None = Field(default=0, ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    unknown_usage_calls: int = Field(default=0, ge=0)
 
 
 class AnswerTrace(BaseModel):
     """Execution trace for one support-answer loop.
 
     Attributes:
+        model_calls: Per-purpose counts and usage, or None for older saved traces.
         retrieved_chunk_ids: Chunk identifiers retrieved for the model context.
         retrieval_steps: Issued retrieval queries and their ranked hits. This
             preserves query rewrites, ranks, and exact text without changing
@@ -252,6 +270,8 @@ class AnswerTrace(BaseModel):
             the completed path did not have one of those escalation causes.
     """
 
+    # why: Old artifacts never counted calls; None must not be reported as zero paid work.
+    model_calls: dict[ModelCallClass, ModelCallTotals] | None = None
     retrieved_chunk_ids: list[str]
     retrieval_steps: list[RetrievalStep] = Field(default_factory=list)
     tool_calls: list[TraceToolCall]

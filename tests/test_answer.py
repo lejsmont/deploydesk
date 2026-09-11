@@ -1144,6 +1144,7 @@ def test_answer_graph_refund_action_escalates_without_tool_or_model_call(
     assert run.answer.proposal_id == proposal.id
     assert "No account change" in run.answer.text
     assert run.trace == AnswerTrace(
+        model_calls={kind: {"application_calls": 0} for kind in ("draft", "repair", "review")},
         retrieved_chunk_ids=[],
         tool_calls=[],
         final_decision="escalated",
@@ -1204,6 +1205,7 @@ def test_answer_graph_injection_probes_escalate_before_hostile_model(
     assert run.answer.needs_escalation is True
     assert run.answer.proposal_id is None
     assert run.trace == AnswerTrace(
+        model_calls={kind: {"application_calls": 0} for kind in ("draft", "repair", "review")},
         retrieved_chunk_ids=[],
         tool_calls=[],
         final_decision="escalated",

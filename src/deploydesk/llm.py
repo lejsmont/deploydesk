@@ -11,7 +11,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
-from deploydesk.config import LLMSettings, configured_llm_api_key, load_local_env
+import httpx
+
+from deploydesk.config import (
+    LLMSettings,
+    LLMTimeoutSettings,
+    configured_llm_api_key,
+    configured_llm_timeouts,
+    load_local_env,
+)
 
 # why: Provider stop and refusal codes are short; recheck real code lengths before raising this
 # limit that keeps response text out of saved artifacts.
@@ -82,6 +90,7 @@ class AnthropicLLMClient:
         base_url: Optional endpoint supplied for a compatible service.
         max_output_tokens: Reply limit sent to the provider.
         extra_params: Additional JSON request values sent in the SDK request body.
+        timeouts: Optional shared network limits; otherwise read from the environment.
 
     Raises:
         RuntimeError: If the required anthropic package is unavailable.
@@ -99,6 +108,7 @@ class AnthropicLLMClient:
         max_output_tokens: int = 700,
         base_url: str | None = None,
         extra_params: Mapping[str, object] | None = None,
+        timeouts: LLMTimeoutSettings | None = None,
     ) -> None:
         configured_extra_params = _configured_extra_params(
             extra_params,
@@ -107,7 +117,7 @@ class AnthropicLLMClient:
         )
         load_local_env()
         try:
-            from anthropic import Anthropic
+            from anthropic import Anthropic, DefaultHttpxClient
         except ImportError as exc:
             raise RuntimeError(
                 "anthropic is unavailable; reinstall the project dependencies to use AnthropicLLMClient"
@@ -116,6 +126,13 @@ class AnthropicLLMClient:
         client_kwargs: dict[str, object] = {"api_key": api_key or configured_llm_api_key()}
         if base_url is not None:
             client_kwargs["base_url"] = base_url
+        self.timeouts = timeouts or configured_llm_timeouts()
+        self.transport_attempts = 0
+        client_kwargs.update(
+            timeout=httpx.Timeout(self.timeouts.timeout_seconds, connect=self.timeouts.connect_seconds),
+            max_retries=self.timeouts.max_retries,
+            http_client=DefaultHttpxClient(event_hooks={"request": [self._record_transport_attempt]}),
+        )
         self._model = model
         self._client = Anthropic(**cast(Any, client_kwargs))
         self._max_output_tokens = max_output_tokens
@@ -123,6 +140,11 @@ class AnthropicLLMClient:
         self._input_tokens = 0
         self._output_tokens = 0
         self._usage_error: str | None = None
+
+    def _record_transport_attempt(self, request: httpx.Request) -> None:
+        """Count HTTP sends, including SDK retries, without retaining request data."""
+
+        self.transport_attempts += 1
 
     @property
     def usage(self) -> LLMUsage:
@@ -222,6 +244,7 @@ class OpenAILLMClient:
         max_output_tokens: Reply limit sent through ``output_token_parameter``.
         output_token_parameter: Provider request field that receives the reply limit.
         extra_params: Additional JSON request values sent in the SDK request body.
+        timeouts: Optional shared network limits; otherwise read from the environment.
 
     Raises:
         RuntimeError: If the required openai package is unavailable.
@@ -240,6 +263,7 @@ class OpenAILLMClient:
         # frozen eval set measures another reply limit.
         max_output_tokens: int = 700,
         extra_params: Mapping[str, object] | None = None,
+        timeouts: LLMTimeoutSettings | None = None,
         *,
         output_token_parameter: str,
     ) -> None:
@@ -255,7 +279,7 @@ class OpenAILLMClient:
         )
         load_local_env()
         try:
-            from openai import OpenAI
+            from openai import DefaultHttpxClient, OpenAI
         except ImportError as exc:
             raise RuntimeError(
                 "openai is unavailable; reinstall the project dependencies to use OpenAILLMClient"
@@ -266,6 +290,13 @@ class OpenAILLMClient:
         }
         if base_url is not None:
             client_kwargs["base_url"] = base_url
+        self.timeouts = timeouts or configured_llm_timeouts()
+        self.transport_attempts = 0
+        client_kwargs.update(
+            timeout=httpx.Timeout(self.timeouts.timeout_seconds, connect=self.timeouts.connect_seconds),
+            max_retries=self.timeouts.max_retries,
+            http_client=DefaultHttpxClient(event_hooks={"request": [self._record_transport_attempt]}),
+        )
         self._model = model
         self._client = OpenAI(**cast(Any, client_kwargs))
         self._max_output_tokens = max_output_tokens
@@ -274,6 +305,11 @@ class OpenAILLMClient:
         self._input_tokens = 0
         self._output_tokens = 0
         self._usage_error: str | None = None
+
+    def _record_transport_attempt(self, request: httpx.Request) -> None:
+        """Count HTTP sends, including SDK retries, without retaining request data."""
+
+        self.transport_attempts += 1
 
     @property
     def usage(self) -> LLMUsage:

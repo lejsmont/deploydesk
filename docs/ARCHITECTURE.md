@@ -418,7 +418,7 @@ arrows between them are Python calls. Only PostgreSQL and the model provider run
 | Approval and ticket action | `proposals.py`, `audit.py`, approved-action functions in `tools.py` | Saved requests, decisions, ticket results, and action history |
 | Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, candidate retrieval, and ranking |
 | Read-only account tools | Read-only functions in `tools.py` | Invoice and subscription facts from JSON fixtures |
-| Model client | `llm.py` | Provider settings, SDK requests, returned text, and token usage |
+| Model client | `llm.py`, `request_calls.py` | Provider settings, SDK requests, returned text, and token usage |
 
 - **Components follow responsibilities:** `tools.py` contains both read-only functions and the
   approved ticket function. The picture places the latter with its approval caller.
@@ -544,7 +544,7 @@ flowchart LR
   Retrieval exceptions are not all translated there; the HTTP layer handles selected dependency
   errors. A diagram connection alone does not mean every exception is caught.
 
-### Two separate limits
+### Request limits
 
 - **Evidence gathering:** at most three completed searches or account look-ups. Core Python
   callers can choose a smaller `max_steps`; the normal API and CLI use the default.
@@ -552,6 +552,18 @@ flowchart LR
   response. That permits one further call to repair that response, not two extra calls.
 - **A fresh draft has its own repair allowance:** after another evidence search, generation can
   happen again. There is no promise of one model call per question.
+
+- **Before every model call:** `request_calls.py` checks elapsed time against the configured
+  admission deadline, reserving the timeout for every configured SDK attempt. At graph entry,
+  settings that leave no room for one call raise `ValueError`; HTTP returns 503. Generation
+  and repair share that recorder. Exhaustion goes through
+  `validate → abstain` with `request_deadline_exhausted`, rather than retrying evidence.
+  SDK inactivity timeouts and retry counts are explicit for every model role. This does not
+  interrupt a running call or guarantee a wall-clock completion time; see
+  [ADR-0031](adr/0031-request-time-limits-and-model-call-counts.md).
+- **Accounting:** terminal traces carry draft, repair, and review totals. HTTP attempts and
+  application calls are separate. Tokens cover known usage; unknown calls are counted alongside
+  them. Older saved traces have unknown call counts. The loop preserves the new trace fields.
 
 ### Saved actions and approval
 
@@ -615,7 +627,7 @@ sequenceDiagram
   participant LLM as llm.py LLMClient
   participant Obs as obs.py
   Note over Retrieve: embeddings.py embeds the query<br/>retrieval/store.py defines the store interface<br/>retrieval/chroma_store.py or<br/>retrieval/pgvector_store.py searches
-  Note over generate: prompting.py protects prompt section markers
+  Note over generate: prompting.py protects prompt section markers<br/>request_calls.py checks time and counts model calls
 
   User->>Entry: API key and a refund-policy question
   Entry->>Entry: check the API key, count the request
@@ -1218,6 +1230,8 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
 
+- [`src/deploydesk/request_calls.py`](../src/deploydesk/request_calls.py) - counts draft, repair, and review calls within one request and reads provider token deltas and HTTP-send counts. The graph passes the same recorder through generation and repair; terminal traces carry its totals into HTTP logs, eval records, and saved loop cases. Older traces retain unknown counts. Contracts: its docstrings.
+
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
@@ -1274,6 +1288,8 @@ Exact contracts remain in docstrings.
 
 The diagrams show structure; these records explain the choices behind it.
 
+- **Request timing and cost:** [time checks and model-call counts](adr/0031-request-time-limits-and-model-call-counts.md).
+
 - **Request logging:** [optional question and answer text](adr/0029-optional-request-text-logging.md).
 
 - **Foundations:** [initial search store](adr/0001-vector-store-chroma.md),
@@ -1310,9 +1326,10 @@ The diagrams show structure; these records explain the choices behind it.
 
 ## Which version of the system this describes
 
-This guide describes the completed implementation for Milestone 05, prepared for the human-run
-`m5-ring4` tag. It includes saved per-case results, the offline judge, diagnosis and reviewed
-proposals, recorded lookup failures, and the separate improvement package. The tag is a release
+This guide includes the request time checks and model-call accounting added after Milestone 05.
+The completed Milestone 05 implementation was prepared for the human-run `m5-ring4` tag.
+It includes saved per-case results, the offline judge, diagnosis and reviewed proposals,
+recorded lookup failures, and the separate improvement package. The tag is a release
 step, not evidence that a case has closed. No improvement case has closed end to end;
 [Milestone 07](../dev/milestones/milestone-07-close-the-loop.md) owns that measurement.
 The [deployment report](../evals/reports/2026-09-07-deployed.md) records the checked Cloud Run

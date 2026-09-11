@@ -429,8 +429,9 @@ gcloud run deploy deploydesk --source . \
   --project deploydesk \
   --region europe-central2 \
   --max-instances 1 \
+  --timeout 120s \
   --add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg \
-  --set-env-vars LOG_ANSWER_TEXT=true,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5 \
+  --set-env-vars LOG_ANSWER_TEXT=true,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120 \
   --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest \
   --no-allow-unauthenticated
 ```
@@ -441,6 +442,7 @@ What each flag does:
 - `--project` / `--region` — which cloud project and region to deploy into
 - `--max-instances 1` — caps how much it can spend, and keeps the built-in rate
   limit accurate (the limiter counts requests inside one instance only)
+- `--timeout 120s` — limits the HTTP response wait; application work may continue after a timeout
 - `--add-cloudsql-instances` — connects the service to the database
 - `--set-env-vars` — the non-secret settings, including `LOG_ANSWER_TEXT=true`
   so synthetic questions and answers reach Cloud Logging for later review. Keep
@@ -1217,6 +1219,10 @@ read from the environment — no secret ever belongs in the source code.
 | `LLM_BASE_URL` | optional | Endpoint for an OpenAI-compatible provider |
 | `LLM_MAX_OUTPUT_TOKENS` | optional; defaults to `700` | Maximum answer tokens sent to the provider |
 | `LLM_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | Provider request field that receives the answer reply cap |
+| `LLM_TIMEOUT_SECONDS` | optional | Network inactivity timeout in seconds for all model clients; default `30` |
+| `LLM_CONNECT_TIMEOUT_SECONDS` | optional | Connection timeout in seconds for all model clients; default `5` |
+| `REQUEST_DEADLINE_SECONDS` | optional | Stop before a model call when elapsed time plus `LLM_TIMEOUT_SECONDS * (LLM_MAX_RETRIES + 1)` exceeds this value; default `120`. If the attempt allowance alone exceeds this deadline, reject the configuration with HTTP 503 |
+| `LLM_MAX_RETRIES` | optional | SDK retries per application call for all model clients; default `1`, `0` disables retries |
 | `LLM_EXTRA_PARAMS` | optional | JSON object sent to the answerer request; it cannot replace the model, prompt, or reply cap |
 | `ANTHROPIC_API_KEY` | optional | Older answerer key name; used only if `LLM_API_KEY` is empty and `LLM_PROVIDER=anthropic` |
 | `API_KEY` | you're using the HTTP endpoints | The secret callers must send in the `X-API-Key` header |
@@ -1242,6 +1248,18 @@ read from the environment — no secret ever belongs in the source code.
 | `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, dollars per million tokens |
 | `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, dollars per million tokens |
 | `PORT` | optional | Port the container listens on; defaults to `8080` |
+
+Model clients apply network inactivity limits, including the offline judge and summary writer.
+The request deadline checks only before draft and repair calls; SDK retries and running tools
+are not cancelled. It does not guarantee that every request returns within 120 seconds.
+A Cloud Run timeout can return an HTTP timeout instead of an answer.
+
+HTTP request logs and saved eval traces include `model_calls`, with separate `draft`, `repair`,
+and `review` totals. `application_calls` counts model invocations; `transport_attempts` counts
+HTTP sends, including SDK retries. Token totals include known usage only, so read
+`unknown_usage_calls` beside them. An older trace has `model_calls=null`, not zero cost.
+The default answer path permits at most three drafts and three repairs, before any earlier
+time check stops it. Review stays at zero until a reviewer is configured in a later task.
 
 ## The two search modes
 

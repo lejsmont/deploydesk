@@ -7,6 +7,8 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from anthropic import DefaultHttpxClient as AnthropicHTTPClient
+from openai import DefaultHttpxClient as OpenAIHTTPClient
 
 import deploydesk.llm as llm
 from deploydesk.config import LLMSettings
@@ -42,7 +44,7 @@ def test_anthropic_client_loads_local_env_before_reading_api_key(
     class FakeAnthropic:
         """Minimal Anthropic SDK stand-in that captures constructor inputs."""
 
-        def __init__(self, api_key: str | None = None) -> None:
+        def __init__(self, api_key: str | None = None, **_kwargs: object) -> None:
             captured["api_key"] = api_key
 
     def load_env_from_test() -> set[str]:
@@ -54,7 +56,7 @@ def test_anthropic_client_loads_local_env_before_reading_api_key(
     monkeypatch.setitem(
         sys.modules,
         "anthropic",
-        SimpleNamespace(Anthropic=FakeAnthropic),
+        SimpleNamespace(Anthropic=FakeAnthropic, DefaultHttpxClient=AnthropicHTTPClient),
     )
 
     AnthropicLLMClient(model="claude-example")
@@ -110,7 +112,7 @@ def test_anthropic_client_joins_text_blocks_and_skips_non_text_blocks(
     class FakeAnthropic:
         """Minimal Anthropic SDK stand-in exposing ``messages.create``."""
 
-        def __init__(self, api_key: str | None = None) -> None:
+        def __init__(self, api_key: str | None = None, **_kwargs: object) -> None:
             self.api_key = api_key
             self.messages = FakeMessages()
 
@@ -118,7 +120,7 @@ def test_anthropic_client_joins_text_blocks_and_skips_non_text_blocks(
     monkeypatch.setitem(
         sys.modules,
         "anthropic",
-        SimpleNamespace(Anthropic=FakeAnthropic),
+        SimpleNamespace(Anthropic=FakeAnthropic, DefaultHttpxClient=AnthropicHTTPClient),
     )
 
     client = AnthropicLLMClient(model="claude-example", api_key="test-key")
@@ -171,14 +173,14 @@ def test_anthropic_client_sends_caller_extra_settings_in_the_request_body(
     class FakeAnthropic:
         """Minimal Anthropic SDK stand-in exposing the fake messages API."""
 
-        def __init__(self, api_key: str | None = None) -> None:
+        def __init__(self, api_key: str | None = None, **_kwargs: object) -> None:
             """Store the supplied key and expose request capture."""
 
             self.api_key = api_key
             self.messages = FakeMessages()
 
     monkeypatch.setattr(llm, "load_local_env", lambda: set())
-    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic, DefaultHttpxClient=AnthropicHTTPClient))
     client = AnthropicLLMClient(
         model="claude-judge-example",
         api_key="test-key",
@@ -270,14 +272,14 @@ def test_anthropic_client_rejects_an_unreadable_reply_after_recording_usage(
     class FakeAnthropic:
         """Minimal Anthropic SDK stand-in exposing the unreadable response."""
 
-        def __init__(self, api_key: str | None = None) -> None:
+        def __init__(self, api_key: str | None = None, **_kwargs: object) -> None:
             """Store the supplied key and expose the fake messages API."""
 
             self.api_key = api_key
             self.messages = FakeMessages()
 
     monkeypatch.setattr(llm, "load_local_env", lambda: set())
-    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic, DefaultHttpxClient=AnthropicHTTPClient))
     client = AnthropicLLMClient(model="claude-example", api_key="test-key")
 
     with pytest.raises(RuntimeError) as raised:
@@ -335,12 +337,12 @@ def test_anthropic_client_accumulates_usage_for_every_successful_generation(
     class FakeAnthropic:
         """Minimal Anthropic SDK stand-in exposing the sequence of responses."""
 
-        def __init__(self, api_key: str | None = None) -> None:
+        def __init__(self, api_key: str | None = None, **_kwargs: object) -> None:
             self.api_key = api_key
             self.messages = FakeMessages()
 
     monkeypatch.setattr(llm, "load_local_env", lambda: set())
-    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic, DefaultHttpxClient=AnthropicHTTPClient))
 
     client = AnthropicLLMClient(model="claude-example", api_key="test-key")
 
@@ -377,12 +379,12 @@ def test_anthropic_client_rejects_response_without_billed_token_usage(
     class FakeAnthropic:
         """Minimal Anthropic SDK stand-in exposing the incomplete response."""
 
-        def __init__(self, api_key: str | None = None) -> None:
+        def __init__(self, api_key: str | None = None, **_kwargs: object) -> None:
             self.api_key = api_key
             self.messages = FakeMessages()
 
     monkeypatch.setattr(llm, "load_local_env", lambda: set())
-    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic, DefaultHttpxClient=AnthropicHTTPClient))
 
     client = AnthropicLLMClient(model="claude-example", api_key="test-key")
 
@@ -439,14 +441,14 @@ def test_openai_client_returns_text_and_counts_completion_tokens_once(
     class FakeOpenAI:
         """Minimal SDK stand-in exposing a chat-completions client."""
 
-        def __init__(self, *, api_key: str, base_url: str | None = None) -> None:
+        def __init__(self, *, api_key: str, base_url: str | None = None, **_kwargs: object) -> None:
             """Capture the configured credentials and endpoint."""
 
             captured["api_key"] = api_key
             captured["base_url"] = base_url
             self.chat = SimpleNamespace(completions=FakeCompletions())
 
-    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI, DefaultHttpxClient=OpenAIHTTPClient))
     client = OpenAILLMClient(
         model="openai-example",
         api_key="test-key",
@@ -518,7 +520,7 @@ def test_openai_client_uses_the_configured_output_cap_field(
 
             self.chat = SimpleNamespace(completions=FakeCompletions())
 
-    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI, DefaultHttpxClient=OpenAIHTTPClient))
     client = OpenAILLMClient(
         model="compatible-model",
         api_key="test-key",
@@ -585,7 +587,7 @@ def test_openai_client_rejects_missing_usage_and_unreadable_text(
 
             self.chat = SimpleNamespace(completions=FakeCompletions())
 
-    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI, DefaultHttpxClient=OpenAIHTTPClient))
     refusal_client = OpenAILLMClient(
         model="openai-example",
         api_key="test-key",
@@ -662,7 +664,7 @@ def test_openai_client_does_not_copy_a_free_form_refusal_into_its_error(
 
             self.chat = SimpleNamespace(completions=FakeCompletions())
 
-    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI, DefaultHttpxClient=OpenAIHTTPClient))
     client = OpenAILLMClient(
         model="openai-example",
         api_key="test-key",
@@ -761,8 +763,8 @@ def test_provider_builders_pass_configured_request_settings_without_adding_defau
             self.chat = SimpleNamespace(completions=FakeCompletions())
 
     monkeypatch.setattr(llm, "load_local_env", lambda: set())
-    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic))
-    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=FakeAnthropic, DefaultHttpxClient=AnthropicHTTPClient))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI, DefaultHttpxClient=OpenAIHTTPClient))
 
     anthropic_client = build_llm_client(
         LLMSettings(
@@ -1062,7 +1064,7 @@ def test_unknown_provider_stops_before_any_provider_client_is_built(
 
             raise AssertionError("a provider client must not be built")
 
-    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=UnexpectedAnthropic))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=UnexpectedAnthropic, DefaultHttpxClient=AnthropicHTTPClient))
     settings = LLMSettings(
         provider="unknown-provider",
         model="test-model",

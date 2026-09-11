@@ -69,6 +69,7 @@ def test_log_request_trace_adds_only_opted_in_text_and_omits_tool_values(
         "tool_calls": [
             {"name": "get_subscription", "arg_keys": ["customer_id", "email"], "outcome": "ok"}
         ],
+        "model_calls": None,
         "act_observe_iterations": 0,
         "iteration_causes": [],
         "validation_verdicts": [],
@@ -191,3 +192,36 @@ asyncio.run(request())
         assert "Synthetic answer" not in result.stderr
         assert "question_text" not in payload
         assert "answer_text" not in payload
+
+
+def test_request_logging_serializes_call_totals_without_dumping_full_trace(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Logging known and unknown call usage must not serialize retrieved evidence."""
+
+    from deploydesk.schema import ModelCallTotals
+
+    run = AnswerRun(
+        answer=Answer(text="A specialist can help.", citations=[], confidence=0.0, needs_escalation=True),
+        trace=AnswerTrace(
+            retrieved_chunk_ids=[], tool_calls=[], final_decision="escalated",
+            model_calls={"draft": ModelCallTotals(
+                application_calls=2, transport_attempts=3, input_tokens=10,
+                output_tokens=4, unknown_usage_calls=1,
+            )},
+        ),
+    )
+
+    def reject_full_trace_dump(*args: object, **kwargs: object) -> None:
+        """Detect accidental serialization of evidence while selecting accounting fields."""
+
+        raise AssertionError("request logging serialized the full trace")
+
+    monkeypatch.setattr(AnswerTrace, "model_dump", reject_full_trace_dump)
+    caplog.set_level("INFO", logger="deploydesk.obs")
+    log_request_trace(query="Policy question", run=run, latency_ms=1.0)
+    payload = json.loads(caplog.records[-1].message)
+    assert payload["model_calls"] == {"draft": {
+        "application_calls": 2, "transport_attempts": 3,
+        "input_tokens": 10, "output_tokens": 4, "unknown_usage_calls": 1,
+    }}

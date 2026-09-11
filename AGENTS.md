@@ -49,12 +49,12 @@ use the simplest implementation of the *specified behavior*, not a simpler behav
 ## Decision records (ADRs)
 When a task makes an architectural choice a public reader would question — a stack pick,
 a pattern, a deliberate non-obvious tradeoff — add a short ADR in `docs/adr/`
-(NNNN-title.md): Context / Decision / Alternatives considered / Consequences. Bar: would
-a skeptical senior engineer raise an eyebrow? If there was no real alternative, skip it.
-Nobody rewrites an ADR — when a decision changes, add a new ADR that supersedes the old one
-(don't edit the original). Write it under § Plain language, same as every other file. Keep the
-*why* here, not in ARCHITECTURE.md (owns structure) or LEARNINGS.md (private working log);
-link to the ADR from both.
+(NNNN-title.md). Bar: would a skeptical senior engineer raise an eyebrow? If there was no
+real alternative, skip it. Nobody rewrites a committed ADR — when a decision changes, add a
+new ADR that supersedes the old one (don't edit the original). Follow
+`dev/skills/write-adr.md` for the sections, the worked examples, and how to write them. Keep
+the *why* here, not in ARCHITECTURE.md (owns structure) or LEARNINGS.md (private working
+log); link to the ADR from both.
 
 ## How to work (compound loop)
 1. PLAN: read the codebase + /LEARNINGS.md + relevant best practices; produce a
@@ -185,7 +185,9 @@ Output findings as **blocker / should-fix / nit**.
   public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +
   affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a
   function's docstring contract → nit (DRY: link, don't duplicate).
-- **Architecture Decision Records** — task makes a questionable architectural choice but no ADR added → should-fix.
+- **Architecture Decision Records** — task makes a questionable architectural choice but no ADR
+  added → should-fix. An ADR whose worked examples do not cover the ordinary case, the hard
+  case, and the case the rule stops → should-fix.
 
 ## Skills (load on demand)
 - Tests → follow `dev/skills/write-tests.md`
@@ -193,5 +195,6 @@ Output findings as **blocker / should-fix / nit**.
 - Security audit → follow `dev/skills/security-audit.md`
 - Evaluations → follow `dev/skills/eval-runner.md`
 - Architecture → follow `dev/skills/update-architecture.md`
+- Decision records → follow `dev/skills/write-adr.md`
 - README → follow `dev/skills/write-readme.md`
 - Mermaid diagrams → follow `dev/skills/mermaid-c4/SKILL.md`

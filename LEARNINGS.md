@@ -1544,3 +1544,75 @@ Human review identified an unnecessary Node version declaration in the vendored 
 The README now follows the locked dependency's Node 20 requirement and names Node 22 as
 CI's choice. The upstream package metadata stays unchanged. A missing Mermaid or Puppeteer
 installation now prints the setup command; tests cover either dependency missing and both absent.
+
+
+## 2026-09-10 — Count model calls where they start, and name what a timeout limits
+
+Context: one evidence iteration can draft and then repair, and either application call can
+retry HTTP. Counting only graph iterations misses paid work. The loop reads the same trace
+through its saved-case format, while older files have no counters.
+
+Lesson: keep application calls and HTTP sends separate, record token deltas per purpose,
+and carry unknown usage beside known totals. A round-trip test proves the loop retains the
+new fields; older traces keep unknown counts. The default answerer limit is six application
+calls, driven to the real abstain node by a spy test. See
+[ADR-0031](docs/adr/0031-request-time-limits-and-model-call-counts.md).
+
+An SDK timeout limits network inactivity, so a check before a call cannot guarantee total
+request duration while calls and tools may continue. The draft ADR records that conflict
+rather than treating a simulated clock test as proof of a hard deadline. Review also caught
+that adding HTTP hooks with a plain HTTPX client dropped provider transport defaults.
+Use each SDK's default HTTP client with the hook, and use an injected client's actual timeout
+for the admission check. Tests cover redirects and a different injected timeout.
+
+
+## 2026-09-10 — Human review of request timing and task completion
+
+Human review caught that staging had replaced the milestone's required commit item.
+Restore the unfinished commit item and leave the task header unchecked until the human
+commits. A staging request changes what the implementer may do, not what finishes the task.
+
+The deadline also reserved only one attempt while the SDK allowed a retry. Reserve the
+configured timeout for all attempts, using the supplied client's settings when available.
+Tests cover zero, one, and two retries, exact remaining allowances, and both configuration
+sources. Retry backoff, active responses, and tools can still exceed that reservation;
+[ADR-0031](docs/adr/0031-request-time-limits-and-model-call-counts.md) keeps that limitation.
+
+Keep the reason for counting a failed call's unchanged usage as unknown beside the check,
+and explain why deadline exceptions bypass the ordinary client-error handler. Serialize only
+model-call totals for logs, and require new terminal runs to provide them explicitly.
+
+
+## 2026-09-11 — Validate timing settings together before starting the graph
+
+Human review found that a longer model timeout or four retries could make every request
+abstain before its first model call. Each setting passed its own validation, but their
+combined attempt allowance exceeded the full request deadline.
+
+Reject that combination when constructing the request recorder, naming all three settings.
+Share the allowance calculation with call admission so the two checks cannot use different
+arithmetic. Regression tests first reproduced the HTTP 200 abstention, then require a logged
+503 before retrieval or generation; an exact-fit configuration remains allowed.
+
+
+## 2026-09-11 — A word list cannot tell you whether a sentence is readable
+
+Human review could not follow ADR-0031, and `tests/test_plain_language.py` had passed it. That
+gate reads the italic word list in AGENTS.md and rejects category words; the ADR used none of
+them. The trouble was sentence construction and the absence of any example: "Validation routes
+that reason through the existing abstain node" hides a verb behind a noun and leans on a term
+it never defines, and the numbers 120, 60 and 75 never appeared together on one timeline.
+
+Lesson: when the writing is wrong but the vocabulary is fine, add structure the writer has to
+fill in rather than more words to avoid. `dev/skills/write-adr.md` now carries the prose rules
+and a procedure that writes the examples before the prose. Every ADR from 0031 on needs a
+`## Worked examples` section holding at least three walkthroughs: the ordinary case, the case
+that made the choice hard, and the case where the rule stops something. Each names a test, so a
+changed number fails a gate instead of rotting in prose.
+
+`tests/test_adr_structure.py` reads the section names from `docs/adr/0000-adr-template.md`, the
+same way the word-list check reads AGENTS.md, so the template stays the one definition. It
+checks that the sections and examples exist, which is all a test can do; whether the prose is
+clear stays a reviewer's judgement, and the checklist bullet in AGENTS.md now says so. There
+was no ADR skill before this — the guidance was a heading list in AGENTS.md and a template with
+no procedure, which is why nothing caught it earlier.
