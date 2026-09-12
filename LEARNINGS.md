@@ -1616,3 +1616,35 @@ checks that the sections and examples exist, which is all a test can do; whether
 clear stays a reviewer's judgement, and the checklist bullet in AGENTS.md now says so. There
 was no ADR skill before this — the guidance was a heading list in AGENTS.md and a template with
 no procedure, which is why nothing caught it earlier.
+
+
+## 2026-09-11 — Prompt safety includes model replies used for repair
+
+Context: Ring 4 audited untrusted corpus and tool text that reached prompts, but missed
+untrusted model text when an invalid reply was added to a repair prompt. A reply containing
+`CONTEXT_END` could end the context section again on every later repair in the same cycle.
+
+Lesson: treat user, corpus, tool, and model text the same whenever it is inserted into a
+prompt. Send each through the prompt caller's shared marker-escape helper, and keep a source
+scan that lists every prompt builder and rejects direct interpolation of model replies.
+
+
+## 2026-09-11 — Source scans need tests for each supported syntax
+
+Context: the first prompt scan found only synchronous, annotated functions that used an
+f-string. A builder that used string addition, `.format()`, or `async def` did not enter the
+inventory, so its model output could avoid the escape check.
+
+Lesson: identify prompt builders by their name and string return annotation, then test each
+supported way they can construct that string. State the name-based limit beside the scan so a
+later rename is reviewed instead of mistaken for full tracking through the function.
+
+
+## 2026-09-11 — Correction: inspect model-output references, not string syntax
+
+The previous entry's instruction to test each supported string form is incomplete. A builder
+can combine an escaped reply with a second raw reference in the same expression.
+
+Inspect every name or attribute the function reads that identifies model output, whatever
+string syntax surrounds it. Accept references inside an enclosing escape-helper call, including
+attribute reads, normalization, and keyword arguments; reject a raw reference outside that call.

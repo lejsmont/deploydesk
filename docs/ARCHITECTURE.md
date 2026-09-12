@@ -531,9 +531,10 @@ flowchart LR
 - **Allowed reads:** `get_subscription` and `get_invoice` read local JSON. Missing, duplicate,
   unreadable, or stale records stop the tool path. Staleness is measured against the newest
   date in the same fixture file, not today's date.
-- **Prompt construction:** question, retrieved text, and tool results are marked as data.
-  `prompting.py` escapes text that imitates the section markers. This reduces instruction
-  confusion; it does not prove the model will resist every hostile input.
+- **Prompt construction:** question, retrieved text, tool results, and model replies reused
+  for response repair are marked as data. `prompting.py` escapes text that imitates the
+  section markers, including a previous reply added by `_retry_prompt`. This reduces
+  instruction confusion; it does not prove the model will resist every hostile input.
 - **Citation checks:** cited document/chunk pairs must have been retrieved. An answer that
   does not escalate must carry a citation. Empty retrieval produces a missing-evidence result.
 - **Meaning is a separate question:** these checks do not prove that a cited sentence supports

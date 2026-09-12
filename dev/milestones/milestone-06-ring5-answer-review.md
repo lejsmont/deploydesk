@@ -56,7 +56,7 @@
 
 ### Substrate — time limits, call counts, and escaping
 
-- [ ] **T0 — Make the diagram gate green, then put it inside `make check`**
+- [x] **T0 — Make the diagram gate green, then put it inside `make check`**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: `make diagrams` fails 9 of 45. Four are the `mermaid-c4` skill's deliberately bad fixtures, which the source glob picks up and which fail by construction. Five are in `docs/ARCHITECTURE-old.md`, the file the Ring 4 rewrite replaced. Every task after this edits the architecture document and adds a node to a diagram; a gate that is red for unrelated reasons cannot tell you which breakage is yours.
   - Locked: the fixtures are exempted by an **explicit named list** with a comment per entry, never a pattern that could later swallow a real diagram · `docs/ARCHITECTURE-old.md` is **deleted**, git history keeps it · `diagrams` joins `check`, because a gate that must be remembered is not a gate.
@@ -64,9 +64,9 @@
     - [x] `make diagrams` exits 0 with nothing excluded but the named fixtures
     - [x] a deliberately broken diagram in a real document fails `make check`, seen failing
     - [x] no link anywhere points at the deleted file
-    - [ ] committed
+    - [x] committed
 
-- [ ] **T1 — Bound the request and count what it costs**
+- [x] **T1 — Bound the request and count what it costs**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: fail-open on timeout is meaningless without a timeout. Neither adapter sets one, so both inherit the SDK defaults — **600 s per attempt with two automatic retries**, which is three attempts of up to ten minutes each. Six calls of that is hours; nothing in the code imposes a deadline on the whole request, and the deployed service has no explicit Cloud Run timeout either. Separately, the trace records iterations and verdicts but **no model-call count and no token usage**, which is exactly why the deployed re-measure could not attribute its latency. Both holes have to close before a second model call is added on top.
   - Locked:
@@ -81,7 +81,7 @@
     - [x] the per-class counts on a completed run match the calls a spy saw, tested on a path that takes at least one repair
     - [x] the code-derived worst case with no reviewer is stated in the ADR draft and matches a test that drives the path to its limit
     - [x] `make improvement-check` green in this same commit, message naming the cause
-    - [ ] committed
+    - [x] committed
 
   - Implementation note: the code follows the specified check between calls. The mixed
     test reaches abstain at 75 simulated seconds; SDK socket tests verify inactivity
@@ -96,9 +96,9 @@
   - Why: a real defect, found by review and confirmed in the code. The repair prompt appends the previous reply **unescaped**, and it composes onto the prior prompt, so a reply containing the context-end marker closes the context section for every later repair turn in that cycle. The judge's equivalent path already escapes; this one was missed. It stands on its own merits whether or not the reviewer is built.
   - Locked: extend the **existing** helper rather than writing a second escaping implementation · cover every place model-produced text reaches a prompt, including repairs that follow a revision once T8 exists · a `LEARNINGS.md` entry says plainly that Ring 4 audited untrusted **corpus and tool** text and missed untrusted **model** text on the retry path, because that is the class, not the instance.
   - Done when (each asserted):
-    - [ ] a reply containing each of the six markers arrives escaped, one test per marker, each seen failing with the escaping removed
-    - [ ] a cumulative second repair inside one cycle is escaped too
-    - [ ] a sweep test lists every prompt-building call site and fails if a new one interpolates model output without the helper
+    - [x] a reply containing each of the six markers arrives escaped, one test per marker, each seen failing with the escaping removed
+    - [x] a cumulative second repair inside one cycle is escaped too
+    - [x] a sweep test lists every prompt builder and fails if model output is referenced outside an escape-helper call
     - [ ] committed
 
 ### Evidence — is there anything to catch?

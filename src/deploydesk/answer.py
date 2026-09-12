@@ -409,11 +409,13 @@ def _format_tool_results(tool_results: list[ToolResult]) -> str:
 
 
 def _retry_prompt(prompt: str, raw_response: str) -> str:
+    """Ask the answer model to repair JSON without trusting its previous reply."""
+
     return (
         f"{prompt}\n\n"
         "The previous response could not be parsed or cited chunks outside the context. "
         "Return valid JSON only and cite only chunk ids shown in the context.\n"
-        f"Previous response:\n{raw_response}"
+        f"Previous response:\n{_escape_prompt_boundaries(raw_response)}"
     )
 
 
