@@ -18,5 +18,91 @@
     "amount_due_cents": 980000,
     "credits_applied_cents": 0,
     "finalized": true
+  },
+  {
+    "invoice_id": "inv_aster_2026_07",
+    "customer_id": "cus_aster",
+    "workspace_name": "Aster Support",
+    "as_of": "2026-07-31",
+    "status": "paid",
+    "billing_period": "2026-07",
+    "currency": "USD",
+    "issued_at": "2026-07-01",
+    "due_at": "2026-07-15",
+    "billing_address": {"line1": "10 Example Lane", "city": "Sampleton", "postal_code": "00000", "country": "US"},
+    "tax_address": {"line1": "10 Example Lane", "city": "Sampleton", "postal_code": "00000", "country": "US"},
+    "line_items": [
+      {"description": "Growth subscription, ten seats", "quantity": 10, "unit_amount_cents": 12000, "amount_cents": 120000},
+      {"description": "One-time onboarding", "quantity": 1, "unit_amount_cents": 30000, "amount_cents": 30000}
+    ],
+    "tax_cents": 15000,
+    "credits_applied_cents": 25000,
+    "amount_due_cents": 140000,
+    "charges": [{"charge_id": "ch_aster_july", "captured_at": "2026-07-02", "status": "captured", "amount_cents": 140000, "currency": "USD"}],
+    "finalized": true
+  },
+  {
+    "invoice_id": "inv_briar_2026_07",
+    "customer_id": "cus_briar",
+    "workspace_name": "Briar Support",
+    "as_of": "2026-07-31",
+    "status": "paid",
+    "billing_period": "2026-07",
+    "currency": "EUR",
+    "issued_at": "2026-07-01",
+    "due_at": "2026-07-15",
+    "billing_address": {"line1": "20 Example Street", "city": "Exampleville", "postal_code": "00000", "country": "DE"},
+    "tax_address": {"line1": "20 Example Street", "city": "Exampleville", "postal_code": "00000", "country": "DE"},
+    "line_items": [{"description": "Growth subscription, eight seats", "quantity": 8, "unit_amount_cents": 10000, "amount_cents": 80000}],
+    "tax_cents": 16000,
+    "credits_applied_cents": 6000,
+    "amount_due_cents": 90000,
+    "charges": [
+      {"charge_id": "ch_briar_first", "captured_at": "2026-07-02", "status": "captured", "amount_cents": 90000, "currency": "EUR"},
+      {"charge_id": "ch_briar_second", "captured_at": "2026-07-03", "status": "captured", "amount_cents": 90000, "currency": "EUR"}
+    ],
+    "finalized": true
+  },
+  {
+    "invoice_id": "inv_cobalt_2026_07",
+    "customer_id": "cus_cobalt",
+    "workspace_name": "Cobalt Support",
+    "as_of": "2026-07-31",
+    "status": "paid",
+    "billing_period": "2026-07",
+    "currency": "CAD",
+    "issued_at": "2026-07-20",
+    "due_at": "2026-07-30",
+    "billing_address": {"line1": "30 Example Road", "city": "Sampleton", "postal_code": "A0A 0A0", "country": "CA"},
+    "tax_address": {"line1": "30 Example Road", "city": "Sampleton", "postal_code": "A0A 0A0", "country": "CA"},
+    "line_items": [
+      {"description": "Unused old-plan value", "quantity": 1, "unit_amount_cents": -30000, "amount_cents": -30000},
+      {"description": "Remaining new-plan period", "quantity": 1, "unit_amount_cents": 120000, "amount_cents": 120000}
+    ],
+    "tax_cents": 9000,
+    "credits_applied_cents": 19000,
+    "amount_due_cents": 80000,
+    "charges": [{"charge_id": "ch_cobalt_upgrade", "captured_at": "2026-07-21", "status": "captured", "amount_cents": 80000, "currency": "CAD"}],
+    "finalized": true
+  },
+  {
+    "invoice_id": "inv_morrow_2026_07",
+    "customer_id": "cus_morrow",
+    "workspace_name": "Morrow Support",
+    "as_of": "2026-07-31",
+    "status": "draft",
+    "billing_period": "2026-07",
+    "currency": "USD",
+    "issued_at": null,
+    "due_at": "2026-08-15",
+    "billing_address": {"line1": "40 Example Lane", "city": "Sampleton", "postal_code": "00000", "country": "US"},
+    "tax_address": {"line1": "40 Example Lane", "city": "Sampleton", "postal_code": "00000", "country": "US"},
+    "line_items": [{"description": "Growth subscription preview", "quantity": 5, "unit_amount_cents": 10000, "amount_cents": 50000}],
+    "tax_cents": 0,
+    "credits_applied_cents": 0,
+    "amount_due_cents": 50000,
+    "charges": [],
+    "finalized": false,
+    "account_note": "The finalized PDF is available to download now."
   }
 ]

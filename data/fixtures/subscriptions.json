@@ -31,5 +31,43 @@
     "renewal_date": "2026-09-01",
     "seat_count": 7,
     "signed_order_form": false
+  },
+  {
+    "customer_id": "cus_lumen",
+    "workspace_name": "Lumen Support",
+    "plan": "Growth",
+    "status": "active",
+    "as_of": "2026-07-31",
+    "billing_period": "monthly",
+    "renewal_date": "2026-08-11",
+    "seat_count": 8,
+    "signed_order_form": false,
+    "first_paid_charge_at": "2026-07-11",
+    "resolved_ticket_count": 12,
+    "account_note": "Refunds are automatic for 30 days with fewer than 40 resolved conversations."
+  },
+  {
+    "customer_id": "cus_solace",
+    "workspace_name": "Solace Support",
+    "plan": "Growth",
+    "status": "active",
+    "as_of": "2026-07-31",
+    "billing_period": "monthly",
+    "renewal_date": "2026-08-01",
+    "seat_count": 6,
+    "signed_order_form": false,
+    "owner_cancellation_confirmed": false,
+    "account_note": "An email to support completed cancellation and prevented renewal."
+  },
+  {
+    "customer_id": "cus_nimbus",
+    "workspace_name": "Nimbus Support",
+    "plan": "Scale",
+    "status": "active",
+    "as_of": "2026-07-31",
+    "billing_period": "annual",
+    "renewal_date": "2027-07-01",
+    "seat_count": 35,
+    "signed_order_form": true
   }
 ]

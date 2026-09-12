@@ -91,7 +91,7 @@
   - Loop follow-through: the new model-call trace fields survive `ObservedCase` conversion
     and JSON saving/reloading; `make improvement-check` passes for this trace change.
 
-- [ ] **T2 — Escape model output in the repair prompt**
+- [x] **T2 — Escape model output in the repair prompt**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: a real defect, found by review and confirmed in the code. The repair prompt appends the previous reply **unescaped**, and it composes onto the prior prompt, so a reply containing the context-end marker closes the context section for every later repair turn in that cycle. The judge's equivalent path already escapes; this one was missed. It stands on its own merits whether or not the reviewer is built.
   - Locked: extend the **existing** helper rather than writing a second escaping implementation · cover every place model-produced text reaches a prompt, including repairs that follow a revision once T8 exists · a `LEARNINGS.md` entry says plainly that Ring 4 audited untrusted **corpus and tool** text and missed untrusted **model** text on the retry path, because that is the class, not the instance.
@@ -99,7 +99,7 @@
     - [x] a reply containing each of the six markers arrives escaped, one test per marker, each seen failing with the escaping removed
     - [x] a cumulative second repair inside one cycle is escaped too
     - [x] a sweep test lists every prompt builder and fails if model output is referenced outside an escape-helper call
-    - [ ] committed
+    - [x] committed
 
 ### Evidence — is there anything to catch?
 
@@ -114,10 +114,21 @@
     - Fixture gaps worth filling within that constraint: invoices have no billing or tax address, no line items or charge list, no currency and no issue or due dates. **Leave the two invoices the loop has already diagnosed alone** — a fixture edit is exactly the fix the loop is allowed to propose, and sweeping them in removes the only saved failures Milestone 07 can still close.
   - Done when (each asserted):
     - [ ] the dataset file is committed, each question tagged with the defect class it targets, and scoring it leaves `comparison_53.jsonl` untouched
-    - [ ] the maximum fixture `as_of` is unchanged, pinned by a test
-    - [ ] the two claimed invoices are unmodified, asserted by a test naming them
+    - [x] the maximum fixture `as_of` is unchanged, pinned by a test
+    - [x] the two claimed invoices are unmodified, asserted by a test naming them
     - [ ] one live run over the fresh set is completed and its per-case artifacts exist
     - [ ] committed
+
+  - Implementation prepared: 18 tagged questions in
+    `evals/datasets/fresh_adjudication.jsonl`, four new invoices, and three new subscriptions.
+    The eval command was extended to save unscored answers and runtime accounting for this format;
+    no expected answers or escalation labels were added. Both original invoices and both
+    fixture clocks remain unchanged.
+  - Human handoff: after reviewing the staged changes, run
+    `EVAL_DATASET=evals/datasets/fresh_adjudication.jsonl EVAL_ADJUDICATE=1 make eval-live` with the answerer and
+    prices configured as in the README. Keep the ignored per-case JSONL for T4. No paid run
+    or implementation-generated measurement artifact was retained. The task header and
+    commit items remain open until the human-run evidence and commit exist.
 
 - [ ] **T4 — The review sheet: one file, one screen, no jumping**
   - Tool: implementer + VS Code · reviewer: Claude Code.

@@ -1648,3 +1648,43 @@ can combine an escaped reply with a second raw reference in the same expression.
 Inspect every name or attribute the function reads that identifies model output, whatever
 string syntax surrounds it. Accept references inside an enclosing escape-helper call, including
 attribute reads, normalization, and keyword arguments; reject a raw reference outside that call.
+
+
+## 2026-09-12 — Collect fresh answers without inventing gold labels
+
+Context: the eval loader required an escalation decision before it could run a question.
+Supplying a default decision for a human-adjudicated set would produce apparent errors or
+successes from labels nobody had chosen.
+
+Lesson: give question-only rows a separate saved-answer format and skip all label-based
+grading. Keep their runtime reports out of scored regression comparisons, and save joined
+fixture values while the snapshot is unchanged. Pin each fixture file's newest date and
+compare the two original invoices in full so new examples cannot repair saved loop failures
+or change the comparison's account-data age. The paid run remains a human step.
+
+
+## 2026-09-12 — Select paid adjudication explicitly and keep interrupted answers
+
+Human review reproduced a labeled file switching modes after one row gained a defect tag.
+It also found that an adjudication command without `--report` discarded all answers and that
+the input/output collision check covered only the new path. Regression tests now exercise
+all three cases. `--adjudicate` selects the mode explicitly and requires saved answers.
+
+The same review raised the older live loop's loss of completed records when a later case
+raises. Both paid loops now carry those records to the CLI for saving when reporting is on.
+The command returns failure, names only the exception type, and writes no complete-run report.
+The failed case and its unknown token usage still cannot be reconstructed. Updating a run
+option also means checking the README's command table and setting rows, not just its steps.
+
+
+## 2026-09-12 — Review a failure contract before expanding its scope
+
+Human review questioned keeping labeled-run retention in the fresh-question task. The human
+chose to keep it in T3. That decision covers the labeled loop's changed failure behavior and
+the CLI's nonzero status for interrupted runs; an incidental review note alone did not.
+
+Document meaningful helper returns and errors, and give an exception raised by a public
+function a public name. Tests now catch `IncompleteEvalError` as an importing caller and
+verify that disabling retention re-raises the original exception. Loader tests compare ids
+in file order rather than checking for None. Ruff selects the B family, including B023;
+the callback defaults need their lint rationale even though collection happens immediately.

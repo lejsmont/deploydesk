@@ -829,12 +829,26 @@ This expands the evaluation command group in Level 2. It runs when no support ca
   failure cannot discard the paid answer records.
 - **Scope of proof:** a passing mock run is not evidence that a real model writes correct answers,
   and a Python evaluation does not test cloud access controls or network latency.
+- **Questions for human adjudication:** `--adjudicate` explicitly selects question-only rows
+  tagged with `defect_class`, and requires the paid answerer and `--report`. Tags in a labeled
+  dataset do not select a different mode. This mode skips label-based grading and wanted-chunk
+  searches. The saved records contain the answer, full trace, usage, and tool values joined
+  through `evidence.py` from the unchanged fixture snapshot during the run. Their separate
+  report names keep them out of scored regression comparisons. These records await human
+  decisions; the existing offline judge and improvement scanner accept labeled results only.
+- **Interrupted paid runs:** both collection loops carry completed records to the CLI when
+  a later case raises. With `--report`, it saves those records to the chosen JSONL or an
+  `incomplete` filename, logs only the error type, and returns failure. It writes no normal
+  report from an incomplete run. Python callers of `run_evaluations` can catch the public
+  `IncompleteEvalError` to read completed records. This does not recover the failed case
+  or its unknown usage.
 
 ### One saved run feeds the later reviews
 
 | Step | Reads | Writes | Main modules |
 | --- | --- | --- | --- |
 | Evaluate | Dataset, selected index, fixtures, configured model or stand-in | Per-case JSONL and optional Markdown report | `eval.py`, `answer.py`, `retrieve.py`, `schema.py` |
+| Collect adjudication answers | Tagged questions, selected index, fixtures, paid answerer | Unscored answer records and runtime report | `eval.py`, `answer.py`, `evidence.py` |
 | Judge saved answers | Exact saved retrieved text and matched fixture records | Model verdicts and a separately priced report | `judge.py`, `cited_chunks.py`, `evidence.py`, `llm.py` |
 | Prepare human review | The saved run and optional judge case ids | Worksheet, blank/carried labels, input hashes, sample ids | `validation.py` |
 | Compare labels | Completed human labels and the matching judge dump | Disagreement counts and rates in the judge report | `validation.py` |
@@ -1245,7 +1259,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
 
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads the JSONL test cases, including closed regression labels when requested, grades them in code, checks either reused store against its load record, records full candidate-pool ranks and exact retrieved text, runs the human-only live-model mode, compares matching earlier reports, and writes the timestamped Markdown report with paired JSONL evidence. Contracts: its docstrings.
+- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads and grades labeled JSONL cases, including closed regression labels when requested. It also collects tagged, question-only cases for later human adjudication without grading them. Both use the same paid answer path and index checks. Labeled reports retain full candidate-pool ranks and compare matching earlier scores; adjudication reports retain answers and joined fixture values under separate filenames. Contracts: its docstrings.
 
 - [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review of the escalation, retrieved-text, and tool checks. It renders human-label rates only when the caller supplies them. It never calls the answer graph. The loop's answer-meaning check lives in `improvement_loop/judge.py`. Contracts: its docstrings.
 

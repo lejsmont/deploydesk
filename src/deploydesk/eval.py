@@ -4,6 +4,7 @@ Default runners use a mock LLM or the extractor baseline, which calls no model, 
 CI gate stays local and needs no secrets. The human-run ``product_live`` mode uses local
 embeddings and the same LLM client the product uses, then reports the tokens the provider
 charged for and their cost, graded by the same code-based checks.
+Question-only datasets instead save unscored answers for later human adjudication.
 """
 
 from __future__ import annotations
@@ -20,10 +21,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
-from typing import Literal, TextIO
+from typing import Any, Literal, TextIO
 from uuid import NAMESPACE_URL, uuid5
 
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from deploydesk.answer import _escape_prompt_boundaries, answer_with_trace, baseline_extract
 from deploydesk.config import (
@@ -39,6 +40,7 @@ from deploydesk.config import (
     safe_evidence_path,
 )
 from deploydesk.embeddings import configured_embedding_model
+from deploydesk.evidence import resolve_tool_evidence
 from deploydesk.ingest import (
     DEFAULT_CHROMA_DIR,
     DEFAULT_CORPUS_DIR,
@@ -64,6 +66,7 @@ from deploydesk.schema import (
     WantedChunkRank,
     load_case_results,
 )
+from deploydesk.tools import DEFAULT_FIXTURES_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +301,255 @@ class EvalRunDetails(BaseModel):
     load_record: IndexLoadRecord | None = None
 
 
+class _AdjudicationCase(BaseModel):
+    """Question and authoring tag only; reject gold labels and other extra fields."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1)
+    question: str = Field(min_length=1)
+    defect_class: str = Field(min_length=1)
+
+
+class _AdjudicationResult(BaseModel):
+    """Save the actual answer and evidence without assigning correctness scores."""
+
+    case_id: str
+    defect_class: str
+    runner: Literal["product_live"] = "product_live"
+    question: str
+    answer: Answer
+    trace: AnswerTrace
+    tool_evidence: list[dict[str, Any]]
+    usage: LLMUsage
+    latency_ms: float
+
+
+class _AdjudicationReport(BaseModel):
+    """Separate unscored observations from the labeled evaluation reports."""
+
+    dataset_path: Path
+    run_details: EvalRunDetails
+    results: list[_AdjudicationResult]
+    provider: str
+    model: str
+    usage: LLMUsage
+    input_usd_per_mtok: float
+    output_usd_per_mtok: float
+
+
+class IncompleteEvalError(RuntimeError):
+    """Expose completed records when a later case raises, without its error body.
+
+    Attributes:
+        results: Completed case records in run order; excludes the failed case.
+        error_type: Original exception's class name, without its message or traceback.
+    """
+
+    def __init__(self, results: Sequence[BaseModel], error_type: str) -> None:
+        """Copy completed records and name the interruption.
+
+        Args:
+            results: Completed case records to make available to the caller.
+            error_type: Original exception's class name, safe to print and log.
+        """
+        self.results = list(results)
+        self.error_type = error_type
+        super().__init__(f"evaluation interrupted by {error_type}")
+
+
+def _collect_case_results[T, R: BaseModel](
+    cases: Sequence[T], produce: Callable[[T], R], *, retain_on_error: bool = True,
+) -> list[R]:
+    """Collect case records, optionally carrying completed records through a failure.
+
+    Args:
+        cases: Input cases to consume in order.
+        produce: Called once per case until it raises or all cases are consumed.
+        retain_on_error: If true, wrap producer exceptions with completed records.
+            If false, re-raise the original exception unchanged.
+
+    Returns:
+        One produced record per case in input order, if every call succeeds.
+
+    Raises:
+        IncompleteEvalError: If a producer raises and retain_on_error is true.
+            Carries completed records and only the original exception's class name.
+        Exception: The original producer exception if retain_on_error is false.
+    """
+
+    results: list[R] = []
+    for case in cases:
+        try:
+            results.append(produce(case))
+        except Exception as exc:
+            if not retain_on_error:
+                raise
+            # why: Provider exceptions may repeat private question text; carry only their type.
+            raise IncompleteEvalError(results, type(exc).__name__) from None
+    return results
+
+
+def _save_interrupted_run(
+    error: IncompleteEvalError, *, results_path: Path | None, adjudicate: bool,
+    save_results: bool, output: TextIO,
+) -> int:
+    """Print an interruption and optionally save its completed records.
+
+    Args:
+        error: Completed records and the exception class that interrupted the run.
+        results_path: Chosen JSONL destination, or None for a dated incomplete filename.
+        adjudicate: Whether the default filename names adjudication or labeled live mode.
+        save_results: Write JSONL only when true and at least one record exists.
+        output: Stream receiving the error type and the saved path, when written.
+
+    Returns:
+        Always 1, including when there are no records or saving is disabled.
+
+    Raises:
+        OSError: If writing the results file or output stream fails.
+    """
+
+    logger.error("eval_interrupted", extra={"error_type": error.error_type,
+                                          "completed_cases": len(error.results)})
+    print(str(error), file=output)
+    if save_results and error.results:
+        timestamp = _current_report_time().strftime("%Y-%m-%dT%H%M%S.%fZ")
+        mode = "adjudication-live" if adjudicate else "live"
+        results_path = results_path or _default_results_path(Path(f"{timestamp}-incomplete-{mode}.md"))
+        results_path.parent.mkdir(parents=True, exist_ok=True)
+        results_path.write_text(
+            "".join(result.model_dump_json() + "\n" for result in error.results), encoding="utf-8",
+        )
+        print(f"Incomplete results: {results_path}", file=output)
+    return 1
+
+
+def _load_adjudication_cases(dataset_path: Path) -> list[_AdjudicationCase]:
+    """Load question-only rows for explicitly requested human adjudication.
+
+    Args:
+        dataset_path: JSONL file containing questions and authoring tags.
+
+    Returns:
+        Validated questions in file order; never selects a run mode.
+
+    Raises:
+        ValueError: If the file is empty, a row is invalid JSON, a row violates
+            the question-only schema, or two rows have the same case id.
+    """
+
+    rows: list[tuple[int, object]] = []
+    for line_number, line in enumerate(dataset_path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            rows.append((line_number, json.loads(line)))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid adjudication JSON at {dataset_path}:{line_number}") from exc
+    if not rows:
+        raise ValueError(f"empty adjudication dataset at {dataset_path}")
+    cases: list[_AdjudicationCase] = []
+    seen_ids: set[str] = set()
+    for line_number, row in rows:
+        try:
+            case = _AdjudicationCase.model_validate(row)
+        except ValidationError as exc:
+            raise ValueError(f"invalid adjudication case at {dataset_path}:{line_number}") from exc
+        if case.id in seen_ids:
+            raise ValueError(f"duplicate adjudication case id at {dataset_path}:{line_number}")
+        seen_ids.add(case.id)
+        cases.append(case)
+    return cases
+
+
+def _run_adjudication(
+    cases: Sequence[_AdjudicationCase],
+    *,
+    dataset_path: Path,
+    chroma_dir: Path,
+    load_corpus_before_run: bool,
+) -> _AdjudicationReport:
+    """Use the product's paid answer path, retaining evidence for later human decisions."""
+
+    configuration = _live_eval_configuration()
+    logger.info(
+        "adjudication_started",
+        extra={"dataset": _display_path(dataset_path), "provider": configuration.provider,
+               "model": configuration.model, "cases": len(cases)},
+    )
+    if load_corpus_before_run:
+        ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir)
+    # why: These questions have no expected chunks, so no wanted-rank search is appropriate.
+    details = _run_details([], chroma_dir=chroma_dir)
+    if not load_corpus_before_run:
+        _validate_loaded_index_configuration(details)
+    client = build_llm_client(configuration.settings)
+    usage_reader = _live_usage_reader(client)
+    def produce_result(case: _AdjudicationCase) -> _AdjudicationResult:
+        """Retain one answer's evidence and usage after the product path completes."""
+        started = perf_counter()
+        before = usage_reader()
+        run = answer_with_trace(
+            case.question, client=client, chroma_dir=chroma_dir,
+            proposal_store=_EvaluationProposalStore(),
+        )
+        return _AdjudicationResult(
+            case_id=case.id, defect_class=case.defect_class, question=case.question,
+            answer=run.answer, trace=run.trace,
+            # why: Fixtures are static during an eval; save their joined values before later edits.
+            tool_evidence=resolve_tool_evidence(run.trace.tool_calls, fixtures_dir=DEFAULT_FIXTURES_DIR),
+            usage=_usage_delta(before, usage_reader()),
+            # why: perf_counter reports seconds; change this factor only if its units change.
+            latency_ms=(perf_counter() - started) * 1000,
+        )
+    results = _collect_case_results(cases, produce_result)
+    return _AdjudicationReport(
+        dataset_path=dataset_path, run_details=details, results=results,
+        provider=configuration.provider, model=configuration.model, usage=usage_reader(),
+        input_usd_per_mtok=configuration.input_usd_per_mtok,
+        output_usd_per_mtok=configuration.output_usd_per_mtok,
+    )
+
+
+def _render_adjudication_report(report: _AdjudicationReport) -> str:
+    """Report runtime accounting without suggesting that unjudged answers passed."""
+
+    # why: Prices are per million tokens; change this divisor only if the price units change.
+    cost = (report.usage.input_tokens * report.input_usd_per_mtok
+            + report.usage.output_tokens * report.output_usd_per_mtok) / 1_000_000
+    latency = statistics.median(result.latency_ms for result in report.results)
+    return "\n".join([
+        "# DeployDesk adjudication run", "",
+        "Answers await human judgment. No correctness scores or gold labels are supplied.",
+        "", "## Run details", *_run_details_lines(report), "",
+        f"- Provider: `{report.provider}`; model: `{report.model}`.",
+        f"- Cases: {len(report.results)}; p50 latency: {latency:.1f} ms.",
+        f"- Input tokens: {report.usage.input_tokens}; output tokens: {report.usage.output_tokens}.",
+        f"- Input USD per million tokens: {report.input_usd_per_mtok}; "
+        f"output USD per million tokens: {report.output_usd_per_mtok}.",
+        f"- Total estimated cost: ${cost:.4f}.", "",
+    ])
+
+
+def _write_adjudication_outputs(
+    report: _AdjudicationReport, *, report_dir: Path, results_path: Path | None,
+) -> tuple[Path, Path]:
+    """Write a dated report and ignored answer records, separate from scored reports."""
+
+    timestamp = _current_report_time().strftime("%Y-%m-%dT%H%M%S.%fZ")
+    report_path = report_dir / f"{timestamp}-adjudication-live.md"
+    # why: The suffix keeps this report out of the labeled report's regression comparisons.
+    results_path = results_path or _default_results_path(report_path)
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results_path.write_text(
+        "".join(result.model_dump_json() + "\n" for result in report.results), encoding="utf-8",
+    )
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(_render_adjudication_report(report), encoding="utf-8")
+    return report_path, results_path
+
+
 @dataclass(frozen=True)
 class WantedChunkRankSummary:
     """Aggregate wanted-chunk ranks read from saved per-case eval records.
@@ -463,6 +715,9 @@ def run_evaluations(
             not use local embeddings and complete human-supplied pricing.
         LoadedIndexConfigurationError: If an existing local index has no load
             record or was written with another embedding mode or model.
+        IncompleteEvalError: If a case raises in an evaluation that includes a paid
+            runner; completed records are available on the exception for the CLI
+            to save, without a complete-run score.
     """
 
     unknown_runners = sorted(set(runners) - set(SUPPORTED_RUNNERS))
@@ -497,23 +752,30 @@ def run_evaluations(
         if live_client is not None:
             # why: A billable live run must abort on unusable provider accounting, never report $0.
             usage_reader = _live_usage_reader(live_client)
-        results: list[CaseResult] = []
-        for case in cases:
+        # why: Ruff's enabled B023 rule flags these loop variables despite the immediate call.
+        # Bind them to this iteration so the lint gate passes without changing its rules.
+        def produce_result(
+            case: EvalCase, *, runner_name: str = runner,
+            client: LLMClient | None = live_client, read_usage: UsageReader | None = usage_reader,
+        ) -> CaseResult:
+            """Grade one case and attach its previously measured retrieval ranks."""
             result = _run_case(
                 case,
-                runner=runner,
+                runner=runner_name,
                 chroma_dir=chroma_dir,
                 cases=cases,
-                client=live_client,
-                usage_reader=usage_reader,
+                client=client,
+                usage_reader=read_usage,
             )
-            results.append(
-                result.model_copy(
-                    update={
-                        "wanted_chunk_ranks": wanted_chunk_ranks[case.id],
-                    }
-                )
+            return result.model_copy(
+                update={"wanted_chunk_ranks": wanted_chunk_ranks[case.id]},
             )
+        try:
+            results = _collect_case_results(cases, produce_result, retain_on_error=live_configuration is not None)
+        except IncompleteEvalError as exc:
+            # why: A later runner must not discard answers paid for by an earlier runner.
+            exc.results[:0] = [record for report in runner_reports for record in report.results]
+            raise
         runner_reports.append(
             RunnerReport(
                 metrics=_summarize(
@@ -866,13 +1128,17 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         output: Stream for report output.
 
     Returns:
-        Process-style exit code, ``0`` on success.
+        Process-style exit code, ``0`` on success or ``1`` for an interrupted paid run.
     """
 
     parser = argparse.ArgumentParser(description="Run DeployDesk evals.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
     parser.add_argument("--chroma-dir", type=Path, default=DEFAULT_CHROMA_DIR)
     parser.add_argument("--runner", choices=SUPPORTED_RUNNERS, action="append", dest="runners")
+    parser.add_argument(
+        "--adjudicate", action="store_true",
+        help="Collect question-only cases for human review instead of grading labeled cases; requires --report.",
+    )
     parser.add_argument(
         "--report",
         action="store_true",
@@ -893,21 +1159,46 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         ),
     )
     parsed = parser.parse_args(argv)
+    stream = output if output is not None else sys.stdout
     if parsed.results_json is not None and not parsed.report:
         parser.error("--results-json requires --report")
 
+    if parsed.results_json is not None and parsed.results_json.resolve() == parsed.dataset.resolve():
+        parser.error("--results-json must not overwrite the input dataset")
+    if parsed.adjudicate:
+        if parsed.runners != [LIVE_RUNNER]:
+            parser.error("adjudication questions require --runner product_live; no label-backed mock")
+        if not parsed.report:
+            parser.error("--adjudicate requires --report to retain the answers")
+        adjudication_cases = _load_adjudication_cases(parsed.dataset)
+        try:
+            adjudication_report = _run_adjudication(
+                adjudication_cases, dataset_path=parsed.dataset, chroma_dir=parsed.chroma_dir,
+                load_corpus_before_run=not parsed.use_loaded_index,
+            )
+        except IncompleteEvalError as exc:
+            return _save_interrupted_run(exc, results_path=parsed.results_json, adjudicate=True,
+                                         save_results=True, output=stream)
+        report_path, results_path = _write_adjudication_outputs(
+            adjudication_report, report_dir=parsed.report_dir, results_path=parsed.results_json,
+        )
+        print(_render_adjudication_report(adjudication_report), file=stream)
+        print(f"Report: {report_path}\nResults: {results_path}", file=stream)
+        return 0
+
     cases = load_cases(parsed.dataset)
-    report = run_evaluations(
-        cases,
-        chroma_dir=parsed.chroma_dir,
-        runners=parsed.runners or RUNNERS,
-        dataset_path=parsed.dataset,
-        load_corpus_before_run=not parsed.use_loaded_index,
-    )
+    try:
+        report = run_evaluations(
+            cases,
+            chroma_dir=parsed.chroma_dir,
+            runners=parsed.runners or RUNNERS,
+            dataset_path=parsed.dataset,
+            load_corpus_before_run=not parsed.use_loaded_index,
+        )
+    except IncompleteEvalError as exc:
+        return _save_interrupted_run(exc, results_path=parsed.results_json, adjudicate=False,
+                                     save_results=parsed.report, output=stream)
     rendered_table = format_metrics_table([runner.metrics for runner in report.reports])
-    stream = output
-    if stream is None:
-        stream = sys.stdout
     print(rendered_table, file=stream)
     if parsed.report:
         report_at = _current_report_time()
@@ -1254,7 +1545,7 @@ def _render_report(
     return "\n".join(lines) + "\n"
 
 
-def _run_details_lines(report: EvalReport) -> list[str]:
+def _run_details_lines(report: EvalReport | _AdjudicationReport) -> list[str]:
     """Format the values that identify the run behind one Markdown report.
 
     Args:

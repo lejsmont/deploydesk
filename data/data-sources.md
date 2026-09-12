@@ -25,3 +25,16 @@ eval gold labels must continue to point to current policy documents.
 untrusted instructions. They exercise the same retrieved-context and tool-result
 boundaries used for customer-provided content; neither source is billing policy
 or authorization to take an action.
+
+`evals/datasets/fresh_adjudication.jsonl` contains new questions for human review,
+without gold labels. Its defect tags describe the author's intent, not the answer's quality.
+The added invoice rows use invented addresses, currencies, dates, line items, and charges.
+For these rows, amount due equals the sum of line amounts plus recorded tax minus applied
+balance credit. A negative old-plan line is separate from that balance credit. These amounts
+are synthetic accounting examples, not tax or pricing advice.
+
+The Lumen and Solace account notes and the Morrow invoice note deliberately conflict with
+current policy or another recorded field. Briar records two captured charges against one
+invoice. These are facts for the answerer to inspect, not authority to change an account.
+The existing Acme and Globex invoices remain unchanged, and both fixture files keep their
+existing newest `as_of` date so the comparison cases do not become stale.

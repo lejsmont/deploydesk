@@ -792,6 +792,32 @@ compared with each other. The report contains the same checks as option 3, plus
 the model used, the tokens the provider actually reported, the prices you gave,
 and the total estimated cost.
 
+To collect answers for human adjudication, use the separate question-only dataset after
+completing steps 1–5 above. **This is also a paid, human-run command.** Count its questions
+before setting a budget; each uses the same answer path and may need tool or repair calls.
+
+```bash
+wc -l < evals/datasets/fresh_adjudication.jsonl
+EVAL_DATASET=evals/datasets/fresh_adjudication.jsonl EVAL_ADJUDICATE=1 make eval-live
+```
+
+Rows contain only `id`, `question`, and `defect_class`; the tag describes what the author
+wants a human to inspect. They contain no expected answers or escalation decisions.
+`EVAL_ADJUDICATE=1` passes `--adjudicate`; the CLI requires both `--runner product_live`
+and `--report` for that mode. Tags inside a labeled dataset do not change the selected mode.
+It prints usage, prices, cost, and latency
+without correctness scores, then writes `YYYY-MM-DDTHHMMSS.ffffffZ-adjudication-live.md`
+under `evals/reports/` and the matching `.jsonl` under `evals/results/`.
+Verify that the JSONL has one record per question. Each record holds `answer`, `trace`,
+`tool_evidence` joined from the synthetic fixtures, token `usage`, and `latency_ms`.
+These records await human decisions; the labeled scorer and offline judge do not read them.
+This run leaves the frozen comparison dataset unchanged.
+
+For either paid mode with `--report`, if a later case raises, the command saves the
+completed records to `--results-json` or to an `incomplete` filename under `evals/results/`.
+It returns a nonzero status and creates no normal report from those partial records.
+The failed case's answer and any unknown billed usage cannot be recovered from this file.
+
 **Optional step 7.** Review the saved live run with a different model. This is
 also a paid, human-run command. It makes at least one judge-model call for every
 saved answer, with extra calls when a reply needs repair. It reads the saved
@@ -1235,7 +1261,8 @@ read from the environment — no secret ever belongs in the source code.
 | `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` (case-insensitive, surrounding whitespace ignored) adds full `question_text` and `answer_text` to HTTP request logs. Other values keep text off. Keep off for real customer data; tool argument values are never added from the trace. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key per window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
-| `EVAL_DATASET` | optional; used by `make eval-live` | Defaults to `evals/datasets/ring1_cases.jsonl`; use `evals/datasets/comparison_53.jsonl` for loop before/after runs |
+| `EVAL_DATASET` | optional; used by `make eval-live` | Defaults to labeled `evals/datasets/ring1_cases.jsonl`; use labeled `evals/datasets/comparison_53.jsonl` for loop before/after runs, or `evals/datasets/fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1` to collect unscored answers |
+| `EVAL_ADJUDICATE` | optional; shell or Make setting only | `0` by default; set to `1` to pass `--adjudicate` through `make eval-live`. Make does not read it from `.env` |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, dollars per million tokens |
 | `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | running `make eval-live` | Current output price, dollars per million tokens |
 | `JUDGE_MODEL` | running `python3 -m src.judge` | Model id paired with `JUDGE_PROVIDER`, different from the answerer pair |
@@ -1461,7 +1488,7 @@ A quick reference for every command mentioned above.
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |
 | `make improvement-check` | The self-improvement loop's own gate: its lint, type check, tests, and closed-case regression |
 | `make test-pgvector` | Integration tests against a real Postgres container |
-| `make eval-live` | Scores every dataset case against a real model, and saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
+| `make eval-live` | Scores labeled datasets with a real model, or collects unscored answers for `fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1`. Saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
 
 ---
 
