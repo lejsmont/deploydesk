@@ -103,7 +103,7 @@
 
 ### Evidence — is there anything to catch?
 
-- [ ] **T3 — A fresh adjudication set**
+- [x] **T3 — A fresh adjudication set**
   - Tool: implementer writes the questions and fixture rows; the run is human-run and billable.
   - Why: re-reading the 53 saved cases adds nothing — you have already read more than twenty of them and the defects you found are the ones in the loop's case file. And the contradiction that motivated this ring disappeared under a model change, without any reviewer. Fresh questions against the current answerer are the only way to know whether current defects exist.
   - Locked:
@@ -113,11 +113,11 @@
     - **New fixture rows carry an `as_of` no later than the current maximum**, and a test pins that maximum. Adding one later-dated row would make every existing row stale and flip both `tool_` cases to a code-decided path — a silent re-baseline of the comparison set.
     - Fixture gaps worth filling within that constraint: invoices have no billing or tax address, no line items or charge list, no currency and no issue or due dates. **Leave the two invoices the loop has already diagnosed alone** — a fixture edit is exactly the fix the loop is allowed to propose, and sweeping them in removes the only saved failures Milestone 07 can still close.
   - Done when (each asserted):
-    - [ ] the dataset file is committed, each question tagged with the defect class it targets, and scoring it leaves `comparison_53.jsonl` untouched
+    - [x] the dataset file is committed, each question tagged with the defect class it targets, and scoring it leaves `comparison_53.jsonl` untouched
     - [x] the maximum fixture `as_of` is unchanged, pinned by a test
     - [x] the two claimed invoices are unmodified, asserted by a test naming them
-    - [ ] one live run over the fresh set is completed and its per-case artifacts exist
-    - [ ] committed
+    - [x] one live run over the fresh set is completed and its per-case artifacts exist
+    - [x] committed
 
   - Implementation prepared: 18 tagged questions in
     `evals/datasets/fresh_adjudication.jsonl`, four new invoices, and three new subscriptions.
