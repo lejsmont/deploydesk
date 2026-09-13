@@ -509,6 +509,7 @@ Again, pick the option you need. Each one stands on its own.
 | [3. Quality scores with a fake model](#test-option-3--quality-scores-with-a-fake-model) | How well the agent answers every case in the eval dataset | No |
 | [4. Quality scores with a real model](#test-option-4--quality-scores-with-a-real-model) | The same cases, real model, real cost | **Yes** |
 | [5. Try it by hand](#test-option-5--try-it-by-hand) | Poking a running server yourself | Only the model calls |
+| [6. Review saved answers offline](#test-option-6--review-saved-answers-offline) | Read evidence beside each answer and record two human judgments | No |
 
 ---
 
@@ -558,7 +559,7 @@ If you'd rather run one part at a time:
 ```bash
 make lint       # code style, via ruff
 make typecheck  # type checking, via mypy
-make test       # pytest (the agent's tests only)
+make test       # pytest (the agent's tests only, including the Chrome review-sheet test)
 make diagrams   # checks Mermaid diagrams in tracked Markdown and .mmd files
 ```
 
@@ -1232,6 +1233,77 @@ path instead; its trace can say `decision=escalated` without
 
 ---
 
+## Test option 6 — Review saved answers offline
+
+**You need:** Python 3 with this project's dependencies and a browser. No API key,
+Docker, database, or server. The sheet reads saved answers and makes no model calls.
+
+**Step 1.** From the repository root, install the dependencies if needed:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev]'
+```
+
+**Step 2.** Generate a sheet from the committed sample to check the command:
+
+```bash
+python3 -m src.review_sheet --results evals/results/sample-case-result.jsonl
+```
+
+The command prints `Review sheet: evals/results/review-sheet.html`. Open that file
+in your browser. It needs no network access. The sample predates saved policy text;
+its missing text is marked rather than copied from today's corpus.
+
+**Step 3.** For a saved paid run, choose a new output filename:
+
+```bash
+python3 -m src.review_sheet \
+  --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-adjudication-live.jsonl \
+  --output evals/results/adjudication-review.html
+```
+
+Labeled `-live.jsonl` files work too. Add `--judge evals/results/YYYY-MM-DD-judge.jsonl`
+to display stored reasoning for matching cases and runners. The judge format does
+not record a source-file hash, so matching those fields does not establish the run.
+Older files missing tool values show that gap; the sheet never joins today's fixtures.
+The sheet shows the current application's permitted actions. It refuses to overwrite
+an existing output; use another filename for a later sheet.
+
+**Step 4.** Open the new HTML file. Read question and tools on the left, every saved
+retrieved chunk in the centre, and the answer and stored judge/reviewer records on
+the right. Cited chunks are marked. Each pane scrolls independently. Use Previous/Next
+or the left/right arrows outside input fields to change cases.
+
+Choose claim support and escalation necessity separately, then add a note if needed.
+The case title counts cases with both judgments selected, including edits not yet exported.
+There is no preselected human judgment. Use Uncertain when the shown evidence is
+insufficient. Export decisions downloads only edited cases and requires both judgments
+for each of them. Edits stay in this tab until exported; export before closing.
+
+**Step 5.** Move the downloaded `review-decisions-<hash>.jsonl` into
+`evals/adjudications/`, which is separate from scored labels and ignored result files.
+Create that directory if this is your first export:
+
+```bash
+mkdir -p evals/adjudications
+```
+
+Commit actual human decisions there; leave generated HTML and answer artifacts under
+`evals/results/`. No eval, judge, or improvement scorer reads these decisions.
+
+To resume, use Import decisions in the sheet, or regenerate with
+`--decisions evals/adjudications/review-decisions-<hash>.jsonl` and a new `--output`.
+Both imports reject another source file's SHA-256, unknown case ids, and duplicate
+decisions. Changing even whitespace in the original JSONL changes its hash.
+
+**Verification:** import your export into the same sheet and check that both judgments
+and your note reappear. Importing it into a sheet from another run reports a hash
+mismatch and keeps the existing decisions.
+
+---
+
 # Settings reference
 
 Copy `.env.example` to `.env` and fill in the placeholders. Everything below is
@@ -1457,6 +1529,7 @@ A quick reference for every command mentioned above.
 
 | Command | What it does |
 | --- | --- |
+| `python3 -m src.review_sheet --results <path> [--output <html>] [--judge <path>] [--decisions <path>]` | Generates a self-contained offline sheet from saved answers. Human judgments export to a separate hash-checked JSONL that no scorer reads. No model calls. |
 | `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one line per current chunk. Calls no model. |
 | `python3 -m src.summarize_chunks --confirm-paid-api` | Human-only paid command that writes the checked chunk-summary data file. |
 | `python3 -m src.ingest` | Wipes and refills the search store. Chroma and PostgreSQL with `EMBEDDINGS=local` use the adopted summary file by default; hash mode stays plain. Add `--no-chunk-summaries` for plain chunks or `--chunk-summaries <path>` for another complete file. |

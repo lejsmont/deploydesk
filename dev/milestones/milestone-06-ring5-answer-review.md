@@ -142,11 +142,19 @@
     - It does **not** reuse the loop's case view, which renders only records written by the loop's own scan and refuses paths outside the loop directory.
     - A new module means the architecture map gains it; budget that doc edit into this commit.
   - Done when (each asserted):
-    - [ ] the sheet renders from a real artifact file with no network access, proven offline
-    - [ ] a decision exported against one artifact is rejected when replayed against a different one, on hash
-    - [ ] the two judgments and the note round-trip through the export
-    - [ ] no scoring path reads the decisions file, asserted
+    - [x] the sheet renders from a real artifact file with no network access, proven offline
+    - [x] a decision exported against one artifact is rejected when replayed against a different one, on hash
+    - [x] the two judgments and the note round-trip through the export
+    - [x] no scoring path reads the decisions file, asserted
     - [ ] committed
+
+  - Implementation prepared: `python3 -m src.review_sheet --results <path>` writes an
+    ignored HTML file. The browser exports separate decisions for `evals/adjudications/`;
+    Python and browser imports check the answer file's SHA-256 and case ids. Missing
+    older policy/tool text stays missing. No fixture reconstruction or scoring changes.
+    Generated sample and fresh-run sheets remain ignored; no measurement artifacts or
+    fabricated human decisions were added. Implementation stops after staging; the
+    commit and T5's actual human decisions remain human steps.
 
 - [ ] **T5 — Adjudicate, then decide whether this ring proceeds as scoped**
   - Tool: you. This is the ring's irreducible human hour.

@@ -1,0 +1,242 @@
+"""Test offline human review, exact-source imports, and separation from scoring."""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from deploydesk.eval import _load_adjudication_cases, load_cases
+from deploydesk.review_sheet import load_review_decisions, main, write_review_sheet
+from deploydesk.schema import load_case_results
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = ROOT / "evals/results/sample-case-result.jsonl"
+
+
+def _artifact(tmp_path: Path) -> Path:
+    row = json.loads(SAMPLE.read_text())
+    row["question"] = 'Question <img src="https://invalid.example/image" onerror="window.pwned=true">'
+    row["answer_text"] = 'Answer </script><script>window.pwned=true</script> & "quoted"'
+    row["trace"]["retrieval_steps"][0]["hits"][0]["text"] = "Full cited policy\n" + "Evidence. " * 500
+    other = dict(row["trace"]["retrieval_steps"][0]["hits"][0], chunk_id="other::chunk-0", text="Uncited policy")
+    row["trace"]["retrieval_steps"][0]["hits"].append(other)
+    row["trace"]["tool_calls"] = [{"name": "get_invoice", "args": {"invoice_id": "sample"}, "outcome": "ok"}]
+    row["tool_evidence"] = [{"name": "get_invoice", "args": {"invoice_id": "sample"}, "outcome": "ok", "data": {"amount_due_cents": 12345}}]
+    row["trace"]["reviews"] = [{"verdict": "revise", "critique": "Stored critique"}]
+    fresh = {"case_id": "fresh", "question": "Fresh question", "defect_class": "false_premise",
+             "runner": "product_live", "answer": {"text": "Fresh answer", "confidence": .9,
+             "needs_escalation": False, "citations": row["citations"]}, "trace": row["trace"],
+             "tool_evidence": row["tool_evidence"]}
+    path = tmp_path / "answers.jsonl"
+    path.write_text(json.dumps(row) + "\n" + json.dumps(fresh) + "\n")
+    return path
+
+
+def _decision(path: Path) -> dict[str, Any]:
+    return {"case_id": "sample-renewal-refund", "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "claims_supported": "unsupported", "escalation_necessary": "necessary", "note": "  note\nwith quotes \" & < >  "}
+
+
+def _payload(path: Path) -> dict[str, Any]:
+    text = path.read_text()
+    return json.loads(text.split('<script id="review-data" type="application/json">')[1].split('</script>')[0])
+
+
+def test_sheet_preserves_all_saved_chunks_tools_and_optional_reviews(tmp_path: Path) -> None:
+    """Keep full uncited evidence too, and never interpret stored HTML as page markup."""
+    artifact = _artifact(tmp_path)
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "sheet.html")
+    case = _payload(sheet)["cases"][0]
+    assert len(case["chunks"]) == 2
+    assert case["chunks"][0]["text"].endswith("Evidence. " * 500)
+    assert [hit["cited"] for hit in case["chunks"]] == [True, False]
+    assert case["tool_evidence"][0]["data"] == {"amount_due_cents": 12345}
+    assert case["reviews"] == [{"verdict": "revise", "critique": "Stored critique"}]
+    assert case["answer"]["text"] == json.loads(artifact.read_text().splitlines()[0])["answer_text"]
+    assert '<script>window.pwned' not in sheet.read_text()
+
+
+def test_old_sheet_reports_missing_text_without_reading_current_corpus(tmp_path: Path) -> None:
+    """An old saved id cannot supply the exact text the answerer saw."""
+    path = write_review_sheet(SAMPLE, output_path=tmp_path / "old.html")
+    assert _payload(path)["cases"][0]["chunks"][0]["text"] is None
+    assert _payload(path)["cases"][0]["tool_evidence"] is None
+
+
+def test_sheet_missing_tool_values_do_not_read_later_fixtures(tmp_path: Path) -> None:
+    """Changing today's fixtures cannot change the evidence bound to the source hash."""
+    artifact = _artifact(tmp_path)
+    rows = [json.loads(line) for line in artifact.read_text().splitlines()]
+    del rows[0]["tool_evidence"]
+    artifact.write_text(json.dumps(rows[0]))
+    (tmp_path / "invoices.json").write_text(json.dumps([{"invoice_id": "sample", "amount_due_cents": 555}]))
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "sheet.html")
+    case = _payload(sheet)["cases"][0]
+    assert case["tool_evidence"] is None
+    (tmp_path / "invoices.json").write_text(json.dumps([{"invoice_id": "sample", "amount_due_cents": 999}]))
+    other = write_review_sheet(artifact, output_path=tmp_path / "other.html")
+    assert _payload(other) == _payload(sheet)
+
+
+def test_decision_fields_round_trip_and_hash_changes_reject_replay(tmp_path: Path) -> None:
+    """Changing even whitespace in a source file must reject its earlier decisions."""
+    artifact = _artifact(tmp_path)
+    row = _decision(artifact)
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text(json.dumps(row) + "\n")
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "sheet.html", decisions_path=decisions)
+    assert _payload(sheet)["decisions"] == [row]
+    artifact.write_bytes(artifact.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        write_review_sheet(artifact, output_path=tmp_path / "changed.html", decisions_path=decisions)
+    assert not (tmp_path / "changed.html").exists()
+
+
+@pytest.mark.parametrize("change", [
+    {"case_id": "unknown"}, {"claims_supported": ""}, {"escalation_necessary": True},
+    {"artifact_sha256": "bad"}, {"note": None}, {"passed": True},
+])
+def test_decisions_reject_invalid_ids_judgments_and_extra_fields(tmp_path: Path, change: dict[str, Any]) -> None:
+    """Reject malformed decisions rather than carrying them into a generated sheet."""
+    artifact = _artifact(tmp_path)
+    row = _decision(artifact) | change
+    path = tmp_path / "decisions.jsonl"
+    path.write_text(json.dumps(row))
+    with pytest.raises(ValueError):
+        load_review_decisions(path, artifact_sha256=_decision(artifact)["artifact_sha256"], case_ids={"sample-renewal-refund"})
+
+
+@pytest.mark.parametrize("content", ["{", "[]", "null", "duplicate"])
+def test_decisions_reject_bad_json_shapes_and_duplicates(tmp_path: Path, content: str) -> None:
+    """A repeated case must not silently replace an earlier judgment."""
+    artifact = _artifact(tmp_path)
+    row = _decision(artifact)
+    path = tmp_path / "decisions.jsonl"
+    path.write_text((json.dumps(row) + "\n") * 2 if content == "duplicate" else content)
+    with pytest.raises(ValueError):
+        load_review_decisions(path, artifact_sha256=row["artifact_sha256"], case_ids={row["case_id"]})
+
+
+@pytest.mark.parametrize("content", ["", "{", "[]", "duplicate", "missing-question"])
+def test_sheet_rejects_invalid_artifacts_before_creating_output(tmp_path: Path, content: str) -> None:
+    """Stop ambiguous or unreadable review input before creating a sheet."""
+    path = tmp_path / "bad.jsonl"
+    row = json.loads(SAMPLE.read_text())
+    if content == "duplicate":
+        content = (json.dumps(row) + "\n") * 2
+    elif content == "missing-question":
+        del row["question"]
+        content = json.dumps(row)
+    path.write_text(content)
+    with pytest.raises(ValueError):
+        write_review_sheet(path, output_path=tmp_path / "sheet.html")
+    assert not (tmp_path / "sheet.html").exists()
+
+
+def test_sheet_joins_stored_judge_reason_and_rejects_wrong_runner(tmp_path: Path) -> None:
+    """Keep stored reasoning intact and refuse judge records for another answer path."""
+    judge = {"case_id": "sample-renewal-refund", "source_runner": "product_mock",
+             "status": "completed", "checks": {}, "reason": "Stored reason\nverbatim"}
+    path = tmp_path / "judge.jsonl"
+    path.write_text(json.dumps(judge))
+    sheet = write_review_sheet(SAMPLE, output_path=tmp_path / "sheet.html", judge_path=path)
+    assert _payload(sheet)["cases"][0]["judge"]["reason"] == judge["reason"]
+    for change in [{"source_runner": "other"}, {"case_id": "absent"}]:
+        path.write_text(json.dumps(judge | change))
+        with pytest.raises(ValueError, match="does not match"):
+            write_review_sheet(SAMPLE, output_path=tmp_path / "bad.html", judge_path=path)
+    path.write_text((json.dumps(judge) + "\n") * 2)
+    with pytest.raises(ValueError, match="does not match"):
+        write_review_sheet(SAMPLE, output_path=tmp_path / "bad.html", judge_path=path)
+
+
+def test_sheet_command_preserves_existing_files(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Generating a sheet cannot overwrite evidence or an earlier sheet."""
+    path = tmp_path / "sheet.html"
+    assert main(["--results", str(SAMPLE), "--output", str(path)]) == 0
+    assert str(path) in capsys.readouterr().out
+    before = path.read_bytes()
+    with pytest.raises(SystemExit):
+        main(["--results", str(SAMPLE), "--output", str(path)])
+    assert path.read_bytes() == before
+    original = SAMPLE.read_bytes()
+    with pytest.raises(SystemExit):
+        main(["--results", str(SAMPLE), "--output", str(SAMPLE)])
+    assert SAMPLE.read_bytes() == original
+
+
+def test_no_scoring_path_imports_sheet_or_accepts_decisions(tmp_path: Path) -> None:
+    """The new human judgments are not labels for any existing scorer."""
+    artifact = _artifact(tmp_path)
+    decisions = tmp_path / "human-review.jsonl"
+    decisions.write_text(json.dumps(_decision(artifact)))
+    for loader in (load_cases, _load_adjudication_cases, load_case_results):
+        with pytest.raises(ValueError):
+            loader(decisions)
+    for path in list((ROOT / "src/deploydesk").rglob("*.py")) + list((ROOT / "improvement_loop").rglob("*.py")):
+        if path.name == "review_sheet.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom):
+                assert "review_sheet" not in (node.module or ""), path
+            elif isinstance(node, ast.Import):
+                assert all("review_sheet" not in alias.name for alias in node.names), path
+
+
+def test_generated_sheets_and_artifacts_are_ignored_but_human_decisions_are_not() -> None:
+    """Keep only real human judgments eligible for staging, outside saved-run artifacts."""
+    result = subprocess.run(["git", "check-ignore", "evals/results/review-sheet.html",
+                             "evals/results/new-run.jsonl", "evals/adjudications/review-decisions.jsonl"],
+                            cwd=ROOT, capture_output=True, text=True, check=False)
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == ["evals/results/review-sheet.html", "evals/results/new-run.jsonl"]
+
+
+def test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path: Path) -> None:
+    """Exercise disk loading, three panes, keyboard navigation, and a real JSONL download."""
+    assert (ROOT / "dev/skills/mermaid-c4/node_modules/puppeteer").is_dir(), (
+        "run: npm ci --prefix dev/skills/mermaid-c4"
+    )
+    sample_sheet = write_review_sheet(SAMPLE, output_path=tmp_path / "sample.html")
+    artifact = _artifact(tmp_path)
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "sheet.html")
+    result = subprocess.run(["node", str(ROOT / "tests/review_sheet_browser.mjs"),
+                             str(sample_sheet), str(sheet), str(tmp_path)],
+                            cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    downloaded = list(tmp_path.glob("review-decisions-*.jsonl"))
+    assert len(downloaded) == 1
+    rows = load_review_decisions(downloaded[0], artifact_sha256=_decision(artifact)["artifact_sha256"],
+                                 case_ids={"sample-renewal-refund", "fresh"})
+    assert len(rows) == 1
+    assert rows[0].claims_supported == "unsupported"
+    assert rows[0].escalation_necessary == "necessary"
+    assert rows[0].note == '  Browser note\n"quoted" & < >  '
+
+
+def test_browser_missing_install_reports_setup_before_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing Puppeteer install must give setup instructions without launching Node."""
+    monkeypatch.setattr(f"{__name__}.ROOT", tmp_path)
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: pytest.fail("Node launched"))
+    with pytest.raises(AssertionError, match="run: npm ci --prefix dev/skills/mermaid-c4"):
+        test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path)
+
+
+def test_import_scan_reports_loop_subpackage_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Loop subpackages must not escape the check that scorers avoid the sheet reader."""
+    monkeypatch.setattr(f"{__name__}.ROOT", tmp_path)
+    module = tmp_path / "improvement_loop/nested/scorer.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("from deploydesk.review_sheet import load_review_decisions\n")
+    with pytest.raises(AssertionError, match="scorer.py"):
+        test_no_scoring_path_imports_sheet_or_accepts_decisions(tmp_path)

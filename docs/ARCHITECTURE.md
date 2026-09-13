@@ -852,6 +852,18 @@ This expands the evaluation command group in Level 2. It runs when no support ca
 | Judge saved answers | Exact saved retrieved text and matched fixture records | Model verdicts and a separately priced report | `judge.py`, `cited_chunks.py`, `evidence.py`, `llm.py` |
 | Prepare human review | The saved run and optional judge case ids | Worksheet, blank/carried labels, input hashes, sample ids | `validation.py` |
 | Compare labels | Completed human labels and the matching judge dump | Disagreement counts and rates in the judge report | `validation.py` |
+| Review answers offline | One labeled or question-only run, optional judge records and human decisions | Self-contained HTML; the browser exports separate human decisions | `review_sheet.py`, `review_sheet.html` |
+
+The offline sheet is a separate human reading step, outside the scoring and improvement
+flows. `review_sheet.py` reads the source file once, hashes those bytes, and embeds its
+questions, saved policy text, and saved tool values in `review_sheet.html`. Older missing
+policy or tool text stays missing; the sheet does not join today's fixtures.
+The browser displays one case across three scrolling panes and exports claim support,
+escalation necessity, and a note to a separate JSONL under `evals/adjudications/`.
+Python and browser imports check the source SHA-256 and case ids before accepting decisions.
+No scorer imports this reader or consumes its decision file. Current tool allowlists supply
+the permitted-action text; they do not establish which version produced a historical run.
+See [offline review steps](../README.md#test-option-6--review-saved-answers-offline).
 
 ### Saved answers become a proposed fix
 
@@ -931,7 +943,7 @@ sequenceDiagram
   participant Agent as answer.py in the eval process
   participant Model as configured live provider
   participant Files as results and reports
-  Note over Eval,Files: schema.py defines saved records<br/>judge.py and validation.py later read these files<br/>cited_chunks.py and evidence.py supply their saved facts
+  Note over Eval,Files: schema.py defines saved records<br/>judge.py and validation.py later read these files<br/>cited_chunks.py and evidence.py supply their saved facts<br/>review_sheet.py embeds evidence for offline human reading
   Developer->>Eval: select product_live and use-loaded-index
   Eval->>Store: check embedding settings against the saved load
   Store-->>Eval: matching load details
@@ -950,6 +962,9 @@ sequenceDiagram
 - **One case shown:** a policy question that needs one model draft. The runner repeats the
   process across its dataset; graph retries can add calls within a case.
 - **Next reader:** the saved-answer judge reads that JSONL rather than buying the same answers again.
+- **Offline reading:** the human sheet can read the same run and optional stored judge
+  reasoning. Its browser export names the source hash and case id; replay against a
+  changed run stops before applying any decisions.
 - **How to run it:** [README evaluation options](../README.md#test-option-4--quality-scores-with-a-real-model)
   and [loaded-index comparisons](../README.md#using-one-line-chunk-summaries).
 
@@ -1200,6 +1215,8 @@ sequenceDiagram
   still apply when hosted on Cloud Run.
 
 ## Module reference
+
+- [`src/deploydesk/review_sheet.py`](../src/deploydesk/review_sheet.py) - reads saved answers and optional judge records, checks imported human decisions against the source hash, and embeds data in the [HTML template](../src/deploydesk/review_sheet.html). The [command shim](../src/review_sheet.py) exposes this offline reader. Browser exports stay separate from scoring. Contracts: its docstrings.
 
 Paths below are the final lookup step after choosing a workflow. Modules under `src/` that
 only forward to `deploydesk` keep documented commands working; they are not extra services.

@@ -1688,3 +1688,36 @@ function a public name. Tests now catch `IncompleteEvalError` as an importing ca
 verify that disabling retention re-raises the original exception. Loader tests compare ids
 in file order rather than checking for None. Ruff selects the B family, including B023;
 the callback defaults need their lint rationale even though collection happens immediately.
+
+
+## 2026-09-12 — A review decision must refer to the evidence that was shown
+
+Context: the offline answer sheet initially offered to fill missing saved tool values from
+a supplied fixture directory. Model review found that changing that directory changed the
+shown facts while decisions still imported against the same source JSONL hash.
+
+Lesson: this sheet now reads only facts saved in the hashed answer file. Missing older
+policy or tool text stays visibly missing, and the human can choose Uncertain. Optional
+judge reasoning is matched by case and runner with an explicit warning: its stored format
+does not prove which run it judged. Browser and Python imports reject decisions after even
+a whitespace change to the answer file. Both hash checks and script-data escaping were
+temporarily removed in turn; their tests failed, then passed after restoration.
+
+
+## 2026-09-12 — Verify browser interactions and keep unfinished commit checkboxes
+
+Human review reproduced Puppeteer's `page.click()` hanging on a bare button with the local
+Node 18 and Chrome 148. The review-sheet test now clicks visible button centres with
+`page.mouse.click()` and clears focus through the page. A missing Puppeteer install reports
+the existing npm setup command before Node launches. The README now states that `make test`
+also launches Chrome; its supported Node version is still 20 or newer.
+
+The same review caught T4 marked complete after its unchecked commit item was replaced with
+prose. Restore that item and leave the task header unchecked until the human commits.
+The existing checkbox gate already catches a checked header above an unchecked item;
+preserving the checklist makes that check useful. No new instruction rule is needed.
+
+The sheet now counts cases with both human judgments selected, including unsaved edits.
+Browser tests check that notes and partial judgments do not count, that clearing a judgment
+reduces the count, and that importing decisions restores it. Recursive import checks cover
+both packages, with a regression that puts a forbidden import in a loop subpackage.

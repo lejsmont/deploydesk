@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DeployDesk answer review</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; color: #18293c;
+  background: #eef2f6; font: 15px/1.45 system-ui, sans-serif; }
+header { padding: 12px 18px; background: #18293c; color: white; }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+button, select, textarea { font: inherit; border: 1px solid #75869b; border-radius: 5px; padding: 6px; }
+button { cursor: pointer; background: #fff; color: #18293c; }
+button:disabled { opacity: .5; cursor: default; }
+#case-title { margin: 0; font-size: 18px; flex: 1; }
+#source { font-size: 12px; overflow-wrap: anywhere; margin: 8px 0 0; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 12px; padding: 12px; }
+.pane { min-width: 0; min-height: 0; overflow: auto; background: white; border: 1px solid #ccd5e0;
+  border-radius: 7px; padding: 14px; }
+h2 { margin: 0 0 12px; font-size: 17px; } h3 { font-size: 15px; margin: 14px 0 5px; }
+pre, .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 12px; font: inherit; }
+.muted { color: #536477; } .warning { color: #8c3a09; }
+.chunk { border: 1px solid #ccd5e0; border-left: 4px solid #ccd5e0; padding: 10px; margin-bottom: 12px; }
+.cited { border-left-color: #13734a; background: #effaf4; }
+.badge { font-weight: 700; color: #13734a; } .chunk-title { font-weight: 600; overflow-wrap: anywhere; }
+#right-pane { display: flex; flex-direction: column; overflow: hidden; }
+#answer-evidence { overflow: auto; flex: 1; min-height: 0; }
+#judgments { border-top: 1px solid #ccd5e0; padding-top: 10px; flex: none; }
+label { display: block; margin-bottom: 7px; } select, textarea { width: 100%; }
+textarea { height: 64px; resize: vertical; max-height: 140px; }
+footer { padding: 8px 18px; font-size: 13px; } #status { margin-left: 8px; }
+:focus-visible { outline: 3px solid #2378cf; outline-offset: 2px; }
+@media (max-width: 760px) { body { font-size: 13px; } main { gap: 4px; padding: 4px; }
+  .pane { padding: 7px; } header { padding: 8px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="toolbar">
+    <button id="previous" aria-label="Previous case">← Previous</button>
+    <h1 id="case-title"></h1>
+    <button id="next" aria-label="Next case">Next →</button>
+    <button id="import">Import decisions</button>
+    <button id="export">Export decisions</button>
+    <input id="import-file" type="file" accept=".jsonl,application/json" hidden>
+  </div>
+  <p id="source"></p>
+</header>
+<main>
+  <section class="pane" id="left-pane" aria-label="Question and tools">
+    <h2>Question and tools</h2><div id="question-tools"></div>
+  </section>
+  <section class="pane" id="middle-pane" aria-label="Retrieved policy evidence">
+    <h2>Retrieved policy evidence</h2><div id="chunks"></div>
+  </section>
+  <section class="pane" id="right-pane" aria-label="Answer and judgments">
+    <h2>Answer and judgments</h2><div id="answer-evidence"></div>
+    <div id="judgments">
+      <label>Are all claims supported by the evidence shown?
+        <select id="claims"><option value="">Choose claim support</option>
+          <option value="supported">Supported</option><option value="unsupported">Unsupported</option>
+          <option value="uncertain">Uncertain</option></select>
+      </label>
+      <label>Was escalation necessary for this question?
+        <select id="escalation"><option value="">Choose escalation necessity</option>
+          <option value="necessary">Necessary</option><option value="unnecessary">Unnecessary</option>
+          <option value="uncertain">Uncertain</option></select>
+      </label>
+      <label>Note<textarea id="note" aria-label="Review note"></textarea></label>
+    </div>
+  </section>
+</main>
+<footer>← / →: change case outside text fields. Export before closing; edits stay in this tab.
+  <span id="status" role="status" aria-live="polite"></span></footer>
+<script id="review-data" type="application/json">__REVIEW_DATA__</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('review-data').textContent);
+const decisions = new Map(data.decisions.map(row => [row.case_id, row]));
+let index = 0;
+let dirty = false;
+let downloadUrl = null;
+const $ = id => document.getElementById(id);
+const pretty = value => JSON.stringify(value, null, 2);
+function text(parent, tag, value, className = '') {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  element.className = className;
+  parent.append(element);
+  return element;
+}
+function section(parent, title, value, className = '') {
+  text(parent, 'h3', title);
+  text(parent, 'div', value, 'text ' + className);
+}
+function remember() {
+  const id = data.cases[index].case_id;
+  if (!$('claims').value && !$('escalation').value && !$('note').value) {
+    decisions.delete(id);
+    return;
+  }
+  decisions.set(id, {case_id: id, artifact_sha256: data.artifact_sha256,
+    claims_supported: $('claims').value, escalation_necessary: $('escalation').value,
+    note: $('note').value});
+}
+function updateProgress() {
+  const decided = [...decisions.values()].filter(row => row.claims_supported && row.escalation_necessary).length;
+  $('case-title').textContent = `${index + 1} / ${data.cases.length} · ${data.cases[index].case_id} · ${decided}/${data.cases.length} decided`;
+}
+function render() {
+  const c = data.cases[index];
+  updateProgress();
+  $('source').textContent = `Artifact SHA-256: ${data.artifact_sha256} · ${c.runner} · ${c.tag}`;
+  $('previous').disabled = index === 0;
+  $('next').disabled = index === data.cases.length - 1;
+  for (const id of ['question-tools', 'chunks', 'answer-evidence']) $(id).replaceChildren();
+  const left = $('question-tools');
+  section(left, 'Question', c.question);
+  section(left, 'Permitted actions (current application rules)',
+    `Read only: ${data.read_tools.join(', ')}.\nHuman approval required: ${data.approval_tools.join(', ')}.\nOther account changes require a person.`);
+  section(left, 'Recorded tool calls and outcomes', c.tool_calls.length ? pretty(c.tool_calls) : 'No tool calls recorded.');
+  section(left, 'Saved tool results',
+    c.tool_evidence === null ? 'Tool result values were not saved in this artifact.' : pretty(c.tool_evidence));
+  const centre = $('chunks');
+  if (!c.chunks.length) text(centre, 'p', 'No retrieved chunks recorded.', 'warning');
+  for (const chunk of c.chunks) {
+    const card = text(centre, 'article', '', 'chunk' + (chunk.cited ? ' cited' : ''));
+    text(card, 'div', `${chunk.doc_id || 'Document not saved'} · ${chunk.chunk_id}`, 'chunk-title');
+    if (chunk.cited) text(card, 'span', 'CITED', 'badge');
+    if (chunk.query) text(card, 'div', `Query: ${chunk.query} · rank ${chunk.rank} · ${chunk.status}`, 'muted');
+    text(card, 'div', chunk.text === null ? 'Exact chunk text was not saved in this artifact.' : chunk.text,
+      'text' + (chunk.text === null ? ' warning' : ''));
+  }
+  if (c.missing_citations.length) section(centre, 'Citations without a recorded retrieved chunk', pretty(c.missing_citations), 'warning');
+  const right = $('answer-evidence');
+  section(right, 'Answer', c.answer.text);
+  section(right, 'Recorded decision', `${c.final_decision} · needs escalation: ${c.answer.needs_escalation}` +
+    (c.escalation_reason ? ` · ${c.escalation_reason}` : ''));
+  section(right, 'Answer citations', pretty(c.answer.citations));
+  section(right, 'Stored judge reasoning', c.judge ? pretty(c.judge) : 'No judge record supplied.');
+  if (c.judge) text(right, 'p', 'Judge records are matched by case and runner; their format does not prove they came from this exact run.', 'warning');
+  section(right, 'Stored reviewer verdict and critique', c.reviews == null ? 'No reviewer record saved.' : pretty(c.reviews));
+  const row = decisions.get(c.case_id);
+  $('claims').value = row?.claims_supported || '';
+  $('escalation').value = row?.escalation_necessary || '';
+  $('note').value = row?.note || '';
+  for (const id of ['left-pane', 'middle-pane', 'answer-evidence']) $(id).scrollTop = 0;
+}
+function navigate(delta) {
+  remember();
+  index = Math.max(0, Math.min(data.cases.length - 1, index + delta));
+  render();
+}
+function exportJsonl() {
+  remember();
+  const rows = data.cases.flatMap(c => decisions.has(c.case_id) ? [decisions.get(c.case_id)] : []);
+  if (rows.some(row => !row.claims_supported || !row.escalation_necessary)) {
+    throw new Error('Choose both judgments for every edited case before exporting. Uncertain is available.');
+  }
+  return rows.map(row => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
+}
+function importJsonl(source) {
+  const rows = source.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
+  const seen = new Set();
+  const ids = new Set(data.cases.map(c => c.case_id));
+  const fields = ['artifact_sha256', 'case_id', 'claims_supported', 'escalation_necessary', 'note'];
+  for (const row of rows) {
+    if (row === null || Array.isArray(row) || typeof row !== 'object' ||
+        Object.keys(row).sort().join() !== fields.join()) throw new Error('Invalid review decision fields.');
+    if (row.artifact_sha256 !== data.artifact_sha256) throw new Error('Artifact SHA-256 mismatch. Decisions belong to another run.');
+    if (!ids.has(row.case_id) || seen.has(row.case_id)) throw new Error('Unknown or duplicate decision case id.');
+    if (!['supported', 'unsupported', 'uncertain'].includes(row.claims_supported) ||
+        !['necessary', 'unnecessary', 'uncertain'].includes(row.escalation_necessary) ||
+        typeof row.note !== 'string') throw new Error('Invalid judgment or note.');
+    seen.add(row.case_id);
+  }
+  // Validate every row before replacing any decisions so a bad import cannot erase edits.
+  if (dirty) throw new Error('Export your edits before importing decisions.');
+  decisions.clear();
+  for (const row of rows) decisions.set(row.case_id, row);
+  render();
+  $('status').textContent = `Imported ${rows.length} decisions.`;
+}
+$('previous').addEventListener('click', () => navigate(-1));
+$('next').addEventListener('click', () => navigate(1));
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault(); navigate(event.key === 'ArrowLeft' ? -1 : 1);
+  }
+});
+for (const id of ['claims', 'escalation', 'note']) $(id).addEventListener('input', () => {
+  remember(); updateProgress();
+  dirty = true; $('status').textContent = 'Edits have not been exported.';
+});
+$('export').addEventListener('click', () => {
+  try {
+    const source = exportJsonl();
+    // why: Keep the latest URL alive so a slow download can start; release it on the next export.
+    if (downloadUrl !== null) URL.revokeObjectURL(downloadUrl);
+    downloadUrl = URL.createObjectURL(new Blob([source], {type: 'application/x-ndjson'}));
+    const link = document.createElement('a');
+    link.href = downloadUrl; link.download = `review-decisions-${data.artifact_sha256.slice(0, 12)}.jsonl`;
+    link.click();
+    dirty = false; $('status').textContent = 'Download requested. Keep the decisions JSONL separately.';
+  } catch (error) { $('status').textContent = error.message; }
+});
+$('import').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async event => {
+  try { if (event.target.files[0]) importJsonl(await event.target.files[0].text()); }
+  catch (error) { $('status').textContent = error.message; }
+  event.target.value = '';
+});
+window.addEventListener('beforeunload', event => {
+  if (dirty) { event.preventDefault(); event.returnValue = ''; }
+});
+render();
+</script>
+</body>
+</html>
