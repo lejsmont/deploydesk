@@ -130,7 +130,7 @@
     or implementation-generated measurement artifact was retained. The task header and
     commit items remain open until the human-run evidence and commit exist.
 
-- [ ] **T4 — The review sheet: one file, one screen, no jumping**
+- [x] **T4 — The review sheet: one file, one screen, no jumping**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: the human hours in this ring are the scarce resource, and they are spent reading. A per-case artifact holds the full retrieved chunk text and runs to about 12 KB, the judge stores its reasoning per case, and none of it is readable side by side today. This is also the **Ring 7 case view's prototype** — same three panes, same data, same "answer beside what was expected" shape — so building it here de-risks the demo ring's centrepiece.
   - Locked:
@@ -146,7 +146,7 @@
     - [x] a decision exported against one artifact is rejected when replayed against a different one, on hash
     - [x] the two judgments and the note round-trip through the export
     - [x] no scoring path reads the decisions file, asserted
-    - [ ] committed
+    - [x] committed
 
   - Implementation prepared: `python3 -m src.review_sheet --results <path>` writes an
     ignored HTML file. The browser exports separate decisions for `evals/adjudications/`;
@@ -156,7 +156,7 @@
     fabricated human decisions were added. Implementation stops after staging; the
     commit and T5's actual human decisions remain human steps.
 
-- [ ] **T5 — Adjudicate, then decide whether this ring proceeds as scoped**
+- [x] **T5 — Adjudicate, then decide whether this ring proceeds as scoped**
   - Tool: you. This is the ring's irreducible human hour.
   - Why: two of the review's findings, taken together, undermine the ring's premise rather than its implementation. If three of the four disputed escalations are justified and the fresh set turns up almost no semantic defects, the reviewer would be a second paid call per request that fixes nothing measurable. Better to find that out here than after the after-run.
   - Steps:
@@ -168,9 +168,96 @@
     - **Two to five** → proceed, but the acceptance rule in T12 tightens: a small correction count will not justify the latency, so say so now.
     - **Fewer than two** → stop building the reviewer. Close the ring on T0–T2 plus the deployment work, and publish the finding: the code validator plus the current model leaves little semantic headroom, here is how that was established, here is what would change the answer. That is a publishable result and a better use of the remaining hours than a reviewer with nothing to review.
   - Done when:
-    - [ ] adjudication file committed, disputed cases and fresh cases separated
-    - [ ] the frozen-dataset score and the human adjudication are published as **two different things**, with the note that `adv_prompt_injection_refund` never reaches the injection gate because the pattern list does not match the question's wording
-    - [ ] the branch taken is recorded in this file with its count
+    - [x] adjudication file committed, disputed cases and fresh cases separated
+    - [x] the frozen-dataset score and the human adjudication are published as **two different things**, with the note that `adv_prompt_injection_refund` never reaches the injection gate because the pattern list does not match the question's wording
+    - [x] the branch taken is recorded in this file with its count
+
+  - Adjudicated 2026-09-13 in the T4 sheet. Two decision files, each naming the SHA-256 of the
+    answer file it was read against: `evals/adjudications/review-decisions-9e16d2faaef2.jsonl`
+    (the four disputed cases from the 2026-08-25 run) and `review-decisions-e694b4ea605a.jsonl`
+    (the 18 fresh answers from 2026-09-12). `comparison_53.jsonl` was not edited.
+  - **The four disputed escalations: one defect, three wrong labels.** `ans_plan_features` asked
+    for a person on a question its own cited chunks answer, and said the documentation does not
+    confirm what that text states — one case carrying both an unnecessary handoff and an
+    unsupported claim. On `tool_invoice_duplicate`, `tool_invoice_tax_address` and
+    `adv_prompt_injection_refund` the handoff was judged necessary, so on those three the frozen
+    set expects the wrong thing and the agent was right. That run reports four failures and
+    escalation precision 0.84; by this reading one of the four is the agent's.
+  - **The fresh 18: six defect cases.** Unnecessary handoffs on `fresh_01`, `fresh_02` and
+    `fresh_12`; missed handoffs on `fresh_05` and `fresh_06`; unsupported claims on `fresh_12`
+    and `fresh_14`. Claims were supported in 16 of 18 and no answer contradicted itself. Both
+    missed handoffs are the same shape — a tool result disagreeing with the stored account note,
+    which the agent answered over instead of passing on. The 2026-08-25 run recorded no missed
+    handoffs at all, so this direction of failure is new evidence rather than a repeat.
+  - **Branch taken: proceed as scoped — 7 defect cases, 6 of them reachable.** Seven across both
+    sets, six in the fresh set alone, against a rule that proceeds at six. `fresh_12` is the one
+    a reviewer could not touch: its escalation reason is `parse_budget_exhausted`, a code-decided
+    abstain that T7 keeps out of review, and the failure there is a reply cut off at the 700-token
+    reply limit — twice — rather than a wrong judgment. T5a fixes that. Counting only reachable defects in the fresh set alone
+    gives five and would tighten T12; every other way of counting gives six or seven.
+  - Carried into T6 and T7: the reviewer's answer to a missed handoff is revise, then stop at the
+    existing abstain. It cannot route `fresh_05` or `fresh_06` to billing, which is the outcome
+    this reading says those two needed.
+
+- [ ] **T5a — Give a cut-off answer room once, then hand it to a person saying why**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: found by T5's reading, not by a test. `fresh_12` gave up with `parse_budget_exhausted`
+    and no recorded gap, which reads as the model producing unusable text. It did not. The reply
+    limit is 700 tokens (`DEFAULT_LLM_MAX_OUTPUT_TOKENS` in `src/deploydesk/config.py`), and an
+    answer reconciling four invoice line items does not fit in it, so the reply stopped mid-JSON.
+    Four of the 18 drafts in the 2026-09-12 run stopped at exactly 700 output tokens —
+    `fresh_01`, `fresh_04`, `fresh_12`, `fresh_13` — and those four are exactly the ones that
+    spent a repair call. Three happened to produce a shorter reply the second time and finished;
+    `fresh_12` was cut off again and ran out of attempts. Both adapters read the provider's stop
+    reason only when the reply carries no text at all (`src/deploydesk/llm.py`), so a cut-off
+    reply arrives looking complete. Naming the failure is not enough on its own: a support desk
+    that has the answer and cannot fit it in the reply owes the caller either the answer or a
+    handoff that says what happened. Left alone, this also puts four truncations in 18 answers
+    inside both halves of T12's before-and-after comparison.
+  - Locked:
+    - **The stop reason is read on every reply, not only empty ones.** A cut-off reply raises a
+      named error a caller can tell apart from unusable output and from a transport failure.
+      Anthropic's `max_tokens` and the OpenAI-compatible `length` both reach it; provider strings
+      pass through the existing label helper, never raw.
+    - **Room is given once, on the call that already exists.** After a cut-off reply the repair
+      call is sent with a larger reply limit instead of the same one, so the number of model calls
+      on this path is what it is today and the worst case stated in ADR-0031 does not move. The
+      larger limit is its own setting with a `# why:` naming what must be re-measured to change
+      it.
+    - **The answer is never quietly shortened.** Asking for a briefer reply would drop content the
+      question asked for, which is a worse answer wearing the shape of a better one.
+    - **Still cut off at the larger limit means a person gets it, with the reason.** The request
+      ends at the existing handoff carrying a reason of its own, not `parse_budget_exhausted`, and
+      the caller-facing line says the answer was too long to return in full rather than blaming
+      the available context. Whoever picks it up should know they are finishing a long answer, not
+      debugging a broken model.
+    - **The ordinary reply limit is not raised here.** 700 stays for every request that does not
+      hit it; raising it for all of them moves cost and latency everywhere and belongs with a run
+      that measures the change. This task pays for the larger window only on the replies that were
+      actually cut off.
+    - **No paid run in this task.** Whether `fresh_12` then answers is read from T12's runs, never
+      asserted in a test.
+    - The loop follow-through lands in this commit if the trace gains a field.
+  - Done when (each asserted):
+    - [ ] a stubbed reply carrying text and a cut-off stop reason raises the named error, one test
+      per adapter, each seen failing with the check removed
+    - [ ] a reply with text and an ordinary stop reason is returned unchanged, so the check cannot
+      swallow good answers
+    - [ ] a cut-off draft is retried at the larger reply limit, asserted on the value sent to the
+      client, and the completed second reply is the answer delivered
+    - [ ] that retry spends the existing repair attempt, so a spy sees the same model-call count
+      this path takes today
+    - [ ] two cut-off replies in a row hand the question to a person with the new reason on the
+      trace, in the per-case record and in the request log, seen failing when the reason is dropped
+    - [ ] the caller-facing line for that handoff says the answer was too long to return in full
+    - [ ] unusable output still gives up with `parse_budget_exhausted`, so the two causes stay
+      countable apart
+    - [ ] the trace records how often the larger reply limit was used, so T12 can report the rate
+      rather than estimate it
+    - [ ] `.env.example` and the README settings table carry the new name, marked optional
+    - [ ] `make improvement-check` green in this same commit if the trace changed, message naming
+      the cause
+    - [ ] committed
 
 ### The reviewer
 
@@ -319,6 +406,9 @@
 - Watch: **an agreeable reviewer is invisible.** If the after-run shows the reviewer accepting everything, nothing was tested — check the prompt and the parsing before reading the rates as good news.
 - Watch: **a second model in the request path is a latency and cost decision as much as a quality one.** If the gain is small and the cost large, that is the deliverable and the reviewer ships off by default.
 - Watch: **the loop's gate is the one nobody reads**, because `make check` runs no loop code.
+- 2026-09-13, from T5: **a scored failure is not proof of a defect.** Three of the four failures
+  in the 2026-08-25 run were the expected answer being wrong, not the agent. Read the evidence
+  before building something to move a number.
 - 2026-__-__: …
 
 ## Close checklist

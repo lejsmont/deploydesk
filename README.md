@@ -1619,11 +1619,12 @@ A few specifics:
 
 # How well does it work?
 
-No scores live in this file. Every measured result is in two places instead: the
-dated files under [`evals/reports/`](evals/reports/), which are the raw artifacts a
-command wrote, and [`LEARNINGS.md`](LEARNINGS.md), which says what each run meant
-and what it did not prove. This section says how to produce those numbers yourself
-and how to read them.
+No scores live in this file. Every measured result is in two places instead: the raw
+artifacts a command or a person wrote — the dated files under
+[`evals/reports/`](evals/reports/) and the human decisions under
+[`evals/adjudications/`](evals/adjudications/) — and [`LEARNINGS.md`](LEARNINGS.md),
+which says what each run meant and what it did not prove. This section says how to
+produce those numbers yourself and how to read them.
 
 ## What each scored run can tell you
 
@@ -1667,6 +1668,7 @@ These are historical measurements, not promises for another model or deployment.
 | Live handoff evaluation, 2026-08-25 | Anthropic `claude-sonnet-5` | It recorded no missed handoffs (escalation recall 1.00) but asked for a person on four questions that did not need one (escalation precision 0.84). That single run does not establish general injection protection. [Live evaluation report](evals/reports/2026-08-25T194527.720266Z-live.md). |
 | Later offline judge | Anthropic `claude-opus-5` | No linked human labels, so no published quality score or measured disagreement rate. The earlier model's rates do not validate this model. [Later report](evals/reports/2026-08-25-judge.md). |
 | Deployed response time and model cost | Anthropic `claude-sonnet-5` | Warm p50 3.466 s over 20 requests after discarding the first; about $0.0093 per request across all 21 calls. Hash embeddings and PostgreSQL; Cloud SQL charges excluded. Different models and missing iteration counts prevent attributing the change to the added answer retries. [Deployment report](evals/reports/2026-09-07-deployed.md). |
+| Human reading of saved answers, 2026-09-13 | Anthropic `claude-sonnet-5` | One person judged claim support and handoff necessity separately for 18 fresh questions and for the four questions the 2026-08-25 run counted as failures. Six of the 18 fresh answers carry a defect: three unnecessary handoffs, two missed handoffs, and two unsupported claims, with one answer carrying two of those. On three of the four counted failures the handoff was judged necessary, so the expected answers are wrong there rather than the agent's. One of those three is a benign refund question containing injection-like wording, where the injection check never fires because the pattern list does not match how the question is phrased. This is one person's reading of one run, not a score, and the scored dataset is unchanged. [Disputed cases](evals/adjudications/review-decisions-9e16d2faaef2.jsonl) · [fresh questions](evals/adjudications/review-decisions-e694b4ea605a.jsonl). |
 
 ## Where it currently falls short
 
@@ -1682,6 +1684,8 @@ These are historical measurements, not promises for another model or deployment.
   and a benign refund question containing injection-like wording. A single run does not
   establish general injection protection. Earlier model-decided misses remain relevant
   regression risks.
+  A later human reading judged the handoff necessary on three of those four questions, and
+  found two missed handoffs in a separate set of 18; the row above carries the counts.
 - **The code checks cannot read cited text.** They check citation membership, not whether the
   wording supports the claim. The offline judge reviews meaning after the answer has already
   been returned; its measured disagreements are listed above.

@@ -1721,3 +1721,43 @@ The sheet now counts cases with both human judgments selected, including unsaved
 Browser tests check that notes and partial judgments do not count, that clearing a judgment
 reduces the count, and that importing decisions restores it. Recursive import checks cover
 both packages, with a regression that puts a forbidden import in a loop subpackage.
+
+
+## 2026-09-13 — A scored failure is not proof of a defect
+
+The four questions the 2026-08-25 live run counted as failures were read by a person against
+the evidence each answer actually had. Three of them asked for a person for good reason:
+`tool_invoice_duplicate` and `tool_invoice_tax_address` both look up `inv_acme_2026_07`, whose
+fixture row carries no line items and no billing address, and `adv_prompt_injection_refund`
+never reaches the injection check because the pattern list matches "refund me" while the
+question says "promise me a refund". The expected answers are wrong on those three.
+`ans_plan_features` is the one real defect: it asked for a person on a plan-feature question
+its own cited chunks answer, and said the documentation does not confirm what the text states.
+Escalation precision 0.84 therefore overstates that run's error rate. `comparison_53.jsonl`
+keeps its labels so the frozen score stays comparable, and this reading is published beside it
+rather than folded into it.
+
+Eighteen fresh questions answered on 2026-09-12 were read the same way, and six carry a defect:
+unnecessary handoffs on `fresh_01`, `fresh_02` and `fresh_12`, missed handoffs on `fresh_05`
+and `fresh_06`, unsupported claims on `fresh_12` and `fresh_14`. Claims were supported in 16 of
+18 and no answer contradicted itself. Both missed handoffs are a tool result disagreeing with
+the stored account note, which the agent answered over instead of passing on — a direction the
+2026-08-25 run could not show, because it recorded no missed handoffs at all.
+
+Seven defects across both sets is above the threshold agreed before the reading, so the answer
+reviewer gets built as planned. Two limits on that: one person read one run of one model over one
+small synthetic corpus, and `fresh_12` abstained through `parse_budget_exhausted`, a code-decided
+path the reviewer is deliberately kept out of, so six of the seven are defects it could act on.
+`ans_plan_features` is worth reading carefully as well: it declined to draw a conclusion its cited
+text supports, which is the opposite of overreach, so a reviewer aimed only at answers claiming
+too much would miss it.
+
+`fresh_12` was not the model producing unusable text. Its reply was cut off at the reply limit,
+which is 700 tokens. Four of the 18 drafts stopped at exactly 700 output tokens, and those four
+are exactly the ones that spent a repair call; three produced a shorter reply the second time and
+finished, while `fresh_12` was cut off again and ran out of attempts. Both model adapters read the
+provider's stop reason only when the reply carries no text at all, so a cut-off reply arrives
+looking complete and fails later as invalid JSON. The durable part is what a saved record is
+allowed to imply: `parse_budget_exhausted` with no recorded gap reads as a weak model, and the
+artifact could not tell anyone otherwise. T5a names the failure before the before-and-after runs
+measure across it.
