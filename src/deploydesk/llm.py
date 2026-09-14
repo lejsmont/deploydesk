@@ -47,6 +47,10 @@ class LLMResponseError(RuntimeError):
     """An adapter-authored response error whose message is safe to save in an artifact."""
 
 
+class LLMTruncationError(LLMResponseError):
+    """The provider stopped at the reply limit; no partial answer is safe to return."""
+
+
 class LLMClient(Protocol):
     """Minimal interface shared by model callers that need text and token accounting.
 
@@ -68,14 +72,18 @@ class LLMClient(Protocol):
 
         ...
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
         """Generate raw model output for a prompt.
 
         Args:
             prompt: Fully assembled prompt containing instructions and context.
+            max_output_tokens: Reply limit for this call only; None keeps the client default.
 
         Returns:
             Raw model response text.
+
+        Raises:
+            LLMTruncationError: The provider stopped at its reply limit.
         """
 
         ...
@@ -141,6 +149,12 @@ class AnthropicLLMClient:
         self._output_tokens = 0
         self._usage_error: str | None = None
 
+    @property
+    def max_output_tokens(self) -> int:
+        """Return ordinary reply room so callers can check a proposed larger retry."""
+
+        return self._max_output_tokens
+
     def _record_transport_attempt(self, request: httpx.Request) -> None:
         """Count HTTP sends, including SDK retries, without retaining request data."""
 
@@ -164,16 +178,18 @@ class AnthropicLLMClient:
             raise RuntimeError(self._usage_error)
         return LLMUsage(input_tokens=self._input_tokens, output_tokens=self._output_tokens)
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
         """Generate raw text from the configured Anthropic model.
 
         Args:
             prompt: Fully assembled prompt containing instructions and context.
+            max_output_tokens: Reply room for this call only; None keeps the default.
 
         Returns:
             Text content returned by the model.
 
         Raises:
+            LLMTruncationError: The provider stopped at its reply limit, even with text.
             RuntimeError: If the provider call fails, returns no readable text, or
                 omits valid input/output token usage.
         """
@@ -184,11 +200,14 @@ class AnthropicLLMClient:
         # why: Vendor settings have no shared SDK keyword list; extra_body preserves them as JSON.
         response = self._client.messages.create(
             model=self._model,
-            max_tokens=self._max_output_tokens,
+            max_tokens=self._max_output_tokens if max_output_tokens is None else max_output_tokens,
             messages=[{"role": "user", "content": prompt}],
             extra_body=cast(Any, extra_body),
         )
         self._record_usage(getattr(response, "usage", None))
+        stop_reason = _safe_provider_label(getattr(response, "stop_reason", None))
+        if stop_reason == "max_tokens":
+            raise LLMTruncationError(f"Anthropic reply was cut off (stop_reason: {stop_reason})")
         response_content = getattr(response, "content", ())
         content = response_content if isinstance(response_content, list | tuple) else ()
         text_blocks: list[str] = []
@@ -203,7 +222,6 @@ class AnthropicLLMClient:
             block_types = ", ".join(
                 sorted({str(getattr(block, "type", None)) for block in content})
             ) or "no blocks"
-            stop_reason = _safe_provider_label(getattr(response, "stop_reason", None))
             stop_details = getattr(response, "stop_details", None)
             if isinstance(stop_details, Mapping):
                 category = stop_details.get("category")
@@ -306,6 +324,12 @@ class OpenAILLMClient:
         self._output_tokens = 0
         self._usage_error: str | None = None
 
+    @property
+    def max_output_tokens(self) -> int:
+        """Return ordinary reply room so callers can check a proposed larger retry."""
+
+        return self._max_output_tokens
+
     def _record_transport_attempt(self, request: httpx.Request) -> None:
         """Count HTTP sends, including SDK retries, without retaining request data."""
 
@@ -326,16 +350,18 @@ class OpenAILLMClient:
             raise RuntimeError(self._usage_error)
         return LLMUsage(input_tokens=self._input_tokens, output_tokens=self._output_tokens)
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
         """Generate raw text from one OpenAI-format chat-completions request.
 
         Args:
             prompt: Fully assembled prompt containing instructions and context.
+            max_output_tokens: Reply room for this call only; None keeps the default.
 
         Returns:
             Text content returned by the model.
 
         Raises:
+            LLMTruncationError: The provider stopped at its reply limit, even with text.
             RuntimeError: If the provider call fails, returns no readable text, or
                 omits valid input/output token usage.
         """
@@ -343,7 +369,9 @@ class OpenAILLMClient:
         if self._usage_error is not None:
             raise RuntimeError(self._usage_error)
         extra_body = dict(self._extra_params)
-        extra_body[self._output_token_parameter] = self._max_output_tokens
+        extra_body[self._output_token_parameter] = (
+            self._max_output_tokens if max_output_tokens is None else max_output_tokens
+        )
         # why: Compatible endpoints name reply caps and reasoning settings differently, but the
         # SDK rejects those provider fields as Python keywords.
         response = self._client.chat.completions.create(
@@ -354,11 +382,13 @@ class OpenAILLMClient:
         self._record_usage(getattr(response, "usage", None))
         choices = getattr(response, "choices", ())
         choice = choices[0] if isinstance(choices, list | tuple) and choices else None
+        finish_reason = _safe_provider_label(getattr(choice, "finish_reason", None))
+        if finish_reason == "length":
+            raise LLMTruncationError(f"OpenAI reply was cut off (finish_reason: {finish_reason})")
         message = getattr(choice, "message", None)
         content = getattr(message, "content", None)
         if isinstance(content, str) and content.strip():
             return content
-        finish_reason = _safe_provider_label(getattr(choice, "finish_reason", None))
         refusal = getattr(message, "refusal", None)
         # why: A refusal is provider response text, unlike the short finish code, so an artifact
         # must only reveal that it existed and never any part of its contents.

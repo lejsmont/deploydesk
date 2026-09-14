@@ -22,13 +22,21 @@ from deploydesk.chunk_summary_file import (
     load_chunk_summary_file,
     write_chunk_summary_file,
 )
-from deploydesk.config import configured_answerer_llm_settings, load_local_env
+from deploydesk.config import (
+    configured_answerer_llm_settings,
+    configured_llm_truncation_max_output_tokens,
+    load_local_env,
+)
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, load_corpus_chunks, load_corpus_docs
-from deploydesk.llm import LLMClient, build_llm_client
+from deploydesk.llm import LLMClient, LLMTruncationError, build_llm_client
 from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.retrieval.store import ChunkRecord
 
 logger = logging.getLogger(__name__)
+# why: One ordinary call plus one cut-off retry; remeasure repeated cut-offs and paid
+# summary cost before increasing this allowance or changing the printed maximum.
+# why: A third call repeats the same prompt at the same retry limit, adding cost without more room.
+MAX_SUMMARY_CALLS_PER_CHUNK = 2
 
 SUMMARY_PROMPT_MARKERS = (
     "DOCUMENT_START",
@@ -73,7 +81,7 @@ def write_model_chunk_summaries(
     Args:
         corpus_dir: Directory containing the source Markdown documents.
         output_path: Final JSONL path replaced only after all calls succeed.
-        client: Model client used once for each chunk.
+        client: Model client used once per chunk, with one larger retry if its reply is cut off.
         model: Model identifier recorded in the file's first record.
         paid_api_confirmed: Explicit marker set by the person running the command.
         written_at: UTC timestamp override used by tests.
@@ -84,8 +92,8 @@ def write_model_chunk_summaries(
 
     Raises:
         PaidChunkSummaryGenerationNotConfirmedError: If the human marker is absent.
-        ValueError: If ``model`` is blank or the corpus cannot be loaded.
-        ChunkSummaryGenerationError: If the model client raises an exception.
+        ValueError: If model, retry room, call allowance, or corpus settings are invalid.
+        ChunkSummaryGenerationError: If a call or its one larger cut-off retry fails.
         RuntimeError: If the model returns no usable summary text.
         ChunkSummaryFileError: If a saved restart file does not match the
             configured model or current corpus.
@@ -99,6 +107,13 @@ def write_model_chunk_summaries(
     active_model = model.strip()
     if not active_model:
         raise ValueError("chunk-summary model must not be blank")
+    ordinary_limit = getattr(client, "max_output_tokens", None)
+    retry_limit = configured_llm_truncation_max_output_tokens(
+        ordinary_limit=ordinary_limit if isinstance(ordinary_limit, int) else None,
+    )
+    # why: No call can start with this allowance; report settings instead of a model failure.
+    if MAX_SUMMARY_CALLS_PER_CHUNK <= 0:
+        raise ValueError("MAX_SUMMARY_CALLS_PER_CHUNK must be positive")
 
     completed_at = written_at or datetime.now(UTC)
     if completed_at.tzinfo is None:
@@ -139,7 +154,19 @@ def write_model_chunk_summaries(
             chunk=chunk["text"],
         )
         try:
-            response = client.generate(prompt)
+            for attempt in range(MAX_SUMMARY_CALLS_PER_CHUNK):
+                try:
+                    # why: The first call keeps ordinary room; only a cut-off reply uses more.
+                    response = (
+                        client.generate(prompt) if attempt == 0
+                        else client.generate(prompt, max_output_tokens=retry_limit)
+                    )
+                except LLMTruncationError:
+                    if attempt + 1 == MAX_SUMMARY_CALLS_PER_CHUNK:
+                        raise
+                    logger.info("chunk_summary_truncation_retry", extra={"chunk_id": chunk["chunk_id"], "max_output_tokens": retry_limit})
+                    continue
+                break
         except Exception as exc:
             logger.warning(
                 "chunk_summary_model_call_failed",
@@ -224,6 +251,7 @@ def main(
                 f"Model calls: {len(chunks)}. Documents: {len(documents)}.",
                 file=out,
             )
+            print(f"Maximum model calls with cut-off retries: {len(chunks) * MAX_SUMMARY_CALLS_PER_CHUNK}.", file=out)
             return 0
         require_paid_chunk_summary_confirmation(parsed.confirm_paid_api)
         settings = configured_answerer_llm_settings()

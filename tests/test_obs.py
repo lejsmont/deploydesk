@@ -224,4 +224,5 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
     assert payload["model_calls"] == {"draft": {
         "application_calls": 2, "transport_attempts": 3,
         "input_tokens": 10, "output_tokens": 4, "unknown_usage_calls": 1,
+        "expanded_reply_calls": None,
     }}

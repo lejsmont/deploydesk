@@ -631,11 +631,12 @@ class LabelBackedLLMClient:
 
         return LLMUsage()
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
         """Generate the same JSON answer every time for a given eval prompt.
 
         Args:
             prompt: Fully assembled grounded-answer prompt.
+            max_output_tokens: Accepted for the client contract; this stand-in makes no paid call.
 
         Returns:
             JSON string matching the ``Answer`` schema.

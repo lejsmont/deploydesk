@@ -187,7 +187,8 @@ Output findings as **blocker / should-fix / nit**.
   function's docstring contract → nit (DRY: link, don't duplicate).
 - **Architecture Decision Records** — task makes a questionable architectural choice but no ADR
   added → should-fix. An ADR whose worked examples do not cover the ordinary case, the hard
-  case, and the case the rule stops → should-fix.
+  case, and the case the rule stops → should-fix. An ADR whose worked examples name a part of
+  the system the ADR never defines → should-fix.
 
 ## Skills (load on demand)
 - Tests → follow `dev/skills/write-tests.md`

@@ -41,7 +41,13 @@ from deploydesk.config import (
 )
 from deploydesk.evidence import resolve_tool_evidence
 from deploydesk.ingest import DEFAULT_CORPUS_DIR
-from deploydesk.llm import LLMClient, LLMResponseError, LLMUsage, build_llm_client
+from deploydesk.llm import (
+    LLMClient,
+    LLMResponseError,
+    LLMTruncationError,
+    LLMUsage,
+    build_llm_client,
+)
 from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.schema import (
     AuditValidationRecord,
@@ -719,8 +725,12 @@ def _tool_call_prompt_metadata(source_result: CaseResult) -> list[dict[str, Any]
 def _generate_verdict(*, client: LLMClient, prompt: str, case_id: str) -> _VerdictAttempt:
     """Return a parsed verdict or a named failure after the fixed repair budget."""
 
+    response: str | LLMTruncationError
     try:
         response = client.generate(prompt)
+    except LLMTruncationError as exc:
+        # why: A cut-off verdict is unusable JSON, not a failed connection to the judge.
+        response = exc
     except Exception as exc:
         return _VerdictAttempt(
             verdict=None,
@@ -731,10 +741,12 @@ def _generate_verdict(*, client: LLMClient, prompt: str, case_id: str) -> _Verdi
     last_error: Exception | None = None
     for attempt in range(MAX_PARSE_ATTEMPTS):
         try:
+            if isinstance(response, LLMTruncationError):
+                raise response
             verdict = _parse_verdict(response)
             if verdict.case_id != case_id:
                 raise _CaseIdMismatchError("judge response case_id did not match the stored result")
-        except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
+        except (json.JSONDecodeError, KeyError, ValidationError, ValueError, LLMTruncationError) as exc:
             last_error = exc
             logger.info(
                 "judge_parse_retry",
@@ -742,9 +754,16 @@ def _generate_verdict(*, client: LLMClient, prompt: str, case_id: str) -> _Verdi
             )
             if attempt + 1 == MAX_PARSE_ATTEMPTS:
                 break
-            retry_prompt = _retry_prompt(retry_prompt, response)
+            # why: The adapter keeps no partial reply; the repair still receives all saved evidence.
+            retry_prompt = _retry_prompt(
+                retry_prompt,
+                "" if isinstance(response, LLMTruncationError) else response,
+                reply_cut_off=isinstance(response, LLMTruncationError),
+            )
             try:
                 response = client.generate(retry_prompt)
+            except LLMTruncationError as retry_exc:
+                response = retry_exc
             except Exception as retry_exc:
                 return _VerdictAttempt(
                     verdict=None,
@@ -753,19 +772,20 @@ def _generate_verdict(*, client: LLMClient, prompt: str, case_id: str) -> _Verdi
                 )
             continue
         return _VerdictAttempt(verdict=verdict, failure_reason=None, reason=verdict.reason)
+    stored_response = "" if isinstance(response, LLMTruncationError) else response
     if isinstance(last_error, _CaseIdMismatchError):
         return _VerdictAttempt(
             verdict=None,
             failure_reason="case_id_mismatch",
             reason="Judge response case_id did not match the stored result after JSON repair.",
-            raw_response=response,
+            raw_response=stored_response,
         )
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     return _VerdictAttempt(
         verdict=None,
         failure_reason="parse_budget_exhausted",
         reason=f"Judge response could not be parsed after {MAX_PARSE_ATTEMPTS} calls: {error_type}.",
-        raw_response=response,
+        raw_response=stored_response,
     )
 
 
@@ -801,12 +821,26 @@ def extract_json_object(raw_response: str) -> str:
     return stripped[start : end + 1]
 
 
-def _retry_prompt(prompt: str, raw_response: str) -> str:
-    """Ask the judge to correct malformed JSON without dropping its evidence."""
+def _retry_prompt(prompt: str, raw_response: str, *, reply_cut_off: bool = False) -> str:
+    """Ask for corrected JSON, keeping adapter diagnostics separate from model words.
+
+    Args:
+        prompt: Complete prior prompt with escaped evidence.
+        raw_response: Model's previous words, or empty when the adapter retained no partial reply.
+        reply_cut_off: Whether the adapter reported that the reply hit its limit.
+
+    Returns:
+        Repair instructions followed by escaped prior model text.
+    """
+
+    failure_instruction = (
+        "The previous reply hit the reply limit. " if reply_cut_off
+        else "The previous response was not a valid judgment JSON object for this case. "
+    )
 
     return (
         f"{prompt}\n\n"
-        "The previous response was not a valid judgment JSON object for this case. "
+        f"{failure_instruction}"
         "Return the required JSON only.\n"
         f"Previous response:\n{_escape(raw_response)}"
     )

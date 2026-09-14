@@ -36,6 +36,7 @@ EscalationReason = Literal[
     "tool_data_stale",
     "action_limit",
     "parse_budget_exhausted",
+    "answer_truncated",
     "llm_client_error",
     "model_chosen",
 ]
@@ -238,6 +239,7 @@ class ModelCallTotals(BaseModel):
 
     Unknown usage calls are counted separately; token totals cover known replies only.
     Transport attempts are None when an injected client cannot report HTTP sends.
+    Expanded reply calls count larger cut-off retries; None means an older saved total.
     """
 
     application_calls: int = Field(default=0, ge=0)
@@ -245,6 +247,8 @@ class ModelCallTotals(BaseModel):
     input_tokens: int = Field(default=0, ge=0)
     output_tokens: int = Field(default=0, ge=0)
     unknown_usage_calls: int = Field(default=0, ge=0)
+    # why: Older traces did not count larger replies; preserve unknown rather than claim zero.
+    expanded_reply_calls: int | None = Field(default=None, ge=0)
 
 
 class AnswerTrace(BaseModel):

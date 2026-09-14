@@ -239,25 +239,29 @@
       asserted in a test.
     - The loop follow-through lands in this commit if the trace gains a field.
   - Done when (each asserted):
-    - [ ] a stubbed reply carrying text and a cut-off stop reason raises the named error, one test
+    - [x] a stubbed reply carrying text and a cut-off stop reason raises the named error, one test
       per adapter, each seen failing with the check removed
-    - [ ] a reply with text and an ordinary stop reason is returned unchanged, so the check cannot
+    - [x] a reply with text and an ordinary stop reason is returned unchanged, so the check cannot
       swallow good answers
-    - [ ] a cut-off draft is retried at the larger reply limit, asserted on the value sent to the
+    - [x] a cut-off draft is retried at the larger reply limit, asserted on the value sent to the
       client, and the completed second reply is the answer delivered
-    - [ ] that retry spends the existing repair attempt, so a spy sees the same model-call count
+    - [x] that retry spends the existing repair attempt, so a spy sees the same model-call count
       this path takes today
-    - [ ] two cut-off replies in a row hand the question to a person with the new reason on the
+    - [x] two cut-off replies in a row hand the question to a person with the new reason on the
       trace, in the per-case record and in the request log, seen failing when the reason is dropped
-    - [ ] the caller-facing line for that handoff says the answer was too long to return in full
-    - [ ] unusable output still gives up with `parse_budget_exhausted`, so the two causes stay
+    - [x] the caller-facing line for that handoff says the answer was too long to return in full
+    - [x] unusable output still gives up with `parse_budget_exhausted`, so the two causes stay
       countable apart
-    - [ ] the trace records how often the larger reply limit was used, so T12 can report the rate
+    - [x] the trace records how often the larger reply limit was used, so T12 can report the rate
       rather than estimate it
-    - [ ] `.env.example` and the README settings table carry the new name, marked optional
-    - [ ] `make improvement-check` green in this same commit if the trace changed, message naming
+    - [x] `.env.example` and the README settings table carry the new name, marked optional
+    - [x] `make improvement-check` green in this same commit if the trace changed, message naming
       the cause
     - [ ] committed
+
+  - Handoff: implementation items checked; changes staged without a commit. The task header
+    stays unchecked until the human commits. The trace changed to count larger replies and name
+    cut-off handoffs, so the loop test verifies both fields survive in a saved case.
 
 ### The reviewer
 

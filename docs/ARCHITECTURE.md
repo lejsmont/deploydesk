@@ -113,7 +113,8 @@ Details: [access by run option](#why-there-are-four-run-options) and
 - **Limited evidence gathering:** complete at most three searches or account look-ups per
   normal question, preventing a question from searching indefinitely.
 - **Limited response repair:** allow one repair call after an initial malformed response by
-  default. A new draft after another search has its own allowance.
+  default. A cut-off reply uses that call with more reply room once per request, then asks
+  for a person if it is still cut off. A new draft after another search has its own allowance.
 - **Model reply caps:** configure maximum output tokens to control response size and spending.
   Live evaluations and summary writing are explicit paid operations outside the normal test gate.
 - **Failure reporting:** record tool and model failures and use escalation paths. HTTP routes
@@ -551,6 +552,18 @@ flowchart LR
   callers can choose a smaller `max_steps`; the normal API and CLI use the default.
 - **Model response repair:** `max_parse_attempts` is two by default, including the initial
   response. That permits one further call to repair that response, not two extra calls.
+- **Cut-off answers:** `llm.py` reads the stop reason even when text is present and raises
+  `LLMTruncationError`. Generation passes it to validation. Validation spends an existing
+  repair call repeating the original prompt with the optional larger reply limit. The answer's
+  repair allowance carries one larger reply per request. Another cut-off reply returns the human
+  handoff with `answer_truncated`, saying the answer was too long to return in full.
+  Unusable completed output still uses `parse_budget_exhausted`. If no repair call remains,
+  the cut-off reply goes straight to that handoff. The graph routes and call ceiling stay the
+  same.
+  Adapters expose their ordinary reply cap. The request recorder rejects a smaller retry
+  cap before the graph starts, even when an injected adapter uses different settings from
+  the environment. Its answer-retry flag is separate from call totals, so a larger review
+  call cannot spend the answer's retry allowance.
 - **A fresh draft has its own repair allowance:** after another evidence search, generation can
   happen again. There is no promise of one model call per question.
 
@@ -565,6 +578,9 @@ flowchart LR
 - **Accounting:** terminal traces carry draft, repair, and review totals. HTTP attempts and
   application calls are separate. Tokens cover known usage; unknown calls are counted alongside
   them. Older saved traces have unknown call counts. The loop preserves the new trace fields.
+  Each of those three totals carries `expanded_reply_calls`, which counts calls using the
+  larger reply limit; older totals keep that count unknown. The reason and count reach eval
+  records and HTTP logs.
 
 ### Saved actions and approval
 
@@ -865,6 +881,12 @@ No scorer imports this reader or consumes its decision file. Current tool allowl
 the permitted-action text; they do not establish which version produced a historical run.
 See [offline review steps](../README.md#test-option-6--review-saved-answers-offline).
 
+The offline judge treats a cut-off verdict as a parse failure and spends its existing repair
+call. Two cut-off replies record `parse_budget_exhausted` with their billed usage, rather
+than `judge_client_error`. The repair instructions name the reply-limit failure. The previous
+response section stays empty because the adapter retained no partial reply. The judge keeps
+its own ordinary reply limit.
+
 ### Saved answers become a proposed fix
 
 ```mermaid
@@ -1109,6 +1131,9 @@ corpus happens before questions; a request searches the prepared index instead o
   imports no model client and does not generate these lines during ingestion.
 - **Restart:** each completed call is checkpointed to a `.partial` file. Restart checks the
   model and full-corpus hash before reusing completed work.
+- **Cut-off summary:** the writer repeats the original prompt once with the configured larger
+  reply limit. If that call also fails, the writer stops and keeps completed chunks.
+  The paid-call preview reports both ordinary calls and the maximum with retries.
 - **Final file:** replace the adopted output only after every chunk succeeds. Each line has a
   chunk-text hash; `chunk_summary_file.py` checks that the file covers the current chunks.
 - **Default use:** local-embedding loads use the adopted lines unless disabled. Hash-mode loads
@@ -1262,7 +1287,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
 
-- [`src/deploydesk/request_calls.py`](../src/deploydesk/request_calls.py) - counts draft, repair, and review calls within one request and reads provider token deltas and HTTP-send counts. The graph passes the same recorder through generation and repair; terminal traces carry its totals into HTTP logs, eval records, and saved loop cases. Older traces retain unknown counts. Contracts: its docstrings.
+- [`src/deploydesk/request_calls.py`](../src/deploydesk/request_calls.py) - counts draft, repair, and review calls within one request and reads provider token deltas and HTTP-send counts, including calls given more reply room after a cut-off answer. The graph passes the same recorder through generation and repair; terminal traces carry its totals into HTTP logs, eval records, and saved loop cases. Older traces retain unknown counts. Contracts: its docstrings.
 
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
@@ -1321,6 +1346,9 @@ Exact contracts remain in docstrings.
 The diagrams show structure; these records explain the choices behind it.
 
 - **Request timing and cost:** [time checks and model-call counts](adr/0031-request-time-limits-and-model-call-counts.md).
+  [Cut-off replies and repair allowances](adr/0032-cut-off-replies-and-repair-allowances.md)
+  supersedes the five-number trace description with six counts for each of draft, repair,
+  and review.
 
 - **Request logging:** [optional question and answer text](adr/0029-optional-request-text-logging.md).
 

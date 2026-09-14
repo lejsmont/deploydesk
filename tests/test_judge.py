@@ -24,7 +24,7 @@ from deploydesk.judge import (
     write_judge_results,
     write_judge_validation_status,
 )
-from deploydesk.llm import LLMResponseError, LLMUsage
+from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.schema import (
     EscalationValidationSummary,
     EvidenceValidationMetric,
@@ -39,7 +39,7 @@ SAMPLE_RESULTS_PATH = judge_module.DEFAULT_RESULTS_DIR / "sample-case-result.jso
 class MockJudgeClient:
     """Small judge double with provider-style cumulative token counts."""
 
-    def __init__(self, responses: list[str], *, input_tokens: int = 0, output_tokens: int = 0) -> None:
+    def __init__(self, responses: list[str | Exception], *, input_tokens: int = 0, output_tokens: int = 0) -> None:
         """Store replies and per-call token additions for a test run.
 
         Args:
@@ -68,7 +68,10 @@ class MockJudgeClient:
             input_tokens=self._usage.input_tokens + self._input_tokens,
             output_tokens=self._usage.output_tokens + self._output_tokens,
         )
-        return next(self._responses)
+        response = next(self._responses)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 def _configuration() -> JudgeConfiguration:
@@ -486,6 +489,42 @@ def test_judge_repairs_invalid_json_before_recording_a_verdict() -> None:
     assert len(client.prompts) == 2
     assert "Previous response:\nnot JSON" in client.prompts[1]
     assert report.results[0].retrieved_text_supports_answer == "supported"
+
+
+@pytest.mark.parametrize("replies", [
+    [LLMTruncationError("cut off"), _verdict()],
+    [LLMTruncationError("cut off"), LLMTruncationError("cut off again")],
+    ["invalid JSON", LLMTruncationError("cut off during repair")],
+])
+def test_judge_cut_off_verdict_spends_parse_repair_and_keeps_its_failure_category(
+    replies: list[str | Exception],
+) -> None:
+    """Cut-off verdicts retain two calls and paid usage instead of becoming client failures."""
+
+    client = MockJudgeClient(replies, input_tokens=10, output_tokens=700)
+    report = run_judgments(
+        SAMPLE_RESULTS_PATH, client_factory=lambda: client,
+        usage_reader=lambda: client.usage, configuration=_configuration(),
+    )
+    result = report.results[0]
+    assert len(client.prompts) == 2
+    assert "Previous response:" in client.prompts[1]
+    if isinstance(replies[0], LLMTruncationError):
+        instruction, previous_response = client.prompts[1].rsplit("Previous response:\n", 1)
+        assert "The previous reply hit the reply limit." in instruction
+        assert previous_response == ""
+    else:
+        assert "Previous response:\ninvalid JSON" in client.prompts[1]
+        assert "The previous reply hit the reply limit." not in client.prompts[1]
+    assert result.usage == LLMUsage(input_tokens=20, output_tokens=1400)
+    if isinstance(replies[-1], str) and replies[-1] == _verdict():
+        assert result.status == "completed"
+        assert result.failure_reason is None
+    else:
+        assert result.status == "failed"
+        assert result.failure_reason == "parse_budget_exhausted"
+        assert "LLMTruncationError" in result.reason
+        assert result.raw_response == ""
 
 
 def test_judge_parses_a_fenced_json_verdict() -> None:

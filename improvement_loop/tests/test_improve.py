@@ -353,12 +353,14 @@ def test_observed_case_round_trips_saved_eval_fields_the_judge_reads() -> None:
     # why: New request counters must survive conversion to the loop's saved case format.
     result.trace = result.trace.model_copy(update={"model_calls": {
         "draft": ModelCallTotals(application_calls=2, transport_attempts=3, input_tokens=40, output_tokens=8),
-        "repair": ModelCallTotals(application_calls=1, transport_attempts=None, unknown_usage_calls=1),
+        "repair": ModelCallTotals(application_calls=1, transport_attempts=None, unknown_usage_calls=1, expanded_reply_calls=1),
         "review": ModelCallTotals(),
-    }})
+    }, "escalation_reason": "answer_truncated"})
     observed = ObservedCase.from_case_result(result)
     reloaded = ObservedCase.model_validate_json(observed.model_dump_json())
     assert reloaded.trace.model_calls == result.trace.model_calls
+    assert reloaded.trace.model_calls["repair"].expanded_reply_calls == 1
+    assert reloaded.trace.escalation_reason == "answer_truncated"
 
     assert reloaded == observed
     assert reloaded.case_id == result.case_id

@@ -1315,7 +1315,8 @@ read from the environment — no secret ever belongs in the source code.
 | `LLM_API_KEY` | you want real generated answers | API key sent to the answerer; an older Anthropic judge setup uses it only when `JUDGE_API_KEY` is empty |
 | `LLM_PROVIDER` | optional; defaults to `anthropic` | Registry name: `anthropic` or `openai` |
 | `LLM_BASE_URL` | optional | Endpoint for an OpenAI-compatible provider |
-| `LLM_MAX_OUTPUT_TOKENS` | optional; defaults to `700` | Maximum answer tokens sent to the provider |
+| `LLM_MAX_OUTPUT_TOKENS` | optional; defaults to `700` | Ordinary answer reply limit; raising it to `1400` or more with the default retry limit makes requests return HTTP 503. Raise `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` above this value too. |
+| `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` | optional; defaults to `1400` | Reply limit for one existing repair call after a cut-off answer; must exceed `LLM_MAX_OUTPUT_TOKENS` |
 | `LLM_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | Provider request field that receives the answer reply cap |
 | `LLM_TIMEOUT_SECONDS` | optional | Network inactivity timeout in seconds for all model clients; default `30` |
 | `LLM_CONNECT_TIMEOUT_SECONDS` | optional | Connection timeout in seconds for all model clients; default `5` |
@@ -1359,6 +1360,16 @@ HTTP sends, including SDK retries. Token totals include known usage only, so rea
 `unknown_usage_calls` beside them. An older trace has `model_calls=null`, not zero cost.
 The default answer path permits at most three drafts and three repairs, before any earlier
 time check stops it. Review stays at zero until a reviewer is configured in a later task.
+
+A reply cut off by the provider gets one retry with more reply room, spending the existing
+repair allowance. The same full question is asked again. Ordinary replies keep their usual
+limit. If the larger reply is also cut off, a billing specialist gets the question and the
+caller is told the answer was too long to return in full. The recorded reason is
+`answer_truncated`; unusable completed output keeps `parse_budget_exhausted`.
+Each of the three totals carries `expanded_reply_calls`, which counts larger retries,
+including failed calls; older totals carry `null`. More reply room can increase tokens and latency without adding calls.
+Python callers supplying their own adapter must set the retry limit above that adapter's
+ordinary limit too. Invalid settings raise ValueError before retrieval or model calls begin.
 
 ## The two search modes
 
@@ -1452,8 +1463,11 @@ uses the same settings as a live answer, but it saves only the model name, never
 python3 -m src.summarize_chunks --count
 ```
 
-The command makes one call per current chunk and gives every call the whole source document plus
-the selected chunk. The count command reads no credentials and calls no model.
+The command normally makes one call per current chunk and gives every call the whole source
+document plus the selected chunk. A cut-off reply gets one retry at
+`LLM_TRUNCATION_MAX_OUTPUT_TOKENS`, which must exceed the adapter's ordinary reply limit.
+The count command prints both the ordinary count and the maximum with retries.
+It reads no credentials and calls no model.
 
 **Step 3. This command costs money. A person runs it deliberately.** Write the lines:
 
@@ -1469,6 +1483,8 @@ After each successful call, the command saves a sibling `.partial` file. If a la
 run the same command again: it checks the model and full-corpus hash before skipping calls already
 completed. Editing even an unsummarized paragraph refuses the restart. The final JSONL file is
 replaced only after every chunk has a summary.
+If the larger retry is also cut off or fails, the run stops and keeps completed chunks in the
+checkpoint. It never saves a partial reply as a finished summary.
 
 **Step 4.** Load the adopted lines into either store:
 
@@ -1585,8 +1601,10 @@ answer goes out. If it isn't, the draft goes back for another look-up, still
 inside the same three-step limit. If the evidence still isn't there, the agent
 records what was missing and declines to answer rather than shipping a guess.
 
-Separately, if the model returns malformed output, there are two repair attempts
-for that. Those don't eat into the three look-ups.
+Separately, malformed output allows one repair call after the initial reply by default.
+A cut-off reply spends that same call with more reply room. If it is still cut off,
+the caller is told the answer was too long and a person needs to finish it.
+These calls do not spend the three look-ups.
 
 Details: [ADR-0009](docs/adr/0009-langgraph-orchestrator.md) for the loop,
 [ADR-0011](docs/adr/0011-runtime-validator.md) for the answer checker.

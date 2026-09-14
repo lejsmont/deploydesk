@@ -36,6 +36,9 @@ DEFAULT_LLM_PROVIDER = "anthropic"
 # why: Preserve the reply limit used by existing answer runs until the frozen eval set measures
 # a different answer shape or citation length.
 DEFAULT_LLM_MAX_OUTPUT_TOKENS = 700
+# why: Start with twice the ordinary reply room; remeasure cut-off frequency, latency,
+# and billed output tokens before changing the retry limit.
+DEFAULT_LLM_TRUNCATION_MAX_OUTPUT_TOKENS = 1_400
 # why: Preserve the judge reply room measured for its JSON verdicts until parse failures and cost
 # from another full judge pass show that it should change.
 DEFAULT_JUDGE_MAX_OUTPUT_TOKENS = 2_000
@@ -366,6 +369,31 @@ def configured_answerer_llm_settings(*, model_override: str | None = None) -> LL
         output_token_parameter=_configured_optional_text("LLM_OUTPUT_TOKEN_PARAMETER"),
         extra_params=_configured_json_object("LLM_EXTRA_PARAMS"),
     )
+
+
+def configured_llm_truncation_max_output_tokens(*, ordinary_limit: int | None = None) -> int:
+    """Read the optional reply limit for a cut-off answer's retry.
+
+    Args:
+        ordinary_limit: Injected adapter's ordinary cap, or None to read LLM_MAX_OUTPUT_TOKENS.
+
+    Returns:
+        Positive retry limit larger than the ordinary cap.
+
+    Raises:
+        ValueError: A setting is invalid or the retry limit does not exceed the ordinary cap.
+    """
+
+    retry_limit = _configured_positive_int(
+        "LLM_TRUNCATION_MAX_OUTPUT_TOKENS", DEFAULT_LLM_TRUNCATION_MAX_OUTPUT_TOKENS,
+    )
+    limit_name = "the adapter's ordinary reply limit"
+    if ordinary_limit is None:
+        ordinary_limit = _configured_positive_int("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS)
+        limit_name = "LLM_MAX_OUTPUT_TOKENS"
+    if retry_limit <= ordinary_limit:
+        raise ValueError(f"LLM_TRUNCATION_MAX_OUTPUT_TOKENS must exceed {limit_name} ({ordinary_limit})")
+    return retry_limit
 
 
 def configured_answerer_llm_provider() -> str:

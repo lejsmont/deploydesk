@@ -21,7 +21,6 @@ a question. Load when a task makes a choice a skeptical senior engineer would qu
    and use it everywhere, including the field names you quote.
 6. **Headings name the thing, not the workflow.** "What the deadline does not promise", not
    "Timing limitation requiring human review".
-7. **Read it out loud.** Any sentence you have to restart gets rewritten, not defended.
 
 ## Worked examples (required section)
 A reader understands a rule by watching it run once. Every ADR carries `## Worked examples`
@@ -60,5 +59,8 @@ and checks every ADR written after the rule arrived. The template is where they 
 2. Write the three worked examples next, from tests that already pass. Examples written before
    the prose keep the prose honest.
 3. Write Context, Alternatives and Consequences around them.
-4. Reread every sentence against the rules above, out loud.
+4. List every term the ADR uses for a part of this system - adapter, recorder, label, trace -
+   and point at the sentence that defines it. A term with no defining sentence is a defect, and
+   a worked example is where it costs the reader most. Then reread the whole ADR out loud; any
+   sentence you have to restart gets rewritten, not defended.
 5. Link the ADR from `docs/ARCHITECTURE.md` and commit it in the same change as the code.

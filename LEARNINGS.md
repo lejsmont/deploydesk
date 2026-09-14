@@ -1761,3 +1761,71 @@ looking complete and fails later as invalid JSON. The durable part is what a sav
 allowed to imply: `parse_budget_exhausted` with no recorded gap reads as a weak model, and the
 artifact could not tell anyone otherwise. T5a names the failure before the before-and-after runs
 measure across it.
+
+
+## 2026-09-13 — Read the stop reason before treating a reply as a complete answer
+
+Both model adapters now name a reply cut off at the token limit even when it carries text,
+after retaining its billed-token counts. The answer path repeats the original prompt once
+with more reply room, spending the repair call it already had. A second cut-off reply asks
+for a billing specialist and says the answer was too long to return in full. Unusable
+completed output keeps its separate parse-failure reason. The larger-call count and handoff
+reason survive HTTP logs, eval records, and conversion to the loop's saved case format.
+
+The optional retry limit starts at 1,400 tokens; the ordinary limit stays at 700. This is
+reply room to measure, not a quality result. No paid run was made and no measurement report
+was retained. More reply room can increase cost and latency without increasing model calls.
+
+Independent review caught two ways the new behavior could be undone: empty retrieval could
+replace the length explanation with a missing-evidence refusal, and an injected adapter's
+ordinary cap could exceed the environment's retry cap. Preserve the length explanation and
+check the adapter's actual cap before sending its retry. Tests cover both, as well as failure
+and deadline exhaustion during the larger call. Removing each adapter stop check, the larger
+cap, the one-retry check, either cause-preservation check, or the reason in logs and saved cases
+made the corresponding tests fail.
+
+
+## 2026-09-13 — A new model error changes every caller
+
+Human review caught that naming cut-off replies changed the offline judge and summary writer
+as well as live answers. The judge now treats the named error as a parse failure and spends
+its existing repair call. The summary writer retries once with more reply room and keeps
+completed chunks if that retry fails. Tests cover success, another cut-off reply, paid usage,
+and restart without repeating completed work.
+
+The answer's one-larger-reply allowance now has its own flag. Expanded draft or review calls
+remain counted without spending that allowance. A regression first sends a larger review
+through the shared recorder, then proves a cut-off answer still receives its larger repair.
+The recorder also checks an injected adapter's ordinary cap before retrieval or model calls,
+so invalid settings no longer look like an unavailable model service midway through a request.
+
+[ADR-0032](docs/adr/0032-cut-off-replies-and-repair-allowances.md) records the reply and repair
+choices and supersedes ADR-0031's five-number trace description with six counts per purpose.
+The committed ADR stays unchanged. The larger limit remains a setting to measure, and no
+paid run or quality measurement was made while applying these fixes.
+
+
+## 2026-09-13 — The paid-call preview must use the actual call allowance
+
+Human review caught a summary constant that changed the paid-call preview without changing
+the calls the writer made. The writer now uses that constant in its retry loop. A regression
+changes the allowance and checks both the stopped call count and the printed maximum.
+
+The judge's repair prompt now names a reply cut off at the limit instead of displaying an
+empty previous reply. A malformed complete reply still reaches repair with its original text.
+The architecture wording now limits the answer's larger repair allowance, rather than all
+larger calls in a request. The ordinary reply setting also states that increasing it requires
+increasing retry room, so the operator sees the coupling on the row being edited.
+
+
+## 2026-09-13 — Report a settings error before entering model-failure handling
+
+Human review caught that a zero summary allowance was reported as a failed model call even
+though no call ran. The writer now checks its allowance before loading the corpus or creating
+a checkpoint. Tests require a direct ValueError for zero and negative allowances and no
+model-failure log. The allowance remains two calls, and its rationale names that a third
+repeats the same prompt at the same limit without adding room.
+
+The judge's reply-limit diagnostic now belongs to the repair instructions. The previous
+response section holds only model text and stays empty when the adapter kept no partial reply.
+A regression checks both positions, alongside the existing malformed-JSON control.

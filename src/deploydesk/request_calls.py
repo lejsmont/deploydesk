@@ -11,6 +11,7 @@ from time import monotonic
 from deploydesk.config import (
     LLMTimeoutSettings,
     configured_llm_timeouts,
+    configured_llm_truncation_max_output_tokens,
     configured_request_deadline_seconds,
 )
 from deploydesk.llm import LLMClient, LLMUsage
@@ -24,40 +25,54 @@ class RequestDeadlineExceeded(RuntimeError):
 class RequestCalls:
     """Own fresh counters for one request; generate returns text or the client's error."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, client: LLMClient | None = None) -> None:
         """Start counters after validating that the configured deadline can admit a call.
+
+        Args:
+            client: Optional answer adapter whose ordinary reply cap is checked before work starts.
 
         Raises:
             ValueError: Timing settings are invalid or the attempt allowance exceeds
-                the full request deadline.
+                the full request deadline, or retry room does not exceed the adapter's ordinary cap.
         """
 
         deadline_seconds = configured_request_deadline_seconds()
         self.deadline = monotonic() + deadline_seconds
         self.timeouts = configured_llm_timeouts()
+        ordinary_limit = getattr(client, "max_output_tokens", None)
+        self.truncation_max_output_tokens = configured_llm_truncation_max_output_tokens(
+            ordinary_limit=ordinary_limit if isinstance(ordinary_limit, int) else None,
+        )
+        self.expanded_reply_used = False
         # why: A configuration that cannot admit even one call is an operator error, not an abstention.
         if _call_allowance_seconds(self.timeouts) > deadline_seconds:
             raise ValueError(
                 "LLM_TIMEOUT_SECONDS * (LLM_MAX_RETRIES + 1) must not exceed "
                 "REQUEST_DEADLINE_SECONDS"
             )
+        kinds: tuple[ModelCallClass, ...] = ("draft", "repair", "review")
         self.totals: dict[ModelCallClass, ModelCallTotals] = {
-            "draft": ModelCallTotals(), "repair": ModelCallTotals(), "review": ModelCallTotals(),
+            kind: ModelCallTotals(expanded_reply_calls=0) for kind in kinds
         }
 
-    def generate(self, client: LLMClient, prompt: str, kind: ModelCallClass) -> str:
+    def generate(
+        self, client: LLMClient, prompt: str, kind: ModelCallClass,
+        *, max_output_tokens: int | None = None,
+    ) -> str:
         """Call a model and record count and usage even when parsing or transport fails.
 
         Args:
             client: Text client with optional provider counters.
             prompt: Complete caller-owned prompt, never retained here.
             kind: Draft, repair, or review purpose.
+            max_output_tokens: Optional larger reply limit, counted when the call starts.
 
         Returns:
             Raw model response text.
 
         Raises:
             RequestDeadlineExceeded: The next call would cross the admission deadline.
+            LLMTruncationError: A cut-off reply, after recording its call and available usage.
             Exception: The original client failure after recording available counts.
         """
 
@@ -71,9 +86,18 @@ class RequestCalls:
         before_usage = _usage(client)
         before_attempts = _attempts(client)
         totals.application_calls += 1
+        if max_output_tokens is not None:
+            totals.expanded_reply_calls = (totals.expanded_reply_calls or 0) + 1
+            # why: Review calls share accounting but cannot spend the answer's larger retry.
+            if kind == "repair":
+                self.expanded_reply_used = True
         failed = True
         try:
-            response = client.generate(prompt)
+            # why: Ordinary calls retain compatibility with existing text-only clients.
+            response = (
+                client.generate(prompt) if max_output_tokens is None
+                else client.generate(prompt, max_output_tokens=max_output_tokens)
+            )
             failed = False
             return response
         finally:

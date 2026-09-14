@@ -22,7 +22,7 @@ from pydantic import ValidationError
 
 from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
-from deploydesk.llm import LLMClient
+from deploydesk.llm import LLMClient, LLMTruncationError
 from deploydesk.obs import _model_call_metadata, _tool_call_metadata
 from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
@@ -106,7 +106,7 @@ class _AnswerGraphState(TypedDict):
     deficiency: Deficiency | None
     escalation_reason: EscalationReason | None
     prompt: str | None
-    raw_response: str | None
+    raw_response: str | LLMTruncationError | None
     answer: Answer | None
     trace: AnswerTrace | None
     run: AnswerRun | None
@@ -197,7 +197,7 @@ def answer_query(
         what evidence was missing.
 
     Raises:
-        ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
+        ValueError: If retrieval, request settings, or the injected adapter's reply cap is invalid.
 
     Assumes:
         The corpus was ingested before calling the default retriever.
@@ -253,7 +253,7 @@ def answer_with_trace(
         read-only tool calls, validator verdicts, and the terminal graph decision.
 
     Raises:
-        ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
+        ValueError: If retrieval, request settings, or the injected adapter's reply cap is invalid.
 
     Assumes:
         The corpus was ingested before calling the default retriever.
@@ -663,7 +663,7 @@ def _run_answer_graph(
 
     Raises:
         RuntimeError: If the compiled graph does not reach its terminal answer run.
-        ValueError: If the configured retriever cannot load the corpus or ``max_steps`` is invalid.
+        ValueError: If retrieval, request settings, or the injected adapter's reply cap is invalid.
     """
 
     _validate_max_steps(max_steps)
@@ -671,7 +671,7 @@ def _run_answer_graph(
         {
             "question": question,
             "client": client,
-            "calls": RequestCalls(),
+            "calls": RequestCalls(client=client),
             "k": k,
             "chroma_dir": chroma_dir,
             "retriever": retriever,
@@ -958,6 +958,9 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
         raw_response = state["calls"].generate(client, prompt, "draft")
     except RequestDeadlineExceeded:
         return _deadline_state()
+    except LLMTruncationError as exc:
+        # why: Validation owns the existing repair allowance; truncation must spend it too.
+        return {"prompt": prompt, "raw_response": exc}
     except Exception as exc:
         return {
             "answer": _llm_client_error_answer(exc),
@@ -996,7 +999,11 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
             return _deadline_state()
         answer = generated["answer"]
         escalation_reason = generated["escalation_reason"]
-        deficiency = _validator_deficiency(state["chunks"], generated["deficiency"])
+        # why: A cut-off handoff explains reply length even when search also returned no chunks.
+        deficiency = (
+            None if escalation_reason == "answer_truncated"
+            else _validator_deficiency(state["chunks"], generated["deficiency"])
+        )
         if deficiency is not None:
             rejection_verdicts = [*validation_verdicts, "validator_rejection"]
             if state["act_observe_iterations"] < state["max_steps"]:
@@ -1194,7 +1201,7 @@ def _validate_generated_answer(
     *,
     client: LLMClient,
     prompt: str,
-    raw_response: str,
+    raw_response: str | LLMTruncationError,
     chunks: list[Chunk],
     max_parse_attempts: int,
     calls: RequestCalls,
@@ -1204,7 +1211,7 @@ def _validate_generated_answer(
     Args:
         client: LLM client used to request a corrected response when needed.
         prompt: Initial model prompt containing the retrieved context.
-        raw_response: First response produced by the generation node.
+        raw_response: First response or named cut-off error from the generation node.
         chunks: Retrieved chunks valid for citations.
         max_parse_attempts: Maximum model calls allowed for one response.
         calls: This request's shared model-call accounting.
@@ -1221,6 +1228,29 @@ def _validate_generated_answer(
 
     # why: Retrying malformed output keeps the existing model contract; it is not T3b iteration.
     for attempt in range(attempts):
+        if isinstance(response, LLMTruncationError):
+            if calls.expanded_reply_used or attempt + 1 == attempts:
+                return _truncated_answer()
+            # why: Repeat the full task, without a request to shorten or a partial reply to repair.
+            retry_prompt = prompt
+            try:
+                response = calls.generate(
+                    client, retry_prompt, "repair",
+                    max_output_tokens=calls.truncation_max_output_tokens,
+                )
+            except RequestDeadlineExceeded:
+                raise
+            except LLMTruncationError as exc:
+                response = exc
+            except Exception as exc:
+                return {
+                    "answer": _llm_client_error_answer(exc),
+                    "deficiency": None,
+                    "escalation_reason": "llm_client_error",
+                }
+            if isinstance(response, LLMTruncationError):
+                return _truncated_answer()
+            continue
         try:
             answer = _parse_model_answer(response)
             _validate_answer_citations(answer, chunks)
@@ -1238,6 +1268,8 @@ def _validate_generated_answer(
             except RequestDeadlineExceeded:
                 # why: Let validation abstain; the generic handler would turn this into a client error.
                 raise
+            except LLMTruncationError as exc:
+                response = exc
             except Exception as retry_exc:
                 return {
                     "answer": _llm_client_error_answer(retry_exc),
@@ -1256,6 +1288,8 @@ def _validate_generated_answer(
         )
         return {"answer": answer, "deficiency": None, "escalation_reason": None}
 
+    if isinstance(response, LLMTruncationError):
+        return _truncated_answer()
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     logger.info(
         "answer_escalated",
@@ -1268,6 +1302,20 @@ def _validate_generated_answer(
         ),
         "deficiency": _deficiency_from_validation_error(last_error),
         "escalation_reason": "parse_budget_exhausted",
+    }
+
+
+def _truncated_answer() -> _GeneratedAnswerValidation:
+    """Hand off an answer that cannot fit, keeping its cause apart from unusable JSON."""
+
+    logger.info("answer_escalated", extra={"reason": "answer_truncated"})
+    return {
+        "answer": _escalation_answer(
+            "The answer was too long to return in full. "
+            "This needs escalation to a human billing specialist."
+        ),
+        "deficiency": None,
+        "escalation_reason": "answer_truncated",
     }
 
 

@@ -147,7 +147,8 @@ def test_readme_explains_the_agent_action_budget_and_retry() -> None:
     text = README.read_text(encoding="utf-8")
 
     assert "at most three look-ups per\nquestion" in text
-    assert "two repair attempts" in text
+    assert "one repair call after the initial reply" in text
+    assert "cut-off reply spends that same call with more reply room" in text
     assert "declines to answer rather than shipping a guess" in text
     assert "ADR-0009" in text
     assert "ADR-0011" in text

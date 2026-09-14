@@ -7,6 +7,7 @@ import json
 from datetime import UTC, date, datetime
 from io import StringIO
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
@@ -31,6 +32,7 @@ from deploydesk.chunk_summary_file import (
 )
 from deploydesk.config import LLMSettings
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
+from deploydesk.llm import LLMTruncationError
 from deploydesk.retrieval.store import ChunkRecord
 from tests.retrievable_text import assert_no_editorial_metadata
 
@@ -66,11 +68,13 @@ class _ScriptedSummaryClient:
 
         self._outcomes = iter(outcomes)
         self.prompts: list[str] = []
+        self.limits: list[int | None] = []
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, *, max_output_tokens: int | None = None) -> str:
         """Record one prompt and return or raise its scripted outcome."""
 
         self.prompts.append(prompt)
+        self.limits.append(max_output_tokens)
         outcome = next(self._outcomes)
         if isinstance(outcome, Exception):
             raise outcome
@@ -179,7 +183,7 @@ def test_summary_command_counts_calls_without_paid_marker(tmp_path: Path) -> Non
     )
 
     assert exit_code == 0
-    assert output.getvalue() == "Model calls: 2. Documents: 1.\n"
+    assert output.getvalue() == "Model calls: 2. Documents: 1.\nMaximum model calls with cut-off retries: 4.\n"
 
 
 def test_writer_missing_paid_marker_makes_no_model_call(tmp_path: Path) -> None:
@@ -273,6 +277,81 @@ def test_writer_rejects_written_at_without_a_timezone(tmp_path: Path) -> None:
     assert client.prompts == []
     assert not output_path.exists()
     assert not chunk_summary_checkpoint_path(output_path).exists()
+
+
+@pytest.mark.parametrize("retry_outcome", ["A complete summary.", LLMTruncationError("still cut off"), TimeoutError("private text")])
+def test_summary_cut_off_reply_retries_larger_and_preserves_completed_work(
+    tmp_path: Path, retry_outcome: str | Exception, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One larger retry saves a complete line or leaves prior chunks ready for restart."""
+
+    corpus_dir = tmp_path / "corpus"
+    _write_test_corpus(corpus_dir)
+    output_path = tmp_path / "summaries.jsonl"
+    client = _ScriptedSummaryClient(["First complete summary.", LLMTruncationError("cut off"), retry_outcome])
+    kwargs = dict(corpus_dir=corpus_dir, output_path=output_path, client=client,
+                  model="test-model", paid_api_confirmed=True)
+    caplog.set_level("INFO", logger="deploydesk.chunk_summaries")
+    if isinstance(retry_outcome, Exception):
+        with pytest.raises(RuntimeError, match="model call failed"):
+            write_model_chunk_summaries(**kwargs)
+        assert not output_path.exists()
+        saved = load_chunk_summary_file(chunk_summary_checkpoint_path(output_path))
+        assert len(saved.summaries) == 1
+        resumed = _ScriptedSummaryClient(["Second complete summary."])
+        write_model_chunk_summaries(**{**kwargs, "client": resumed})
+        assert len(resumed.prompts) == 1
+    else:
+        write_model_chunk_summaries(**kwargs)
+    assert client.limits == [None, None, 1400]
+    assert client.prompts[1] == client.prompts[2]
+    assert len(load_chunk_summary_file(output_path).summaries) == 2
+    assert any(r.message == "chunk_summary_truncation_retry" for r in caplog.records)
+    assert all("private text" not in r.message for r in caplog.records)
+
+
+@pytest.mark.parametrize("allowance", [0, -1])
+def test_nonpositive_summary_allowance_fails_before_corpus_or_model_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, allowance: int,
+) -> None:
+    """A bad allowance names settings instead of reporting a model call that never happened."""
+
+    monkeypatch.setattr(summary_module, "MAX_SUMMARY_CALLS_PER_CHUNK", allowance)
+    corpus_loader = Mock(side_effect=AssertionError("corpus loaded before settings validation"))
+    monkeypatch.setattr(summary_module, "load_corpus_docs", corpus_loader)
+    client = _ScriptedSummaryClient([])
+    output_path = tmp_path / "summaries.jsonl"
+    with pytest.raises(ValueError, match="MAX_SUMMARY_CALLS_PER_CHUNK must be positive"):
+        write_model_chunk_summaries(
+            corpus_dir=tmp_path / "corpus", output_path=output_path, client=client,
+            model="test-model", paid_api_confirmed=True,
+        )
+    corpus_loader.assert_not_called()
+    assert client.prompts == []
+    assert not chunk_summary_checkpoint_path(output_path).exists()
+    assert not any(r.message == "chunk_summary_model_call_failed" for r in caplog.records)
+
+
+@pytest.mark.parametrize("allowance", [1, 3])
+def test_summary_call_allowance_controls_both_paid_calls_and_preview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allowance: int,
+) -> None:
+    """The preview's maximum follows the allowance actually used after cut-off replies."""
+
+    monkeypatch.setattr(summary_module, "MAX_SUMMARY_CALLS_PER_CHUNK", allowance)
+    corpus_dir = tmp_path / "corpus"
+    _write_test_corpus(corpus_dir)
+    client = _ScriptedSummaryClient([LLMTruncationError("cut off")] * allowance)
+    with pytest.raises(RuntimeError, match="model call failed.*LLMTruncationError"):
+        write_model_chunk_summaries(
+            corpus_dir=corpus_dir, output_path=tmp_path / "summaries.jsonl", client=client,
+            model="test-model", paid_api_confirmed=True,
+        )
+    assert len(client.prompts) == allowance
+    assert client.limits == [None] + [1400] * (allowance - 1)
+    output = StringIO()
+    assert main(["--corpus-dir", str(corpus_dir), "--count"], output=output, error=StringIO()) == 0
+    assert f"Maximum model calls with cut-off retries: {2 * allowance}." in output.getvalue()
 
 
 def test_writer_checkpoints_each_paid_result_and_resumes_after_provider_failure(
