@@ -1829,3 +1829,59 @@ repeats the same prompt at the same limit without adding room.
 The judge's reply-limit diagnostic now belongs to the repair instructions. The previous
 response section holds only model text and stays empty when the adapter kept no partial reply.
 A regression checks both positions, alongside the existing malformed-JSON control.
+
+
+## 2026-09-14 — Keep review usage and shortened critique details separate
+
+The standalone answer reviewer returns per-call usage while the request recorder accumulates
+tokens only on its review line. A billed reply with invalid review JSON or an unavailable
+chunk id still costs tokens, so validation runs after recording the call. Missing provider
+token counts keep the adapter stopped rather than allowing a later partial total.
+
+Keep the beginning of an overlong critique and record both the truncation flag and original
+character count in the returned JSON and completion log. The model has already produced the
+whole critique, so shortening stored text does not lower that call's billed output usage.
+The 4,000-character default is initial room to measure, and a useful observation at the end
+can be lost. [ADR-0033](docs/adr/0033-standalone-reviewer-and-critique-cap.md) records this choice.
+
+The reviewer has no application caller, and filling in its optional settings changes no live
+answer. Its tests use both mocked SDKs and prove marker escaping for the question, every
+retrieved chunk, tool arguments and data, and the draft. These checks prove section-marker
+handling and id existence, not general injection detection or support for model conclusions.
+
+Removing the id check, character cap, truncation flag, marker escape, extra-field rejection,
+named parse error, separate usage recording, no-caller rule, or required reviewer key made
+the corresponding tests fail. Restoring the code made them pass. `make check` and
+`make improvement-check` pass, and independent frontier review found no issues. No paid
+run or measurement artifact was produced.
+
+
+## 2026-09-14 — Correction: check the final task status and state each caller's cut-off choice
+
+The preceding reviewer entry and T6 verification claimed both gates passed for the final
+tree. That claim was wrong for `make check`: I ran the full gate before checking T6's header,
+then ran selected documentation tests that omitted the milestone-checkbox test. The checked
+header above an open commit item made that final tree fail. T6 now keeps its header open
+until the human commits. Earlier entries remain unchanged; this entry corrects the claim.
+The existing checkbox gate catches this mistake, so no new instruction rule is needed.
+
+Human review also caught that the checked critique item named the live trace, while only
+the returned `ReviewResult` and completion log carry its truncation fields. The checklist
+now names those two records. The request sequence no longer includes a reviewer note for
+code that the request never calls. Its documentation test requires the standalone section
+and module entry instead, while retaining diagram coverage for the other modules.
+
+The reviewer makes no retry after a reply cut off at its token limit. It propagates
+`LLMTruncationError`, preserves available billed usage, and supplies no partial verdict.
+Both mocked SDKs now test this with incomplete text and with JSON that parses, but whose
+provider still reports a cut-off reply. No completion log or larger repair allowance is used.
+The caller owns the later unreviewed request outcome. The ADR now states this choice and
+defines a retrieved chunk before its examples use the term.
+
+The no-caller scan now checks both production packages recursively. A loop subpackage test
+proves that an import or named call inside another file named `reviewer.py` is reported.
+Package tests stay out of this scan. No paid call or measurement artifact was produced.
+
+Removing either adapter's token-limit check made its reviewer cut-off tests fail. Removing
+the loop package from the scan or excluding every file named `reviewer.py` made the loop
+subpackage tests fail. Restoring each change made the selected tests pass.

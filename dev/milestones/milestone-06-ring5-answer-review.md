@@ -199,7 +199,7 @@
     existing abstain. It cannot route `fresh_05` or `fresh_06` to billing, which is the outcome
     this reading says those two needed.
 
-- [ ] **T5a — Give a cut-off answer room once, then hand it to a person saying why**
+- [x] **T5a — Give a cut-off answer room once, then hand it to a person saying why**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: found by T5's reading, not by a test. `fresh_12` gave up with `parse_budget_exhausted`
     and no recorded gap, which reads as the model producing unusable text. It did not. The reply
@@ -257,7 +257,7 @@
     - [x] `.env.example` and the README settings table carry the new name, marked optional
     - [x] `make improvement-check` green in this same commit if the trace changed, message naming
       the cause
-    - [ ] committed
+    - [x] committed
 
   - Handoff: implementation items checked; changes staged without a commit. The task header
     stays unchecked until the human commits. The trace changed to count larger replies and name
@@ -270,13 +270,31 @@
   - Why: parity-first. The store interface came before pgvector and the graph port came before chaining, so each change could be measured separately.
   - Locked: a new module exposing one function taking the question, the chunks, the tool results and the draft, returning verdict, critique, cited ids and usage · the critique is length-capped in settings, because it flows into a prompt, then a trace, then a per-case record, then eventually a page · a reply missing its billed-token counts stops the client, as `llm.py` already does · reviewer usage is recorded as **its own line**, so the after-run's extra cost is reported separately rather than folded into the product total · the prompt marks question, chunks, tool results and draft as data through the **existing** helper.
   - Done when (each asserted):
-    - [ ] tested against a mocked SDK: verdict, critique, cited ids, usage accumulated, a reply with no token counts stopping the client
-    - [ ] an unparseable or out-of-set verdict raises a named error distinguishable from a transport failure
-    - [ ] a critique over the cap is handled the way the setting says, and the trace records which happened
-    - [ ] cited ids not present in the retrieved set are rejected by checking the retrieved set
-    - [ ] `.env.example` and the README variable table carry every new name, marked optional
-    - [ ] `product_mock` values in the eval tests are unchanged
+    - [x] tested against a mocked SDK: verdict, critique, cited ids, usage accumulated, a reply with no token counts stopping the client
+    - [x] an unparseable or out-of-set verdict raises a named error distinguishable from a transport failure
+    - [x] a critique over the cap keeps its first configured number of characters; `ReviewResult` and the `answer_review_completed` log record truncation and original length
+    - [x] cited ids not present in the retrieved set are rejected by checking the retrieved set
+    - [x] `.env.example` and the README variable table carry every new name, marked optional
+    - [x] `product_mock` values in the eval tests are unchanged
     - [ ] committed
+
+  - Implementation complete: `reviewer.py` takes an injected client and request recorder.
+    It returns serializable verdict, critique, chunk ids, per-call usage, original critique
+    length, and a truncation flag. Overlong critiques keep their first configured number of
+    characters; the completion log records the same decision without copying their text.
+    Review calls accumulate only on the recorder's `review` line. The graph and live trace
+    schema are unchanged; T7 owns connecting the returned review fields to live requests.
+  - Verification: both mocked SDKs pass, all eight markers are tested across the four
+    prompt inputs, `make check` and `make improvement-check` pass, and an independent
+    frontier review found no issues. Nine temporary safeguard removals made their tests
+    fail; restored tests pass. No paid run or measurement artifact was produced.
+  - Human-review corrections: the header stays open pending commit, the critique item
+    names the returned review and completion log, and cut-off replies propagate the named
+    adapter error without a retry while retaining available billed usage. Both SDK mocks
+    test this, including JSON that parses but is marked cut off. The no-caller scan checks
+    both packages and catches imports or named calls inside loop subpackages.
+  - Handoff: implementation items checked; changes staged without a commit. The task
+    header and commit item stay open until the human commits.
 
 - [ ] **T7 — Wire it in, and prove every route with a hostile double**
   - Tool: implementer + VS Code · reviewer: Claude Code.

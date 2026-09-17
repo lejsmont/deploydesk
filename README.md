@@ -1347,6 +1347,14 @@ read from the environment — no secret ever belongs in the source code.
 | `JUDGE_EXTRA_PARAMS` | optional | JSON object sent to the judge request; it cannot replace the model, prompt, or reply cap |
 | `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, dollars per million tokens |
 | `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, dollars per million tokens |
+| `REVIEWER_MODEL` | optional; blank by default | Model id for the standalone reviewer. Configuring it does not enable review in requests yet. |
+| `REVIEWER_PROVIDER` | optional; defaults to `anthropic` | Registry name for reviewer calls |
+| `REVIEWER_API_KEY` | optional; required when `REVIEWER_MODEL` is set | Key sent only to the reviewer; no answerer or judge key fallback |
+| `REVIEWER_BASE_URL` | optional | Endpoint for an OpenAI-compatible reviewer provider |
+| `REVIEWER_MAX_OUTPUT_TOKENS` | optional; defaults to `2000` | Reviewer JSON reply limit, independent of answer reply room |
+| `REVIEWER_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | Provider request field that receives the reviewer reply cap |
+| `REVIEWER_EXTRA_PARAMS` | optional | Provider JSON for the reviewer; cannot replace the model, prompt, or reply cap |
+| `REVIEWER_MAX_CRITIQUE_CHARS` | optional; defaults to `4000` | Keep the beginning of an overlong critique. Returned review fields and its completion log record truncation and original character count. Must be a positive integer. |
 | `PORT` | optional | Port the container listens on; defaults to `8080` |
 
 Model clients apply network inactivity limits, including the offline judge and summary writer.
@@ -1359,7 +1367,9 @@ and `review` totals. `application_calls` counts model invocations; `transport_at
 HTTP sends, including SDK retries. Token totals include known usage only, so read
 `unknown_usage_calls` beside them. An older trace has `model_calls=null`, not zero cost.
 The default answer path permits at most three drafts and three repairs, before any earlier
-time check stops it. Review stays at zero until a reviewer is configured in a later task.
+time check stops it. Review stays at zero in requests: the standalone reviewer has no caller yet,
+even when its settings are filled in. A direct reviewer call records tokens only under `review`;
+its returned usage covers that call, while the recorder accumulates all review calls separately.
 
 A reply cut off by the provider gets one retry with more reply room, spending the existing
 repair allowance. The same full question is asked again. Ordinary replies keep their usual

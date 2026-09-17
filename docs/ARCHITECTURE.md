@@ -824,6 +824,28 @@ sequenceDiagram
   on how a particular corpus happens to rank that question.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → plan → act_retrieve → observe → plan → generate → validate → abstain → END`.
 
+### Standalone answer reviewer
+
+[`reviewer.py`](../src/deploydesk/reviewer.py) is callable code with no application caller.
+It is outside the component diagram and answer graph until a later task connects it.
+A direct call sends the question, all retrieved chunks, tool results with their arguments,
+and the structured draft through the shared prompt-marker escape to a reviewer-only client.
+The client comes from `configured_reviewer_llm_settings()` and `build_llm_client()`.
+`RequestCalls` applies its existing time check and records billed tokens on the separate
+`review` line, including a usable provider reply whose review JSON is rejected afterwards.
+
+The returned `ReviewResult` can be saved as JSON. It carries the verdict, capped critique,
+checked chunk ids, per-call usage, and whether the critique was shortened with its original
+character count. Completion logs contain counts and the verdict, without the evidence or
+critique text. Invalid replies raise `ReviewResponseError`; provider and deadline errors
+reach the caller unchanged. A cut-off provider reply raises `LLMTruncationError`, retaining
+available usage without returning a partial verdict or making a larger retry.
+This module does not choose a graph route or retry a review.
+Checking chunk ids proves that they were retrieved, not that the critique follows from them.
+Prompt escaping keeps section markers inside data, not general instruction detection.
+The [response and critique choices](adr/0033-standalone-reviewer-and-critique-cap.md)
+explain what this callable can return. No live request behavior or worked graph path changes.
+
 ## Running evaluations and human review
 
 This expands the evaluation command group in Level 2. It runs when no support caller is waiting.
@@ -1289,6 +1311,8 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/request_calls.py`](../src/deploydesk/request_calls.py) - counts draft, repair, and review calls within one request and reads provider token deltas and HTTP-send counts, including calls given more reply room after a cut-off answer. The graph passes the same recorder through generation and repair; terminal traces carry its totals into HTTP logs, eval records, and saved loop cases. Older traces retain unknown counts. Contracts: its docstrings.
 
+- [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a draft beside all available chunks and tool results using an injected model client and request recorder. No application code calls it yet. It checks verdict fields and cited ids and returns the capped critique with usage and truncation fields. See [standalone answer reviewer](#standalone-answer-reviewer). Contracts: its docstrings.
+
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
@@ -1371,6 +1395,7 @@ The diagrams show structure; these records explain the choices behind it.
   [summary lines](adr/0019-chunk-summary-retrieval.md), and
   [PostgreSQL load records](adr/0020-postgresql-summary-load-record.md).
 - **Model review:** [offline judge](adr/0015-offline-llm-judge.md),
+  [standalone reviewer and critique cap](adr/0033-standalone-reviewer-and-critique-cap.md),
   [saved evidence](adr/0016-retrieved-set-judge.md),
   [answerer and judge models](adr/0026-answerer-and-judge-models.md), and
   [provider registry](adr/0022-runtime-model-provider-registry.md).

@@ -27,12 +27,85 @@ from deploydesk.config import (
     configured_rate_limit_requests,
     configured_rate_limit_window_seconds,
     configured_retrieve_k,
+    configured_reviewer_llm_settings,
+    configured_reviewer_max_critique_chars,
     configured_vector_store,
     load_local_env,
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
 from tests.conftest import isolate_runtime_environment
+
+
+@pytest.mark.parametrize("model", [None, "", "   "])
+def test_reviewer_unset_model_ignores_other_settings(
+    monkeypatch: pytest.MonkeyPatch, model: str | None,
+) -> None:
+    """Leave the reviewer absent even if unrelated reviewer values are invalid."""
+
+    if model is not None:
+        monkeypatch.setenv("REVIEWER_MODEL", model)
+    monkeypatch.setenv("REVIEWER_MAX_OUTPUT_TOKENS", "bad")
+    monkeypatch.setenv("REVIEWER_EXTRA_PARAMS", "not json")
+    assert configured_reviewer_llm_settings() is None
+
+
+def test_reviewer_settings_use_their_own_credentials_and_registry_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Carry every optional model setting without consulting answerer or judge keys."""
+
+    monkeypatch.setenv("REVIEWER_MODEL", "review-example")
+    monkeypatch.setenv("REVIEWER_API_KEY", "review-key")
+    monkeypatch.setenv("REVIEWER_PROVIDER", " OPENAI ")
+    monkeypatch.setenv("REVIEWER_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("REVIEWER_MAX_OUTPUT_TOKENS", "1234")
+    monkeypatch.setenv("REVIEWER_OUTPUT_TOKEN_PARAMETER", "provider_reply_cap")
+    monkeypatch.setenv("REVIEWER_EXTRA_PARAMS", '{"temperature": 0.2}')
+    monkeypatch.setenv("REVIEWER_MAX_CRITIQUE_CHARS", "1200")
+    assert configured_reviewer_llm_settings() == LLMSettings(
+        provider="openai", model="review-example", api_key="review-key",
+        base_url="https://example.invalid", max_output_tokens=1234,
+        output_token_parameter="provider_reply_cap", extra_params={"temperature": 0.2},
+        role="reviewer",
+    )
+    assert configured_reviewer_max_critique_chars() == 1200
+
+
+def test_reviewer_defaults_and_required_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Require an explicit reviewer key and retain initial reply and character limits."""
+
+    monkeypatch.setenv("REVIEWER_MODEL", "review-example")
+    monkeypatch.setenv("LLM_API_KEY", "answer-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "legacy-key")
+    monkeypatch.setenv("JUDGE_API_KEY", "judge-key")
+    with pytest.raises(ValueError, match="REVIEWER_API_KEY"):
+        configured_reviewer_llm_settings()
+    monkeypatch.setenv("REVIEWER_API_KEY", "review-key")
+    settings = configured_reviewer_llm_settings()
+    assert settings is not None
+    assert settings.provider == "anthropic"
+    assert settings.max_output_tokens == 2000
+    assert settings.base_url is settings.output_token_parameter is None
+    assert settings.extra_params == {}
+    assert configured_reviewer_max_critique_chars() == 4000
+
+
+@pytest.mark.parametrize("name,value", [
+    ("REVIEWER_MAX_OUTPUT_TOKENS", "0"), ("REVIEWER_MAX_OUTPUT_TOKENS", "-1"),
+    ("REVIEWER_MAX_OUTPUT_TOKENS", "1.5"), ("REVIEWER_EXTRA_PARAMS", "[]"),
+    ("REVIEWER_EXTRA_PARAMS", "broken"),
+])
+def test_reviewer_invalid_model_settings_raise(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str,
+) -> None:
+    """Reject invalid reply room and provider JSON before constructing a client."""
+
+    monkeypatch.setenv("REVIEWER_MODEL", "review-example")
+    monkeypatch.setenv("REVIEWER_API_KEY", "review-key")
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=name):
+        configured_reviewer_llm_settings()
 
 
 @pytest.mark.parametrize("requires_database_url", [False, True])

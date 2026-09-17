@@ -1,6 +1,6 @@
 """Build model clients through one provider registry.
 
-The answerer, offline judge, and paid chunk-summary writer all construct their
+The answerer, offline judge, standalone reviewer, and paid chunk-summary writer construct their
 clients here. DeepSeek and Moonshot/Kimi accept OpenAI's request format, so
 they use the openai builder with their own base URL rather than another builder.
 """
@@ -443,7 +443,7 @@ def build_llm_client(settings: LLMSettings) -> LLMClient:
     """Build one configured client through the provider registry.
 
     Args:
-        settings: Complete answerer or judge configuration read at run time.
+        settings: Complete model-role configuration read at run time.
 
     Returns:
         The client returned by the selected provider builder.
@@ -492,11 +492,11 @@ def _openai_output_token_parameter(settings: LLMSettings) -> str:
 
     if settings.output_token_parameter is not None:
         return settings.output_token_parameter
-    variable_name = (
-        "JUDGE_OUTPUT_TOKEN_PARAMETER"
-        if settings.role == "judge"
-        else "LLM_OUTPUT_TOKEN_PARAMETER"
-    )
+    variable_name = {
+        "answerer": "LLM_OUTPUT_TOKEN_PARAMETER",
+        "judge": "JUDGE_OUTPUT_TOKEN_PARAMETER",
+        "reviewer": "REVIEWER_OUTPUT_TOKEN_PARAMETER",
+    }[settings.role]
     raise ValueError(f"{variable_name} is required for the openai provider")
 
 

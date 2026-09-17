@@ -516,7 +516,7 @@ def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
-    """Assert each module that does work appears in at least one diagram."""
+    """Draw modules used by workflows and describe the standalone reviewer separately."""
 
     # why: Only rendered labels count; comments and accessibility text cannot hide missing files.
     visible = "\n".join(
@@ -540,6 +540,16 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         path.relative_to(PROJECT_ROOT).as_posix() for path in modules
         if path.name != "__init__.py"
     } | {"src/migrate_pgvector.py"}
+    # why: T6 adds callable review code with no workflow caller; its no-caller test checks both
+    # packages. Keep it documented outside request sequences until the graph calls it.
+    standalone = "src/deploydesk/reviewer.py"
+    reference = _section(_doc_text(), "Module reference")
+    flow = _section(_doc_text(), "Running live requests").split("### Standalone answer reviewer\n", 1)[1]
+    assert f"../{standalone}" in reference
+    assert f"../{standalone}" in flow
+    assert "no application caller" in flow
+    assert standalone not in mentioned
+    expected.remove(standalone)
     assert expected - mentioned == set(), f"modules missing from diagrams: {expected - mentioned}"
 
 

@@ -30,12 +30,20 @@ between the decision and the alternatives, with **at least three**:
 - **the case that goes wrong** - what the reader sees when the rule stops something.
 
 Each example is a `###` heading naming the case in plain words, then numbered steps a reader
-can follow with no code open. Every step says what happened and what changed: a clock reading,
-a count, a saved field. Finish with something the reader could observe - the answer text, the
-logged record, the exit code.
+can follow with no code open. Write the steps as a scene from the running system, not as a walk
+through the test. Name every actor that does something - the customer, the operator, the module,
+and the model it calls - never "a mocked provider", "the fixture", or "this test". Deleting the
+test's actor is not the same as naming the real one: if a model produced the verdict, the module
+must not read as though it decided. Every step says what happened and what changed: a clock
+reading, a count, a saved field. Finish with something the reader could observe - the answer
+text, the logged record, the exit code.
 
-Use real numbers from a test that passes, and name that test under the example. A reader can
-then run it, and a changed number fails the gate instead of rotting in prose.
+Values in the steps are the ones the system really uses: a configured default, a documented
+setting, an id from the corpus. A value chosen to make a test cheap - an 8-character cap, a
+chunk called `piece-a` - belongs in the test, not in the scene. Name the passing test under each
+example so a reader can run it, and say there when that test pins a smaller value. A changed
+number then fails the gate instead of rotting in prose. Never write a number nobody measured:
+where no run has produced one, say which field is set or which count moves instead.
 
 ## Structure (in this order)
 1. Title, then Status / Date / Ring.
@@ -56,11 +64,10 @@ and checks every ADR written after the rule arrived. The template is where they 
 
 ## Procedure
 1. Write the Decision first, in one sentence. If you cannot, the decision is not made yet.
-2. Write the three worked examples next, from tests that already pass. Examples written before
-   the prose keep the prose honest.
+2. Write the three worked examples next, each a scene the system really runs, checked against a
+   test that already passes. Examples written before the prose keep the prose honest.
 3. Write Context, Alternatives and Consequences around them.
 4. List every term the ADR uses for a part of this system - adapter, recorder, label, trace -
-   and point at the sentence that defines it. A term with no defining sentence is a defect, and
-   a worked example is where it costs the reader most. Then reread the whole ADR out loud; any
-   sentence you have to restart gets rewritten, not defended.
+   and point at the sentence that defines it; a term with no defining sentence is a defect.
+   Then reread it out loud; any sentence you have to restart gets rewritten, not defended.
 5. Link the ADR from `docs/ARCHITECTURE.md` and commit it in the same change as the code.

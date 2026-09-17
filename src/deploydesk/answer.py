@@ -357,7 +357,7 @@ def _build_prompt(question: str, chunks: list[Chunk], tool_results: list[ToolRes
     context = _format_context(chunks)
     tool_context = _format_tool_results(tool_results)
     return (
-        "You are the DeployDesk Ring 1 billing support agent.\n"
+        "You are the DeployDesk billing support agent.\n"
         "Answer ONLY from the provided context. Cite the chunk ids you used. "
         "If the context does not cover the question, set needs_escalation=true and do not guess.\n"
         "Use read-only tool results only as account facts; never perform state changes.\n"

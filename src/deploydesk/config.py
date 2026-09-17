@@ -42,6 +42,12 @@ DEFAULT_LLM_TRUNCATION_MAX_OUTPUT_TOKENS = 1_400
 # why: Preserve the judge reply room measured for its JSON verdicts until parse failures and cost
 # from another full judge pass show that it should change.
 DEFAULT_JUDGE_MAX_OUTPUT_TOKENS = 2_000
+# why: A review includes prose and JSON ids; remeasure cut-off replies and billed output
+# tokens on the paired reviewer run before changing this initial reply room.
+DEFAULT_REVIEWER_MAX_OUTPUT_TOKENS = 2_000
+# why: Limit prose carried into revisions and saved records; remeasure lost critique details,
+# revision input tokens, and page readability before changing this character count.
+DEFAULT_REVIEWER_MAX_CRITIQUE_CHARS = 4_000
 
 
 @dataclass(frozen=True)
@@ -108,7 +114,7 @@ class LLMSettings:
             reply cap for an OpenAI-format endpoint.
         extra_params: JSON-object values sent to the provider request, except fields
             that would replace the configured model, prompt, or reply cap.
-        role: Whether this client generates answers or offline judge verdicts.
+        role: Whether this client generates answers, judge verdicts, or answer reviews.
 
     Assumes:
         The provider builder owns its request format; this value object does not
@@ -121,7 +127,7 @@ class LLMSettings:
     base_url: str | None
     max_output_tokens: int
     extra_params: Mapping[str, object]
-    role: Literal["answerer", "judge"] = "answerer"
+    role: Literal["answerer", "judge", "reviewer"] = "answerer"
     output_token_parameter: str | None = None
 
 
@@ -521,6 +527,50 @@ def configured_judge_llm_settings() -> LLMSettings:
         output_token_parameter=_configured_optional_text("JUDGE_OUTPUT_TOKEN_PARAMETER"),
         extra_params=_configured_json_object("JUDGE_EXTRA_PARAMS"),
         role="judge",
+    )
+
+
+def configured_reviewer_llm_settings() -> LLMSettings | None:
+    """Read optional reviewer settings without borrowing the answerer's credentials.
+
+    Returns:
+        None when REVIEWER_MODEL is blank, otherwise settings for the provider registry.
+
+    Raises:
+        ValueError: A selected reviewer has no key, invalid reply room, or invalid JSON.
+
+    Assumes:
+        Reading these settings does not enable review in the answer graph.
+    """
+
+    if not _configured_optional_text("REVIEWER_MODEL"):
+        return None
+    api_key = _configured_optional_text("REVIEWER_API_KEY")
+    if api_key is None:
+        raise ValueError("REVIEWER_API_KEY is required when REVIEWER_MODEL is set")
+    return LLMSettings(
+        provider=_configured_provider("REVIEWER_PROVIDER"),
+        model=_configured_model("REVIEWER_MODEL"),
+        api_key=api_key,
+        base_url=_configured_optional_text("REVIEWER_BASE_URL"),
+        max_output_tokens=_configured_positive_int(
+            "REVIEWER_MAX_OUTPUT_TOKENS", DEFAULT_REVIEWER_MAX_OUTPUT_TOKENS,
+        ),
+        output_token_parameter=_configured_optional_text("REVIEWER_OUTPUT_TOKEN_PARAMETER"),
+        extra_params=_configured_json_object("REVIEWER_EXTRA_PARAMS"),
+        role="reviewer",
+    )
+
+
+def configured_reviewer_max_critique_chars() -> int:
+    """Return the positive character cap used to keep the beginning of a critique.
+
+    Raises:
+        ValueError: REVIEWER_MAX_CRITIQUE_CHARS is not a positive integer.
+    """
+
+    return _configured_positive_int(
+        "REVIEWER_MAX_CRITIQUE_CHARS", DEFAULT_REVIEWER_MAX_CRITIQUE_CHARS,
     )
 
 
