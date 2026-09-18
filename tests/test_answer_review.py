@@ -11,10 +11,11 @@ import pytest
 
 import deploydesk.answer as answer_module
 from deploydesk.answer import answer_with_trace
-from deploydesk.llm import LLMUsage
+from deploydesk.eval import EvalCase, _grade_case
+from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.obs import log_request_trace
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, EscalationReason
+from deploydesk.schema import Answer, CaseResult, EscalationReason
 from deploydesk.tools import ToolResult
 
 
@@ -259,9 +260,26 @@ def test_review_accepts_first_checked_draft() -> None:
 
     assert run.trace.final_decision == "answered"
     assert run.trace.review_skipped is False
+    assert "unreviewed_after_revision" not in run.trace.model_dump()
     assert [review.verdict for review in run.trace.reviews] == ["accept"]
     assert run.trace.model_calls is not None
     assert run.trace.model_calls["review"].application_calls == 1
+
+
+def test_unconfigured_reviewer_keeps_the_prior_trace_shape(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A request with review off does not gain the second-look marker in saved JSON."""
+
+    monkeypatch.setattr(answer_module, "configured_reviewer_llm_settings", lambda: None)
+    run = answer_with_trace(
+        "When is payment due?", client=ScriptedClient([_draft()]), retriever=_retrieve,
+    )
+
+    assert run.trace.review_skipped is False
+    assert run.trace.reviews == []
+    assert "unreviewed_after_revision" not in run.trace.model_dump_json()
+    assert "review_failure_message" not in run.trace.model_dump_json()
 
 
 def test_insufficient_review_fetches_again_then_accepts() -> None:
@@ -361,9 +379,132 @@ def test_second_review_transport_failure_delivers_checked_revision() -> None:
     assert run.trace.final_decision == "answered"
     assert run.trace.review_skipped is True
     assert run.trace.review_failure_reason == "TimeoutError"
+    assert run.trace.unreviewed_after_revision is True
     assert [review.verdict for review in run.trace.reviews] == ["revise"]
     assert run.trace.model_calls is not None
     assert run.trace.model_calls["review"].application_calls == 2
+
+
+@pytest.mark.parametrize("failure,reason,message", [
+    (RuntimeError("private question and policy"), "RuntimeError", None),
+    (TimeoutError("private question and policy"), "TimeoutError", None),
+    (LLMResponseError("OpenAI response contained no readable text"),
+     "LLMResponseError", "OpenAI response contained no readable text"),
+    (LLMTruncationError("Anthropic reply was cut off (stop_reason: max_tokens)"),
+     "LLMTruncationError", "Anthropic reply was cut off (stop_reason: max_tokens)"),
+    ('{"verdict":"accept",', "invalid_reply", None),
+    (_review("approve"), "verdict_outside_set", None),
+    (json.dumps({"verdict": "accept", "critique": "Looks sound.",
+                 "cited_chunk_ids": ["missing-piece"]}), "cited_chunk_missing", None),
+])
+@pytest.mark.parametrize("second_look", [False, True])
+def test_failed_review_keeps_checked_answer_and_names_skip(
+    caplog: pytest.LogCaptureFixture, failure: str | Exception, reason: str,
+    message: str | None, second_look: bool,
+) -> None:
+    """Each unusable look saves its cause without a retry or a false approval."""
+
+    revised = "Checked revision."
+    answerer = ScriptedClient([_draft(), _draft(text=revised)] if second_look else [_draft()])
+    first_review = _review("revise", reason="The first draft needs a correction.")
+    reviewer = ScriptedClient([first_review, failure] if second_look else [failure])
+    with caplog.at_level(logging.INFO, logger="deploydesk.answer"):
+        run = answer_with_trace(
+            "When is payment due?", client=answerer, reviewer_client=reviewer,
+            retriever=_retrieve,
+        )
+    with caplog.at_level(logging.INFO, logger="deploydesk.obs"):
+        log_request_trace(query="When is payment due?", run=run, latency_ms=1)
+
+    expected_verdicts = ["revise"] if second_look else []
+    assert run.answer.text == (revised if second_look else "Payment is due in ten days.")
+    assert run.answer.needs_escalation is False
+    assert run.trace.final_decision == "answered"
+    assert run.trace.escalation_reason is None
+    assert run.trace.validation_verdicts == ["sufficient"] * (2 if second_look else 1)
+    assert [review.verdict for review in run.trace.reviews] == expected_verdicts
+    assert run.trace.review_skipped is True
+    assert run.trace.review_failure_reason == reason
+    assert run.trace.review_failure_message == message
+    assert run.trace.unreviewed_after_revision is second_look
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["review"].application_calls == (2 if second_look else 1)
+    assert len(reviewer.prompts) == (2 if second_look else 1)
+    logged = json.loads(caplog.records[-1].message)
+    assert logged["review_verdicts"] == expected_verdicts
+    assert logged["review_skipped"] is True
+    assert logged["review_failure_reason"] == reason
+    assert logged.get("review_failure_message") == message
+    assert ("review_failure_message" in logged) is (message is not None)
+    assert logged.get("unreviewed_after_revision", False) is second_look
+    assert ("unreviewed_after_revision" in logged) is second_look
+    assert "private question and policy" not in run.model_dump_json()
+    assert "private question and policy" not in caplog.text
+    skipped = next(record for record in caplog.records if record.message == "answer_review_skipped")
+    assert skipped.reason == reason
+    assert skipped.review_failure_message == message
+    trace_log = next(record for record in caplog.records if record.message == "answer_trace")
+    assert getattr(trace_log, "review_failure_message", None) == message
+    assert hasattr(trace_log, "review_failure_message") is (message is not None)
+    assert getattr(trace_log, "unreviewed_after_revision", False) is second_look
+
+
+@pytest.mark.parametrize("second_look", [False, True])
+@pytest.mark.parametrize("failure,reason,message", [
+    (RuntimeError("private provider text"), "RuntimeError", None),
+    (LLMResponseError("OpenAI response contained no readable text"),
+     "LLMResponseError", "OpenAI response contained no readable text"),
+])
+def test_dead_reviewer_is_not_saved_as_accepted_in_a_case_record(
+    second_look: bool, failure: Exception, reason: str, message: str | None,
+) -> None:
+    """Saved eval rows keep both the skip and any first rejection."""
+
+    answerer = ScriptedClient([_draft(), _draft(text="Checked revision.")] if second_look else
+                              [_draft()])
+    reviewer = ScriptedClient([_review("revise"), failure] if second_look else [failure])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+    case = EvalCase(
+        id="review_failure_case", category="answerable", question="When is payment due?",
+        expects_escalation=False,
+    )
+    record = _grade_case(case, runner="product_live", answer_run=run, latency_ms=1)
+    saved = CaseResult.model_validate_json(record.model_dump_json())
+
+    assert saved.trace.review_skipped is True
+    assert saved.trace.review_failure_reason == reason
+    assert saved.trace.review_failure_message == message
+    assert saved.trace.unreviewed_after_revision is second_look
+    assert [review.verdict for review in saved.trace.reviews] == (["revise"] if second_look else [])
+    assert ("unreviewed_after_revision" in record.model_dump_json()) is second_look
+
+
+def test_failed_second_review_after_more_evidence_keeps_first_verdict() -> None:
+    """A second draft after another lookup is also marked when its review fails."""
+
+    revised = "Payment is due in ten days under this policy."
+    answerer = ScriptedClient([_draft(), _draft(text=revised)])
+    reviewer = ScriptedClient([
+        _review("insufficient_evidence", reason="Check another policy passage."),
+        RuntimeError("private provider text"),
+    ])
+
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+
+    assert run.answer.text == revised
+    assert run.trace.final_decision == "answered"
+    assert run.trace.iteration_causes == ["planner_fetch", "review_evidence_request"]
+    assert [review.verdict for review in run.trace.reviews] == ["insufficient_evidence"]
+    assert run.trace.review_skipped is True
+    assert run.trace.review_failure_reason == "RuntimeError"
+    assert run.trace.unreviewed_after_revision is True
+    assert len(reviewer.prompts) == 2
 
 
 @pytest.mark.parametrize("second_look", [False, True])
@@ -414,12 +555,14 @@ def test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure(
     assert run.answer.text == ("Checked revision." if second_look else "Payment is due in ten days.")
     assert run.trace.review_skipped is True
     assert run.trace.review_failure_reason == "request_deadline_exhausted"
+    assert run.trace.unreviewed_after_revision is second_look
     assert [review.verdict for review in run.trace.reviews] == (["revise"] if second_look else [])
     assert run.trace.model_calls is not None
     assert run.trace.model_calls["review"].application_calls == (1 if second_look else 0)
     assert len(reviewer.prompts) == (1 if second_look else 0)
     logged = json.loads(caplog.records[-1].message)
     assert logged["review_failure_reason"] == "request_deadline_exhausted"
+    assert logged.get("unreviewed_after_revision", False) is second_look
     assert logged["model_calls"]["review"]["application_calls"] == (1 if second_look else 0)
 
 

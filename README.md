@@ -1372,9 +1372,14 @@ another evidence search, then one final review. At most two review calls are cou
 `review`; gate, tool, parser, and other code-decided handoffs make none. A blank reviewer model
 keeps that count at zero. The trace saves each verdict, reason, checked draft, cited chunk ids,
 revision choice, and per-call usage. If reviewer setup or a call fails, the checked draft
-still returns and the trace records `review_skipped` with a safe error name. If the remaining
-request time cannot admit a review call, the skip reason is `request_deadline_exhausted` and
-the review call count stays unchanged. The request log records the same skip and call counts.
+still returns. The trace records `review_skipped` and `review_failure_reason`, a cause that
+can be counted across requests. Invalid JSON and a verdict outside the allowed set have
+different causes. A failed second look delivers the checked revision, keeps the first rejection,
+and sets `unreviewed_after_revision`. `review_failure_message` holds the full message for an
+adapter-written error; provider errors keep only their type name. If the remaining request
+time cannot admit a review call, the skip reason is `request_deadline_exhausted` and the
+review call count stays unchanged. The request log records the same cause, optional adapter
+message, revision marker, and call counts.
 
 A reply cut off by the provider gets one retry with more reply room, spending the existing
 repair allowance. The same full question is asked again. Ordinary replies keep their usual

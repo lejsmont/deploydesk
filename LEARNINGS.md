@@ -1949,3 +1949,33 @@ JSON answer shape is one constant used by both requests, correcting the precedin
 warning that a field change would need two prompt edits. The critique test now checks all ten
 section markers, including the two that enclose the critique itself. Case ids shorter than
 four characters are ignored by the source-literal check, as short fixture ids already were.
+
+
+## 2026-09-18 — Save a failed review without inventing approval
+
+The graph already delivered a checked answer when reviewer setup or a call failed, but it did
+not mark a revision delivered after a failed second look. Twelve graph cases now exercise the
+six named failures at both looks. Each keeps the code-checked answer, makes no extra reviewer
+call, and saves the failure instead of an `accept` verdict. A saved case and request log retain
+the skip marker; a failed second look also keeps the first `revise` verdict and sets
+`unreviewed_after_revision`.
+
+The reviewer error handler now keeps messages written by the model adapter, including the
+reason it found no readable text. It keeps only the exception type for other failures, whose
+messages may contain a question or policy passage. [ADR-0035](docs/adr/0035-deliver-checked-drafts-when-review-fails.md)
+records the delivery choice. No paid call or quality measurement was made for this change.
+
+
+## 2026-09-18 — Count reviewer faults without copying provider text
+
+Human review found that the threat model still promised error type names only, while the
+reviewer path now saved full adapter messages. One Anthropic block type reached that message
+without the character and length checks used for neighboring provider labels. The adapter
+now checks every block type, and a test sends private-looking text and an overlong label
+through an unreadable reply. The threat model names the message that is actually saved.
+
+The saved review cause now stays in `review_failure_reason`; `review_failure_message` holds
+adapter text separately and is absent from older and unaffected JSON records. A cut-off reply
+has its own tested type name, and an invented verdict gets `verdict_outside_set` rather than
+`invalid_reply`. Both request logs read only the trace's optional review fields, with a test
+that rejects any attempt to dump tool arguments. No paid call or quality measurement was made.

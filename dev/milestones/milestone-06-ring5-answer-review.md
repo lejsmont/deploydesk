@@ -361,12 +361,18 @@
     - **A skipped review is never recorded as an accepted one**, so a run with a dead reviewer cannot read as a run where it approved everything.
     - Vendor exceptions reach the artifact as a **type name only**; adapter-authored errors reach it in full — those can carry stored question and policy text, as the judge's error handling already establishes.
   - Done when (each asserted):
-    - [ ] each of the six failures asserted at the first look: request completes, code validator’s verdict decides, reason named
-    - [ ] each asserted at the second look: revision delivered, marked, first rejection still readable on the trace
-    - [ ] no failure path escalates and none retries the reviewer
-    - [ ] the per-case record and request log distinguish not-reviewed from accepted, asserted on a run with a dead reviewer
-    - [ ] the leak direction tested in both directions
+    - [x] each of the six failures asserted at the first look: request completes, code validator’s verdict decides, reason named
+    - [x] each asserted at the second look: revision delivered, marked, first rejection still readable on the trace
+    - [x] no failure path escalates and none retries the reviewer
+    - [x] the per-case record and request log distinguish not-reviewed from accepted, asserted on a run with a dead reviewer
+    - [x] the leak direction tested in both directions
     - [ ] committed
+
+  - Handoff: implementation and checks are staged without a commit. The header and commit
+    item remain open until the human commits, as the milestone checkbox gate requires.
+  - Review correction: a rejected verdict now differs from invalid JSON; reviewer cut-offs
+    keep their type name, adapter details have a separate field, and provider block labels
+    are checked before they can enter that field. The threat model and tests name these cases.
 
 - [ ] **T10 — Injection: containment tested apart from detection**
   - Tool: implementer + VS Code · reviewer: Claude Code.

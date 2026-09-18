@@ -291,8 +291,12 @@ class AnswerTrace(BaseModel):
         reviews: Checked reviewer verdicts in call order, including their drafts and usage.
         review_skipped: Whether an eligible draft finished after reviewer setup or a call
             failed, or the request clock refused a review call.
-        review_failure_reason: Safe error name after a review fault, or
-            ``request_deadline_exhausted`` when the request clock prevents a review call.
+        review_failure_reason: Error type or checked cause for counting skipped reviews;
+            ``request_deadline_exhausted`` names a review the request clock refused.
+        review_failure_message: Full adapter-written error text, when present. Provider
+            exception text is not saved.
+        unreviewed_after_revision: Whether a later checked draft was delivered after its
+            second review failed or could not start.
         deficiency: Typed evidence gap when the graph abstains.
         final_decision: Terminal loop decision: answered, escalated, or abstained.
         escalation_reason: Stable discriminator for a gate, injection, tool,
@@ -311,6 +315,10 @@ class AnswerTrace(BaseModel):
     reviews: list[AnswerReview] = Field(default_factory=list)
     review_skipped: bool = False
     review_failure_reason: str | None = None
+    # why: Existing traces have no adapter message and keep their prior saved JSON shape.
+    review_failure_message: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    # why: Requests without a failed second look keep their prior saved JSON shape.
+    unreviewed_after_revision: bool = Field(default=False, exclude_if=lambda value: value is False)
     deficiency: Deficiency | None = None
     final_decision: Literal["answered", "escalated", "abstained"]
     escalation_reason: EscalationReason | None = None

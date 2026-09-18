@@ -928,8 +928,14 @@ checked chunk ids, per-call usage, and whether the critique was shortened with i
 character count. Completion logs contain counts and the verdict, without the evidence or
 critique text. Invalid replies raise `ReviewResponseError` inside the module. Provider and
 deadline errors also leave the module. The answer graph returns the checked draft and marks
-review skipped. A request-clock refusal uses `request_deadline_exhausted` so request logs can
-count it separately from reviewer faults. A cut-off provider reply raises
+review skipped. If the second look fails, the graph returns the checked revision and keeps
+the first rejection. The trace, saved case, and request log set
+`unreviewed_after_revision` so the delivered revision cannot read as reviewer-approved.
+`review_failure_reason` keeps one cause for counting skips, while
+`review_failure_message` keeps the full adapter-written error when available. Other errors
+retain only their type name. Invalid JSON and an invented verdict have separate causes.
+A request-clock refusal uses `request_deadline_exhausted` so request logs can count it
+separately from reviewer faults. A cut-off provider reply raises
 `LLMTruncationError`, retaining available usage without returning a partial verdict or making
 a larger retry.
 The module checks and returns the verdict; `answer.py` chooses the graph route and limits
@@ -937,7 +943,8 @@ the request to two review calls.
 Checking chunk ids proves that they were retrieved, not that the critique follows from them.
 Prompt escaping keeps section markers inside data, not general instruction detection.
 The [response and critique choices](adr/0033-standalone-reviewer-and-critique-cap.md)
-explain what this callable can return.
+explain what this callable can return. [The reviewer-failure decision](adr/0035-deliver-checked-drafts-when-review-fails.md)
+explains why a checked revision still reaches the caller after a failed second look.
 
 ## Running evaluations and human review
 
@@ -1404,7 +1411,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/request_calls.py`](../src/deploydesk/request_calls.py) - counts draft, repair, and review calls within one request and reads provider token deltas and HTTP-send counts, including calls given more reply room after a cut-off answer. The graph passes the same recorder through generation and repair; terminal traces carry its totals into HTTP logs, eval records, and saved loop cases. Older traces retain unknown counts. Contracts: its docstrings.
 
-- [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a checked draft beside all available chunks and tool results using a separate model client and the request recorder. `answer.py` calls it and routes the returned verdict. It checks verdict fields and cited ids and returns the capped critique with usage and truncation fields. See [answer reviewer in the graph](#answer-reviewer-in-the-graph). Contracts: its docstrings.
+- [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a checked draft beside all available chunks and tool results using a separate model client and the request recorder. `answer.py` calls it and routes the returned verdict. It names an invented verdict separately from invalid JSON, checks cited ids, and returns the capped critique with usage and truncation fields. See [answer reviewer in the graph](#answer-reviewer-in-the-graph). Contracts: its docstrings.
 
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
@@ -1490,6 +1497,7 @@ The diagrams show structure; these records explain the choices behind it.
 - **Model review:** [offline judge](adr/0015-offline-llm-judge.md),
   [standalone reviewer and critique cap](adr/0033-standalone-reviewer-and-critique-cap.md),
   [review routes and call limits](adr/0034-review-after-code-checks.md),
+  [reviewer failures](adr/0035-deliver-checked-drafts-when-review-fails.md),
   [saved evidence](adr/0016-retrieved-set-judge.md),
   [answerer and judge models](adr/0026-answerer-and-judge-models.md), and
   [provider registry](adr/0022-runtime-model-provider-registry.md).

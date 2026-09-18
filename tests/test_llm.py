@@ -209,6 +209,9 @@ def test_anthropic_client_sends_caller_extra_settings_in_the_request_body(
         ([SimpleNamespace(type="refusal")], "refusal", "end_turn", None, None, None),
         ([SimpleNamespace(type="text", text="")], "text", "end_turn", None, None, None),
         ([SimpleNamespace(type="text", text="   ")], "text", "end_turn", None, None, None),
+        ([SimpleNamespace(type="private question@example.com")], "present", "end_turn",
+         None, None, None),
+        ([SimpleNamespace(type="x" * 100)], "present", "end_turn", None, None, None),
         (
             [],
             "no blocks",
@@ -287,6 +290,8 @@ def test_anthropic_client_rejects_an_unreadable_reply_after_recording_usage(
 
     message = str(raised.value)
     assert f"types: {block_type}" in message
+    assert "private question@example.com" not in message
+    assert "x" * 100 not in message
     assert f"stop_reason: {stop_reason}" in message
     if stop_details_category is not None:
         assert f"stop_details.category: {stop_details_category}" in message

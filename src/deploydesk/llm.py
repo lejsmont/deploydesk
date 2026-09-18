@@ -219,8 +219,10 @@ class AnthropicLLMClient:
                 text_blocks.append(text)
         joined_text = "\n".join(text_blocks)
         if not joined_text.strip():
+            # why: Provider block types can be free text, and this error is saved in request records.
             block_types = ", ".join(
-                sorted({str(getattr(block, "type", None)) for block in content})
+                sorted({_safe_provider_label(getattr(block, "type", None)) or "unknown"
+                        for block in content})
             ) or "no blocks"
             stop_details = getattr(response, "stop_details", None)
             if isinstance(stop_details, Mapping):

@@ -24,7 +24,9 @@ from deploydesk.tools import ToolResult
 logger = logging.getLogger(__name__)
 
 ReviewVerdict = Literal["accept", "revise", "insufficient_evidence"]
-ReviewFailureReason = Literal["invalid_reply", "cited_chunk_missing", "usage_unavailable"]
+ReviewFailureReason = Literal[
+    "invalid_reply", "verdict_outside_set", "cited_chunk_missing", "usage_unavailable",
+]
 PROMPT_BOUNDARY_MARKERS = (
     "QUESTION_START", "QUESTION_END",
     "CONTEXT_START", "CONTEXT_END",
@@ -113,9 +115,16 @@ def review_answer(
         raise ReviewResponseError("usage_unavailable")
     try:
         reply = _ReviewReply.model_validate_json(raw_response)
-    except ValidationError:
+    except ValidationError as exc:
         # why: Pydantic diagnostics include model text, which must stay out of saved errors.
-        raise ReviewResponseError("invalid_reply") from None
+        # why: Pydantic calls a verdict outside ReviewVerdict literal_error; the reviewer test pins it.
+        reason: ReviewFailureReason = (
+            "verdict_outside_set" if any(
+                error["loc"] == ("verdict",) and error["type"] == "literal_error"
+                for error in exc.errors(include_input=False, include_context=False)
+            ) else "invalid_reply"
+        )
+        raise ReviewResponseError(reason) from None
     if not reply.critique.strip():
         raise ReviewResponseError("invalid_reply")
     retrieved_ids = {chunk.chunk_id for chunk in chunks}

@@ -207,7 +207,9 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
     run = AnswerRun(
         answer=Answer(text="A specialist can help.", citations=[], confidence=0.0, needs_escalation=True),
         trace=AnswerTrace(
-            retrieved_chunk_ids=[], tool_calls=[], final_decision="escalated",
+            retrieved_chunk_ids=[],
+            tool_calls=[TraceToolCall(name="get_subscription", args={"customer_id": "private-id"})],
+            final_decision="escalated",
             model_calls={"draft": ModelCallTotals(
                 application_calls=2, transport_attempts=3, input_tokens=10,
                 output_tokens=4, unknown_usage_calls=1,
@@ -215,12 +217,16 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
         ),
     )
 
-    def reject_full_trace_dump(*args: object, **kwargs: object) -> None:
-        """Detect accidental serialization of evidence while selecting accounting fields."""
+    original_dump = AnswerTrace.model_dump
 
-        raise AssertionError("request logging serialized the full trace")
+    def check_selected_trace_dump(trace: AnswerTrace, *args: object, **kwargs: object) -> object:
+        """Allow only the optional review fields, never the full trace or tool values."""
 
-    monkeypatch.setattr(AnswerTrace, "model_dump", reject_full_trace_dump)
+        assert not args
+        assert kwargs == {"include": {"review_failure_message", "unreviewed_after_revision"}}
+        return original_dump(trace, **kwargs)
+
+    monkeypatch.setattr(AnswerTrace, "model_dump", check_selected_trace_dump)
     caplog.set_level("INFO", logger="deploydesk.obs")
     log_request_trace(query="Policy question", run=run, latency_ms=1.0)
     payload = json.loads(caplog.records[-1].message)
@@ -229,3 +235,4 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
         "input_tokens": 10, "output_tokens": 4, "unknown_usage_calls": 1,
         "expanded_reply_calls": None,
     }}
+    assert "private-id" not in caplog.text

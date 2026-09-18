@@ -23,8 +23,8 @@ from pydantic import ValidationError
 from deploydesk.config import configured_reviewer_llm_settings
 from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
-from deploydesk.llm import LLMClient, LLMTruncationError, build_llm_client
-from deploydesk.obs import _model_call_metadata, _tool_call_metadata
+from deploydesk.llm import LLMClient, LLMResponseError, LLMTruncationError, build_llm_client
+from deploydesk.obs import _model_call_metadata, _review_optional_metadata, _tool_call_metadata
 from deploydesk.prompting import escape_prompt_boundaries
 from deploydesk.proposals import PostgresProposalStore, ProposalPersistenceError, ProposalStore
 from deploydesk.request_calls import RequestCalls, RequestDeadlineExceeded
@@ -595,6 +595,8 @@ def _answer_run(
     reviews: list[AnswerReview] | None = None,
     review_skipped: bool = False,
     review_failure_reason: str | None = None,
+    review_failure_message: str | None = None,
+    unreviewed_after_revision: bool = False,
 ) -> AnswerRun:
     final_decision: Literal["answered", "escalated", "abstained"]
     if deficiency is not None:
@@ -614,6 +616,8 @@ def _answer_run(
         reviews=reviews or [],
         review_skipped=review_skipped,
         review_failure_reason=review_failure_reason,
+        review_failure_message=review_failure_message,
+        unreviewed_after_revision=unreviewed_after_revision,
         deficiency=deficiency,
         final_decision=final_decision,
         escalation_reason=escalation_reason,
@@ -630,6 +634,7 @@ def _answer_run(
             "review_verdicts": [review.verdict for review in trace.reviews],
             "review_skipped": trace.review_skipped,
             "review_failure_reason": trace.review_failure_reason,
+            **_review_optional_metadata(trace),
             "deficiency_kind": trace.deficiency.kind if trace.deficiency is not None else None,
             "final_decision": trace.final_decision,
             "escalation_reason": trace.escalation_reason,
@@ -1119,6 +1124,8 @@ def _complete_answer(
     validation_verdicts: list[ValidationVerdict], escalation_reason: EscalationReason | None,
     reviews: list[AnswerReview] | None = None,
     *, review_skipped: bool = False, review_failure_reason: str | None = None,
+    review_failure_message: str | None = None,
+    unreviewed_after_revision: bool = False,
 ) -> dict[str, object]:
     """Save the final answer with the call counts and reviews known at this point."""
 
@@ -1127,7 +1134,7 @@ def _complete_answer(
         state["act_observe_iterations"], state["iteration_causes"], validation_verdicts,
         None, escalation_reason, state["calls"].totals,
         state["reviews"] if reviews is None else reviews,
-        review_skipped, review_failure_reason,
+        review_skipped, review_failure_reason, review_failure_message, unreviewed_after_revision,
     )
     return {"answer": answer, "trace": run.trace, "run": run,
             "validation_verdicts": validation_verdicts, "escalation_reason": escalation_reason}
@@ -1258,17 +1265,24 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
     except Exception as exc:
         # why: A review that fails or cannot start must preserve the checked draft and
         # its billed usage; a clock refusal must count separately from a reviewer fault.
+        # why: Only llm.py's response errors have adapter-written messages safe to save.
+        failure_message = str(exc) if isinstance(exc, LLMResponseError) else None
         if isinstance(exc, RequestDeadlineExceeded):
             reason = "request_deadline_exhausted"
         elif isinstance(exc, ReviewResponseError):
             reason = exc.reason
         else:
             reason = type(exc).__name__
-        logger.info("answer_review_skipped", extra={"reason": reason})
+        logger.info("answer_review_skipped", extra={
+            "reason": reason, "review_failure_message": failure_message,
+        })
         return {
             **_complete_answer(
                 state, answer, state["validation_verdicts"], state["escalation_reason"],
                 review_skipped=True, review_failure_reason=reason,
+                review_failure_message=failure_message,
+                # why: A second draft may follow a rewrite or another evidence lookup.
+                unreviewed_after_revision=bool(state["reviews"]),
             ),
             "review_route": "end",
         }

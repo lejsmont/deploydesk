@@ -235,25 +235,29 @@ def test_review_cut_off_reply_raises_without_retry_and_keeps_billed_usage(
     assert not caplog.records
 
 
-@pytest.mark.parametrize("payload", [
-    "not-json", "[]", _reply(verdict="approve"), _reply(verdict=1),
-    _reply(critique=""), _reply(critique="   "), _reply(critique=42),
-    _reply(cited_chunk_ids="piece-a"), _reply(cited_chunk_ids=[42]),
-    _reply(text="A replacement customer answer"),
-    json.dumps({"verdict": "accept", "critique": "No ids field"}),
+@pytest.mark.parametrize("payload,expected_reason", [
+    ("not-json", "invalid_reply"), ("[]", "invalid_reply"),
+    (_reply(verdict="approve"), "verdict_outside_set"),
+    (_reply(verdict=1), "verdict_outside_set"),
+    (_reply(critique=""), "invalid_reply"), (_reply(critique="   "), "invalid_reply"),
+    (_reply(critique=42), "invalid_reply"),
+    (_reply(cited_chunk_ids="piece-a"), "invalid_reply"),
+    (_reply(cited_chunk_ids=[42]), "invalid_reply"),
+    (_reply(text="A replacement customer answer"), "invalid_reply"),
+    (json.dumps({"verdict": "accept", "critique": "No ids field"}), "invalid_reply"),
 ])
-def test_review_invalid_reply_raises_named_error_after_recording_paid_usage(
-    sdk: tuple[LLMClient, Mock, list[object]], payload: str,
+def test_review_rejected_reply_names_cause_after_recording_paid_usage(
+    sdk: tuple[LLMClient, Mock, list[object]], payload: str, expected_reason: str,
 ) -> None:
-    """Bad JSON, fields, or verdicts are review errors and keep their billed tokens."""
+    """Bad JSON and invented verdicts have distinct causes and keep billed tokens."""
 
     client, create, pending = sdk
     pending.append(payload)
     calls = RequestCalls()
     with pytest.raises(ReviewResponseError) as raised:
         review_answer("When is payment due?", CHUNKS, TOOLS, DRAFT, client=client, calls=calls)
-    assert raised.value.reason == "invalid_reply"
-    assert str(raised.value) == "invalid_reply"
+    assert raised.value.reason == expected_reason
+    assert str(raised.value) == expected_reason
     assert create.call_count == 1
     assert calls.totals["review"].input_tokens == 11
     assert calls.totals["review"].output_tokens == 7

@@ -47,6 +47,7 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
                 "review_verdicts": [review.verdict for review in run.trace.reviews],
                 "review_skipped": run.trace.review_skipped,
                 "review_failure_reason": run.trace.review_failure_reason,
+                **_review_optional_metadata(run.trace),
                 "deficiency_kind": (
                     run.trace.deficiency.kind if run.trace.deficiency is not None else None
                 ),
@@ -92,3 +93,10 @@ def _model_call_metadata(trace: AnswerTrace) -> dict[str, dict[str, int | None]]
     if trace.model_calls is None:
         return None
     return {kind: totals.model_dump(mode="json") for kind, totals in trace.model_calls.items()}
+
+
+def _review_optional_metadata(trace: AnswerTrace) -> dict[str, object]:
+    """Read only the optional review fields that the trace itself would save."""
+
+    # why: Dumping the whole trace into logs would copy tool arguments and model-written text.
+    return trace.model_dump(include={"review_failure_message", "unreviewed_after_revision"})
