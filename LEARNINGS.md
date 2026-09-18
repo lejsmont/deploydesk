@@ -1919,3 +1919,33 @@ but `review_failure_reason` now says `request_deadline_exhausted`. That lets req
 separate clock refusals from reviewer faults. Tests pin this at the first and second review;
 the second case keeps its first rejection and delivers the checked revision. ADR-0034 records
 the choice. No paid call or measurement artifact was produced.
+
+
+## 2026-09-18 — Give a revision its own request
+
+The first reviewer route already carried the checked draft and critique back to generation,
+but its prompt appended both to the ordinary answer request. A separate revision request now
+shows the question, all retrieved policy text, account facts, first draft, and critique in
+marked sections. It tells the answer model to check the critique against the evidence. The
+ordinary answer request stays unchanged, so runs without a reviewer keep the same model input.
+
+Tests show a contradictory first draft replaced by a checked answer, a citation-free revision
+stopped before a second review, and a malformed revision repaired without restoring a copied
+section marker. The source check now reads case ids from every dataset and chunk ids from the
+corpus, so a prompt copied from an example fails when those data files grow. The two answer
+requests repeat the JSON shape; changing the answer fields now requires updating both prompts.
+No paid quality run was made for this prompt change.
+
+
+## 2026-09-18 — Keep the commit check open and share the answer shape
+
+Claude Code review found that T8's checked header had replaced its unmet `committed` item
+with a staged-work item. The implementation was ready for review, but no commit had been made.
+The header and original commit item are open again until a person commits the change.
+
+The same review found that the revision request lacked the first draft's instruction to
+answer only from the supplied context. That instruction now appears in both requests. The
+JSON answer shape is one constant used by both requests, correcting the preceding entry's
+warning that a field change would need two prompt edits. The critique test now checks all ten
+section markers, including the two that enclose the critique itself. Case ids shorter than
+four characters are ignored by the source-literal check, as short fixture ids already were.

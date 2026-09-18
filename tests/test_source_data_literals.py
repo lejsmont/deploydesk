@@ -6,9 +6,14 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
+from deploydesk.ingest import load_corpus_chunks
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
-CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+DATASETS_DIR = PROJECT_ROOT / "evals" / "datasets"
+CASES = DATASETS_DIR / "ring1_cases.jsonl"
 FIXTURES_DIR = PROJECT_ROOT / "data" / "fixtures"
 SOURCE_DIR = PROJECT_ROOT / "src"
 MIN_DATA_LITERAL_LENGTH = 4
@@ -36,14 +41,17 @@ def _ids_from_json(value: object) -> set[str]:
 
 
 def _data_literals() -> tuple[str, ...]:
-    """Return corpus filenames, eval case ids, and fixture ids in sorted order."""
+    """Return corpus names and chunk ids, eval case ids, and fixture ids."""
 
     literals = {corpus_file.name for corpus_file in CORPUS_DIR.iterdir() if corpus_file.is_file()}
-    literals.update(
-        json.loads(line)["id"]
-        for line in CASES.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    )
+    literals.update(chunk["chunk_id"] for chunk in load_corpus_chunks(CORPUS_DIR))
+    for dataset in DATASETS_DIR.glob("*.jsonl"):
+        for line in dataset.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                if (isinstance(row, dict) and isinstance(row.get("id"), str)
+                        and len(row["id"]) >= MIN_DATA_LITERAL_LENGTH):
+                    literals.add(row["id"])
     for fixture_file in FIXTURES_DIR.glob("*.json"):
         literals.update(_ids_from_json(json.loads(fixture_file.read_text(encoding="utf-8"))))
     return tuple(sorted(literals))
@@ -102,8 +110,51 @@ def test_source_guard_reports_corpus_name_and_skips_short_or_embedded_ids() -> N
     assert findings == [f"src/fabricated.py:1 — `{corpus_filename}`"]
 
 
+def test_source_guard_skips_short_dataset_case_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A short case id cannot become a match against an ordinary source word."""
+
+    (tmp_path / "cases.jsonl").write_text(
+        '{"id":"do"}\n{"id":"case_long"}\n', encoding="utf-8",
+    )
+    monkeypatch.setattr("tests.test_source_data_literals.DATASETS_DIR", tmp_path)
+
+    literals = _data_literals()
+    assert "do" not in literals
+    assert "case_long" in literals
+
+
+def test_source_guard_catches_case_chunk_invoice_and_customer_ids_in_a_prompt() -> None:
+    """Case, chunk, and account ids in a review prompt must fail the source scan."""
+
+    case_id = json.loads(CASES.read_text(encoding="utf-8").splitlines()[0])["id"]
+    chunk_id = load_corpus_chunks(CORPUS_DIR)[0]["chunk_id"]
+    invoice = json.loads((FIXTURES_DIR / "invoices.json").read_text(encoding="utf-8"))[0]
+    invoice_id = invoice["invoice_id"]
+    customer_id = invoice["customer_id"]
+    source = Path("src/deploydesk/reviewer.py")
+    literals = _data_literals()
+    assert {case_id, chunk_id, invoice_id, customer_id} <= set(literals)
+
+    findings = _data_literal_findings(
+        f'PROMPT = "Review {case_id} carefully."\n'
+        f'CHUNK = "Use {chunk_id}."\n'
+        f'INVOICE = "Check {invoice_id}."\n'
+        f'CUSTOMER = "Ask {customer_id}."',
+        source=source, literals=(case_id, chunk_id, invoice_id, customer_id),
+    )
+
+    assert findings == [
+        f"{source}:1 — `{case_id}`",
+        f"{source}:2 — `{chunk_id}`",
+        f"{source}:3 — `{invoice_id}`",
+        f"{source}:4 — `{customer_id}`",
+    ]
+
+
 def test_source_reads_names_and_ids_from_data_files() -> None:
-    """Assert source code copies no corpus filename, eval case id, or fixture id."""
+    """Assert source, including both review prompts, copies no data names or ids."""
 
     findings = _source_data_literal_findings()
     assert not findings, "src/ copies names or ids from data files:\n" + "\n".join(findings)

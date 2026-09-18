@@ -296,7 +296,7 @@
   - Handoff: implementation items checked; changes staged without a commit. The task
     header and commit item stay open until the human commits.
 
-- [ ] **T7 — Wire it in, and prove every route with a hostile double**
+- [x] **T7 — Wire it in, and prove every route with a hostile double**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Locked:
     - **A `review` node after `validate`.** Code checks run first and decide first.
@@ -314,7 +314,7 @@
     - [x] each code-decided escalation class reaches the caller with no review call, one assertion per class
     - [x] the per-class call counts show at most two reviews and no growth in the generate-side worst case
     - [x] `make improvement-check` green in this commit
-    - [ ] committed
+    - [x] committed
 
   - Implementation: `answer.py` routes checked drafts through `reviewer.py` and saves each
     verdict with its draft, cited ids, revision choice, reason, and usage. A rejected second
@@ -334,12 +334,22 @@
   - Why: a revision told only "that was wrong" repeats itself. This is the part that makes the reviewer useful rather than merely a gate.
   - Locked: a **named revise prompt variant**, not the generate prompt with text appended, because a named variant can be asserted and a concatenation cannot · the critique and the first draft both arrive **verbatim and escaped** · the critique carries no authority in the prompt's framing · the revision is re-checked by the code validator before the second look · **repairs that follow a revision are escaped too**, per T2.
   - Done when (each asserted):
-    - [ ] the revise prompt contains the evidence, the first draft verbatim and the critique verbatim — three separate assertions
-    - [ ] a critique imitating each of the six markers arrives escaped
-    - [ ] a stored self-contradicting draft plus a `revise` double produces a delivered answer that is the revision
-    - [ ] the revision's citations are re-checked, seen failing on a revision that drops one
-    - [ ] the reviewer and revise prompts contain no corpus filename, chunk id, case id, customer id or invoice id — the existing literal check seen failing against a case id added on purpose
+    - [x] the revise prompt contains the evidence, the first draft verbatim and the critique verbatim — three separate assertions
+    - [x] a critique imitating each of the six markers arrives escaped
+    - [x] a stored self-contradicting draft plus a `revise` double produces a delivered answer that is the revision
+    - [x] the revision's citations are re-checked, seen failing on a revision that drops one
+    - [x] the reviewer and revise prompts contain no corpus filename, chunk id, case id, customer id or invoice id — the existing literal check seen failing against a case id added on purpose
     - [ ] committed
+
+  - Implementation: `generate` uses a separate revision prompt with marked question, policy,
+    account facts, checked first draft, and review observation. The observation tells the
+    model what to check but cannot set the graph route. Code checks run again before the
+    second review. Tests cover a corrected contradiction, missing revision citations,
+    marker imitations, and a repair after revision. No paid quality run was made.
+  - Handoff: implementation items are checked and staged without a commit; the header and
+    commit item stay open until the human commits. Claude Code reviewed the first staged diff
+    and reported seven findings, which this follow-up addresses. An earlier internal model
+    review found no issues.
 
 - [ ] **T9 — What happens when the reviewer itself fails**
   - Tool: implementer + VS Code · reviewer: Claude Code.
