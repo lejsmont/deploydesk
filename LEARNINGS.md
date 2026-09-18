@@ -1979,3 +1979,36 @@ adapter text separately and is absent from older and unaffected JSON records. A 
 has its own tested type name, and an invented verdict gets `verdict_outside_set` rather than
 `invalid_reply`. Both request logs read only the trace's optional review fields, with a test
 that rejects any attempt to dump tool arguments. No paid call or quality measurement was made.
+
+
+## 2026-09-18 — Test prompt sections and gate decisions separately
+
+Reviewer evidence and checked drafts can address the reviewer directly. A critique and a
+failed revised reply can do the same to the answer model. Tests now put an instruction and
+each reserved section marker in all four inputs. Removing the escape call made every targeted
+case fail: 16 reviewer evidence and draft cases, 10 critique cases, and 10 revised-reply
+repair cases. Restoring the calls made them pass.
+
+The gate tests use answer and review doubles that would accept a hostile request; both stay
+uncalled for two phrases the gate recognizes. Ordinary refund-policy questions still reach
+review. These checks show which prompt sections stay intact and which request phrases stop
+before a model runs. They cannot show that a model ignores instructions inside a section.
+The pattern list missed the comparison case that says "promise me a refund," so the threat
+model now names that limit. No paid model run or quality measurement was made.
+
+
+## 2026-09-18 — Link every named prompt check and stage the current task record
+
+Claude Code model review found that the injection row named answer-prompt escaping but linked
+only the reviewer and revision tests. It now links the answer prompt and repair tests directly.
+The risk-row test requires a source or test file, while the local-link test checks the whole
+threat-model file, including links after the risk table;
+a broken link there now fails the gate. A link that exists still needs a reader to judge
+whether its test supports the sentence beside it. The committed T9 entry also called a
+Claude Code finding "Human review"; this note corrects that attribution without changing
+the committed record.
+
+The first T10 staging left the already committed T8 and T9 checkboxes unstaged, so the
+staged milestone file did not match Git history. Stage the whole task guide when earlier
+task status has changed since the last commit. The overlapping reviewer marker tests now
+share one instruction-bearing case per marker and input.

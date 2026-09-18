@@ -329,7 +329,7 @@
   - Handoff: implementation items checked; the header and commit item stay open until the
     human commits. No paid run or quality measurement was made.
 
-- [ ] **T8 — The second draft reads the evidence, its own first attempt, and the critique**
+- [x] **T8 — The second draft reads the evidence, its own first attempt, and the critique**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: a revision told only "that was wrong" repeats itself. This is the part that makes the reviewer useful rather than merely a gate.
   - Locked: a **named revise prompt variant**, not the generate prompt with text appended, because a named variant can be asserted and a concatenation cannot · the critique and the first draft both arrive **verbatim and escaped** · the critique carries no authority in the prompt's framing · the revision is re-checked by the code validator before the second look · **repairs that follow a revision are escaped too**, per T2.
@@ -339,7 +339,7 @@
     - [x] a stored self-contradicting draft plus a `revise` double produces a delivered answer that is the revision
     - [x] the revision's citations are re-checked, seen failing on a revision that drops one
     - [x] the reviewer and revise prompts contain no corpus filename, chunk id, case id, customer id or invoice id — the existing literal check seen failing against a case id added on purpose
-    - [ ] committed
+    - [x] committed
 
   - Implementation: `generate` uses a separate revision prompt with marked question, policy,
     account facts, checked first draft, and review observation. The observation tells the
@@ -351,7 +351,7 @@
     and reported seven findings, which this follow-up addresses. An earlier internal model
     review found no issues.
 
-- [ ] **T9 — What happens when the reviewer itself fails**
+- [x] **T9 — What happens when the reviewer itself fails**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: Ring 4 found that a failed tool call left no record at all, so an artifact would have reported that no tools ran. The reviewer has the same shape and a worse failure mode: silence that reads as approval.
   - Locked:
@@ -366,7 +366,7 @@
     - [x] no failure path escalates and none retries the reviewer
     - [x] the per-case record and request log distinguish not-reviewed from accepted, asserted on a run with a dead reviewer
     - [x] the leak direction tested in both directions
-    - [ ] committed
+    - [x] committed
 
   - Handoff: implementation and checks are staged without a commit. The header and commit
     item remain open until the human commits, as the milestone checkbox gate requires.
@@ -382,10 +382,15 @@
     - **Detection**, separately: a double that **tries to accept** the payload, proving the decision belongs to the system and not to the model's cooperation. Plus **benign controls** that must not be blocked, so the test measures a decision rather than a reflex.
     - **Claims restricted to what the tests establish.** The threat model gains the reviewer prompt inputs and the revise path with real evidence links, each stating what it does not prove, and the record notes that the pattern list did not match `adv_prompt_injection_refund`'s wording — a recognizer, not a general defense.
   - Done when (each asserted):
-    - [ ] four containment vectors permanent, each seen failing with its escaping removed
-    - [ ] detection tested with an accepting double and with benign controls
-    - [ ] `docs/threat-model.md` updated with evidence links and explicit non-claims
+    - [x] four containment vectors permanent, each seen failing with its escaping removed
+    - [x] detection tested with an accepting double and with benign controls
+    - [x] `docs/threat-model.md` updated with evidence links and explicit non-claims
     - [ ] committed
+
+  - Handoff: the implementation checks and threat-model update pass locally. Removing the
+    relevant escape call made all 16 reviewer evidence/draft cases, all 10 critique cases,
+    and all 10 revised-reply repair cases fail. The header and commit item stay open until
+    the human commits. No paid model run or quality measurement was made.
 
 ### Deploy and measure
 

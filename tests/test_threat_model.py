@@ -1,7 +1,7 @@
-"""Tests that keep the OWASP LLM threat model complete with live evidence links.
+"""Check source or test links in each OWASP row and local links in the whole file.
 
-These checks can establish that a mitigation cites an existing local path, but
-reviewers must assess whether that path substantively supports the stated claim.
+The row check requires a code or test citation. The file check requires every
+local link to exist. A reviewer judges whether a linked file supports its claim.
 """
 
 from __future__ import annotations
@@ -24,16 +24,25 @@ OWASP_2025_RISKS = (
     "LLM09:2025 Misinformation",
     "LLM10:2025 Unbounded Consumption",
 )
+MARKDOWN_LINK = re.compile(r"\[[^]]+\]\((?P<target>[^)]+)\)")
 LOCAL_EVIDENCE_LINK = re.compile(
     r"\[[^]]+\]\((?P<path>\.\./(?:(?:src|tests)/[^)#]+|pyproject\.toml))(?:#[^)]+)?\)"
 )
 
 
-def test_threat_model_maps_every_owasp_2025_risk_to_existing_local_evidence() -> None:
-    """Assert each current OWASP risk mitigation cites a live local evidence path.
+def _local_link_paths(markdown: str) -> list[str]:
+    """Return linked file paths, omitting web addresses and section anchors."""
 
-    The test intentionally verifies link existence only; reviewing semantic
-    support for the claim is a required human-review responsibility.
+    targets = (match.group("target") for match in MARKDOWN_LINK.finditer(markdown))
+    return [target.split("#", maxsplit=1)[0] for target in targets
+            if not target.startswith(("https://", "http://", "#"))]
+
+
+def test_threat_model_maps_every_owasp_2025_risk_to_local_evidence() -> None:
+    """Assert each current OWASP risk mitigation cites a local evidence path.
+
+    A separate test checks that the file exists; a person judges whether it
+    supports the mitigation claim.
     """
 
     threat_model = THREAT_MODEL.read_text(encoding="utf-8")
@@ -50,10 +59,14 @@ def test_threat_model_maps_every_owasp_2025_risk_to_existing_local_evidence() ->
         evidence_paths = [match.group("path") for match in LOCAL_EVIDENCE_LINK.finditer(cells[2])]
 
         assert evidence_paths, f"{row} mitigation needs a local source or test evidence link"
-        for evidence_path in evidence_paths:
-            assert (THREAT_MODEL.parent / evidence_path).is_file(), (
-                f"{row} links to missing evidence path {evidence_path}"
-            )
+
+
+def test_every_local_threat_model_link_resolves() -> None:
+    """Check file links in the risk table and in the explanatory sections below it."""
+
+    threat_model = THREAT_MODEL.read_text(encoding="utf-8")
+    for path in _local_link_paths(threat_model):
+        assert (THREAT_MODEL.parent / path).is_file(), f"missing threat-model link: {path}"
 
 
 def test_readme_security_section_links_to_the_threat_model() -> None:
