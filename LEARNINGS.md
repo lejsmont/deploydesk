@@ -1885,3 +1885,37 @@ Package tests stay out of this scan. No paid call or measurement artifact was pr
 Removing either adapter's token-limit check made its reviewer cut-off tests fail. Removing
 the loop package from the scan or excluding every file named `reviewer.py` made the loop
 subpackage tests fail. Restoring each change made the selected tests pass.
+
+
+## 2026-09-18 — Review only checked drafts and keep retry causes separate
+
+The answer graph now sends a checked model draft to a separate reviewer when reviewer settings
+are present. `accept` returns the draft. A first `revise` spends one of the request's existing
+draft cycles, while a first `insufficient_evidence` spends one of its search or account-read
+actions. A second review can accept or send the request to the existing refusal step with
+the reviewer's reason. The request runs at most two reviews and still runs at most three
+draft cycles. Code-decided handoffs reach the caller without a reviewer call.
+
+Human review caught two defects in the first wiring. A reviewer evidence request left its
+route name in graph state, so a later citation rejection was counted as another reviewer
+request. The retry helper now clears that route, and a three-search case keeps the two causes
+separate. Reviewer settings were also read outside the error handler, so a missing reviewer
+key raised after the paid draft and lost the request trace. Setup and call failures now return
+the checked draft and record `review_skipped`, a safe error name, and the billed call counts.
+The first review verdict remains saved if the second review fails. The later reviewer-failure
+task still owns tests for each provider failure and its full per-case record.
+
+[ADR-0034](docs/adr/0034-review-after-code-checks.md) records the four review routes, the
+call limits, and why a failed separate reviewer does not replace a checked answer with a refusal.
+No paid run or quality measurement was made while wiring these routes.
+
+
+## 2026-09-18 — Name a review refused by the request clock
+
+Human review found that the broad review error handler recorded `RequestDeadlineExceeded`
+as a reviewer failure. The recorder can refuse a call before sending it when the remaining
+request time is shorter than that client's attempt allowance. The checked draft still returns,
+but `review_failure_reason` now says `request_deadline_exhausted`. That lets request counts
+separate clock refusals from reviewer faults. Tests pin this at the first and second review;
+the second case keeps its first rejection and delivers the checked revision. ADR-0034 records
+the choice. No paid call or measurement artifact was produced.

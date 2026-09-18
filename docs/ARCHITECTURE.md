@@ -383,7 +383,7 @@ flowchart TB
   accDescr: HTTP routes use the answer graph and approval code. The graph uses policy search, read-only account tools, the model client, and proposal storage. The ticket action belongs with approval code. PostgreSQL and the model provider run outside the web service.
   subgraph service ["Web service · one Python process"]
     routes["<b>HTTP routes and access checks</b><br><i>[Python, FastAPI]</i><br>Checks the API key and rate limit.<br>Handles requests and logs results."]
-    agent["<b>Answer graph and answer checks</b><br><i>[Python, LangGraph, Pydantic]</i><br>Selects look-ups and checks citations.<br>Returns an answer or asks for help."]
+    agent["<b>Answer graph and answer checks</b><br><i>[Python, LangGraph, Pydantic]</i><br>Selects look-ups, checks citations,<br>then reviews eligible drafts."]
     proposals["<b>Approval and ticket action</b><br><i>[Python, psycopg, JSON template]</i><br>Saves decisions and action history.<br>Builds only approved ticket results."]
     search["<b>Policy search</b><br><i>[Python, Chroma / psycopg]</i><br>Embeds queries and ranks chunks.<br>Uses local Chroma or PostgreSQL."]
     tools["<b>Read-only account tools</b><br><i>[Python, JSON files]</i><br>Reads invoices and subscriptions.<br>Rejects missing or stale records."]
@@ -415,7 +415,7 @@ arrows between them are Python calls. Only PostgreSQL and the model provider run
 | Component | Where to start reading | What it owns |
 | --- | --- | --- |
 | HTTP routes and access checks | `app.py`, `auth.py`, `obs.py` | Request parsing, shared-key check, request limits, dependency setup, request logs |
-| Answer graph and checks | `answer.py`, `schema.py` | Choosing evidence look-ups, drafting, citation checks, and the final result |
+| Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py` | Choosing evidence look-ups, drafting, citation checks, eligible answer reviews, and the final result |
 | Approval and ticket action | `proposals.py`, `audit.py`, approved-action functions in `tools.py` | Saved requests, decisions, ticket results, and action history |
 | Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, candidate retrieval, and ranking |
 | Read-only account tools | Read-only functions in `tools.py` | Invoice and subscription facts from JSON fixtures |
@@ -446,31 +446,37 @@ graph, including the unused retrieval route explained below.
 ---
 title: Answer graph — from question to checked answer
 ---
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 70}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "curve": "basis", "nodeSpacing": 100, "rankSpacing": 120}}}%%
 flowchart LR
-  %% A single complete graph is preferred here; a few crossings are accepted for readability.
+  %% Review retries and early exits cross other arrows; crossings are not graph steps.
   %% mermaid-c4: allow CROSSING
-  accDescr: The planner selects account reads or policy search, observation counts them and returns to planning, and generation passes a draft to validation. Validation returns an answer, refuses, or requests more evidence.
+  accDescr: The planner selects account reads or policy search, observation counts them and returns to planning, and generation passes a draft to validation. Checked drafts reach review, which can accept, revise, seek more evidence, or refuse.
   gate(gate)
   plan(plan)
-  generate(generate)
-  act_tool(act_tool)
   act_retrieve(act_retrieve)
+  act_tool(act_tool)
   observe(observe)
+  generate(generate)
   validate(validate)
+  review(review)
   abstain(abstain)
   done([answer returned])
   gate -.-> plan
   observe --> plan
   plan -.-> generate
-  plan -. tool .-> act_tool
   plan -. retrieve .-> act_retrieve
-  act_tool -.-> observe
+  plan -. tool .-> act_tool
   act_retrieve -.-> observe
+  act_tool -.-> observe
   generate --> validate
   validate -.-> plan
   validate -. end .-> done
   validate -.-> abstain
+  validate -.-> review
+  review -. end .-> done
+  review -.-> generate
+  review -.-> plan
+  review -.-> abstain
   abstain --> done
   gate -.-> validate
   plan -.-> validate
@@ -482,7 +488,7 @@ flowchart LR
   classDef ending fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   class plan,observe planning
   class act_retrieve,act_tool,generate doing
-  class gate,validate checking
+  class gate,validate,review checking
   class abstain,done ending
 ```
 
@@ -490,9 +496,10 @@ flowchart LR
   chooses an account look-up, a policy search, or answer generation.
 - **The top loop:** a completed look-up goes to `observe`, which counts the work and returns
   to `plan` along the top arrow. The planner reads the collected facts before choosing again.
-- **The right-hand side:** `generate` sends a draft to `validate`. Validation can return the
-  result, send it through `abstain` to record missing evidence, or return to `plan` for another
-  search. Early exits can reach validation without generating a draft.
+- **The right-hand side:** `generate` sends a draft to `validate`. Code checks can return a
+  decision, send it through `abstain`, or request another search. A checked model draft reaches
+  `review`. Review can accept, request one revision, ask for more evidence, or abstain. Early
+  exits reach validation without generating a draft and leave without a review call.
 - **Arrow key:** solid arrows always lead to their destination; dotted arrows are choices
   made by routing code. Where lines cross, there is no extra step or connection.
 - **Colour key:** blue boxes do look-up or drafting work; amber boxes check requests and
@@ -512,8 +519,9 @@ flowchart LR
 | `act_tool` | Read the requested subscription or invoice from the synthetic account files. Keep the facts for the answer. If the read fails, record the failure instead of making up account details. | Success → `observe`; handled failure → `validate`. |
 | `act_retrieve` | Search the policy documents using the planned query. Keep the ranked passages and their ids, so the draft can use them and cite them. | `observe` after the search returns, even if it found no passages. The registered route to `validate` is unused by this step. |
 | `observe` | Count the completed search or account look-up and record why it ran. The facts stay available for the planner's next decision. This box does not call a model. | Back to `plan`. |
-| `generate` | Give the model the question, policy passages, and account facts, then ask for a draft with citations. A model-call failure produces an escalation result. | `validate`. |
-| `validate` | Check the response format and citation ids. Try a permitted response repair when needed. If evidence is missing, request another search while work is still allowed; otherwise record a refusal. A gate stop or tool failure can already supply the result to return. | Retry → `plan`; missing-evidence refusal → `abstain`; finished result → `answer returned`. |
+| `generate` | Give the model the question, policy passages, and account facts, then ask for a draft with citations. A requested revision also receives the previous draft and the review observation as data. A model-call failure produces an escalation result. | `validate`. |
+| `validate` | Check the response format and citation ids. Try a permitted response repair when needed. If evidence is missing, request another search while work is still allowed; otherwise record a refusal. A gate stop or tool failure can already supply the result to return. | Retry → `plan`; missing-evidence refusal → `abstain`; checked draft → `review`; code-decided result → `answer returned`. |
+| `review` | If a separate reviewer is configured, ask it to inspect a checked draft against all retrieved chunks and account facts. A second review accepts or refuses; it cannot start a third review. Without reviewer settings, finish the checked answer. A failed review returns the checked draft with a skip marker. | Accepted, reviewer off, or reviewer failed → `answer returned`; first revision → `generate`; first evidence request → `plan`; rejected second look or exhausted budget → `abstain`. |
 | `abstain` | Record what evidence was missing and prepare a refusal, so the caller knows the system could not answer the question. | `answer returned`. |
 | `answer returned` | Finish this graph run. The result may be a cited answer, a refusal or escalation, or a saved proposal id. This is the exit, not another model call or an approval action. | The HTTP caller receives the answer; the CLI also prints the trace. |
 
@@ -542,6 +550,14 @@ flowchart LR
   the answer. The offline judge and human labels measure that gap.
 - **Retry keeps useful facts:** a retry clears the draft and policy chunks while retaining
   completed tool results. It must gather new evidence before drafting again.
+- **Review eligibility:** a grounded draft or model-chosen handoff reaches `review` after the
+  code checks. Gate, tool, parsing, cut-off, deadline, and action-limit decisions finish first.
+  Reviewer settings are read only after an eligible draft reaches that node.
+- **Review failure:** a reviewer setup or call error returns the answer that passed code checks.
+  The trace and request log mark the review skipped and name the error without copying vendor
+  text. If the first review requested a revision, its verdict remains in the trace when the
+  second review fails. A review call refused by the request clock also returns the checked
+  answer, with `request_deadline_exhausted` as its skip reason and no additional review call.
 - **Failure handling differs by dependency:** tool and model errors have graph escalation paths.
   Retrieval exceptions are not all translated there; the HTTP layer handles selected dependency
   errors. A diagram connection alone does not mean every exception is caught.
@@ -566,12 +582,17 @@ flowchart LR
   call cannot spend the answer's retry allowance.
 - **A fresh draft has its own repair allowance:** after another evidence search, generation can
   happen again. There is no promise of one model call per question.
+- **Review limit:** one checked draft may receive a revision or another evidence search. The
+  next checked draft gets the final review. There are at most two review calls and three draft
+  cycles, with at most one repair call per cycle. A revision consumes one of those draft cycles.
 
 - **Before every model call:** `request_calls.py` checks elapsed time against the configured
   admission deadline, reserving the timeout for every configured SDK attempt. At graph entry,
   settings that leave no room for one call raise `ValueError`; HTTP returns 503. Generation
   and repair share that recorder. Exhaustion goes through
   `validate → abstain` with `request_deadline_exhausted`, rather than retrying evidence.
+  If the clock refuses a review after a checked draft, review returns that draft and records
+  `request_deadline_exhausted` as a review skip. No review call starts or adds to its count.
   SDK inactivity timeouts and retry counts are explicit for every model role. This does not
   interrupt a running call or guarantee a wall-clock completion time; see
   [ADR-0031](adr/0031-request-time-limits-and-model-call-counts.md).
@@ -615,8 +636,10 @@ flowchart LR
 
 - **`Answer`:** answer text, citations, confidence, escalation flag, and an optional proposal id.
 - **`AnswerRun`:** the internal answer plus its trace. The CLI prints both; HTTP returns the answer.
-- **`AnswerTrace`:** retrieval steps, tool outcomes, iteration causes, validation results, and
-  the final decision. Evaluation files also retain the exact retrieved text.
+- **`AnswerTrace`:** retrieval steps, tool outcomes, iteration causes, validation results,
+  each review verdict with its reason, checked draft, revision choice, cited ids and usage,
+  a skipped-review marker and reason, and the final decision. Evaluation files also retain
+  the exact retrieved text.
 - **`ProposalDetail`:** current proposal and time-ordered audit events, read through the proposal route.
 - **`obs.py`:** records request metadata and trace fields. `LOG_ANSWER_TEXT=true` adds the question
   and answer; tool argument values are never copied from the trace. This is not
@@ -639,6 +662,7 @@ sequenceDiagram
     participant observe
     participant generate
     participant validate
+    participant review
   end
   participant Retrieve as retrieve.py + the configured store
   participant LLM as llm.py LLMClient
@@ -659,7 +683,9 @@ sequenceDiagram
   generate->>LLM: question and chunks, each in its own marked-off block
   LLM-->>generate: JSON answer citing chunk ids
   generate->>validate: the draft and the chunks it was given
-  validate-->>Entry: every citation matches a retrieved id, AnswerRun(answered)
+  validate->>review: every citation matches a retrieved id
+  Note over review: no REVIEWER_MODEL is set in this example
+  review-->>Entry: AnswerRun(answered) without a review call
   Entry->>Obs: one JSON log line, text off by default
   Entry-->>User: answer and citations
 ```
@@ -667,7 +693,7 @@ sequenceDiagram
 - **Question:** “Can I get a refund after 40 days on a renewal?”
 - **Evidence:** policy chunks only; no account identifier requires an account look-up.
 - **Result:** a valid cited answer from the model. HTTP logs the internal trace and returns `Answer`.
-- **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → END`.
+- **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → review → END`.
 
 ### Worked request 2: a saved action and later approval
 
@@ -729,6 +755,7 @@ sequenceDiagram
     participant act_retrieve
     participant generate
     participant validate
+    participant review
   end
   participant Tools as tools.py and fixtures
   participant Retrieve as retrieve.py
@@ -751,7 +778,9 @@ sequenceDiagram
   generate->>LLM: prompt carrying chunks and tool results
   LLM-->>generate: JSON answer citing chunk ids
   generate->>validate: the draft and the chunks it was given
-  validate-->>CLI: AnswerRun(answered) with both look-ups in the trace
+  validate->>review: checked draft and both kinds of evidence
+  Note over review: no REVIEWER_MODEL is set in this example
+  review-->>CLI: AnswerRun(answered) with both look-ups in the trace
   CLI-->>User: answer, citations, and trace
 ```
 
@@ -759,7 +788,7 @@ sequenceDiagram
 - **First look-up:** the subscription fixture says the plan is Growth.
 - **Second look-up:** search includes that observed plan name.
 - **Result:** the model receives both policy text and account facts; the CLI prints the answer and trace.
-- **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → END`.
+- **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → review → END`.
 - **Tool-error variant:** a timeout records the failed attempt and skips search and generation.
   Its path is `gate → plan → act_tool → validate → END`.
 
@@ -824,11 +853,71 @@ sequenceDiagram
   on how a particular corpus happens to rank that question.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → plan → act_retrieve → observe → plan → generate → validate → abstain → END`.
 
-### Standalone answer reviewer
+### Worked request 5: a rejecting reviewer stops the answer
 
-[`reviewer.py`](../src/deploydesk/reviewer.py) is callable code with no application caller.
-It is outside the component diagram and answer graph until a later task connects it.
-A direct call sends the question, all retrieved chunks, tool results with their arguments,
+This is the two-review case from [tests/test_answer_review.py](../tests/test_answer_review.py).
+The Python caller supplies one answer client, a separate rejecting reviewer client, and a fixed
+policy passage. The reviewer setting is normally optional; this example injects the client.
+
+```mermaid
+---
+title: Two rejected drafts end with a refusal
+---
+sequenceDiagram
+  actor User
+  participant Caller as Python test caller
+  box transparent answer.py graph
+    participant gate
+    participant plan
+    participant act_retrieve
+    participant observe
+    participant generate
+    participant validate
+    participant review
+    participant abstain
+  end
+  participant Retrieve as fixed policy retriever
+  participant LLM as answer model client
+  participant Reviewer as reviewer model client
+  Note over review: reviewer.py checks verdict fields and cited ids
+
+  User->>Caller: a payment-deadline question
+  Caller->>gate: question and two model clients
+  gate->>plan: ordinary question
+  plan->>act_retrieve: seek policy evidence
+  act_retrieve->>Retrieve: policy query
+  Retrieve-->>act_retrieve: one policy chunk
+  act_retrieve->>observe: store the chunk
+  observe->>plan: one action used
+  plan->>generate: draft from the chunk
+  generate->>LLM: answer prompt
+  LLM-->>generate: first cited draft
+  generate->>validate: check format and citation ids
+  validate->>review: checked draft
+  review->>Reviewer: draft and all available evidence
+  Reviewer-->>review: revise with a reason
+  review->>generate: one revision is allowed
+  generate->>LLM: evidence, first draft, and critique as data
+  LLM-->>generate: second cited draft
+  generate->>validate: check the revised draft
+  validate->>review: checked revision
+  review->>Reviewer: revised draft and evidence
+  Reviewer-->>review: revise again
+  review->>abstain: the second rejection's reason
+  abstain-->>Caller: refusal with both verdicts in the trace
+  Caller-->>User: ask a billing specialist
+```
+
+- **Question:** “When is payment due?”
+- **Evidence:** one fixed chunk says payment is due in ten days.
+- **Result:** the second rejecting verdict sends the checked revision to `abstain`. The caller
+  receives a refusal and a trace with two reviews, two drafts, and the reviewer's reason.
+- **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → review → generate → validate → review → abstain → END`.
+
+### Answer reviewer in the graph
+
+[`reviewer.py`](../src/deploydesk/reviewer.py) is called by `answer.py` after code validation.
+The call sends the question, all retrieved chunks, tool results with their arguments,
 and the structured draft through the shared prompt-marker escape to a reviewer-only client.
 The client comes from `configured_reviewer_llm_settings()` and `build_llm_client()`.
 `RequestCalls` applies its existing time check and records billed tokens on the separate
@@ -837,14 +926,18 @@ The client comes from `configured_reviewer_llm_settings()` and `build_llm_client
 The returned `ReviewResult` can be saved as JSON. It carries the verdict, capped critique,
 checked chunk ids, per-call usage, and whether the critique was shortened with its original
 character count. Completion logs contain counts and the verdict, without the evidence or
-critique text. Invalid replies raise `ReviewResponseError`; provider and deadline errors
-reach the caller unchanged. A cut-off provider reply raises `LLMTruncationError`, retaining
-available usage without returning a partial verdict or making a larger retry.
-This module does not choose a graph route or retry a review.
+critique text. Invalid replies raise `ReviewResponseError` inside the module. Provider and
+deadline errors also leave the module. The answer graph returns the checked draft and marks
+review skipped. A request-clock refusal uses `request_deadline_exhausted` so request logs can
+count it separately from reviewer faults. A cut-off provider reply raises
+`LLMTruncationError`, retaining available usage without returning a partial verdict or making
+a larger retry.
+The module checks and returns the verdict; `answer.py` chooses the graph route and limits
+the request to two review calls.
 Checking chunk ids proves that they were retrieved, not that the critique follows from them.
 Prompt escaping keeps section markers inside data, not general instruction detection.
 The [response and critique choices](adr/0033-standalone-reviewer-and-critique-cap.md)
-explain what this callable can return. No live request behavior or worked graph path changes.
+explain what this callable can return.
 
 ## Running evaluations and human review
 
@@ -1311,7 +1404,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/request_calls.py`](../src/deploydesk/request_calls.py) - counts draft, repair, and review calls within one request and reads provider token deltas and HTTP-send counts, including calls given more reply room after a cut-off answer. The graph passes the same recorder through generation and repair; terminal traces carry its totals into HTTP logs, eval records, and saved loop cases. Older traces retain unknown counts. Contracts: its docstrings.
 
-- [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a draft beside all available chunks and tool results using an injected model client and request recorder. No application code calls it yet. It checks verdict fields and cited ids and returns the capped critique with usage and truncation fields. See [standalone answer reviewer](#standalone-answer-reviewer). Contracts: its docstrings.
+- [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a checked draft beside all available chunks and tool results using a separate model client and the request recorder. `answer.py` calls it and routes the returned verdict. It checks verdict fields and cited ids and returns the capped critique with usage and truncation fields. See [answer reviewer in the graph](#answer-reviewer-in-the-graph). Contracts: its docstrings.
 
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
@@ -1396,6 +1489,7 @@ The diagrams show structure; these records explain the choices behind it.
   [PostgreSQL load records](adr/0020-postgresql-summary-load-record.md).
 - **Model review:** [offline judge](adr/0015-offline-llm-judge.md),
   [standalone reviewer and critique cap](adr/0033-standalone-reviewer-and-critique-cap.md),
+  [review routes and call limits](adr/0034-review-after-code-checks.md),
   [saved evidence](adr/0016-retrieved-set-judge.md),
   [answerer and judge models](adr/0026-answerer-and-judge-models.md), and
   [provider registry](adr/0022-runtime-model-provider-registry.md).

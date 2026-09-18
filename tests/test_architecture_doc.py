@@ -182,17 +182,17 @@ def test_architecture_doc_components_share_one_service_process() -> None:
 
 
 def test_architecture_doc_pins_diagrams_per_workflow() -> None:
-    """Keep one graph, three C4 views, and the nine selected worked sequences."""
+    """Keep one graph, three C4 views, and the ten selected worked sequences."""
 
     text = _doc_text()
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
-        ("Running live requests", 5), ("Running evaluations and human review", 2),
+        ("Running live requests", 6), ("Running evaluations and human review", 2),
         ("Running the self-improvement loop", 1),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
-    assert len(_mermaid_blocks(text)) == 14
+    assert len(_mermaid_blocks(text)) == 15
 
 
 def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> None:
@@ -244,8 +244,8 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
-    assert len(_mermaid_blocks(text)) == 14
-    assert len(scenario_blocks) == 9
+    assert len(_mermaid_blocks(text)) == 15
+    assert len(scenario_blocks) == 10
     for block in scenario_blocks:
         assert "\nsequenceDiagram\n" in block
         assert "alt " not in block
@@ -275,7 +275,7 @@ def test_architecture_doc_agent_graph_matches_compiled_topology() -> None:
     drawn_nodes = set(re.findall(r"^  (\w+)\(", block, flags=re.MULTILINE))
     expected_nodes = set(_build_answer_graph().get_graph().nodes) - {"__start__", "__end__"}
     assert drawn_nodes == expected_nodes | {TERMINAL_NODE}
-    assert len(_graph_edges(block)) == 16
+    assert len(_graph_edges(block)) == 21
     # why: Every graph class needs explicit light text over its dark fill in both themes.
     classes = re.findall(r"^  classDef .+$", block, flags=re.MULTILINE)
     assert len(classes) == 4
@@ -320,6 +320,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         "### Worked request 2: a saved action and later approval",
         "### Worked request 3: account facts followed by policy search",
         "### Worked request 4: a retry still finds no evidence",
+        "### Worked request 5: a rejecting reviewer stops the answer",
         "### Worked evaluation: score the already loaded index",
         "### Worked improvement: correct a renewal-refund answer",
         "### Worked preparation: write, load, then measure summaries",
@@ -331,6 +332,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         ("Question", "First response", "Later request", "What actually changes"),
         ("Question", "First look-up", "Second look-up", "Result"),
         ("Question", "First attempt", "Second attempt", "Why the test matters"),
+        ("Question", "Evidence", "Result"),
         ("Starting point", "Chosen path", "One case shown", "Next reader"),
         ("Saved failure", "First decision", "Second decision", "Measurement", "Meaning check"),
         ("First", "Then", "Finally"),
@@ -345,8 +347,8 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
     assert '**Question:** “Can I get a refund after 40 days on a renewal?”' in sections[0]
 
 
-def test_architecture_doc_worked_requests_pin_four_distinct_paths() -> None:
-    """Keep policy, approval, account-plus-policy, and missing-evidence retry examples."""
+def test_architecture_doc_worked_requests_pin_five_distinct_paths() -> None:
+    """Keep policy, approval, account, retry, and rejected-review examples."""
 
     text = _doc_text()
     assert re.findall(r"Its path is `([^`]+)`", text) == [
@@ -354,12 +356,14 @@ def test_architecture_doc_worked_requests_pin_four_distinct_paths() -> None:
     ]
     paths = _GRAPH_PATH_PATTERN.findall(text)
     assert paths == [
-        "gate → plan → act_retrieve → observe → plan → generate → validate → END",
+        "gate → plan → act_retrieve → observe → plan → generate → validate → review → END",
         "gate → validate → END",
         "gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → "
-        "generate → validate → END",
+        "generate → validate → review → END",
         "gate → plan → act_retrieve → observe → plan → generate → validate → plan → "
         "act_retrieve → observe → plan → generate → validate → abstain → END",
+        "gate → plan → act_retrieve → observe → plan → generate → validate → review → "
+        "generate → validate → review → abstain → END",
     ]
 
 
@@ -516,7 +520,7 @@ def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
-    """Draw modules used by workflows and describe the standalone reviewer separately."""
+    """Draw the review module with the other modules used by live workflows."""
 
     # why: Only rendered labels count; comments and accessibility text cannot hide missing files.
     visible = "\n".join(
@@ -540,16 +544,9 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         path.relative_to(PROJECT_ROOT).as_posix() for path in modules
         if path.name != "__init__.py"
     } | {"src/migrate_pgvector.py"}
-    # why: T6 adds callable review code with no workflow caller; its no-caller test checks both
-    # packages. Keep it documented outside request sequences until the graph calls it.
-    standalone = "src/deploydesk/reviewer.py"
     reference = _section(_doc_text(), "Module reference")
-    flow = _section(_doc_text(), "Running live requests").split("### Standalone answer reviewer\n", 1)[1]
-    assert f"../{standalone}" in reference
-    assert f"../{standalone}" in flow
-    assert "no application caller" in flow
-    assert standalone not in mentioned
-    expected.remove(standalone)
+    assert "../src/deploydesk/reviewer.py" in reference
+    assert "answer.py` calls it" in reference
     assert expected - mentioned == set(), f"modules missing from diagrams: {expected - mentioned}"
 
 

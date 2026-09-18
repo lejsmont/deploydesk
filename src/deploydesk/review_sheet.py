@@ -113,7 +113,7 @@ def _case(row: dict[str, Any]) -> dict[str, Any]:
         "tool_calls": [call.model_dump() for call in trace.tool_calls],
         "tool_evidence": row.get("tool_evidence"),
         "final_decision": trace.final_decision, "escalation_reason": trace.escalation_reason,
-        # why: The live reviewer has no schema yet; keep optional saved reviews verbatim.
+        # why: Keep the saved review detail from the trace for a person's evidence reading.
         "reviews": row["trace"].get("reviews"),
     }
 

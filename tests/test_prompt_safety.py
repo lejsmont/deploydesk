@@ -16,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROMPT_BUILDERS = {
     ("improvement_loop/judge.py", "_meaning_prompt"),
     ("src/deploydesk/answer.py", "_build_prompt"),
+    ("src/deploydesk/answer.py", "_build_revise_prompt"),
     ("src/deploydesk/answer.py", "_retry_prompt"),
     ("src/deploydesk/chunk_summaries.py", "_summary_prompt"),
     ("src/deploydesk/judge.py", "_build_prompt"),
@@ -236,6 +237,8 @@ def test_prompt_builders_escape_every_model_output_reference() -> None:
     assert builders == PROMPT_BUILDERS
     assert model_output_references == {
         ("improvement_loop/judge.py", "_meaning_prompt", "source_result.answer_text"),
+        ("src/deploydesk/answer.py", "_build_revise_prompt", "draft"),
+        ("src/deploydesk/answer.py", "_build_revise_prompt", "critique"),
         ("src/deploydesk/answer.py", "_retry_prompt", "raw_response"),
         ("src/deploydesk/judge.py", "_build_prompt", "source_result.answer_text"),
         ("src/deploydesk/judge.py", "_retry_prompt", "raw_response"),

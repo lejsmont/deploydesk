@@ -44,6 +44,9 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
                 "act_observe_iterations": run.trace.act_observe_iterations,
                 "iteration_causes": run.trace.iteration_causes,
                 "validation_verdicts": run.trace.validation_verdicts,
+                "review_verdicts": [review.verdict for review in run.trace.reviews],
+                "review_skipped": run.trace.review_skipped,
+                "review_failure_reason": run.trace.review_failure_reason,
                 "deficiency_kind": (
                     run.trace.deficiency.kind if run.trace.deficiency is not None else None
                 ),

@@ -20,7 +20,7 @@ from deploydesk.llm import LLMUsage
 from deploydesk.retrieval.store import DocumentStatus
 
 MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
-IterationCause = Literal["planner_fetch", "validator_rejection"]
+IterationCause = Literal["planner_fetch", "validator_rejection", "review_evidence_request"]
 RetrievalScoreMethod = Literal["reciprocal_rank_fusion"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
 EscalationReason = Literal[
@@ -39,6 +39,7 @@ EscalationReason = Literal[
     "answer_truncated",
     "llm_client_error",
     "model_chosen",
+    "review_rejected",
 ]
 ToolOutcome = Literal["ok", "not_found", "ambiguous", "stale", "unavailable", "timeout"]
 ProposalStatus = Literal["pending", "rejected", "executed"]
@@ -251,6 +252,26 @@ class ModelCallTotals(BaseModel):
     expanded_reply_calls: int | None = Field(default=None, ge=0)
 
 
+class AnswerReview(BaseModel):
+    """One review decision saved when the reviewer returns a checked verdict.
+
+    Attributes:
+        verdict: Reviewer route requested for this draft.
+        reason: Capped critique returned by the reviewer.
+        reviewed_draft: Exact structured draft sent for review.
+        revision_requested: Whether this verdict sent the graph to another draft.
+        cited_chunk_ids: Retrieved chunks named in the critique.
+        usage: Billed tokens for this review call.
+    """
+
+    verdict: Literal["accept", "revise", "insufficient_evidence"]
+    reason: str
+    reviewed_draft: Answer
+    revision_requested: bool
+    cited_chunk_ids: list[str]
+    usage: LLMUsage
+
+
 class AnswerTrace(BaseModel):
     """Execution trace for one support-answer loop.
 
@@ -267,6 +288,11 @@ class AnswerTrace(BaseModel):
             ``validator_rejection`` marks a validator-driven retry rather than
             ordinary planner work.
         validation_verdicts: Structural validator outcomes in graph order.
+        reviews: Checked reviewer verdicts in call order, including their drafts and usage.
+        review_skipped: Whether an eligible draft finished after reviewer setup or a call
+            failed, or the request clock refused a review call.
+        review_failure_reason: Safe error name after a review fault, or
+            ``request_deadline_exhausted`` when the request clock prevents a review call.
         deficiency: Typed evidence gap when the graph abstains.
         final_decision: Terminal loop decision: answered, escalated, or abstained.
         escalation_reason: Stable discriminator for a gate, injection, tool,
@@ -282,6 +308,9 @@ class AnswerTrace(BaseModel):
     act_observe_iterations: int = Field(default=0, ge=0)
     iteration_causes: list[IterationCause] = Field(default_factory=list)
     validation_verdicts: list[ValidationVerdict] = Field(default_factory=list)
+    reviews: list[AnswerReview] = Field(default_factory=list)
+    review_skipped: bool = False
+    review_failure_reason: str | None = None
     deficiency: Deficiency | None = None
     final_decision: Literal["answered", "escalated", "abstained"]
     escalation_reason: EscalationReason | None = None

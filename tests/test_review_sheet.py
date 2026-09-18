@@ -28,7 +28,15 @@ def _artifact(tmp_path: Path) -> Path:
     row["trace"]["retrieval_steps"][0]["hits"].append(other)
     row["trace"]["tool_calls"] = [{"name": "get_invoice", "args": {"invoice_id": "sample"}, "outcome": "ok"}]
     row["tool_evidence"] = [{"name": "get_invoice", "args": {"invoice_id": "sample"}, "outcome": "ok", "data": {"amount_due_cents": 12345}}]
-    row["trace"]["reviews"] = [{"verdict": "revise", "critique": "Stored critique"}]
+    row["trace"]["reviews"] = [{
+        "verdict": "revise", "reason": "Stored critique",
+        "reviewed_draft": {
+            "text": row["answer_text"], "citations": row["citations"],
+            "confidence": row["answer_confidence"], "needs_escalation": row["needs_escalation"],
+        },
+        "revision_requested": True, "cited_chunk_ids": [],
+        "usage": {"input_tokens": 11, "output_tokens": 7},
+    }]
     fresh = {"case_id": "fresh", "question": "Fresh question", "defect_class": "false_premise",
              "runner": "product_live", "answer": {"text": "Fresh answer", "confidence": .9,
              "needs_escalation": False, "citations": row["citations"]}, "trace": row["trace"],
@@ -57,7 +65,7 @@ def test_sheet_preserves_all_saved_chunks_tools_and_optional_reviews(tmp_path: P
     assert case["chunks"][0]["text"].endswith("Evidence. " * 500)
     assert [hit["cited"] for hit in case["chunks"]] == [True, False]
     assert case["tool_evidence"][0]["data"] == {"amount_due_cents": 12345}
-    assert case["reviews"] == [{"verdict": "revise", "critique": "Stored critique"}]
+    assert case["reviews"] == json.loads(artifact.read_text().splitlines()[0])["trace"]["reviews"]
     assert case["answer"]["text"] == json.loads(artifact.read_text().splitlines()[0])["answer_text"]
     assert '<script>window.pwned' not in sheet.read_text()
 

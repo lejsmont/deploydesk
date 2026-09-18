@@ -265,7 +265,7 @@
 
 ### The reviewer
 
-- [ ] **T6 — The reviewer as a callable module, with nothing calling it**
+- [x] **T6 — The reviewer as a callable module, with nothing calling it**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: parity-first. The store interface came before pgvector and the graph port came before chaining, so each change could be measured separately.
   - Locked: a new module exposing one function taking the question, the chunks, the tool results and the draft, returning verdict, critique, cited ids and usage · the critique is length-capped in settings, because it flows into a prompt, then a trace, then a per-case record, then eventually a page · a reply missing its billed-token counts stops the client, as `llm.py` already does · reviewer usage is recorded as **its own line**, so the after-run's extra cost is reported separately rather than folded into the product total · the prompt marks question, chunks, tool results and draft as data through the **existing** helper.
@@ -276,7 +276,7 @@
     - [x] cited ids not present in the retrieved set are rejected by checking the retrieved set
     - [x] `.env.example` and the README variable table carry every new name, marked optional
     - [x] `product_mock` values in the eval tests are unchanged
-    - [ ] committed
+    - [x] committed
 
   - Implementation complete: `reviewer.py` takes an injected client and request recorder.
     It returns serializable verdict, critique, chunk ids, per-call usage, original critique
@@ -307,14 +307,27 @@
     - Trace records verdict, reason, reviewed draft, revision flag, cited ids and usage, at the moment each happens.
     - **The doc gates bite here.** A new node changes the pinned node and edge counts in the graph topology test, the drawn-edge count, the router-destination gloss, the per-node decision gloss, the scenario lifelines, the diagram block count and the module map. Budget every one of those into this commit.
   - Done when (each asserted):
-    - [ ] a hostile double produces exactly one revision then abstains, asserted through the real terminal node
-    - [ ] removing the abstain edge fails a test
-    - [ ] `insufficient_evidence` returns to `plan` and spends the existing budget; at budget it abstains instead
-    - [ ] a draft failing code checks reaches no reviewer call, proven by asserting the client was not invoked
-    - [ ] each code-decided escalation class reaches the caller with no review call, one assertion per class
-    - [ ] the per-class call counts show at most two reviews and no growth in the generate-side worst case
-    - [ ] `make improvement-check` green in this commit
+    - [x] a hostile double produces exactly one revision then abstains, asserted through the real terminal node
+    - [x] removing the abstain edge fails a test
+    - [x] `insufficient_evidence` returns to `plan` and spends the existing budget; at budget it abstains instead
+    - [x] a draft failing code checks reaches no reviewer call, proven by asserting the client was not invoked
+    - [x] each code-decided escalation class reaches the caller with no review call, one assertion per class
+    - [x] the per-class call counts show at most two reviews and no growth in the generate-side worst case
+    - [x] `make improvement-check` green in this commit
     - [ ] committed
+
+  - Implementation: `answer.py` routes checked drafts through `reviewer.py` and saves each
+    verdict with its draft, cited ids, revision choice, reason, and usage. A rejected second
+    look reaches `abstain`; missing reviewer settings leave review off. Reviewer setup and call
+    failures return the checked answer with a skip marker. The graph, sequences, module map,
+    README, and ADR-0034 describe the new path.
+  - Review correction: clear the prior review route before a validator-driven retry so the
+    third action gets its own cause. Reviewer settings now enter the same error handler as
+    its model call, retaining the paid draft and its trace on failure. A review refused by
+    the request clock has `request_deadline_exhausted` as its skip reason at either look,
+    distinct from reviewer faults; the attempted review adds no call count.
+  - Handoff: implementation items checked; the header and commit item stay open until the
+    human commits. No paid run or quality measurement was made.
 
 - [ ] **T8 — The second draft reads the evidence, its own first attempt, and the critique**
   - Tool: implementer + VS Code · reviewer: Claude Code.

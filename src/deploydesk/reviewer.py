@@ -1,7 +1,7 @@
-"""Review one draft beside its evidence without running or routing the answer graph.
+"""Review one draft beside its evidence without choosing an answer-graph route.
 
 The caller supplies a model client and request call recorder. Only the review total
-receives billed usage. No application module calls this reviewer yet.
+receives billed usage. The answer graph calls this after its code checks pass.
 """
 
 from __future__ import annotations

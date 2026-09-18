@@ -540,7 +540,7 @@ def configured_reviewer_llm_settings() -> LLMSettings | None:
         ValueError: A selected reviewer has no key, invalid reply room, or invalid JSON.
 
     Assumes:
-        Reading these settings does not enable review in the answer graph.
+        The answer graph reads these settings only after an eligible draft passes code checks.
     """
 
     if not _configured_optional_text("REVIEWER_MODEL"):

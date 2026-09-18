@@ -1,0 +1,373 @@
+"""Exercise review routing through the compiled answer graph with rejecting clients."""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import get_args
+
+import pytest
+
+import deploydesk.answer as answer_module
+from deploydesk.answer import answer_with_trace
+from deploydesk.llm import LLMUsage
+from deploydesk.obs import log_request_trace
+from deploydesk.retrieve import Chunk
+from deploydesk.schema import Answer, EscalationReason
+
+
+class ScriptedClient:
+    """Return only scripted replies and count each model send and its known usage."""
+
+    def __init__(self, replies: list[str | Exception]) -> None:
+        """Keep replies in call order so an unexpected extra send fails the test."""
+
+        self.replies = replies
+        self.prompts: list[str] = []
+        self.transport_attempts = 0
+        self.usage = LLMUsage(input_tokens=0, output_tokens=0)
+
+    def generate(self, prompt: str) -> str:
+        """Return one reply while recording a distinct known token delta."""
+
+        assert self.replies, "the graph made an unexpected model call"
+        self.prompts.append(prompt)
+        self.transport_attempts += 1
+        self.usage = LLMUsage(
+            input_tokens=self.usage.input_tokens + 11,
+            output_tokens=self.usage.output_tokens + 7,
+        )
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def _draft(*, citation: str = "policy-a", text: str = "Payment is due in ten days.") -> str:
+    """Return one structurally valid answer for a fixed retrieved passage."""
+
+    return json.dumps({
+        "text": text,
+        "citations": [{"doc_id": "policy", "chunk_id": citation}],
+        "confidence": 0.8,
+        "needs_escalation": False,
+    })
+
+
+def _review(verdict: str, *, reason: str = "The draft misses a support condition.") -> str:
+    """Return a reviewer JSON reply whose decision is independent of case labels."""
+
+    return json.dumps({"verdict": verdict, "critique": reason, "cited_chunk_ids": []})
+
+
+def _retrieve(_question: str, _k: int, _path: Path) -> list[Chunk]:
+    """Return the same evidence on every planned lookup."""
+
+    return [Chunk(doc_id="policy", chunk_id="policy-a", text="Payment is due in ten days.", score=1)]
+
+
+def test_hostile_review_revises_once_then_reaches_terminal_abstain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A second hostile verdict cannot deliver either unchecked draft or loop again."""
+
+    terminal_calls: list[str] = []
+    real_abstain = answer_module._abstain_node
+
+    def observed_abstain(state: answer_module._AnswerGraphState) -> dict[str, object]:
+        """Delegate to the real terminal node while recording that it ran."""
+
+        terminal_calls.append(state["deficiency"].detail if state["deficiency"] else "missing")
+        return real_abstain(state)
+
+    monkeypatch.setattr(answer_module, "_abstain_node", observed_abstain)
+    monkeypatch.setattr(answer_module, "_ANSWER_GRAPH", answer_module._build_answer_graph())
+    answerer = ScriptedClient([_draft(), _draft(text="Still wrong.")])
+    reviewer = ScriptedClient([_review("revise"), _review("revise", reason="Still unsupported.")])
+
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+
+    assert terminal_calls == ["Still unsupported."]
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.detail == "Still unsupported."
+    assert run.trace.escalation_reason == "review_rejected"
+    assert [review.verdict for review in run.trace.reviews] == ["revise", "revise"]
+    assert [review.revision_requested for review in run.trace.reviews] == [True, False]
+    assert [review.reviewed_draft.text for review in run.trace.reviews] == [
+        "Payment is due in ten days.", "Still wrong.",
+    ]
+    assert all(review.usage == LLMUsage(input_tokens=11, output_tokens=7)
+               for review in run.trace.reviews)
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 2
+    assert run.trace.model_calls["review"].application_calls == 2
+    assert "Still unsupported." not in run.answer.text
+
+
+def test_review_abstain_edge_is_registered() -> None:
+    """Removing the review-to-abstain edge breaks the pinned compiled topology."""
+
+    edges = {(edge.source, edge.target) for edge in answer_module._ANSWER_GRAPH.get_graph().edges}
+    assert ("review", "abstain") in edges
+
+
+def test_review_accepts_first_checked_draft() -> None:
+    """An accepted first draft reaches the caller with one recorded review."""
+
+    answerer = ScriptedClient([_draft()])
+    reviewer = ScriptedClient([_review("accept")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+
+    assert run.trace.final_decision == "answered"
+    assert run.trace.review_skipped is False
+    assert [review.verdict for review in run.trace.reviews] == ["accept"]
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["review"].application_calls == 1
+
+
+def test_insufficient_review_fetches_again_then_accepts() -> None:
+    """An evidence objection spends an existing lookup before the second review."""
+
+    answerer = ScriptedClient([_draft(), _draft()])
+    reviewer = ScriptedClient([_review("insufficient_evidence"), _review("accept")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+
+    assert run.trace.final_decision == "answered"
+    assert run.trace.act_observe_iterations == 2
+    assert run.trace.iteration_causes == ["planner_fetch", "review_evidence_request"]
+    assert [review.verdict for review in run.trace.reviews] == ["insufficient_evidence", "accept"]
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["review"].application_calls == 2
+
+
+def test_insufficient_review_at_action_limit_abstains_without_another_lookup() -> None:
+    """The same objection at the existing action cap uses the terminal abstain."""
+
+    answerer = ScriptedClient([_draft()])
+    reviewer = ScriptedClient([_review("insufficient_evidence", reason="A needed fact is missing.")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve, max_steps=1,
+    )
+
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.detail == "A needed fact is missing."
+    assert run.trace.act_observe_iterations == 1
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["review"].application_calls == 1
+
+
+def test_validator_retry_after_review_evidence_request_gets_its_own_cause() -> None:
+    """A later citation rejection must not inherit the reviewer's earlier retry label."""
+
+    answerer = ScriptedClient([_draft(), _draft(citation="never-retrieved"), _draft()])
+    reviewer = ScriptedClient([_review("insufficient_evidence"), _review("accept")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve, max_parse_attempts=1,
+    )
+
+    assert run.trace.final_decision == "answered"
+    assert run.trace.iteration_causes == [
+        "planner_fetch", "review_evidence_request", "validator_rejection",
+    ]
+    assert "validator_rejection" in run.trace.validation_verdicts
+    assert len(run.trace.reviews) == 2
+
+
+def test_reviewer_setup_failure_returns_checked_answer_with_skip_in_trace_and_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A missing reviewer key cannot lose the draft or turn its answer into a 503."""
+
+    def missing_key() -> None:
+        """Raise the same settings failure as a configured reviewer without its key."""
+
+        raise ValueError("REVIEWER_API_KEY is required when REVIEWER_MODEL is set")
+
+    monkeypatch.setattr(answer_module, "configured_reviewer_llm_settings", missing_key)
+    answerer = ScriptedClient([_draft()])
+    run = answer_with_trace("When is payment due?", client=answerer, retriever=_retrieve)
+    with caplog.at_level(logging.INFO, logger="deploydesk.obs"):
+        log_request_trace(query="When is payment due?", run=run, latency_ms=1)
+
+    assert run.trace.final_decision == "answered"
+    assert run.trace.review_skipped is True
+    assert run.trace.review_failure_reason == "ValueError"
+    assert run.trace.reviews == []
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 1
+    assert run.trace.model_calls["review"].application_calls == 0
+    logged = json.loads(caplog.records[-1].message)
+    assert logged["review_skipped"] is True
+    assert logged["review_failure_reason"] == "ValueError"
+    assert logged["model_calls"]["draft"]["application_calls"] == 1
+
+
+def test_second_review_transport_failure_delivers_checked_revision() -> None:
+    """A failed second look keeps the first rejection but does not refuse the revision."""
+
+    answerer = ScriptedClient([_draft(), _draft(text="Revised answer.")])
+    reviewer = ScriptedClient([_review("revise"), TimeoutError("private provider text")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+
+    assert run.answer.text == "Revised answer."
+    assert run.trace.final_decision == "answered"
+    assert run.trace.review_skipped is True
+    assert run.trace.review_failure_reason == "TimeoutError"
+    assert [review.verdict for review in run.trace.reviews] == ["revise"]
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["review"].application_calls == 2
+
+
+@pytest.mark.parametrize("second_look", [False, True])
+def test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, second_look: bool,
+) -> None:
+    """An unstarted review keeps the checked draft and names the exhausted request clock."""
+
+    import deploydesk.request_calls as calls_module
+    from deploydesk.config import LLMTimeoutSettings
+
+    monkeypatch.setenv("REQUEST_DEADLINE_SECONDS", "120")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "1")
+    now = [0.0]
+    monkeypatch.setattr(calls_module, "monotonic", lambda: now[0])
+    answerer = ScriptedClient([_draft(), _draft(text="Checked revision.")])
+    reviewer = ScriptedClient([_review("revise")])
+    reviewer.timeouts = LLMTimeoutSettings(timeout_seconds=70, max_retries=0)
+    answerer_generate = answerer.generate
+    reviewer_generate = reviewer.generate
+
+    def timed_answerer(prompt: str) -> str:
+        """Leave less time than the reviewer needs after the first draft when requested."""
+
+        reply = answerer_generate(prompt)
+        if not second_look:
+            now[0] = 51.0
+        return reply
+
+    def timed_reviewer(prompt: str) -> str:
+        """Leave room for a revision but not for the second review."""
+
+        reply = reviewer_generate(prompt)
+        now[0] = 51.0
+        return reply
+
+    monkeypatch.setattr(answerer, "generate", timed_answerer)
+    monkeypatch.setattr(reviewer, "generate", timed_reviewer)
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+    with caplog.at_level(logging.INFO, logger="deploydesk.obs"):
+        log_request_trace(query="When is payment due?", run=run, latency_ms=1)
+
+    assert run.trace.final_decision == "answered"
+    assert run.answer.text == ("Checked revision." if second_look else "Payment is due in ten days.")
+    assert run.trace.review_skipped is True
+    assert run.trace.review_failure_reason == "request_deadline_exhausted"
+    assert [review.verdict for review in run.trace.reviews] == (["revise"] if second_look else [])
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["review"].application_calls == (1 if second_look else 0)
+    assert len(reviewer.prompts) == (1 if second_look else 0)
+    logged = json.loads(caplog.records[-1].message)
+    assert logged["review_failure_reason"] == "request_deadline_exhausted"
+    assert logged["model_calls"]["review"]["application_calls"] == (1 if second_look else 0)
+
+
+def test_invalid_citations_reach_no_review_call() -> None:
+    """A draft rejected by the code validator cannot ask the reviewer for approval."""
+
+    answerer = ScriptedClient([_draft(citation="never-retrieved")])
+    reviewer = ScriptedClient([_review("accept")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve, max_steps=1, max_parse_attempts=1,
+    )
+
+    assert run.trace.final_decision == "abstained"
+    assert reviewer.prompts == []
+    assert run.trace.reviews == []
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["review"].application_calls == 0
+
+
+CODE_ESCALATIONS = (
+    "gate", "off_allowlist_tool_solicitation", "encoded_state_changing_payload",
+    "tool_lookup_failed", "tool_timeout", "tool_unavailable", "tool_not_found",
+    "tool_ambiguous", "tool_data_stale", "action_limit", "parse_budget_exhausted",
+    "answer_truncated", "llm_client_error",
+)
+
+
+@pytest.mark.parametrize("reason", CODE_ESCALATIONS)
+def test_each_code_escalation_reaches_caller_without_review(
+    reason: EscalationReason, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every current code-owned reason wins before the reviewer can be called."""
+
+    assert set(CODE_ESCALATIONS) == set(get_args(EscalationReason)) - {
+        "model_chosen", "review_rejected",
+    }
+    answerer = ScriptedClient([_draft()])
+    reviewer = ScriptedClient([_review("revise")])
+
+    def code_decision(**_kwargs: object) -> answer_module._GeneratedAnswerValidation:
+        """Stand in for each code-owned source while retaining the compiled route."""
+
+        return {
+            "answer": Answer(text="A person needs to handle this request.", citations=[],
+                             confidence=0, needs_escalation=True),
+            "deficiency": None,
+            "escalation_reason": reason,
+        }
+
+    monkeypatch.setattr(answer_module, "_validate_generated_answer", code_decision)
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+
+    assert run.answer.needs_escalation
+    assert run.trace.escalation_reason == reason
+    assert reviewer.prompts == []
+    assert run.trace.reviews == []
+
+
+def test_review_counts_stay_within_two_and_generation_within_existing_six_calls() -> None:
+    """A revision plus a validator retry still uses at most three draft cycles."""
+
+    answerer = ScriptedClient([
+        "bad JSON", _draft(),
+        "bad JSON", _draft(citation="never-retrieved"),
+        "bad JSON", _draft(text="Third checked draft."),
+    ])
+    reviewer = ScriptedClient([_review("revise"), _review("revise")])
+    run = answer_with_trace(
+        "When is payment due?", client=answerer, reviewer_client=reviewer,
+        retriever=_retrieve,
+    )
+
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 3
+    assert run.trace.model_calls["repair"].application_calls == 3
+    assert run.trace.model_calls["review"].application_calls == 2
+    assert len(run.trace.reviews) == 2

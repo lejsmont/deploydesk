@@ -432,7 +432,9 @@ def test_review_caller_scan_checks_loop_subpackages_and_same_named_files(
     assert _reviewer_callers(tmp_path) == [str(caller)]
 
 
-def test_review_has_no_application_caller() -> None:
-    """Keep reviewer imports and named calls out of both production packages."""
+def test_review_has_only_answer_graph_as_application_caller() -> None:
+    """Keep the one reviewer import and one call in the graph, outside the offline loop."""
 
-    assert _reviewer_callers(Path(__file__).resolve().parents[1]) == []
+    callers = _reviewer_callers(Path(__file__).resolve().parents[1])
+    assert set(callers) == {str(Path(__file__).resolve().parents[1] / "src/deploydesk/answer.py")}
+    assert len(callers) == 2
