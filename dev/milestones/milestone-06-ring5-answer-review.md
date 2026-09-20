@@ -394,7 +394,7 @@
 
 ### Deploy and measure
 
-- [ ] **T11 — Cut over to the measured search configuration (human-run)**
+- [x] **T11 — Cut over to the measured search configuration (human-run)**
   - Tool: you — every command here is billable or touches cloud resources · implementer prepares, reviewer checks the prepared command.
   - Why: the deployed service runs **hash embeddings** while every published quality number came from **local embeddings with chunk summaries**, so the deployed system is not the measured system. The review's warning is confirmed and sharper than it guessed: the two modes have **different vector dimensions**, ingest **drops and recreates** the table with no generation or namespace, and the image **neither bakes nor downloads** the model — the build runs ingest with the variable unset, so hash mode is baked in and the model has never been fetched.
   - Locked:
@@ -407,14 +407,14 @@
     - **The README caveat stays until a check earns its removal.** It says the integration target does not cover the deployed search configuration; that remains true until something actually verifies parity. My earlier done-when had this backwards.
     - **Expect the latency to rise.** Ring 3 measured local CPU inference roughly doubling Chroma p50. Publish what comes back.
   - Done when (each asserted):
-    - [ ] the rollback drill is completed and written down **before** the cutover
-    - [ ] a cold start answers with no outbound model-download traffic
-    - [ ] readiness fails on an empty index and on a load whose identity does not match, both seen failing
-    - [ ] the load record's stored values match the file that was loaded, read back from the deployed store
-    - [ ] missing key rejected, the budget still returns 429, one completed request carries its question and answer text
-    - [ ] **p50 and cost per request re-measured** by the 21-request method in a new dated report naming vendor, model, store and embedding mode
-    - [ ] a `LEARNINGS.md` entry states the delta against 3.466 s and about $0.0093, including what cannot be attributed
-    - [ ] committed
+    - [x] the rollback drill is completed and written down **before** the cutover
+    - [x] a cold start answers with no outbound model-download traffic
+    - [x] readiness fails on an empty index and on a load whose identity does not match, both seen failing
+    - [x] the load record's stored values match the file that was loaded, read back from the deployed store
+    - [x] missing key rejected, the budget still returns 429, one completed request carries its question and answer text
+    - [x] **p50 and cost per request re-measured** by the 21-request method in a new dated report naming vendor, model, store and embedding mode
+    - [x] a `LEARNINGS.md` entry states the delta against 3.466 s and about $0.0093, including what cannot be attributed
+    - [x] committed
 
 - [ ] **T12 — Measure the reviewer against the run before it (human-run)**
   - Tool: you for every paid run.
@@ -433,6 +433,15 @@
     - [ ] the on-or-off default decided by the written rule, and the decision recorded with its numbers
     - [ ] no figure anywhere in the staged diff that does not come from a committed report
     - [ ] committed
+
+    Acceptance rule accepted on 2026-09-20 before the review-on runs: review is on by
+    default only if the frozen-set pass rate does not fall; at least half of the defect
+    cases found by human review in the new fresh before-run are corrected; no handoff
+    that human review says is necessary is removed; p50 latency is at most twice the
+    before value on each dataset; and known cost per request is at most 2.5 times the
+    before value on each dataset. A run with unknown billed usage cannot pass the cost
+    rule. If any condition fails, review remains off by default and the reports still
+    record the result.
 
 - [ ] **T13 — README + ARCHITECTURE + ADRs + close**
   - Tool: VS Code (+ implementer for the write-up). Docs split per the skills; plain-language word list applies; no graph shape or module names in the README.
