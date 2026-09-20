@@ -7,6 +7,7 @@ the same gate that stops a request rather than guessing.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
@@ -20,15 +21,17 @@ from pydantic import BaseModel, Field
 
 from deploydesk.answer import Retriever, answer_with_trace, terminates_at_gate
 from deploydesk.auth import require_api_key
+from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.config import (
     VectorStoreName,
     configured_answerer_llm_settings,
     configured_database_url,
+    configured_embedding_mode,
     configured_retrieve_k,
     configured_vector_store,
     load_local_env,
 )
-from deploydesk.embeddings import configured_embedder
+from deploydesk.embeddings import configured_embedder, configured_embedding_model
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient, build_llm_client
 from deploydesk.obs import log_request_trace
@@ -433,7 +436,14 @@ def check_store_health() -> HealthResponse:
         vector_store_name = configured_vector_store()
         # why: A local-mode store is not ready if a later cache-only query cannot load its model.
         embedder = configured_embedder()
-        _store_for_health(vector_store_name).query([0.0] * embedder.dimension, 1)
+        store = _store_for_health(vector_store_name)
+        if vector_store_name == "pgvector":
+            _require_matching_pgvector_load(store)
+        rows = store.query([0.0] * embedder.dimension, 1)
+        if not rows:
+            raise StoreNotIngestedError(
+                f"{vector_store_name} store contains no corpus rows; run src.ingest"
+            )
     except Exception as exc:
         logger.info(
             "http_health_probe_failed",
@@ -463,6 +473,52 @@ def _store_for_health(vector_store_name: VectorStoreName) -> VectorStore:
     if vector_store_name == "pgvector":
         return PgvectorVectorStore(configured_database_url())
     return ChromaVectorStore(DEFAULT_CHROMA_DIR)
+
+
+def _require_matching_pgvector_load(store: VectorStore) -> None:
+    """Require PostgreSQL chunks written with this process's embedding settings.
+
+    Args:
+        store: Selected PostgreSQL vector store.
+
+    Raises:
+        TypeError: If the selected store is not the PostgreSQL adapter.
+        StoreNotIngestedError: If no completed PostgreSQL load was recorded.
+        ValueError: If the loaded embedding mode, model, or local summary file differs
+            from this process.
+    """
+
+    if not isinstance(store, PgvectorVectorStore):
+        raise TypeError("pgvector readiness requires the PostgreSQL store adapter")
+    record = store.read_load_record()
+    if record is None:
+        raise StoreNotIngestedError(
+            "loaded pgvector store has no completed load record; run src.ingest before serving traffic"
+        )
+    embedding_mode = configured_embedding_mode()
+    if record.embedding_mode != embedding_mode:
+        raise ValueError(
+            f"health probe configured embedding mode {embedding_mode!r}, but the loaded pgvector "
+            f"store was written with {record.embedding_mode!r}"
+        )
+    embedding_model = configured_embedding_model()
+    if record.embedding_model != embedding_model:
+        raise ValueError(
+            f"health probe configured embedding model {embedding_model!r}, but the loaded pgvector "
+            f"store was written with {record.embedding_model!r}"
+        )
+    if embedding_mode == "local":
+        expected_summary_sha256 = hashlib.sha256(
+            DEFAULT_CHUNK_SUMMARIES_PATH.read_bytes()
+        ).hexdigest()
+        # why: Local retrieval was measured with these summary lines, so a plain or stale local
+        # load must not receive traffic under the published search settings.
+        if record.extra_file_sha256 != expected_summary_sha256:
+            raise ValueError(
+                "health probe configured local chunk summaries with SHA-256 "
+                f"{expected_summary_sha256!r}, but the loaded pgvector store was written with "
+                f"{record.extra_file_sha256!r}"
+            )
 
 
 def _safe_vector_store_name() -> VectorStoreName:

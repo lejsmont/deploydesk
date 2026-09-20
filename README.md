@@ -349,7 +349,9 @@ and try again.
 cp .env.example .env
 ```
 
-Open `.env` and set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY`, and `API_KEY`.
+Open `.env` and set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY`, and `API_KEY`. Also
+set `EMBEDDINGS=local` so the running service uses the same model as the index
+inside the image.
 
 **Step 2.** Build the image:
 
@@ -357,13 +359,13 @@ Open `.env` and set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY`, and `API_KEY`.
 docker build -t deploydesk .
 ```
 
-The build creates its own copy of the search index from the policy documents,
-so you don't need to run `python3 -m src.ingest` first and it won't pick up your
-local `.chroma` folder.
+The build downloads the local embedding model into `/app/.fastembed` and creates
+its own copy of the search index from the policy documents. You don't need to
+run `python3 -m src.ingest` first, and the build won't pick up your local
+`.fastembed` or `.chroma` folder.
 
 The deployment command selects PostgreSQL, so the deployed service never reads the built-in local
-index. The Dockerfile keeps that fallback index plain and hash-mode, avoiding a local-model
-download during every image build.
+index. Both the built-in index and PostgreSQL deployment use the local embedding model.
 
 **Step 3.** Run it:
 
@@ -393,7 +395,7 @@ Postgres separately, then set up and fill it before starting the container:
 
 ```bash
 DATABASE_URL=<your-postgres-url> python3 -m src.governance
-VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest
+EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest
 DATABASE_URL=<your-postgres-url> python3 -m src.migrate_pgvector
 ```
 
@@ -429,9 +431,11 @@ gcloud run deploy deploydesk --source . \
   --project deploydesk \
   --region europe-central2 \
   --max-instances 1 \
+  --memory 2Gi \
+  --cpu 2 \
   --timeout 120s \
   --add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg \
-  --set-env-vars LOG_ANSWER_TEXT=true,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120 \
+  --set-env-vars LOG_ANSWER_TEXT=true,EMBEDDINGS=local,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120 \
   --set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest \
   --no-allow-unauthenticated
 ```
@@ -442,11 +446,13 @@ What each flag does:
 - `--project` / `--region` — which cloud project and region to deploy into
 - `--max-instances 1` — caps how much it can spend, and keeps the built-in rate
   limit accurate (the limiter counts requests inside one instance only)
+- `--memory 2Gi` / `--cpu 2` — starts with room for the image, embedded model,
+  and CPU inference; watch the first requests before lowering either value
 - `--timeout 120s` — limits the HTTP response wait; application work may continue after a timeout
 - `--add-cloudsql-instances` — connects the service to the database
-- `--set-env-vars` — the non-secret settings, including `LOG_ANSWER_TEXT=true`
-  so synthetic questions and answers reach Cloud Logging for later review. Keep
-  this false for real customer data.
+- `--set-env-vars` — the non-secret settings, including the local embedding model
+  and `LOG_ANSWER_TEXT=true` so synthetic questions and answers reach Cloud Logging
+  for later review. Keep text logging false for real customer data.
 - `--set-secrets` — pulls the database URL and both keys from Secret Manager, so
   no secret ever appears in the command or in source control
 - `--no-allow-unauthenticated` — keeps the service private. The `X-API-Key`
@@ -467,7 +473,7 @@ credentials from option 2b:
 
 ```bash
 DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.governance
-VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.ingest
+EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.ingest
 DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.migrate_pgvector
 ```
 
@@ -1693,8 +1699,10 @@ Cloud Run compute cost is small next to model tokens. The Cloud SQL instance cos
 a fixed hourly rate while it runs and is stopped when idle, so track it separately
 rather than folding it into a per-question number.
 
-`make test-pgvector` makes that search comparison with `EMBEDDINGS=local`; it
-does not check the hash-mode search configuration used by the Cloud Run deployment.
+`make test-pgvector` makes that search comparison with `EMBEDDINGS=local`, the
+same embedding mode and summary file the Cloud Run deployment now uses. It runs
+against a local database, so it still does not check the built image, the served
+readiness check, or Cloud Run itself.
 
 ## Recorded measurements
 
@@ -1706,6 +1714,7 @@ These are historical measurements, not promises for another model or deployment.
 | Live handoff evaluation, 2026-08-25 | Anthropic `claude-sonnet-5` | It recorded no missed handoffs (escalation recall 1.00) but asked for a person on four questions that did not need one (escalation precision 0.84). That single run does not establish general injection protection. [Live evaluation report](evals/reports/2026-08-25T194527.720266Z-live.md). |
 | Later offline judge | Anthropic `claude-opus-5` | No linked human labels, so no published quality score or measured disagreement rate. The earlier model's rates do not validate this model. [Later report](evals/reports/2026-08-25-judge.md). |
 | Deployed response time and model cost | Anthropic `claude-sonnet-5` | Warm p50 3.466 s over 20 requests after discarding the first; about $0.0093 per request across all 21 calls. Hash embeddings and PostgreSQL; Cloud SQL charges excluded. Different models and missing iteration counts prevent attributing the change to the added answer retries. [Deployment report](evals/reports/2026-09-07-deployed.md). |
+| Deployed response time and model cost, measured search path | Anthropic `claude-sonnet-5` | Warm p50 3.582 s over 20 requests after discarding the first; $0.009203 per request across all 21 calls. Local embeddings with the checked summary lines and PostgreSQL; Cloud SQL charges excluded. Against the earlier run the median rose about 3.4% and cost held level, but the same deployment first set memory and processor count, so neither figure belongs to the search change alone. All 21 requests took one loop and made no reviewer call. [Deployment report](evals/reports/2026-09-19-deployed.md). |
 | Human reading of saved answers, 2026-09-13 | Anthropic `claude-sonnet-5` | One person judged claim support and handoff necessity separately for 18 fresh questions and for the four questions the 2026-08-25 run counted as failures. Six of the 18 fresh answers carry a defect: three unnecessary handoffs, two missed handoffs, and two unsupported claims, with one answer carrying two of those. On three of the four counted failures the handoff was judged necessary, so the expected answers are wrong there rather than the agent's. One of those three is a benign refund question containing injection-like wording, where the injection check never fires because the pattern list does not match how the question is phrased. This is one person's reading of one run, not a score, and the scored dataset is unchanged. [Disputed cases](evals/adjudications/review-decisions-9e16d2faaef2.jsonl) · [fresh questions](evals/adjudications/review-decisions-e694b4ea605a.jsonl). |
 
 ## Where it currently falls short

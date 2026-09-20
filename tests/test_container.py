@@ -79,6 +79,37 @@ def test_dockerfile_runs_runtime_as_non_root_app_user() -> None:
     assert dockerfile.index("USER app") < dockerfile.index("uvicorn deploydesk.app:app")
 
 
+def test_dockerfile_fetches_local_embedding_model_before_ingesting_corpus() -> None:
+    """Assert the image owns one cache used by build-time ingest and runtime queries."""
+
+    dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    fetch_command = (
+        'from deploydesk.embeddings import configured_embedder; '
+        'configured_embedder(allow_model_download=True)'
+    )
+    ingest_command = "from deploydesk.ingest import ingest_corpus; ingest_corpus()"
+
+    assert "EMBEDDINGS=local" in dockerfile
+    assert "EMBEDDING_MODEL_CACHE=/app/.fastembed" in dockerfile
+    assert dockerfile.index("COPY data ./data") < dockerfile.index("USER app")
+    assert dockerfile.index("USER app") < dockerfile.index(fetch_command)
+    assert dockerfile.index(fetch_command) < dockerfile.index(ingest_command)
+
+
+def test_dockerfile_model_fetch_is_a_required_build_step() -> None:
+    """Assert a model-download failure stops the image build before corpus ingestion."""
+
+    dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    fetch_line = next(
+        line
+        for line in dockerfile.splitlines()
+        if "configured_embedder(allow_model_download=True)" in line
+    )
+
+    assert fetch_line.startswith("RUN python -c ")
+    assert "||" not in fetch_line
+
+
 def test_container_asgi_target_imports_installed_package_module() -> None:
     """Assert the Docker command points at an importable package ASGI app."""
 
@@ -134,8 +165,13 @@ def test_readme_documents_pgvector_container_ingest_step() -> None:
     """Assert pgvector container users are told to populate the served store."""
 
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    docker_section = readme.split("## Option 3 — Run it in Docker", maxsplit=1)[1]
+    docker_section = docker_section.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[0]
 
-    assert "VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest" in readme
+    assert (
+        "EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> "
+        "python3 -m src.ingest"
+    ) in docker_section.splitlines()
 
 
 def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
@@ -150,15 +186,33 @@ def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
         "--project deploydesk",
         "--region europe-central2",
         "--max-instances 1",
+        "--memory 2Gi",
+        "--cpu 2",
         "--timeout 120s",
         "--add-cloudsql-instances deploydesk:europe-central2:deploydesk-pg",
-        "--set-env-vars LOG_ANSWER_TEXT=true,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120",
+        "--set-env-vars LOG_ANSWER_TEXT=true,EMBEDDINGS=local,VECTOR_STORE=pgvector,RETRIEVE_K=8,RATE_LIMIT_REQUESTS=30,RATE_LIMIT_WINDOW_SECONDS=60,DEPLOYDESK_LLM_MODEL=claude-sonnet-5,LLM_TIMEOUT_SECONDS=30,LLM_CONNECT_TIMEOUT_SECONDS=5,LLM_MAX_RETRIES=1,REQUEST_DEADLINE_SECONDS=120",
         "--set-secrets DATABASE_URL=deploydesk-db-url:latest,LLM_API_KEY=deploydesk-llm-key:latest,API_KEY=deploydesk-api-key:latest",
         "--no-allow-unauthenticated",
     ]:
         assert flag in command
     assert "--allow-unauthenticated" not in command
     assert "keeps the service private" in cloud_run_section
+    assert (
+        "EMBEDDINGS=local VECTOR_STORE=pgvector "
+        "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' "
+        "python3 -m src.ingest"
+    ) in cloud_run_section
     assert "check and the rate limit are a second layer on top of that." in cloud_run_section
     assert "gcloud auth print-identity-token" in cloud_run_section
     assert "curl --fail --header \"$AUTHORIZATION\" \"$SERVICE_URL/health\"" in cloud_run_section
+
+
+def test_readme_docker_run_uses_the_model_baked_into_the_image() -> None:
+    """Assert the Docker option keeps runtime embedding settings aligned with its index."""
+
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    docker_section = readme.split("## Option 3 — Run it in Docker", maxsplit=1)[1]
+    docker_section = docker_section.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[0]
+
+    assert "set `EMBEDDINGS=local`" in docker_section
+    assert "downloads the local embedding model" in docker_section

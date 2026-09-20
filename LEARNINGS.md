@@ -2012,3 +2012,46 @@ The first T10 staging left the already committed T8 and T9 checkboxes unstaged, 
 staged milestone file did not match Git history. Stage the whole task guide when earlier
 task status has changed since the last commit. The overlapping reviewer marker tests now
 share one instruction-bearing case per marker and input.
+
+
+## 2026-09-19 — Readiness checks the load before searching it
+
+Context: the health route accepted an empty search result, and a PostgreSQL index written with
+another embedding setting could reach vector search before the service compared its load record.
+A hash-loaded table then reported only a vector-size error instead of naming the two settings.
+
+Lesson: compare PostgreSQL's completed embedding mode and model before its probe query, then require
+that the one-row probe returns a row. Download the local model into the image during the build and
+give build-time ingestion and runtime queries the same explicit cache path, so cold startup never
+needs a model download.
+
+
+## 2026-09-19 — Local readiness includes the adopted summary file
+
+Context: a PostgreSQL store loaded with local embeddings but without the checked summary lines had
+the right mode and model, so it passed readiness even though it did not contain the search text used
+for the published measurements. Two README ingestion commands also left the embedding mode implicit
+while the service that read those stores explicitly selected local embeddings.
+
+Lesson: for a local PostgreSQL load, compare the recorded summary-file hash with the current checked
+file before querying the store. When one command fills a store for another process, both commands
+must name the same embedding mode instead of relying on separate defaults.
+
+
+## 2026-09-19 — The deployed service now searches the way its published numbers were measured
+
+Context: every published quality number came from local embeddings with the checked summary
+lines, while the deployed service still searched with the fast stand-in. The two vector widths
+cannot share one table, so the swap replaced the PostgreSQL contents inside a window with no
+traffic. Revision `deploydesk-00004-7fm` loads the model from the image, and readiness refuses a
+store whose recorded mode, model, or summary hash disagrees with the running service.
+
+Lesson: the warm median moved from 3.466 s to 3.582 s, about 3.4% slower, while the mean fell
+from 3.542 s to 3.489 s, and cost per request held at $0.009203 against about $0.0093. An
+earlier guess that running the model inside the container would roughly double the median was
+wrong. Neither figure belongs to the search change alone. The same deployment set memory and
+processor count for the first time, where the earlier revision ran on platform defaults, and
+the earlier run saved no per-request loop count. This run saved them — all 21 requests took one
+loop and reached an answer — and made no reviewer call, because the service names no reviewer
+model, so both numbers cover the answer path only. Read the token totals from the request logs
+when the provider console lags; they are already there, one line per request.

@@ -19,6 +19,12 @@ RUN python -m pip install --upgrade pip \
 
 USER app
 
+ENV EMBEDDINGS=local \
+    EMBEDDING_MODEL_CACHE=/app/.fastembed
+
+# why: Fetch the model once while building, so a cold start never waits on a download.
+RUN python -c "from deploydesk.embeddings import configured_embedder; configured_embedder(allow_model_download=True)"
+
 RUN python -c "from deploydesk.ingest import ingest_corpus; ingest_corpus()"
 
 EXPOSE 8080

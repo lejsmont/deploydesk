@@ -122,8 +122,10 @@ Details: [access by run option](#why-there-are-four-run-options) and
   inside the graph.
 - **Request traces:** record retrieved ids, tool outcomes, retry reasons, final decisions, and
   latency as structured logs, giving an engineer a path to investigate an unexpected answer.
-- **Readiness endpoint:** check connectivity to the selected search store before relying on it.
-  This check does not establish model-provider or approval-database readiness.
+- **Readiness endpoint:** require the selected search store to return a policy row before relying
+  on it. PostgreSQL also has to name the same embedding mode and model as the service; local loads
+  must name the current checked summary-file hash. This check does not establish model-provider
+  or approval-database readiness.
 - **Repeatable packaging:** build the server, dependencies, fixtures, and default local index
   into a Docker image, then run that server locally or on Cloud Run.
 - **Restartable summary work:** save completed paid summary calls and reuse them after a
@@ -331,10 +333,11 @@ The answering code stays the same. The caller, packaging, and hosting change.
 - **Path:** an HTTP client → the published local Docker port, normally 8080 → the same FastAPI app.
 - **What the image supplies:** Python, installed dependencies, the package, the synthetic corpus,
   fixtures, and an index created during the build. The runtime user is not root.
-- **What it does not copy:** your `.env`, your local `.chroma` directory, or `improvement_loop/`.
-  Runtime settings and secrets are supplied when the container starts.
-- **Default index:** the build creates plain chunks with hash embeddings. It does not download
-  the local embedding model during every build.
+- **What it does not copy:** your `.env`, your local `.chroma` or `.fastembed` directory, or
+  `improvement_loop/`. Runtime settings and secrets are supplied when the container starts.
+- **Default index:** the build downloads the local embedding model into the image, then creates
+  the Chroma index with that model and the checked summary lines. Runtime queries read the image
+  cache without a download.
 - **PostgreSQL variant:** runs the database separately and points the app at it. Putting the
   API in Docker does not also put PostgreSQL inside that API container.
 - **Why this option matters:** it catches missing packaged files and dependencies before a
@@ -346,7 +349,7 @@ The answering code stays the same. The caller, packaging, and hosting change.
   for protected routes → the same answer graph.
 - **Build:** the documented `--source .` deployment builds from this repository's Dockerfile.
 - **Data:** the deployment selects pgvector in Cloud SQL. The built-in Chroma fallback remains
-  in the image but is not the selected search store.
+  in the image but is not the selected search store. Both stores use the local embedding model.
 - **Database connection:** the configured Cloud SQL attachment and socket-based database URL
   connect the service to PostgreSQL. The local Cloud SQL proxy is used by setup commands,
   not by the answer graph as a separate component.
@@ -1230,7 +1233,8 @@ corpus happens before questions; a request searches the prepared index instead o
 - **Load identity:** mode, model, time, optional summary file, and hash are recorded beside the
   Chroma index or in the PostgreSQL one-row load table.
 - **Matching settings:** a change of embedding mode/model requires a matching new index and
-  request-time configuration. The Chroma files on two machines are not automatically shared.
+  request-time configuration. A local PostgreSQL load must also use the current checked summary
+  file. The Chroma files on two machines are not automatically shared.
 
 ### How a request ranks those chunks
 
@@ -1301,8 +1305,9 @@ sequenceDiagram
   action. Request handling does not create those tables.
 - **Search-table upgrades:** `pgvector_migration.py` upgrades an existing table. Ingestion itself
   replaces the policy contents; it is not a harmless readiness probe.
-- **Image build:** installs the package and creates the image-local hash-mode Chroma index.
-  A later process starts the API; building the image does not start a server.
+- **Image build:** installs the package, downloads the local embedding model to
+  `/app/.fastembed`, and creates the image-local Chroma index with that model and the checked
+  summary lines. A later process starts the API; building the image does not start a server.
 - **Cloud preparation:** a person loads Cloud SQL through the local proxy. Deploying code does
   not automatically load the policy documents into the selected PostgreSQL database.
 
@@ -1321,7 +1326,8 @@ sequenceDiagram
   Note over Developer: governance.py creates action tables before use<br/>src/migrate_pgvector.py calls pgvector_migration.py<br/>for older search tables
   Developer->>Build: build from the Dockerfile
   Build->>Image: copy src and synthetic data, install package
-  Build->>Image: create the local Chroma index using ingestion
+  Build->>Image: download the local embedding model into its runtime cache
+  Build->>Image: create the local Chroma index with that model and summary lines
   Build-->>Developer: finished image
   Developer->>Runtime: start the image with runtime settings
   Runtime->>API: run the image command on PORT
@@ -1344,17 +1350,25 @@ sequenceDiagram
   actor Platform
   participant API as app.py /health
   participant Config as config.py
+  participant Summaries as data/chunk-summaries.jsonl
   participant Store as the configured VectorStore adapter
 
   Platform->>API: GET /health
-  API->>Config: selected vector-store settings
+  API->>Config: selected store, embedding mode, and embedding model
+  API->>Store: if PostgreSQL, read the completed load record
+  Store-->>API: loaded mode, model, and summary hash, or skip for Chroma
+  API->>Summaries: if local PostgreSQL, hash the checked summary file
+  Summaries-->>API: expected summary hash
   API->>Store: one minimal read query
-  Store-->>API: connected, or an error
+  Store-->>API: one policy row, no rows, or an error
   API-->>Platform: 200 ready, or 503 degraded JSON
 ```
 
 - **Caller:** an engineer or a platform explicitly configured to probe `/health`.
-- **Work:** `app.py` checks the selected store and returns readiness details. This makes no model call.
+- **Work:** `app.py` loads the configured local embedder, compares PostgreSQL's completed-load
+  mode and model when PostgreSQL is selected, checks the summary-file hash for local loads, and
+  asks the store for one row. This makes no paid model call and never downloads the embedding
+  model.
 - **Outcome:** 200 when ready, or 503 with degraded details when the check fails.
 - **Limits:** search readiness is not a test of model credentials, answer quality, or every
   governance table. A healthy search index does not prove the approval workflow is ready.
@@ -1371,7 +1385,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package. Contracts: its docstring.
 
-- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store is reachable. Its FastAPI lifespan startup adds a root stderr handler when none exists and raises `deploydesk.obs` to INFO. Importing the module does not configure logging. Answering stays in the graph. Contracts: its docstrings.
+- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store holds a row written with the selected embedding settings. Its FastAPI lifespan startup adds a root stderr handler when none exists and raises `deploydesk.obs` to INFO. Importing the module does not configure logging. Answering stays in the graph. Contracts: its docstrings.
 
 - [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - checks the HTTP API key and counts each key's requests inside this one process. It has nothing to do with answering. Contracts: its docstrings.
 
@@ -1490,6 +1504,7 @@ The diagrams show structure; these records explain the choices behind it.
 - **Approved actions:** [proposal and execution flow](adr/0010-write-path-governance.md) and
   [separate schema setup](adr/0012-governance-schema-migration.md).
 - **Search:** [embedding modes](adr/0008-local-embedding-model.md),
+  [image-time model download](adr/0036-download-embedding-model-during-image-build.md),
   [replacement ordering](adr/0017-retrieval-supersession.md),
   [rank combination](adr/0018-retrieval-rank-fusion.md),
   [summary lines](adr/0019-chunk-summary-retrieval.md), and

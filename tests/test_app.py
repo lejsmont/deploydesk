@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
@@ -17,6 +19,9 @@ from deploydesk import auth as auth_module
 from deploydesk.answer import answer_query
 from deploydesk.app import HealthResponse, app
 from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
+from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
+from deploydesk.config import EmbeddingMode
+from deploydesk.embeddings import LOCAL_EMBEDDING_MODEL
 from deploydesk.proposals import (
     PostgresProposalStore,
     ProposalLifecycleError,
@@ -24,6 +29,8 @@ from deploydesk.proposals import (
     ProposalPersistenceError,
     initialize_governance_schema,
 )
+from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
+from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Proposal, ProposalAuditEvent, ProposalDetail
 
@@ -1078,6 +1085,144 @@ def test_check_store_health_degrades_when_local_model_is_not_cached(
     assert response.ready is False
     assert response.store_connected is False
     assert response.detail == "local embedding model is not cached"
+
+
+def test_check_store_health_degrades_when_pgvector_has_no_corpus_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert an identified but empty PostgreSQL load cannot receive query traffic.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the selected store and embedder.
+    """
+
+    store = Mock(spec=PgvectorVectorStore)
+    store.read_load_record.return_value = IndexLoadRecord(
+        load_name="empty readiness check",
+        embedding_model=LOCAL_EMBEDDING_MODEL,
+        embedding_mode="local",
+        vector_store="pgvector",
+        loaded_at=datetime(2026, 9, 19, tzinfo=UTC),
+        extra_file_path=str(DEFAULT_CHUNK_SUMMARIES_PATH),
+        extra_file_sha256=hashlib.sha256(
+            DEFAULT_CHUNK_SUMMARIES_PATH.read_bytes()
+        ).hexdigest(),
+    )
+    store.query.return_value = []
+
+    monkeypatch.setenv("VECTOR_STORE", "pgvector")
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(app_module, "configured_embedder", lambda: Mock(dimension=384))
+    monkeypatch.setattr(app_module, "_store_for_health", lambda vector_store_name: store)
+
+    response = app_module.check_store_health()
+
+    assert response.status == "degraded"
+    assert response.ready is False
+    assert response.store_connected is False
+    assert response.detail == "pgvector store contains no corpus rows; run src.ingest"
+    store.query.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("loaded_mode", "loaded_model", "expected_detail"),
+    [
+        (
+            "hash",
+            "deploydesk-token-hash-v1",
+            r"configured embedding mode 'local'.*written with 'hash'",
+        ),
+        (
+            "local",
+            "another-local-model",
+            rf"configured embedding model '{re.escape(LOCAL_EMBEDDING_MODEL)}'.*"
+            r"written with 'another-local-model'",
+        ),
+    ],
+)
+def test_check_store_health_degrades_before_querying_pgvector_loaded_with_other_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    loaded_mode: EmbeddingMode,
+    loaded_model: str,
+    expected_detail: str,
+) -> None:
+    """Assert readiness names each loaded embedding setting that conflicts with the service.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the selected store and embedder.
+        loaded_mode: Embedding mode named by the completed load.
+        loaded_model: Embedding model named by the completed load.
+        expected_detail: Expected configured-versus-loaded comparison.
+    """
+
+    store = Mock(spec=PgvectorVectorStore)
+    store.read_load_record.return_value = IndexLoadRecord(
+        load_name="other settings",
+        embedding_model=loaded_model,
+        embedding_mode=loaded_mode,
+        vector_store="pgvector",
+        loaded_at=datetime(2026, 9, 19, tzinfo=UTC),
+    )
+
+    monkeypatch.setenv("VECTOR_STORE", "pgvector")
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(app_module, "configured_embedder", lambda: Mock(dimension=384))
+    monkeypatch.setattr(
+        app_module,
+        "_store_for_health",
+        lambda vector_store_name: store,
+    )
+
+    response = app_module.check_store_health()
+
+    assert response.status == "degraded"
+    assert response.ready is False
+    assert response.store_connected is False
+    assert response.detail is not None
+    assert re.search(expected_detail, response.detail)
+    store.query.assert_not_called()
+
+
+def test_check_store_health_degrades_before_querying_local_load_without_summaries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assert readiness rejects a local PostgreSQL load without the adopted summaries.
+
+    Args:
+        monkeypatch: Pytest fixture for replacing the selected store and embedder.
+    """
+
+    store = Mock(spec=PgvectorVectorStore)
+    store.read_load_record.return_value = IndexLoadRecord(
+        load_name="local load without summaries",
+        embedding_model=LOCAL_EMBEDDING_MODEL,
+        embedding_mode="local",
+        vector_store="pgvector",
+        loaded_at=datetime(2026, 9, 19, tzinfo=UTC),
+    )
+
+    monkeypatch.setenv("VECTOR_STORE", "pgvector")
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setattr(app_module, "configured_embedder", lambda: Mock(dimension=384))
+    monkeypatch.setattr(
+        app_module,
+        "_store_for_health",
+        lambda vector_store_name: store,
+    )
+
+    response = app_module.check_store_health()
+
+    expected_sha256 = hashlib.sha256(
+        DEFAULT_CHUNK_SUMMARIES_PATH.read_bytes()
+    ).hexdigest()
+    assert response.status == "degraded"
+    assert response.ready is False
+    assert response.store_connected is False
+    assert response.detail == (
+        "health probe configured local chunk summaries with SHA-256 "
+        f"'{expected_sha256}', but the loaded pgvector store was written with None"
+    )
+    store.query.assert_not_called()
 
 
 def test_src_app_shim_exports_fastapi_app_for_uvicorn_command() -> None:
