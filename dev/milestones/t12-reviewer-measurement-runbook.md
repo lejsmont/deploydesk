@@ -523,178 +523,251 @@ jq -s '[.[] | select(
 
 Any `needs_escalation: false` result fails the no-removed-necessary-handoff rule.
 
-## 10. Review the fresh before and after answers
+## 10. Judge the first and final answers from the fresh review-on run
 
-Generate two separate review sheets. These commands make no model calls:
+Do not use the fresh before-run to decide whether the reviewer caused an improvement.
+The answer model sampled a different answer in that separate request. Keep the before-run
+for the whole-system latency and cost comparison only.
+
+The handoff-necessity judgment belongs to the question, so the 18 decisions already saved
+for this unchanged question set can be reused. Claim support cannot be reused because the
+answer text changed. First verify the old decision file against its source answers and check
+that the questions still match:
 
 ```bash
-python3 -m src.review_sheet \
-  --results "$T12_BEFORE_FRESH_RESULTS" \
-  --output evals/results/t12-before-fresh-review.html
-python3 -m src.review_sheet \
-  --results "$T12_AFTER_FRESH_RESULTS" \
-  --output evals/results/t12-after-fresh-review.html
+export T12_FRESH_HANDOFF_RESULTS='evals/results/2026-09-12T162955.758820Z-adjudication-live.jsonl'
+export T12_FRESH_HANDOFF_DECISIONS='evals/adjudications/review-decisions-e694b4ea605a.jsonl'
+test "$(shasum -a 256 "$T12_FRESH_HANDOFF_RESULTS" | awk '{print $1}')" = \
+  "$(jq -r '.artifact_sha256' "$T12_FRESH_HANDOFF_DECISIONS" | sort -u)"
+jq -e -n \
+  --slurpfile old "$T12_FRESH_HANDOFF_RESULTS" \
+  --slurpfile current "$T12_AFTER_FRESH_RESULTS" '
+  def questions: map({key: .case_id, value: .question}) | from_entries;
+  ($old | questions) == ($current | questions)
+'
 ```
 
-Open both files in a browser. For all 18 cases in each sheet:
-
-1. judge whether every claim is supported by the shown policy and tool evidence;
-2. judge whether a human handoff is necessary;
-3. add a short note when the choice is not obvious;
-4. export all decisions before closing the tab.
-
-Move the downloaded files into `evals/adjudications/`. Keep their generated hash
-in the filename because it identifies the result file that was reviewed. Then set:
+Create a source-bound prefill that copies only handoff necessity. The blank answer and
+review fields are intentional:
 
 ```bash
-export T12_BEFORE_FRESH_DECISIONS='evals/adjudications/review-decisions-<before-hash>.jsonl'
+export T12_AFTER_FRESH_SHA256="$(shasum -a 256 "$T12_AFTER_FRESH_RESULTS" | awk '{print $1}')"
+export T12_AFTER_FRESH_PREFILL='evals/results/t12-after-fresh-prefill.jsonl'
+jq -cn \
+  --arg hash "$T12_AFTER_FRESH_SHA256" \
+  --slurpfile results "$T12_AFTER_FRESH_RESULTS" \
+  --slurpfile prior "$T12_FRESH_HANDOFF_DECISIONS" '
+  def by_case: map({key: .case_id, value: .}) | from_entries;
+  ($prior | by_case) as $p |
+  if (($results | map(.case_id) | sort) != ($prior | map(.case_id) | sort)) then
+    error("fresh results and saved handoff judgments have different case ids")
+  else
+    $results[] | {
+      case_id,
+      artifact_sha256: $hash,
+      claims_supported: null,
+      escalation_necessary: $p[.case_id].escalation_necessary,
+      initial_claims_supported: null,
+      reviewer_effect: null,
+      note: "Handoff judgment copied from the earlier human review; judge both answers from this run."
+    }
+  end
+' > "$T12_AFTER_FRESH_PREFILL"
+```
+
+Generate one review sheet. This command makes no model calls. Choose a new output name if
+the named file already exists; the command refuses to overwrite it.
+
+```bash
+python3 -m src.review_sheet \
+  --results "$T12_AFTER_FRESH_RESULTS" \
+  --decisions "$T12_AFTER_FRESH_PREFILL" \
+  --output evals/results/t12-after-fresh-review-prefilled.html
+```
+
+Open the generated HTML file. For each case with a reviewer call:
+
+1. judge claim support in the **Initial answerer draft**;
+2. judge claim support in the **Final delivered answer**;
+3. confirm the prefilled handoff-necessity judgment against the question;
+4. choose whether review helped, made no material change, harmed the outcome, or is
+   uncertain;
+5. add a short note when the choice is not obvious.
+
+"Helped" means the final answer corrected a claim-support or handoff problem. "Harmed"
+means the final answer introduced one. Judge the answer change, not the quality of the
+reviewer's prose. The answerer wrote both drafts; the reviewer only returned verdicts and
+critiques.
+
+For a case with no reviewer call, judge only the final answer and confirm handoff necessity.
+The sheet hides the initial-draft and reviewer-effect controls for those cases. They are
+reported separately and do not count as zero-effect review cases.
+
+Move the downloaded file into `evals/adjudications/`, keep its generated hash in the
+filename, and set:
+
+```bash
 export T12_AFTER_FRESH_DECISIONS='evals/adjudications/review-decisions-<after-hash>.jsonl'
 ```
 
-Verify 18 complete decisions in each file:
+Verify that all 18 cases have every applicable judgment and name the reviewed source:
 
 ```bash
-test "$(wc -l < "$T12_BEFORE_FRESH_DECISIONS")" -eq 18
 test "$(wc -l < "$T12_AFTER_FRESH_DECISIONS")" -eq 18
-jq -e -s 'all(.[]; has("claims_supported") and has("escalation_necessary"))' \
-  "$T12_BEFORE_FRESH_DECISIONS"
-jq -e -s 'all(.[]; has("claims_supported") and has("escalation_necessary"))' \
-  "$T12_AFTER_FRESH_DECISIONS"
-```
-
-Verify that each export names the SHA-256 of the result file it was read against:
-
-```bash
-test "$(shasum -a 256 "$T12_BEFORE_FRESH_RESULTS" | awk '{print $1}')" = \
-  "$(jq -r '.artifact_sha256' "$T12_BEFORE_FRESH_DECISIONS" | sort -u)"
-test "$(shasum -a 256 "$T12_AFTER_FRESH_RESULTS" | awk '{print $1}')" = \
+test "$T12_AFTER_FRESH_SHA256" = \
   "$(jq -r '.artifact_sha256' "$T12_AFTER_FRESH_DECISIONS" | sort -u)"
+jq -e -n \
+  --slurpfile results "$T12_AFTER_FRESH_RESULTS" \
+  --slurpfile decisions "$T12_AFTER_FRESH_DECISIONS" '
+  def by_case: map({key: .case_id, value: .}) | from_entries;
+  ($decisions | by_case) as $d |
+  (($results | map(.case_id) | sort) == ($decisions | map(.case_id) | sort))
+  and all($results[];
+    ($d[.case_id].claims_supported != null)
+    and ($d[.case_id].escalation_necessary != null)
+    and (if ((.trace.reviews // []) | length) > 0 then
+      ($d[.case_id].initial_claims_supported != null)
+      and ($d[.case_id].reviewer_effect != null)
+    else true end)
+  )
+'
 ```
 
-## 11. Compare the two fresh runs
+## 11. Measure reviewer effect inside each fresh review-on trace
 
-This command keeps claim support and handoff accuracy separate. A corrected case
-must fix every problem that human review found in that case before the review-on
-run. A new error is counted even when the same case also corrected another problem.
+This comparison uses the first draft and final answer from one request. A corrected case
+must finish with no claim-support or handoff error. A new error is counted separately even
+when the same case also corrected another problem.
 
 ```bash
 jq -n \
-  --slurpfile before_results "$T12_BEFORE_FRESH_RESULTS" \
-  --slurpfile after_results "$T12_AFTER_FRESH_RESULTS" \
-  --slurpfile before_decisions "$T12_BEFORE_FRESH_DECISIONS" \
-  --slurpfile after_decisions "$T12_AFTER_FRESH_DECISIONS" '
+  --slurpfile results "$T12_AFTER_FRESH_RESULTS" \
+  --slurpfile decisions "$T12_AFTER_FRESH_DECISIONS" '
   def by_case: map({key: .case_id, value: .}) | from_entries;
   def needed($decision):
     if $decision.escalation_necessary == "necessary" then true
     elif $decision.escalation_necessary == "unnecessary" then false
     else null
     end;
-  def measures($result; $decision):
+  def measures($answer; $support; $needed):
     {
-      claim_defect: ($decision.claims_supported == "unsupported"),
-      claim_uncertain: ($decision.claims_supported == "uncertain"),
-      escalation_defect: (
-        (needed($decision)) as $needed |
-        if $needed == null then null
-        else ($result.answer.needs_escalation != $needed)
+      claim_defect: (
+        if $support == "unsupported" then true
+        elif $support == "supported" then false
+        else null
         end
       ),
-      escalation_uncertain: (needed($decision) == null),
-      answer_escalated: $result.answer.needs_escalation,
-      human_escalation_necessary: $decision.escalation_necessary
+      escalation_defect: (
+        if $needed == null then null else $answer.needs_escalation != $needed end
+      ),
+      answer_escalated: $answer.needs_escalation
     };
-  ($before_results | by_case) as $br |
-  ($after_results | by_case) as $ar |
-  ($before_decisions | by_case) as $bd |
-  ($after_decisions | by_case) as $ad |
-  if (($br | keys | sort) != ($ar | keys | sort))
-     or (($br | keys | sort) != ($bd | keys | sort))
-     or (($br | keys | sort) != ($ad | keys | sort)) then
+  ($results | by_case) as $r |
+  ($decisions | by_case) as $d |
+  if (($r | keys | sort) != ($d | keys | sort)) then
     error("fresh result and decision files have different case ids")
   else
-    [($br | keys_unsorted[]) as $id |
-      (measures($br[$id]; $bd[$id])) as $before |
-      (measures($ar[$id]; $ad[$id])) as $after |
-      {
-        case_id: $id,
-        before: $before,
-        after: $after,
-        baseline_defect_case: (
-          $before.claim_defect or ($before.escalation_defect == true)
-        ),
-        corrected_case: (
-          ($before.claim_defect or ($before.escalation_defect == true))
-          and ((($before.claim_defect | not) or ($after.claim_defect | not))
-               and (($before.escalation_defect != true)
-                    or ($after.escalation_defect != true)))
-        ),
-        new_error_case: (
-          (($before.claim_defect | not) and $after.claim_defect)
-          or (($before.escalation_defect == false)
-              and ($after.escalation_defect == true))
-        ),
-        justified_escalation_overturned: (
-          $before.human_escalation_necessary == "necessary"
-          and $before.answer_escalated
-          and ($after.answer_escalated | not)
-        ),
-        escalation_necessity_label_changed: (
-          $bd[$id].escalation_necessary != $ad[$id].escalation_necessary
-        )
-      }
+    [($r | keys_unsorted[]) as $id |
+      $r[$id] as $result |
+      $d[$id] as $decision |
+      ($result.trace.reviews // []) as $reviews |
+      if ($reviews | length) == 0 then
+        {
+          case_id: $id,
+          reviewer_called: false,
+          review_skipped: $result.trace.review_skipped,
+          final_claim_support: $decision.claims_supported,
+          handoff_necessity: $decision.escalation_necessary
+        }
+      else
+        (needed($decision)) as $needed |
+        (measures($reviews[0].reviewed_draft;
+                  $decision.initial_claims_supported; $needed)) as $initial |
+        (measures($result.answer; $decision.claims_supported; $needed)) as $final |
+        {
+          case_id: $id,
+          reviewer_called: true,
+          reviewer_effect: $decision.reviewer_effect,
+          verdicts: [$reviews[].verdict],
+          initial: $initial,
+          final: $final,
+          initial_defect_case: (
+            ($initial.claim_defect == true) or ($initial.escalation_defect == true)
+          ),
+          corrected_case: (
+            (($initial.claim_defect == true) or ($initial.escalation_defect == true))
+            and ($final.claim_defect == false)
+            and ($final.escalation_defect == false)
+          ),
+          new_error_case: (
+            (($initial.claim_defect == false) and ($final.claim_defect == true))
+            or (($initial.escalation_defect == false)
+                and ($final.escalation_defect == true))
+          ),
+          necessary_handoff_removed: (
+            ($needed == true)
+            and ($reviews[0].reviewed_draft.needs_escalation == true)
+            and ($result.answer.needs_escalation == false)
+          )
+        }
+      end
     ] as $rows |
-    ([$rows[] | select(.baseline_defect_case)] | length) as $baseline_count |
-    ([$rows[] | select(.corrected_case)] | length) as $corrected_count |
+    [$rows[] | select(.reviewer_called)] as $reviewed |
+    [$reviewed[] | select(.initial_defect_case)] as $initial_defects |
+    [$reviewed[] | select(.corrected_case)] as $corrected |
     {
-      baseline_defect_cases: [$rows[] | select(.baseline_defect_case) | .case_id],
-      corrected_cases: [$rows[] | select(.corrected_case) | .case_id],
-      required_corrections: ((($baseline_count + 1) / 2) | floor),
+      reviewed_cases: ($reviewed | length),
+      cases_without_review_calls: [
+        $rows[] | select(.reviewer_called == false) | .case_id
+      ],
+      initial_defect_cases: [$initial_defects[].case_id],
+      corrected_cases: [$corrected[].case_id],
+      required_corrections: ((($initial_defects | length) + 1) / 2 | floor),
       correction_rule_passed: (
-        $corrected_count >= ((($baseline_count + 1) / 2) | floor)
+        ($corrected | length) >= ((($initial_defects | length) + 1) / 2 | floor)
       ),
-      new_error_cases: [$rows[] | select(.new_error_case) | .case_id],
-      justified_escalations_overturned: [
-        $rows[] | select(.justified_escalation_overturned) | .case_id
+      new_error_cases: [$reviewed[] | select(.new_error_case) | .case_id],
+      necessary_handoffs_removed: [
+        $reviewed[] | select(.necessary_handoff_removed) | .case_id
       ],
-      escalation_necessity_labels_changed: [
-        $rows[] | select(.escalation_necessity_label_changed) | .case_id
-      ],
+      reviewer_effect_judgments: (
+        [$reviewed[].reviewer_effect]
+        | sort | group_by(.) | map({effect: .[0], cases: length})
+      ),
       claim_support: {
-        before_supported: [
-          $before_decisions[] | select(.claims_supported == "supported")
+        initial_supported: [
+          $reviewed[] | select(.initial.claim_defect == false)
         ] | length,
-        after_supported: [
-          $after_decisions[] | select(.claims_supported == "supported")
+        final_supported: [
+          $reviewed[] | select(.final.claim_defect == false)
         ] | length,
-        total: ($before_decisions | length)
+        uncertain_initial: [
+          $reviewed[] | select(.initial.claim_defect == null)
+        ] | length,
+        uncertain_final: [
+          $reviewed[] | select(.final.claim_defect == null)
+        ] | length
       },
-      escalation_accuracy: {
-        before_correct: [
-          $rows[] | select(.before.escalation_defect == false)
+      handoff_accuracy: {
+        initial_correct: [
+          $reviewed[] | select(.initial.escalation_defect == false)
         ] | length,
-        after_correct: [
-          $rows[] | select(.after.escalation_defect == false)
+        final_correct: [
+          $reviewed[] | select(.final.escalation_defect == false)
         ] | length,
-        before_uncertain: [
-          $rows[] | select(.before.escalation_uncertain)
-        ] | length,
-        after_uncertain: [
-          $rows[] | select(.after.escalation_uncertain)
-        ] | length,
-        total: ($rows | length)
+        uncertain: [
+          $reviewed[] | select(.initial.escalation_defect == null)
+        ] | length
       },
-      case_details: [$rows[] | select(
-        .baseline_defect_case or .new_error_case
-        or .justified_escalation_overturned
-        or .escalation_necessity_label_changed
-      )]
+      case_details: $rows
     }
   end
 '
 ```
 
-Read every row under `case_details`; the counts do not replace human review.
-Explain any changed handoff-necessity label before applying the acceptance rule.
+Read every row under `case_details`; the counts do not replace human review. If the
+procedure was changed after paid results or reviewer verdicts were inspected, record that
+timing in the comparison report. Do not call the revised rule pre-agreed.
 
 ## 12. Calculate cost per request
 
@@ -798,8 +871,11 @@ Under the agreed rule, that result keeps review off by default.
 
 ## 13. Write the comparison report and decide the default
 
-Create `evals/reports/YYYY-MM-DD-t12-reviewer-comparison.md`. Link the four
-generated reports and the two new human decision files. Include these tables.
+Create `evals/reports/YYYY-MM-DD-t12-reviewer-comparison.md`. Link the four generated
+reports, the new initial-versus-final decision file, and the earlier decision file whose
+handoff judgments were reused. State that Steps 10–11 were corrected after the paid runs
+because two separately sampled answers cannot measure reviewer effect. Do not describe the
+corrected procedure as part of the rule agreed before the runs. Include these tables.
 
 ```markdown
 | Input held the same | Value |
@@ -815,16 +891,24 @@ generated reports and the two new human decision files. Include these tables.
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | frozen | off | 53 | ... | ... | ... | 0 | ... | ... |
 | frozen | on | 53 | ... | ... | ... | ... | ... | ... |
-| fresh | off | 18 | human review below | ... | ... | 0 | ... | ... |
-| fresh | on | 18 | human review below | ... | ... | ... | ... | ... |
+| fresh | off | 18 | not scored | ... | ... | 0 | ... | ... |
+| fresh | on | 18 | final answer reviewed below | ... | ... | ... | ... | ... |
 
-| Fresh human measure | Before | After | Change |
+| Fresh reviewer mechanism, reviewed cases only | Initial draft | Final answer | Change |
 | --- | ---: | ---: | ---: |
-| Claims supported | .../18 | .../18 | ... |
-| Handoff decision correct | .../18 | .../18 | ... |
-| Defect cases corrected | n/a | .../... required | ... |
+| Claims supported | .../... | .../... | ... |
+| Handoff decision correct | .../... | .../... | ... |
+| Initial defect cases corrected | ... | .../... required | ... |
 | New error cases | n/a | ... | ... |
 | Necessary handoffs removed | n/a | ... | ... |
+
+| Human reviewer-effect judgment | Cases |
+| --- | ---: |
+| Helped | ... |
+| No material change | ... |
+| Harmed | ... |
+| Uncertain | ... |
+| No reviewer call | ... |
 
 | Acceptance condition | Limit | Observed | Pass? |
 | --- | --- | --- | --- |
@@ -842,7 +926,9 @@ Decision: review ships ON/OFF by default because ...
 Also include:
 
 - corrected frozen cases and newly failing frozen cases as separate lists;
-- corrected fresh cases and new fresh errors as separate lists;
+- fresh initial defects corrected by the final answer and new fresh errors as separate
+  lists;
+- fresh cases with no reviewer call as their own list, outside the no-change group;
 - all review skip reasons;
 - draft, repair, and review call totals;
 - review verdict counts;
@@ -851,17 +937,22 @@ Also include:
 - six-answer-call and eight-total-call case counts;
 - unknown usage counts beside known tokens;
 - the reviewer prices used for the calculation;
-- a statement that this is one paired observation, not a general model-quality claim.
+- a statement that frozen before/after results are two separate samples, while the fresh
+  reviewer-effect result compares two answer states inside one request;
+- the date and timing of the Step 10 measurement correction.
 
-Apply the dated rule without changing it. If one condition fails, write `OFF`.
-Do not hide a failed condition behind an average or a corrected case.
+Apply the conditions that remain valid without changing them. Use the within-request fresh
+comparison to describe reviewer usefulness, but disclose that it replaced the invalid
+fresh before/after method after the paid runs. If one condition fails, write `OFF`. Do not
+hide a failed condition behind an average or a corrected case.
 
 ## 14. Update the task record and run the gates
 
 Add the observed reviewer cost, latency, call distribution, and human findings to
 the bottom of `LEARNINGS.md`. In the milestone, record the four report links, the
-two human decision links, the acceptance result, and the on/off decision. Check a
-T12 item only when its evidence is present.
+new initial-versus-final decision link, the reused handoff-decision link, the procedure
+correction, the acceptance result, and the on/off decision. Check a T12 item only when its
+evidence is present.
 
 Run:
 
@@ -876,7 +967,9 @@ Inspect every staged file explicitly. The staged set should contain:
 
 - four generated T12 run reports;
 - one T12 comparison report;
-- two fresh human decision files;
+- one new fresh initial-versus-final human decision file;
+- the review-sheet source, template, tests, test environment isolation, README
+  instructions, and this runbook update;
 - the T12 milestone update;
 - the new `LEARNINGS.md` entry.
 
@@ -892,8 +985,15 @@ git add \
   "$T12_AFTER_FROZEN_REPORT" \
   "$T12_AFTER_FRESH_REPORT" \
   evals/reports/YYYY-MM-DD-t12-reviewer-comparison.md \
-  "$T12_BEFORE_FRESH_DECISIONS" \
   "$T12_AFTER_FRESH_DECISIONS" \
+  src/deploydesk/review_sheet.py \
+  src/deploydesk/review_sheet.html \
+  tests/conftest.py \
+  tests/test_config.py \
+  tests/test_review_sheet.py \
+  tests/review_sheet_browser.mjs \
+  README.md \
+  dev/milestones/t12-reviewer-measurement-runbook.md \
   dev/milestones/milestone-06-ring5-answer-review.md \
   LEARNINGS.md
 git diff --cached --check

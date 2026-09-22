@@ -16,20 +16,28 @@ from deploydesk.tools import READ_ONLY_TOOL_ALLOWLIST, WRITE_TOOL_ALLOWLIST
 
 logger = logging.getLogger(__name__)
 
+ClaimSupport = Literal["supported", "unsupported", "uncertain"]
+EscalationNecessity = Literal["necessary", "unnecessary", "uncertain"]
+ReviewerEffect = Literal["helped", "no_material_change", "harmed", "uncertain"]
+
 
 class ReviewDecision(BaseModel):
-    """One human decision tied to the exact source JSONL file.
+    """Human judgments tied to the exact source JSONL file.
 
-    Blank judgments are not decisions. Unknown fields and invalid hashes are rejected.
-    Notes are copied without trimming so exporting and importing preserves what was typed.
+    Optional fields let an earlier handoff judgment prefill a later sheet without copying
+    an answer judgment to different text. The browser requires every judgment that applies
+    to an edited case before export. Unknown fields and invalid hashes are rejected. Notes
+    are copied without trimming so exporting and importing preserves what was typed.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     case_id: str = Field(min_length=1)
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-    claims_supported: Literal["supported", "unsupported", "uncertain"]
-    escalation_necessary: Literal["necessary", "unnecessary", "uncertain"]
+    claims_supported: ClaimSupport | None = None
+    escalation_necessary: EscalationNecessity | None = None
+    initial_claims_supported: ClaimSupport | None = None
+    reviewer_effect: ReviewerEffect | None = None
     note: str
 
 
@@ -106,15 +114,28 @@ def _case(row: dict[str, Any]) -> dict[str, Any]:
                            "cited": any(item[1] == chunk_id for item in cited)})
     missing_citations = [citation.model_dump() for citation in answer.citations
                          if (citation.doc_id, citation.chunk_id) not in found]
+    initial_answer = trace.reviews[0].reviewed_draft if trace.reviews else None
+    review_calls = [
+        review.model_dump(mode="json", exclude={"reviewed_draft"})
+        for review in trace.reviews
+    ]
     return {
         "case_id": case_id, "question": question, "tag": tag, "runner": runner,
         "answer": answer.model_dump(mode="json"), "chunks": chunks,
+        "initial_answer": (
+            None if initial_answer is None else initial_answer.model_dump(mode="json")
+        ),
+        "initial_equals_final": initial_answer == answer if initial_answer is not None else None,
         "missing_citations": missing_citations,
         "tool_calls": [call.model_dump() for call in trace.tool_calls],
         "tool_evidence": row.get("tool_evidence"),
         "final_decision": trace.final_decision, "escalation_reason": trace.escalation_reason,
-        # why: Keep the saved review detail from the trace for a person's evidence reading.
-        "reviews": row["trace"].get("reviews"),
+        # why: Drafts have named answer sections; repeating them inside each review made one
+        # revision look like several different answers.
+        "review_calls": review_calls,
+        "review_skipped": trace.review_skipped,
+        "review_failure_reason": trace.review_failure_reason,
+        "unreviewed_after_revision": trace.unreviewed_after_revision,
     }
 
 

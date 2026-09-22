@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+import deploydesk.config as config_module
+
 
 def _local_runtime_environment_variable_names() -> frozenset[str]:
     """Return setting names declared by the tracked local environment template.
@@ -33,12 +35,14 @@ LOCAL_RUNTIME_ENVIRONMENT_VARIABLES = _local_runtime_environment_variable_names(
 def isolate_runtime_environment(
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
+    tmp_path: Path,
 ) -> None:
     """Clear local runtime settings unless a database test explicitly opts in.
 
     Args:
         monkeypatch: Pytest fixture for isolated environment mutation.
         request: Current pytest request used to inspect test markers.
+        tmp_path: Empty directory used in place of the developer's local env file.
 
     Returns:
         None.
@@ -48,6 +52,10 @@ def isolate_runtime_environment(
     """
 
     needs_database_url = request.node.get_closest_marker("requires_database_url") is not None
+    # why: Clearing process values is not enough when application entry points reload .env.
+    # Every imported alias points at this same function object, so changing its default keeps
+    # local credentials and optional models out of tests that exercise those entry points.
+    monkeypatch.setattr(config_module.load_local_env, "__defaults__", (tmp_path / ".env",))
     for variable_name in LOCAL_RUNTIME_ENVIRONMENT_VARIABLES:
         if variable_name == "DATABASE_URL" and needs_database_url:
             continue

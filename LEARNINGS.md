@@ -2055,3 +2055,23 @@ the earlier run saved no per-request loop count. This run saved them — all 21 
 loop and reached an answer — and made no reviewer call, because the service names no reviewer
 model, so both numbers cover the answer path only. Read the token totals from the request logs
 when the provider console lags; they are already there, one line per request.
+
+
+## 2026-09-21 — Measure review inside one request
+
+Context: the T12 procedure compared a review-off answer with a review-on answer from a
+separate model call. The answerer can produce different text in those two runs. Equal human
+scores can hide a useful correction, while a higher or lower score can come from the answerer
+rather than the reviewer.
+
+Lesson: judge the first draft sent to review and the final delivered answer from the same
+trace. Save separate claim-support judgments for those two texts and one judgment of whether
+review helped, made no material change, or harmed the result. Handoff necessity can be reused
+when the question is unchanged. Cases with no review call stay in their own group. A procedure
+changed after paid runs must say when it changed instead of being described as pre-agreed.
+
+The configured reviewer also exposed a test-isolation gap: the shared fixture removed
+process variables, then application entry points loaded them again from the developer's
+`.env`. Tests now change the default env-file argument to an empty temporary path. Explicit
+env-file tests still pass their own path, while ordinary tests cannot enable a paid model or
+an extra graph route through local settings.

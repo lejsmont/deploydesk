@@ -36,6 +36,10 @@ try {
   assert.equal(await page.$$eval('.cited', els => els.length), 1);
   assert.match(await page.$eval('#question-tools', el => el.textContent), /12345/);
   assert.match(await page.$eval('#answer-evidence', el => el.textContent), /Stored critique/);
+  assert.match(await page.$eval('#answer-evidence', el => el.textContent), /Initial answerer draft/);
+  assert.match(await page.$eval('#answer-evidence', el => el.textContent), /Final delivered answer/);
+  assert.equal(await page.$$eval('.review-card', els => els.length), 2);
+  assert.doesNotMatch(await page.$eval('#answer-evidence', el => el.textContent), /reviewed_draft/);
   assert.deepEqual(await page.evaluate(() => {
     const main = document.querySelector('main').getBoundingClientRect();
     const panes = [...document.querySelectorAll('.pane')].map(el => el.getBoundingClientRect());
@@ -46,11 +50,13 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true);
   await page.setViewport({width: 1440, height: 900});
   const note = '  Browser note\n"quoted" & < >  ';
-  await page.select('#claims', 'unsupported');
+  await page.select('#initial-claims', 'unsupported');
+  await page.select('#claims', 'supported');
+  await page.select('#reviewer-effect', 'helped');
   await page.type('#note', note);
   assert.match(await page.$eval('#case-title', el => el.textContent), /0\/2 decided/);
   await click('#export');
-  assert.match(await page.$eval('#status', el => el.textContent), /Choose both judgments/);
+  assert.match(await page.$eval('#status', el => el.textContent), /Complete final support/);
   await page.select('#escalation', 'necessary');
   assert.match(await page.$eval('#case-title', el => el.textContent), /1\/2 decided/);
   await page.select('#escalation', '');
@@ -62,10 +68,14 @@ try {
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('ArrowRight');
   assert.match(await page.$eval('#case-title', el => el.textContent), /fresh/);
+  assert.equal(await page.$eval('#review-judgments', el => el.hidden), true);
+  assert.equal(await page.$eval('#reviewer-effect-judgment', el => el.hidden), true);
   await page.keyboard.press('ArrowRight');
   assert.match(await page.$eval('#case-title', el => el.textContent), /fresh/);
   await page.keyboard.press('ArrowLeft');
-  assert.equal(await page.$eval('#claims', el => el.value), 'unsupported');
+  assert.equal(await page.$eval('#initial-claims', el => el.value), 'unsupported');
+  assert.equal(await page.$eval('#claims', el => el.value), 'supported');
+  assert.equal(await page.$eval('#reviewer-effect', el => el.value), 'helped');
   assert.equal(await page.$eval('#note', el => el.value), note);
   const client = await page.createCDPSession();
   await client.send('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: directory});
@@ -86,8 +96,10 @@ try {
   await (await page.$('#import-file')).uploadFile(`${directory}/${downloaded}`);
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Imported 1'));
   assert.match(await page.$eval('#case-title', el => el.textContent), /1\/2 decided/);
-  assert.equal(await page.$eval('#claims', el => el.value), 'unsupported');
+  assert.equal(await page.$eval('#initial-claims', el => el.value), 'unsupported');
+  assert.equal(await page.$eval('#claims', el => el.value), 'supported');
   assert.equal(await page.$eval('#escalation', el => el.value), 'necessary');
+  assert.equal(await page.$eval('#reviewer-effect', el => el.value), 'helped');
   assert.equal(await page.$eval('#note', el => el.value), note);
   const bad = JSON.parse(exported);
   bad.artifact_sha256 = '0'.repeat(64);
@@ -98,7 +110,8 @@ try {
   assert.equal(await page.$eval('#note', el => el.value), note);
   const row = JSON.parse(exported);
   for (const invalid of [null, [], {...row, case_id: 'absent'}, {...row, claims_supported: ''},
-    {...row, escalation_necessary: true}, {...row, note: null}, {...row, passed: true}]) {
+    {...row, escalation_necessary: true}, {...row, initial_claims_supported: 'wrong'},
+    {...row, reviewer_effect: 'good'}, {...row, note: null}, {...row, passed: true}]) {
     assert.ok(await page.evaluate(source => {
       try { importJsonl(source); return ''; } catch (error) { return error.message; }
     }, JSON.stringify(invalid)), 'Malformed imports must be rejected');

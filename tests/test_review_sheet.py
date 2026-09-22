@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import json
 import subprocess
@@ -31,15 +32,25 @@ def _artifact(tmp_path: Path) -> Path:
     row["trace"]["reviews"] = [{
         "verdict": "revise", "reason": "Stored critique",
         "reviewed_draft": {
-            "text": row["answer_text"], "citations": row["citations"],
+            "text": "Initial answerer draft", "citations": row["citations"],
             "confidence": row["answer_confidence"], "needs_escalation": row["needs_escalation"],
         },
         "revision_requested": True, "cited_chunk_ids": [],
         "usage": {"input_tokens": 11, "output_tokens": 7},
+    }, {
+        "verdict": "accept", "reason": "Revision is supported",
+        "reviewed_draft": {
+            "text": row["answer_text"], "citations": row["citations"],
+            "confidence": row["answer_confidence"], "needs_escalation": row["needs_escalation"],
+        },
+        "revision_requested": False, "cited_chunk_ids": [],
+        "usage": {"input_tokens": 10, "output_tokens": 5},
     }]
+    fresh_trace = copy.deepcopy(row["trace"])
+    fresh_trace["reviews"] = []
     fresh = {"case_id": "fresh", "question": "Fresh question", "defect_class": "false_premise",
              "runner": "product_live", "answer": {"text": "Fresh answer", "confidence": .9,
-             "needs_escalation": False, "citations": row["citations"]}, "trace": row["trace"],
+             "needs_escalation": False, "citations": row["citations"]}, "trace": fresh_trace,
              "tool_evidence": row["tool_evidence"]}
     path = tmp_path / "answers.jsonl"
     path.write_text(json.dumps(row) + "\n" + json.dumps(fresh) + "\n")
@@ -48,7 +59,9 @@ def _artifact(tmp_path: Path) -> Path:
 
 def _decision(path: Path) -> dict[str, Any]:
     return {"case_id": "sample-renewal-refund", "artifact_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            "claims_supported": "unsupported", "escalation_necessary": "necessary", "note": "  note\nwith quotes \" & < >  "}
+            "claims_supported": "supported", "escalation_necessary": "necessary",
+            "initial_claims_supported": "unsupported", "reviewer_effect": "helped",
+            "note": "  note\nwith quotes \" & < >  "}
 
 
 def _payload(path: Path) -> dict[str, Any]:
@@ -57,7 +70,7 @@ def _payload(path: Path) -> dict[str, Any]:
 
 
 def test_sheet_preserves_all_saved_chunks_tools_and_optional_reviews(tmp_path: Path) -> None:
-    """Keep full uncited evidence too, and never interpret stored HTML as page markup."""
+    """Show both answers and reviewer calls without repeating drafts inside the calls."""
     artifact = _artifact(tmp_path)
     sheet = write_review_sheet(artifact, output_path=tmp_path / "sheet.html")
     case = _payload(sheet)["cases"][0]
@@ -65,8 +78,12 @@ def test_sheet_preserves_all_saved_chunks_tools_and_optional_reviews(tmp_path: P
     assert case["chunks"][0]["text"].endswith("Evidence. " * 500)
     assert [hit["cited"] for hit in case["chunks"]] == [True, False]
     assert case["tool_evidence"][0]["data"] == {"amount_due_cents": 12345}
-    assert case["reviews"] == json.loads(artifact.read_text().splitlines()[0])["trace"]["reviews"]
+    assert case["initial_answer"]["text"] == "Initial answerer draft"
+    assert case["initial_equals_final"] is False
+    assert [call["verdict"] for call in case["review_calls"]] == ["revise", "accept"]
+    assert all("reviewed_draft" not in call for call in case["review_calls"])
     assert case["answer"]["text"] == json.loads(artifact.read_text().splitlines()[0])["answer_text"]
+    assert _payload(sheet)["cases"][1]["initial_answer"] is None
     assert '<script>window.pwned' not in sheet.read_text()
 
 
@@ -106,8 +123,26 @@ def test_decision_fields_round_trip_and_hash_changes_reject_replay(tmp_path: Pat
     assert not (tmp_path / "changed.html").exists()
 
 
+def test_earlier_decision_can_prefill_only_handoff_necessity(tmp_path: Path) -> None:
+    """Reuse a question judgment without claiming it applies to newly generated answer text."""
+    artifact = _artifact(tmp_path)
+    row = _decision(artifact)
+    row["claims_supported"] = None
+    row["initial_claims_supported"] = None
+    row["reviewer_effect"] = None
+    decisions = tmp_path / "handoff-prefill.jsonl"
+    decisions.write_text(json.dumps(row) + "\n")
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "sheet.html", decisions_path=decisions)
+    saved = _payload(sheet)["decisions"][0]
+    assert saved["claims_supported"] is None
+    assert saved["initial_claims_supported"] is None
+    assert saved["reviewer_effect"] is None
+    assert saved["escalation_necessary"] == "necessary"
+
+
 @pytest.mark.parametrize("change", [
     {"case_id": "unknown"}, {"claims_supported": ""}, {"escalation_necessary": True},
+    {"initial_claims_supported": "wrong"}, {"reviewer_effect": "good"},
     {"artifact_sha256": "bad"}, {"note": None}, {"passed": True},
 ])
 def test_decisions_reject_invalid_ids_judgments_and_extra_fields(tmp_path: Path, change: dict[str, Any]) -> None:
@@ -223,8 +258,10 @@ def test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path:
     rows = load_review_decisions(downloaded[0], artifact_sha256=_decision(artifact)["artifact_sha256"],
                                  case_ids={"sample-renewal-refund", "fresh"})
     assert len(rows) == 1
-    assert rows[0].claims_supported == "unsupported"
+    assert rows[0].initial_claims_supported == "unsupported"
+    assert rows[0].claims_supported == "supported"
     assert rows[0].escalation_necessary == "necessary"
+    assert rows[0].reviewer_effect == "helped"
     assert rows[0].note == '  Browser note\n"quoted" & < >  '
 
 

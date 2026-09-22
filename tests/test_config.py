@@ -111,12 +111,14 @@ def test_reviewer_invalid_model_settings_raise(
 @pytest.mark.parametrize("requires_database_url", [False, True])
 def test_isolate_runtime_environment_clears_credentials(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
     requires_database_url: bool,
 ) -> None:
-    """Assert every test clears both LLM credentials and respects the database marker.
+    """Clear LLM credentials and keep entry points from reloading the developer env file.
 
     Args:
         monkeypatch: Pytest fixture for synthetic runtime settings.
+        tmp_path: Empty directory used for the fixture's replacement env-file path.
         requires_database_url: Whether the test request opts into a database URL.
     """
 
@@ -133,7 +135,7 @@ def test_isolate_runtime_environment_clears_credentials(
     )
     fixture_monkeypatch = pytest.MonkeyPatch()
     try:
-        isolate_runtime_environment.__wrapped__(fixture_monkeypatch, request)
+        isolate_runtime_environment.__wrapped__(fixture_monkeypatch, request, tmp_path)
         remaining_credential_names = {
             variable_name
             for variable_name in credential_names
@@ -143,6 +145,7 @@ def test_isolate_runtime_environment_clears_credentials(
 
         assert remaining_credential_names == set()
         assert remaining_database_names == ({"DATABASE_URL"} if requires_database_url else set())
+        assert load_local_env() == set()
     finally:
         fixture_monkeypatch.undo()
 

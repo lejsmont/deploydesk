@@ -1277,16 +1277,25 @@ Older files missing tool values show that gap; the sheet never joins today's fix
 The sheet shows the current application's permitted actions. It refuses to overwrite
 an existing output; use another filename for a later sheet.
 
-**Step 4.** Open the new HTML file. Read question and tools on the left, every saved
-retrieved chunk in the centre, and the answer and stored judge/reviewer records on
-the right. Cited chunks are marked. Each pane scrolls independently. Use Previous/Next
-or the left/right arrows outside input fields to change cases.
+**Step 4.** Open the new HTML file. Read question and tools on the left and every saved
+retrieved chunk in the centre. The right side names the initial answerer draft, each
+reviewer verdict and critique, and the final delivered answer. A revised answer appears
+once as the final answer, never again inside the reviewer record. Cited chunks are marked.
+Each pane scrolls independently. Use Previous/Next or the left/right arrows outside input
+fields to change cases.
 
-Choose claim support and escalation necessity separately, then add a note if needed.
-The case title counts cases with both judgments selected, including edits not yet exported.
-There is no preselected human judgment. Use Uncertain when the shown evidence is
-insufficient. Export decisions downloads only edited cases and requires both judgments
-for each of them. Edits stay in this tab until exported; export before closing.
+For every case, judge final-answer claim support and whether a human handoff was needed.
+When the trace contains a reviewer call, also judge the initial draft's claim support and
+whether review helped, made no material change, harmed the outcome, or is uncertain.
+"Helped" means the final answer corrected a claim-support or handoff problem; "Harmed"
+means it introduced one. Judge the answer change, not how persuasive the critique sounds.
+When review accepted an unchanged draft, the sheet keeps the two support choices together
+and records no material change. Cases with no reviewer call hide the reviewer fields.
+
+The case title counts cases with every applicable judgment selected, including edits not
+yet exported. Use Uncertain when the shown evidence is insufficient. Export decisions
+downloads only edited cases and refuses incomplete rows. Edits stay in this tab until
+exported; export before closing.
 
 **Step 5.** Move the downloaded `review-decisions-<hash>.jsonl` into
 `evals/adjudications/`, which is separate from scored labels and ignored result files.
@@ -1302,11 +1311,14 @@ Commit actual human decisions there; leave generated HTML and answer artifacts u
 To resume, use Import decisions in the sheet, or regenerate with
 `--decisions evals/adjudications/review-decisions-<hash>.jsonl` and a new `--output`.
 Both imports reject another source file's SHA-256, unknown case ids, and duplicate
-decisions. Changing even whitespace in the original JSONL changes its hash.
+decisions. A partial decision file for this source can prefill handoff necessity while its
+answer and reviewer fields stay empty. A decision exported by the older sheet for the same
+source also loads; its new initial-draft and reviewer-effect fields start empty. Changing
+even whitespace in the original JSONL changes its hash.
 
-**Verification:** import your export into the same sheet and check that both judgments
-and your note reappear. Importing it into a sheet from another run reports a hash
-mismatch and keeps the existing decisions.
+**Verification:** import your export into the same sheet and check that every applicable
+judgment and your note reappear. Importing it into a sheet from another run reports a
+hash mismatch and keeps the existing decisions.
 
 ---
 

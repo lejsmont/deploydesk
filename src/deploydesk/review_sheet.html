@@ -25,11 +25,19 @@ pre, .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 12px;
 .chunk { border: 1px solid #ccd5e0; border-left: 4px solid #ccd5e0; padding: 10px; margin-bottom: 12px; }
 .cited { border-left-color: #13734a; background: #effaf4; }
 .badge { font-weight: 700; color: #13734a; } .chunk-title { font-weight: 600; overflow-wrap: anywhere; }
+.answer-card, .review-card { border: 1px solid #ccd5e0; border-radius: 5px; padding: 10px;
+  margin-bottom: 12px; }
+.answer-card { border-left: 4px solid #2378cf; }
+.review-card { border-left: 4px solid #8b5e00; background: #fffaf0; }
+.same-answer { padding: 10px; border-radius: 5px; background: #eef2f6; }
 #right-pane { display: flex; flex-direction: column; overflow: hidden; }
 #answer-evidence { overflow: auto; flex: 1; min-height: 0; }
-#judgments { border-top: 1px solid #ccd5e0; padding-top: 10px; flex: none; }
+#judgments { border-top: 1px solid #ccd5e0; padding-top: 10px; flex: none;
+  max-height: 48%; overflow: auto; }
 label { display: block; margin-bottom: 7px; } select, textarea { width: 100%; }
 textarea { height: 64px; resize: vertical; max-height: 140px; }
+.judgment-help { margin: -2px 0 8px; font-size: 13px; }
+[hidden] { display: none !important; }
 footer { padding: 8px 18px; font-size: 13px; } #status { margin-left: 8px; }
 :focus-visible { outline: 3px solid #2378cf; outline-offset: 2px; }
 @media (max-width: 760px) { body { font-size: 13px; } main { gap: 4px; padding: 4px; }
@@ -55,10 +63,17 @@ footer { padding: 8px 18px; font-size: 13px; } #status { margin-left: 8px; }
   <section class="pane" id="middle-pane" aria-label="Retrieved policy evidence">
     <h2>Retrieved policy evidence</h2><div id="chunks"></div>
   </section>
-  <section class="pane" id="right-pane" aria-label="Answer and judgments">
-    <h2>Answer and judgments</h2><div id="answer-evidence"></div>
+  <section class="pane" id="right-pane" aria-label="Answers, review, and judgments">
+    <h2>Answers, review, and judgments</h2><div id="answer-evidence"></div>
     <div id="judgments">
-      <label>Are all claims supported by the evidence shown?
+      <div id="review-judgments">
+        <label>Initial answerer draft: are all claims supported by the evidence shown?
+          <select id="initial-claims"><option value="">Choose initial draft support</option>
+            <option value="supported">Supported</option><option value="unsupported">Unsupported</option>
+            <option value="uncertain">Uncertain</option></select>
+        </label>
+      </div>
+      <label>Final delivered answer: are all claims supported by the evidence shown?
         <select id="claims"><option value="">Choose claim support</option>
           <option value="supported">Supported</option><option value="unsupported">Unsupported</option>
           <option value="uncertain">Uncertain</option></select>
@@ -68,6 +83,18 @@ footer { padding: 8px 18px; font-size: 13px; } #status { margin-left: 8px; }
           <option value="necessary">Necessary</option><option value="unnecessary">Unnecessary</option>
           <option value="uncertain">Uncertain</option></select>
       </label>
+      <div id="reviewer-effect-judgment">
+        <label>Did review improve the delivered outcome?
+          <select id="reviewer-effect"><option value="">Choose reviewer effect</option>
+            <option value="helped">Helped</option>
+            <option value="no_material_change">No material change</option>
+            <option value="harmed">Harmed</option>
+            <option value="uncertain">Uncertain</option></select>
+        </label>
+        <p class="muted judgment-help">Helped means review corrected a claim-support or handoff
+          problem. Harmed means the final answer introduced one. Judge the change in the answer,
+          not how persuasive the critique sounds.</p>
+      </div>
       <label>Note<textarea id="note" aria-label="Review note"></textarea></label>
     </div>
   </section>
@@ -78,7 +105,13 @@ footer { padding: 8px 18px; font-size: 13px; } #status { margin-left: 8px; }
 <script>
 'use strict';
 const data = JSON.parse(document.getElementById('review-data').textContent);
-const decisions = new Map(data.decisions.map(row => [row.case_id, row]));
+const claimValues = ['supported', 'unsupported', 'uncertain'];
+const escalationValues = ['necessary', 'unnecessary', 'uncertain'];
+const effectValues = ['helped', 'no_material_change', 'harmed', 'uncertain'];
+const normaliseDecision = row => ({...row,
+  initial_claims_supported: row.initial_claims_supported ?? null,
+  reviewer_effect: row.reviewer_effect ?? null});
+const decisions = new Map(data.decisions.map(row => [row.case_id, normaliseDecision(row)]));
 let index = 0;
 let dirty = false;
 let downloadUrl = null;
@@ -95,18 +128,31 @@ function section(parent, title, value, className = '') {
   text(parent, 'h3', title);
   text(parent, 'div', value, 'text ' + className);
 }
+function wasReviewed(c) {
+  return c.initial_answer !== null;
+}
+function decisionComplete(c, row) {
+  return Boolean(row?.claims_supported && row?.escalation_necessary &&
+    (!wasReviewed(c) || (row.initial_claims_supported && row.reviewer_effect)));
+}
 function remember() {
-  const id = data.cases[index].case_id;
-  if (!$('claims').value && !$('escalation').value && !$('note').value) {
+  const c = data.cases[index];
+  const id = c.case_id;
+  const initialClaims = wasReviewed(c) ? ($('initial-claims').value || null) : null;
+  const reviewerEffect = wasReviewed(c) ? ($('reviewer-effect').value || null) : null;
+  if (!initialClaims && !$('claims').value && !$('escalation').value &&
+      !reviewerEffect && !$('note').value) {
     decisions.delete(id);
     return;
   }
   decisions.set(id, {case_id: id, artifact_sha256: data.artifact_sha256,
-    claims_supported: $('claims').value, escalation_necessary: $('escalation').value,
+    claims_supported: $('claims').value || null,
+    escalation_necessary: $('escalation').value || null,
+    initial_claims_supported: initialClaims, reviewer_effect: reviewerEffect,
     note: $('note').value});
 }
 function updateProgress() {
-  const decided = [...decisions.values()].filter(row => row.claims_supported && row.escalation_necessary).length;
+  const decided = data.cases.filter(c => decisionComplete(c, decisions.get(c.case_id))).length;
   $('case-title').textContent = `${index + 1} / ${data.cases.length} · ${data.cases[index].case_id} · ${decided}/${data.cases.length} decided`;
 }
 function render() {
@@ -135,16 +181,56 @@ function render() {
   }
   if (c.missing_citations.length) section(centre, 'Citations without a recorded retrieved chunk', pretty(c.missing_citations), 'warning');
   const right = $('answer-evidence');
-  section(right, 'Answer', c.answer.text);
-  section(right, 'Recorded decision', `${c.final_decision} · needs escalation: ${c.answer.needs_escalation}` +
+  if (wasReviewed(c)) {
+    const initial = text(right, 'article', '', 'answer-card');
+    section(initial, 'Initial answerer draft', c.initial_answer.text);
+    section(initial, 'Initial draft decision', `needs escalation: ${c.initial_answer.needs_escalation}`);
+    section(initial, 'Initial draft citations', pretty(c.initial_answer.citations));
+  }
+  if (c.review_calls.length) {
+    text(right, 'h3', 'Reviewer calls');
+    c.review_calls.forEach((review, callIndex) => {
+      const card = text(right, 'article', '', 'review-card');
+      text(card, 'div', `Review ${callIndex + 1}: ${review.verdict}`, 'chunk-title');
+      section(card, 'Critique', review.reason);
+      section(card, 'Reviewer-cited chunks', pretty(review.cited_chunk_ids));
+      section(card, 'Recorded review usage', pretty(review.usage));
+    });
+  } else {
+    section(right, 'Reviewer calls', c.review_skipped
+      ? `Review skipped: ${c.review_failure_reason || 'reason not recorded'}`
+      : 'No reviewer call was recorded.');
+  }
+  const finalAnswer = text(right, 'article', '', 'answer-card');
+  if (c.initial_equals_final) {
+    section(finalAnswer, 'Final delivered answer',
+      'Same as the initial answerer draft; the reviewer requested no revision.', 'same-answer');
+  } else {
+    section(finalAnswer, 'Final delivered answer', c.answer.text);
+    section(finalAnswer, 'Final answer citations', pretty(c.answer.citations));
+  }
+  section(finalAnswer, 'Final recorded decision',
+    `${c.final_decision} · needs escalation: ${c.answer.needs_escalation}` +
     (c.escalation_reason ? ` · ${c.escalation_reason}` : ''));
-  section(right, 'Answer citations', pretty(c.answer.citations));
+  if (c.unreviewed_after_revision) {
+    text(finalAnswer, 'p', 'The revision was delivered after its second review failed.', 'warning');
+  }
   section(right, 'Stored judge reasoning', c.judge ? pretty(c.judge) : 'No judge record supplied.');
   if (c.judge) text(right, 'p', 'Judge records are matched by case and runner; their format does not prove they came from this exact run.', 'warning');
-  section(right, 'Stored reviewer verdict and critique', c.reviews == null ? 'No reviewer record saved.' : pretty(c.reviews));
   const row = decisions.get(c.case_id);
+  $('review-judgments').hidden = !wasReviewed(c);
+  $('reviewer-effect-judgment').hidden = !wasReviewed(c);
+  $('initial-claims').value = row?.initial_claims_supported || '';
   $('claims').value = row?.claims_supported || '';
   $('escalation').value = row?.escalation_necessary || '';
+  $('reviewer-effect').value = row?.reviewer_effect || '';
+  $('reviewer-effect').disabled = c.initial_equals_final === true;
+  if (c.initial_equals_final) {
+    const support = $('claims').value || $('initial-claims').value;
+    $('claims').value = support;
+    $('initial-claims').value = support;
+    $('reviewer-effect').value = 'no_material_change';
+  }
   $('note').value = row?.note || '';
   for (const id of ['left-pane', 'middle-pane', 'answer-evidence']) $(id).scrollTop = 0;
 }
@@ -156,8 +242,8 @@ function navigate(delta) {
 function exportJsonl() {
   remember();
   const rows = data.cases.flatMap(c => decisions.has(c.case_id) ? [decisions.get(c.case_id)] : []);
-  if (rows.some(row => !row.claims_supported || !row.escalation_necessary)) {
-    throw new Error('Choose both judgments for every edited case before exporting. Uncertain is available.');
+  if (data.cases.some(c => decisions.has(c.case_id) && !decisionComplete(c, decisions.get(c.case_id)))) {
+    throw new Error('Complete final support and handoff judgments. Reviewed cases also need initial support and reviewer effect. Uncertain is available.');
   }
   return rows.map(row => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
 }
@@ -165,21 +251,28 @@ function importJsonl(source) {
   const rows = source.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
   const seen = new Set();
   const ids = new Set(data.cases.map(c => c.case_id));
-  const fields = ['artifact_sha256', 'case_id', 'claims_supported', 'escalation_necessary', 'note'];
+  const requiredFields = ['artifact_sha256', 'case_id', 'claims_supported',
+    'escalation_necessary', 'note'];
+  const allowedFields = new Set([...requiredFields, 'initial_claims_supported', 'reviewer_effect']);
   for (const row of rows) {
     if (row === null || Array.isArray(row) || typeof row !== 'object' ||
-        Object.keys(row).sort().join() !== fields.join()) throw new Error('Invalid review decision fields.');
+        requiredFields.some(field => !(field in row)) ||
+        Object.keys(row).some(field => !allowedFields.has(field))) {
+      throw new Error('Invalid review decision fields.');
+    }
     if (row.artifact_sha256 !== data.artifact_sha256) throw new Error('Artifact SHA-256 mismatch. Decisions belong to another run.');
     if (!ids.has(row.case_id) || seen.has(row.case_id)) throw new Error('Unknown or duplicate decision case id.');
-    if (!['supported', 'unsupported', 'uncertain'].includes(row.claims_supported) ||
-        !['necessary', 'unnecessary', 'uncertain'].includes(row.escalation_necessary) ||
+    if (!(row.claims_supported === null || claimValues.includes(row.claims_supported)) ||
+        !(row.escalation_necessary === null || escalationValues.includes(row.escalation_necessary)) ||
+        !(row.initial_claims_supported == null || claimValues.includes(row.initial_claims_supported)) ||
+        !(row.reviewer_effect == null || effectValues.includes(row.reviewer_effect)) ||
         typeof row.note !== 'string') throw new Error('Invalid judgment or note.');
     seen.add(row.case_id);
   }
   // Validate every row before replacing any decisions so a bad import cannot erase edits.
   if (dirty) throw new Error('Export your edits before importing decisions.');
   decisions.clear();
-  for (const row of rows) decisions.set(row.case_id, row);
+  for (const row of rows) decisions.set(row.case_id, normaliseDecision(row));
   render();
   $('status').textContent = `Imported ${rows.length} decisions.`;
 }
@@ -192,10 +285,17 @@ document.addEventListener('keydown', event => {
     event.preventDefault(); navigate(event.key === 'ArrowLeft' ? -1 : 1);
   }
 });
-for (const id of ['claims', 'escalation', 'note']) $(id).addEventListener('input', () => {
+for (const id of ['initial-claims', 'claims', 'escalation', 'reviewer-effect', 'note']) {
+  $(id).addEventListener('input', event => {
+    const c = data.cases[index];
+    if (c.initial_equals_final && ['initial-claims', 'claims'].includes(event.target.id)) {
+      const other = event.target.id === 'claims' ? 'initial-claims' : 'claims';
+      $(other).value = event.target.value;
+    }
   remember(); updateProgress();
   dirty = true; $('status').textContent = 'Edits have not been exported.';
-});
+  });
+}
 $('export').addEventListener('click', () => {
   try {
     const source = exportJsonl();

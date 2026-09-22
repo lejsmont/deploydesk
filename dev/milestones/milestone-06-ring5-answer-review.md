@@ -443,6 +443,16 @@
     rule. If any condition fails, review remains off by default and the reports still
     record the result.
 
+    Measurement correction recorded on 2026-09-21 after the paid runs and before the
+    new human answer judgments: the fresh before and after runs contain separate answerer
+    samples, so comparing their answers cannot show that review caused a correction. For
+    reviewer usefulness, compare the first draft sent to review with the final delivered
+    answer from the same fresh review-on trace. Report cases with no review call separately.
+    Reuse the existing handoff-necessity judgments because the questions did not change;
+    do not reuse claim-support judgments for different answer text. This correction is
+    disclosed in the comparison report and is not presented as part of the rule agreed
+    before the paid runs.
+
 - [ ] **T13 — README + ARCHITECTURE + ADRs + close**
   - Tool: VS Code (+ implementer for the write-up). Docs split per the skills; plain-language word list applies; no graph shape or module names in the README.
   - Steps:
