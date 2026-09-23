@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -84,7 +85,20 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     assert "npm ci --prefix dev/skills/mermaid-c4" in workflow
     assert 'sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps' in workflow
     assert workflow.index("npm ci") < workflow.index("run: make check")
-    assert "run: make check" in workflow
+    assert [line.strip() for line in workflow.splitlines() if line.strip().startswith("run:")] == [
+        'run: python -m pip install -e ".[dev]"',
+        "run: |",
+        "run: make check",
+        "run: make improvement-check",
+    ]
+    install_commands = workflow.split("        run: |\n", 1)[1].split("\n      - ", 1)[0]
+    assert [line.strip() for line in install_commands.splitlines()] == [
+        "npm ci --prefix dev/skills/mermaid-c4",
+        'sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps',
+    ]
+    # why: CI must contain only the reviewed setup and local gates; a new paid command or
+    # credential reference needs a reviewed diff before it can run on push.
+    assert re.search(r"\bsecrets\b", workflow, flags=re.IGNORECASE) is None
 
 
 def test_makefile_exposes_compose_backed_pgvector_tests() -> None:

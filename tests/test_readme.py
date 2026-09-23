@@ -19,6 +19,7 @@ README = PROJECT_ROOT / "README.md"
 CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 _PERCENTAGE_PATTERN = re.compile(r"\b\d+(?:\.\d+)?%")
 _ISO_DATE_PATTERN = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_VENDOR_MODEL_PATTERN = re.compile(r"\b[A-Za-z][A-Za-z0-9.-]*\s+`[^`\s]+`")
 _DATED_EVAL_ARTIFACT_PATTERN = re.compile(
     r"evals/(?:reports|results)/[^\s`|)]*\d{4}-\d{2}-\d{2}[^\s`|)]*"
 )
@@ -129,11 +130,11 @@ def test_readme_says_what_each_scored_run_proves_and_where_it_falls_short() -> N
     assert "Retrieval improved in one narrow setup" in text
     assert "Hash-mode summaries performed" in text
     assert "default hash load stays plain" in text
-    assert "Unnecessary handoffs remain" in text
+    assert "Answer review stays off by default" in text
     gaps = text.split("## Where it currently falls short", 1)[1]
     assert "No improvement case has closed end to end" in gaps
     assert "no missed handoffs" not in gaps
-    assert "code checks cannot read cited text" in text
+    assert "Code checks still cannot read cited text" in text
     assert "simple fallback breaks on multi-document questions" in text
 
 
@@ -544,6 +545,54 @@ def test_readme_close_evidence_matches_saved_reports() -> None:
     assert "has not yet closed a case end to end" in text
     assert "dev/milestones/milestone-07-close-the-loop.md" in text
     assert "earlier model's rates do not validate this model" in text
+
+
+def test_readme_publishes_the_answer_reviewer_decision_and_tradeoffs() -> None:
+    """Tie the optional reviewer behavior and default to its saved comparison."""
+
+    text = README.read_text(encoding="utf-8")
+    unwrapped = " ".join(text.split())
+    report_path = "evals/reports/2026-09-20-t12-reviewer-comparison.md"
+    report = (PROJECT_ROOT / report_path).read_text(encoding="utf-8")
+    evidence = text.split("## Recorded measurements", 1)[1].split("\n## ", 1)[0]
+    row = next(line for line in evidence.splitlines() if report_path in line)
+
+    assert "A second model can read a checked answer" in unwrapped
+    assert "accept it, ask for one revision, or ask for more evidence" in unwrapped
+    assert "If that model is unavailable, the checked answer still returns" in unwrapped
+    assert "At most two review calls" in unwrapped
+    for readme_value, report_value in (
+        ("2026-09-20", "2026-09-20"),
+        ("Anthropic `claude-sonnet-5`", "Anthropic `claude-sonnet-5`"),
+        ("Anthropic `claude-opus-5`", "Anthropic `claude-opus-5`"),
+        ("50/53", "50/53"),
+        ("48/53", "48/53"),
+        ("3,286.030 ms", "3,286.030"),
+        ("16,027.800 ms", "16,027.800"),
+        ("$0.008563", "$0.008563"),
+        ("$0.062926", "$0.062926"),
+        ("1/5", "1/5"),
+    ):
+        assert readme_value in row and report_value in report
+    assert "keeps review off by default" in row
+    assert "Worktree: modified" in row and "modified in all four reports" in report
+    assert "three drafts, three repairs, two reviews" in row
+
+
+def test_readme_recorded_measurements_name_the_date_vendor_and_model() -> None:
+    """Keep every published figure attached to the model run that produced it."""
+
+    text = README.read_text(encoding="utf-8")
+    evidence = text.split("## Recorded measurements", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in evidence.splitlines() if line.startswith("| ")][2:]
+
+    assert rows
+    for row in rows:
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
+        assert _ISO_DATE_PATTERN.search(cells[0]), row
+        assert _VENDOR_MODEL_PATTERN.search(cells[1]), row
+
+    assert _VENDOR_MODEL_PATTERN.search("OpenAI-compatible `gpt-4.1`")
 
 
 def test_readme_result_exception_ends_at_the_next_section() -> None:

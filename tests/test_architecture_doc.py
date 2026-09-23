@@ -398,6 +398,18 @@ def test_architecture_doc_scenario_lifelines_match_their_graph_paths() -> None:
         assert drawn == walked, "drawn lifelines and the stated graph path must agree"
 
 
+def test_architecture_module_map_names_reviewer_settings_and_routes() -> None:
+    """Keep the optional reviewer visible in the two modules that connect its route."""
+
+    section = _section(_doc_text(), "Module reference")
+    config_line = next(line for line in section.splitlines() if "deploydesk/config.py" in line)
+    answer_line = next(line for line in section.splitlines() if "deploydesk/answer.py" in line)
+
+    assert "answerer, reviewer, and judge" in config_line
+    for phrase in ("review node", "revision", "more evidence", "handoff"):
+        assert phrase in answer_line
+
+
 def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     """Assert module sections link to source docstrings without copying contract blocks."""
 
@@ -571,9 +583,12 @@ def test_architecture_doc_names_the_patch_path_rule_callers() -> None:
 
 
 def test_architecture_close_stamp_distinguishes_implementation_from_measurement() -> None:
-    """Keep the planned release and unmeasured close explicit for new readers."""
+    """Keep the planned release and measured reviewer decision explicit for new readers."""
     section = _section(_doc_text(), "Which version of the system this describes")
-    assert "m5-ring4" in section
+    assert "m6-ring5" in section
+    assert "2026-09-20-t12-reviewer-comparison.md" in section
+    assert "review stays off by default" in section
+    assert "2026-09-19-deployed.md" in section
     assert "No improvement case has closed end to end" in section
     assert "milestone-07-close-the-loop.md" in section
 

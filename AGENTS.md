@@ -141,6 +141,9 @@ every docstring and `# why:` comment in `src/` and `tests/`. No file is exempt.
 Tests pass (unit + integration + regression for any fixed bug); `make check` clean
 (lint + type-check + tests + diagrams); structured logging present; secrets via env vars only;
 README/AGENTS/LEARNINGS updated if behavior or rules changed.
+Before handing off a milestone edit, compare its boxes with Git history and gate results.
+For each committed or gate box you tick, put its evidence beside it: the commit hash for `committed`, the command
+and result for a local gate, or the passing CI run for CI green.
 Once docs/ARCHITECTURE.md exists, update it in the *same change* when a task
 adds/removes/renames a module, changes a cross-module interaction, or changes a public
 function's signature/contract — update the module map, the affected flow, and the worked

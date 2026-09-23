@@ -2075,3 +2075,66 @@ process variables, then application entry points loaded them again from the deve
 `.env`. Tests now change the default env-file argument to an empty temporary path. Explicit
 env-file tests still pass their own path, while ordinary tests cannot enable a paid model or
 an extra graph route through local settings.
+
+
+## 2026-09-22 — A reviewer that helps some answers can still stay off
+
+Context: four paid runs on 2026-09-20 used Anthropic `claude-sonnet-5` for answers. The two
+review-on runs used Anthropic `claude-opus-5`; the other two had review off. Human judgments
+were completed on 2026-09-21. The frozen pass rate fell from 50/53 to 48/53. Frozen p50 rose
+from 3,286.030 ms to 16,027.800 ms, and known cost per request rose from $0.008563 to $0.062926.
+The fresh set corrected one of five initial defect cases. It removed no necessary handoff.
+
+The measured call shape explains part of that cost. Frozen requests split 8, 28, and 17 across
+zero, one, and two review calls. Fresh requests split 0, 13, and 5. No request reached the
+eight-call maximum, no review was skipped, and every call reported token usage. The full
+comparison is in [the dated report](evals/reports/2026-09-20-t12-reviewer-comparison.md).
+All four source reports say `Worktree: modified`. Commit `a0062e5` alone cannot reproduce the
+run state, and the reports failed the agreed clean-worktree condition.
+
+Lesson: apply the acceptance rule agreed before the paid run even when individual revisions
+look better. Four fresh answers improved by human judgment, but the reviewer also lowered the
+frozen score and exceeded both response-time and cost limits. Keeping the reviewer available
+but off by default preserves the experiment without making every caller pay for a result that
+did not pass.
+
+The process review found no new recurring class that lacked a test. Implementer mistakes around
+task status, retry allowance, settings checks, skipped-review records, and local `.env` loading
+already gained focused tests during the milestone. The independent review's objection to keeping
+completed records from an interrupted labeled run was overruled after the public failure contract
+and both paid loops were checked; no instruction was added for that one-off disagreement. CI
+already ran `make check` and `make improvement-check`; this close added a test for those steps
+and for the absence of paid answerer, judge, and reviewer commands.
+
+
+## 2026-09-23 — Record the search cutover's actual table replacement
+
+Context: PostgreSQL ingestion drops and recreates its chunk table on every load, including a load
+using the same embedding model. The replacement commits as one database transaction, so readers
+can wait for a same-length reload. The earlier deployed revision cannot search the new table after
+the switch from 96-number hash vectors to 384-number local-model vectors.
+
+Lesson: for a change in vector length, keep requests paused while the operator replaces the table
+and checks that the load record matches the running service. A failed cutover needs both the
+previous Cloud Run revision and a hash re-ingest before requests resume.
+[ADR-0037](docs/adr/0037-deployed-search-cutover-and-rollback.md) records the maintenance-window
+choice and when two index generations would be worth revisiting.
+
+
+## 2026-09-23 — Reconcile milestone boxes with Git and gate results
+
+Correction to the 2026-09-22 process review: task-status mistakes happened again. T10 stayed
+unticked after commit `3f162ad`, and T13 claimed CI had passed while the close was only staged.
+The first review of this staged close flagged both. Only T10's open box existed when commits
+`a0062e5` and `2b1a18d` changed this milestone, so reviews of those edits could have caught
+that item. The CI claim did not exist then. The 2026-09-22 process retro missed that the
+implementer had repeated a task-status mistake.
+`tests/test_milestone_checkboxes.py` only catches a checked task header with an open nested item;
+it cannot compare a milestone with Git history or a CI run.
+
+Lesson: before handing off a milestone edit, reconcile committed tasks with Git and checked gate
+claims with results from the revision being handed off. `AGENTS.md` now asks for the commit hash
+beside a completed `committed` item, the command and result beside a local `green` item, and the
+passing CI run beside a CI-green claim. An item with no result stays open. This positive rule
+catches the repeated implementer miss at the source; a local test cannot prove that an external
+CI run passed for a change that has not been committed.

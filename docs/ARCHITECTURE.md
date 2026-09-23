@@ -17,8 +17,10 @@ DeployDesk handles that work in small steps:
 3. **Write an answer.** Give the language model the question and the facts it found. Ask it
    to answer with references to the policy text, so the support colleague can check the source.
 4. **Check the result.** Check the response format and that its citation ids came from the
-   search. If evidence is missing, try another search within the action limit or return a
-   refusal. These checks catch specific failures; they do not prove every sentence is correct.
+   search. If configured, a second model reads the checked draft beside the evidence and can
+   accept it, request one revision, or request more evidence. The acceptance rule agreed before
+   the paid runs keeps this second check off by default. These checks catch specific failures;
+   they do not prove every sentence is correct.
 5. **Keep evidence for improvement.** Record the steps taken. Separate evaluation commands
    save answers and their supporting text, so a model judge and a person can review mistakes.
    The improvement workflow records proposed fixes and their before-and-after results.
@@ -142,6 +144,9 @@ Details: [request limits](#two-separate-limits), [logs](#returned-data-and-logs)
   available token and cost data, so a failure can be examined without another paid answer call.
 - **Separate model judge:** review saved answers with a different provider/model pair from
   the answerer. A judge verdict adds evidence; it does not replace human review.
+- **Optional answer reviewer:** let a second model inspect a checked draft before delivery.
+  It can request one revision or more evidence. A failed review returns the checked answer
+  with a skip marker. The agreed acceptance rule keeps review off by default.
 - **Human-label comparison:** measure where the judge disagrees with people, so a quality
   score comes with a check on the reviewer that produced it.
 - **Reviewed improvement workflow:** record a failure, recommendation, approved plan, patch,
@@ -164,8 +169,8 @@ Details: [evaluation and human review](#running-evaluations-and-human-review) an
 - **Chroma or PostgreSQL with pgvector:** local search storage or a separate database;
   PostgreSQL also stores action proposals and audit events.
 - **FastEmbed and ONNX:** local CPU embeddings for search, separate from the answer-writing model.
-- **Anthropic and OpenAI-compatible APIs:** configurable model access, with separate answerer
-  and judge settings so each can be chosen and measured independently.
+- **Anthropic and OpenAI-compatible APIs:** configurable model access, with separate answerer,
+  reviewer, and judge settings so each can be chosen and measured independently.
 - **Docker, Google Cloud Run, Cloud SQL, and Secret Manager:** the documented path from a
   locally checked image to a private hosted service with database and secret configuration.
 - **JSON logs and JSONL evaluation files:** inspectable records for debugging and comparison.
@@ -1391,9 +1396,9 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - parses arguments, prints results to the terminal, and runs the local approve and reject commands. Answering stays in the graph. Contracts: its docstrings.
 
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: separate answerer and judge provider, model, key, endpoint, reply cap and its API field, and request values, plus retrieval, store, embedding, and data-file settings. Contracts: its docstrings.
+- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: separate answerer, reviewer, and judge provider, model, key, endpoint, reply cap and its API field, and request values, plus retrieval, store, embedding, and data-file settings. Contracts: its docstrings.
 
-- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the simple text-extraction baseline. Contracts: its docstrings.
+- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the optional review node that accepts a checked draft or routes it to one revision, more evidence, or a handoff. It also owns the simple text-extraction baseline. Contracts: its docstrings.
 
 - [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, merges vector and rarity-weighted word rankings by position, logs what came back, and makes the shared ranked retrieval trace step. Contracts: its docstrings.
 
@@ -1505,6 +1510,7 @@ The diagrams show structure; these records explain the choices behind it.
   [separate schema setup](adr/0012-governance-schema-migration.md).
 - **Search:** [embedding modes](adr/0008-local-embedding-model.md),
   [image-time model download](adr/0036-download-embedding-model-during-image-build.md),
+  [deployed search cutover and rollback](adr/0037-deployed-search-cutover-and-rollback.md),
   [replacement ordering](adr/0017-retrieval-supersession.md),
   [rank combination](adr/0018-retrieval-rank-fusion.md),
   [summary lines](adr/0019-chunk-summary-retrieval.md), and
@@ -1528,12 +1534,15 @@ The diagrams show structure; these records explain the choices behind it.
 
 ## Which version of the system this describes
 
-This guide includes the request time checks and model-call accounting added after Milestone 05.
-The completed Milestone 05 implementation was prepared for the human-run `m5-ring4` tag.
-It includes saved per-case results, the offline judge, diagnosis and reviewed proposals,
-recorded lookup failures, and the separate improvement package. The tag is a release
-step, not evidence that a case has closed. No improvement case has closed end to end;
-[Milestone 07](../dev/milestones/milestone-07-close-the-loop.md) owns that measurement.
-The [deployment report](../evals/reports/2026-09-07-deployed.md) records the checked Cloud Run
-revision. [Worked improvement: correct a renewal-refund answer](#worked-improvement-correct-a-renewal-refund-answer)
+This guide describes the implementation and measurements prepared for the human-run
+`m6-ring5` tag. It includes request time checks, model-call accounting, the optional answer
+reviewer and its revision routes, saved review evidence, and the deployed local-embedding
+search path. The [reviewer comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
+failed the agreed acceptance rule, so review stays off by default. The
+[deployment report](../evals/reports/2026-09-19-deployed.md) records the checked Cloud Run
+revision and search settings. The tag remains a human release step after review of the staged
+close.
+
+No improvement case has closed end to end. [Milestone 07](../dev/milestones/milestone-07-close-the-loop.md)
+owns that measurement. [Worked improvement: correct a renewal-refund answer](#worked-improvement-correct-a-renewal-refund-answer)
 is an illustration, not a measured success.

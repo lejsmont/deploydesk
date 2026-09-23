@@ -159,6 +159,9 @@ def test_env_example_documents_runtime_env_without_real_secrets() -> None:
     assert "replace-with" in env_example
     assert "sk-" not in env_example
     assert "sk-ant-" not in env_example
+    assert "checked model-written answers and model-chosen handoffs use review" in env_example
+    assert "Code-decided handoffs return without a reviewer call" in env_example
+    assert "Nothing in the request path calls it yet" not in env_example
 
 
 def test_readme_documents_pgvector_container_ingest_step() -> None:

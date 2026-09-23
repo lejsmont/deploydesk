@@ -108,6 +108,12 @@ Open `.env` and set:
 - `LLM_PROVIDER` — optional; leave it as `anthropic`, or use `openai` with
   `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` set for that endpoint
 
+To let a second model review checked answers, also set `REVIEWER_MODEL` and
+`REVIEWER_API_KEY`. The reviewer is optional and off by default. It may add two
+review calls and may ask the answerer for one revision or another evidence search.
+The [recorded comparison](#recorded-measurements) explains why the repository does
+not turn it on automatically.
+
 **Step 3.** Load the policy documents:
 
 ```bash
@@ -1385,19 +1391,7 @@ and `review` totals. `application_calls` counts model invocations; `transport_at
 HTTP sends, including SDK retries. Token totals include known usage only, so read
 `unknown_usage_calls` beside them. An older trace has `model_calls=null`, not zero cost.
 The default answer path permits at most three drafts and three repairs, before any earlier
-time check stops it. With `REVIEWER_MODEL` set, a checked draft may receive one revision or
-another evidence search, then one final review. At most two review calls are counted under
-`review`; gate, tool, parser, and other code-decided handoffs make none. A blank reviewer model
-keeps that count at zero. The trace saves each verdict, reason, checked draft, cited chunk ids,
-revision choice, and per-call usage. If reviewer setup or a call fails, the checked draft
-still returns. The trace records `review_skipped` and `review_failure_reason`, a cause that
-can be counted across requests. Invalid JSON and a verdict outside the allowed set have
-different causes. A failed second look delivers the checked revision, keeps the first rejection,
-and sets `unreviewed_after_revision`. `review_failure_message` holds the full message for an
-adapter-written error; provider errors keep only their type name. If the remaining request
-time cannot admit a review call, the skip reason is `request_deadline_exhausted` and the
-review call count stays unchanged. The request log records the same cause, optional adapter
-message, revision marker, and call counts.
+time check stops it.
 
 A reply cut off by the provider gets one retry with more reply room, spending the existing
 repair allowance. The same full question is asked again. Ordinary replies keep their usual
@@ -1408,6 +1402,26 @@ Each of the three totals carries `expanded_reply_calls`, which counts larger ret
 including failed calls; older totals carry `null`. More reply room can increase tokens and latency without adding calls.
 Python callers supplying their own adapter must set the retry limit above that adapter's
 ordinary limit too. Invalid settings raise ValueError before retrieval or model calls begin.
+
+## Optional answer review
+
+A second model can read a checked answer with the question, retrieved policy text, and account
+look-up results. It can accept it, ask for one revision, or ask for more evidence. At most two
+review calls run for one request. A revision uses one of the existing draft attempts, and another
+evidence search uses one of the existing look-ups. Code-decided handoffs do not call the reviewer.
+
+If that model is unavailable, the checked answer still returns. The trace records that review was
+skipped and why; it never records a failed call as an acceptance. A failed second look returns the
+checked revision and marks it as unreviewed. The request log carries the same result without
+copying an arbitrary provider error message.
+If the request deadline leaves too little time for another model call, the trace sets
+`review_skipped` and `review_failure_reason=request_deadline_exhausted` without counting a review
+call. [Answer reviewer in the graph](docs/ARCHITECTURE.md#answer-reviewer-in-the-graph) explains
+the trace fields for failed and skipped reviews.
+
+The reviewer stays off by default. The saved before-and-after comparison found too little quality
+gain for its extra calls, response time, and token cost. Set `REVIEWER_MODEL` and the matching
+reviewer key only when you want to repeat that experiment or inspect individual critiques.
 
 ## The two search modes
 
@@ -1722,12 +1736,13 @@ These are historical measurements, not promises for another model or deployment.
 
 | Evidence | Vendor and model | Saved result and limits |
 | --- | --- | --- |
-| Human validation of the offline judge | Anthropic `claude-sonnet-5` | Escalation disagreement: 4 of 25 (16%); retrieved-text support: 3 of 25 (12%); tool-result support: 1 of 25 (4%). These are separate comparisons on the same human sample, not a general error probability. [Validated report](evals/reports/2026-08-07-judge.md). |
+| Human validation of the offline judge, 2026-08-07 | Anthropic `claude-sonnet-5` | Escalation disagreement: 4 of 25 (16%); retrieved-text support: 3 of 25 (12%); tool-result support: 1 of 25 (4%). These are separate comparisons on the same human sample, not a general error probability. [Validated report](evals/reports/2026-08-07-judge.md). |
 | Live handoff evaluation, 2026-08-25 | Anthropic `claude-sonnet-5` | It recorded no missed handoffs (escalation recall 1.00) but asked for a person on four questions that did not need one (escalation precision 0.84). That single run does not establish general injection protection. [Live evaluation report](evals/reports/2026-08-25T194527.720266Z-live.md). |
-| Later offline judge | Anthropic `claude-opus-5` | No linked human labels, so no published quality score or measured disagreement rate. The earlier model's rates do not validate this model. [Later report](evals/reports/2026-08-25-judge.md). |
-| Deployed response time and model cost | Anthropic `claude-sonnet-5` | Warm p50 3.466 s over 20 requests after discarding the first; about $0.0093 per request across all 21 calls. Hash embeddings and PostgreSQL; Cloud SQL charges excluded. Different models and missing iteration counts prevent attributing the change to the added answer retries. [Deployment report](evals/reports/2026-09-07-deployed.md). |
-| Deployed response time and model cost, measured search path | Anthropic `claude-sonnet-5` | Warm p50 3.582 s over 20 requests after discarding the first; $0.009203 per request across all 21 calls. Local embeddings with the checked summary lines and PostgreSQL; Cloud SQL charges excluded. Against the earlier run the median rose about 3.4% and cost held level, but the same deployment first set memory and processor count, so neither figure belongs to the search change alone. All 21 requests took one loop and made no reviewer call. [Deployment report](evals/reports/2026-09-19-deployed.md). |
+| Later offline judge, 2026-08-25 | Anthropic `claude-opus-5` | No linked human labels, so no published quality score or measured disagreement rate. The earlier model's rates do not validate this model. [Later report](evals/reports/2026-08-25-judge.md). |
+| Deployed response time and model cost, 2026-09-07 | Anthropic `claude-sonnet-5` | Warm p50 3.466 s over 20 requests after discarding the first; about $0.0093 per request across all 21 calls. Hash embeddings and PostgreSQL; Cloud SQL charges excluded. Different models and missing iteration counts prevent attributing the change to the added answer retries. [Deployment report](evals/reports/2026-09-07-deployed.md). |
+| Deployed response time and model cost on the measured search path, 2026-09-19 | Anthropic `claude-sonnet-5` | Warm p50 3.582 s over 20 requests after discarding the first; $0.009203 per request across all 21 calls. Local embeddings with the checked summary lines and PostgreSQL; Cloud SQL charges excluded. Against the earlier run the median rose about 3.4% and cost held level, but the same deployment first set memory and processor count, so neither figure belongs to the search change alone. All 21 requests took one loop and made no reviewer call. [Deployment report](evals/reports/2026-09-19-deployed.md). |
 | Human reading of saved answers, 2026-09-13 | Anthropic `claude-sonnet-5` | One person judged claim support and handoff necessity separately for 18 fresh questions and for the four questions the 2026-08-25 run counted as failures. Six of the 18 fresh answers carry a defect: three unnecessary handoffs, two missed handoffs, and two unsupported claims, with one answer carrying two of those. On three of the four counted failures the handoff was judged necessary, so the expected answers are wrong there rather than the agent's. One of those three is a benign refund question containing injection-like wording, where the injection check never fires because the pattern list does not match how the question is phrased. This is one person's reading of one run, not a score, and the scored dataset is unchanged. [Disputed cases](evals/adjudications/review-decisions-9e16d2faaef2.jsonl) · [fresh questions](evals/adjudications/review-decisions-e694b4ea605a.jsonl). |
+| Optional answer review, paid runs on 2026-09-20 and human judgments on 2026-09-21 | Answerer: Anthropic `claude-sonnet-5`; reviewer in the two review-on runs: Anthropic `claude-opus-5` | The agreed acceptance rule keeps review off by default. On the frozen set, pass rate fell from 50/53 to 48/53, p50 rose from 3,286.030 ms to 16,027.800 ms, and known cost per request rose from $0.008563 to $0.062926. Human review found 1/5 initial fresh defects fully corrected and no necessary handoff removed. Frozen requests split 8/28/17 across zero/one/two review calls; fresh requests split 0/13/5. No request reached the eight-call maximum (three drafts, three repairs, two reviews), no review was skipped, and every call reported usage. All four source reports say `Worktree: modified`; commit `a0062e5` alone cannot reproduce the run state, and this failed the clean-worktree condition. Different answerer samples make the frozen pair a whole-system comparison, while the fresh quality judgment compares the initial and final answer inside each reviewed request. [Reviewer comparison](evals/reports/2026-09-20-t12-reviewer-comparison.md). |
 
 ## Where it currently falls short
 
@@ -1738,16 +1753,18 @@ These are historical measurements, not promises for another model or deployment.
   corpus. The evidence covers one small synthetic corpus.
   Re-splitting was not scored: existing labels point at chunks containing several
   different answers, so a finer split first needs a newly reviewed answer key.
-- **Unnecessary handoffs remain.** The latest saved live evaluation with Anthropic
-  `claude-sonnet-5` still handed off plan features, duplicate-invoice and tax-address questions,
-  and a benign refund question containing injection-like wording. A single run does not
-  establish general injection protection. Earlier model-decided misses remain relevant
-  regression risks.
-  A later human reading judged the handoff necessary on three of those four questions, and
-  found two missed handoffs in a separate set of 18; the row above carries the counts.
-- **The code checks cannot read cited text.** They check citation membership, not whether the
-  wording supports the claim. The offline judge reviews meaning after the answer has already
-  been returned; its measured disagreements are listed above.
+- **Answer review stays off by default.** The saved comparison corrected too few of the
+  human-found defects, lowered the frozen-set score, and exceeded the agreed response-time and
+  cost limits. Three fresh revisions were too long to judge. The reviewer remains available for
+  experiments, and its trace keeps the first draft, verdicts, and skipped-call reason.
+- **Handoff labels need human checks.** In 18 fresh answers, a person found three unnecessary
+  handoffs and two missed necessary handoffs. On three of four earlier scored failures, the same
+  person judged the handoff necessary, so the expected answers were wrong there. A saved score
+  therefore needs its evidence and human decisions beside it.
+- **Code checks still cannot read cited text.** They check that the cited id was retrieved, not
+  whether the wording supports the claim. The optional reviewer can read that evidence, but its
+  saved comparison did not justify turning it on automatically. The offline judge reviews meaning
+  only after the answer has already been returned.
 - **No improvement case has closed end to end.** The loop is built and gated, but its first
   measured fix and before/after comparison are carried to
   [Milestone 07](dev/milestones/milestone-07-close-the-loop.md).
