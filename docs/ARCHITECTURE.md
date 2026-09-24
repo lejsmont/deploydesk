@@ -254,7 +254,7 @@ flowchart LR
   end
   subgraph offline ["Developer workstation or CI · separate command runs"]
     setup["<b>Index and database preparation</b><br><i>[Python command group]</i><br>Loads policies and creates tables.<br>Runs locally or during image build."]
-    evaluation["<b>Evaluation and human review</b><br><i>[Python command group, model SDK]</i><br>Scores answers and reviews saved runs.<br>Runs locally or in CI."]
+    evaluation["<b>Evaluation and human review</b><br><i>[Python command group, model SDK]</i><br>Scores answers and reviews saved runs.<br>Runs locally; tests run in CI."]
     improvement["<b>Improvement loop</b><br><i>[Python command group]</i><br>Records failures, plans, and decisions.<br>Runs locally; absent from the image."]
   end
   provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Generates draft answers<br>when a live model is selected."]]
@@ -1534,14 +1534,13 @@ The diagrams show structure; these records explain the choices behind it.
 
 ## Which version of the system this describes
 
-This guide describes the implementation and measurements prepared for the human-run
-`m6-ring5` tag. It includes request time checks, model-call accounting, the optional answer
+This guide describes the implementation and measurements at the `m6-ring5` tag.
+It includes request time checks, model-call accounting, the optional answer
 reviewer and its revision routes, saved review evidence, and the deployed local-embedding
 search path. The [reviewer comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
 failed the agreed acceptance rule, so review stays off by default. The
 [deployment report](../evals/reports/2026-09-19-deployed.md) records the checked Cloud Run
-revision and search settings. The tag remains a human release step after review of the staged
-close.
+revision and search settings. The tagged commit is `a334c80`.
 
 No improvement case has closed end to end. [Milestone 07](../dev/milestones/milestone-07-close-the-loop.md)
 owns that measurement. [Worked improvement: correct a renewal-refund answer](#worked-improvement-correct-a-renewal-refund-answer)

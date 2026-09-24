@@ -1,4 +1,4 @@
-"""Prove repository inventories include live text and report Git failures consistently."""
+"""Check repository file lists, Git errors, and ignored Finder metadata."""
 
 from __future__ import annotations
 
@@ -9,7 +9,26 @@ from pathlib import Path
 import pytest
 
 from tests import _repo_files
-from tests._repo_files import VENDORED, repo_text_files
+from tests._repo_files import PROJECT_ROOT, VENDORED, repo_text_files
+
+
+def test_macos_metadata_is_untracked_and_ignored_in_nested_directories() -> None:
+    """Reject tracked Finder metadata and keep new copies out of every directory."""
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=PROJECT_ROOT, check=True,
+        capture_output=True, text=True,
+    ).stdout
+    tracked_metadata = [
+        path for path in tracked.split("\0")
+        if path == ".DS_Store" or path.endswith("/.DS_Store")
+    ]
+    assert not tracked_metadata, f"tracked .DS_Store files: {tracked_metadata}"
+    for path in (".DS_Store", "dev/.DS_Store", "docs/nested/.DS_Store"):
+        result = subprocess.run(
+            ["git", "check-ignore", "-q", path], cwd=PROJECT_ROOT, check=False
+        )
+        assert result.returncode == 0, f"Finder metadata is not ignored: {path}"
 
 
 @pytest.mark.parametrize("markdown_only", [False, True])

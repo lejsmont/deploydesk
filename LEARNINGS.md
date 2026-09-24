@@ -2157,3 +2157,13 @@ The fixture now lives at the repository root so both suites use it, and the four
 tests set their own fake model, key, provider, and price values. Lesson: when two test suites
 call the same code that reads local settings, both must use one fixture that clears those
 settings; each test that needs them must set its own values.
+
+
+## 2026-09-24 — Check release stamps against Git
+
+The `m6-ring5` tag already pointed to `a334c80`, but the architecture guide still called it a
+future release step. A test now pins the stamp's wording and the tagged commit's hash. Comparing
+the hash with the tag remains a manual release check.
+The root `.gitignore` already covered `.DS_Store` in every directory, but the ignored copy in
+`dev/` was still on disk; Git tracked none. An ignored file can still sit on disk; deleting it
+is a local clean-up, not a repository change.

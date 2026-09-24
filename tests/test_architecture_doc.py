@@ -583,9 +583,14 @@ def test_architecture_doc_names_the_patch_path_rule_callers() -> None:
 
 
 def test_architecture_close_stamp_distinguishes_implementation_from_measurement() -> None:
-    """Keep the planned release and measured reviewer decision explicit for new readers."""
+    """Name the completed release and measured reviewer decision for new readers."""
     section = _section(_doc_text(), "Which version of the system this describes")
-    assert "m6-ring5" in section
+    unwrapped = " ".join(section.split())
+    assert (
+        "This guide describes the implementation and measurements at the `m6-ring5` tag."
+        in unwrapped
+    )
+    assert "The tagged commit is `a334c80`." in unwrapped
     assert "2026-09-20-t12-reviewer-comparison.md" in section
     assert "review stays off by default" in section
     assert "2026-09-19-deployed.md" in section

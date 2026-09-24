@@ -1,6 +1,6 @@
 # Milestone 07 — Close the self-improvement loop on one real failure
 
-**Written 2026-09-06, during Ring 4. Runs after Ring 5 (M6).** Ring 4 built the whole
+**Written 2026-09-06, during Ring 4. Runs last, after Rings 6 to 9.** Ring 4 built the whole
 self-improvement loop and gated every piece with tests, then stopped one step short of running it
 end to end. The answer flow had more rings ahead of it, and ADR-0028 had just made the loop a
 separate top-level package with its own gate, so parking it costs the agent nothing. This file
@@ -90,8 +90,8 @@ deliverable, plus the write-up of what both agents got right and wrong.
   - Tool: implementer (GPT) + VS Code · reviewer: Claude Code.
   - Why: `improvement_loop/` imports `deploydesk.config`, `deploydesk.eval`, `deploydesk.judge`,
     `deploydesk.llm`, `deploydesk.prompting`, and `deploydesk.schema`. Ring 5 changed the agent
-    without running the loop's gate on every commit — CI ran it, but nobody was reading it. The
-    first job is a report of what broke and a mechanical fix, not new work.
+    without running the loop's gate on every commit — `ci.yml` listed it, but CI first ran on
+    GitHub on 2026-09-24. The first job is a report of what broke and a mechanical fix, not new work.
   - Design decisions (locked):
     - **The smallest follow-through, never a redesign.** A renamed argument gets a renamed argument.
       If a change looks like it wants the loop rebuilt, stop and write it down for the person

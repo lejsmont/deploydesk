@@ -303,7 +303,7 @@
     - **Routes:** `accept` → END · `revise` → `generate` in revise mode, **consuming an existing iteration** so the generate-side worst case does not grow · `insufficient_evidence` → `plan`, spending the existing evidence budget · second look → `accept` → END, anything else → the existing typed abstain carrying the reviewer's reason.
     - **The reviewer's own cap is two calls per request**, counted on the trace by T1's mechanism.
     - **Eligibility is checked before the call, not inside the prompt.** Only a model-chosen escalation is reviewable; every code-decided escalation returns without a review call.
-    - **The double is hostile.** A label-backed or agreeable double cannot test a decision it supplies — Ring 4's injection probes passed in CI and failed live for exactly that reason.
+    - **The double is hostile.** A label-backed or agreeable double cannot test a decision it supplies — Ring 4's injection probes passed the test suite and failed live for exactly that reason.
     - Trace records verdict, reason, reviewed draft, revision flag, cited ids and usage, at the moment each happens.
     - **The doc gates bite here.** A new node changes the pinned node and edge counts in the graph topology test, the drawn-edge count, the router-destination gloss, the per-node decision gloss, the scenario lifelines, the diagram block count and the module map. Budget every one of those into this commit.
   - Done when (each asserted):

@@ -53,10 +53,10 @@ answered where the label says it should have handed off.
 meant to consume. The code-based validator from T3c cannot see it — it checks
 structural sufficiency (dangling citation, empty retrieval), not "should this
 have been escalated at all". The two injection misses also deserve a look
-against the T5 suite, which is green in CI: either the suite's assertions don't
+against the T5 suite: either the suite's assertions don't
 cover the behaviour the live model actually produced, or the live path diverges
-from what the suite exercises. Worth confirming which before treating the CI
-green as coverage.
+from what the suite exercises. Worth confirming which before treating a passing
+suite as coverage.
 
 ---
 

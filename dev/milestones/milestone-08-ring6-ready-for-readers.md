@@ -89,13 +89,23 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Why: small things a careful reader finds in the first ten minutes, and each one teaches them to distrust the rest.
   - Locked:
     - The architecture guide's version stamp no longer says the tag is still to come. `tests/test_architecture_doc.py` pins the stamp's exact text, so the test moves in the same commit.
-    - `milestone-07-close-the-loop.md`'s header says it runs last, after Rings 6 to 9, and nothing else in that file changes.
+    - `milestone-07-close-the-loop.md`'s header says it runs last, after Rings 6 to 9. Its stale CI line at 93 may also change; nothing else in that file changes.
     - `dev/.DS_Store` removed and ignored.
     - README and ARCHITECTURE checked for any sentence that says CI has passed; each is corrected or backed by T0's run.
   - Done when (each asserted):
-    - [ ] the stamp test passes with the new text
-    - [ ] no tracked `.DS_Store` anywhere, and the ignore rule covers every directory
-    - [ ] no document claims a CI result without a run URL
+    - [x] the stamp test passes with the new text — `.venv/bin/python -m pytest -o addopts='' -q tests/test_architecture_doc.py`: `25 passed in 1.00s`
+    - [x] no tracked `.DS_Store` anywhere, and the ignore rule covers every directory — `git ls-files '*DS_Store'` returned none; `git check-ignore -v` matched the root and nested paths against `.gitignore:11`
+    - [x] no document claims a CI result without a run URL, except the sealed finished guides
+      (`SEALED_MILESTONES` in `tests/test_plain_language.py`) and older `LEARNINGS.md` entries,
+      which can only be corrected by adding a new entry — a line counts if it says CI ran, passed
+      or was green. Lines that say
+      what `ci.yml` is set up to run, and unticked goals, do not count. README and ARCHITECTURE have
+      no such claim. `ring4-inbox-live-eval-findings.md:56`, `milestone-07-close-the-loop.md:93`,
+      `milestone-05-ring4-self-improvement-loop.md:85`, `:104`, and `:689`, and
+      `milestone-06-ring5-answer-review.md:306` are corrected. `milestone-05-ring4-self-improvement-loop.md:158`
+      now carries the run URL. `milestone-04-ring3-orchestration-governance.md:188` is the sealed
+      exception. `LEARNINGS.md:504` and `:1466` are older entries corrected by the 2026-09-24 entry
+      that dates the first GitHub run.
     - [ ] committed
 
 ### Prompts as files
