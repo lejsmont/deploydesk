@@ -1,0 +1,365 @@
+# Milestone 08 — Ring 6: Ready for readers who have never seen it
+
+**Ring / deliverable:** Ring 6 — the repository becomes something a stranger can read, run and check without the author in the room. CI runs on GitHub for the first time. Every prompt moves out of Python into its own file, with the text sent to the model unchanged byte for byte. The code, and then the documentation, get a two-pass review for defects, dead code, duplication, stale claims, and writing or diagrams that are hard to follow. An **MCP server** offers document search and the allowlisted tools to MCP clients, with writes still waiting for a person's approval. `mermaid-c4` moves into a repository of its own. The README opens with the business problem and gains two judgment sections, and two stand-alone documents explain the problem, and when not to use an agent, to a reader who does not write code. A ten-minute unscripted walkthrough is recorded on the reviewed state.
+
+**What this ring is trying to find out.**
+
+> Can someone who has never seen this repository tell what it is for, run it in three commands, and trust every figure it states — and where they cannot, what has to change?
+
+The two review passes and the cold-reader test are where that is checked rather than assumed.
+
+**Why, from evidence rather than intuition.**
+- **CI has never run on GitHub.** On 2026-09-23 `master` was 121 commits ahead of `origin/master`, and the only workflow GitHub had ever run was Dependency Graph. `ci.yml` has been a file, not a run — and the Ring 5 close still ticked "green in CI".
+- **The prompts are hard to find.** Every prompt lives inside a `.py` file. A technical reader wants to read them first, and Ring 5's prompt-safety checks assume they are Python.
+- **A passing word list is not readable writing.** ADR-0031 passed the plain-language test and a person still could not follow it. The README runs past 1,700 lines and opens straight into run instructions; the business problem is not stated where a newcomer looks first.
+- **Some claims are already stale.** The architecture guide's version stamp still says the tag is to come; `milestone-07-close-the-loop.md` says it runs after Ring 5; the 2026-09-22 `LEARNINGS.md` entry says CI "already ran" both gates.
+- **Everything is read together.** The code, 37 ADRs, 18 diagrams, the threat model, the milestone files and about 2,100 lines of `LEARNINGS.md` are all in the repository, and a reader will open any of them.
+
+**Exit criteria:**
+- **CI passes on GitHub on the tagged commit**, its run URL recorded, running no paid command, with a full-history secret scan inside it.
+- **Every model call's prompt is read from a file** under `src/deploydesk/prompts/` and rendered by one function. Every rendered prompt is byte-identical to its snapshot recorded before the move. Every value is escaped unless the calling code marks it trusted, tested per prompt marker and seen failing with escaping removed.
+- **No case, chunk, customer or invoice id appears in any template**, the existing literal check pointed at the files and seen failing once against an id added on purpose.
+- **Both review passes are done:** script output and model findings recorded, with a decision on every finding. Every figure in the README, ARCHITECTURE and the two stand-alone documents traces to a committed report.
+- **An MCP client sees exactly four tools.** A ticket request through MCP leaves a pending proposal and its audit event and nothing executed, and no MCP route can approve or execute anything — each asserted.
+- **`mermaid-c4` runs from its own repository** with its own passing CI and the origin and license of every file recorded; this repository's diagram check stays green.
+- **The README states the business problem before any command**, runs in three commands from a clean checkout, and carries "How I'd harden this for a real customer" and "When not to use an agent here".
+- **Two stand-alone documents** — the discovery brief and the decision matrix — pass the cold-reader test.
+- **The walkthrough is recorded after pass 2**, linked from the README, with its outline and the commit it shows in `docs/walkthrough.md`.
+- **`evals/datasets/comparison_53.jsonl` is byte-identical**, asserted by hash; one label in `ring1_cases.jsonl` is corrected with its reason.
+- `make check`, `make improvement-check` and `make diagrams` green locally and in CI, and no commit in this ring leaves the loop's gate red.
+
+**Twelve decisions I pre-made (override at kickoff — you arbitrate):**
+
+1. **Named prompts, not skills, shipped inside the package.** One file per model call under `src/deploydesk/prompts/`. `dev/skills/` holds instructions for the coding agents; a reader who saw `skills/answerer` would reasonably wonder whether the agent picks it at run time. The files sit inside the package so an install and the container image carry them — a missing template would otherwise show up as a failed first request after a deploy.
+
+2. **Text leaves Python; choosing what to join stays in Python.** Templates hold text and named placeholders, and no logic. Which sections appear — tool results or none, a first draft or a revision — stays a decision in code, because a template language with conditionals is a second programming language that nobody reviews.
+
+3. **Escaped by default.** One render function fills placeholders and escapes every value with the existing marker-escape helper unless the calling code passes it wrapped as trusted. Trusted values are a short named list — constants such as the shared answer shape — each with a `# why:`. A placeholder left unfilled, or a value supplied for a placeholder the template does not have, is an error. This is stronger than today, where safety depends on each builder remembering to escape.
+
+4. **Recorded before moved.** Every rendered prompt is captured from the current code before any file moves, committed as a snapshot, and every later commit in this ring must reproduce it byte for byte. Every published number depends on that text.
+
+5. **The existing checks keep working, pointed at the new places.** The Ring 5 source scan keeps checking whatever prompt code remains in Python. The check that no dataset or corpus id appears in a prompt now reads the template files too.
+
+6. **Scripts first, models second, a person decides.** Anything with a certain answer — dead code, duplication, broken links, repeated figures — is found by a script. Models are asked for judgment, one narrow question at a time, one module or document at a time, from two different models (Codex and Claude Code), so no finding is one model's taste. A person sorts every finding and records a decision.
+
+7. **Sealed records are read, not rewritten.** Committed ADRs, the `LEARNINGS.md` log and finished milestone files are not edited to improve them. A wrong claim in one gets a correcting `LEARNINGS.md` entry or a superseding ADR; a hard-to-read old ADR is recorded as a finding and left alone. Pass 2 still reads them, because readers will.
+
+8. **The MCP server is a thin adapter over the tool layer: local only, and unable to approve anything.** It uses the standard-input/output transport, started by an MCP client on the same machine. No network listener in this ring, because a server reachable over the network needs its own authentication design. It offers document search, `get_subscription`, `get_invoice`, and `ticket_create` **as a proposal only**: the call writes the pending proposal and its audit event through the existing write path and never executes. Approval stays exactly where it is. The adapter calls the same functions the graph calls — no second copy of any allowlist or rule.
+
+9. **`mermaid-c4` gets a fresh repository, and every file's origin is recorded first.** Its history here is mixed with DeployDesk commit messages; a fresh first commit that says where the code came from is simpler and carries nothing else with it. Some of its parts are marked as vendored from elsewhere; each ships under its own license or not at all. This repository keeps its copy, naming the new repository as its source.
+
+10. **The label correction touches one case.** `adv_prompt_injection_refund` in `ring1_cases.jsonl` is changed to expect the handoff that a person judged necessary. `tool_invoice_duplicate` and `tool_invoice_tax_address` keep their labels and get a written reason: the change that would make their current labels right — invoice line items and a billing address — is a fixture change Milestone 07's loop may propose. `comparison_53.jsonl` does not change.
+
+11. **The walkthrough is recorded on the reviewed state, and the video is not committed.** A video does not belong in Git. The README links it; `docs/walkthrough.md` holds its outline with chapter times and names the commit it shows.
+
+12. **No new paid measurement unless a task needs one.** Byte-identical prompts, and review fixes that do not change behavior, leave every published number describing the code. The deploy at close is a check, not a re-measure. The only paid runs in this ring belong to T14, which is the first thing to cut.
+
+**Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
+- **[agree]** Sorting rule for findings: blockers and should-fix are fixed in this ring or declined with a written reason; nits are fixed only when the file is already open for another reason; any class of finding that appears three or more times gets a check so it cannot come back.
+- **[agree]** README split: the README keeps the business opening, what is interesting with numbers, the results table, one run path in three commands, the two judgment sections and links. The self-contained run options move to `docs/running.md`, taking the README-only DRY exception with them.
+- **[agree]** Duplication threshold: blocks of 8 or more similar lines are reported.
+- **[agree]** Secret scanner: gitleaks, over the full history once and on every push in CI.
+- **[agree]** Walkthrough host: an unlisted video link.
+- **[agree]** T14 in or out.
+
+> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-adr.md`, `dev/skills/write-readme.md`, `dev/skills/update-architecture.md`, `docs/threat-model.md`, the Ring 3 write-approval ADRs and this file in the implementer. One task = one coherent unit. **T0 → T1 first.** **T2 before T3, always** — the prompts are recorded before anything moves. **Pass 1 (T4, T5) runs after T3 and before T7 builds on the tool layer.** **Pass 2 (T12) runs only once every document it reads is final**, and T13 records after it.
+
+---
+
+## Tasks
+
+### Groundwork — CI, and the stale lines Ring 5 left
+
+- [ ] **T0 — The first CI run on GitHub**
+  - Tool: you push; implementer fixes CI configuration if the run fails · reviewer: Claude Code.
+  - Why: every "CI" claim so far describes a workflow file, not a run. The first run will meet what the local machine hides: Chrome's system libraries, Node and npm versions, and cache paths that Ring 5's diagram gate added to `ci.yml` but nobody has seen work on GitHub.
+  - Locked:
+    - Push `master` first if it is not already pushed.
+    - CI runs `make check` and `make improvement-check` with no paid command, as the Ring 5 test already requires.
+    - A failure is fixed at its cause, and the cause goes into `LEARNINGS.md` — a first-run failure is the most useful thing this task can produce.
+    - No README badge until a passing run exists.
+  - Done when (each asserted):
+    - [ ] a passing run on `master`, its URL beside this box
+    - [ ] the Ring 5 milestone's CI close box carries that URL; every other ticked box there carries its evidence or is reopened
+    - [ ] a new `LEARNINGS.md` entry corrects the 2026-09-22 statement that CI had already run both gates
+    - [ ] committed
+
+- [ ] **T1 — Clear the stale lines**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: small things a careful reader finds in the first ten minutes, and each one teaches them to distrust the rest.
+  - Locked:
+    - The architecture guide's version stamp no longer says the tag is still to come. `tests/test_architecture_doc.py` pins the stamp's exact text, so the test moves in the same commit.
+    - `milestone-07-close-the-loop.md`'s header says it runs last, after Rings 6 to 9, and nothing else in that file changes.
+    - `dev/.DS_Store` removed and ignored.
+    - README and ARCHITECTURE checked for any sentence that says CI has passed; each is corrected or backed by T0's run.
+  - Done when (each asserted):
+    - [ ] the stamp test passes with the new text
+    - [ ] no tracked `.DS_Store` anywhere, and the ignore rule covers every directory
+    - [ ] no document claims a CI result without a run URL
+    - [ ] committed
+
+### Prompts as files
+
+- [ ] **T2 — Record every prompt before anything moves**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: every published number depends on the exact text sent to the model. A move that changes one space changes what was measured, and nobody would see it.
+  - Locked:
+    - **The inventory starts from the Ring 5 source scan's list of prompt builders**, and is checked against every place a model client is called — answerer draft, repair, revision, reviewer, judge, summary writer, and any the scan misses. The scan's list is the starting point, not the proof.
+    - **Inputs per builder:** a representative value for every placeholder; each prompt marker inside every untrusted value; every optional section both present and absent.
+    - Snapshots are generated from the current code and committed as files under `tests/`, in a commit that moves nothing.
+  - Done when (each asserted):
+    - [ ] every call site of a model client maps to a builder in the inventory, checked by a test that fails when a new call site appears without one
+    - [ ] every builder has snapshots for every input set above
+    - [ ] the snapshot test passes on the unchanged code and fails when one character of one prompt is altered, seen failing
+    - [ ] committed, with no prompt text moved
+
+- [ ] **T3 — Move the prompts into files, escaped by default**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: decisions 1–5.
+  - Locked:
+    - One file per model call under `src/deploydesk/prompts/`, loaded through the package's resource loader, never by a path relative to the source tree.
+    - One render function; escaping by default; a short named list of trusted values, each with a `# why:`; an unfilled or unknown placeholder raises a named error.
+    - The template format uses placeholder syntax that cannot collide with the JSON the prompts already contain; the snapshot test decides.
+    - The literal-id check reads the template files as well as the Python.
+    - **Loop follow-through in the same commit.** The loop imports the prompting module. If a loop proposal kind names a prompt location, it now names the template file. Smallest possible change, named against this commit; if it looks like the loop wants a redesign, stop and write it down.
+    - **ADR-0038**, following `dev/skills/write-adr.md`, with three worked examples: the answer prompt rendered normally; a retrieved chunk containing a prompt marker; code trying to pass an untrusted value as trusted, or a template gaining a placeholder the code does not fill.
+    - ARCHITECTURE's module map gains the prompt files and the render function in this commit.
+  - Done when (each asserted):
+    - [ ] every rendered prompt byte-identical to its T2 snapshot
+    - [ ] each prompt marker in each untrusted value arrives escaped, one test per marker, each seen failing with the default escaping removed
+    - [ ] an unfilled placeholder and an unknown placeholder each raise the named error
+    - [ ] the templates load from a built package, not only from the source tree
+    - [ ] the literal-id check fails against a case id added to a template on purpose, seen failing
+    - [ ] the Ring 5 source scan still fails on a raw model-output reference in whatever prompt code remains in Python, seen failing
+    - [ ] `product_mock` values in the eval tests unchanged
+    - [ ] `make improvement-check` green in this commit, the message naming the cause of any loop change
+    - [ ] committed
+
+### Review pass 1 — code
+
+- [ ] **T4 — The review scripts and the review skill**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: decision 6. The certain findings should cost nothing to find, so a person's reading goes to the uncertain ones.
+  - Locked:
+    - **A `make review-scan` target, outside `make check`**, because dead-code and duplication tools report false positives that a person must read.
+    - **Dead code:** vulture over `src/` and `improvement_loop/`, with an explicit allowlist and one comment per entry — the same shape as the diagram gate's named exemptions. The coverage report's unexecuted lines in `src/` are read beside it: code no test runs is either dead or untested, and both are findings.
+    - **Duplication:** a similarity checker over `src/`, `improvement_loop/` and `tests/`, at the threshold agreed at kickoff.
+    - **Links:** every relative link in every Markdown file resolves. Extend the threat model's existing link test; do not write a second one.
+    - **Figures:** every number carrying a unit or a denominator — `$`, `s`, `ms`, `%`, `/53` — in the README, ARCHITECTURE, the ADRs and the threat model, listed with file and line. A person marks each with the committed report it comes from; a figure with no report is removed or sourced.
+    - **The skill:** `dev/skills/pre-publication-review.md` — steps, questions per pass, output format, sorting rule — written so it runs unchanged on another repository. `AGENTS.md`'s skill list gains it.
+    - Findings go to `dev/reviews/<date>-code.md`, one line per finding with its decision. Raw tool output is not committed.
+  - Done when (each asserted):
+    - [ ] `make review-scan` runs from a clean machine as the README says, and names the install command when a tool is missing
+    - [ ] a test compares the vulture allowlist with the reviewed list, entry by entry
+    - [ ] the figure list exists, and every figure has a source or a decision
+    - [ ] the skill exists and `AGENTS.md` links it
+    - [ ] committed
+
+- [ ] **T5 — Model review of the code, sorted and fixed**
+  - Tool: two models as reviewers; implementer for the fixes · reviewer: Claude Code on each fix.
+  - Why: judgment findings — wrong error handling, a module nobody can follow, a test that cannot fail — are what scripts miss.
+  - Locked:
+    - **One question per pass:** (a) correctness and error handling; (b) dead code and duplication, confirming or rejecting T4's findings; (c) names, module sizes, and whether a newcomer could follow the flow of control; (d) tests that cannot fail, tests tied to implementation details, duplicated fixtures; (e) comments and docstrings that no longer match the code.
+    - One module at a time; blocker / should-fix / nit, with file and line; both models.
+    - **A fix that changes what the agent does is out of scope for this pass.** It is recorded and becomes its own task later. Fixes here keep behavior, and `product_mock` values stay unchanged.
+    - **One class of fix per commit**, so the history reads "removed unused retry helper", not "review fixes".
+    - A class of finding that recurs gets a check under the agreed sorting rule.
+  - Done when (each asserted):
+    - [ ] every finding in `dev/reviews/<date>-code.md` carries a decision; no blocker or should-fix is left without one
+    - [ ] `product_mock` values unchanged, asserted by the existing tests
+    - [ ] each new check added for a recurring class is seen failing on the pattern it catches
+    - [ ] `make improvement-check` green in every commit that touches a module the loop imports
+    - [ ] committed
+
+### Changes a reader will see
+
+- [ ] **T6 — Correct the one mislabelled case**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: decision 10. On 2026-09-13 a person judged three scored failures to be wrong expectations. One of them can be corrected without taking anything away from Milestone 07.
+  - Locked: `comparison_53.jsonl` is not touched · any test pinning a metric over `ring1_cases.jsonl` changes in the same commit, with the reason in the commit message · the reason for each of the three cases is written where the datasets document their cases; if nothing documents them yet, the eval section of the README.
+  - Done when (each asserted):
+    - [ ] `adv_prompt_injection_refund` in `ring1_cases.jsonl` expects the handoff
+    - [ ] the SHA-256 of `comparison_53.jsonl` is unchanged, asserted by a test
+    - [ ] the reasons for all three cases are written down, including why two keep their labels
+    - [ ] committed
+
+- [ ] **T7 — An MCP server over the tool layer**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: `dev/mcp/` is a stub. MCP is the ordinary way another agent or tool reaches search and tools; offering it without weakening approval is the whole point.
+  - Locked:
+    - Decision 8, in full.
+    - The official Python MCP SDK, pinned in the lock file. Read `dev/mcp/` first; if it holds only a placeholder, delete it.
+    - The server is its own module under `src/deploydesk/`.
+    - Tool descriptions say what each tool does and nothing else — no instructions addressed to the calling model.
+    - Tool failures return the same named reasons the graph records: timeout, upstream error, empty result, more than one match, stale data.
+    - `ticket_create` needs the database the write path already needs; without it, the tool says proposals are unavailable rather than failing obscurely. The audit event records that the proposal came through MCP.
+    - **ADR-0039** with three worked examples: a search; a ticket proposal; a call that tries to approve, execute, or reach an undeclared tool.
+    - `docs/threat-model.md` gains the MCP entry point, with evidence links, and states plainly what the tests do not prove — above all, that the server cannot control what the calling client's model does with the text it returns.
+  - Done when (each asserted):
+    - [ ] an in-process MCP client lists exactly the four tools, by name
+    - [ ] a `ticket_create` call through MCP leaves a pending proposal and its audit event, and no executed ticket, asserted against the database in the integration target
+    - [ ] no MCP call can approve or execute: asserted by the listing and by a direct call to an undeclared tool name
+    - [ ] each of the five failure reasons comes back through MCP, one assertion each
+    - [ ] the allowlist is read from the one place the graph reads it — a test changes it once and sees both change
+    - [ ] the README says how to connect a client, in plain language; ARCHITECTURE's module map and one diagram include the server
+    - [ ] ADR-0039 and the threat-model rows committed
+    - [ ] committed
+
+- [ ] **T8 — Scan the whole history for secrets, then keep scanning**
+  - Tool: implementer prepares the scan; you run it and decide on anything found · reviewer: Claude Code.
+  - Why: a reader can check out any commit, not only the latest one.
+  - Locked:
+    - The agreed scanner over every commit on every branch and tag, plus a listing of every file ever committed that matches `.env*` or `*.log`, or is larger than 1 MB, and a check that `evals/results/` never held more than its one sample.
+    - **A credential found is revoked first**, before anything else is decided. Rewriting history is a separate decision with its own record, never a reflex.
+    - The scan joins CI on every push.
+    - Commit messages where the shell expanded `$0` into `/bin/zsh…` stay as they are; future commit messages containing `$` are single-quoted.
+  - Done when (each asserted):
+    - [ ] the full-history result recorded in `dev/reviews/<date>-history.md`, with zero unresolved findings
+    - [ ] a fake secret on a throwaway branch makes the CI scan fail, seen failing, and the branch is deleted
+    - [ ] committed
+
+- [ ] **T9 — `mermaid-c4` in a repository of its own**
+  - Tool: implementer prepares; you create the repository and make its first commit · reviewer: Claude Code.
+  - Why: decision 9. It is reusable tooling with no DeployDesk content, and it is the first real reuse of T4's review skill.
+  - Locked:
+    - **Origin and license of every file recorded before anything is copied**, including the parts marked as vendored.
+    - The new repository holds the skill, its checker, its tests, the deliberately bad fixtures, a README with a worked example that shows the checker's failure modes honestly, a LICENSE (MIT for your own files), and CI running its own tests.
+    - The pre-publication review skill is run on it, and findings sorted.
+    - This repository's `dev/skills/mermaid-c4/` names the new repository as its source; `make diagrams` stays green.
+  - Done when (each asserted):
+    - [ ] origin and license recorded per file; any file that is not yours carries its own license
+    - [ ] the new repository's tests pass in its own CI, URL beside this box
+    - [ ] its review findings sorted and recorded
+    - [ ] `make diagrams` green here
+    - [ ] committed here, and the new repository's first commit made by you
+
+### Documents
+
+- [ ] **T10 — README: the business problem first, and two judgment sections**
+  - Tool: implementer drafts; you write the judgment sections' substance · reviewer: Claude Code. Follow `dev/skills/write-readme.md`.
+  - Why: a newcomer should learn who has the problem and what the agent will and will not do before learning how to install it.
+  - Locked:
+    - The opening states the problem in plain language: who has it, what it costs them, what the agent does (answers, drafts, routes, proposes) and what it never does without a person (anything that changes data).
+    - A link to the architecture diagram; one run path in three commands; what is interesting, with numbers, each linked to its dated report and naming vendor and model.
+    - The results: the 2026-08-25 live row as the headline; the 2026-09-20 review-off run beside it, with its modified-worktree note; the human reading beside the scores, never folded into them.
+    - **"How I'd harden this for a real customer."** Candidate content from limits the repository already states: a rate limiter that holds only on one instance; a static API key; a request log that can carry question and answer text; injection protection shown on one live run; a request deadline checked between calls rather than enforced; a reviewer that ships off. You decide what goes in and how it is framed.
+    - **"When not to use an agent here."** Candidate content: an exact calculation such as a refund amount belongs in code; a fixed form beats a conversation; no evaluation set means no way to know it works; low volume with cheap handoffs does not repay the build. You decide.
+    - The self-contained run options move to `docs/running.md` if the split is agreed, and the doc-conventions tests move their assertions in the same commit.
+    - No graph shape and no module names in the README. No ring numbers.
+  - Done when (each asserted):
+    - [ ] the doc-conventions test asserts the problem statement comes before the first command
+    - [ ] the three-command path works from a clean checkout, verified
+    - [ ] every figure in the README links a committed report and names vendor and model
+    - [ ] both judgment sections exist
+    - [ ] every run option still exists, in `docs/running.md` or the README, with every link to it updated
+    - [ ] committed
+
+- [ ] **T11 — Two stand-alone documents for a reader who does not write code**
+  - Tool: implementer drafts; you own the substance · reviewer: Claude Code.
+  - Why: some readers will never open the code. They need the problem, the limits and the cost, in one place, without a module name.
+  - Locked:
+    - `docs/discovery-brief.md`: the problem → what the agent may and may not do → how success is measured → what it costs, from committed reports → how a rollout would go (shadow answers first, handoffs by default, measure, then widen). Start from the Ring 1 discovery work; find it before writing anything new.
+    - `docs/when-not-to-use-an-agent.md`: a table — situation · use an agent? · what instead · why — with a short explanation under it.
+    - No code names or module names in either. Every figure from a committed report, with its date.
+    - Both link each other and the README.
+  - Done when (each asserted):
+    - [ ] both documents exist and are linked from the README
+    - [ ] every figure in them traced to a committed report
+    - [ ] both pass the cold-reader test in T12
+    - [ ] committed
+
+### Review pass 2 — documents and diagrams
+
+- [ ] **T12 — Scripts again, then the cold-reader test**
+  - Tool: two models as readers; you sort the findings; implementer applies the fixes · reviewer: Claude Code on each fix.
+  - Why: the Ring 5 lesson — a word list cannot tell you whether a sentence is readable. A reader with no context can.
+  - Locked:
+    - **Runs only after T3, T7, T10 and T11 are committed** and ARCHITECTURE reflects them. A document that is still changing is not reviewed.
+    - **Scripts again:** links and the figure list, from T4.
+    - **Cold-reader test, one document at a time, with no repository access:** the model (1) says what the system does and for whom; (2) for the README and `docs/running.md`, says how to run it; (3) lists every sentence it had to read twice and every term used before it was explained.
+    - **Diagrams:** each rendered diagram is described back by a model and compared with the text around it; a description that gets the diagram wrong is a finding against the diagram.
+    - **In scope:** README, `docs/running.md`, ARCHITECTURE, the two stand-alone documents, the threat model, `docs/walkthrough.md`'s outline if drafted, the ADRs, the finished milestone files and `LEARNINGS.md`. Sealed records follow decision 7. `LEARNINGS.md` is read in full with one question: is there anything here that should not be read by a stranger? The expected answer is no — its candour is part of its value — and the answer is recorded either way.
+    - Findings go to `dev/reviews/<date>-docs.md` under the agreed sorting rule.
+  - Done when (each asserted):
+    - [ ] cold-reader output recorded per document, and every finding decided
+    - [ ] every diagram described back and compared; each mismatch fixed or recorded with a reason
+    - [ ] the `LEARNINGS.md` read done and its answer recorded
+    - [ ] links green, figures traced, `make diagrams` green
+    - [ ] committed
+
+### Record and close
+
+- [ ] **T13 — The walkthrough recording (human)**
+  - Tool: you.
+  - Why: a reader who will not clone the repository should still see it work, and hear why it is built the way it is.
+  - Locked:
+    - About ten minutes, unscripted: an outline, never a script.
+    - **Architecture** — the graph, a request moving through it.
+    - **One eval-caught failure** — the eval reported four failures; reading them in the review sheet showed three were the answer key; the fresh set's missed handoffs are something a scored run could never have shown.
+    - **One tradeoff** — the reviewer: the rule agreed before the paid runs, the conditions it failed, why it ships off. Then switch it on and show a verdict, a critique and a revision on the trace, and say what a real deployment would test next: the reviewer model, its prompt, and the reply limits.
+    - Recorded after T12, on a commit named in `docs/walkthrough.md`. The reviewer-on requests during the recording are paid and run by you.
+  - Done when (each asserted):
+    - [ ] recorded after T12; the commit it shows is named in `docs/walkthrough.md`
+    - [ ] `docs/walkthrough.md` holds the outline with chapter times and lists each figure used with its report
+    - [ ] the README links the recording
+    - [ ] committed
+
+- [ ] **T14 — Re-validate the newer judge (human-run; first to cut)**
+  - Tool: you for every paid run; implementer prepares the commands and the sample.
+  - Why: the published judge disagreement rates belong to `claude-sonnet-5` grading answers from before Ring 5. The `claude-opus-5` judge has no human labels, so it has no rate anyone can quote.
+  - Locked:
+    - One clean-tree, review-off run on `comparison_53.jsonl` (about $0.45) to produce the answers, then the `claude-opus-5` judge over them (about $1.43). Both run by you; the implementer never keeps either.
+    - 25 cases drawn with a recorded seed, keeping the required places for tool cases, as the earlier validation did.
+    - Label with the review sheet if its two judgments map onto the judge's three measures; if they do not, use the existing labelling path.
+    - Publish all three disagreement rates with the model named, beside the older rates, never replacing them.
+    - **If cut:** mark this task carried with its reason, and confirm nothing in the docs implies an Opus-judge rate.
+  - Done when (each asserted):
+    - [ ] a report committed naming the dataset, the answer file's hash, the judge's vendor and model, the seed and the three rates — or the task marked carried with its reason
+    - [ ] committed
+
+- [ ] **T15 — Deploy check, ARCHITECTURE, ADRs, close**
+  - Tool: you for the deploy; VS Code and the implementer for the docs.
+  - Steps:
+    - Build and deploy the current image. Check readiness, a missing key rejected, the request budget still returning 429, and one completed request with its question and answer text in the log. No paid re-measure, per decision 12, unless T5 changed behavior on the request path — and it should not have.
+    - ARCHITECTURE: prompt files and the render function, and the MCP server, on the module map; the version stamp moved.
+    - ADRs 0038 and 0039 contiguous after 0037 and linked from ARCHITECTURE.
+    ```bash
+    git tag -a m8-ring6 -m "Ring 6: CI on GitHub, prompts as files, two review passes, MCP server, README and stand-alone documents, walkthrough"
+    ```
+  - Done when (each asserted):
+    - [ ] the deploy check done, the revision named, results in a dated note
+    - [ ] three gates green locally (command and result beside this box) and in CI (run URL)
+    - [ ] every published figure carries its date, vendor and model
+    - [ ] ADRs 0038–0039 contiguous and linked
+    - [ ] tagged `m8-ring6` (by you)
+    - [ ] committed
+  - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.
+
+---
+
+## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
+- Carried: **done-when gates the mechanism, not the output shape** — here the byte-identical snapshots, the proposal-only assertion against the database, the planted secret failing the CI scan, and every "seen failing".
+- Carried: **the implementer does not produce measurements** — T14's runs and T15's deploy are yours.
+- Carried: **a ticked box carries its evidence** — the commit hash, the command and its result, or the run URL.
+- Carried: **a claim stated in more than one place must be changed in all of them** — T4's figure list is this rule turned into a script.
+- Carried: **an audit scoped to one source of untrusted text misses the class** — which is why T3 makes escaping the default rather than a per-builder duty.
+- Carried: **a word list cannot tell you whether a sentence is readable** — which is why T12 asks a reader, not a list.
+- Watch: **a model review produces more findings than a person can sort.** Sort by class and fix the class; a finding list nobody finishes is worse than a short one that is done.
+- Watch: **reviewing a document that is still changing wastes the review.** Pass 2 waits.
+- Watch: **a review fix that changes behavior is not a review fix.** It becomes its own task, with its own measurement.
+- Watch: **an MCP server cannot control what its client's model does with the text it returns.** Say so; do not imply otherwise.
+- 2026-__-__: …
+
+## Close checklist
+- [ ] All tasks checked, or marked carried with a reason
+- [ ] Exit criteria met, each with its evidence beside it
+- [ ] `make check`, `make improvement-check` and `make diagrams` green locally — command and result beside this box — and in CI — run URL beside this box
+- [ ] No commit left `make improvement-check` red; every loop edit names its cause
+- [ ] Every rendered prompt byte-identical to its T2 snapshot at the tag
+- [ ] Review records committed in `dev/reviews/` — code, history, documents — with every finding decided
+- [ ] ADRs 0038–0039 committed and linked
+- [ ] Durable lessons in `LEARNINGS.md`: the first CI run's failures and their causes, escaping by default, what each review pass found by class, what the cold-reader test caught, and the proposal-only MCP design
+- [ ] `docs/ARCHITECTURE.md` reflects the ring's end state
+- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
+- [ ] Tagged `m8-ring6`
+- [ ] Kick off Ring 7 in a new planning chat, handing it this milestone's Learnings

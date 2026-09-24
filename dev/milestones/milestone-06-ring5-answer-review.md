@@ -499,10 +499,10 @@
 - 2026-__-__: …
 
 ## Close checklist
-- [ ] All tasks checked, and T5's branch recorded with its defect count
-- [ ] Exit criteria met
-- [ ] Three gates green locally and in CI, `diagrams` inside `check`
-- [ ] No commit left `make improvement-check` red; every loop edit names its cause
+- [x] All tasks checked, and T5's branch recorded with its defect count
+- [x] Exit criteria met
+- [x] Three gates green locally and in CI, `diagrams` inside `check`
+- [x] No commit left `make improvement-check` red; every loop edit names its cause
 - [x] Durable lessons in `LEARNINGS.md`: the escaping-audit class, the fixture clock, the measured call distribution, the reviewer's cost and latency, the deployed embedding cutover and its latency delta, and whatever the adjudication established about the four disputed escalations
 - [x] Retention decision honored: results gitignored bar the one sample; the review sheet generated, the decisions file committed in `2b1a18d`
 - [x] ADRs 0031–0033 committed and linked: `497f3ef`, `b2da285`, `3f5080a`
@@ -514,6 +514,6 @@
     missed the repeated implementer mistake. The 2026-09-23
     `LEARNINGS.md` entry records it; `AGENTS.md` now requires Git and gate evidence beside
     newly checked boxes.
-- [ ] Tagged `m6-ring5`
+- [x] Tagged `m6-ring5`
 - [x] `docs/ARCHITECTURE.md` reflects the ring's end state
-- [ ] Kick off the packaging ring in a new planning chat, handing it this milestone's Learnings
+- [x] Kick off the packaging ring in a new planning chat, handing it this milestone's Learnings
