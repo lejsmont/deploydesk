@@ -84,7 +84,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] a new `LEARNINGS.md` entry corrects the 2026-09-22 statement that CI had already run both gates — `LEARNINGS.md`, 2026-09-24 entry, committed in `2309c7a`
     - [x] committed in `2309c7a`
 
-- [ ] **T1 — Clear the stale lines**
+- [x] **T1 — Clear the stale lines**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: small things a careful reader finds in the first ten minutes, and each one teaches them to distrust the rest.
   - Locked:
@@ -106,7 +106,7 @@ The two review passes and the cold-reader test are where that is checked rather 
       now carries the run URL. `milestone-04-ring3-orchestration-governance.md:188` is the sealed
       exception. `LEARNINGS.md:504` and `:1466` are older entries corrected by the 2026-09-24 entry
       that dates the first GitHub run.
-    - [ ] committed
+    - [x] committed
 
 ### Prompts as files
 
