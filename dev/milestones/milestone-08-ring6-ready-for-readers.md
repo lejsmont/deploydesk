@@ -70,7 +70,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Groundwork — CI, and the stale lines Ring 5 left
 
-- [ ] **T0 — The first CI run on GitHub**
+- [x] **T0 — The first CI run on GitHub**
   - Tool: you push; implementer fixes CI configuration if the run fails · reviewer: Claude Code.
   - Why: every "CI" claim so far describes a workflow file, not a run. The first run will meet what the local machine hides: Chrome's system libraries, Node and npm versions, and cache paths that Ring 5's diagram gate added to `ci.yml` but nobody has seen work on GitHub.
   - Locked:
@@ -79,10 +79,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     - A failure is fixed at its cause, and the cause goes into `LEARNINGS.md` — a first-run failure is the most useful thing this task can produce.
     - No README badge until a passing run exists.
   - Done when (each asserted):
-    - [ ] a passing run on `master`, its URL beside this box
-    - [ ] the Ring 5 milestone's CI close box carries that URL; every other ticked box there carries its evidence or is reopened
-    - [ ] a new `LEARNINGS.md` entry corrects the 2026-09-22 statement that CI had already run both gates
-    - [ ] committed
+    - [x] a passing run on `master` — [CI on `2309c7a`](https://github.com/lejsmont/deploydesk/actions/runs/35969143257)
+    - [x] the Ring 5 milestone's CI close box carries that URL; every other ticked box there carries its evidence or is reopened — see the [close checklist](milestone-06-ring5-answer-review.md#close-checklist)
+    - [x] a new `LEARNINGS.md` entry corrects the 2026-09-22 statement that CI had already run both gates — `LEARNINGS.md`, 2026-09-24 entry, committed in `2309c7a`
+    - [x] committed in `2309c7a`
 
 - [ ] **T1 — Clear the stale lines**
   - Tool: implementer + VS Code · reviewer: Claude Code.

@@ -499,14 +499,16 @@
 - 2026-__-__: …
 
 ## Close checklist
-- [x] All tasks checked, and T5's branch recorded with its defect count
-- [x] Exit criteria met
-- [x] Three gates green locally and in CI, `diagrams` inside `check`
-- [x] No commit left `make improvement-check` red; every loop edit names its cause
-- [x] Durable lessons in `LEARNINGS.md`: the escaping-audit class, the fixture clock, the measured call distribution, the reviewer's cost and latency, the deployed embedding cutover and its latency delta, and whatever the adjudication established about the four disputed escalations
-- [x] Retention decision honored: results gitignored bar the one sample; the review sheet generated, the decisions file committed in `2b1a18d`
+- [x] All tasks checked, and T5's branch recorded with its defect count — `f62d659` records seven defect cases and the decision to proceed; `a334c80` closes T13.
+- [ ] Exit criteria met — reopened because the loop gate was red on a clean checkout before `2309c7a`.
+- [x] Three gates green locally and on `master` in CI, `diagrams` inside `check` — [passing CI on `2309c7a`](https://github.com/lejsmont/deploydesk/actions/runs/35969143257).
+  - Local on 2026-09-24: `make check` passed (18/18 diagrams); `make improvement-check` passed; `make diagrams` passed (18/18).
+  - The tagged commit `a334c80` [failed CI](https://github.com/lejsmont/deploydesk/actions/runs/35965426781) in the loop gate; `2309c7a` fixed it.
+- [ ] No commit left `make improvement-check` red; every loop edit names its cause — red on a clean checkout from `d889bc1` until `2309c7a`.
+- [x] Durable lessons in `LEARNINGS.md`: the escaping-audit class, the fixture clock, the measured call distribution, the reviewer's cost and latency, the deployed embedding cutover and its latency delta, and whatever the adjudication established about the four disputed escalations — recorded through `488b002`, `7bc26b8`, `f62d659`, `807ead7`, `2b1a18d`, and `a334c80`.
+- [x] Retention decision honored: results gitignored bar the one sample; the review sheet generated in `501debb`, the decisions file committed in `2b1a18d`.
 - [x] ADRs 0031–0033 committed and linked: `497f3ef`, `b2da285`, `3f5080a`
-- [x] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
+- [x] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check — `a334c80` records the review and the resulting instruction change.
   - Correction on 2026-09-23: T10 remained open after commit `3f162ad`, and T13 claimed CI had
     passed before this staged close had a CI run. The first review of the staged close flagged
     both. Only T10's open box existed in the earlier milestone edits in `a0062e5` and
@@ -514,6 +516,6 @@
     missed the repeated implementer mistake. The 2026-09-23
     `LEARNINGS.md` entry records it; `AGENTS.md` now requires Git and gate evidence beside
     newly checked boxes.
-- [x] Tagged `m6-ring5`
-- [x] `docs/ARCHITECTURE.md` reflects the ring's end state
-- [x] Kick off the packaging ring in a new planning chat, handing it this milestone's Learnings
+- [x] Tagged `m6-ring5` at `a334c80`
+- [x] `docs/ARCHITECTURE.md` reflects the ring's end state — updated in `a334c80`.
+- [x] Kick off the packaging ring in a new planning chat, handing it this milestone's Learnings — the next milestone was committed in `d2f21ba`.
