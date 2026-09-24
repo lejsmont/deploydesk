@@ -6,7 +6,7 @@ import ast
 import importlib
 from pathlib import Path
 
-from tests.conftest import LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
+from conftest import LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 

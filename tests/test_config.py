@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import isolate_runtime_environment
 
 from deploydesk.config import (
     CHROMA_TELEMETRY_LOGGER,
@@ -34,7 +35,6 @@ from deploydesk.config import (
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
-from tests.conftest import isolate_runtime_environment
 
 
 @pytest.mark.parametrize("model", [None, "", "   "])

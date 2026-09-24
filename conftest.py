@@ -16,7 +16,7 @@ def _local_runtime_environment_variable_names() -> frozenset[str]:
         Every valid dotenv name in ``.env.example``.
     """
 
-    env_example = Path(__file__).parent.parent / ".env.example"
+    env_example = Path(__file__).parent / ".env.example"
     names: set[str] = set()
     for line in env_example.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()

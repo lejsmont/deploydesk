@@ -2138,3 +2138,22 @@ beside a completed `committed` item, the command and result beside a local `gree
 passing CI run beside a CI-green claim. An item with no result stays open. This positive rule
 catches the repeated implementer miss at the source; a local test cannot prove that an external
 CI run passed for a change that has not been committed.
+
+
+## 2026-09-24 — The first GitHub runs found a local env leak in loop tests
+
+Correction to the 2026-09-22 entry: CI had not run `make check` or
+`make improvement-check` on GitHub then. The first runs were on 2026-09-24:
+[master `d2f21ba`](https://github.com/lejsmont/deploydesk/actions/runs/35965406127)
+and [tag `m6-ring5` at `a334c80`](https://github.com/lejsmont/deploydesk/actions/runs/35965426781).
+`make check` passed on the first run, including lint, types, tests, and 18 diagrams.
+`make improvement-check` failed in four loop judge tests because `JUDGE_MODEL` was missing.
+
+The judge loads the developer's ignored `.env` when those tests run. The main test suite
+already redirects that load to an empty temporary path and clears names from `.env.example`,
+but the loop suite cleared only vector-store settings. From commit `d889bc1` onward, the
+loop gate was red on a clean checkout and green only where a local `.env` set `JUDGE_MODEL`.
+The fixture now lives at the repository root so both suites use it, and the four mock judge
+tests set their own fake model, key, provider, and price values. Lesson: when two test suites
+call the same code that reads local settings, both must use one fixture that clears those
+settings; each test that needs them must set its own values.
