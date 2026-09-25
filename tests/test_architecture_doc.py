@@ -587,7 +587,8 @@ def test_architecture_close_stamp_distinguishes_implementation_from_measurement(
     section = _section(_doc_text(), "Which version of the system this describes")
     unwrapped = " ".join(section.split())
     assert (
-        "This guide describes the implementation and measurements at the `m6-ring5` tag."
+        "This guide describes the current checkout. Its measurements were recorded at the "
+        "`m6-ring5` tag; moving the prompt text preserved the recorded model requests."
         in unwrapped
     )
     assert "The tagged commit is `a334c80`." in unwrapped

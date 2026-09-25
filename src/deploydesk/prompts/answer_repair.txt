@@ -1,0 +1,5 @@
+@{prompt}
+
+The previous response could not be parsed or cited chunks outside the context. Return valid JSON only and cite only chunk ids shown in the context.
+Previous response:
+@{raw_response}

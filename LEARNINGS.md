@@ -2188,3 +2188,20 @@ suite reads its source and saved file as text but never imports it. A temporary 
 edit in the answer prompt made the snapshot test fail; restoring it made the test pass. Keep
 both recorded files fixed when moving prompt text so a changed model request shows up as a
 test failure.
+
+
+## 2026-09-25 — Package prompt text with its escape rules
+
+Context: eight recorded model requests mixed fixed instructions, JSON examples,
+customer text, and prepared evidence sections inside Python strings. Answer context
+and tool sections contain their own fixed markers, while ordinary input fields do
+not. The source scan must distinguish a model reply passed to the renderer for
+escaping from one passed as trusted. A ZIP copied from the source tree can show
+that package loading works, but cannot prove the package build includes the files.
+
+Lesson: load named text files through the package resource loader and escape ordinary
+fields in one renderer. Wrap only fixed syntax and prepared answer sections whose
+source text was escaped before their markers were added. Accept model text in an
+ordinary renderer field and reject it inside a trusted wrapper. Keep the byte
+snapshots and the check for copied data ids. Check the package-data patterns against
+every prompt file and load a ZIP away from the checkout.

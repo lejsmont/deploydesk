@@ -33,8 +33,8 @@ MODEL_OUTPUT_NAMES = {
     "response",
     "review_critique",
 }
-# why: Each caller-owned wrapper selects its markers while the shared helper handles summary prompts.
-ESCAPE_HELPERS = {"_escape", "_escape_prompt_boundaries", "escape_prompt_boundaries"}
+# why: Prepared answer sections still use the helper; ordinary template fields use the renderer.
+ESCAPE_HELPERS = {"_escape_prompt_boundaries", "escape_prompt_boundaries"}
 
 
 def _production_python_files() -> list[Path]:
@@ -65,6 +65,8 @@ def _prompt_functions(path: Path) -> list[ast.FunctionDef | ast.AsyncFunctionDef
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
         and node.name.endswith("_prompt")
+        # why: The shared renderer is not a model-call builder; callers still get scanned.
+        and not (path.name == "prompting.py" and node.name == "render_prompt")
         and node.returns is not None
         and ast.unparse(node.returns) == "str"
     ]
@@ -94,7 +96,7 @@ def _model_output_references(
 def _unsafe_model_output_references(
     function: ast.FunctionDef | ast.AsyncFunctionDef,
 ) -> list[ast.Name | ast.Attribute]:
-    """Return model-output references outside any enclosing escape-helper call."""
+    """Return model-output reads outside an escape helper or ordinary template field."""
 
     parents = {
         child: parent
@@ -104,18 +106,34 @@ def _unsafe_model_output_references(
     unsafe: list[ast.Name | ast.Attribute] = []
     for reference in _model_output_references(function):
         ancestor = parents.get(reference)
-        # why: Attribute reads, normalization, and keyword arguments remain safe inside an escape call.
+        # why: The renderer escapes ordinary fields, while TrustedPromptText skips it.
         while ancestor is not None:
             if (
                 isinstance(ancestor, ast.Call)
                 and isinstance(ancestor.func, ast.Name)
-                and ancestor.func.id in ESCAPE_HELPERS
+                and (ancestor.func.id in ESCAPE_HELPERS
+                     or _ordinary_renderer_field(reference, ancestor))
             ):
                 break
             ancestor = parents.get(ancestor)
         else:
             unsafe.append(reference)
     return unsafe
+
+
+def _ordinary_renderer_field(
+    reference: ast.Name | ast.Attribute, call: ast.Call,
+) -> bool:
+    """Check whether a model reply enters a renderer's escaping values dictionary."""
+
+    if not isinstance(call.func, ast.Name) or call.func.id != "render_prompt":
+        return False
+    values = call.args[1] if len(call.args) > 1 else next(
+        (keyword.value for keyword in call.keywords if keyword.arg == "values"), None
+    )
+    return isinstance(values, ast.Dict) and any(
+        value is not None and reference in ast.walk(value) for value in values.values
+    )
 
 
 @pytest.mark.parametrize(
@@ -181,15 +199,23 @@ def test_prompt_function_discovery_covers_supported_builder_shapes(
         ),
         ("f'Previous: {raw_response}'", True),
         ("f'Previous: {_escape_prompt_boundaries(raw_response)}'", False),
-        ("_escape(draft.text)", False),
-        ("_escape(response.content)", False),
-        ("_escape(raw_response.strip())", False),
+        ("_escape_prompt_boundaries(draft.text)", False),
+        ("_escape_prompt_boundaries(response.content)", False),
+        ("_escape_prompt_boundaries(raw_response.strip())", False),
+        ("_escape(raw_response)", True),
         ("escape_prompt_boundaries(value=raw_response, markers=())", False),
+        ("render_prompt('answer_repair', {'raw_response': raw_response})", False),
+        ("render_prompt('answer_repair', values={'raw_response': raw_response})", False),
+        (
+            "render_prompt('answer_repair', {}, trusted={'prompt': TrustedPromptText('prompt', raw_response)})",
+            True,
+        ),
         ("summarize(raw_response)", True),
     ],
     ids=[
         "concatenation", "format", "percent", "escaped-plus-raw", "f-string", "escaped",
-        "draft-attribute", "response-attribute", "strip", "keyword", "non-escape-call",
+        "draft-attribute", "response-attribute", "strip", "retired-escape", "keyword",
+        "ordinary-render", "keyword-render", "trusted-render", "non-escape-call",
     ],
 )
 def test_model_output_reference_check_rejects_every_unescaped_use(
@@ -245,3 +271,19 @@ def test_prompt_builders_escape_every_model_output_reference() -> None:
         ("src/deploydesk/reviewer.py", "_build_prompt", "draft"),
     }
     assert unsafe_references == set()
+
+
+def test_source_scan_rejects_trusted_model_reply_in_remaining_builder(tmp_path: Path) -> None:
+    """Wrapping a repair reply as trusted fails the source scan."""
+
+    module = tmp_path / "answer.py"
+    module.write_text(
+        "def _retry_prompt(raw_response: str) -> str:\n"
+        "    return render_prompt('answer_repair', {}, "
+        "trusted={'prompt': TrustedPromptText('prompt', raw_response)})\n",
+        encoding="utf-8",
+    )
+    function = _prompt_functions(module)[0]
+    assert [ast.unparse(ref) for ref in _unsafe_model_output_references(function)] == [
+        "raw_response"
+    ]

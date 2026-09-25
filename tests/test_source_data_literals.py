@@ -77,11 +77,14 @@ def _data_literal_findings(
 
 
 def _source_data_literal_findings() -> list[str]:
-    """Return each source line that copies a name or id from a data file."""
+    """Return each Python or prompt-template line that copies a data name or id."""
 
     findings: list[str] = []
     literals = _data_literals()
-    for source_file in sorted(SOURCE_DIR.rglob("*.py")):
+    source_files = sorted(SOURCE_DIR.rglob("*.py")) + sorted(
+        (SOURCE_DIR / "deploydesk" / "prompts").glob("*.txt")
+    )
+    for source_file in source_files:
         findings.extend(
             _data_literal_findings(
                 source_file.read_text(encoding="utf-8"),
@@ -158,3 +161,19 @@ def test_source_reads_names_and_ids_from_data_files() -> None:
 
     findings = _source_data_literal_findings()
     assert not findings, "src/ copies names or ids from data files:\n" + "\n".join(findings)
+
+
+def test_source_guard_catches_case_id_added_to_template(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An added case id in a packaged prompt fails the same source scan."""
+
+    case_id = json.loads(CASES.read_text(encoding="utf-8").splitlines()[0])["id"]
+    source = tmp_path / "src" / "deploydesk" / "prompts"
+    source.mkdir(parents=True)
+    (source / "answer_draft.txt").write_text(f"Focus on {case_id}", encoding="utf-8")
+    monkeypatch.setattr("tests.test_source_data_literals.PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr("tests.test_source_data_literals.SOURCE_DIR", tmp_path / "src")
+    assert _source_data_literal_findings() == [
+        f"src/deploydesk/prompts/answer_draft.txt:1 — `{case_id}`"
+    ]

@@ -121,8 +121,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] every call site of a model client maps to a builder in the inventory, checked by a test that fails when a new call site appears without one — `tests/test_prompt_snapshots.py` reads application and provider source, including module-level calls and SDK imports; `PYTEST_ADDOPTS='-o addopts=' make check`: 1008 passed, 7 skipped, 18 diagrams passed locally on 2026-09-24
     - [x] every builder has snapshots for every input set above — 220 agent cases in `tests/prompt_snapshots.jsonl` and 23 loop cases in `improvement_loop/tests/prompt_snapshots.jsonl` cover eight builders, including two-item lists, an uncited chunk, an escalated answer, all 22 markers, absent sections, and a proposal id; `PYTEST_ADDOPTS='-o addopts=' make check`: 1008 passed, 7 skipped; `PYTEST_ADDOPTS='-o addopts=' make improvement-check`: 133 passed locally on 2026-09-24
     - [x] the snapshot test passes on the unchanged code and fails when one character of one prompt is altered, seen failing — a temporary `Y` to `y` edit in `answer.py` made `PYTEST_ADDOPTS=tests/test_prompt_snapshots.py make test` fail in `test_all_rendered_prompts_match_recorded_bytes`; after restoration, `PYTEST_ADDOPTS='-o addopts=' make check` passed with 1008 tests on 2026-09-24
-    - [x] committed, with no prompt text moved
-  - Handoff: prompt source files are unchanged. The implementation and snapshots are staged for human review; the task header and commit item stay open until a person commits them.
+    - [x] committed, with no prompt text moved — `37e6ece`
 
 - [ ] **T3 — Move the prompts into files, escaped by default**
   - Tool: implementer + VS Code · reviewer: Claude Code.
@@ -136,15 +135,16 @@ The two review passes and the cold-reader test are where that is checked rather 
     - **ADR-0038**, following `dev/skills/write-adr.md`, with three worked examples: the answer prompt rendered normally; a retrieved chunk containing a prompt marker; code trying to pass an untrusted value as trusted, or a template gaining a placeholder the code does not fill.
     - ARCHITECTURE's module map gains the prompt files and the render function in this commit.
   - Done when (each asserted):
-    - [ ] every rendered prompt byte-identical to its T2 snapshot
-    - [ ] each prompt marker in each untrusted value arrives escaped, one test per marker, each seen failing with the default escaping removed
-    - [ ] an unfilled placeholder and an unknown placeholder each raise the named error
-    - [ ] the templates load from a built package, not only from the source tree
-    - [ ] the literal-id check fails against a case id added to a template on purpose, seen failing
-    - [ ] the Ring 5 source scan still fails on a raw model-output reference in whatever prompt code remains in Python, seen failing
-    - [ ] `product_mock` values in the eval tests unchanged
-    - [ ] `make improvement-check` green in this commit, the message naming the cause of any loop change
+    - [x] every rendered prompt byte-identical to its T2 snapshot — `make check`: 1197 passed, 7 skipped locally on 2026-09-25; `make improvement-check`: 133 passed, including the loop snapshot
+    - [x] each prompt marker in each untrusted value arrives escaped, one test per marker, each seen failing with the default escaping removed — `tests/test_prompt_templates.py` checks every renderer marker and field; a temporary removal of the shared escape made that test fail on 2026-09-25, then the source was restored
+    - [x] an unfilled placeholder and an unknown placeholder each raise the named error — `test_missing_and_unknown_placeholders_raise_named_error` passed on 2026-09-25
+    - [x] the templates load from a built package, not only from the source tree — `test_package_data_patterns_include_every_prompt_file` failed when the package-data rule was removed, then passed after restoration; `test_prompt_templates_load_from_package_archive` passed; a local wheel contained all eight text files, and `python3 -I` loaded `summary.txt` from that wheel on 2026-09-25
+    - [x] the literal-id check fails against a case id added to a template on purpose, seen failing — a temporary id in `answer_draft.txt` made `test_source_reads_names_and_ids_from_data_files` fail on 2026-09-25, then the file was restored
+    - [x] the Ring 5 source scan still fails on a raw model-output reference in whatever prompt code remains in Python, seen failing — a temporary trusted reply in `answer.py` made `test_prompt_builders_escape_every_model_output_reference` fail on 2026-09-25, then the code was restored
+    - [x] `product_mock` values in the eval tests unchanged — `make check` passed all eval tests; `python3 -m src.eval --runner product_mock` still reported 53 cases, 0.98 pass rate, and the same scores on 2026-09-25
+    - [x] `make improvement-check` green in this commit, the message naming the cause of any loop change — 133 passed locally on 2026-09-25; `improvement_loop/judge.py` now reads its meaning-check text from the shared package renderer because its model call must use a prompt file too
     - [ ] committed
+  - Handoff: implementation and tests are ready for human review. The commit item and task header stay open until a person commits the staged changes.
 
 ### Review pass 1 — code
 

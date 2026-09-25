@@ -424,6 +424,7 @@ arrows between them are Python calls. Only PostgreSQL and the model provider run
 | --- | --- | --- |
 | HTTP routes and access checks | `app.py`, `auth.py`, `obs.py` | Request parsing, shared-key check, request limits, dependency setup, request logs |
 | Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py` | Choosing evidence look-ups, drafting, citation checks, eligible answer reviews, and the final result |
+| Prompt text and rendering | `prompts/*.txt`, `prompting.py` | Packaged model instructions and marker escaping before each model call |
 | Approval and ticket action | `proposals.py`, `audit.py`, approved-action functions in `tools.py` | Saved requests, decisions, ticket results, and action history |
 | Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, candidate retrieval, and ranking |
 | Read-only account tools | Read-only functions in `tools.py` | Invoice and subscription facts from JSON fixtures |
@@ -548,9 +549,10 @@ flowchart LR
 - **Allowed reads:** `get_subscription` and `get_invoice` read local JSON. Missing, duplicate,
   unreadable, or stale records stop the tool path. Staleness is measured against the newest
   date in the same fixture file, not today's date.
-- **Prompt construction:** question, retrieved text, tool results, and model replies reused
-  for response repair are marked as data. `prompting.py` escapes text that imitates the
-  section markers, including a previous reply added by `_retry_prompt`. This reduces
+- **Prompt construction:** `answer.py` selects a file in `prompts/` and prepares any
+  retrieved or tool sections. `prompting.py` loads that file from the installed package,
+  fills its named fields, and escapes ordinary values that imitate section markers.
+  A previous reply added by `_retry_prompt` receives the same escape. This reduces
   instruction confusion; it does not prove the model will resist every hostile input.
 - **Citation checks:** cited document/chunk pairs must have been retrieved. An answer that
   does not escalate must carry a citation. Empty retrieval produces a missing-evidence result.
@@ -1434,7 +1436,9 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
-- [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - escapes caller-chosen prompt section markers in untrusted text for both model callers. Contracts: its docstrings.
+- [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - loads one named prompt file from the package, rejects missing or unknown fields, and escapes ordinary values before inserting them. Contracts: its docstrings.
+
+- [`src/deploydesk/prompts/`](../src/deploydesk/prompts/) - holds eight text files: answer draft, answer revision, answer repair, reviewer, judge, judge repair, summary, and loop meaning. The offline loop reads its meaning-check prompt through `deploydesk.prompting`. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the file and escape choices.
 
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, including question and answer text only when configured, and never copying tool argument values. Contracts: its docstrings.
 
@@ -1521,7 +1525,8 @@ The diagrams show structure; these records explain the choices behind it.
   [reviewer failures](adr/0035-deliver-checked-drafts-when-review-fails.md),
   [saved evidence](adr/0016-retrieved-set-judge.md),
   [answerer and judge models](adr/0026-answerer-and-judge-models.md), and
-  [provider registry](adr/0022-runtime-model-provider-registry.md).
+  [provider registry](adr/0022-runtime-model-provider-registry.md), and
+  [packaged prompts](adr/0038-packaged-prompts-and-default-escaping.md).
 - **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),
   [case views](adr/0023-proposal-intent-and-case-views.md),
   [planner review](adr/0024-planner-prompt-and-plan-review.md),
@@ -1534,7 +1539,8 @@ The diagrams show structure; these records explain the choices behind it.
 
 ## Which version of the system this describes
 
-This guide describes the implementation and measurements at the `m6-ring5` tag.
+This guide describes the current checkout. Its measurements were recorded at the
+`m6-ring5` tag; moving the prompt text preserved the recorded model requests.
 It includes request time checks, model-call accounting, the optional answer
 reviewer and its revision routes, saved review evidence, and the deployed local-embedding
 search path. The [reviewer comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
