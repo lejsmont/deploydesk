@@ -123,7 +123,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the snapshot test passes on the unchanged code and fails when one character of one prompt is altered, seen failing — a temporary `Y` to `y` edit in `answer.py` made `PYTEST_ADDOPTS=tests/test_prompt_snapshots.py make test` fail in `test_all_rendered_prompts_match_recorded_bytes`; after restoration, `PYTEST_ADDOPTS='-o addopts=' make check` passed with 1008 tests on 2026-09-24
     - [x] committed, with no prompt text moved — `37e6ece`
 
-- [ ] **T3 — Move the prompts into files, escaped by default**
+- [x] **T3 — Move the prompts into files, escaped by default**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: decisions 1–5.
   - Locked:
@@ -143,8 +143,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the Ring 5 source scan still fails on a raw model-output reference in whatever prompt code remains in Python, seen failing — a temporary trusted reply in `answer.py` made `test_prompt_builders_escape_every_model_output_reference` fail on 2026-09-25, then the code was restored
     - [x] `product_mock` values in the eval tests unchanged — `make check` passed all eval tests; `python3 -m src.eval --runner product_mock` still reported 53 cases, 0.98 pass rate, and the same scores on 2026-09-25
     - [x] `make improvement-check` green in this commit, the message naming the cause of any loop change — 133 passed locally on 2026-09-25; `improvement_loop/judge.py` now reads its meaning-check text from the shared package renderer because its model call must use a prompt file too
-    - [ ] committed
-  - Handoff: implementation and tests are ready for human review. The commit item and task header stay open until a person commits the staged changes.
+    - [x] committed — `21e17ee`; [CI on `21e17ee`](https://github.com/lejsmont/deploydesk/actions/runs/36150294829)
 
 ### Review pass 1 — code
 
