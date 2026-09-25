@@ -2167,3 +2167,24 @@ the hash with the tag remains a manual release check.
 The root `.gitignore` already covered `.DS_Store` in every directory, but the ignored copy in
 `dev/` was still on disk; Git tracked none. An ignored file can still sit on disk; deleting it
 is a local clean-up, not a repository change.
+
+
+## 2026-09-24 — Record rendered prompts before moving their text
+
+Context: `PROMPT_BUILDERS` in `tests/test_prompt_safety.py` listed eight prompt builders,
+but its list did not show which application calls reach the model or the two provider calls
+that send the text. The first draft of the snapshot cases saved a reviewed draft only with
+`proposal_id` absent. It also used one retrieved chunk and one tool result per list, so no
+saved prompt showed the separator between items or an uncited chunk. Rendering the loop
+judge in the main test suite made `make check` import loop code. After moving it, the loop
+cases used only the judge's eight markers and missed 14 markers used by other prompts.
+
+Lesson: map application and provider calls to the builders before recording their output.
+Save ordinary inputs, each reserved marker in every free-text field, empty sections, a
+present proposal id, two list items with one uncited chunk, and an escalated answer. Use
+the same 22-marker list for both records so even marker text the loop currently leaves
+unchanged is captured. Keep the loop prompt record in `improvement_loop/tests/`; the main
+suite reads its source and saved file as text but never imports it. A temporary one-character
+edit in the answer prompt made the snapshot test fail; restoring it made the test pass. Keep
+both recorded files fixed when moving prompt text so a changed model request shows up as a
+test failure.

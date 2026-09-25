@@ -18,7 +18,12 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck diagrams check improvement-test improvement-check
+.PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts
+
+# why: Both gates compare exact prompt text; write both reviewed files together.
+record-prompts:
+	$(PYTHON) -m tests.record_prompt_snapshots
+	$(PYTHON) -m improvement_loop.tests.record_prompt_snapshots
 
 test:
 	$(PYTHON) -m pytest -q

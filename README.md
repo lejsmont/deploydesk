@@ -575,6 +575,10 @@ make test       # pytest (the agent's tests only, including the Chrome review-sh
 make diagrams   # checks Mermaid diagrams in tracked Markdown and .mmd files
 ```
 
+`make record-prompts` rewrites `tests/prompt_snapshots.jsonl` and
+`improvement_loop/tests/prompt_snapshots.jsonl` from the current prompt builders. Run it only
+for an intended prompt change; inspect both file diffs for the exact text change.
+
 ### 1b. If your virtual environment isn't in `.venv`
 
 Point the Makefile at your Python:
@@ -1626,6 +1630,7 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `improvement_loop.ledger` for older patch-first proposal records. |
 | `python3 -m improvement_loop.ledger --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `improvement_loop/data/loop/ledger.jsonl`; it does not read the newer worksheet events. |
 | `make check` | Lint + type check + the agent's tests + diagrams (no self-improvement loop code runs) |
+| `make record-prompts` | Rewrites both saved prompt files for review after an intended prompt change. |
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |
 | `make improvement-check` | The self-improvement loop's own gate: its lint, type check, tests, and closed-case regression |
 | `make test-pgvector` | Integration tests against a real Postgres container |

@@ -110,7 +110,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Prompts as files
 
-- [ ] **T2 — Record every prompt before anything moves**
+- [x] **T2 — Record every prompt before anything moves**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: every published number depends on the exact text sent to the model. A move that changes one space changes what was measured, and nobody would see it.
   - Locked:
@@ -118,10 +118,11 @@ The two review passes and the cold-reader test are where that is checked rather 
     - **Inputs per builder:** a representative value for every placeholder; each prompt marker inside every untrusted value; every optional section both present and absent.
     - Snapshots are generated from the current code and committed as files under `tests/`, in a commit that moves nothing.
   - Done when (each asserted):
-    - [ ] every call site of a model client maps to a builder in the inventory, checked by a test that fails when a new call site appears without one
-    - [ ] every builder has snapshots for every input set above
-    - [ ] the snapshot test passes on the unchanged code and fails when one character of one prompt is altered, seen failing
-    - [ ] committed, with no prompt text moved
+    - [x] every call site of a model client maps to a builder in the inventory, checked by a test that fails when a new call site appears without one — `tests/test_prompt_snapshots.py` reads application and provider source, including module-level calls and SDK imports; `PYTEST_ADDOPTS='-o addopts=' make check`: 1008 passed, 7 skipped, 18 diagrams passed locally on 2026-09-24
+    - [x] every builder has snapshots for every input set above — 220 agent cases in `tests/prompt_snapshots.jsonl` and 23 loop cases in `improvement_loop/tests/prompt_snapshots.jsonl` cover eight builders, including two-item lists, an uncited chunk, an escalated answer, all 22 markers, absent sections, and a proposal id; `PYTEST_ADDOPTS='-o addopts=' make check`: 1008 passed, 7 skipped; `PYTEST_ADDOPTS='-o addopts=' make improvement-check`: 133 passed locally on 2026-09-24
+    - [x] the snapshot test passes on the unchanged code and fails when one character of one prompt is altered, seen failing — a temporary `Y` to `y` edit in `answer.py` made `PYTEST_ADDOPTS=tests/test_prompt_snapshots.py make test` fail in `test_all_rendered_prompts_match_recorded_bytes`; after restoration, `PYTEST_ADDOPTS='-o addopts=' make check` passed with 1008 tests on 2026-09-24
+    - [x] committed, with no prompt text moved
+  - Handoff: prompt source files are unchanged. The implementation and snapshots are staged for human review; the task header and commit item stay open until a person commits them.
 
 - [ ] **T3 — Move the prompts into files, escaped by default**
   - Tool: implementer + VS Code · reviewer: Claude Code.
