@@ -161,10 +161,39 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Done when (each asserted):
     - [x] `make review-scan` runs from a clean machine as the README says, and names the install command when a tool is missing — a fresh export of the staged files, new virtual environment, `npm ci`, and temporary Git index ran the relocated `make review-scan` on 2026-09-26: exit 0, five Vulture candidates, two similar blocks, and 94% agent-package coverage; `test_review_scan_names_install_command_when_tool_is_missing` passed in `make check`
     - [x] a test requires one `# why:` line directly above each name in `dev/review_tools/vulture_allowlist.py` — `test_vulture_allowlist_has_one_reason_directly_above_each_name` passed in `make check` on 2026-09-26; the reasons live beside each name
-    - [ ] the figure list exists, and every figure has a source or a decision — `dev/review_tools/figures.tsv` lists 63 values; all 33 `Source:` rows match their reports (checked by the reviewer, 2026-09-26); the 30 `Decision:` rows await a person's confirmation. `make check` passed on 2026-09-26 and checks their presence
+    - [x] the figure list exists, and every figure has a source or a decision — `dev/review_tools/figures.tsv` lists 63 values; all 33 `Source:` rows match their reports (checked by the reviewer, 2026-09-26); the 30 `Decision:` rows confirmed. `make check` passed on 2026-09-26 and checks their presence
     - [x] the skill exists and `AGENTS.md` links it — `dev/skills/pre-publication-review.md` and the AGENTS skill list; `test_agent_skill_list_names_existing_files` passed in `make check` on 2026-09-26
-    - [x] committed
+    - [x] committed — `1b6b147`
   
+- [ ] **T4a — Separate the agent's code from the offline tools**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: a reader opening `src/deploydesk/` cannot tell which modules answer a customer. Seven of them — 5,166 of its 13,934 lines — never run while the service or CLI answers a question. They run evals, judge saved results, build review sheets, and write chunk summaries.
+  - Locked:
+    - **Move by what the code does, not by how old it is.** `eval.py`, `judge.py`, `validation.py`, `review_sheet.py`, `cited_chunks.py`, `evidence.py` and `chunk_summaries.py` move to `src/deploydesk/offline/`. The agent's modules stay where they are. The list comes from an import scan from `app` and `cli` on 2026-09-25; re-run the scan on `5c9d735` and stop if it differs.
+    - **The database setup commands stay beside the agent.** `governance.py` creates the approval tables and is needed on every new database.
+    - A person decides whether `pgvector_migration.py` has finished its job. It only adds columns to a search table created before 2026-08-10 that was never re-ingested, because `src.ingest` recreates the table with those columns. If no such table remains, delete it with its shim, `migrate_schema`, its Makefile lines, README steps and tests. Otherwise it stays, with a `# why:` naming the databases it serves.
+    - **Nothing is called temporary.** Code that has done its one job is deleted; Git keeps it.
+    - **Commands do not change.** The `src/*.py` command shims import the new paths, so every command in the README, the Makefile, finished records and the loop's implementer prompts still runs.
+    - **Functions as well as files.** List each function in an agent module that only offline modules call, not counting tests, in `dev/reviews/2026-09-25-code.md`. Give each a decision: moved, or kept because both sides must share it, such as the case-result schema.
+    - **Behavior does not change.**
+      - No prompt text changes, and `make record-prompts` is not run.
+      - The prompt inventory tests change only their file paths: `BUILDER_SOURCES` and `CALL_SITES` in `tests/test_prompt_snapshots.py`, and `PROMPT_BUILDERS` in `tests/test_prompt_safety.py`.
+      - Test files for moved modules move to `tests/offline/`.
+    - **The loop follows in the same commit.** Its imports of `deploydesk.eval` and `deploydesk.judge` point to the new paths; nothing else in the loop changes.
+    - **Update in the same commit:**
+      - `AGENTS.md`'s layout line, approved by a person
+      - ARCHITECTURE's module map, the affected flows and the links
+      - the threat model's link
+      - the paths of moved modules in `dev/reviews/2026-09-25-code.md` (paths only) and in `dev/review_tools/vulture_allowlist.py`
+      - ADR-0039, a short record of the rejected alternative: a separate top-level package left out of the container image
+    - **Links in a finished record.** `ring4-inbox-live-eval-findings.md` links to moved files twice. Only the link target changes; the sentence does not.
+  - Done when (each asserted):
+    - [ ] a test fails, seen failing, when a module outside `offline/` imports from it, and when a new module outside `offline/` is reached by none of `app`, `cli`, `ingest`, `governance` or `pgvector_migration`
+    - [ ] all 243 recorded prompts are unchanged without re-recording; `make check`, which includes the link and figure checks, and `make improvement-check` pass, with command and result beside this box
+    - [ ] `python3 -m src.eval --runner product_mock` still reports 53 cases and the same scores
+    - [ ] every function in the list carries a decision
+    - [ ] committed
+
 - [ ] **T5 — Model review of the code, sorted and fixed**
   - Tool: two models as reviewers; implementer for the fixes · reviewer: Claude Code on each fix.
   - Why: judgment findings — wrong error handling, a module nobody can follow, a test that cannot fail — are what scripts miss.
