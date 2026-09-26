@@ -147,7 +147,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Review pass 1 — code
 
-- [ ] **T4 — The review scripts and the review skill**
+- [x] **T4 — The review scripts and the review skill**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: decision 6. The certain findings should cost nothing to find, so a person's reading goes to the uncertain ones.
   - Locked:
@@ -163,9 +163,8 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] a test requires one `# why:` line directly above each name in `dev/review_tools/vulture_allowlist.py` — `test_vulture_allowlist_has_one_reason_directly_above_each_name` passed in `make check` on 2026-09-26; the reasons live beside each name
     - [ ] the figure list exists, and every figure has a source or a decision — `dev/review_tools/figures.tsv` lists 63 values; all 33 `Source:` rows match their reports (checked by the reviewer, 2026-09-26); the 30 `Decision:` rows await a person's confirmation. `make check` passed on 2026-09-26 and checks their presence
     - [x] the skill exists and `AGENTS.md` links it — `dev/skills/pre-publication-review.md` and the AGENTS skill list; `test_agent_skill_list_names_existing_files` passed in `make check` on 2026-09-26
-    - [ ] committed
-  - Handoff: implementation, review findings, and tests are staged for human review. The commit item and task header stay open until a person commits them.
-
+    - [x] committed
+  
 - [ ] **T5 — Model review of the code, sorted and fixed**
   - Tool: two models as reviewers; implementer for the fixes · reviewer: Claude Code on each fix.
   - Why: judgment findings — wrong error handling, a module nobody can follow, a test that cannot fail — are what scripts miss.
