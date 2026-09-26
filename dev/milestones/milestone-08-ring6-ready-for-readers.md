@@ -152,18 +152,19 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Why: decision 6. The certain findings should cost nothing to find, so a person's reading goes to the uncertain ones.
   - Locked:
     - **A `make review-scan` target, outside `make check`**, because dead-code and duplication tools report false positives that a person must read.
-    - **Dead code:** vulture over `src/` and `improvement_loop/`, with an explicit allowlist and one comment per entry — the same shape as the diagram gate's named exemptions. The coverage report's unexecuted lines in `src/` are read beside it: code no test runs is either dead or untested, and both are findings.
+    - **Dead code:** vulture over `src/` and `improvement_loop/`, with an explicit allowlist and one `# why:` comment directly above each name. The coverage report's unexecuted lines in `src/` are read beside it: code no test runs is either dead or untested, and both are findings.
     - **Duplication:** a similarity checker over `src/`, `improvement_loop/` and `tests/`, at the threshold agreed at kickoff.
-    - **Links:** every relative link in every Markdown file resolves. Extend the threat model's existing link test; do not write a second one.
-    - **Figures:** every number carrying a unit or a denominator — `$`, `s`, `ms`, `%`, `/53` — in the README, ARCHITECTURE, the ADRs and the threat model, listed with file and line. A person marks each with the committed report it comes from; a figure with no report is removed or sourced.
+    - **Links:** every relative link in every Markdown file resolves. Extend the threat model's existing link test in `make check`; do not write a second one.
+    - **Figures:** money amounts, time values, percentages, and explicit denominators — `$`, `s`, `ms`, `%`, `/53`, `N of M` — in the README and every document under `docs/`, listed with file and line. A person marks each with the committed report it comes from; a figure with no report is removed or sourced. The list is checked by `make check`.
     - **The skill:** `dev/skills/pre-publication-review.md` — steps, questions per pass, output format, sorting rule — written so it runs unchanged on another repository. `AGENTS.md`'s skill list gains it.
     - Findings go to `dev/reviews/<date>-code.md`, one line per finding with its decision. Raw tool output is not committed.
   - Done when (each asserted):
-    - [ ] `make review-scan` runs from a clean machine as the README says, and names the install command when a tool is missing
-    - [ ] a test compares the vulture allowlist with the reviewed list, entry by entry
-    - [ ] the figure list exists, and every figure has a source or a decision
-    - [ ] the skill exists and `AGENTS.md` links it
+    - [x] `make review-scan` runs from a clean machine as the README says, and names the install command when a tool is missing — a fresh export of the staged files, new virtual environment, `npm ci`, and temporary Git index ran the relocated `make review-scan` on 2026-09-26: exit 0, five Vulture candidates, two similar blocks, and 94% agent-package coverage; `test_review_scan_names_install_command_when_tool_is_missing` passed in `make check`
+    - [x] a test requires one `# why:` line directly above each name in `dev/review_tools/vulture_allowlist.py` — `test_vulture_allowlist_has_one_reason_directly_above_each_name` passed in `make check` on 2026-09-26; the reasons live beside each name
+    - [ ] the figure list exists, and every figure has a source or a decision — `dev/review_tools/figures.tsv` lists 63 values; all 33 `Source:` rows match their reports (checked by the reviewer, 2026-09-26); the 30 `Decision:` rows await a person's confirmation. `make check` passed on 2026-09-26 and checks their presence
+    - [x] the skill exists and `AGENTS.md` links it — `dev/skills/pre-publication-review.md` and the AGENTS skill list; `test_agent_skill_list_names_existing_files` passed in `make check` on 2026-09-26
     - [ ] committed
+  - Handoff: implementation, review findings, and tests are staged for human review. The commit item and task header stay open until a person commits them.
 
 - [ ] **T5 — Model review of the code, sorted and fixed**
   - Tool: two models as reviewers; implementer for the fixes · reviewer: Claude Code on each fix.

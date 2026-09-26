@@ -18,7 +18,7 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts
+.PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan
 
 # why: Both gates compare exact prompt text; write both reviewed files together.
 record-prompts:
@@ -55,12 +55,17 @@ lint:
 
 typecheck:
 	$(PYTHON) -m mypy src
+	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
 
 check: lint typecheck test diagrams
+
+# why: Dead-code and similar-code reports need a person's decision, so this stays outside check.
+review-scan:
+	$(PYTHON) -m dev.review_tools.scan
 
 # why: The self-improvement loop is a separate top-level package with its own gate, so the
 # agentic `check` never runs loop code. Run this to check the loop and its closed-case regression.

@@ -25,11 +25,12 @@ def is_vendored(path: Path) -> bool:
     return any(relative == tree or relative.startswith(f"{tree}/") for tree in VENDORED)
 
 
-def repo_text_files() -> list[Path]:
-    """Return existing UTF-8 files Git tracks or would add, excluding ignored and vendored files.
+def repo_text_files(*, include_vendored: bool = False) -> list[Path]:
+    """Return existing UTF-8 files Git tracks or would add, excluding vendored files by default.
 
     Include dotfiles and files without extensions. Skip directories, deleted files, and
-    bytes that do not decode as UTF-8. Raise if Git cannot supply the repository inventory.
+    bytes that do not decode as UTF-8. Set include_vendored to check links in third-party
+    Markdown too. Raise if Git cannot supply the repository inventory.
     """
 
     def listed_files(*options: str) -> set[str]:
@@ -46,7 +47,7 @@ def repo_text_files() -> list[Path]:
     paths = []
     for name in sorted(names):
         path = PROJECT_ROOT / name
-        if not path.is_file() or is_vendored(path):
+        if not path.is_file() or (is_vendored(path) and not include_vendored):
             continue
         try:
             path.read_text(encoding="utf-8")
@@ -56,6 +57,7 @@ def repo_text_files() -> list[Path]:
     return paths
 
 
-def repo_markdown() -> list[Path]:
-    """Return the Markdown subset of repo_text_files(), with the same exclusions and errors."""
-    return [path for path in repo_text_files() if path.suffix == ".md"]
+def repo_markdown(*, include_vendored: bool = False) -> list[Path]:
+    """Return Markdown files from the shared Git inventory, including vendored files if asked."""
+    return [path for path in repo_text_files(include_vendored=include_vendored)
+            if path.suffix == ".md"]

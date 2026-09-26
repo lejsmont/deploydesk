@@ -1,0 +1,78 @@
+"""Run advisory unused-code, similar-code, and source-coverage checks.
+
+The command prints each tool's findings for a person to sort. A missing tool,
+tool error, or failed test makes the command fail.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+REQUIRED_TOOLS = ("vulture", "pylint", "coverage", "pytest")
+
+
+def main() -> int:
+    """Run the review checks from the repository root and return a failure status."""
+
+    missing = [name for name in REQUIRED_TOOLS if importlib.util.find_spec(name) is None]
+    if missing:
+        print(f"Missing review tools: {', '.join(missing)}", file=sys.stderr)
+        print(f'Install them with: {sys.executable} -m pip install -e ".[dev]"',
+              file=sys.stderr)
+        return 2
+
+    advisory_commands = (
+        (
+            "Dead code (review each finding)",
+            # why: Pydantic calls validators registered by their decorators, not by Python name.
+            # why: Pytest calls fixtures registered by decorators when a scanned file has one.
+            # why: FastAPI calls route functions through their decorators.
+            [sys.executable, "-m", "vulture", "src", "improvement_loop",
+             "dev/review_tools/vulture_allowlist.py", "--exclude", "improvement_loop/tests",
+             "--ignore-decorators", "@model_validator,@field_validator,@pytest.fixture,@app.*"],
+            3,
+        ),
+        (
+            "Similar code (eight or more lines; review each finding)",
+            [sys.executable, "-m", "pylint", "--disable=all", "--enable=duplicate-code",
+             "--min-similarity-lines=8", "--persistent=n", "src", "improvement_loop", "tests"],
+            8,
+        ),
+    )
+    for title, command, finding_code in advisory_commands:
+        print(f"\n{title}", flush=True)
+        # why: Both tools use nonzero exits for findings that need a person's judgment.
+        result = subprocess.run(command, cwd=ROOT, check=False)
+        if result.returncode not in (0, finding_code):
+            return 1
+
+    required_commands = (
+        (
+            "Unexecuted source lines",
+            [sys.executable, "-m", "coverage", "run", "--source=src", "-m", "pytest", "-q"],
+        ),
+        (
+            "Source coverage report",
+            # why: Top-level src files only launch commands; package modules own the behavior.
+            [sys.executable, "-m", "coverage", "report", "-m", "--include=src/deploydesk/*"],
+        ),
+    )
+    with tempfile.TemporaryDirectory(prefix="deploydesk-review-") as directory:
+        environment = os.environ.copy()
+        # why: Coverage data is raw review output and should not enter the working tree.
+        environment["COVERAGE_FILE"] = str(Path(directory) / ".coverage")
+        for title, command in required_commands:
+            print(f"\n{title}", flush=True)
+            if subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode:
+                return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

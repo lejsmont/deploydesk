@@ -1,0 +1,50 @@
+"""Names Vulture may see as unused after a person has checked their callers.
+
+Each allowed name needs one ``# why:`` comment directly above it.
+Vulture treats an allowed name as used in every scanned file. For example, allowing
+``params`` also hides an unrelated unused ``params`` elsewhere. This list accepts
+that trade to keep framework-required names out of the findings.
+"""
+
+# why: LangGraph reads this answer-state key from the state mapping.
+has_retrieved
+# why: LangGraph reads this answer-state key from the state mapping.
+planned_tool_call
+# why: LangGraph reads this answer-state key from the state mapping.
+planned_iteration_cause
+# why: LangGraph reads this answer-state key from the state mapping.
+retry_pending
+# why: LangGraph reads this answer-state key from the state mapping.
+review_route
+# why: LangGraph reads this answer-state key from the state mapping.
+review_revision
+# why: LangGraph reads this answer-state key from the state mapping.
+review_reason
+# why: Prompt snapshot tests import this marker list from the module.
+PROMPT_BOUNDARY_MARKERS
+# why: FastAPI reads this response field after the route sets it.
+status_code
+# why: Database connection methods accept this required SQL argument.
+params
+# why: Pydantic reads this summary source field from saved JSON.
+written_on
+# why: Pydantic reads this class setting when it builds the model.
+model_config
+# why: Python passes this required argument to context-manager exit methods.
+exc_type
+# why: Python passes this required argument to context-manager exit methods.
+traceback
+# why: Pydantic reads this review decision field from saved JSON.
+claims_supported
+# why: Pydantic reads this review decision field from saved JSON.
+escalation_necessary
+# why: Pydantic reads this review decision field from saved JSON.
+initial_claims_supported
+# why: Pydantic reads this review decision field from saved JSON.
+reviewer_effect
+# why: Pydantic reads this review decision field from saved JSON.
+note
+# why: Pydantic reads this retrieval trace field from saved JSON.
+score_method
+# why: Pydantic reads this validation trace field from saved JSON.
+revision_requested

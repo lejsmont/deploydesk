@@ -124,7 +124,6 @@ try {
   assert.match(await page.evaluate(source => {
     try { importJsonl(source); return ''; } catch (error) { return error.message; }
   }, exported), /Export your edits/);
-  await page.screenshot({path: `${directory}/review-sheet.png`});
   assert.deepEqual(remote, [], 'The sheet must render without network requests');
   assert.deepEqual(errors, []);
 } finally {

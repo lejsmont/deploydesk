@@ -154,6 +154,10 @@ Details: [request limits](#two-separate-limits), [logs](#returned-data-and-logs)
 - **Stable comparisons and regression cases:** compare changes on a fixed question set and
   keep closed failure cases in a separate regression set, so fixes remain checkable.
 - **Automated engineering checks:** Ruff, mypy, and pytest check style, types, and behavior.
+  Pytest also compares money, time, percentages, and denominators with
+  `dev/review_tools/figures.tsv` in `make check`.
+  The same gate checks relative Markdown links. `make review-scan` separately prints
+  code suggestions before a milestone closes or the repository is made public.
   Separate database integration tests exercise PostgreSQL; the improvement package has its
   own checks and does not ship in the service image.
 

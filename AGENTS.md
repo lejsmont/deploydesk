@@ -7,7 +7,8 @@
 - Canonical layout: `src/` (agent app + its command shims) · `tests/` mirroring `src/` (pytest) ·
   `improvement_loop/` (the offline self-improvement loop as its own top-level package: its modules,
   `tests/`, and `data/loop/` + `data/proposals/` + `data/regression_cases.jsonl`) ·
-  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp, prompts/) ·
+  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp, prompts/,
+  review_tools/, reviews/) ·
   `docs/` (ARCHITECTURE.md, adr/, threat-model.md).
   `deploydesk` never imports `improvement_loop`; the loop reuses `deploydesk`. See ADR-0028.
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
@@ -25,6 +26,10 @@ Python project. Canonical commands are Makefile targets (backed by pyproject con
 they live here, never in tool-specific agent files.
 - `make check` — the quality gate: lint (**ruff**) + type-check (**mypy**) + tests (**pytest**) + diagrams.
 - `make test` · `make lint` · `make typecheck` · `make diagrams` — the individual steps.
+- `make review-scan` — advisory review: unused code, similar code, untested lines.
+  Run it before each milestone's close tag and before any repository is made public;
+  record decisions in `dev/reviews/<date>-code.md` following
+  `dev/skills/pre-publication-review.md`.
 The gate must be defined in the Makefile and pass on every change (see Definition of done).
 
 ## Project
@@ -196,6 +201,7 @@ Output findings as **blocker / should-fix / nit**.
 ## Skills (load on demand)
 - Tests → follow `dev/skills/write-tests.md`
 - Code review → follow `dev/skills/review-pr.md`
+- Pre-publication review → follow `dev/skills/pre-publication-review.md`
 - Security audit → follow `dev/skills/security-audit.md`
 - Evaluations → follow `dev/skills/eval-runner.md`
 - Architecture → follow `dev/skills/update-architecture.md`

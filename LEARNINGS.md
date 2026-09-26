@@ -2205,3 +2205,26 @@ source text was escaped before their markers were added. Accept model text in an
 ordinary renderer field and reject it inside a trusted wrapper. Keep the byte
 snapshots and the check for copied data ids. Check the package-data patterns against
 every prompt file and load a ZIP away from the checkout.
+
+
+## 2026-09-25 — Keep review reports separate from the quality gate
+
+Context: the first review scan mixed five possible unused names with 43 Vulture
+lines, mostly names read by frameworks or protocols. Coverage included command
+launch blocks, and the figure list lost its saved sources after a line moved. It
+also missed time units written as words and denominators such as “53 of 53.” A
+browser test stalled while saving a screenshot it never checked, and the expanded
+link test found a report link whose target had moved.
+
+Lesson: run advisory checks through `make review-scan`, separate from the normal
+gate, and leave their suggestions for a person to sort. Put each Vulture exemption's
+reason directly above its name and enforce that with a test; report package
+coverage without command launch blocks and keep its raw data outside the tree.
+Check the figure list in `make check` so a changed document must carry its source
+or decision in the same commit. Keep relative-link checks in that gate too. Keep
+sources when only line numbers move, and clear them when the count of an equal
+value changes so every copy is checked again.
+Refresh the list's line hints after editing the documents. Scan time words and “of”
+denominators. Assert browser behavior
+without saving an unused image. When an old report cannot be edited, leave a
+pointer at its former path so its link still resolves.

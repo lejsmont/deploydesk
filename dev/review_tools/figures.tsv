@@ -1,0 +1,64 @@
+file	line	figure	source or decision
+README.md	78	40 days	Decision: synthetic renewal question used to show the answer path
+README.md	442	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
+README.md	457	120s	Decision: explanation of the prepared deploy command's request timeout
+README.md	1439	120 seconds	Decision: configured request deadline described in the README
+README.md	1523	40 days	Decision: synthetic renewal question used to show the answer path
+README.md	1794	4 of 25	Source: evals/reports/2026-08-07-judge.md
+README.md	1794	16%	Source: evals/reports/2026-08-07-judge.md
+README.md	1794	3 of 25	Source: evals/reports/2026-08-07-judge.md
+README.md	1794	12%	Source: evals/reports/2026-08-07-judge.md
+README.md	1794	1 of 25	Source: evals/reports/2026-08-07-judge.md
+README.md	1794	4%	Source: evals/reports/2026-08-07-judge.md
+README.md	1797	3.466 s	Source: evals/reports/2026-09-07-deployed.md
+README.md	1797	$0.0093	Source: evals/reports/2026-09-07-deployed.md
+README.md	1798	3.582 s	Source: evals/reports/2026-09-19-deployed.md
+README.md	1798	$0.009203	Source: evals/reports/2026-09-19-deployed.md
+README.md	1798	3.4%	Source: evals/reports/2026-09-19-deployed.md
+README.md	1800	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	48/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	3,286.030 ms	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	16,027.800 ms	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	$0.008563	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	$0.062926	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	1/5	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	8/28/17	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	1800	0/13/5	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/ARCHITECTURE.md	112	60 seconds	Decision: configured per-key rate-limit window
+docs/ARCHITECTURE.md	695	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	707	40 days	Decision: synthetic renewal question used in the worked request
+docs/ARCHITECTURE.md	785	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	790	2 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	840	1 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	850	2 of 2	Decision: worked two-search test uses max_steps=2
+docs/threat-model.md	25	3 of 25	Source: evals/reports/2026-08-07-judge.md
+docs/threat-model.md	25	12%	Source: evals/reports/2026-08-07-judge.md
+docs/adr/0014-stale-account-data.md	16	90 days	Decision: fixture staleness threshold established by this ADR
+docs/adr/0017-retrieval-supersession.md	36	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
+docs/adr/0017-retrieval-supersession.md	36	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
+docs/adr/0017-retrieval-supersession.md	37	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
+docs/adr/0017-retrieval-supersession.md	37	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
+docs/adr/0019-chunk-summary-retrieval.md	55	53 of 53	Source: evals/reports/2026-08-16T144004.914459Z.md
+docs/adr/0026-answerer-and-judge-models.md	48	$0.1364	Source: evals/reports/2026-08-25T071531.183275Z-live.md
+docs/adr/0026-answerer-and-judge-models.md	48	$0.4516	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+docs/adr/0026-answerer-and-judge-models.md	48	2465 ms	Source: evals/reports/2026-08-25T071531.183275Z-live.md
+docs/adr/0026-answerer-and-judge-models.md	48	4106 ms	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+docs/adr/0026-answerer-and-judge-models.md	49	$1.4296	Source: evals/reports/2026-08-25-judge.md
+docs/adr/0026-answerer-and-judge-models.md	49	$0.4572	Source: evals/reports/2026-08-07-judge.md
+docs/adr/0031-request-time-limits-and-model-call-counts.md	22	30 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	23	5 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	31	60 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	53	120 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	54	60 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	67	30 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	67	89 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	68	149 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	69	89 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	70	60 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	78	91 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	79	60 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	91	122 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	105	120 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	107	30 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	113	75 seconds	Decision: worked timeout and retry example in ADR-0031
+docs/adr/0031-request-time-limits-and-model-call-counts.md	117	120s	Decision: same prepared Cloud Run request timeout shown in README.md

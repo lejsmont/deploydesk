@@ -146,6 +146,16 @@ def test_readme_documents_quality_gate_commands() -> None:
     assert "make diagrams" in readme
 
 
+def test_agent_skill_list_names_existing_files() -> None:
+    """Keep the review skill and the other named procedures reachable."""
+
+    agents = (PROJECT_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    skill_list = agents.split("## Skills (load on demand)", maxsplit=1)[1]
+    paths = re.findall(r"`(dev/skills/[^`]+\.md)`", skill_list)
+    assert "dev/skills/pre-publication-review.md" in paths
+    assert all((PROJECT_ROOT / path).is_file() for path in paths)
+
+
 def test_eval_live_selects_default_or_requested_dataset() -> None:
     """Verify Make selects the agent default or the requested comparison file.
 

@@ -213,7 +213,7 @@ are separate from this HTTP setting.
 
 ### 2b. With Postgres (the same setup the cloud version uses)
 
-Takes about 10–15 minutes the first time. This gives you the full feature set,
+This gives you the full feature set,
 including the approval workflow for actions.
 
 **You need:** Python 3, `pip`, a supported model-provider API key, and Docker Desktop running
@@ -586,6 +586,55 @@ Point the Makefile at your Python:
 ```bash
 make PYTHON=/path/to/venv/bin/python check
 ```
+
+### 1c. Review code and figures before publication
+
+**You need:** Python 3, `pip`, Node.js 20 or newer and npm. No API key, Docker, or
+database. This command runs the agent tests, including the browser test.
+
+**Step 1.** Install the project and review tools:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Install the browser test's tools:
+
+```bash
+npm ci --prefix dev/skills/mermaid-c4
+```
+
+**Step 3.** Run the quality gate, including the reviewed figure list and Markdown links:
+
+```bash
+make check
+```
+
+The tests check relative Markdown links and compare dollar amounts, times,
+percentages, and denominators in the README, top-level `docs/` files, and ADRs with the
+[figure list](dev/review_tools/figures.tsv). A new or changed claim of those kinds
+without an entry fails `make check`.
+
+**Step 4.** Run the advisory review scan before each milestone's close tag and
+before the repository is made public:
+
+```bash
+make review-scan
+```
+
+It prints Vulture's unused-code suggestions, Pylint's similar blocks of at least
+eight lines, and the agent package lines the tests did not run. A Vulture or
+Pylint finding does not fail the command; a missing tool, tool error, or failed
+test does. If a tool is missing, the command prints an install
+command for the Python interpreter that ran the scan. Record decisions in a dated
+file under `dev/reviews/` and follow
+[the pre-publication review skill](dev/skills/pre-publication-review.md).
+`python3 -m dev.review_tools.figures --check` checks the list by itself.
+`python3 -m dev.review_tools.figures --draft` prints the current figures with their
+reviewed sources and decisions carried forward when lines move. It includes new
+top-level documents under `docs/`. When a value appears a different number of
+times in a file, its draft rows are blank so each claim gets checked again. Review
+blank entries before replacing `dev/review_tools/figures.tsv`.
 
 ---
 
@@ -1629,7 +1678,8 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
 | `python3 -m improvement_loop.proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `improvement_loop.ledger` for older patch-first proposal records. |
 | `python3 -m improvement_loop.ledger --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `improvement_loop/data/loop/ledger.jsonl`; it does not read the newer worksheet events. |
-| `make check` | Lint + type check + the agent's tests + diagrams (no self-improvement loop code runs) |
+| `make check` | Lint + type check + the agent's tests, including figures and links, + diagrams (no self-improvement loop code runs) |
+| `make review-scan` | Prints unused code, similar code, and unexecuted source lines. A person decides which suggestions need changes. |
 | `make record-prompts` | Rewrites both saved prompt files for review after an intended prompt change. |
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |
 | `make improvement-check` | The self-improvement loop's own gate: its lint, type check, tests, and closed-case regression |
