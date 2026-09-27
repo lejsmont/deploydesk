@@ -620,6 +620,43 @@ def test_post_query_returns_unavailable_when_proposal_persistence_fails(
     build_llm_client.assert_not_called()
 
 
+@pytest.mark.parametrize("operation", ["approve", "reject", "read"])
+def test_proposal_route_persistence_error_returns_503_and_logs_operation(
+    operation: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Each proposal route reports a store outage and logs the failed operation."""
+
+    governance_store = Mock()
+    getattr(governance_store, operation).side_effect = ProposalPersistenceError(
+        "database unavailable"
+    )
+    app.dependency_overrides[app_module.get_governance_store] = lambda: governance_store
+    caplog.set_level("INFO", logger="deploydesk.app")
+    proposal_id = uuid4()
+    client = TestClient(app)
+
+    if operation == "read":
+        response = client.get(f"/proposals/{proposal_id}", headers=API_KEY_HEADERS)
+    else:
+        response = client.post(
+            f"/proposals/{proposal_id}/{operation}",
+            json={"actor": "billing-ops"},
+            headers=API_KEY_HEADERS,
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "database unavailable"}
+    getattr(governance_store, operation).assert_called_once()
+    records = [
+        record for record in caplog.records
+        if record.name == "deploydesk.app" and record.message == "http_proposal_unavailable"
+    ]
+    assert len(records) == 1
+    assert records[0].operation == operation
+    assert records[0].error_type == "ProposalPersistenceError"
+
+
 def test_post_query_does_not_translate_graph_invariants_to_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -923,6 +960,46 @@ def test_post_query_rejects_non_ascii_api_key_before_dependencies() -> None:
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Invalid API key"}
+    build_llm_client.assert_not_called()
+
+
+def test_post_query_blank_api_key_returns_503_before_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Invalid service authentication settings stop a query before model setup."""
+
+    monkeypatch.setenv("API_KEY", " ")
+    build_llm_client = Mock()
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
+
+    response = TestClient(app).post(
+        "/query",
+        json={"question": "What is the refund policy?"},
+        headers=API_KEY_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Authentication configuration unavailable"}
+    build_llm_client.assert_not_called()
+
+
+def test_post_query_invalid_rate_limit_returns_503_before_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Invalid request-budget settings stop a query before model setup."""
+
+    monkeypatch.setenv("RATE_LIMIT_REQUESTS", "invalid")
+    build_llm_client = Mock()
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: build_llm_client
+
+    response = TestClient(app).post(
+        "/query",
+        json={"question": "What is the refund policy?"},
+        headers=API_KEY_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Rate limiting configuration unavailable"}
     build_llm_client.assert_not_called()
 
 
