@@ -165,7 +165,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the skill exists and `AGENTS.md` links it — `dev/skills/pre-publication-review.md` and the AGENTS skill list; `test_agent_skill_list_names_existing_files` passed in `make check` on 2026-09-26
     - [x] committed — `1b6b147`
   
-- [ ] **T4a — Separate the agent's code from the offline tools**
+- [x] **T4a — Separate the agent's code from the offline tools**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: a reader opening `src/deploydesk/` cannot tell which modules answer a customer. Seven of them — 5,166 of its 13,934 lines — never run while the service or CLI answers a question. They run evals, judge saved results, build review sheets, and write chunk summaries.
   - Locked:
@@ -192,8 +192,8 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] all 243 recorded prompts are unchanged without re-recording; `make check`, which includes the link and figure checks, and `make improvement-check` pass, with command and result beside this box — 220 agent and 23 loop snapshot rows unchanged; `make check` passed (2026-09-26, 18 diagrams); `PYTEST_ADDOPTS='-vvv' make test` printed `1214 passed, 7 skipped, 4879 warnings in 33.58s`; `make improvement-check` passed (133 loop tests; regression cases: none have been closed yet)
     - [x] `python3 -m src.eval --runner product_mock` still reports 53 cases and the same scores — 53 cases, 0.98 pass rate, 0.98 retrieval, 1.00 grounded/citations/tools/escalation, 0.00 hallucination; identical to the run before the move, on `ef1b290` (2026-09-26)
     - [x] every function in the list carries a decision — 19 functions listed with decisions in `dev/reviews/2026-09-25-code.md`
-    - [ ] a person's decision on `pgvector_migration.py` is recorded: deleted with its shim, `migrate_schema`, Makefile lines, README steps and tests, or kept with a `# why:` naming the databases it serves — Decision: delete. No search table created before 2026-08-10 remains, because Cloud SQL's table was recreated on 2026-09-07 and 2026-09-19. Deleted the command, shim, store method and error, Makefile calls, README steps, and migration tests. `make check`: 1210 passed, 7 skipped, 18/18 diagrams; `make improvement-check`: 133 passed, regression cases none; `make test-pgvector`: 7 database tests passed and 53 `product_mock` cases scored 1.00; `make stop-pgvector`: passed (2026-09-27).
-    - [ ] committed
+    - [x] a person's decision on `pgvector_migration.py` is recorded: deleted with its shim, `migrate_schema`, Makefile lines, README steps and tests, or kept with a `# why:` naming the databases it serves — Decision: delete. No search table created before 2026-08-10 remains, because Cloud SQL's table was recreated on 2026-09-07 and 2026-09-19. Deleted the command, shim, store method and error, Makefile calls, README steps, and migration tests. `make check`: 1210 passed, 7 skipped, 18/18 diagrams; `make improvement-check`: 133 passed, regression cases none; `make test-pgvector`: 7 database tests passed and 53 `product_mock` cases scored 1.00; `make stop-pgvector`: passed (2026-09-27).
+    - [x] committed
 
 - [ ] **T5 — Model review of the code, sorted and fixed**
   - Tool: two models as reviewers; implementer for the fixes · reviewer: Claude Code on each fix.
