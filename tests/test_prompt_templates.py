@@ -79,6 +79,17 @@ def test_missing_and_unknown_placeholders_raise_named_error(
                 prompting.render_prompt("summary", {"document": "policy", "chunk": "part"})
 
 
+def test_unknown_prompt_name_and_extra_caller_field_raise_named_error() -> None:
+    """A new name or an extra caller value stops before a model call."""
+
+    with pytest.raises(prompting.PromptTemplateError, match="unknown prompt"):
+        prompting.render_prompt("missing", {})
+    with pytest.raises(prompting.PromptTemplateError, match="unknown prompt fields"):
+        prompting.render_prompt(
+            "summary", {"document": "policy", "chunk": "part", "surprise": "extra"}
+        )
+
+
 def test_untrusted_field_cannot_be_marked_trusted() -> None:
     """The caller cannot use the trust map to bypass escaping for a customer field."""
 
