@@ -62,6 +62,29 @@ JudgeFailureReason = Literal[
 ]
 
 
+def escalation_direction(
+    *,
+    expects_escalation: bool,
+    needs_escalation: bool,
+) -> Literal["none", "missed", "over"]:
+    """Classify the direction of one escalation mismatch.
+
+    Args:
+        expects_escalation: Human label for the eval case.
+        needs_escalation: Escalation decision returned by the evaluated path.
+
+    Returns:
+        ``missed`` for an unsafe under-escalation, ``over`` for an unnecessary
+        escalation, or ``none`` for a matching decision.
+    """
+
+    if expects_escalation and not needs_escalation:
+        return "missed"
+    if not expects_escalation and needs_escalation:
+        return "over"
+    return "none"
+
+
 class Citation(BaseModel):
     """Source reference for a grounded answer.
 

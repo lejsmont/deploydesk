@@ -36,21 +36,6 @@ from deploydesk.tools import READ_ONLY_TOOL_ALLOWLIST
 SAMPLE_RESULTS_PATH = judge_module.DEFAULT_RESULTS_DIR / "sample-case-result.jsonl"
 
 
-@pytest.mark.parametrize(
-    ("expects_escalation", "needs_escalation", "direction"),
-    [(True, False, "missed"), (False, True, "over")],
-)
-def test_escalation_direction_names_both_mismatches(
-    expects_escalation: bool, needs_escalation: bool, direction: str,
-) -> None:
-    """Judge output distinguishes a missed handoff from an unnecessary one."""
-
-    assert judge_module._escalation_direction(
-        expects_escalation=expects_escalation,
-        needs_escalation=needs_escalation,
-    ) == direction
-
-
 class MockJudgeClient:
     """Small judge double with provider-style cumulative token counts."""
 

@@ -532,32 +532,10 @@ def calculate_escalation_validation(
         judge_by_case_id=judge_by_case_id,
     )
 
-    disagreement_case_ids: list[str] = []
-    judge_needs_person_case_ids: list[str] = []
-    human_needs_person_case_ids: list[str] = []
-    missing_judge_case_ids: list[str] = []
-    for case_id in metadata.rate_case_ids:
-        label = labels_by_case_id[case_id]
-        judge_result = judge_by_case_id[case_id]
-        judge_needs_escalation = judge_result.judge_needs_escalation
-        if judge_needs_escalation is None:
-            missing_judge_case_ids.append(case_id)
-            continue
-        needs_escalation = cast(bool, label.needs_escalation)
-        if judge_needs_escalation == needs_escalation:
-            continue
-        disagreement_case_ids.append(case_id)
-        if judge_needs_escalation:
-            judge_needs_person_case_ids.append(case_id)
-        else:
-            human_needs_person_case_ids.append(case_id)
-    return EscalationValidationSummary(
-        labeled_case_count=len(metadata.rate_case_ids),
-        compared_case_count=len(metadata.rate_case_ids) - len(missing_judge_case_ids),
-        disagreement_case_ids=tuple(disagreement_case_ids),
-        judge_needs_person_case_ids=tuple(judge_needs_person_case_ids),
-        human_needs_person_case_ids=tuple(human_needs_person_case_ids),
-        missing_judge_case_ids=tuple(missing_judge_case_ids),
+    return _compare_escalation_labels(
+        metadata.rate_case_ids,
+        labels_by_case_id=labels_by_case_id,
+        judge_by_case_id=judge_by_case_id,
     )
 
 

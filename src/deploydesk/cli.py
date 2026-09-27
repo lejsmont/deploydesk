@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -132,7 +131,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--model",
-        default=os.environ.get("DEPLOYDESK_LLM_MODEL"),
+        default=None,
         help="Model id. Defaults to DEPLOYDESK_LLM_MODEL.",
     )
     parser.add_argument(

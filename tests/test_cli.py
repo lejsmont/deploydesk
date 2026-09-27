@@ -284,11 +284,11 @@ def test_cli_rejection_command_calls_governance_store_without_building_an_llm(
     build_llm_client.assert_not_called()
 
 
-def test_cli_loads_local_env_before_model_default_is_parsed(
+def test_cli_loads_local_env_before_model_settings_are_built(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert dotenv-loaded model config is available to the CLI parser.
+    """Assert dotenv-loaded model config reaches the built model client.
 
     Args:
         tmp_path: Pytest-managed temporary directory passed through injected dependencies.
@@ -336,8 +336,10 @@ def test_cli_loads_local_env_before_model_default_is_parsed(
     )
     build_llm_client = Mock(return_value=client)
     monkeypatch.delenv("DEPLOYDESK_LLM_MODEL", raising=False)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setattr(cli, "load_local_env", load_env_from_test)
-    monkeypatch.setattr(cli, "_build_llm_client", build_llm_client)
+    monkeypatch.setattr(cli, "build_llm_client", build_llm_client)
 
     exit_code = main(
         [
@@ -351,7 +353,8 @@ def test_cli_loads_local_env_before_model_default_is_parsed(
     )
 
     assert exit_code == 0
-    build_llm_client.assert_called_once_with("model-from-local-env")
+    build_llm_client.assert_called_once()
+    assert build_llm_client.call_args.args[0].model == "model-from-local-env"
 
 
 def test_cli_missing_model_configuration_names_the_baseline_smoke_run(

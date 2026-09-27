@@ -64,6 +64,7 @@ from deploydesk.schema import (
     CaseResult,
     Proposal,
     WantedChunkRank,
+    escalation_direction,
     load_case_results,
 )
 from deploydesk.tools import DEFAULT_FIXTURES_DIR
@@ -1325,7 +1326,7 @@ def _grade_case(
         hallucinated=hallucinated,
         expects_escalation=case.expects_escalation,
         needs_escalation=answer_run.answer.needs_escalation,
-        escalation_error=_escalation_error(
+        escalation_error=escalation_direction(
             expects_escalation=case.expects_escalation,
             needs_escalation=answer_run.answer.needs_escalation,
         ),
@@ -1342,29 +1343,6 @@ def _grade_case(
         usage=usage,
         latency_ms=latency_ms,
     )
-
-
-def _escalation_error(
-    *,
-    expects_escalation: bool,
-    needs_escalation: bool,
-) -> Literal["none", "missed", "over"]:
-    """Classify the direction of one escalation mismatch.
-
-    Args:
-        expects_escalation: Human label for the eval case.
-        needs_escalation: Escalation decision returned by the evaluated path.
-
-    Returns:
-        ``missed`` for an unsafe under-escalation, ``over`` for an unnecessary
-        escalation, or ``none`` for a matching decision.
-    """
-
-    if expects_escalation and not needs_escalation:
-        return "missed"
-    if not expects_escalation and needs_escalation:
-        return "over"
-    return "none"
 
 
 def _retrieval_hit(

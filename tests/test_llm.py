@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import sys
 from types import SimpleNamespace
 
@@ -28,6 +29,29 @@ def test_llm_response_error_remains_a_runtime_error() -> None:
     error = LLMResponseError("stop_reason: refusal")
 
     assert isinstance(error, RuntimeError)
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('{"status": "ok"}', '{"status": "ok"}'),
+        ('```json\n{"status": "ok"}\n```', '{"status": "ok"}'),
+        ('model preface {"status": "ok"} model suffix', '{"status": "ok"}'),
+    ],
+)
+def test_extract_json_object_preserves_plain_and_fenced_replies(
+    reply: str, expected: str,
+) -> None:
+    """Shared reply extraction keeps the same text for all three caller formats."""
+
+    assert llm.extract_json_object(reply) == expected
+
+
+def test_extract_json_object_rejects_reply_without_complete_object() -> None:
+    """A reply without both braces raises the JSON error expected by callers."""
+
+    with pytest.raises(json.JSONDecodeError, match="no JSON object found"):
+        llm.extract_json_object("model preface {missing closing brace")
 
 
 def test_anthropic_client_loads_local_env_before_reading_api_key(

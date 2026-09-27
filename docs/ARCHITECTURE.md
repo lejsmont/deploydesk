@@ -1446,7 +1446,7 @@ offline module or a new request module that no entry command reaches.
 
 - [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a checked draft beside all available chunks and tool results using a separate model client and the request recorder. `answer.py` calls it and routes the returned verdict. It names an invented verdict separately from invalid JSON, checks cited ids, and returns the capped critique with usage and truncation fields. See [answer reviewer in the graph](#answer-reviewer-in-the-graph). Contracts: its docstrings.
 
-- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `offline/eval.py`, `offline/judge.py`, and `offline/chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
+- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient` and extracts JSON object text for answer and judge callers; `cli.py`, `app.py`, `offline/eval.py`, `offline/judge.py`, and `offline/chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - loads one named prompt file from the package, rejects missing or unknown fields, and escapes ordinary values before inserting them. Contracts: its docstrings.
 
@@ -1454,7 +1454,7 @@ offline module or a new request module that no entry command reaches.
 
 - [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, including question and answer text only when configured, and never copying tool argument values. Contracts: its docstrings.
 
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the write-approval proposal records, plus the shared JSONL case-id loader. The self-improvement loop's shapes live in `improvement_loop/schema.py`, not here. Contracts: its docstrings.
+- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the write-approval proposal records, plus the shared JSONL case-id loader and the rule that names a missed or unnecessary escalation. The self-improvement loop's shapes live in `improvement_loop/schema.py`, not here. Contracts: its docstrings.
 
 - [`src/deploydesk/offline/cited_chunks.py`](../src/deploydesk/offline/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and renders retrieved chunks with agent citation marks. Contracts: its docstrings.
 

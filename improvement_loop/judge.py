@@ -24,10 +24,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from deploydesk.llm import LLMClient, LLMResponseError, build_llm_client
+from deploydesk.llm import LLMClient, LLMResponseError, build_llm_client, extract_json_object
 from deploydesk.offline.judge import (
     JudgeClientFactory,
-    extract_json_object,
     judge_configuration,
     run_judgments,
 )

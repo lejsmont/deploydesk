@@ -36,6 +36,7 @@ from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.llm import LLMClient, build_llm_client
 from deploydesk.obs import log_request_trace
 from deploydesk.proposals import (
+    OPERATOR_ID_PATTERN,
     PostgresProposalStore,
     ProposalGovernanceStore,
     ProposalLifecycleError,
@@ -105,7 +106,7 @@ class ProposalDecisionRequest(BaseModel):
     actor: str = Field(
         min_length=1,
         max_length=128,
-        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+        pattern=OPERATOR_ID_PATTERN.pattern,
     )
 
 

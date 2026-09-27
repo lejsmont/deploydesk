@@ -23,7 +23,13 @@ from pydantic import ValidationError
 from deploydesk.config import configured_reviewer_llm_settings
 from deploydesk.embeddings import tokenize
 from deploydesk.ingest import DEFAULT_CHROMA_DIR
-from deploydesk.llm import LLMClient, LLMResponseError, LLMTruncationError, build_llm_client
+from deploydesk.llm import (
+    LLMClient,
+    LLMResponseError,
+    LLMTruncationError,
+    build_llm_client,
+    extract_json_object,
+)
 from deploydesk.obs import _model_call_metadata, _review_optional_metadata, _tool_call_metadata
 from deploydesk.prompting import (
     ANSWER_PROMPT_MARKERS,
@@ -448,21 +454,8 @@ def _retry_prompt(prompt: str, raw_response: str) -> str:
 
 
 def _parse_model_answer(raw_response: str) -> Answer:
-    payload = json.loads(_extract_json_object(raw_response))
+    payload = json.loads(extract_json_object(raw_response))
     return Answer.model_validate(payload)
-
-
-def _extract_json_object(raw_response: str) -> str:
-    stripped = raw_response.strip()
-    if stripped.startswith("```"):
-        stripped = re.sub(r"^```(?:json)?\s*", "", stripped)
-        stripped = re.sub(r"\s*```$", "", stripped)
-
-    start = stripped.find("{")
-    end = stripped.rfind("}")
-    if start == -1 or end == -1 or end < start:
-        raise json.JSONDecodeError("no JSON object found", raw_response, 0)
-    return stripped[start : end + 1]
 
 
 def _validate_answer_citations(answer: Answer, chunks: list[Chunk]) -> None:

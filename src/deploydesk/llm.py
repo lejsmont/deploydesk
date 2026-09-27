@@ -1,12 +1,15 @@
-"""Build model clients through one provider registry.
+"""Build model clients and extract JSON object text from their replies.
 
 The answerer, offline judge, standalone reviewer, and paid chunk-summary writer construct their
 clients here. DeepSeek and Moonshot/Kimi accept OpenAI's request format, so
 they use the openai builder with their own base URL rather than another builder.
+Answer and judge callers share the same reply extraction rule.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
@@ -28,6 +31,31 @@ MAX_SAFE_PROVIDER_LABEL_CHARS = 64
 # configured model, assembled prompt, and recorded reply cap.
 ANTHROPIC_ADAPTER_FIELDS = frozenset({"model", "max_tokens", "messages"})
 OPENAI_ADAPTER_FIELDS = frozenset({"model", "messages"})
+
+
+def extract_json_object(raw_response: str) -> str:
+    """Extract the outer JSON object from a plain or fenced model reply.
+
+    Args:
+        raw_response: Complete text returned by a model client.
+
+    Returns:
+        Text from the first opening brace through the last closing brace.
+
+    Raises:
+        json.JSONDecodeError: If the reply lacks an opening or closing object brace.
+    """
+
+    stripped = raw_response.strip()
+    if stripped.startswith("```"):
+        stripped = re.sub(r"^```(?:json)?\s*", "", stripped)
+        stripped = re.sub(r"\s*```$", "", stripped)
+
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start == -1 or end == -1 or end < start:
+        raise json.JSONDecodeError("no JSON object found", raw_response, 0)
+    return stripped[start : end + 1]
 
 
 @dataclass(frozen=True)

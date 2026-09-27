@@ -40,6 +40,7 @@ from deploydesk.llm import (
     LLMTruncationError,
     LLMUsage,
     build_llm_client,
+    extract_json_object,
 )
 from deploydesk.offline.cited_chunks import (
     corpus_chunks_by_id,
@@ -57,6 +58,7 @@ from deploydesk.schema import (
     JudgeCaseResult,
     JudgeFailureReason,
     JudgeValidationSummary,
+    escalation_direction,
     load_case_results,
 )
 from deploydesk.tools import DEFAULT_FIXTURES_DIR
@@ -607,7 +609,7 @@ def _judge_case(
         source_runner=source_result.runner,
         status="completed",
         checks=checks,
-        escalation_direction=_escalation_direction(
+        escalation_direction=escalation_direction(
             expects_escalation=source_result.expects_escalation,
             needs_escalation=verdict.needs_escalation,
         ),
@@ -772,20 +774,6 @@ def _parse_verdict(raw_response: str) -> JudgeVerdict:
 
     payload = json.loads(extract_json_object(raw_response))
     return JudgeVerdict.model_validate(payload)
-
-
-def extract_json_object(raw_response: str) -> str:
-    """Return the outer JSON object from a plain or fenced model response."""
-
-    stripped = raw_response.strip()
-    if stripped.startswith("```"):
-        stripped = re.sub(r"^```(?:json)?\s*", "", stripped)
-        stripped = re.sub(r"\s*```$", "", stripped)
-    start = stripped.find("{")
-    end = stripped.rfind("}")
-    if start == -1 or end == -1 or end < start:
-        raise json.JSONDecodeError("no JSON object found", raw_response, 0)
-    return stripped[start : end + 1]
 
 
 def _retry_prompt(prompt: str, raw_response: str, *, reply_cut_off: bool = False) -> str:
@@ -1149,20 +1137,6 @@ def _default_results_path(report_date: date) -> Path:
     """Return the date-based JSONL destination for an offline judge pass."""
 
     return DEFAULT_RESULTS_DIR / f"{report_date.isoformat()}-judge.jsonl"
-
-
-def _escalation_direction(
-    *,
-    expects_escalation: bool,
-    needs_escalation: bool,
-) -> Literal["none", "missed", "over"]:
-    """Classify the judge's escalation result against the stored human label."""
-
-    if expects_escalation and not needs_escalation:
-        return "missed"
-    if not expects_escalation and needs_escalation:
-        return "over"
-    return "none"
 
 
 def _display_path(path: Path) -> str:

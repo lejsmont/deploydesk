@@ -2271,3 +2271,16 @@ Lesson: search source and tests before deleting a scan candidate. Keep an expect
 name separate when a test must catch a changed generated name. For a refusal test,
 remove its guard once and confirm that the test fails before restoring it. Run the
 two mypy gates in sequence so their shared cache cannot affect a result.
+
+
+## 2026-09-27 — Put shared model parsing and escalation labels below their callers
+
+Context: the answerer and offline judge had separate copies of the same JSON-object
+extraction, while eval grading and judging separately named the same two escalation
+mistakes. Importing either helper from the offline judge would also pull in its
+offline dependencies for request or loop code.
+
+Lesson: keep model-reply extraction in `llm.py` and the escalation-direction rule
+in `schema.py`, where the callers can share them without importing one another.
+Use the existing label comparison function for both validation paths so a future
+change to disagreement counting has one implementation.
