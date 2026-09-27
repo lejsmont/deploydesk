@@ -68,41 +68,6 @@ def evidence_chunks_by_id(
     return chunks
 
 
-def render_cited_chunks(
-    citations: Sequence[Citation],
-    *,
-    chunks_by_id: dict[str, tuple[str, str]],
-    render_text: Callable[[str], str] | None = None,
-) -> str:
-    """Render cited chunk ids, document ids, and full text for one reader.
-
-    Args:
-        citations: Cited chunks to render in their stored order.
-        chunks_by_id: Current policy chunks keyed by chunk id.
-        render_text: Optional text change for a model prompt's reserved markers.
-
-    Returns:
-        The cited chunk ids, document ids, and full text.
-
-    Raises:
-        KeyError: If a cited chunk is absent from ``chunks_by_id``.
-    """
-
-    if not citations:
-        return "(no cited policy chunks)"
-    renderer = render_text or _identity
-    rendered_chunks: list[str] = []
-    for citation in citations:
-        # why: Callers name missing citations before this helper asks for their text.
-        _, text = chunks_by_id[citation.chunk_id]
-        rendered_chunks.append(
-            f"[{renderer(citation.chunk_id)}]\n"
-            f"doc_id: {renderer(citation.doc_id)}\n"
-            f"text:\n{renderer(text)}"
-        )
-    return "\n\n".join(rendered_chunks)
-
-
 def render_retrieved_chunks(
     retrieved_chunk_ids: Sequence[str],
     *,

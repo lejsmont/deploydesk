@@ -1456,7 +1456,7 @@ offline module or a new request module that no entry command reaches.
 
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the write-approval proposal records, plus the shared JSONL case-id loader. The self-improvement loop's shapes live in `improvement_loop/schema.py`, not here. Contracts: its docstrings.
 
-- [`src/deploydesk/offline/cited_chunks.py`](../src/deploydesk/offline/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and marks agent citations. Contracts: its docstrings.
+- [`src/deploydesk/offline/cited_chunks.py`](../src/deploydesk/offline/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and renders retrieved chunks with agent citation marks. Contracts: its docstrings.
 
 - [`src/deploydesk/offline/evidence.py`](../src/deploydesk/offline/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
 
