@@ -14,6 +14,7 @@ import pytest
 
 import deploydesk.cli as cli
 from deploydesk.cli import main
+from deploydesk.ingest import ingest_corpus
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Proposal
 
@@ -151,6 +152,35 @@ def test_src_cli_shim_exposes_deploydesk_cli_main() -> None:
     spec.loader.exec_module(module)
 
     assert module.main is main
+
+
+def test_python_module_baseline_command_prints_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The baseline CLI option prints an extractive answer without a model."""
+
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "billing.md").write_text(
+        "Payment is due within ten days of invoice issue.\n", encoding="utf-8"
+    )
+    chroma_dir = tmp_path / "chroma"
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    ingest_corpus(corpus_dir=corpus, chroma_dir=chroma_dir, chunk_summaries=None)
+    monkeypatch.setattr(cli, "load_local_env", lambda: set())
+    output = StringIO()
+    error = StringIO()
+
+    exit_code = main(
+        ["When is payment due?", "--baseline", "--chroma-dir", str(chroma_dir)],
+        output=output,
+        error=error,
+    )
+
+    assert exit_code == 0, error.getvalue()
+    assert "Payment is due within ten days" in output.getvalue()
+    assert "Citations:\n- billing.md#billing.md::chunk-0" in output.getvalue()
+    assert "decision=answered" in output.getvalue()
 
 
 def test_cli_write_intent_prints_pending_proposal_id_without_model_configuration(

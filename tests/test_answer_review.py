@@ -345,6 +345,27 @@ def test_unconfigured_reviewer_keeps_the_prior_trace_shape(
     assert "review_failure_message" not in run.trace.model_dump_json()
 
 
+def test_configured_reviewer_is_built_and_called_without_injected_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reviewer settings activate an independent model when no client is injected."""
+
+    settings = object()
+    reviewer = ScriptedClient([_review("accept")])
+    build_client = Mock(return_value=reviewer)
+    monkeypatch.setattr(answer_module, "configured_reviewer_llm_settings", lambda: settings)
+    monkeypatch.setattr(answer_module, "build_llm_client", build_client)
+
+    run = answer_with_trace(
+        "When is payment due?", client=ScriptedClient([_draft()]), retriever=_retrieve,
+    )
+
+    build_client.assert_called_once_with(settings)
+    assert len(reviewer.prompts) == 1
+    assert [review.verdict for review in run.trace.reviews] == ["accept"]
+    assert run.trace.final_decision == "answered"
+
+
 def test_insufficient_review_fetches_again_then_accepts() -> None:
     """An evidence objection spends an existing lookup before the second review."""
 

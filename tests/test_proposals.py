@@ -15,6 +15,7 @@ import pytest
 import deploydesk.proposals as proposals_module
 from deploydesk.proposals import (
     PostgresProposalStore,
+    ProposalLifecycleError,
     ProposalNotFoundError,
     ProposalPersistenceError,
     initialize_governance_schema,
@@ -358,6 +359,112 @@ def test_approve_executed_proposal_is_idempotent_without_second_tool_call(
     assert not [
         query for query, _params in connection.executed if "INSERT INTO deploydesk_proposal_audit" in query
     ]
+
+
+@pytest.mark.parametrize(
+    ("operation", "status", "expected_error"),
+    [
+        ("approve", "rejected", "Rejected proposals cannot be approved"),
+        ("reject", "executed", "Executed proposals cannot be rejected"),
+    ],
+)
+def test_postgres_store_refuses_invalid_status_transition_before_write(
+    monkeypatch: pytest.MonkeyPatch,
+    operation: str,
+    status: str,
+    expected_error: str,
+) -> None:
+    """An operator cannot reverse a terminal proposal or run its action again."""
+
+    from datetime import UTC, datetime
+    from unittest.mock import Mock
+
+    proposal_id = uuid4()
+    connection = FakeConnection(proposal_row=(
+        proposal_id, "ticket_create", {"request": "Please issue a refund."},
+        "An operator must approve this change.", datetime(2026, 7, 21, tzinfo=UTC), status,
+    ))
+    write_tool = Mock()
+    monkeypatch.setattr(proposals_module, "_connect", lambda database_url: connection)
+    monkeypatch.setattr(proposals_module, "execute_write_tool", write_tool)
+    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
+
+    with pytest.raises(ProposalLifecycleError, match=expected_error):
+        getattr(store, operation)(proposal_id, actor="billing-ops")
+
+    write_tool.assert_not_called()
+    assert len(connection.executed) == 1
+    assert connection.executed[0][0].lstrip().startswith("SELECT")
+    assert "FOR UPDATE" in connection.executed[0][0]
+
+
+def test_postgres_store_rejecting_rejected_proposal_returns_it_unchanged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A second rejection preserves the saved status and audit history."""
+
+    from datetime import UTC, datetime
+
+    proposal_id = uuid4()
+    connection = FakeConnection(proposal_row=(
+        proposal_id, "ticket_create", {"request": "Please issue a refund."},
+        "An operator must approve this change.", datetime(2026, 7, 21, tzinfo=UTC), "rejected",
+    ))
+    monkeypatch.setattr(proposals_module, "_connect", lambda database_url: connection)
+    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
+
+    proposal = store.reject(proposal_id, actor="billing-ops")
+
+    assert proposal.id == proposal_id
+    assert proposal.status == "rejected"
+    assert len(connection.executed) == 1
+    assert "FOR UPDATE" in connection.executed[0][0]
+
+
+@pytest.mark.parametrize(
+    ("operation", "message"),
+    [
+        ("approve", "Could not approve the proposal"),
+        ("reject", "Could not reject the proposal"),
+        ("read", "Could not read the proposal audit trail"),
+    ],
+)
+def test_postgres_store_database_failure_raises_persistence_error(
+    monkeypatch: pytest.MonkeyPatch, operation: str, message: str,
+) -> None:
+    """Each proposal operation translates a driver failure for its caller."""
+
+    import psycopg
+
+    def unavailable_connection(database_url: str) -> object:
+        raise psycopg.OperationalError("database offline")
+
+    monkeypatch.setattr(proposals_module, "_connect", unavailable_connection)
+    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
+
+    with pytest.raises(ProposalPersistenceError, match=message) as raised:
+        if operation == "read":
+            store.read(uuid4())
+        else:
+            getattr(store, operation)(uuid4(), actor="billing-ops")
+    assert isinstance(raised.value.__cause__, psycopg.OperationalError)
+
+
+@pytest.mark.parametrize("operation", ["approve", "reject"])
+def test_postgres_store_rejects_invalid_actor_before_database_call(
+    monkeypatch: pytest.MonkeyPatch, operation: str,
+) -> None:
+    """Invalid operator identifiers fail before opening a database connection."""
+
+    from unittest.mock import Mock
+
+    connect = Mock()
+    monkeypatch.setattr(proposals_module, "_connect", connect)
+    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
+
+    with pytest.raises(ValueError, match="actor must be"):
+        getattr(store, operation)(uuid4(), actor="bad actor!")
+    connect.assert_not_called()
 
 
 def test_reject_pending_proposal_never_executes_the_write_tool(

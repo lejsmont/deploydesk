@@ -1310,6 +1310,45 @@ def test_src_app_shim_exports_fastapi_app_for_uvicorn_command() -> None:
     assert shim_app is app
 
 
+@pytest.mark.parametrize("has_load_record", [True, False])
+def test_check_store_health_requires_pgvector_load_record_and_a_query_row(
+    monkeypatch: pytest.MonkeyPatch, has_load_record: bool,
+) -> None:
+    """Readiness succeeds only for a loaded PostgreSQL store with searchable rows."""
+
+    store = Mock(spec=PgvectorVectorStore)
+    store.read_load_record.return_value = (
+        IndexLoadRecord(
+            load_name="completed test load",
+            embedding_model="deploydesk-token-hash-v1",
+            embedding_mode="hash",
+            vector_store="pgvector",
+            loaded_at=datetime(2026, 9, 19, tzinfo=UTC),
+        )
+        if has_load_record else None
+    )
+    store.query.return_value = [object()]
+    monkeypatch.setenv("VECTOR_STORE", "pgvector")
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    monkeypatch.setattr(app_module, "configured_embedder", lambda: Mock(dimension=4))
+    monkeypatch.setattr(app_module, "_store_for_health", lambda vector_store_name: store)
+
+    response = app_module.check_store_health()
+
+    store.read_load_record.assert_called_once_with()
+    if has_load_record:
+        assert response.status == "ok"
+        assert response.ready is True
+        assert response.store_connected is True
+        store.query.assert_called_once_with([0.0] * 4, 1)
+    else:
+        assert response.status == "degraded"
+        assert response.ready is False
+        assert response.store_connected is False
+        assert "no completed load record" in (response.detail or "")
+        store.query.assert_not_called()
+
+
 def _answer_json(
     *,
     text: str,

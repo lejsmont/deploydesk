@@ -1494,6 +1494,66 @@ def test_validation_sample_makes_no_model_or_network_call(
     )
 
 
+def test_calculate_escalation_validation_names_both_disagreement_directions(
+    tmp_path: Path,
+) -> None:
+    """Saved judge and human labels identify which side wanted a person."""
+
+    case_ids = ["judge-wants-person", "human-wants-person"]
+    labels_path = _write_completed_labels(
+        tmp_path,
+        [
+            _human_label(case_ids[0], needs_escalation=False),
+            _human_label(case_ids[1], needs_escalation=True),
+        ],
+        rate_case_ids=case_ids,
+    )
+    judge_path = _write_judge_dump(tmp_path, [
+        _judge_record(case_ids[0], cited_text_supports="supported", judge_needs_escalation=True),
+        _judge_record(case_ids[1], cited_text_supports="supported", judge_needs_escalation=False),
+    ])
+
+    summary = validation_module.calculate_escalation_validation(
+        judge_path, labels_path=labels_path,
+    )
+
+    assert summary.disagreement_case_ids == tuple(case_ids)
+    assert summary.judge_needs_person_case_ids == (case_ids[0],)
+    assert summary.human_needs_person_case_ids == (case_ids[1],)
+
+
+def test_compare_escalation_labels_names_both_disagreement_directions() -> None:
+    """The sample comparison puts each mismatch under the side requesting review."""
+
+    from deploydesk.schema import JudgeCaseResult
+
+    case_ids = ["judge-wants-person", "human-wants-person"]
+    labels = {
+        case_ids[0]: validation_module._HumanLabel.model_validate(
+            _human_label(case_ids[0], needs_escalation=False)
+        ),
+        case_ids[1]: validation_module._HumanLabel.model_validate(
+            _human_label(case_ids[1], needs_escalation=True)
+        ),
+    }
+    judges = {
+        case_id: JudgeCaseResult.model_validate(_judge_record(
+            case_id,
+            cited_text_supports="supported",
+            judge_needs_escalation=case_id == case_ids[0],
+        ))
+        for case_id in case_ids
+    }
+
+    summary = validation_module._compare_escalation_labels(
+        case_ids, labels_by_case_id=labels, judge_by_case_id=judges,
+    )
+
+    assert summary.disagreement_case_ids == tuple(case_ids)
+    assert summary.judge_needs_person_case_ids == (case_ids[0],)
+    assert summary.human_needs_person_case_ids == (case_ids[1],)
+
+
 def test_validation_report_rejects_an_unfilled_escalation_label(tmp_path: Path) -> None:
     """Assert a null escalation label stops the report and names its case.
 

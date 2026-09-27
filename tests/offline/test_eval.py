@@ -1360,6 +1360,34 @@ def test_report_writer_compares_regression_rates_at_report_precision(tmp_path: P
     assert "Compared with `2026-07-07T000000.000000Z.md`; no pass-rate drop detected." in rendered
 
 
+def test_report_comparison_flags_lower_pass_rate_for_same_runner(tmp_path: Path) -> None:
+    """A lower rate for the same case count appears as a regression in the report."""
+
+    previous = tmp_path / "previous.md"
+    previous.write_text(
+        "\n".join([
+            "# DeployDesk eval report",
+            eval_module.REPORT_MARKER,
+            "| runner | cases | pass-rate |",
+            "| --- | ---: | ---: |",
+            "| baseline_extract | 10 | 0.90 |",
+        ]),
+        encoding="utf-8",
+    )
+    current = EvalMetrics(
+        runner="baseline_extract", total_cases=10, pass_rate=0.8,
+        retrieval_hit_rate=1.0, answer_groundedness_rate=1.0,
+        citation_support_rate=1.0, tool_call_correctness_rate=1.0,
+        escalation_accuracy_rate=1.0, escalation_precision=1.0,
+        escalation_recall=1.0, hallucination_rate=0.0, cost_usd=0.0,
+        p50_latency_ms=1.0,
+    )
+
+    assert eval_module._regression_note([current], previous) == (
+        "Regression flagged: baseline_extract pass-rate dropped from 0.90 to 0.80."
+    )
+
+
 def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

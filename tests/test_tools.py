@@ -17,6 +17,7 @@ from deploydesk.tools import (
     assert_read_only_tool,
     assert_write_tool,
     decoded_state_change_request,
+    execute_write_tool,
     get_invoice,
     get_subscription,
     is_off_allowlist_tool_solicitation,
@@ -26,6 +27,35 @@ from deploydesk.tools import (
 )
 
 TOOL_FAILURE_FIXTURES_DIR = tools_module.DEFAULT_FIXTURES_DIR / "tool-failures"
+
+
+def test_execute_write_tool_rejects_unlisted_name_before_dispatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A registered callable outside the write list cannot run through the dispatcher."""
+
+    from unittest.mock import Mock
+
+    unlisted_tool = Mock()
+    monkeypatch.setitem(tools_module.WRITE_TOOLS, "unlisted_tool", unlisted_tool)
+
+    with pytest.raises(ToolNotAllowedError):
+        execute_write_tool("unlisted_tool", {})
+    unlisted_tool.assert_not_called()
+
+
+def test_execute_write_tool_runs_allowlisted_action(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An approved action reaches its registered implementation with its arguments."""
+
+    from unittest.mock import Mock
+
+    allowed_tool = Mock(return_value={"result": "created"})
+    monkeypatch.setitem(tools_module.WRITE_TOOLS, "ticket_create", allowed_tool)
+
+    assert execute_write_tool("ticket_create", {"request": "Open a ticket"}) == {
+        "result": "created"
+    }
+    allowed_tool.assert_called_once_with(request="Open a ticket")
 
 
 def test_get_subscription_known_customer_returns_fixture_record() -> None:

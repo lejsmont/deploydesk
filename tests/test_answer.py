@@ -334,6 +334,35 @@ def test_answer_graph_chained_case_escalates_when_iteration_is_disabled(tmp_path
     assert run.trace.escalation_reason == "action_limit"
 
 
+def test_answer_graph_stops_before_second_selected_tool_at_action_limit(
+    tmp_path: Path,
+) -> None:
+    """One allowed lookup cannot execute the second requested account lookup."""
+
+    subscription = Mock(return_value={"customer_id": "cus_acme", "plan": "Growth"})
+    invoice = Mock(return_value={"invoice_id": "inv_acme_2026_07", "status": "open"})
+    retriever = Mock()
+    client = Mock()
+
+    run = answer_with_trace(
+        "What is the subscription for customer cus_acme and the status of invoice "
+        "inv_acme_2026_07?",
+        client=client,
+        chroma_dir=tmp_path / "unused-chroma",
+        fixtures_dir=tmp_path / "fixtures",
+        retriever=retriever,
+        max_steps=1,
+        tool_registry={"get_subscription": subscription, "get_invoice": invoice},
+    )
+
+    invoice.assert_called_once()
+    subscription.assert_not_called()
+    retriever.assert_not_called()
+    client.generate.assert_not_called()
+    assert [call.name for call in run.trace.tool_calls] == ["get_invoice"]
+    assert run.trace.escalation_reason == "action_limit"
+
+
 @pytest.mark.parametrize(
     "question",
     [
