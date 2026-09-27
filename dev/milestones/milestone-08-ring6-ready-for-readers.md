@@ -208,8 +208,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] every finding in `dev/reviews/<date>-code.md` carries a decision; no blocker or should-fix is left without one
     - [ ] `product_mock` values unchanged, asserted by the existing tests
     - [ ] each new check added for a recurring class is seen failing on the pattern it catches
-    - [ ] `make improvement-check` green in every commit that touches a module the loop imports
+    - [ ] `make improvement-check` green in every commit that touches a module the loop imports — make improvement-check passed before 3f48493 and 15bfb85 (2026-09-27); T5 is still open.
     - [ ] committed
+
+  Codex's T5 findings and decisions are in `dev/reviews/2026-09-25-code.md`. The maintainer is running the Claude Code pass; its findings still need sorting before the task box can close.
 
 ### Changes a reader will see
 

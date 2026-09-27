@@ -2255,3 +2255,19 @@ labels from the current documents.
 Lesson: when loading recreates the table, reload the documents instead of running
 a column upgrade. Once every old table has been reloaded, delete the upgrade
 command and its tests.
+
+
+## 2026-09-27 — Sort code scan suggestions against real callers
+
+Context: the T4 scan named five possible unused names and two repeated blocks. One
+cited-only renderer had no caller and could be removed. The public answer wrapper,
+two separate expected PostgreSQL names, and the read-tool timeout class still serve
+tests or a public Python interface. The prompt renderer's unknown-name and
+extra-field errors were also untested. Running the main and loop mypy gates at
+the same time produced one spurious unused-ignore error in the loop; the same
+loop gate passed when rerun after the main gate.
+
+Lesson: search source and tests before deleting a scan candidate. Keep an expected
+name separate when a test must catch a changed generated name. For a refusal test,
+remove its guard once and confirm that the test fails before restoring it. Run the
+two mypy gates in sequence so their shared cache cannot affect a result.
