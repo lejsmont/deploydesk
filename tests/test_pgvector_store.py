@@ -116,6 +116,8 @@ def test_pgvector_query_uses_l2_operator_and_squares_distance(
                 "refunds-policy.md::chunk-0",
                 "Refunds are limited.",
                 0.5,
+                "active",
+                None,
             )
         ],
         embedding_dimension=2,
@@ -358,8 +360,8 @@ def test_pgvector_replace_chunks_rejects_another_store_before_writing(
     [
         (
             pgvector_store_module.PGVECTOR_TABLE_NAME,
-            pgvector_store_module.PGVECTOR_LOAD_RECORD_TABLE_NAME,
-            pgvector_store_module.PGVECTOR_INDEX_NAME,
+            "deploydesk_corpus_chunks_load_record",
+            "deploydesk_corpus_chunks_embedding_hnsw",
         ),
         (
             "test_corpus_chunks",

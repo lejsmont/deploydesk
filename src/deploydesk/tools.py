@@ -83,10 +83,6 @@ class ToolError(Exception):
     """Base class for a read-only tool failure the answer graph can classify safely."""
 
 
-class ToolTimeoutError(ToolError, TimeoutError):
-    """Raised when a read-only look-up exceeds its allowed response time."""
-
-
 class ToolUnavailableError(ToolError):
     """Raised when a read-only tool cannot reach or read its backing fixture source."""
 

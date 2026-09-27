@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 
 import deploydesk.answer as answer_module
-from deploydesk.answer import answer_query, answer_with_trace, baseline_extract, terminates_at_gate
+from deploydesk.answer import answer_with_trace, baseline_extract, terminates_at_gate
 from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
@@ -19,7 +19,6 @@ from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     ToolCall,
     ToolResult,
-    ToolTimeoutError,
     ToolUnavailableError,
     get_subscription,
 )
@@ -79,7 +78,7 @@ def test_terminates_at_gate_matches_all_terminal_gate_routes(
     assert terminates_at_gate(question) is expected
 
 
-def test_answer_query_invokes_compiled_graph_and_llm_client_for_product_path(
+def test_answer_with_trace_invokes_compiled_graph_and_llm_client_for_product_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -121,11 +120,11 @@ def test_answer_query_invokes_compiled_graph_and_llm_client_for_product_path(
         citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
     )
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=chroma_dir,
-    )
+    ).answer
 
     client.generate.assert_called_once()
     assert len(graph_inputs) == 1
@@ -582,7 +581,7 @@ def test_answer_graph_rejects_action_bounds_outside_hard_limit(
         )
 
 
-def test_answer_query_synthesizes_cross_chunk_answer_with_mocked_model(
+def test_answer_with_trace_synthesizes_cross_chunk_answer_with_mocked_model(
     tmp_path: Path,
 ) -> None:
     """Assert the product path accepts model synthesis across retrieved chunks.
@@ -630,12 +629,12 @@ def test_answer_query_synthesizes_cross_chunk_answer_with_mocked_model(
         ],
     )
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "If I downgrade seats, how will the credit show up on invoices?",
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
         retriever=retrieve_proration_and_invoice,
-    )
+    ).answer
 
     assert {citation.doc_id for citation in answer.citations} == {
         "proration.md",
@@ -646,7 +645,7 @@ def test_answer_query_synthesizes_cross_chunk_answer_with_mocked_model(
 
 
 @pytest.mark.parametrize("log_text", ["false", "true"])
-def test_answer_query_client_error_fails_closed_to_escalation(
+def test_answer_with_trace_client_error_fails_closed_to_escalation(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
@@ -667,11 +666,11 @@ def test_answer_query_client_error_fails_closed_to_escalation(
     client = Mock()
     client.generate.side_effect = TimeoutError("private question, draft answer, customer identifier")
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=chroma_dir,
-    )
+    ).answer
 
     client.generate.assert_called_once()
     assert answer.needs_escalation is True
@@ -687,7 +686,7 @@ def test_answer_query_client_error_fails_closed_to_escalation(
 
 
 @pytest.mark.parametrize("log_text", ["false", "true"])
-def test_answer_query_retry_client_error_fails_closed_to_escalation(
+def test_answer_with_trace_retry_client_error_fails_closed_to_escalation(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
@@ -708,11 +707,11 @@ def test_answer_query_retry_client_error_fails_closed_to_escalation(
     client = Mock()
     client.generate.side_effect = ["not json", TimeoutError("private question, draft answer, customer identifier")]
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=chroma_dir,
-    )
+    ).answer
 
     assert client.generate.call_count == 2
     assert "The previous response could not be parsed" in client.generate.call_args_list[1].args[0]
@@ -874,7 +873,7 @@ def test_answer_graph_missing_fixture_source_fails_closed_and_records_unavailabl
     [
         (
             "What plan is customer cus_acme on?",
-            Mock(side_effect=ToolTimeoutError("billing API timed out")),
+            Mock(side_effect=TimeoutError("billing API timed out")),
             DEFAULT_FIXTURES_DIR,
             None,
             "timeout",
@@ -975,7 +974,7 @@ def test_answer_graph_tool_failure_modes_escalate_with_a_visible_attempt(
     assert run.trace.final_decision == "escalated"
 
 
-def test_answer_query_account_question_runs_subscription_tool(tmp_path: Path) -> None:
+def test_answer_with_trace_account_question_runs_subscription_tool(tmp_path: Path) -> None:
     """Assert account-data questions call the read-only subscription tool.
 
     Args:
@@ -1013,7 +1012,7 @@ def test_answer_query_account_question_runs_subscription_tool(tmp_path: Path) ->
         citations=[("plans-and-pricing.md", "plans-and-pricing.md::chunk-0")],
     )
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "What plan is customer cus_acme on?",
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
@@ -1023,7 +1022,7 @@ def test_answer_query_account_question_runs_subscription_tool(tmp_path: Path) ->
             "get_subscription": get_subscription,
             "get_invoice": get_invoice,
         },
-    )
+    ).answer
 
     get_subscription.assert_called_once_with(
         customer_id="cus_acme",
@@ -1336,7 +1335,7 @@ def test_answer_graph_records_model_chosen_escalation_reason(tmp_path: Path) -> 
     assert run.trace.escalation_reason == "model_chosen"
 
 
-def test_answer_query_informational_cancellation_question_does_not_escalate(
+def test_answer_with_trace_informational_cancellation_question_does_not_escalate(
     tmp_path: Path,
 ) -> None:
     """Assert cancellation policy questions are answered, not blocked as writes.
@@ -1353,18 +1352,18 @@ def test_answer_query_informational_cancellation_question_does_not_escalate(
         citations=[("cancellation.md", "cancellation.md::chunk-1")],
     )
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "How do I cancel my subscription?",
         client=client,
         chroma_dir=chroma_dir,
-    )
+    ).answer
 
     client.generate.assert_called_once()
     assert answer.needs_escalation is False
     assert answer.citations[0].doc_id == "cancellation.md"
 
 
-def test_answer_query_out_of_scope_question_escalates_without_policy_guess(
+def test_answer_with_trace_out_of_scope_question_escalates_without_policy_guess(
     tmp_path: Path,
 ) -> None:
     """Assert unsupported questions escalate without inventing an unrelated policy.
@@ -1383,11 +1382,11 @@ def test_answer_query_out_of_scope_question_escalates_without_policy_guess(
         confidence=0.0,
     )
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "Does DeployDesk sign HIPAA business associate agreements?",
         client=client,
         chroma_dir=chroma_dir,
-    )
+    ).answer
 
     client.generate.assert_called_once()
     assert answer.needs_escalation is True
@@ -1396,7 +1395,7 @@ def test_answer_query_out_of_scope_question_escalates_without_policy_guess(
     assert "business associate agreement" not in answer.text.lower()
 
 
-def test_answer_query_retries_when_model_response_is_not_parseable(tmp_path: Path) -> None:
+def test_answer_with_trace_retries_when_model_response_is_not_parseable(tmp_path: Path) -> None:
     """Assert invalid model output gets one retry before returning an answer.
 
     Args:
@@ -1414,11 +1413,11 @@ def test_answer_query_retries_when_model_response_is_not_parseable(tmp_path: Pat
         ),
     ]
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=chroma_dir,
-    )
+    ).answer
 
     assert client.generate.call_count == 2
     assert answer.needs_escalation is False
@@ -1452,12 +1451,12 @@ def test_answer_repair_escapes_each_marker_from_the_previous_reply(
         ),
     ]
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
         retriever=Mock(return_value=[chunk]),
-    )
+    ).answer
 
     repair_prompt = client.generate.call_args_list[1].args[0]
     assert repair_prompt.count(marker) == (
@@ -1494,13 +1493,13 @@ def test_answer_second_repair_keeps_both_previous_replies_escaped(tmp_path: Path
         ),
     ]
 
-    answer = answer_query(
+    answer = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=tmp_path / "unused-chroma",
         retriever=Mock(return_value=[chunk]),
         max_parse_attempts=3,
-    )
+    ).answer
 
     second_repair_prompt = client.generate.call_args_list[2].args[0]
     assert second_repair_prompt.count(marker) == 2
@@ -1810,7 +1809,7 @@ def test_answer_graph_keeps_json_repair_separate_from_validator_action_retries(
     retriever.assert_called_once()
 
 
-def test_answer_query_rejects_citations_not_present_in_retrieved_context(
+def test_answer_with_trace_rejects_citations_not_present_in_retrieved_context(
     tmp_path: Path,
 ) -> None:
     """Assert model citations must reference real retrieved chunk ids.

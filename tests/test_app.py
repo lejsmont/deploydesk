@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from deploydesk import app as app_module
 from deploydesk import auth as auth_module
-from deploydesk.answer import answer_query
+from deploydesk.answer import answer_with_trace
 from deploydesk.app import HealthResponse, app
 from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
@@ -189,12 +189,12 @@ def test_post_query_with_valid_api_key_returns_same_answer_as_cli_loop(tmp_path:
         citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
     )
 
-    expected = answer_query(
+    expected = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
         client=client,
         chroma_dir=tmp_path / "chroma",
         retriever=retriever,
-    )
+    ).answer
     client.generate.reset_mock()
     retriever.reset_mock(return_value=True)
     retriever.return_value = [chunk]

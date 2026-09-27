@@ -21,7 +21,6 @@ from deploydesk.ingest import (
 )
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import (
-    PGVECTOR_LOAD_RECORD_TABLE_NAME,
     EmbeddingDimensionMismatchError,
     PgvectorVectorStore,
 )
@@ -898,7 +897,7 @@ def test_pgvector_store_matches_chroma_top_k_with_live_postgres(tmp_path: Path) 
     assert replaced_record.extra_file_path is None
     with psycopg.connect(database_url) as connection:
         row = connection.execute(
-            f"SELECT COUNT(*) FROM {PGVECTOR_LOAD_RECORD_TABLE_NAME}"
+            "SELECT COUNT(*) FROM deploydesk_corpus_chunks_load_record"
         ).fetchone()
 
     assert row == (1,)

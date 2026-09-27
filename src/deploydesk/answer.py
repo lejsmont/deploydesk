@@ -180,67 +180,6 @@ GROUNDING_STOPWORDS = {
 }
 
 
-def answer_query(
-    question: str,
-    *,
-    client: LLMClient | None,
-    # why: The Ring 1 corpus is tiny; checking all current docs protects answer grounding from hash-vector noise.
-    k: int = 8,
-    chroma_dir: Path = DEFAULT_CHROMA_DIR,
-    retriever: Retriever = retrieve,
-    max_parse_attempts: int = 2,
-    max_steps: int = MAX_PLAN_STEPS,
-    fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
-    tool_registry: ToolRegistry = READ_ONLY_TOOLS,
-    proposal_store: ProposalStore | None = None,
-    reviewer_client: LLMClient | None = None,
-) -> Answer:
-    """Answer a billing-support question through compiled grounded LLM generation.
-
-    Args:
-        question: Customer or agent support question.
-        client: LLM client used for the product generation path, or ``None``
-            when any gate-terminal request stops before model generation.
-        k: Maximum number of retrieval chunks to include as context.
-        chroma_dir: Directory containing the local Chroma collection.
-        retriever: Injectable retrieval function so tests can return fixed chunks.
-        max_parse_attempts: Number of model calls allowed before the graph gives up
-            and escalates.
-        max_steps: Maximum retrieval or individual tool actions before the graph escalates.
-        fixtures_dir: Directory containing synthetic account fixtures.
-        tool_registry: Read-only tool implementations keyed by allowlisted name.
-        proposal_store: Where a pending proposal is saved when the question asks to
-            change an account.
-        reviewer_client: Optional injected reviewer. When absent, the reviewer setting
-            selects a separate client only after a checked draft reaches review.
-
-    Returns:
-        A validated ``Answer`` whose citations reference retrieved chunk ids. When the
-        model or the evidence falls short, the answer instead asks for a human or says
-        what evidence was missing.
-
-    Raises:
-        ValueError: If retrieval, request settings, or the injected adapter's reply cap is invalid.
-
-    Assumes:
-        The corpus was ingested before calling the default retriever.
-    """
-
-    return _run_answer_graph(
-        question,
-        client=client,
-        k=k,
-        chroma_dir=chroma_dir,
-        retriever=retriever,
-        max_parse_attempts=max_parse_attempts,
-        max_steps=max_steps,
-        fixtures_dir=fixtures_dir,
-        tool_registry=tool_registry,
-        proposal_store=proposal_store,
-        reviewer_client=reviewer_client,
-    ).answer
-
-
 def answer_with_trace(
     question: str,
     *,
@@ -1463,8 +1402,6 @@ def _validate_generated_answer(
         )
         return {"answer": answer, "deficiency": None, "escalation_reason": None}
 
-    if isinstance(response, LLMTruncationError):
-        return _truncated_answer()
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     logger.info(
         "answer_escalated",

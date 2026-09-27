@@ -9,7 +9,6 @@ Answer and judge callers share the same reply extraction rule.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
@@ -34,7 +33,7 @@ OPENAI_ADAPTER_FIELDS = frozenset({"model", "messages"})
 
 
 def extract_json_object(raw_response: str) -> str:
-    """Extract the outer JSON object from a plain or fenced model reply.
+    """Extract JSON object text while ignoring surrounding text, including code fences.
 
     Args:
         raw_response: Complete text returned by a model client.
@@ -47,10 +46,6 @@ def extract_json_object(raw_response: str) -> str:
     """
 
     stripped = raw_response.strip()
-    if stripped.startswith("```"):
-        stripped = re.sub(r"^```(?:json)?\s*", "", stripped)
-        stripped = re.sub(r"\s*```$", "", stripped)
-
     start = stripped.find("{")
     end = stripped.rfind("}")
     if start == -1 or end == -1 or end < start:

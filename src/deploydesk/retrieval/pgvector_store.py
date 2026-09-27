@@ -18,10 +18,6 @@ from deploydesk.retrieval.store import (
 )
 
 PGVECTOR_TABLE_NAME = "deploydesk_corpus_chunks"
-# why: Tests compare derived names with these stated defaults; f-strings here would compare code
-# with itself instead of detecting a changed suffix.
-PGVECTOR_INDEX_NAME = "deploydesk_corpus_chunks_embedding_hnsw"
-PGVECTOR_LOAD_RECORD_TABLE_NAME = "deploydesk_corpus_chunks_load_record"
 IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # why: PostgreSQL allows 63-byte identifiers and ``_embedding_hnsw`` uses 15 bytes; remeasure
 # the longest derived companion suffix before changing this limit.
@@ -123,8 +119,8 @@ class PgvectorVectorStore:
                 text=str(row[2]),
                 # why: Chroma's default l2 reports squared L2; pgvector <-> reports Euclidean L2.
                 distance=float(row[3]) * float(row[3]),
-                status=coerce_document_status(row[4] if len(row) > 4 else "active"),
-                replaced_by=coerce_replaced_by(row[5] if len(row) > 5 else None),
+                status=coerce_document_status(row[4]),
+                replaced_by=coerce_replaced_by(row[5]),
             )
             for row in rows
         ]
