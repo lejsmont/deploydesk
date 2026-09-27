@@ -311,10 +311,7 @@ def configured_llm_model() -> str:
         ValueError: If ``DEPLOYDESK_LLM_MODEL`` is unset or blank.
     """
 
-    model = os.environ.get("DEPLOYDESK_LLM_MODEL", "").strip()
-    if not model:
-        raise ValueError("DEPLOYDESK_LLM_MODEL is required for live LLM calls")
-    return model
+    return _configured_model("DEPLOYDESK_LLM_MODEL")
 
 
 def configured_llm_api_key(*, provider: str = DEFAULT_LLM_PROVIDER) -> str:
