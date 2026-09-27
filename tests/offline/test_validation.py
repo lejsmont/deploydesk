@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-import deploydesk.judge as judge_module
-import deploydesk.validation as validation_module
+import deploydesk.offline.judge as judge_module
+import deploydesk.offline.validation as validation_module
 from deploydesk.llm import AnthropicLLMClient
-from deploydesk.validation import write_validation_sample
+from deploydesk.offline.validation import write_validation_sample
 
 
 def _result_record(
@@ -1486,9 +1486,9 @@ def test_validation_sample_makes_no_model_or_network_call(
         [
             sys.executable,
             "-c",
-            "import sys; import deploydesk.validation; "
+            "import sys; import deploydesk.offline.validation; "
             "assert 'deploydesk.answer' not in sys.modules; "
-            "assert 'deploydesk.judge' not in sys.modules",
+            "assert 'deploydesk.offline.judge' not in sys.modules",
         ],
         check=True,
     )

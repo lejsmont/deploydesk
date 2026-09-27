@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from deploydesk import answer, chunk_summaries, judge
+from deploydesk import answer
+from deploydesk.offline import chunk_summaries, judge
 from tests import prompt_snapshot_cases
 from tests.prompt_snapshot_cases import serialized_prompt_cases
 from tests.test_prompt_safety import PROMPT_BUILDERS
@@ -24,9 +25,9 @@ BUILDER_SOURCES = {
     "answer.revision": ("src/deploydesk/answer.py", "_build_revise_prompt"),
     "answer.repair": ("src/deploydesk/answer.py", "_retry_prompt"),
     "reviewer": ("src/deploydesk/reviewer.py", "_build_prompt"),
-    "judge": ("src/deploydesk/judge.py", "_build_prompt"),
-    "judge.repair": ("src/deploydesk/judge.py", "_retry_prompt"),
-    "summary": ("src/deploydesk/chunk_summaries.py", "_summary_prompt"),
+    "judge": ("src/deploydesk/offline/judge.py", "_build_prompt"),
+    "judge.repair": ("src/deploydesk/offline/judge.py", "_retry_prompt"),
+    "summary": ("src/deploydesk/offline/chunk_summaries.py", "_summary_prompt"),
     "loop.meaning": ("improvement_loop/judge.py", "_meaning_prompt"),
 }
 ALL_BUILDERS = frozenset(BUILDER_SOURCES)
@@ -41,9 +42,9 @@ CALL_SITES: dict[tuple[str, str, str], tuple[int, frozenset[str]]] = {
         (1, frozenset({"answer.draft", "answer.revision"})),
     ("src/deploydesk/answer.py", "_validate_generated_answer", "calls.generate"):
         (2, frozenset({"answer.draft", "answer.revision", "answer.repair"})),
-    ("src/deploydesk/chunk_summaries.py", "write_model_chunk_summaries", "client.generate"):
+    ("src/deploydesk/offline/chunk_summaries.py", "write_model_chunk_summaries", "client.generate"):
         (2, frozenset({"summary"})),
-    ("src/deploydesk/judge.py", "_generate_verdict", "client.generate"):
+    ("src/deploydesk/offline/judge.py", "_generate_verdict", "client.generate"):
         (2, frozenset({"judge", "judge.repair"})),
     ("src/deploydesk/llm.py", "generate", "self._client.messages.create"):
         (1, ALL_BUILDERS),

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-import deploydesk.judge as judge_module
+import deploydesk.offline.judge as judge_module
 import improvement_loop.improve as improve_module
 import improvement_loop.judge as loop_judge
 from deploydesk.llm import LLMUsage

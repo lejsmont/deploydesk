@@ -188,10 +188,11 @@ The two review passes and the cold-reader test are where that is checked rather 
       - ADR-0039, a short record of the rejected alternative: a separate top-level package left out of the container image
     - **Links in a finished record.** `ring4-inbox-live-eval-findings.md` links to moved files twice. Only the link target changes; the sentence does not.
   - Done when (each asserted):
-    - [ ] a test fails, seen failing, when a module outside `offline/` imports from it, and when a new module outside `offline/` is reached by none of `app`, `cli`, `ingest`, `governance` or `pgvector_migration`
-    - [ ] all 243 recorded prompts are unchanged without re-recording; `make check`, which includes the link and figure checks, and `make improvement-check` pass, with command and result beside this box
-    - [ ] `python3 -m src.eval --runner product_mock` still reports 53 cases and the same scores
-    - [ ] every function in the list carries a decision
+    - [x] a test fails, seen failing, when a module outside `offline/` imports from it, and when a new module outside `offline/` is reached by none of `app`, `cli`, `ingest`, `governance` or `pgvector_migration` — the graph test failed with exit 1 for a temporary `app.py` offline import and again for a temporary unused module; both were removed. A temporary misspelling of `pgvector_migration` also failed `make test` (exit 2); restoring it passed. `make check` passed on 2026-09-26
+    - [x] all 243 recorded prompts are unchanged without re-recording; `make check`, which includes the link and figure checks, and `make improvement-check` pass, with command and result beside this box — 220 agent and 23 loop snapshot rows unchanged; `make check` passed (2026-09-26, 18 diagrams); `PYTEST_ADDOPTS='-vvv' make test` printed `1214 passed, 7 skipped, 4879 warnings in 33.58s`; `make improvement-check` passed (133 loop tests; regression cases: none have been closed yet)
+    - [x] `python3 -m src.eval --runner product_mock` still reports 53 cases and the same scores — 53 cases, 0.98 pass rate, 0.98 retrieval, 1.00 grounded/citations/tools/escalation, 0.00 hallucination; identical to the run before the move, on `ef1b290` (2026-09-26)
+    - [x] every function in the list carries a decision — 19 functions listed with decisions in `dev/reviews/2026-09-25-code.md`
+    - [ ] a person's decision on `pgvector_migration.py` is recorded: deleted with its shim, `migrate_schema`, Makefile lines, README steps and tests, or kept with a `# why:` naming the databases it serves — Decision: delete. No search table created before 2026-08-10 remains, because Cloud SQL's table was recreated on 2026-09-07 and 2026-09-19. Deletion follows in a separate commit.
     - [ ] committed
 
 - [ ] **T5 — Model review of the code, sorted and fixed**

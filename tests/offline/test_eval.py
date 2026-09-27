@@ -12,12 +12,14 @@ from pathlib import Path
 import pytest
 
 import deploydesk.answer as answer_module
-import deploydesk.eval as eval_module
 import deploydesk.ingest as ingest_module
+import deploydesk.offline.eval as eval_module
 import deploydesk.retrieve as retrieve_module
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.config import LLMSettings
-from deploydesk.eval import (
+from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
+from deploydesk.llm import LLMUsage
+from deploydesk.offline.eval import (
     DEFAULT_DATASET_PATH,
     LIVE_RUNNER,
     RUNNERS,
@@ -33,8 +35,6 @@ from deploydesk.eval import (
     run_evaluations,
     write_results,
 )
-from deploydesk.ingest import DEFAULT_CORPUS_DIR, chunk_document, ingest_corpus
-from deploydesk.llm import LLMUsage
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import (

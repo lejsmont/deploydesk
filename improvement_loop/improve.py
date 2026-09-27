@@ -25,7 +25,7 @@ import yaml  # type: ignore[import-untyped]  # why: PyYAML does not package type
 from pydantic import BaseModel, Field, ValidationError
 
 from deploydesk.config import PROJECT_ROOT, load_local_env
-from deploydesk.eval import LIVE_RUNNER, EvalCase, load_cases, run_evaluations
+from deploydesk.offline.eval import LIVE_RUNNER, EvalCase, load_cases, run_evaluations
 from deploydesk.schema import JudgeCaseResult, load_case_id_records, load_case_results
 from improvement_loop.artifacts import changed_patch_paths, fenced_markdown_text
 from improvement_loop.config import configured_improvement_loop_dir

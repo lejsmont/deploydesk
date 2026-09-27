@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 
-from deploydesk.eval import _load_adjudication_cases, load_cases
-from deploydesk.review_sheet import load_review_decisions, main, write_review_sheet
+from deploydesk.offline.eval import _load_adjudication_cases, load_cases
+from deploydesk.offline.review_sheet import load_review_decisions, main, write_review_sheet
 from deploydesk.schema import load_case_results
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "evals/results/sample-case-result.jsonl"
 
 
@@ -282,6 +282,6 @@ def test_import_scan_reports_loop_subpackage_import(
     monkeypatch.setattr(f"{__name__}.ROOT", tmp_path)
     module = tmp_path / "improvement_loop/nested/scorer.py"
     module.parent.mkdir(parents=True)
-    module.write_text("from deploydesk.review_sheet import load_review_decisions\n")
+    module.write_text("from deploydesk.offline.review_sheet import load_review_decisions\n")
     with pytest.raises(AssertionError, match="scorer.py"):
         test_no_scoring_path_imports_sheet_or_accepts_decisions(tmp_path)

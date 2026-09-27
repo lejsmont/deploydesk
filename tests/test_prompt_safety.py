@@ -18,9 +18,9 @@ PROMPT_BUILDERS = {
     ("src/deploydesk/answer.py", "_build_prompt"),
     ("src/deploydesk/answer.py", "_build_revise_prompt"),
     ("src/deploydesk/answer.py", "_retry_prompt"),
-    ("src/deploydesk/chunk_summaries.py", "_summary_prompt"),
-    ("src/deploydesk/judge.py", "_build_prompt"),
-    ("src/deploydesk/judge.py", "_retry_prompt"),
+    ("src/deploydesk/offline/chunk_summaries.py", "_summary_prompt"),
+    ("src/deploydesk/offline/judge.py", "_build_prompt"),
+    ("src/deploydesk/offline/judge.py", "_retry_prompt"),
     ("src/deploydesk/reviewer.py", "_build_prompt"),
 }
 # why: Include the planned review fields now so later draft and critique prompts cannot bypass the scan.
@@ -266,8 +266,8 @@ def test_prompt_builders_escape_every_model_output_reference() -> None:
         ("src/deploydesk/answer.py", "_build_revise_prompt", "draft"),
         ("src/deploydesk/answer.py", "_build_revise_prompt", "critique"),
         ("src/deploydesk/answer.py", "_retry_prompt", "raw_response"),
-        ("src/deploydesk/judge.py", "_build_prompt", "source_result.answer_text"),
-        ("src/deploydesk/judge.py", "_retry_prompt", "raw_response"),
+        ("src/deploydesk/offline/judge.py", "_build_prompt", "source_result.answer_text"),
+        ("src/deploydesk/offline/judge.py", "_retry_prompt", "raw_response"),
         ("src/deploydesk/reviewer.py", "_build_prompt", "draft"),
     }
     assert unsafe_references == set()

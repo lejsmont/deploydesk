@@ -12,10 +12,11 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-import deploydesk.judge as judge_module
+import deploydesk.offline.judge as judge_module
 from deploydesk.config import LLMSettings
-from deploydesk.evidence import FIXTURE_SPECS
-from deploydesk.judge import (
+from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
+from deploydesk.offline.evidence import FIXTURE_SPECS
+from deploydesk.offline.judge import (
     JudgeCaseResult,
     JudgeConfiguration,
     JudgeVerdict,
@@ -24,7 +25,6 @@ from deploydesk.judge import (
     write_judge_results,
     write_judge_validation_status,
 )
-from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.schema import (
     EscalationValidationSummary,
     EvidenceValidationMetric,
@@ -326,7 +326,7 @@ def test_live_tools_import_without_the_offline_evidence_helper() -> None:
             sys.executable,
             "-c",
             "import sys; import deploydesk.tools; "
-            "assert 'deploydesk.evidence' not in sys.modules",
+            "assert 'deploydesk.offline.evidence' not in sys.modules",
         ],
         check=True,
     )
@@ -339,7 +339,7 @@ def test_fixture_directory_has_one_public_owner() -> None:
         [
             sys.executable,
             "-c",
-            "import deploydesk.evidence as evidence; "
+            "import deploydesk.offline.evidence as evidence; "
             "assert not hasattr(evidence, 'DEFAULT_FIXTURES_DIR')",
         ],
         check=True,
@@ -738,7 +738,7 @@ def test_judge_module_uses_only_stored_evidence_and_the_mocked_judge_client() ->
         [
             sys.executable,
             "-c",
-            "import sys; import deploydesk.judge; "
+            "import sys; import deploydesk.offline.judge; "
             "assert 'deploydesk.answer' not in sys.modules",
         ],
         check=True,

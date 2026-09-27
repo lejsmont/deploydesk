@@ -2228,3 +2228,18 @@ Refresh the list's line hints after editing the documents. Scan time words and â
 denominators. Assert browser behavior
 without saving an unused image. When an old report cannot be edited, leave a
 pointer at its former path so its link still resolves.
+
+
+## 2026-09-26 â€” Follow import paths when moving offline commands
+
+Context: seven evaluation and review modules sat beside request modules even though
+the web service and terminal answer command did not import them. Moving them one
+directory deeper exposed two hidden assumptions: command shims named their old
+imports, and `project_root_from` assumed every package module had the same depth.
+
+Lesson: check the source import graph from each request and setup command before a
+move, then keep the command shims pointed at the new modules. Find checkout data by
+walking parent directories so an offline command also works when started elsewhere.
+A source test now fails if request code imports an offline module or if a new request
+module has no caller from the entry commands. The 243 saved prompts stayed unchanged.
+See [ADR-0039](docs/adr/0039-offline-commands-inside-agent-package.md).

@@ -23,12 +23,6 @@ from typing import Any, Literal, TextIO
 
 from pydantic import BaseModel, Field, ValidationError
 
-from deploydesk.cited_chunks import (
-    corpus_chunks_by_id,
-    evidence_chunks_by_id,
-    render_retrieved_chunks,
-    unresolved_citations,
-)
 from deploydesk.config import (
     LLMSettings,
     configured_answerer_llm_provider,
@@ -39,7 +33,6 @@ from deploydesk.config import (
     load_local_env,
     project_root_from,
 )
-from deploydesk.evidence import resolve_tool_evidence
 from deploydesk.ingest import DEFAULT_CORPUS_DIR
 from deploydesk.llm import (
     LLMClient,
@@ -48,6 +41,13 @@ from deploydesk.llm import (
     LLMUsage,
     build_llm_client,
 )
+from deploydesk.offline.cited_chunks import (
+    corpus_chunks_by_id,
+    evidence_chunks_by_id,
+    render_retrieved_chunks,
+    unresolved_citations,
+)
+from deploydesk.offline.evidence import resolve_tool_evidence
 from deploydesk.prompting import JUDGE_PROMPT_MARKERS, TrustedPromptText, render_prompt
 from deploydesk.schema import (
     AuditValidationRecord,

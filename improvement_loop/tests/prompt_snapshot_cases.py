@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 
-from deploydesk import answer, chunk_summaries, judge
+from deploydesk import answer
+from deploydesk.offline import chunk_summaries, judge
 from deploydesk.schema import CaseResult
 from improvement_loop import judge as loop_judge
 

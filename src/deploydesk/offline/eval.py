@@ -40,7 +40,6 @@ from deploydesk.config import (
     safe_evidence_path,
 )
 from deploydesk.embeddings import configured_embedding_model
-from deploydesk.evidence import resolve_tool_evidence
 from deploydesk.ingest import (
     DEFAULT_CHROMA_DIR,
     DEFAULT_CORPUS_DIR,
@@ -48,6 +47,7 @@ from deploydesk.ingest import (
     read_index_load_record,
 )
 from deploydesk.llm import LLMClient, LLMUsage, build_llm_client
+from deploydesk.offline.evidence import resolve_tool_evidence
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import (

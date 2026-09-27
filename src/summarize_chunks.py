@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from deploydesk.chunk_summaries import main
+from deploydesk.offline.chunk_summaries import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-import deploydesk.eval as eval_module
+import deploydesk.offline.eval as eval_module
 from deploydesk.answer import answer_with_trace
 from deploydesk.config import LLMSettings
-from deploydesk.eval import IncompleteEvalError
 from deploydesk.llm import LLMClient, LLMUsage
+from deploydesk.offline.eval import IncompleteEvalError
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import AnswerRun
 from deploydesk.tools import get_invoice, get_subscription

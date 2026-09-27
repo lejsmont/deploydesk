@@ -22,14 +22,14 @@ from typing import Literal, TextIO, cast
 
 from pydantic import BaseModel, ValidationError
 
-from deploydesk.cited_chunks import (
+from deploydesk.config import project_root_from
+from deploydesk.ingest import DEFAULT_CORPUS_DIR
+from deploydesk.offline.cited_chunks import (
     corpus_chunks_by_id,
     evidence_chunks_by_id,
     render_retrieved_chunks,
 )
-from deploydesk.config import project_root_from
-from deploydesk.evidence import resolve_tool_evidence
-from deploydesk.ingest import DEFAULT_CORPUS_DIR
+from deploydesk.offline.evidence import resolve_tool_evidence
 from deploydesk.schema import (
     AuditValidationRecord,
     CaseResult,
@@ -443,7 +443,7 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         )
     # why: The sampler stays import-free from the judge module until this report needs its
     # shared Markdown section, so creating a worksheet cannot load judge code.
-    from deploydesk.judge import (
+    from deploydesk.offline.judge import (
         DEFAULT_REPORT_DIR,
         judge_model_from_report_text,
         render_report_validation_summary,

@@ -90,7 +90,7 @@ The Markdown report is the only thing written to disk. Per case it emits
 `case_id: failed_check_names` and caps the list at 20.
 
 A much richer record already exists in memory and is simply never serialized:
-`CaseResult` ([`src/deploydesk/eval.py:150-180`](../../src/deploydesk/eval.py#L150-L180))
+`CaseResult` ([`src/deploydesk/offline/eval.py:150-180`](../../src/deploydesk/offline/eval.py#L150-L180))
 carries retrieved docs and chunk ids, cited docs, tool names, the escalation
 decision, every check's pass/fail, and latency. The **answer text and the trace
 are not captured at all**, not even in memory.
@@ -147,7 +147,7 @@ Recorded so they don't get re-investigated:
 
 - **"No previous report found"** in the regression-gate section is correct.
   `-live` reports are only ever compared against other `-live` reports
-  ([`src/deploydesk/eval.py:785`](../../src/deploydesk/eval.py#L785)), and this is
+  ([`src/deploydesk/offline/eval.py:785`](../../src/deploydesk/offline/eval.py#L785)), and this is
   the first one.
 - **p50 2,324.9 ms** vs 3.66 s on the deployed service is plausible — local run,
   no Cloud SQL round-trip.

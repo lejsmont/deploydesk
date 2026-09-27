@@ -12,9 +12,9 @@ import pytest
 
 import deploydesk.answer as answer_module
 from deploydesk.answer import answer_with_trace
-from deploydesk.eval import EvalCase, _grade_case
 from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
 from deploydesk.obs import log_request_trace
+from deploydesk.offline.eval import EvalCase, _grade_case
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Answer, CaseResult, EscalationReason
 from deploydesk.tools import ToolResult

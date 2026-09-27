@@ -4,7 +4,8 @@
 - Only use commands actually defined in this repo (pyproject / Makefile / README).
   Don't invent build/lint/run commands; if a needed one is missing, add it to the
   Makefile/pyproject (and README) rather than fabricating an invocation — or say so.
-- Canonical layout: `src/` (agent app + its command shims) · `tests/` mirroring `src/` (pytest) ·
+- Canonical layout: `src/deploydesk/` (request code, shared helpers, and `offline/` commands) ·
+  `src/*.py` (stable command shims) · `tests/` mirroring `src/` (pytest) ·
   `improvement_loop/` (the offline self-improvement loop as its own top-level package: its modules,
   `tests/`, and `data/loop/` + `data/proposals/` + `data/regression_cases.jsonl`) ·
   `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp, prompts/,

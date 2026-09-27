@@ -294,6 +294,9 @@ A C4 container is a separately runnable program or database. It does not have to
   background services. Their detailed calls and saved files appear in their own sections below.
 - **Improvement loop:** lives in `improvement_loop/`. It is not copied into the Docker image,
   and the agent package never imports it. Sharing Python code does not mean sharing a process.
+- **Offline commands:** `src/deploydesk/offline/` holds evaluation, judging, human review,
+  validation, and summary writing. The web service and terminal answer command do not import it.
+  The existing `src/*.py` commands still start those modules when a developer asks for them.
 
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
@@ -436,7 +439,7 @@ arrows between them are Python calls. Only PostgreSQL and the model provider run
 
 - **Components follow responsibilities:** `tools.py` contains both read-only functions and the
   approved ticket function. The picture places the latter with its approval caller.
-- **The answer checker is inside the graph:** it is not the offline judge in `judge.py`.
+- **The answer checker is inside the graph:** it is not the offline judge in `offline/judge.py`.
 - **Deliberately omitted:** graph step order, retry arrows, individual data files, shared
   configuration helpers, and the health route's direct store check.
 - **Next zoom:** the graph diagram below shows step order. The worked sequences show individual
@@ -972,7 +975,7 @@ This expands the evaluation command group in Level 2. It runs when no support ca
 | `baseline_extract` | Extracts text directly from retrieved chunks | What the simpler approach achieves without the graph or model |
 | `product_live` | Same graph with the configured paid model | How that model performed on this saved run |
 
-- **Shared code:** `eval.py` imports the answer functions; it does not call the deployed HTTP API.
+- **Shared code:** `offline/eval.py` imports the answer functions; it does not call the deployed HTTP API.
 - **Default setup:** evaluation refreshes the selected index. `--use-loaded-index` instead checks
   the stored load record and scores the existing index without replacing it.
 - **Paid runs:** a person selects live mode and supplies prices. The Makefile's `eval-live`
@@ -985,7 +988,7 @@ This expands the evaluation command group in Level 2. It runs when no support ca
   tagged with `defect_class`, and requires the paid answerer and `--report`. Tags in a labeled
   dataset do not select a different mode. This mode skips label-based grading and wanted-chunk
   searches. The saved records contain the answer, full trace, usage, and tool values joined
-  through `evidence.py` from the unchanged fixture snapshot during the run. Their separate
+  through `offline/evidence.py` from the unchanged fixture snapshot during the run. Their separate
   report names keep them out of scored regression comparisons. These records await human
   decisions; the existing offline judge and improvement scanner accept labeled results only.
 - **Interrupted paid runs:** both collection loops carry completed records to the CLI when
@@ -999,15 +1002,15 @@ This expands the evaluation command group in Level 2. It runs when no support ca
 
 | Step | Reads | Writes | Main modules |
 | --- | --- | --- | --- |
-| Evaluate | Dataset, selected index, fixtures, configured model or stand-in | Per-case JSONL and optional Markdown report | `eval.py`, `answer.py`, `retrieve.py`, `schema.py` |
-| Collect adjudication answers | Tagged questions, selected index, fixtures, paid answerer | Unscored answer records and runtime report | `eval.py`, `answer.py`, `evidence.py` |
-| Judge saved answers | Exact saved retrieved text and matched fixture records | Model verdicts and a separately priced report | `judge.py`, `cited_chunks.py`, `evidence.py`, `llm.py` |
-| Prepare human review | The saved run and optional judge case ids | Worksheet, blank/carried labels, input hashes, sample ids | `validation.py` |
-| Compare labels | Completed human labels and the matching judge dump | Disagreement counts and rates in the judge report | `validation.py` |
-| Review answers offline | One labeled or question-only run, optional judge records and human decisions | Self-contained HTML; the browser exports separate human decisions | `review_sheet.py`, `review_sheet.html` |
+| Evaluate | Dataset, selected index, fixtures, configured model or stand-in | Per-case JSONL and optional Markdown report | `offline/eval.py`, `answer.py`, `retrieve.py`, `schema.py` |
+| Collect adjudication answers | Tagged questions, selected index, fixtures, paid answerer | Unscored answer records and runtime report | `offline/eval.py`, `answer.py`, `offline/evidence.py` |
+| Judge saved answers | Exact saved retrieved text and matched fixture records | Model verdicts and a separately priced report | `offline/judge.py`, `offline/cited_chunks.py`, `offline/evidence.py`, `llm.py` |
+| Prepare human review | The saved run and optional judge case ids | Worksheet, blank/carried labels, input hashes, sample ids | `offline/validation.py` |
+| Compare labels | Completed human labels and the matching judge dump | Disagreement counts and rates in the judge report | `offline/validation.py` |
+| Review answers offline | One labeled or question-only run, optional judge records and human decisions | Self-contained HTML; the browser exports separate human decisions | `offline/review_sheet.py`, `review_sheet.html` |
 
 The offline sheet is a separate human reading step, outside the scoring and improvement
-flows. `review_sheet.py` reads the source file once, hashes those bytes, and embeds its
+flows. `offline/review_sheet.py` reads the source file once, hashes those bytes, and embeds its
 questions, saved policy text, and saved tool values in `review_sheet.html`. Older missing
 policy or tool text stays missing; the sheet does not join today's fixtures.
 The browser displays one case across three scrolling panes and exports claim support,
@@ -1051,7 +1054,7 @@ flowchart LR
   class Person person
 ```
 
-The judge and diagnosis both read the saved answer evidence; the arrows show review order.
+The offline judge and diagnosis both read the saved answer evidence; the arrows show review order.
 The proposal stops for a person's plan approval before an implementer writes code.
 The separate improvement section below covers implementation, measurement, and closure.
 
@@ -1069,8 +1072,8 @@ The separate improvement section below covers implementation, measurement, and c
 
 ### What the judge and human reviewer do
 
-- **The judge does not rerun the graph or tools.** `cited_chunks.py` prefers saved policy text;
-  older records fall back to the corpus. `evidence.py` resolves successful tool arguments
+- **The judge does not rerun the graph or tools.** `offline/cited_chunks.py` prefers saved policy text;
+  older records fall back to the corpus. `offline/evidence.py` resolves successful tool arguments
   against the supplied fixture snapshot without executing a tool.
 - **Three model questions:** should the answer escalate, does retrieved policy text support it,
   and do the account facts support it? Citation membership alone does not answer these questions.
@@ -1096,12 +1099,12 @@ title: Score an index and preserve the evidence
 ---
 sequenceDiagram
   actor Developer
-  participant Eval as eval.py
+  participant Eval as offline/eval.py
   participant Store as selected index and load record
   participant Agent as answer.py in the eval process
   participant Model as configured live provider
   participant Files as results and reports
-  Note over Eval,Files: schema.py defines saved records<br/>judge.py and validation.py later read these files<br/>cited_chunks.py and evidence.py supply their saved facts<br/>review_sheet.py embeds evidence for offline human reading
+  Note over Eval,Files: schema.py defines saved records<br/>offline/judge.py and offline/validation.py later read these files<br/>offline/cited_chunks.py and offline/evidence.py supply their saved facts<br/>offline/review_sheet.py embeds evidence for offline human reading
   Developer->>Eval: select product_live and use-loaded-index
   Eval->>Store: check embedding settings against the saved load
   Store-->>Eval: matching load details
@@ -1262,7 +1265,7 @@ corpus happens before questions; a request searches the prepared index instead o
 
 ### Summary writing is a separate paid job
 
-- **Writer:** `chunk_summaries.py` sends the whole source document and selected chunk to the
+- **Writer:** `offline/chunk_summaries.py` sends the whole source document and selected chunk to the
   configured model to obtain one short summary line.
 - **Human decision:** the writer requires explicit confirmation before paid calls. The loader
   imports no model client and does not generate these lines during ingestion.
@@ -1286,11 +1289,11 @@ title: Write summaries, load them, and measure that index
 ---
 sequenceDiagram
   participant Dev
-  participant Writer as chunk_summaries.py
+  participant Writer as offline/chunk_summaries.py
   participant Model as llm.py LLMClient
   participant Files as summary file, index, and reports
   participant Ingest as ingest.py
-  participant Eval as eval.py
+  participant Eval as offline/eval.py
 
   Dev->>Writer: confirm one paid call per current chunk
   Writer->>Model: whole document and selected chunk
@@ -1388,13 +1391,21 @@ sequenceDiagram
 
 ## Module reference
 
-- [`src/deploydesk/review_sheet.py`](../src/deploydesk/review_sheet.py) - reads saved answers and optional judge records, checks imported human decisions against the source hash, and embeds data in the [HTML template](../src/deploydesk/review_sheet.html). The [command shim](../src/review_sheet.py) exposes this offline reader. Browser exports stay separate from scoring. Contracts: its docstrings.
+- [`src/deploydesk/offline/review_sheet.py`](../src/deploydesk/offline/review_sheet.py) - reads saved answers and optional judge records, checks imported human decisions against the source hash, and embeds data in the [HTML template](../src/deploydesk/offline/review_sheet.html). The [command shim](../src/review_sheet.py) exposes this offline reader. Browser exports stay separate from scoring. Contracts: its docstrings.
 
 Paths below are the final lookup step after choosing a workflow. Modules under `src/` that
 only forward to `deploydesk` keep documented commands working; they are not extra services.
 Exact contracts remain in docstrings.
 
+The seven modules under `src/deploydesk/offline/` run only from developer commands or the
+separate improvement loop. Shared settings, saved record shapes, policy loading, and search
+stay beside the request code because both request and offline paths use them. The import
+check in `tests/test_agent_offline_imports.py` catches a request module importing an
+offline module or a new request module that no entry command reaches.
+
 - [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package. Contracts: its docstring.
+
+- [`src/deploydesk/offline/__init__.py`](../src/deploydesk/offline/__init__.py) - marks the offline command package. Contracts: its docstring.
 
 - [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store holds a row written with the selected embedding settings. Its FastAPI lifespan startup adds a root stderr handler when none exists and raises `deploydesk.obs` to INFO. Importing the module does not configure logging. Answering stays in the graph. Contracts: its docstrings.
 
@@ -1422,7 +1433,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) - owns the adopted file path and reads and writes its source record, one-line summaries, and current-text hashes. It imports no language-model client. Contracts: its docstrings.
 
-- [`src/deploydesk/chunk_summaries.py`](../src/deploydesk/chunk_summaries.py) - asks the configured model for one line per current chunk after a person confirms the paid run, saves each completed call for restart, and replaces the final file only when all chunks succeed. It does not load an index or run an eval. Contracts: its docstrings.
+- [`src/deploydesk/offline/chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) - asks the configured model for one line per current chunk after a person confirms the paid run, saves each completed call for restart, and replaces the final file only when all chunks succeed. It does not load an index or run an eval. Contracts: its docstrings.
 
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) — the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
 
@@ -1438,7 +1449,7 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a checked draft beside all available chunks and tool results using a separate model client and the request recorder. `answer.py` calls it and routes the returned verdict. It names an invented verdict separately from invalid JSON, checks cited ids, and returns the capped critique with usage and truncation fields. See [answer reviewer in the graph](#answer-reviewer-in-the-graph). Contracts: its docstrings.
 
-- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `eval.py`, `judge.py`, and `chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
+- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient`; `cli.py`, `app.py`, `offline/eval.py`, `offline/judge.py`, and `offline/chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
 
 - [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - loads one named prompt file from the package, rejects missing or unknown fields, and escapes ordinary values before inserting them. Contracts: its docstrings.
 
@@ -1448,13 +1459,13 @@ Exact contracts remain in docstrings.
 
 - [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the write-approval proposal records, plus the shared JSONL case-id loader. The self-improvement loop's shapes live in `improvement_loop/schema.py`, not here. Contracts: its docstrings.
 
-- [`src/deploydesk/cited_chunks.py`](../src/deploydesk/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and marks agent citations. Contracts: its docstrings.
+- [`src/deploydesk/offline/cited_chunks.py`](../src/deploydesk/offline/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and marks agent citations. Contracts: its docstrings.
 
-- [`src/deploydesk/evidence.py`](../src/deploydesk/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
+- [`src/deploydesk/offline/evidence.py`](../src/deploydesk/offline/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
 
-- [`src/deploydesk/eval.py`](../src/deploydesk/eval.py) - loads and grades labeled JSONL cases, including closed regression labels when requested. It also collects tagged, question-only cases for later human adjudication without grading them. Both use the same paid answer path and index checks. Labeled reports retain full candidate-pool ranks and compare matching earlier scores; adjudication reports retain answers and joined fixture values under separate filenames. Contracts: its docstrings.
+- [`src/deploydesk/offline/eval.py`](../src/deploydesk/offline/eval.py) - loads and grades labeled JSONL cases, including closed regression labels when requested. It also collects tagged, question-only cases for later human adjudication without grading them. Both use the same paid answer path and index checks. Labeled reports retain full candidate-pool ranks and compare matching earlier scores; adjudication reports retain answers and joined fixture values under separate filenames. Contracts: its docstrings.
 
-- [`src/deploydesk/judge.py`](../src/deploydesk/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review of the escalation, retrieved-text, and tool checks. It renders human-label rates only when the caller supplies them. It never calls the answer graph. The loop's answer-meaning check lives in `improvement_loop/judge.py`. Contracts: its docstrings.
+- [`src/deploydesk/offline/judge.py`](../src/deploydesk/offline/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review of the escalation, retrieved-text, and tool checks. It renders human-label rates only when the caller supplies them. It never calls the answer graph. The loop's answer-meaning check lives in `improvement_loop/judge.py`. Contracts: its docstrings.
 
 - [`improvement_loop/diagnose.py`](../improvement_loop/diagnose.py) - classifies one saved eval failure from trace, code, and judge fields. It does not call a model or the answer graph. Contracts: its docstrings.
 
@@ -1472,7 +1483,7 @@ Exact contracts remain in docstrings.
 
 - [`improvement_loop/judge.py`](../improvement_loop/judge.py) - runs the agent's base judge for a closing case, then adds one paid check of whether the recorded answer meets the reviewer's required sentence. A person runs it. Contracts: its docstrings.
 
-- [`src/deploydesk/validation.py`](../src/deploydesk/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
+- [`src/deploydesk/offline/validation.py`](../src/deploydesk/offline/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
 
 - [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
 
@@ -1532,6 +1543,7 @@ The diagrams show structure; these records explain the choices behind it.
   [provider registry](adr/0022-runtime-model-provider-registry.md), and
   [packaged prompts](adr/0038-packaged-prompts-and-default-escaping.md).
 - **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),
+  [offline command package](adr/0039-offline-commands-inside-agent-package.md),
   [case views](adr/0023-proposal-intent-and-case-views.md),
   [planner review](adr/0024-planner-prompt-and-plan-review.md),
   [returned patch checks](adr/0025-implementer-branch-and-return-check.md),

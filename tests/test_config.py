@@ -223,6 +223,23 @@ def test_project_root_from_prefers_cwd_with_data_for_installed_container(
     assert project_root_from(Path("/usr/local/lib/python3.12/site-packages/deploydesk/config.py")) == tmp_path
 
 
+def test_project_root_from_finds_data_above_offline_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Find checkout data when an offline command runs outside the checkout directory."""
+    checkout = tmp_path / "checkout"
+    (checkout / "data" / "corpus").mkdir(parents=True)
+    (checkout / "data" / "fixtures").mkdir(parents=True)
+    module = checkout / "src" / "deploydesk" / "offline" / "eval.py"
+    module.parent.mkdir(parents=True)
+    module.touch()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    assert project_root_from(module) == checkout
+
+
 def test_load_local_env_supports_export_prefix_for_unset_variable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

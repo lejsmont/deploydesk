@@ -12,15 +12,7 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-import deploydesk.chunk_summaries as summary_module
-from deploydesk.chunk_summaries import (
-    DEFAULT_CHUNK_SUMMARIES_PATH,
-    PaidChunkSummaryGenerationNotConfirmedError,
-    _one_line_summary,
-    chunk_summary_checkpoint_path,
-    main,
-    write_model_chunk_summaries,
-)
+import deploydesk.offline.chunk_summaries as summary_module
 from deploydesk.chunk_summary_file import (
     ChunkSummaryFileError,
     ChunkSummaryRecord,
@@ -33,10 +25,18 @@ from deploydesk.chunk_summary_file import (
 from deploydesk.config import LLMSettings
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
 from deploydesk.llm import LLMTruncationError
+from deploydesk.offline.chunk_summaries import (
+    DEFAULT_CHUNK_SUMMARIES_PATH,
+    PaidChunkSummaryGenerationNotConfirmedError,
+    _one_line_summary,
+    chunk_summary_checkpoint_path,
+    main,
+    write_model_chunk_summaries,
+)
 from deploydesk.retrieval.store import ChunkRecord
 from tests.retrievable_text import assert_no_editorial_metadata
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 EVAL_CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 README = PROJECT_ROOT / "README.md"
 SUMMARY_ADR = PROJECT_ROOT / "docs" / "adr" / "0019-chunk-summary-retrieval.md"
@@ -291,7 +291,7 @@ def test_summary_cut_off_reply_retries_larger_and_preserves_completed_work(
     client = _ScriptedSummaryClient(["First complete summary.", LLMTruncationError("cut off"), retry_outcome])
     kwargs = dict(corpus_dir=corpus_dir, output_path=output_path, client=client,
                   model="test-model", paid_api_confirmed=True)
-    caplog.set_level("INFO", logger="deploydesk.chunk_summaries")
+    caplog.set_level("INFO", logger="deploydesk.offline.chunk_summaries")
     if isinstance(retry_outcome, Exception):
         with pytest.raises(RuntimeError, match="model call failed"):
             write_model_chunk_summaries(**kwargs)
@@ -924,7 +924,7 @@ def test_one_line_summary_rejects_blank_model_reply() -> None:
 def test_src_summary_shim_exposes_package_main() -> None:
     """Assert ``python -m src.summarize_chunks`` reaches the package command."""
 
-    shim_path = Path(__file__).resolve().parents[1] / "src" / "summarize_chunks.py"
+    shim_path = Path(__file__).resolve().parents[2] / "src" / "summarize_chunks.py"
     spec = importlib.util.spec_from_file_location("summary_command_shim", shim_path)
     assert spec is not None
     assert spec.loader is not None

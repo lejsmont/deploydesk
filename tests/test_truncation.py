@@ -11,7 +11,6 @@ import pytest
 
 from deploydesk.answer import answer_with_trace
 from deploydesk.config import configured_llm_truncation_max_output_tokens
-from deploydesk.eval import EvalCase, load_case_results, run_evaluations, write_results
 from deploydesk.llm import (
     AnthropicLLMClient,
     LLMClient,
@@ -20,6 +19,7 @@ from deploydesk.llm import (
     OpenAILLMClient,
 )
 from deploydesk.obs import log_request_trace
+from deploydesk.offline.eval import EvalCase, load_case_results, run_evaluations, write_results
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
 
@@ -157,7 +157,7 @@ def test_graph_two_cut_off_replies_keep_handoff_reason_in_saved_case_and_logs(
     assert log["model_calls"]["repair"]["expanded_reply_calls"] == 1
 
     # why: Use the eval writer with the actual graph result, without generating a measurement.
-    monkeypatch.setattr("deploydesk.eval.answer_with_trace", Mock(return_value=run))
+    monkeypatch.setattr("deploydesk.offline.eval.answer_with_trace", Mock(return_value=run))
     case = EvalCase(id="cut-off", category="answerable", question="What is the policy?",
                     expected_docs=["policy"], expects_escalation=False)
     report = run_evaluations([case], runners=["product_mock"], chroma_dir=tmp_path / "chroma")

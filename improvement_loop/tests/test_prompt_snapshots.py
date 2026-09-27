@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from deploydesk import answer, chunk_summaries, judge
+from deploydesk import answer
+from deploydesk.offline import chunk_summaries, judge
 from improvement_loop import judge as loop_judge
 from improvement_loop.tests.prompt_snapshot_cases import serialized_prompt_cases
 

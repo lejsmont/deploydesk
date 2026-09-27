@@ -1,10 +1,10 @@
 """Loop-owned judge that closes answer-meaning regression cases.
 
-The agent's judge (``deploydesk.judge``) scores escalation direction, retrieved-text
+The agent's judge (``deploydesk.offline.judge``) scores escalation direction, retrieved-text
 support, and tool support. Closing an answer-meaning case needs one more check the
 agent's judge no longer carries: whether the recorded answer meets the reviewer's
 required sentence. This module adds that check without putting any loop code back into
-``deploydesk.judge``: it reuses the agent's judge for the base checks and the agent's
+``deploydesk.offline.judge``: it reuses the agent's judge for the base checks and the agent's
 model client for the added check, then writes one ``LoopJudgeResult`` per case for
 ``improve close --after-judge`` to read.
 
@@ -24,13 +24,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from deploydesk.judge import (
+from deploydesk.llm import LLMClient, LLMResponseError, build_llm_client
+from deploydesk.offline.judge import (
     JudgeClientFactory,
     extract_json_object,
     judge_configuration,
     run_judgments,
 )
-from deploydesk.llm import LLMClient, LLMResponseError, build_llm_client
 from deploydesk.prompting import render_prompt
 from deploydesk.schema import CaseResult, load_case_results
 from improvement_loop.improve import pending_reviewer_requirement

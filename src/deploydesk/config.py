@@ -149,6 +149,10 @@ def project_root_from(module_file: Path) -> Path:
     cwd = Path.cwd()
     if (cwd / "data" / "corpus").is_dir() and (cwd / "data" / "fixtures").is_dir():
         return cwd
+    # why: Offline modules now sit one directory deeper than request modules.
+    for parent in module_file.resolve().parents:
+        if (parent / "data" / "corpus").is_dir() and (parent / "data" / "fixtures").is_dir():
+            return parent
     return module_file.resolve().parents[2]
 
 

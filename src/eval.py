@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from deploydesk.eval import main
+from deploydesk.offline.eval import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

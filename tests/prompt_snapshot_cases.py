@@ -11,7 +11,8 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 from uuid import UUID
 
-from deploydesk import answer, chunk_summaries, judge, reviewer
+from deploydesk import answer, reviewer
+from deploydesk.offline import chunk_summaries, judge
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Answer, CaseResult, Citation
 from deploydesk.tools import ToolResult
