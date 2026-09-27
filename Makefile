@@ -18,7 +18,7 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-pgvector stop-pgvector migrate-governance migrate-pgvector eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan
+.PHONY: test test-pgvector stop-pgvector migrate-governance eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan
 
 # why: Both gates compare exact prompt text; write both reviewed files together.
 record-prompts:
@@ -31,16 +31,11 @@ test:
 migrate-governance:
 	$(PYTHON) -m src.governance
 
-migrate-pgvector:
-	$(PYTHON) -m src.migrate_pgvector
-
 test-pgvector:
 	docker compose --project-name $(PGVECTOR_COMPOSE_PROJECT) up --detach --wait db
 	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.governance
 	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m pytest -q -m requires_database_url
 	EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.ingest
-	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.migrate_pgvector
-	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.migrate_pgvector
 	EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.eval --runner product_mock --report --report-dir $(PGVECTOR_REPORT_DIR)
 
 stop-pgvector:

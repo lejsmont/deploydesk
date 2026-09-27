@@ -300,7 +300,7 @@ A C4 container is a separately runnable program or database. It does not have to
 
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
-| Index and database preparation | Policy loader, summary writer, governance setup, pgvector migration | Search index, checked summary lines, database tables |
+| Index and database preparation | Policy loader, summary writer, governance setup | Search index, checked summary lines, database tables |
 | Evaluation and human review | Evaluation runner, saved-answer judge, human-label worksheet tool | Reports, per-case results, judge verdicts, human labels |
 | Improvement loop | Diagnosis, review decisions, plans, patch checks, measurements, case closure | Review history, proposed fixes, regression cases |
 
@@ -1242,8 +1242,8 @@ corpus happens before questions; a request searches the prepared index instead o
   ingestion may download it, but request-time embedding requires the cache to be present.
 - **Store implementations:** the loader writes Chroma or PostgreSQL. Both expose the retrieval
   types in `retrieval/store.py`; changing store selection does not create another answer path.
-- **Replacement labels:** every chunk keeps `status` and `replaced_by`. The pgvector migration
-  adds these columns to older search tables; a fresh load creates them.
+- **Replacement labels:** every chunk keeps `status` and `replaced_by`. Every load creates
+  those two columns in the PostgreSQL search table.
 - **Load identity:** mode, model, time, optional summary file, and hash are recorded beside the
   Chroma index or in the PostgreSQL one-row load table.
 - **Matching settings:** a change of embedding mode/model requires a matching new index and
@@ -1317,8 +1317,7 @@ sequenceDiagram
 
 - **Governance setup:** `governance.py` invokes the proposal/audit schema setup before saving an
   action. Request handling does not create those tables.
-- **Search-table upgrades:** `pgvector_migration.py` upgrades an existing table. Ingestion itself
-  replaces the policy contents; it is not a harmless readiness probe.
+- **Search loading:** ingestion replaces the policy contents; it is not a harmless readiness probe.
 - **Image build:** installs the package, downloads the local embedding model to
   `/app/.fastembed`, and creates the image-local Chroma index with that model and the checked
   summary lines. A later process starts the API; building the image does not start a server.
@@ -1337,7 +1336,7 @@ sequenceDiagram
   participant Image as application image
   participant Runtime as Docker or Cloud Run
   participant API as Uvicorn and FastAPI
-  Note over Developer: governance.py creates action tables before use<br/>src/migrate_pgvector.py calls pgvector_migration.py<br/>for older search tables
+  Note over Developer: governance.py creates action tables before use
   Developer->>Build: build from the Dockerfile
   Build->>Image: copy src and synthetic data, install package
   Build->>Image: download the local embedding model into its runtime cache
@@ -1427,8 +1426,6 @@ offline module or a new request module that no entry command reaches.
 
 - [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the PostgreSQL chunk table and one-row load table, replaces both on each load, reads stored chunks and load details, and converts distances to scores. Contracts: its docstrings.
 
-- [`src/deploydesk/pgvector_migration.py`](../src/deploydesk/pgvector_migration.py) - runs the explicit Postgres label migration outside request handling. It does not load documents or answer questions. Contracts: its docstrings.
-
 - [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, adds the adopted lines to local-embedding loads unless asked not to, embeds the result, writes it to the selected store, and records each Chroma or PostgreSQL load where that store keeps its record. Hash-mode loads stay plain when no summary file is named. Contracts: its docstrings.
 
 - [`src/deploydesk/chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) - owns the adopted file path and reads and writes its source record, one-line summaries, and current-text hashes. It imports no language-model client. Contracts: its docstrings.
@@ -1500,8 +1497,6 @@ offline module or a new request module that no entry command reaches.
 - [`src/summarize_chunks.py`](../src/summarize_chunks.py) - keeps the human-run `python3 -m src.summarize_chunks` command pointed at the package summary command. Contracts: its docstring.
 
 - [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
-
-- [`src/migrate_pgvector.py`](../src/migrate_pgvector.py) - keeps the operator's `python3 -m src.migrate_pgvector` command pointed at the package migration command. Contracts: its docstring.
 
 ## Decision records and further reading
 

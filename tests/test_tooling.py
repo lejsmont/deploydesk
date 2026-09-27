@@ -36,7 +36,6 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     for target in (
         "test",
         "migrate-governance",
-        "migrate-pgvector",
         "eval-live",
         "lint",
         "typecheck",
@@ -54,7 +53,6 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
         "\t$(PYTHON) -m improvement_loop.improve regression"
     ) in makefile
     assert "migrate-governance:\n\t$(PYTHON) -m src.governance" in makefile
-    assert "migrate-pgvector:\n\t$(PYTHON) -m src.migrate_pgvector" in makefile
     assert (
         "eval-live:\n\tEMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval "
         '--runner product_live --report --dataset "$(EVAL_DATASET)"'
@@ -126,10 +124,6 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
         "$(PYTHON) -m src.eval --runner product_mock --report "
         "--report-dir $(PGVECTOR_REPORT_DIR)"
     ) in makefile
-    assert "DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.migrate_pgvector" in makefile
-    pgvector_recipe = makefile.split("test-pgvector:\n", maxsplit=1)[1].split("\n\n", maxsplit=1)[0]
-    assert pgvector_recipe.count("$(PYTHON) -m src.migrate_pgvector") == 2
-    assert pgvector_recipe.index("src.migrate_pgvector") < pgvector_recipe.index("src.eval")
 
 
 def test_readme_documents_quality_gate_commands() -> None:

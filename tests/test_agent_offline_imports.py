@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / "deploydesk"
-ENTRY_MODULES = {"app", "cli", "ingest", "governance", "pgvector_migration"}
+ENTRY_MODULES = {"app", "cli", "ingest", "governance"}
 
 
 def _module_imports(source: str, module_name: str) -> set[str]:

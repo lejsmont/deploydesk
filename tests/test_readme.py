@@ -256,7 +256,6 @@ def test_readme_says_improve_scan_needs_a_single_runner_result_file() -> None:
     assert "DEPLOYDESK_LLM_MODEL" in text
     assert "LLM_API_KEY" in text
     assert "python3 -m src.governance" in text
-    assert "python3 -m src.migrate_pgvector" in text
     assert "python3 -m src.cli --approve <id> --actor billing-ops" in text
     assert "python3 -m src.cli --reject <id> --actor billing-ops" in text
 

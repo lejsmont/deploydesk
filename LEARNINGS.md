@@ -2243,3 +2243,15 @@ walking parent directories so an offline command also works when started elsewhe
 A source test now fails if request code imports an offline module or if a new request
 module has no caller from the entry commands. The 243 saved prompts stayed unchanged.
 See [ADR-0039](docs/adr/0039-offline-commands-inside-agent-package.md).
+
+
+## 2026-09-27 — Reload policy rows to apply replacement labels
+
+Context: the pgvector label migration only added `status` and `replaced_by` columns.
+Existing rows received the default `active` status, so the replacement rule still
+needed a corpus reload. `src.ingest` recreates the search table and writes both
+labels from the current documents.
+
+Lesson: when loading recreates the table, reload the documents instead of running
+a column upgrade. Once every old table has been reloaded, delete the upgrade
+command and its tests.

@@ -263,17 +263,7 @@ VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:
 
 This wipes and refills the index each time you run it.
 
-**Step 6.** Upgrade an existing Postgres search table with the replacement
-labels. The command is safe to run again:
-
-```bash
-DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python3 -m src.migrate_pgvector
-```
-
-Fresh ingestion creates these columns too, so this step is mainly for a table
-created by an older version.
-
-**Step 7.** Start the server:
+**Step 6.** Start the server:
 
 ```bash
 VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk uvicorn src.app:app --reload
@@ -281,7 +271,7 @@ VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:
 
 It's now serving at `http://localhost:8000`.
 
-**Step 8.** In a second terminal, check it's alive and ask a question:
+**Step 7.** In a second terminal, check it's alive and ask a question:
 
 ```bash
 curl --fail http://localhost:8000/health
@@ -292,7 +282,7 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
 
-**Step 9 (optional).** Try the approval workflow. Ask something that requests an
+**Step 8 (optional).** Try the approval workflow. Ask something that requests an
 action rather than information. Instead of doing it, the agent saves a request
 and returns its id:
 
@@ -402,7 +392,6 @@ Postgres separately, then set up and fill it before starting the container:
 ```bash
 DATABASE_URL=<your-postgres-url> python3 -m src.governance
 EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 -m src.ingest
-DATABASE_URL=<your-postgres-url> python3 -m src.migrate_pgvector
 ```
 
 Then set `VECTOR_STORE=pgvector` and `DATABASE_URL` in the `.env` file you pass
@@ -480,14 +469,13 @@ credentials from option 2b:
 ```bash
 DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.governance
 EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.ingest
-DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.migrate_pgvector
 ```
 
 Keep the password out of your shell history where you can — read it from a
 secret manager rather than typing it inline.
 
-You can re-run these commands later. The governance and pgvector migration
-commands are safe to repeat; ingestion replaces the documents, which is what
+You can re-run these commands later. The governance command is safe to repeat;
+ingestion replaces the documents, which is what
 you want when the policy corpus changes.
 
 **Step 3.** Check the deployed service. Anyone with the right cloud permissions
@@ -1655,7 +1643,6 @@ A quick reference for every command mentioned above.
 | `python3 -m src.summarize_chunks --confirm-paid-api` | Human-only paid command that writes the checked chunk-summary data file. |
 | `python3 -m src.ingest` | Wipes and refills the search store. Chroma and PostgreSQL with `EMBEDDINGS=local` use the adopted summary file by default; hash mode stays plain. Add `--no-chunk-summaries` for plain chunks or `--chunk-summaries <path>` for another complete file. |
 | `python3 -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
-| `python3 -m src.migrate_pgvector` | Adds the replacement-label columns to an existing Postgres search table. Safe to run repeatedly after ingestion has created the table. |
 | `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
 | `python3 -m src.cli "<question>"` | Asks one question and prints the answer, citations, and trace |
 | `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |

@@ -28,10 +28,6 @@ IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 MAX_PGVECTOR_TABLE_NAME_LENGTH = 48
 
 
-class PgvectorSchemaMigrationError(RuntimeError):
-    """Raised when the existing pgvector table cannot receive its labels."""
-
-
 class PsycopgConnection(Protocol):
     """The few connection methods the pgvector adapter needs."""
 
@@ -240,53 +236,6 @@ class PgvectorVectorStore:
             vector_store=cast(VectorStoreName, str(row[5])),
             loaded_at=row[6],
         )
-
-    def migrate_schema(self) -> None:
-        """Add replacement labels to an existing pgvector table; safe to repeat.
-
-        Raises:
-            PgvectorSchemaMigrationError: If ingestion has not created the table.
-        """
-
-        with self._connect() as connection:
-            table = connection.execute(
-                "SELECT to_regclass(%s)",
-                (self._table_name,),
-            ).fetchone()
-            if table is None or table[0] is None:
-                raise PgvectorSchemaMigrationError(
-                    f"pgvector table {self._table_name!r} has not been ingested"
-                )
-            connection.execute(
-                f"""
-                ALTER TABLE {self._table_name}
-                ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'
-                """
-            )
-            connection.execute(
-                f"""
-                ALTER TABLE {self._table_name}
-                ADD COLUMN IF NOT EXISTS replaced_by text
-                """
-            )
-            constraint_name = f"{self._table_name}_status_check"
-            connection.execute(
-                f"""
-                DO $$
-                BEGIN
-                    IF NOT EXISTS (
-                        SELECT 1
-                        FROM pg_constraint
-                        WHERE conname = '{constraint_name}'
-                          AND conrelid = '{self._table_name}'::regclass
-                    ) THEN
-                        ALTER TABLE {self._table_name}
-                        ADD CONSTRAINT {constraint_name}
-                        CHECK (status IN ('active', 'replaced'));
-                    END IF;
-                END $$;
-                """
-            )
 
     def _ensure_schema(self, connection: PsycopgConnection, embedding_dimension: int) -> None:
         connection.execute("CREATE EXTENSION IF NOT EXISTS vector")

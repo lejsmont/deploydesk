@@ -450,14 +450,12 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/retrieval/chroma_store.py",
         "../src/deploydesk/retrieval/pgvector_store.py",
         "../src/deploydesk/retrieval/store.py",
-        "../src/deploydesk/pgvector_migration.py",
         "../src/deploydesk/tools.py",
         "../src/deploydesk/schema.py",
         "../src/app.py",
         "../src/governance.py",
         "../src/ingest.py",
         "../src/summarize_chunks.py",
-        "../src/migrate_pgvector.py",
         "../src/judge.py",
         "../src/validate.py",
     ):
@@ -550,12 +548,11 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
     }
     modules = list((PROJECT_ROOT / "src/deploydesk").rglob("*.py"))
     modules += list((PROJECT_ROOT / "improvement_loop").glob("*.py"))
-    # why: Package markers carry no workflow. Command shims are covered by source links,
-    # except the migration entry point retained from the original diagram check.
+    # why: Package markers carry no workflow. Command shims are covered by source links.
     expected = {
         path.relative_to(PROJECT_ROOT).as_posix() for path in modules
         if path.name != "__init__.py"
-    } | {"src/migrate_pgvector.py"}
+    }
     reference = _section(_doc_text(), "Module reference")
     assert "../src/deploydesk/reviewer.py" in reference
     assert "answer.py` calls it" in reference
