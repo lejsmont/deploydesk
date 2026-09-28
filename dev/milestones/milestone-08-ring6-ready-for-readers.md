@@ -62,7 +62,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **[agree]** Walkthrough host: an unlisted video link.
 - **[agree]** T14 in or out.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-adr.md`, `dev/skills/write-readme.md`, `dev/skills/update-architecture.md`, `docs/threat-model.md`, the Ring 3 write-approval ADRs and this file in the implementer. One task = one coherent unit. **T0 → T1 first.** **T2 before T3, always** — the prompts are recorded before anything moves. **Pass 1 (T4, T5) runs after T3 and before T7 builds on the tool layer.** **Pass 2 (T12) runs only once every document it reads is final**, and T13 records after it.
+> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-adr.md`, `dev/skills/write-readme.md`, `dev/skills/update-architecture.md`, `docs/threat-model.md`, the Ring 3 write-approval ADRs and this file in the implementer. One task = one coherent unit. **T0 → T1 first.** **T2 before T3, always** — the prompts are recorded before anything moves. **Pass 1 (T4, T5, T5a) runs after T3 and before T7 builds on the tool layer.** **Pass 2 (T12) runs only once every document it reads is final**, and T13 records after it.
 
 ---
 
@@ -214,6 +214,23 @@ The two review passes and the cold-reader test are where that is checked rather 
   Both review passes and their decisions are in `dev/reviews/2026-09-25-code.md`.
 
 ### Changes a reader will see
+
+- [ ] **T5a — Output text says what it means, not which ring or task added it**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: T5 removed ring and task numbers from comments and docstrings, but 11 strings the program prints or saves still carry them, and one is no longer true. A reader who runs `--baseline` on a request to change an account reads "Ring 1 is read-only"; a new eval report says judging meaning "is deferred to Ring 4", although the offline judge now grades meaning. T5 could not change them because they change output; its review record lists them as a later task.
+  - Locked:
+    - **The 11 strings:** the baseline answer to a request to change an account (`answer.py`); the mock answer's "Ring 1 policy", and the report lines "deferred to Ring 4" and "T4b adoption measure" (`offline/eval.py`); "moved to T3c" (`offline/judge.py`); the label-file errors naming T3b and T3c, and "predates the T3c rename" (`offline/validation.py`); and "not allowed in Ring 1" (`tools.py`).
+    - **Each says what is true now,** not a reworded copy of the old claim. Label files are "older cited-text labels" and "evidence labels", the names T5 settled on.
+    - **Output text only.** No decision, route, label, score or prompt changes. Reports and results already committed under `evals/` are records and are not rewritten; only output written from now on changes.
+    - **Before T7.** The MCP server returns tool errors to its client, so "not allowed in Ring 1" must not reach one.
+    - **The check covers strings too.** T5's plain-language test is extended to string literals in `src/`, because this class appeared more than three times.
+    - A test that matches a changed message changes in the same commit.
+  - Done when (each asserted):
+    - [ ] the plain-language test rejects "Ring <number>" and task numbers in string literals under `src/`, seen failing on a planted string, and passes with all 11 rewritten
+    - [ ] `product_mock` and `baseline_extract` values unchanged, asserted by the existing eval test
+    - [ ] every recorded prompt unchanged — `make check` compares them byte for byte
+    - [ ] `make improvement-check` green
+    - [ ] committed
 
 - [ ] **T6 — Correct the one mislabelled case**
   - Tool: implementer + VS Code · reviewer: Claude Code.
@@ -391,6 +408,10 @@ The two review passes and the cold-reader test are where that is checked rather 
 - Watch: **a review fix that changes behavior is not a review fix.** It becomes its own task, with its own measurement.
 - Watch: **an MCP server cannot control what its client's model does with the text it returns.** Say so; do not imply otherwise.
 - 2026-__-__: …
+
+## Carried to the next milestone
+
+- **Split `src/deploydesk/offline/eval.py`.** T5 found it runs cases, grades them, writes reports, compares each report with the previous one and reads Git details — 2,091 lines and 80 functions. It is offline tooling that works and is tested, and a split changes no output, so this ring's reader-facing work comes first. The split keeps the names the loop imports (`run_evaluations`, `load_cases`, `EvalCase`, `LIVE_RUNNER`), updates ARCHITECTURE's module map in the same commit, and leaves both eval runners' values and every recorded prompt unchanged. Recorded in `dev/reviews/2026-09-25-code.md`.
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason
