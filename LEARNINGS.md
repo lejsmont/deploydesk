@@ -2284,3 +2284,20 @@ Lesson: keep model-reply extraction in `llm.py` and the escalation-direction rul
 in `schema.py`, where the callers can share them without importing one another.
 Use the existing label comparison function for both validation paths so a future
 change to disagreement counting has one implementation.
+
+
+## 2026-09-28 — Test each rule the code scan finds
+
+Context: the Claude Code pass removed 11 rules one at a time: the approval
+store's refusals, the write-tool allowlist at execution, the configured
+reviewer, the tool step limit, the eval regression flag, the judge's escalation
+labels, both validation comparisons, the health check's ready state, and the
+`--baseline` command. All 1350 tests still passed. The code scan had listed
+every one of those lines as unrun, and the first review pass sorted them as
+coverage nits.
+
+Lesson: a rule without a test that fails when the rule is removed is a gap even
+when coverage is high. Commit `8e83ff4` added tests for these rules. The
+write-tests skill now requires a failing test for each guard, limit, refusal,
+and outcome. The pre-publication review skill bars dismissing an unrun rule
+based on a line count.

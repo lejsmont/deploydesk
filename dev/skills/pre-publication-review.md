@@ -36,6 +36,8 @@ Use `blocker`, `should-fix`, or `nit`. Example:
 Before a person sorts tool suggestions, record each as `unsorted | path | tool claim |
 Decision: person checks in the review task`. The reason belongs on the line when the
 person assigns a severity and decides whether to fix it.
+An unrun line that refuses, limits, flags, or classifies is at least should-fix
+until a test fails without it; a line count is never the reason to skip one.
 
 Fix blockers and should-fix findings during the review, or record why a person
 declined each one. Fix a nit only when its file is already being edited. When the
