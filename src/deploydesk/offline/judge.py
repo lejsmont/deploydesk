@@ -1092,7 +1092,10 @@ def _render_escalation_validation_summary(
             f"{_case_ids_or_none(validation_summary.missing_judge_case_ids)}."
         )
     if include_definition_note:
-        lines.append("- The citation definitions differed, so that comparison moved to T3c.")
+        lines.append(
+            "- The human and judge definitions of citation support differed, so citation "
+            "support is compared only with evidence labels (retrieved text and tools)."
+        )
     return "\n".join(lines)
 
 

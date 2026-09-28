@@ -241,7 +241,7 @@ def assert_read_only_tool(tool_name: str) -> None:
     """
 
     if tool_name not in READ_ONLY_TOOL_ALLOWLIST:
-        raise ToolNotAllowedError(f"tool {tool_name!r} is not allowed in Ring 1")
+        raise ToolNotAllowedError(f"tool {tool_name!r} is not allowed as a read-only look-up")
 
 
 def assert_write_tool(tool_name: str) -> None:

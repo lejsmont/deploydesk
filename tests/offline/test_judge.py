@@ -413,7 +413,7 @@ def test_judge_report_renders_human_label_escalation_numbers_only_when_supplied(
     assert "5 of 25 disagree (20%)" in rendered
     assert "case-a, case-b, case-c" in rendered
     assert "case-d, case-e" in rendered
-    assert "The citation definitions differed" in rendered
+    assert "The human and judge definitions of citation support differed" in rendered
 
 
 def test_judge_report_says_when_an_evidence_metric_has_no_compared_cases() -> None:

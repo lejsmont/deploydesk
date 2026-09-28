@@ -650,10 +650,7 @@ class LabelBackedLLMClient:
         case = self._cases_by_question[question]
         citations = _prompt_citations_for_docs(prompt, case.expected_docs)
         if case.expects_escalation:
-            text = (
-                "This request needs escalation to a human billing specialist under the "
-                "DeployDesk Ring 1 policy."
-            )
+            text = "This request needs escalation to a human billing specialist."
         else:
             text = f"Grounded eval answer for {case.id}."
 
@@ -1516,7 +1513,10 @@ def _render_report(
     if _has_live_runner(report):
         lines.extend(
             [
-                "- `product_live` uses the same code-based checks as the mock runner with local embeddings and the configured live LLM; judging meaning is deferred to Ring 4.",
+                "- `product_live` uses the same code-based checks as the mock runner with "
+                "local embeddings and the configured live LLM; these checks do not read "
+                "what the answer means, so run `python3 -m src.judge` on the saved results "
+                "to grade that.",
                 "- Its cost estimate uses the provider token counts and current human-supplied per-million-token rates recorded above.",
             ]
         )
@@ -1677,7 +1677,8 @@ def _wanted_chunk_rank_lines(summary: WantedChunkRankSummary) -> list[str]:
     """Format rank means and coverage for a Markdown report."""
 
     return [
-        "- Per-case mean rank (the T4b adoption measure): "
+        "- Per-case mean rank (the measure used to adopt one-line chunk summaries, "
+        "ADR-0019): "
         f"{_mean_or_unavailable(summary.per_case_mean_rank)} across "
         f"{summary.fully_ranked_case_count}/{summary.chunk_labeled_case_count} "
         "chunk-labeled cases with every wanted rank.",

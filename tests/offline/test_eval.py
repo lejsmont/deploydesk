@@ -1433,7 +1433,7 @@ def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
     assert "data/chunk-summaries.jsonl` |" not in rendered
     assert "| Load extra file | `none` |" in rendered
     assert "| Load embedding model | `deploydesk-token-hash-v1` |" in rendered
-    assert "Per-case mean rank (the T4b adoption measure): " in rendered
+    assert "Per-case mean rank (the measure used to adopt one-line chunk summaries, ADR-0019): " in rendered
     assert f"{saved_summary.per_case_mean_rank:.6f}" in rendered
     assert "Per-chunk mean rank: " in rendered
     assert f"{saved_summary.per_chunk_mean_rank:.6f}" in rendered

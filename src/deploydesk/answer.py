@@ -301,8 +301,9 @@ def baseline_extract(
     if needs_escalation:
         # why: The baseline may explain policy context, but a request to change an account goes to a person.
         text = (
-            f"{text} Ring 1 is read-only, so this request needs escalation to a human "
-            "billing specialist before any account change is made."
+            f"{text} I can explain the policy but cannot change an account, so this "
+            "request needs escalation to a human billing specialist before any account "
+            "change is made."
         )
 
     answer = Answer(

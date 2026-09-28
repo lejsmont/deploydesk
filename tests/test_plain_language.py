@@ -397,3 +397,33 @@ def test_python_prose_names_behavior_without_milestone_numbers() -> None:
                         found.append(f"{path.relative_to(PROJECT_ROOT)}:{line + offset} — {text.strip()}")
 
     assert not found, "Name the behavior instead:\n" + "\n".join(found)
+
+
+def test_source_strings_name_behavior_without_milestone_numbers() -> None:
+    """Keep internal ring and task labels out of strings printed or saved by source code."""
+
+    found: list[str] = []
+    for path in sorted((PROJECT_ROOT / "src").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        docstrings = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        }
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                continue
+            if id(node) in docstrings:
+                continue
+            for offset, literal_line in enumerate(node.value.splitlines()):
+                if INTERNAL_MILESTONE_LABEL.search(literal_line):
+                    found.append(
+                        f"{path.relative_to(PROJECT_ROOT)}:{node.lineno + offset} — "
+                        f"{literal_line.strip()}"
+                    )
+
+    assert not found, "Name the behavior instead:\n" + "\n".join(found)

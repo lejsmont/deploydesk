@@ -792,8 +792,9 @@ def test_validation_sample_rejects_a_pre_t3c_judge_dump_with_a_clear_message(
     with pytest.raises(
         ValueError,
         match=(
-            "judge dump has no retrieved-text verdicts, so it predates the T3c rename "
-            rf"or every case failed: {re.escape(str(judge_path))}"
+            "judge dump has no retrieved-text verdicts, so it was written before the judge "
+            "recorded retrieved_text_supports_answer, or every case failed: "
+            rf"{re.escape(str(judge_path))}"
         ),
     ):
         write_validation_sample(
@@ -1414,7 +1415,10 @@ def test_validation_report_rejects_a_mixed_t3b_and_t3c_label_file(tmp_path: Path
         ],
     )
 
-    with pytest.raises(ValueError, match=rf"mixed T3b and T3c label file: {labels_path}"):
+    with pytest.raises(
+        ValueError,
+        match=rf"label file mixes older cited-text labels and evidence labels: {labels_path}",
+    ):
         validation_module.main(
             ["report", "--judge", str(judge_path), "--labels", str(labels_path)]
         )
@@ -1950,7 +1954,7 @@ def test_t3c_validation_publishes_both_evidence_rates_and_excludes_audit_cases(
     assert "rate-retrieved" in rendered
     assert "rate-tool" in rendered
     assert "Other verdict disagreements involving not_applicable: rate-retrieved." in rendered
-    assert "The citation definitions differed" not in rendered
+    assert "The human and judge definitions of citation support differed" not in rendered
     assert "| audit-case |" in rendered
 
 

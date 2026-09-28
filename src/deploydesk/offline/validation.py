@@ -324,9 +324,15 @@ def _label_rows_for_sample(
         for label in existing_labels
     ]
     if any(fields and fields != _T3C_FIELD_NAMES for fields in field_presence):
-        raise ValueError(f"existing label file has incomplete T3c fields: {labels_path}")
+        raise ValueError(
+            "existing label file has a row with only one of "
+            "retrieved_text_supports_answer and tool_supports_answer: "
+            f"{labels_path}"
+        )
     if any(field_presence) and not all(field_presence):
-        raise ValueError(f"mixed T3b and T3c label file: {labels_path}")
+        raise ValueError(
+            f"label file mixes older cited-text labels and evidence labels: {labels_path}"
+        )
 
     for label in existing_labels:
         for field_name in sorted(_T3C_FIELD_NAMES):
@@ -483,9 +489,15 @@ def _labels_have_t3c_fields(labels_path: Path) -> bool:
         _T3C_FIELD_NAMES.intersection(label.model_fields_set) for label in labels
     ]
     if any(fields and fields != _T3C_FIELD_NAMES for fields in field_presence):
-        raise ValueError(f"incomplete T3c fields in human label file: {labels_path}")
+        raise ValueError(
+            "human label file has a row with only one of "
+            "retrieved_text_supports_answer and tool_supports_answer: "
+            f"{labels_path}"
+        )
     if any(field_presence) and not all(field_presence):
-        raise ValueError(f"mixed T3b and T3c label file: {labels_path}")
+        raise ValueError(
+            f"label file mixes older cited-text labels and evidence labels: {labels_path}"
+        )
     return bool(field_presence) and all(field_presence)
 
 
@@ -904,8 +916,9 @@ def _load_judge_results_for_sampling(judge_path: Path) -> list[JudgeCaseResult]:
     ):
         # why: Old dumps and all-failed new dumps both have no retrieved-text value, so name that state before case selection misleads the user.
         raise ValueError(
-            "judge dump has no retrieved-text verdicts, so it predates the T3c rename "
-            f"or every case failed: {judge_path}"
+            "judge dump has no retrieved-text verdicts, so it was written before the judge "
+            "recorded retrieved_text_supports_answer, or every case failed: "
+            f"{judge_path}"
         )
     return judge_results
 

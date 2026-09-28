@@ -226,10 +226,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     - **The check covers strings too.** T5's plain-language test is extended to string literals in `src/`, because this class appeared more than three times.
     - A test that matches a changed message changes in the same commit.
   - Done when (each asserted):
-    - [ ] the plain-language test rejects "Ring <number>" and task numbers in string literals under `src/`, seen failing on a planted string, and passes with all 11 rewritten
-    - [ ] `product_mock` and `baseline_extract` values unchanged, asserted by the existing eval test
-    - [ ] every recorded prompt unchanged — `make check` compares them byte for byte
-    - [ ] `make improvement-check` green
+    - [x] the plain-language test rejects "Ring <number>" and task numbers in string literals under `src/`, seen failing on a planted string, and passes with all 11 rewritten — 2026-09-28: `make test` reported exactly 11 source-string hits before the edits; `.venv/bin/python -m pytest -q tests/test_plain_language.py::test_source_strings_name_behavior_without_milestone_numbers` failed on a planted `Ring 2` at `src/deploydesk/tools.py:245`, then passed after removal
+    - [x] `product_mock` and `baseline_extract` values unchanged, asserted by the existing eval test — 2026-09-28: `make check` passed `test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_plain`; `python3 -m src.eval --runner product_mock` reported 53 cases, 0.98 pass and retrieval, 1.00 grounding, citations, tools and escalation, and 0.00 hallucination
+    - [x] every recorded prompt unchanged — `make check` compares them byte for byte — 2026-09-28: `make check` passed, including the prompt snapshot tests
+    - [x] `make improvement-check` green — 2026-09-28: `make improvement-check` passed lint, mypy, loop tests and the regression command
     - [ ] committed
 
 - [ ] **T6 — Correct the one mislabelled case**
