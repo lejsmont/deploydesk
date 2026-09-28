@@ -195,7 +195,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] a person's decision on `pgvector_migration.py` is recorded: deleted with its shim, `migrate_schema`, Makefile lines, README steps and tests, or kept with a `# why:` naming the databases it serves — Decision: delete. No search table created before 2026-08-10 remains, because Cloud SQL's table was recreated on 2026-09-07 and 2026-09-19. Deleted the command, shim, store method and error, Makefile calls, README steps, and migration tests. `make check`: 1210 passed, 7 skipped, 18/18 diagrams; `make improvement-check`: 133 passed, regression cases none; `make test-pgvector`: 7 database tests passed and 53 `product_mock` cases scored 1.00; `make stop-pgvector`: passed (2026-09-27).
     - [x] committed
 
-- [ ] **T5 — Model review of the code, sorted and fixed**
+- [x] **T5 — Model review of the code, sorted and fixed**
   - Tool: two models as reviewers; implementer for the fixes · reviewer: Claude Code on each fix.
   - Why: judgment findings — wrong error handling, a module nobody can follow, a test that cannot fail — are what scripts miss.
   - Locked:
@@ -205,13 +205,13 @@ The two review passes and the cold-reader test are where that is checked rather 
     - **One class of fix per commit**, so the history reads "removed unused retry helper", not "review fixes".
     - A class of finding that recurs gets a check under the agreed sorting rule.
   - Done when (each asserted):
-    - [ ] every finding in `dev/reviews/<date>-code.md` carries a decision; no blocker or should-fix is left without one
-    - [ ] `product_mock` values unchanged, asserted by the existing tests
-    - [ ] each new check added for a recurring class is seen failing on the pattern it catches
-    - [ ] `make improvement-check` green in every commit that touches a module the loop imports — make improvement-check passed before 3f48493 and 15bfb85 (2026-09-27); T5 is still open.
-    - [ ] committed
+    - [x] every finding in `dev/reviews/<date>-code.md` carries a decision; no blocker or should-fix is left without one — `dev/reviews/2026-09-25-code.md` has no `unsorted` line; every blocker or should-fix names its commit or a recorded decision (Codex pass e576cc7, Claude Code pass in this commit)
+    - [x] `product_mock` values unchanged, asserted by the existing tests — `test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_plain` pins all nine values and passed in `make check` on every T5 commit; the `product_mock` run on the staged trees of a6ea0d1 and 8838b35 reported 53 cases, 0.98 pass, 0.98 retrieval, 1.00 grounding/citations/tools/escalation, 0.00 hallucination (2026-09-27)
+    - [x] each new check added for a recurring class is seen failing on the pattern it catches — `test_python_prose_names_behavior_without_milestone_numbers` (a16743c) failed on a planted "Ring 2" comment and passed once it was removed (2026-09-28). Rules no test could break got instruction changes in 41d1fe4; each test in 8e83ff4 failed when its rule was removed (2026-09-27).
+    - [x] `make improvement-check` green in every commit that touches a module the loop imports — passed before 3f48493, 15bfb85, a6ea0d1, 8838b35 and a16743c, the T5 commits that touch modules the loop imports (2026-09-27 and 2026-09-28)
+    - [x] committed — 3f48493, 15bfb85, ed769f5, 6275ff1, 8e83ff4, a6ea0d1, 8838b35, a16743c, 41d1fe4; Codex record e576cc7
 
-  Codex's T5 findings and decisions are in `dev/reviews/2026-09-25-code.md`. The maintainer is running the Claude Code pass; its findings still need sorting before the task box can close.
+  Both review passes and their decisions are in `dev/reviews/2026-09-25-code.md`.
 
 ### Changes a reader will see
 
