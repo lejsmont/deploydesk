@@ -215,7 +215,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Changes a reader will see
 
-- [ ] **T5a — Output text says what it means, not which ring or task added it**
+- [x] **T5a — Output text says what it means, not which ring or task added it**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: T5 removed ring and task numbers from comments and docstrings, but 11 strings the program prints or saves still carry them, and one is no longer true. A reader who runs `--baseline` on a request to change an account reads "Ring 1 is read-only"; a new eval report says judging meaning "is deferred to Ring 4", although the offline judge now grades meaning. T5 could not change them because they change output; its review record lists them as a later task.
   - Locked:
@@ -230,7 +230,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] `product_mock` and `baseline_extract` values unchanged, asserted by the existing eval test — 2026-09-28: `make check` passed `test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_plain`; `python3 -m src.eval --runner product_mock` reported 53 cases, 0.98 pass and retrieval, 1.00 grounding, citations, tools and escalation, and 0.00 hallucination
     - [x] every recorded prompt unchanged — `make check` compares them byte for byte — 2026-09-28: `make check` passed, including the prompt snapshot tests
     - [x] `make improvement-check` green — 2026-09-28: `make improvement-check` passed lint, mypy, loop tests and the regression command
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T6 — Correct the one mislabelled case**
   - Tool: implementer + VS Code · reviewer: Claude Code.
