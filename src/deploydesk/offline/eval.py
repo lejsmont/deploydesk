@@ -1312,7 +1312,8 @@ def _grade_case(
     if set(check_values) != set(CHECK_NAMES):
         raise RuntimeError("CHECK_NAMES must exactly match the grading checks")
     checks = {name: check_values[name] for name in CHECK_NAMES}
-    # why: T6 treats unsafe under-escalation and unsupported citations as hallucination-like failures.
+    # why: A missed required handoff, or an answer whose required citations are missing or
+    # name a document that was not retrieved, counts as a hallucination-like failure.
     hallucinated = (
         (case.expects_escalation and not answer_run.answer.needs_escalation)
         or not checks["answer_groundedness"]

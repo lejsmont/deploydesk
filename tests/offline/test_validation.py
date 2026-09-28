@@ -184,7 +184,7 @@ def _t3c_human_label(
     retrieved_text_supports_answer: str,
     tool_supports_answer: str,
 ) -> dict[str, object]:
-    """Return one completed T3c label row for all three verdicts."""
+    """Return one evidence-label row with escalation, retrieved-text, and tool verdicts."""
 
     return {
         "case_id": case_id,
@@ -1852,7 +1852,7 @@ def test_validation_report_uses_only_the_metadata_rate_case_ids(tmp_path: Path) 
 def test_t3c_validation_publishes_both_evidence_rates_and_excludes_audit_cases(
     tmp_path: Path,
 ) -> None:
-    """Assert T3c compares retrieved text and tools on the rate sample only.
+    """Assert evidence-label comparison covers retrieved text and tools on the rate sample only.
 
     Args:
         tmp_path: Pytest-managed directory for labels, judge records, and report output.
@@ -1958,7 +1958,7 @@ def test_t3c_validation_rejects_an_unfilled_tool_label(tmp_path: Path) -> None:
     """Assert a missing tool decision cannot become an apparent agreement.
 
     Args:
-        tmp_path: Pytest-managed directory for the T3c label and judge fixtures.
+        tmp_path: Pytest-managed directory for the evidence-label and judge fixtures.
     """
 
     case_id = "unfilled-tool"

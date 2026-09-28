@@ -1,8 +1,8 @@
 """Validated shapes for an answer, a trace, and a proposed account change.
 
-The schema module is intentionally small: Ring 1 needs typed, cited answers
-that downstream CLI, eval, and observability code can consume without knowing
-how answers were generated.
+It defines answer and trace records, proposal records, offline evaluation and
+judge records, and shared record-loading rules. Callers can use these records
+without knowing how answers were generated.
 """
 
 from __future__ import annotations
@@ -535,10 +535,10 @@ class JudgeValidationSummary:
     """All human comparisons used to qualify one offline judge pass.
 
     Attributes:
-        escalation: Existing T3b escalation comparison, carried unchanged.
-        retrieved_text: Retrieved-policy comparison for the T3c rate sample.
-        tool: Tool-result comparison for the T3c rate sample.
-        audit_results: Cases shown separately and excluded from both T3c rates.
+        escalation: Older escalation-only label comparison, carried unchanged.
+        retrieved_text: Retrieved-policy comparison for the evidence-label rate sample.
+        tool: Tool-result comparison for the evidence-label rate sample.
+        audit_results: Cases shown separately and excluded from both evidence-label rates.
     """
 
     escalation: EscalationValidationSummary

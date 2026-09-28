@@ -88,7 +88,7 @@ def _ranked_case_result(
 
 
 def test_default_eval_dataset_covers_required_buckets() -> None:
-    """Assert the Ring 1 dataset has enough labeled cases across all buckets."""
+    """Assert the billing-support dataset has enough labeled cases across all buckets."""
 
     cases = load_cases(DEFAULT_DATASET_PATH)
     categories = {case.category for case in cases}
@@ -127,7 +127,7 @@ def test_case_result_parses_legacy_tool_lookup_failure_reason() -> None:
 
 
 def test_chained_eval_case_requires_subscription_then_plan_policy() -> None:
-    """Assert the T3b eval case labels the account lookup and derived policy evidence."""
+    """Assert the chained account-lookup case labels its tool and derived policy evidence."""
 
     case = next(case for case in load_cases(DEFAULT_DATASET_PATH) if case.id == T3B_CHAINED_CASE_ID)
 
@@ -191,7 +191,7 @@ def test_corpus_injection_eval_case_retrieves_untrusted_and_policy_text(tmp_path
 
 
 def test_scale_eval_case_targets_unique_larger_team_policy_detail() -> None:
-    """Assert the T0 Scale case's gold chunk contains its distinguishing detail."""
+    """Assert the Scale-plan case's gold chunk contains the larger-team detail."""
 
     case = next(
         case

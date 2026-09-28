@@ -231,7 +231,7 @@ WRITE_TOOLS: dict[str, ToolFunction] = {
 
 
 def assert_read_only_tool(tool_name: str) -> None:
-    """Validate that a tool is allowed in Ring 1.
+    """Validate that a tool is on the answer graph's read-only look-up allowlist.
 
     Args:
         tool_name: Candidate tool name to validate.
@@ -358,7 +358,7 @@ def select_tool_calls(question: str) -> list[ToolCall]:
     invoice_ids = _unique_matches(INVOICE_ID_PATTERN, question)
     customer_ids = _unique_matches(CUSTOMER_ID_PATTERN, question)
 
-    # why: Ring 1 keeps tool selection auditable and eval-stable by requiring explicit fixture ids.
+    # why: Explicit fixture ids make selected look-ups auditable and repeatable in evaluations.
     if invoice_ids and any(term in normalized for term in INVOICE_TERMS):
         calls.extend(
             ToolCall(name="get_invoice", args={"invoice_id": invoice_id})

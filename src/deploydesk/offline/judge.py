@@ -950,7 +950,7 @@ def render_report_validation_summary(
     *,
     model: str,
 ) -> str:
-    """Render either the T3b escalation check or the complete T3c comparison."""
+    """Render either the older escalation-only check or the complete evidence-label comparison."""
 
     if isinstance(validation_summary, JudgeValidationSummary):
         return render_judge_validation_summary(validation_summary, model=model)

@@ -709,7 +709,7 @@ def test_checked_in_summary_source_matches_adr_and_readme() -> None:
 
 
 def test_t4b_corpus_size_claim_matches_current_documents_and_chunks() -> None:
-    """Assert the recorded T4b corpus size is derived from the current corpus."""
+    """Assert the recorded chunk-summary corpus size is derived from the current corpus."""
 
     expected = f"{len(load_corpus_chunks())} chunks across {len(load_corpus_docs())} documents"
     adr = " ".join(SUMMARY_ADR.read_text(encoding="utf-8").split())

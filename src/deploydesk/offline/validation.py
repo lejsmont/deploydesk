@@ -66,7 +66,9 @@ class _HumanLabel(BaseModel):
     escalation_note: str = ""
     retrieved_text_supports_answer: object = None
     tool_supports_answer: object = None
-    # why: Keep reading older label files from dates outside this repository; committed labels use T3c fields.
+    # why: Older cited-text labels record needs_escalation and cited_text_supports;
+    # committed evidence labels use retrieved_text_supports_answer and
+    # tool_supports_answer.
     cited_text_supports: object = None
 
 
@@ -131,7 +133,8 @@ def write_validation_sample(
         ValueError: If an input JSONL line is invalid or repeats a case id; the
             result filename has no leading date; the result dump cannot make 25
             cases; a selected case lacks its original question; an existing label
-            file has mixed schemas or a completed T3c evidence value; or a
+            file mixes older cited-text labels and evidence labels or has a completed
+            retrieved_text_supports_answer or tool_supports_answer value; or a
             supplied judge dump has no retrieved-text verdicts.
     """
 
@@ -288,12 +291,12 @@ def _label_rows_for_sample(
     *,
     selected_case_ids: Sequence[str],
 ) -> list[dict[str, object]]:
-    """Build new T3c rows without discarding existing escalation decisions.
+    """Build evidence-label rows without discarding existing escalation decisions.
 
     An old label file may contain completed escalation decisions and the retired
     citation verdict. The migration keeps the escalation decision and note for
     cases that remain selected, adds blank rows for new cases, and drops cases
-    that leave the selection. A completed T3c evidence value is never replaced
+    that leave the selection. A completed retrieved-text or tool-support value is never replaced
     or discarded by a fresh sample command.
     """
 
@@ -545,11 +548,11 @@ def calculate_judge_validation(
     labels_path: Path,
     allow_judge_hash_refresh: bool = False,
 ) -> JudgeValidationSummary:
-    """Compare T3c human evidence labels with one saved judge dump.
+    """Compare human evidence labels with one saved judge dump.
 
     Args:
         judge_path: JSONL verdicts written by the offline judge.
-        labels_path: T3c labels and their metadata sibling.
+        labels_path: Evidence labels and their metadata sibling.
         allow_judge_hash_refresh: Permit replacing only the recorded judge hash
             after every labelled case id has been checked.
 
@@ -708,7 +711,7 @@ def _load_human_labels(
     *,
     require_t3c: bool = False,
 ) -> list[_HumanLabel]:
-    """Load and validate completed T3b or T3c human decisions."""
+    """Load and validate completed older cited-text or evidence human decisions."""
 
     labels = load_case_id_records(labels_path, _HumanLabel, label="human label")
     for label in labels:
@@ -739,7 +742,7 @@ def _validate_human_label(label: _HumanLabel) -> None:
 
 
 def _validate_t3c_label(label: _HumanLabel) -> None:
-    """Reject an unfilled or unsupported T3c evidence decision."""
+    """Reject an unfilled or unsupported retrieved-text or tool-support decision."""
 
     if label.needs_escalation is None or type(label.needs_escalation) is not bool:
         raise ValueError(

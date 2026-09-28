@@ -1,4 +1,4 @@
-"""Behavior tests for the Ring 1 support-loop CLI."""
+"""Behavior tests for the grounded-answer and approval CLI."""
 
 from __future__ import annotations
 

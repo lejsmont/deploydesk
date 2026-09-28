@@ -42,6 +42,8 @@ GENERATED_CASE_VIEW = PROJECT_ROOT / "improvement_loop" / "data" / "loop" / "cas
 ITALIC_SPAN = re.compile(r"(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)")
 ADR_NUMBER = re.compile(r"^(\d{4})-")
 LEARNINGS_ENTRY_HEADING = re.compile(r"^## (?P<date>\d{4}-\d{2}-\d{2})(?:\s.*)?$")
+# why: AGENTS.md § Plain language requires comments and docstrings to describe the behavior, not an internal milestone label.
+INTERNAL_MILESTONE_LABEL = re.compile(r"\bRing \d+\b|\bT\d+[a-z]?\b")
 
 
 def _rule_section() -> str:
@@ -381,3 +383,17 @@ def test_every_file_names_the_concrete_thing() -> None:
             found.extend(_offences(prose, line, path))
 
     assert not found, "Say the concrete thing instead:\n" + "\n".join(found)
+
+
+def test_python_prose_names_behavior_without_milestone_numbers() -> None:
+    """Keep internal ring and task labels out of Python comments and docstrings."""
+
+    found: list[str] = []
+    for folder in ("src", "tests", "improvement_loop"):
+        for path in sorted((PROJECT_ROOT / folder).rglob("*.py")):
+            for line, prose in _python_prose(path):
+                for offset, text in enumerate(prose.splitlines()):
+                    if INTERNAL_MILESTONE_LABEL.search(text):
+                        found.append(f"{path.relative_to(PROJECT_ROOT)}:{line + offset} — {text.strip()}")
+
+    assert not found, "Name the behavior instead:\n" + "\n".join(found)

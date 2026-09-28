@@ -1,4 +1,4 @@
-"""Tests that pin the synthetic Ring 1 billing-support corpus contract."""
+"""Tests that pin the synthetic billing-support corpus and read-only scope."""
 
 import re
 from pathlib import Path
@@ -120,7 +120,7 @@ def test_corpus_docs_exclude_editorial_metadata() -> None:
 
 
 def test_discovery_brief_pins_read_only_scope_and_escalation() -> None:
-    """Assert the discovery brief preserves Ring 1 scope and escalation triggers."""
+    """Assert the discovery brief preserves read-only support scope and escalation triggers."""
 
     text = DISCOVERY_BRIEF.read_text(encoding="utf-8").lower()
     words = set(re.findall(r"[a-z-]+", text))

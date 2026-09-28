@@ -584,7 +584,7 @@ def test_configured_api_key_returns_env_value(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_configured_retrieve_k_defaults_to_ring_value(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Assert retrieval context size defaults to the existing Ring 1 value."""
+    """Assert retrieval context size defaults to eight chunks."""
 
     monkeypatch.delenv("RETRIEVE_K", raising=False)
 

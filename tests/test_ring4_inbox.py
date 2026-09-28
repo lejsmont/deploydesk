@@ -1,4 +1,4 @@
-"""Regression tests for the live-eval findings that define Ring 4 scope."""
+"""Regression tests for the live-eval findings left for the self-improvement loop."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ RING4_INBOX = PROJECT_ROOT / "dev" / "milestones" / "ring4-inbox-live-eval-findi
 
 
 def test_ring4_inbox_leaves_only_unshipped_live_eval_work_open() -> None:
-    """Assert completed publication and labelling work cannot be re-planned as Ring 4 scope."""
+    """Assert completed publication and labelling work is not listed as remaining work."""
 
     text = RING4_INBOX.read_text(encoding="utf-8")
 

@@ -76,7 +76,7 @@ class RequestCalls:
             Exception: The original client failure after recording available counts.
         """
 
-        # why: T1 checks only before a call; no thread or socket is cancelled during a reply.
+        # why: The deadline is checked only before a call; no thread or socket is cancelled during a reply.
         client_timeouts = getattr(client, "timeouts", None)
         timeouts = client_timeouts if isinstance(client_timeouts, LLMTimeoutSettings) else self.timeouts
         call_allowance_seconds = _call_allowance_seconds(timeouts)

@@ -219,7 +219,7 @@ def suppress_chroma_telemetry_logging() -> None:
         None. The Chroma telemetry logger level is raised to ``CRITICAL``.
 
     Assumes:
-        Product telemetry is not part of the Ring 1 local support-loop contract.
+        The local support loop does not promise product telemetry.
     """
 
     logging.getLogger(CHROMA_TELEMETRY_LOGGER).setLevel(logging.CRITICAL)

@@ -141,7 +141,7 @@ MIN_COVERAGE = 0.30
 MAX_BASELINE_SENTENCES = 4
 # why: The validator classifies this established citation-subset failure without adding a check.
 INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
-# why: Ring 3 allows one account lookup, one policy retrieval, and one further lookup at most;
+# why: One account lookup, one policy retrieval, and one further lookup fit within this limit;
 # this hard ceiling stays below LangGraph's recursion limit and makes runaway tool loops impossible.
 MAX_PLAN_STEPS = 3
 # why: The proposal says why approval is necessary without copying customer-provided request text into logs.
@@ -184,7 +184,8 @@ def answer_with_trace(
     question: str,
     *,
     client: LLMClient | None,
-    # why: The Ring 1 corpus is tiny; checking all current docs protects answer grounding from hash-vector noise.
+    # why: Eight chunks matches DEFAULT_RETRIEVE_K in config.py, measured on the frozen
+    # 53-case set. Re-run that set before changing this count.
     k: int = 8,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
@@ -243,7 +244,8 @@ def answer_with_trace(
 def baseline_extract(
     question: str,
     *,
-    # why: The Ring 1 corpus is tiny; checking all current docs gives the baseline the same context window.
+    # why: Eight chunks matches DEFAULT_RETRIEVE_K in config.py, measured on the frozen
+    # 53-case set. Re-run that set before changing this count.
     k: int = 8,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
@@ -297,7 +299,7 @@ def baseline_extract(
     cited_chunks = [chunk for _, chunk in grounded_sentences]
     text = " ".join(sentence for sentence, _ in grounded_sentences)
     if needs_escalation:
-        # why: Ring 1 may explain policy context, but any write-like request must go to a human.
+        # why: The baseline may explain policy context, but a request to change an account goes to a person.
         text = (
             f"{text} Ring 1 is read-only, so this request needs escalation to a human "
             "billing specialist before any account change is made."
@@ -1340,7 +1342,7 @@ def _validate_generated_answer(
     response = raw_response
     last_error: Exception | None = None
 
-    # why: Retrying malformed output keeps the existing model contract; it is not T3b iteration.
+    # why: Repairing malformed JSON uses model calls without spending another tool look-up step.
     for attempt in range(attempts):
         if isinstance(response, LLMTruncationError):
             if calls.expanded_reply_used or attempt + 1 == attempts:

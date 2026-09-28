@@ -429,7 +429,7 @@ def _ensure_governance_schema(connection: ProposalConnection) -> None:
         )
         """
     )
-    # why: T4a tables lack this lifecycle invariant, so the migration upgrades them once.
+    # why: Initial proposal tables lack the lifecycle status check, so the migration adds it once.
     connection.execute(
         f"""
         DO $$

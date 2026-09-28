@@ -1,4 +1,4 @@
-"""Behavior tests for Ring 1 read-only account tools."""
+"""Behavior tests for read-only subscription and invoice tools."""
 
 import json
 from datetime import date
@@ -218,7 +218,7 @@ def test_read_only_tool_old_as_of_fixture_record_raises_stale_error(
 
 
 def test_assert_read_only_tool_rejects_write_tool() -> None:
-    """Assert non-allowlisted write-like tools cannot run in Ring 1."""
+    """Assert the answer graph refuses a tool outside its read-only look-up allowlist."""
 
     with pytest.raises(ToolNotAllowedError, match="not allowed"):
         assert_read_only_tool("issue_refund")

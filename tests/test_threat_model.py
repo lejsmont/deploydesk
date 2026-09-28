@@ -118,7 +118,7 @@ def test_readme_security_section_links_to_the_threat_model() -> None:
 
 
 def test_threat_model_names_the_implementer_brief_and_pre_review_check_risks() -> None:
-    """Assert the two T5e execution paths remain visible in their OWASP rows."""
+    """Assert implementer-brief and pre-review checks remain visible in their OWASP rows."""
 
     threat_model = THREAT_MODEL.read_text(encoding="utf-8")
 

@@ -50,7 +50,7 @@ def _readme_run_result_findings(text: str) -> list[str]:
     in_saved_evidence = False
     for line_number, line in enumerate(text.splitlines(), start=1):
         if line.startswith("## "):
-            # why: T7 requests historical measurements only in this named section.
+            # why: The README permits historical measurements only under its Recorded measurements heading.
             in_saved_evidence = line == "## Recorded measurements"
         for case_id in case_ids:
             if case_id in line:

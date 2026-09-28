@@ -1,7 +1,7 @@
 """Retrieve ranked corpus chunks for billing support questions.
 
 This module embeds the query, asks a vector store for raw candidates, and
-reranks those candidates for Ring 1 grounded-answer workflows.
+reranks those candidates for grounded billing-support answers.
 """
 
 from __future__ import annotations

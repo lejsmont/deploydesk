@@ -134,7 +134,8 @@ every docstring and `# why:` comment in `src/` and `tests/`. No file is exempt.
   immutable, predicate, entailment, typed abstention, replace-on-ingest, append-only*. Say "at most three
   look-ups", "safe to run twice", "stops instead of guessing", "the history can't be edited
   afterwards".
-- Ring numbers are internal. A reader has no idea what Ring 2 is. Say what changed.
+- Ring and task numbers are internal. A reader has no idea what Ring 2 or T3c is.
+  Say what changed.
 - Test every sentence: could you say it out loud to a new hire without them asking a follow-up?
   If not, rewrite it. Shorter and plainer always wins.
 - `tests/test_plain_language.py` enforces this and reads the italic list above, so that list is
