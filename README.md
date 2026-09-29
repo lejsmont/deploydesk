@@ -696,6 +696,10 @@ groups: normal answerable questions, out-of-scope ones that should be handed
 off, ones needing an account look-up, and adversarial ones that try to trick the
 agent.
 
+Some labels were checked by a person against the evidence each answer had;
+[evals/datasets/README.md](evals/datasets/README.md) lists which one changed,
+which kept their label, and why.
+
 Count the current cases before running them:
 
 ```bash
@@ -1161,7 +1165,7 @@ results, then compare it with the saved run from before the change. Both runs us
 `evals/datasets/comparison_53.jsonl`, the fixed copy used for loop before/after numbers.
 Count its cases with `wc -l < evals/datasets/comparison_53.jsonl`; each case uses the paid
 agent calls described above. Ordinary agent evaluations continue to score
-`evals/datasets/ring1_cases.jsonl`, which may grow.
+`evals/datasets/ring1_cases.jsonl`, which may grow or have a label corrected.
 `EVAL_DATASET` selects a different input for `make eval-live`; it defaults to that growing file.
 
 ```bash

@@ -330,9 +330,9 @@ def test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_pl
         f"{baseline.escalation_precision:.2f}",
         f"{baseline.escalation_recall:.2f}",
         f"{baseline.hallucination_rate:.2f}",
-    ) == ("0.60", "0.98", "1.00", "0.94", "0.81", "0.77", "0.91", "0.48", "0.21")
+    ) == ("0.58", "0.98", "1.00", "0.94", "0.81", "0.75", "0.91", "0.45", "0.23")
     non_escalating_results = [result for result in product_results if not result.expects_escalation]
-    assert len(non_escalating_results) == 32
+    assert len(non_escalating_results) == 31
     assert all(not result.needs_escalation for result in non_escalating_results)
 
     default_report = run_evaluations(
