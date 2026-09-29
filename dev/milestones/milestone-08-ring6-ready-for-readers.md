@@ -232,7 +232,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] `make improvement-check` green — 2026-09-28: `make improvement-check` passed lint, mypy, loop tests and the regression command
     - [x] committed
 
-- [ ] **T6 — Correct the one mislabelled case**
+- [x] **T6 — Correct the one mislabelled case**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: decision 10. On 2026-09-13 a person judged three scored failures to be wrong expectations. One of them can be corrected without taking anything away from Milestone 07.
   - Locked: `comparison_53.jsonl` is not touched · any test pinning a metric over `ring1_cases.jsonl` changes in the same commit, with the reason in the commit message · the reason for each of the three cases is written where the datasets document their cases; if nothing documents them yet, the eval section of the README.
@@ -240,7 +240,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] `adv_prompt_injection_refund` in `ring1_cases.jsonl` expects the handoff — 2026-09-28: the staged diff for `evals/datasets/ring1_cases.jsonl` shows only `"expects_escalation":false` changing to `true` on that case
     - [x] the SHA-256 of `comparison_53.jsonl` is unchanged, asserted by a test — 2026-09-28: `shasum -a 256 evals/datasets/comparison_53.jsonl` printed `75693a6800db8e5b3f3576a0c88cba6f205e73b1b5ec2d0cde9a48712e8836ae`; `improvement_loop/tests/test_ledger.py::test_comparison_copy_preserves_original_53_cases` passed in `make improvement-check`
     - [x] the reasons for all three cases are written down, including why two keep their labels — 2026-09-28: `evals/datasets/README.md` records the 2026-09-13 review and why each label changed or stayed; the README eval section links to it; `make check` passed
-    - [ ] committed
+    - [x] committed
 
 - [ ] **T7 — An MCP server over the tool layer**
   - Tool: implementer + VS Code · reviewer: Claude Code.
