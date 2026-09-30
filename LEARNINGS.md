@@ -2301,3 +2301,41 @@ when coverage is high. Commit `8e83ff4` added tests for these rules. The
 write-tests skill now requires a failing test for each guard, limit, refusal,
 and outcome. The pre-publication review skill bars dismissing an unrun rule
 based on a line count.
+
+
+## 2026-09-29 — Keep MCP ticket calls on the proposal path
+
+Context: a local MCP client can choose a tool call without going through the answer
+graph. The graph already names the safe read tools and the reasons for a failed
+look-up, while PostgreSQL already saves pending ticket requests and their audit rows.
+
+Lesson: let the MCP server read the graph's tool allowlists and shared failure
+mapping, then call the same search and read functions. Its ticket tool calls only
+`create_pending` and stamps `source: mcp` in the creation audit row. An in-process
+client test checks the listed tools and rejected direct calls; a PostgreSQL test
+checks that the row stays pending with no execution event. ADR-0039 was already
+committed for the offline command package, so the MCP choice is ADR-0040.
+
+
+## 2026-09-29 — Keep completion and dependency checks honest
+
+Context: the MCP task was marked complete while its commit items were still open, and
+the milestone test was weakened to accept that state. The new Python lock file also
+had no command checking it after later dependency edits. Review caught both gaps.
+
+Lesson: leave a task's main box open until every required item is done; do not add a
+phrase that bypasses the milestone test. Run `uv lock --check` in `make check` and use
+`make lock` when project dependencies change. The MCP design decision is
+[ADR-0040](docs/adr/0040-local-mcp-proposals.md).
+
+
+## 2026-09-29 — Check raw stdout for stdio commands
+
+Context: the MCP client listed every tool even when `make mcp` printed its recipe
+before the protocol messages. The client ignored that extra line, so the test did
+not catch it.
+
+Lesson: close stdin and assert the command writes no bytes to stdout before a
+client connects. Keep the MCP version in its optional extra and let the development
+extra refer to it. Pin the lock checker in that same development extra so local and
+CI checks use the same version.

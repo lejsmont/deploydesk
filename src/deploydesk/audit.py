@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from deploydesk.schema import ProposalAuditEventType
@@ -55,6 +55,7 @@ def append_proposal_created(
     proposal_id: UUID,
     action: str,
     created_at: datetime,
+    source: Literal["mcp"] | None = None,
 ) -> None:
     """Append the initial audit event for a persisted pending proposal.
 
@@ -63,6 +64,7 @@ def append_proposal_created(
         proposal_id: Identifier of the newly created proposal.
         action: Allowlisted write-tool name recorded without request arguments.
         created_at: UTC timestamp shared with the proposal creation.
+        source: MCP origin when a local MCP client requested the proposal.
 
     Returns:
         None.
@@ -73,7 +75,7 @@ def append_proposal_created(
         proposal_id=proposal_id,
         event_type="proposal_created",
         created_at=created_at,
-        metadata={"action": action},
+        metadata={"action": action, **({"source": source} if source is not None else {})},
     )
 
 

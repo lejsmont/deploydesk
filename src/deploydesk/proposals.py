@@ -12,7 +12,7 @@ import logging
 import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
-from typing import Any, Protocol, cast
+from typing import Any, Literal, Protocol, cast
 from uuid import UUID, uuid4
 
 from deploydesk.audit import (
@@ -146,6 +146,7 @@ class PostgresProposalStore:
         action: str,
         args: dict[str, str],
         rationale: str,
+        source: Literal["mcp"] | None = None,
     ) -> Proposal:
         """Persist one pending proposal and a matching ``proposal_created`` event.
 
@@ -153,6 +154,7 @@ class PostgresProposalStore:
             action: Explicit write-tool name selected from the write allowlist.
             args: String-valued action arguments retained for later approval.
             rationale: Operator-facing reason human approval is required.
+            source: MCP origin when a local MCP client requested the proposal.
 
         Returns:
             Newly persisted proposal with a UUID and UTC creation time.
@@ -193,6 +195,7 @@ class PostgresProposalStore:
                     proposal_id=proposal.id,
                     action=proposal.action,
                     created_at=proposal.created_at,
+                    source=source,
                 )
         except Exception as exc:
             if _is_database_error(exc):

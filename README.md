@@ -35,6 +35,7 @@ on its own, so you don't need to read the others.
 | [2. Run the web API locally](#option-2--run-the-web-api-locally) | An HTTP server on your machine | Trying the real API |
 | [3. Run it in Docker](#option-3--run-it-in-docker) | The same server in a container | Checking the container build |
 | [4. Run it on Google Cloud Run](#option-4--run-it-on-google-cloud-run) | A private cloud service | Deploying it for real |
+| [5. Connect a local MCP client](#option-5--connect-a-local-mcp-client) | Policy search and account tools over stdio | Using another local agent or MCP host |
 
 ## What you need before any option
 
@@ -498,13 +499,74 @@ curl --fail --request POST \
 
 ---
 
+## Option 5 — Connect a local MCP client
+
+**You need:** Python 3, `pip`, and an MCP client that can launch a local command. Search
+and account look-ups need no model key or database. Ticket proposals need PostgreSQL and
+Docker Desktop for the setup below. The MCP server opens no network port.
+
+**Step 1.** From this repository, install the project with its MCP extra and load the
+local policy index:
+
+```bash
+python3 -m pip install -e ".[dev,mcp]"
+python3 -m src.ingest
+```
+
+**Step 2.** In an MCP client that accepts `mcpServers` settings, add this complete
+server entry. Replace `/absolute/path/to/deploydesk` with this checkout's full path.
+Point `command` at the Python executable that installed the project:
+
+```json
+{
+  "mcpServers": {
+    "deploydesk": {
+      "command": "/absolute/path/to/deploydesk/.venv/bin/python",
+      "args": ["-m", "deploydesk.mcp_server"],
+      "env": {
+        "DATABASE_URL": "postgresql://deploydesk:deploydesk@localhost:5432/deploydesk"
+      }
+    }
+  }
+}
+```
+
+If the project was installed outside `.venv`, use that Python executable instead.
+Restart the client. Its tool list should show exactly `document_search`,
+`get_subscription`, `get_invoice`, and `ticket_create`. Search returns policy text;
+the two account tools return synthetic fixture records. A tool failure returns a named
+reason such as `tool_not_found` or `tool_data_stale`.
+
+**Step 3.** To enable `ticket_create`, start the local database, prepare its tables,
+and put its URL in the MCP server's environment:
+
+```bash
+docker compose up --detach --wait db
+DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk make migrate-governance
+```
+
+The example's `DATABASE_URL` points at this local database. Restart the client after
+starting it. Calling `ticket_create` returns a pending proposal id. It does not
+create a ticket. A billing operator can review that id through the terminal or HTTP
+approval commands above. Without the database, `ticket_create` returns
+`proposals_unavailable`.
+
+**Step 4.** From this checkout, verify the in-process calls and real stdio launch:
+
+```bash
+make test-mcp
+```
+
+The local launch command is `make mcp`. It waits for an MCP client on standard input;
+running it in a terminal alone does not produce a human-readable prompt.
+
 # How to test it
 
 Again, pick the option you need. Each one stands on its own.
 
 | Option | What it checks | Costs money? |
 | --- | --- | --- |
-| [1. The standard check](#test-option-1--the-standard-check) | Lint, types, and all unit tests | No |
+| [1. The standard check](#test-option-1--the-standard-check) | Lock-file check, lint, type check, tests (including figures and links), and diagrams | No |
 | [2. Postgres integration tests](#test-option-2--postgres-integration-tests) | The real database path | No |
 | [3. Quality scores with a fake model](#test-option-3--quality-scores-with-a-fake-model) | How well the agent answers every case in the eval dataset | No |
 | [4. Quality scores with a real model](#test-option-4--quality-scores-with-a-real-model) | The same cases, real model, real cost | **Yes** |
@@ -540,7 +602,8 @@ its system libraries with `sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cac
 should pass. The source list includes tracked Markdown under `docs/`, `README.md`, and tracked
 `.mmd` files, except the four deliberately bad fixtures named in `Makefile`.
 
-**Step 3.** Run everything:
+**Step 3.** Run everything. The gate checks that `uv.lock` matches `pyproject.toml`
+before lint, types, tests, and diagrams:
 
 ```bash
 make check
@@ -558,6 +621,7 @@ If you'd rather run one part at a time:
 
 ```bash
 make lint       # code style, via ruff
+make lock-check # verifies uv.lock matches pyproject.toml
 make typecheck  # type checking, via mypy
 make test       # pytest (the agent's tests only, including the Chrome review-sheet test)
 make diagrams   # checks Mermaid diagrams in tracked Markdown and .mmd files
@@ -566,6 +630,8 @@ make diagrams   # checks Mermaid diagrams in tracked Markdown and .mmd files
 `make record-prompts` rewrites `tests/prompt_snapshots.jsonl` and
 `improvement_loop/tests/prompt_snapshots.jsonl` from the current prompt builders. Run it only
 for an intended prompt change; inspect both file diffs for the exact text change.
+After a reviewed dependency change, run `make lock` to refresh `uv.lock`, then
+run `make check`.
 
 ### 1b. If your virtual environment isn't in `.venv`
 
@@ -1647,6 +1713,10 @@ A quick reference for every command mentioned above.
 | `python3 -m src.summarize_chunks --confirm-paid-api` | Human-only paid command that writes the checked chunk-summary data file. |
 | `python3 -m src.ingest` | Wipes and refills the search store. Chroma and PostgreSQL with `EMBEDDINGS=local` use the adopted summary file by default; hash mode stays plain. Add `--no-chunk-summaries` for plain chunks or `--chunk-summaries <path>` for another complete file. |
 | `python3 -m src.governance` | Creates or updates the database tables for action requests and their history. Run it before using the approval features. Safe to run repeatedly. |
+| `make mcp` | Starts the local stdio MCP server. The calling MCP client supplies protocol messages on standard input. |
+| `make lock` | Refreshes the Python dependency lock file after a dependency change. |
+| `make lock-check` | Fails when `uv.lock` no longer matches `pyproject.toml`. |
+| `make test-mcp` | Checks the MCP tool list, calls, failure reasons, and real stdio launch without opening a network port. |
 | `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
 | `python3 -m src.cli "<question>"` | Asks one question and prints the answer, citations, and trace |
 | `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved action request and runs it once |
@@ -1669,7 +1739,7 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
 | `python3 -m improvement_loop.proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `improvement_loop.ledger` for older patch-first proposal records. |
 | `python3 -m improvement_loop.ledger --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `improvement_loop/data/loop/ledger.jsonl`; it does not read the newer worksheet events. |
-| `make check` | Lint + type check + the agent's tests, including figures and links, + diagrams (no self-improvement loop code runs) |
+| `make check` | Lock-file check + lint + type check + the agent's tests, including figures and links, + diagrams (no self-improvement loop code runs) |
 | `make review-scan` | Prints unused code, similar code, and unexecuted source lines. A person decides which suggestions need changes. |
 | `make record-prompts` | Rewrites both saved prompt files for review after an intended prompt change. |
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |

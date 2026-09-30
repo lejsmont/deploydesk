@@ -127,7 +127,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## How to read this page",
         "## System context — C4 Level 1",
         "## Running programs — C4 Level 2",
-        "## Why there are four run options",
+        "## Why there are five run options",
         "## Inside the web service — C4 Level 3",
         "## Running live requests",
         "## Running evaluations and human review",

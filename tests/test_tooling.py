@@ -20,6 +20,10 @@ def test_pyproject_configures_dev_quality_tools() -> None:
     assert any(dependency.startswith("ruff==") for dependency in dev_dependencies)
     assert any(dependency.startswith("mypy==") for dependency in dev_dependencies)
     assert any(dependency.startswith("pytest==") for dependency in dev_dependencies)
+    assert "deploydesk[mcp]" in dev_dependencies
+    assert not any(dependency.startswith("mcp==") for dependency in dev_dependencies)
+    assert "uv==0.9.21" in dev_dependencies
+    assert pyproject["project"]["optional-dependencies"]["mcp"] == ["mcp==2.2.0"]
 
     assert pyproject["tool"]["ruff"]["target-version"] == "py312"
     assert pyproject["tool"]["mypy"]["files"] == ["src", "improvement_loop"]
@@ -37,6 +41,8 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
         "test",
         "migrate-governance",
         "eval-live",
+        "lock",
+        "lock-check",
         "lint",
         "typecheck",
         "diagrams",
@@ -58,12 +64,14 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
         '--runner product_live --report --dataset "$(EVAL_DATASET)"'
     ) in makefile
     assert "lint:\n\t$(PYTHON) -m ruff check ." in makefile
+    assert "lock:\n\t$(PYTHON) -m uv lock" in makefile
+    assert "lock-check:\n\t$(PYTHON) -m uv lock --check" in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
     assert "diagrams:\n\t@test -d" in makefile
     assert "\t@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)" in makefile
     check_line = next(line for line in makefile.splitlines() if line.startswith("check:"))
     check_dependencies = check_line.split(":", maxsplit=1)[1].split()
-    assert check_dependencies == ["lint", "typecheck", "test", "diagrams"]
+    assert check_dependencies == ["lock-check", "lint", "typecheck", "test", "diagrams"]
     assert "eval-live" not in check_dependencies
 
 

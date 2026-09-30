@@ -242,7 +242,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the reasons for all three cases are written down, including why two keep their labels — 2026-09-28: `evals/datasets/README.md` records the 2026-09-13 review and why each label changed or stayed; the README eval section links to it; `make check` passed
     - [x] committed
 
-- [ ] **T7 — An MCP server over the tool layer**
+- [ ] **T7 — An MCP server over the tool layer** — 2026-09-29: implementation and tests staged for review; commit remains with the human
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: `dev/mcp/` is a stub. MCP is the ordinary way another agent or tool reaches search and tools; offering it without weakening approval is the whole point.
   - Locked:
@@ -252,17 +252,17 @@ The two review passes and the cold-reader test are where that is checked rather 
     - Tool descriptions say what each tool does and nothing else — no instructions addressed to the calling model.
     - Tool failures return the same named reasons the graph records: timeout, upstream error, empty result, more than one match, stale data.
     - `ticket_create` needs the database the write path already needs; without it, the tool says proposals are unavailable rather than failing obscurely. The audit event records that the proposal came through MCP.
-    - **ADR-0039** with three worked examples: a search; a ticket proposal; a call that tries to approve, execute, or reach an undeclared tool.
+    - **ADR-0040** with three worked examples: a search; a ticket proposal; a call that tries to approve, execute, or reach an undeclared tool. ADR-0039 was already committed for the offline command package.
     - `docs/threat-model.md` gains the MCP entry point, with evidence links, and states plainly what the tests do not prove — above all, that the server cannot control what the calling client's model does with the text it returns.
   - Done when (each asserted):
-    - [ ] an in-process MCP client lists exactly the four tools, by name
-    - [ ] a `ticket_create` call through MCP leaves a pending proposal and its audit event, and no executed ticket, asserted against the database in the integration target
-    - [ ] no MCP call can approve or execute: asserted by the listing and by a direct call to an undeclared tool name
-    - [ ] each of the five failure reasons comes back through MCP, one assertion each
-    - [ ] the allowlist is read from the one place the graph reads it — a test changes it once and sees both change
-    - [ ] the README says how to connect a client, in plain language; ARCHITECTURE's module map and one diagram include the server
-    - [ ] ADR-0039 and the threat-model rows committed
-    - [ ] committed
+    - [x] an in-process MCP client lists exactly the four tools, by name — `make test-mcp` passed
+    - [x] a `ticket_create` call through MCP leaves a pending proposal and its audit event, and no executed ticket, asserted against the database in the integration target — `make test-pgvector` passed
+    - [x] no MCP call can approve or execute: asserted by the listing and by a direct call to an undeclared tool name — `make test-mcp` passed
+    - [x] each of the five failure reasons comes back through MCP, one assertion each — `make test-mcp` passed
+    - [x] the allowlist is read from the one place the graph reads it — a test changes it once and sees both change — `make test-mcp` passed
+    - [x] the README says how to connect a client, in plain language; ARCHITECTURE's module map and one diagram include the server — `make check` passed
+    - [ ] ADR-0040 and the threat-model rows committed — staged; no commit per request
+    - [ ] committed — waiting for human review; no commit per request
 
 - [ ] **T8 — Scan the whole history for secrets, then keep scanning**
   - Tool: implementer prepares the scan; you run it and decide on anything found · reviewer: Claude Code.

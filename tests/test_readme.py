@@ -508,7 +508,7 @@ def test_readme_documents_cloud_sql_production_population_and_deployed_results()
     text = README.read_text(encoding="utf-8")
 
     cloud_run_section = text.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
-    cloud_run_section = cloud_run_section.split("# How to test it", maxsplit=1)[0]
+    cloud_run_section = cloud_run_section.split("## Option 5 — Connect a local MCP client", maxsplit=1)[0]
     assert "cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg" in cloud_run_section
     assert "postgres:<password>" in cloud_run_section
     # why: Compose throwaway credentials must never be shown as the production

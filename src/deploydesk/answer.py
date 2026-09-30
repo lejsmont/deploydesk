@@ -55,26 +55,23 @@ from deploydesk.schema import (
     ModelCallClass,
     ModelCallTotals,
     RetrievalStep,
-    ToolOutcome,
     TraceToolCall,
     ValidationVerdict,
 )
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     READ_ONLY_TOOLS,
-    ToolAmbiguousError,
+    WRITE_PROPOSAL_RATIONALE,
     ToolCall,
-    ToolDataStaleError,
-    ToolNotAllowedError,
     ToolRegistry,
     ToolResult,
-    ToolUnavailableError,
     assert_read_only_tool,
     decoded_state_change_request,
     is_off_allowlist_tool_solicitation,
     is_state_changing_request,
     select_tool_calls,
     select_write_tool_call,
+    tool_failure_details,
 )
 
 logger = logging.getLogger(__name__)
@@ -144,10 +141,6 @@ INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
 # why: One account lookup, one policy retrieval, and one further lookup fit within this limit;
 # this hard ceiling stays below LangGraph's recursion limit and makes runaway tool loops impossible.
 MAX_PLAN_STEPS = 3
-# why: The proposal says why approval is necessary without copying customer-provided request text into logs.
-WRITE_PROPOSAL_RATIONALE = (
-    "The request asks DeployDesk to make a billing or subscription change and requires human approval."
-)
 PROMPT_BOUNDARY_MARKERS = ANSWER_SECTION_MARKERS
 REVISION_BOUNDARY_MARKERS = ANSWER_PROMPT_MARKERS
 # why: Both draft prompts request the same Answer fields, which must change together.
@@ -863,7 +856,7 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
             data=tool(**tool_call.args, fixtures_dir=state["fixtures_dir"]),
         )
     except Exception as exc:
-        outcome, escalation_reason = _tool_failure_details(exc)
+        outcome, escalation_reason = tool_failure_details(exc)
         logger.info(
             "answer_escalated",
             extra={"reason": escalation_reason, "error_type": type(exc).__name__},
@@ -886,33 +879,6 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
             TraceToolCall(name=tool_call.name, args=tool_call.args),
         ],
     }
-
-
-def _tool_failure_details(error: Exception) -> tuple[ToolOutcome, EscalationReason]:
-    """Map one tool error to the trace outcome and escalation reason the graph records.
-
-    Args:
-        error: Exception raised while the graph invokes an allowlisted read-only tool.
-
-    Returns:
-        Trace outcome and terminal escalation reason for the attempted look-up.
-    """
-
-    if isinstance(error, ToolNotAllowedError):
-        # why: A rejected tool name is a graph configuration fault, not a missing account record.
-        return "unavailable", "tool_unavailable"
-    if isinstance(error, TimeoutError):
-        return "timeout", "tool_timeout"
-    if isinstance(error, ToolUnavailableError):
-        return "unavailable", "tool_unavailable"
-    if isinstance(error, ToolAmbiguousError):
-        return "ambiguous", "tool_ambiguous"
-    if isinstance(error, ToolDataStaleError):
-        return "stale", "tool_data_stale"
-    if isinstance(error, ValueError):
-        return "not_found", "tool_not_found"
-    # why: A new tool exception must stop safely until its concrete semantics are reviewed.
-    return "unavailable", "tool_unavailable"
 
 
 def _route_after_action(state: _AnswerGraphState) -> Literal["observe", "validate"]:

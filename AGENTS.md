@@ -8,7 +8,7 @@
   `src/*.py` (stable command shims) · `tests/` mirroring `src/` (pytest) ·
   `improvement_loop/` (the offline self-improvement loop as its own top-level package: its modules,
   `tests/`, and `data/loop/` + `data/proposals/` + `data/regression_cases.jsonl`) ·
-  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, mcp, prompts/,
+  `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, prompts/,
   review_tools/, reviews/) ·
   `docs/` (ARCHITECTURE.md, adr/, threat-model.md).
   `deploydesk` never imports `improvement_loop`; the loop reuses `deploydesk`. See ADR-0028.
@@ -19,14 +19,15 @@
   Read before planning, update after non-trivial changes. Engineering decisions only — no proof-gate,
   career, or job-search language (that lives in the requalification repo).
 - `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
-- `dev/milestones/` — current milestone task guide(s).  `dev/mcp/` — placeholder.
+- `dev/milestones/` — current milestone task guide(s).
 - `docs/adr/` — architecture decision records + ADR template.
 
 ## Commands
 Python project. Canonical commands are Makefile targets (backed by pyproject config);
 they live here, never in tool-specific agent files.
-- `make check` — the quality gate: lint (**ruff**) + type-check (**mypy**) + tests (**pytest**) + diagrams.
+- `make check` — the quality gate: Python lock check + lint (**ruff**) + type-check (**mypy**) + tests (**pytest**) + diagrams.
 - `make test` · `make lint` · `make typecheck` · `make diagrams` — the individual steps.
+- `make lock` updates `uv.lock`; `make lock-check` checks it against `pyproject.toml`.
 - `make review-scan` — advisory review: unused code, similar code, untested lines.
   Run it before each milestone's close tag and before any repository is made public;
   record decisions in `dev/reviews/<date>-code.md` following
@@ -145,8 +146,8 @@ every docstring and `# why:` comment in `src/` and `tests/`. No file is exempt.
   seal is a named constant in that test. Everything written after them is checked.
 
 ## Definition of done (per task)
-Tests pass (unit + integration + regression for any fixed bug); `make check` clean
-(lint + type-check + tests + diagrams); structured logging present; secrets via env vars only;
+Tests pass (unit + integration + regression for any fixed bug); `make check` clean;
+structured logging present; secrets via env vars only;
 README/AGENTS/LEARNINGS updated if behavior or rules changed.
 Before handing off a milestone edit, compare its boxes with Git history and gate results.
 For each committed or gate box you tick, put its evidence beside it: the commit hash for `committed`, the command

@@ -24,9 +24,30 @@ from deploydesk.tools import (
     is_state_changing_request,
     select_write_tool_call,
     ticket_create,
+    tool_failure_details,
 )
 
 TOOL_FAILURE_FIXTURES_DIR = tools_module.DEFAULT_FIXTURES_DIR / "tool-failures"
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (TimeoutError(), ("timeout", "tool_timeout")),
+        (ToolAmbiguousError(), ("ambiguous", "tool_ambiguous")),
+        (ToolDataStaleError(), ("stale", "tool_data_stale")),
+        (ValueError(), ("not_found", "tool_not_found")),
+        (ToolUnavailableError(), ("unavailable", "tool_unavailable")),
+        (ToolNotAllowedError(), ("unavailable", "tool_unavailable")),
+        (RuntimeError(), ("unavailable", "tool_unavailable")),
+    ],
+)
+def test_tool_failure_details_classifies_every_graph_failure(
+    error: Exception, expected: tuple[str, str],
+) -> None:
+    """A refused tool name stays unavailable instead of looking like a missing record."""
+
+    assert tool_failure_details(error) == expected
 
 
 def test_execute_write_tool_rejects_unlisted_name_before_dispatch(

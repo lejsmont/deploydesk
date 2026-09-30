@@ -188,8 +188,8 @@ Read from the outside in, then follow the kind of work you are changing:
 
 1. [System context](#system-context--c4-level-1): who uses DeployDesk and its external dependency.
 2. [Running programs](#running-programs--c4-level-2): what runs separately and what shares a process.
-3. [Why there are four run options](#why-there-are-four-run-options): which parts move between
-   your terminal, a local server, Docker, and Google Cloud Run.
+3. [Why there are five run options](#why-there-are-five-run-options): which parts move between
+   your terminal, a local web service, Docker, Google Cloud Run, and a local MCP client.
 4. [Inside the web service](#inside-the-web-service--c4-level-3): the main code responsibilities.
 5. [Running live requests](#running-live-requests): graph decisions, approvals, and worked requests.
 6. [Running evaluations and human review](#running-evaluations-and-human-review): saved answers,
@@ -248,12 +248,13 @@ title: DeployDesk · C4 Level 2 — Containers
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 105}}}%%
 flowchart LR
-  accDescr: Support staff use the web service or terminal program, which call PostgreSQL and a model provider when needed. Developers separately run preparation, evaluation, and improvement commands. Chroma runs inside its caller.
+  accDescr: Support staff use the web service, terminal program, or a local MCP client. The MCP server exposes search, account look-ups, and pending ticket proposals over standard input and output. Developers separately run preparation, evaluation, and improvement commands.
   caller(["<b>Support agent or billing operator</b><br><i>[Person]</i><br>Asks questions or decides<br>on saved actions."])
   developer(["<b>Developer or reviewer</b><br><i>[Person]</i><br>Runs local commands.<br>Reviews results and proposed fixes."])
   subgraph system ["DeployDesk support application"]
     api["<b>Web service</b><br><i>[Python, FastAPI, Uvicorn]</i><br>Serves questions and approvals.<br>Runs in Docker or Cloud Run."]
     cli["<b>Terminal program</b><br><i>[Python, argparse]</i><br>Answers or decides on an action.<br>Runs locally, then exits."]
+    mcp["<b>Local MCP server</b><br><i>[Python, stdio, mcp_server.py]</i><br>Searches and reads account facts.<br>Saves pending ticket proposals."]
     database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores proposals and action history.<br>Can also hold the policy index.")]
   end
   subgraph offline ["Developer workstation or CI · separate command runs"]
@@ -264,7 +265,9 @@ flowchart LR
   provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Generates draft answers<br>when a live model is selected."]]
   caller -- "Questions and decisions<br><i>[HTTPS / JSON]</i>" --> api
   caller -- "Questions and decisions<br><i>[Terminal arguments]</i>" --> cli
+  caller -- "Search and tool calls<br><i>[Local MCP client / stdio]</i>" --> mcp
   api -- "Actions; policies if pgvector<br><i>[SQL via psycopg]</i>" --> database
+  mcp -- "Proposals; pgvector search<br><i>[SQL via psycopg]</i>" --> database
   api -- "Requests draft text<br><i>[HTTPS via SDK]</i>" --> provider
   developer -- "Prepares stores<br><i>[Terminal commands]</i>" --> setup
   developer -- "Runs and labels cases<br><i>[Terminal commands]</i>" --> evaluation
@@ -274,7 +277,7 @@ flowchart LR
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
   classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   class caller,developer person
-  class api,cli,setup,evaluation,improvement container
+  class api,cli,mcp,setup,evaluation,improvement container
   class database datastore
   class provider external
   style system fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
@@ -286,6 +289,9 @@ A C4 container is a separately runnable program or database. It does not have to
 - **Web service:** FastAPI runs under Uvicorn. The API and answer graph run in the same process.
 - **Terminal program:** runs the answer and approval code directly, then exits. It does not
   send HTTP requests to the web service. Its repeated database and model arrows are omitted.
+- **Local MCP server:** starts when an MCP client launches it. Search and account look-ups
+  call the same functions as the answer graph. Ticket requests save pending proposals;
+  approval stays in the terminal and HTTP operator paths. It never opens a network port.
 - **PostgreSQL:** runs separately. Proposals, audit events, and policy chunks use different tables
   in the same database. Policy search uses it only when `VECTOR_STORE=pgvector` is selected.
 - **Embedded Chroma:** the default search adapter opens local files with `PersistentClient`.
@@ -304,10 +310,11 @@ A C4 container is a separately runnable program or database. It does not have to
 | Evaluation and human review | Evaluation runner, saved-answer judge, human-label worksheet tool | Reports, per-case results, judge verdicts, human labels |
 | Improvement loop | Diagnosis, review decisions, plans, patch checks, measurements, case closure | Review history, proposed fixes, regression cases |
 
-## Why there are four run options
+## Why there are five run options
 
-The README offers four starting points because engineers need to check different things.
-The answering code stays the same. The caller, packaging, and hosting change.
+The README offers five starting points because engineers need to check different things.
+Options 1–4 run the answer graph through different callers and hosting. Option 5
+starts a local MCP server that calls policy search and account tools directly.
 
 | README option | Why use it? | What actually runs? | Where the data lives |
 | --- | --- | --- | --- |
@@ -315,6 +322,7 @@ The answering code stays the same. The caller, packaging, and hosting change.
 | [2. Local web API](../README.md#option-2--run-the-web-api-locally) | Test request bodies, API-key failures, rate limits, and approval endpoints. | Local Uvicorn server running FastAPI and the graph. | Local Chroma in 2a; separately running PostgreSQL in 2b. |
 | [3. Docker](../README.md#option-3--run-it-in-docker) | Verify that the packaged server works without relying on your Python installation or local index. | The same HTTP server inside a built image. | The image's own Chroma index and fixtures, or separately configured PostgreSQL. |
 | [4. Google Cloud Run](../README.md#option-4--run-it-on-google-cloud-run) | Make the packaged API available as a private hosted service. | The Dockerfile-built server hosted by Cloud Run. | The documented deployment uses Cloud SQL for policy chunks, proposals, and history. |
+| [5. Local MCP](../README.md#option-5--connect-a-local-mcp-client) | Let another local agent search and call the approved tools. | One stdio server process launched by an MCP client. | Local Chroma and JSON fixtures; PostgreSQL for ticket proposals. |
 
 ### Option 1: the terminal calls Python directly
 
@@ -754,6 +762,14 @@ sequenceDiagram
 - **What actually changes:** proposal status and audit rows. No real refund is issued.
 - **Other outcome:** rejection records the decision without running the ticket function.
 - **Graph path for the initial request:** `gate → validate → END`.
+
+### A local MCP client saves a ticket request
+
+The MCP client calls `ticket_create`. `mcp_server.py` asks `proposals.py` to save a
+pending row and a `proposal_created` audit event, then returns the id. The MCP process
+cannot approve that id. An operator uses the terminal or HTTP approval path shown above.
+Policy search and account reads call the same search and tool functions as the graph;
+their returned text can still influence the client's model.
 
 ### Worked request 3: account facts followed by policy search
 
@@ -1434,9 +1450,11 @@ offline module or a new request module that no entry command reaches.
 
 - [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) — the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
 
+- [`src/deploydesk/mcp_server.py`](../src/deploydesk/mcp_server.py) - runs the local stdio MCP server, exposes search and allowlisted reads, and saves ticket requests through `proposals.py`. It offers no approval or execution call. Contracts: its docstrings.
+
 - [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
 
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the live fixture directory, runs the read-only look-ups, checks their fixture dates, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
+- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the live fixture directory, runs the read-only look-ups, checks their fixture dates, maps read failures to named reasons, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
 
 - [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its approved fixture action once, and reads back its history. Contracts: its docstrings.
 
@@ -1521,7 +1539,8 @@ The diagrams show structure; these records explain the choices behind it.
   [injection checks](adr/0013-deterministic-injection-escalation.md), and
   [fixture dates](adr/0014-stale-account-data.md).
 - **Approved actions:** [proposal and execution flow](adr/0010-write-path-governance.md) and
-  [separate schema setup](adr/0012-governance-schema-migration.md).
+  [separate schema setup](adr/0012-governance-schema-migration.md), and
+  [local MCP proposal access](adr/0040-local-mcp-proposals.md).
 - **Search:** [embedding modes](adr/0008-local-embedding-model.md),
   [image-time model download](adr/0036-download-embedding-model-during-image-build.md),
   [deployed search cutover and rollback](adr/0037-deployed-search-cutover-and-rollback.md),

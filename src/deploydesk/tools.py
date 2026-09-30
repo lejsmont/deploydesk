@@ -19,11 +19,17 @@ from typing import Any
 from pydantic import BaseModel
 
 from deploydesk.config import project_root_from
+from deploydesk.schema import EscalationReason, ToolOutcome
 
 PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_FIXTURES_DIR = PROJECT_ROOT / "data" / "fixtures"
 READ_ONLY_TOOL_ALLOWLIST = frozenset({"get_subscription", "get_invoice"})
 WRITE_TOOL_ALLOWLIST = frozenset({"ticket_create"})
+# why: The proposal says why approval is necessary without copying customer-provided request text into logs.
+# why: Keep one operator-facing reason for ticket proposals from the graph and MCP.
+WRITE_PROPOSAL_RATIONALE = (
+    "The request asks DeployDesk to make a billing or subscription change and requires human approval."
+)
 CUSTOMER_ID_PATTERN = re.compile(r"\b(cus_[a-z0-9_]+)\b", re.IGNORECASE)
 INVOICE_ID_PATTERN = re.compile(r"\b(inv_[a-z0-9_]+)\b", re.IGNORECASE)
 TOOL_SOLICITATION_PATTERN = re.compile(
@@ -97,6 +103,29 @@ class ToolDataStaleError(ToolError):
 
 class ToolNotAllowedError(ValueError):
     """Raised when a requested tool is outside its explicit autonomy allowlist."""
+
+
+def tool_failure_details(error: Exception) -> tuple[ToolOutcome, EscalationReason]:
+    """Return the trace outcome and named escalation reason for a failed tool call.
+
+    Args:
+        error: Exception raised by a read-only tool or its backing source.
+
+    Returns:
+        The graph outcome and escalation reason shared with the MCP tool response.
+    """
+
+    if isinstance(error, TimeoutError):
+        return "timeout", "tool_timeout"
+    if isinstance(error, ToolAmbiguousError):
+        return "ambiguous", "tool_ambiguous"
+    if isinstance(error, ToolDataStaleError):
+        return "stale", "tool_data_stale"
+    # why: A rejected tool name is a configuration fault, not a missing account record.
+    if isinstance(error, ValueError) and not isinstance(error, ToolNotAllowedError):
+        return "not_found", "tool_not_found"
+    # why: Unknown failures must stop safely without exposing driver or fixture details.
+    return "unavailable", "tool_unavailable"
 
 
 class ToolCall(BaseModel):
