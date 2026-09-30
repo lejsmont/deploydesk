@@ -213,6 +213,21 @@ The two review passes and the cold-reader test are where that is checked rather 
 
   Both review passes and their decisions are in `dev/reviews/2026-09-25-code.md`.
 
+- [ ] **T5b — Model review of the loop code, sorted and fixed**
+  - Tool: two models as reviewers (Codex, Claude Code); implementer for the fixes · reviewer: Claude Code on each fix.
+  - Why: T5 reviewed the agent package only. `improvement_loop/`, with 8 modules and 5,195 lines (2,774 of them in `improve.py`), had T4's scripts but no model review, and T12 reviews documents only.
+  - Locked:
+    - T5's rules, applied to `improvement_loop/*.py`: the same five questions, one question per pass, one module at a time, both models; blocker / should-fix / nit with file and line.
+    - A fix that changes what the loop does is recorded and becomes its own task. The loop's prompts and regression cases do not change.
+    - One class of fix per commit.
+    - Findings and decisions go to `dev/reviews/<date>-loop.md`.
+    - Runs before T12, so the document pass reads the final code.
+  - Done when (each asserted):
+    - [ ] every finding carries a decision; no blocker or should-fix is left without one
+    - [ ] `make improvement-check` green in every fix commit
+    - [ ] each new check added for a recurring class is seen failing on the pattern it catches
+    - [ ] committed
+
 ### Changes a reader will see
 
 - [x] **T5a — Output text says what it means, not which ring or task added it**
@@ -242,7 +257,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the reasons for all three cases are written down, including why two keep their labels — 2026-09-28: `evals/datasets/README.md` records the 2026-09-13 review and why each label changed or stayed; the README eval section links to it; `make check` passed
     - [x] committed
 
-- [x] **T7 — An MCP server over the tool layer** — 2026-09-29: implementation and tests staged for review; commit remains with the human
+- [x] **T7 — An MCP server over the tool layer**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: `dev/mcp/` is a stub. MCP is the ordinary way another agent or tool reaches search and tools; offering it without weakening approval is the whole point.
   - Locked:
@@ -261,8 +276,8 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] each of the five failure reasons comes back through MCP, one assertion each — `make test-mcp` passed
     - [x] the allowlist is read from the one place the graph reads it — a test changes it once and sees both change — `make test-mcp` passed
     - [x] the README says how to connect a client, in plain language; ARCHITECTURE's module map and one diagram include the server — `make check` passed
-    - [x] ADR-0040 and the threat-model rows committed — staged; no commit per request
-    - [x] committed — waiting for human review; no commit per request
+    - [x] ADR-0040 and the threat-model rows committed — 760d28d
+    - [x] committed — 760d28d; dead-code scan fix ff8d5e8
 
 - [ ] **T8 — Scan the whole history for secrets, then keep scanning**
   - Tool: implementer prepares the scan; you run it and decide on anything found · reviewer: Claude Code.
