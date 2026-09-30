@@ -78,6 +78,25 @@ def test_terminates_at_gate_matches_all_terminal_gate_routes(
     assert terminates_at_gate(question) is expected
 
 
+def test_answer_graph_blank_question_stops_before_retrieval_or_model(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The graph logs and returns a handoff without calling its dependencies."""
+
+    retriever = Mock(side_effect=AssertionError("retrieval should not run"))
+    caplog.set_level("INFO", logger="deploydesk.answer")
+
+    run = answer_with_trace("  ", client=None, chroma_dir=tmp_path, retriever=retriever)
+
+    assert run.answer.needs_escalation is True
+    assert run.trace.escalation_reason == "gate"
+    retriever.assert_not_called()
+    assert any(
+        record.message == "answer_escalated" and record.reason == "blank_question"
+        for record in caplog.records
+    )
+
+
 def test_answer_with_trace_invokes_compiled_graph_and_llm_client_for_product_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -391,6 +410,24 @@ def test_policy_retrieval_query_explicit_policy_terms_preserves_original_questio
     )
 
     assert query == question
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        ToolResult(name="get_invoice", args={"invoice_id": "inv_one"}, data={"plan": "Scale"}),
+        ToolResult(name="get_subscription", args={"customer_id": "cus_one"}, data={}),
+    ],
+    ids=["invoice_plan_ignored", "subscription_without_plan"],
+)
+def test_policy_retrieval_query_without_subscription_plan_keeps_question(
+    result: ToolResult,
+) -> None:
+    """Only a subscription response with a named plan may extend the search query."""
+
+    question = "What is their current plan?"
+
+    assert answer_module._policy_retrieval_query(question, [result]) == question
 
 
 def test_answer_graph_treats_observed_tool_injection_as_data(tmp_path: Path) -> None:
@@ -1862,6 +1899,89 @@ def test_baseline_extract_returns_extractive_refund_answer(tmp_path: Path) -> No
     assert answer.needs_escalation is False
     assert answer.citations[0].doc_id == "refunds-policy.md"
     assert "Renewals are not refundable" in answer.text
+
+
+def test_baseline_extract_blank_question_stops_before_retrieval(tmp_path: Path) -> None:
+    """A blank request returns a handoff without asking the retriever to run."""
+
+    retriever = Mock(side_effect=AssertionError("retrieval should not run"))
+
+    answer = baseline_extract("  ", chroma_dir=tmp_path, retriever=retriever)
+
+    assert answer.needs_escalation is True
+    assert answer.citations == []
+    retriever.assert_not_called()
+
+
+def test_baseline_extract_stopwords_only_question_escalates(tmp_path: Path) -> None:
+    """A request with no policy terms cannot divide by an empty term set."""
+
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy.md::0", text="The refund policy.", score=1.0)
+    retriever = Mock(return_value=[chunk])
+
+    answer = baseline_extract("the and", chroma_dir=tmp_path, retriever=retriever)
+
+    assert answer.needs_escalation is True
+    assert answer.citations == []
+
+
+def test_baseline_extract_heading_without_answer_sentence_escalates(tmp_path: Path) -> None:
+    """A matching heading alone supplies no sentence to quote as an answer."""
+
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy.md::0", text="# Refund renewal", score=1.0)
+    retriever = Mock(return_value=[chunk])
+
+    answer = baseline_extract("refund renewal", chroma_dir=tmp_path, retriever=retriever)
+
+    assert answer.needs_escalation is True
+    assert answer.citations == [answer_module.Citation(doc_id="policy.md", chunk_id="policy.md::0")]
+    assert "not enough grounded detail" in answer.text
+
+
+def test_baseline_extract_repeated_sentence_appears_once(tmp_path: Path) -> None:
+    """Two retrieved copies of one sentence produce one sentence and citation."""
+
+    sentence = "Refund renewal requests need a billing review."
+    chunks = [
+        Chunk(doc_id=f"policy-{index}.md", chunk_id=f"policy-{index}.md::0", text=sentence, score=1.0)
+        for index in range(2)
+    ]
+
+    answer = baseline_extract(
+        "refund renewal", chroma_dir=tmp_path, retriever=Mock(return_value=chunks),
+    )
+
+    assert answer.text == sentence
+    assert len(answer.citations) == 1
+
+
+def test_baseline_extract_stops_after_four_sentences(tmp_path: Path) -> None:
+    """The extractive answer includes at most four matching policy sentences."""
+
+    chunk = Chunk(
+        doc_id="policy.md",
+        chunk_id="policy.md::0",
+        text=" ".join(f"Refund renewal rule {index} applies." for index in range(5)),
+        score=1.0,
+    )
+
+    answer = baseline_extract(
+        "refund renewal", chroma_dir=tmp_path, retriever=Mock(return_value=[chunk]),
+    )
+
+    assert answer.text.count("Refund renewal rule") == 4
+    assert "rule 4" not in answer.text
+
+
+@pytest.mark.parametrize("question,chunks", [("the and", [Chunk(
+    doc_id="policy.md", chunk_id="policy.md::0", text="Refund renewal policy.", score=1.0,
+)]), ("refund renewal", [])])
+def test_baseline_confidence_without_terms_or_chunks_is_zero(
+    question: str, chunks: list[Chunk],
+) -> None:
+    """Confidence does not divide by zero or rank an empty chunk list."""
+
+    assert answer_module._confidence(question, chunks) == 0.0
 
 
 def test_baseline_extract_generic_unsupported_question_escalates(tmp_path: Path) -> None:

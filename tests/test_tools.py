@@ -22,6 +22,7 @@ from deploydesk.tools import (
     get_subscription,
     is_off_allowlist_tool_solicitation,
     is_state_changing_request,
+    select_tool_calls,
     select_write_tool_call,
     ticket_create,
     tool_failure_details,
@@ -280,6 +281,31 @@ def test_ticket_create_returns_fixed_fixture_template_defaults() -> None:
         "request": "Please issue a refund for customer cus_acme.",
         "customer_id": "cus_acme",
     }
+
+
+def test_ticket_create_refuses_template_that_is_not_an_object(tmp_path: Path) -> None:
+    """A ticket template list cannot supply the fixed ticket fields."""
+
+    (tmp_path / "ticket-create.json").write_text(
+        json.dumps([["queue", "billing-specialists"]]), encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="ticket template must be a JSON object"):
+        ticket_create("Open a ticket", fixtures_dir=tmp_path)
+
+
+def test_select_tool_calls_keeps_one_lookup_per_repeated_identifier() -> None:
+    """Repeated casing of one identifier does not duplicate a tool call."""
+
+    calls = select_tool_calls(
+        "Check invoice inv_acme_2026_07 and INV_ACME_2026_07 for customer "
+        "cus_acme and CUS_ACME."
+    )
+
+    assert [(call.name, call.args) for call in calls] == [
+        ("get_invoice", {"invoice_id": "inv_acme_2026_07"}),
+        ("get_subscription", {"customer_id": "cus_acme"}),
+    ]
 
 
 def test_is_state_changing_request_detects_refund_action_not_policy_question() -> None:

@@ -154,6 +154,41 @@ def test_initialize_governance_schema_runs_idempotent_ddl_outside_request_paths(
     assert "DROP CONSTRAINT" not in rendered_sql
 
 
+def test_initialize_governance_schema_database_error_names_migration_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A database failure while preparing tables has a named caller error."""
+
+    import psycopg
+
+    def unavailable_connection(database_url: str) -> object:
+        raise psycopg.OperationalError("database offline")
+
+    monkeypatch.setattr(proposals_module, "_connect", unavailable_connection)
+
+    with pytest.raises(ProposalPersistenceError, match="Could not initialize") as raised:
+        initialize_governance_schema(
+            database_url_provider=lambda: "postgresql://example/deploydesk",
+        )
+    assert isinstance(raised.value.__cause__, psycopg.OperationalError)
+
+
+def test_initialize_governance_schema_preserves_non_database_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A programming error during schema setup must reach the caller unchanged."""
+
+    def invalid_connection(database_url: str) -> object:
+        raise ValueError("invalid setup argument")
+
+    monkeypatch.setattr(proposals_module, "_connect", invalid_connection)
+
+    with pytest.raises(ValueError, match="invalid setup argument"):
+        initialize_governance_schema(
+            database_url_provider=lambda: "postgresql://example/deploydesk",
+        )
+
+
 def _database_url_with_search_path(database_url: str, schema_name: str) -> str:
     """Return a PostgreSQL URL whose connections use one isolated test schema."""
 
@@ -534,6 +569,75 @@ def test_read_returns_audit_events_without_schema_ddl(
     assert [event.event_type for event in detail.audit_events] == ["proposal_created"]
     assert detail.audit_events[0].metadata == {"action": "ticket_create"}
     _assert_request_path_has_no_schema_ddl(connection)
+
+
+def test_read_decodes_text_proposal_and_audit_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A database driver returning JSON text and a text id still yields a proposal."""
+
+    from datetime import UTC, datetime
+
+    proposal_id = uuid4()
+    created_at = datetime(2026, 7, 21, tzinfo=UTC)
+    connection = FakeConnection(
+        proposal_row=(
+            str(proposal_id), "ticket_create", '{"request": "Open a ticket"}',
+            "Approval required.", created_at, "pending",
+        ),
+        audit_rows=[("proposal_created", created_at, '{"action": "ticket_create"}')],
+    )
+    monkeypatch.setattr(proposals_module, "_connect", lambda database_url: connection)
+    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
+
+    detail = store.read(proposal_id)
+
+    assert detail.proposal.id == proposal_id
+    assert detail.proposal.args == {"request": "Open a ticket"}
+    assert detail.audit_events[0].metadata == {"action": "ticket_create"}
+
+
+def test_read_refuses_non_object_proposal_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A saved argument list cannot become an executable proposal."""
+
+    from datetime import UTC, datetime
+
+    proposal_id = uuid4()
+    connection = FakeConnection(proposal_row=(
+        proposal_id, "ticket_create", '["Open a ticket"]', "Approval required.",
+        datetime(2026, 7, 21, tzinfo=UTC), "pending",
+    ))
+    monkeypatch.setattr(proposals_module, "_connect", lambda database_url: connection)
+    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
+
+    with pytest.raises(ValueError, match="proposal arguments must be a JSON object"):
+        store.read(proposal_id)
+    assert not any("SELECT event_type" in query for query, _params in connection.executed)
+
+
+def test_read_refuses_non_object_audit_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An audit metadata list cannot be returned as a named event."""
+
+    from datetime import UTC, datetime
+
+    proposal_id = uuid4()
+    created_at = datetime(2026, 7, 21, tzinfo=UTC)
+    connection = FakeConnection(
+        proposal_row=(
+            proposal_id, "ticket_create", {"request": "Open a ticket"},
+            "Approval required.", created_at, "pending",
+        ),
+        audit_rows=[("proposal_created", created_at, '["ticket_create"]')],
+    )
+    monkeypatch.setattr(proposals_module, "_connect", lambda database_url: connection)
+    store = PostgresProposalStore(database_url_provider=lambda: "postgresql://example/deploydesk")
+
+    with pytest.raises(ValueError, match="audit metadata must be a JSON object"):
+        store.read(proposal_id)
 
 
 def test_approve_unknown_proposal_raises_not_found_without_execution(
