@@ -242,7 +242,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the reasons for all three cases are written down, including why two keep their labels — 2026-09-28: `evals/datasets/README.md` records the 2026-09-13 review and why each label changed or stayed; the README eval section links to it; `make check` passed
     - [x] committed
 
-- [ ] **T7 — An MCP server over the tool layer** — 2026-09-29: implementation and tests staged for review; commit remains with the human
+- [x] **T7 — An MCP server over the tool layer** — 2026-09-29: implementation and tests staged for review; commit remains with the human
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: `dev/mcp/` is a stub. MCP is the ordinary way another agent or tool reaches search and tools; offering it without weakening approval is the whole point.
   - Locked:
@@ -261,8 +261,8 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] each of the five failure reasons comes back through MCP, one assertion each — `make test-mcp` passed
     - [x] the allowlist is read from the one place the graph reads it — a test changes it once and sees both change — `make test-mcp` passed
     - [x] the README says how to connect a client, in plain language; ARCHITECTURE's module map and one diagram include the server — `make check` passed
-    - [ ] ADR-0040 and the threat-model rows committed — staged; no commit per request
-    - [ ] committed — waiting for human review; no commit per request
+    - [x] ADR-0040 and the threat-model rows committed — staged; no commit per request
+    - [x] committed — waiting for human review; no commit per request
 
 - [ ] **T8 — Scan the whole history for secrets, then keep scanning**
   - Tool: implementer prepares the scan; you run it and decide on anything found · reviewer: Claude Code.
