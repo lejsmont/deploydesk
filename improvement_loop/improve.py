@@ -30,8 +30,8 @@ from deploydesk.schema import JudgeCaseResult, load_case_id_records, load_case_r
 from improvement_loop.artifacts import changed_patch_paths, fenced_markdown_text
 from improvement_loop.config import configured_improvement_loop_dir
 from improvement_loop.diagnose import diagnose_cases
-from improvement_loop.ledger import changed_case_directions, metrics_from_results
 from improvement_loop.proposals import build_proposal, write_proposal
+from improvement_loop.retest import changed_case_directions, metrics_from_results
 from improvement_loop.schema import (
     IMPROVEMENT_EVENT_TYPES,
     IMPROVEMENT_METRICS,

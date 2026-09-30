@@ -1,7 +1,7 @@
-"""Share rendering, selection, and path rules for offline improvement artifacts.
+"""Share rendering and path rules for offline improvement artifacts.
 
-The diagnosis, proposal, and ledger commands use these helpers so they apply the
-same Markdown and artifact rules without each carrying another copy of a rule.
+`diagnose.py`, `improve.py`, `proposals.py`, and `schema.py` use these
+helpers for saved text and artifact paths without carrying another copy of each rule.
 """
 
 from __future__ import annotations
@@ -10,12 +10,8 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 from shlex import split as split_shell_words
-from typing import TYPE_CHECKING
 
 from deploydesk.config import PROJECT_ROOT
-
-if TYPE_CHECKING:
-    from improvement_loop.schema import DiagnosisRecord
 
 SAVED_RESULTS_DIR = PROJECT_ROOT / "evals" / "results"
 PROPOSALS_DIR = PROJECT_ROOT / "improvement_loop" / "data" / "proposals"
@@ -49,8 +45,8 @@ def changed_patch_paths(applied_diff: str) -> set[str]:
     """
 
     paths: set[str] = set()
-    # why: Older patch-first records can contain one paired file header. Multi-file
-    # plain diffs need diff --git markers because hunk text can look like a header.
+    # why: A returned single-file patch can contain one paired file header. Multi-file
+    # diffs need diff --git markers because hunk text can look like a header.
     accepts_file_headers = True
     for line in applied_diff.splitlines():
         if line.startswith("diff --git "):
@@ -65,35 +61,6 @@ def changed_patch_paths(applied_diff: str) -> set[str]:
             if len(header_words) == 1:
                 paths.update(_normalised_patch_paths(header_words))
     return paths
-
-
-def require_allowed_change_paths(
-    changed_paths: set[str],
-    *,
-    change_kind: str,
-    record_name: str,
-) -> None:
-    """Reject a patch that changes frozen labels or omits a required test.
-
-    Args:
-        changed_paths: Repository paths read from the returned patch headers.
-        change_kind: Reviewed kind selected for the requested repository change.
-        record_name: Name used to explain which saved record the command rejected.
-
-    Returns:
-        None when the patch paths are allowed for the selected change kind.
-
-    Raises:
-        ValueError: If a path changes evals/datasets/ or a new_regression_test
-            patch names no file below tests/.
-    """
-
-    if any(path.startswith("evals/datasets/") for path in changed_paths):
-        raise ValueError(f"{record_name} must not change the frozen eval dataset")
-    if change_kind == "new_regression_test" and not any(
-        path.startswith("tests/") for path in changed_paths
-    ):
-        raise ValueError(f"a new_regression_test {record_name} must change a file under tests/")
 
 
 def _normalised_patch_paths(paths: Sequence[str]) -> set[str]:
@@ -120,31 +87,3 @@ def require_direct_child(path: Path, *, directory: Path, message: str) -> None:
 
     if path.resolve().parent != directory.resolve():
         raise ValueError(message)
-
-
-def select_diagnosis(
-    diagnoses: Sequence[DiagnosisRecord],
-    *,
-    case_id: str | None,
-) -> DiagnosisRecord:
-    """Return one saved diagnosis selected by case id or a one-row file.
-
-    Args:
-        diagnoses: Classifications available for review or ledger recording.
-        case_id: Case selected by the reviewer, if the file has several rows.
-
-    Returns:
-        The diagnosis selected for the next lifecycle step.
-
-    Raises:
-        ValueError: If the selected case is absent or a multi-row file is ambiguous.
-    """
-
-    if case_id is not None:
-        for diagnosis in diagnoses:
-            if diagnosis.case_id == case_id:
-                return diagnosis
-        raise ValueError(f"diagnosis does not contain case id: {case_id}")
-    if len(diagnoses) != 1:
-        raise ValueError("--case-id is required when a diagnosis file contains more than one record")
-    return diagnoses[0]

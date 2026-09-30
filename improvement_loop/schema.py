@@ -22,7 +22,7 @@ from deploydesk.schema import (
     JudgeCaseResult,
     WantedChunkRank,
 )
-from improvement_loop.artifacts import changed_patch_paths, require_allowed_change_paths
+from improvement_loop.artifacts import changed_patch_paths
 
 DiagnosisClass = Literal[
     "missing_retrieval",
@@ -48,7 +48,6 @@ ImprovementMetric = Literal[
     "check.tool_call_correctness",
 ]
 ExpectedMetricEffect = Literal["increase", "decrease"]
-LoopEventType = Literal["diagnosed", "proposed", "approved", "rejected", "retested"]
 ImprovementEventType = Literal[
     "diagnosed",
     "recommendation_approved",
@@ -65,7 +64,6 @@ ReviewDecisionType = Literal["approved", "rejected"]
 PROPOSAL_CHANGE_KINDS: tuple[ProposalChangeKind, ...] = get_args(ProposalChangeKind)
 IMPROVEMENT_METRICS: tuple[ImprovementMetric, ...] = get_args(ImprovementMetric)
 EXPECTED_METRIC_EFFECTS: tuple[ExpectedMetricEffect, ...] = get_args(ExpectedMetricEffect)
-LOOP_EVENT_TYPES: tuple[LoopEventType, ...] = get_args(LoopEventType)
 IMPROVEMENT_EVENT_TYPES: tuple[ImprovementEventType, ...] = get_args(ImprovementEventType)
 
 
@@ -257,32 +255,6 @@ class ImprovementProposal(BaseModel):
     # why: The direction makes the later frozen-set re-test check a specific prediction.
     expected_effect: ExpectedMetricEffect
 
-    @model_validator(mode="before")
-    @classmethod
-    def read_patch_first_proposals(cls, value: object) -> object:
-        """Give a saved patch-first proposal readable intent and a fallback prompt during parsing.
-
-        Args:
-            value: JSON object read from a proposal file.
-
-        Returns:
-            The original object, or a copy with intent and prompt added for an older proposal.
-        """
-
-        if not isinstance(value, dict):
-            return value
-        applied_diff = value.get("applied_diff")
-        if not isinstance(applied_diff, str) or not applied_diff.strip():
-            return value
-        upgraded = dict(value)
-        upgraded.setdefault("proposed_change", "Review the patch stored with this earlier proposal.")
-        upgraded.setdefault(
-            "implementer_prompt",
-            "Review the patch stored with this earlier proposal before implementation.",
-        )
-        return upgraded
-
-
 class AppliedChange(BaseModel):
     """Code returned by an implementer after a person approved a proposal.
 
@@ -316,11 +288,12 @@ class AppliedChange(BaseModel):
         patch_paths = changed_patch_paths(self.applied_diff)
         if set(self.changed_files) != patch_paths:
             raise ValueError("changed_files must match the paths named by the applied diff")
-        require_allowed_change_paths(
-            patch_paths,
-            change_kind=self.change_kind,
-            record_name="applied changes",
-        )
+        if any(path.startswith("evals/datasets/") for path in patch_paths):
+            raise ValueError("applied changes must not change the frozen eval dataset")
+        if self.change_kind == "new_regression_test" and not any(
+            path.startswith("tests/") for path in patch_paths
+        ):
+            raise ValueError("a new_regression_test applied changes must change a file under tests/")
         return self
 
 
@@ -595,55 +568,6 @@ class ImprovementMeasurement(BaseModel):
         return self
 
 
-class LoopLedgerEvent(BaseModel):
-    """One saved transition in a repository improvement lifecycle.
-
-    Attributes:
-        proposal_id: Stable id shared with the diagnosis and proposal files.
-        event_type: Lifecycle transition added by this record.
-        diagnosis_path: Diagnosis JSONL that supplied the classified case.
-        proposal_path: Proposal JSON file reviewed by a person.
-        applying_commit_sha: Human-reviewed commit that applied an approved change.
-        before_metrics: Saved-run totals before an approved change.
-        after_metrics: Saved-run totals after the approved change.
-        changed_cases: Cases that passed or failed in a different direction after re-testing.
-    """
-
-    proposal_id: UUID
-    event_type: LoopEventType
-    diagnosis_path: str | None = None
-    proposal_path: str | None = None
-    applying_commit_sha: str | None = None
-    before_metrics: MetricSnapshot | None = None
-    after_metrics: MetricSnapshot | None = None
-    changed_cases: list[RetestCaseChange] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def require_event_evidence(self) -> Self:
-        """Require the fields that make each lifecycle transition inspectable.
-
-        Returns:
-            The validated ledger event.
-
-        Raises:
-            ValueError: If a transition lacks its saved source, commit, or re-test data.
-        """
-
-        if self.event_type == "diagnosed" and self.diagnosis_path is None:
-            raise ValueError("a diagnosed event requires diagnosis_path")
-        if self.event_type in {"proposed", "approved", "rejected", "retested"} and (
-            self.proposal_path is None
-        ):
-            raise ValueError(f"a {self.event_type} event requires proposal_path")
-        if self.event_type == "approved" and self.applying_commit_sha is None:
-            raise ValueError("an approved event requires applying_commit_sha")
-        if self.event_type == "retested" and (
-            self.before_metrics is None or self.after_metrics is None
-        ):
-            raise ValueError("a retested event requires before_metrics and after_metrics")
-        return self
-
-
 class LoopJudgeResult(BaseModel):
     """One paid-judge verdict for a closing answer-meaning regression case.
 
@@ -668,4 +592,3 @@ class LoopJudgeResult(BaseModel):
     reviewer_answer_requirement: str = Field(min_length=1)
     reviewer_answer_requirement_met: bool | None = None
     reason: str = ""
-

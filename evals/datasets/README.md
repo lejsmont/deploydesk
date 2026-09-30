@@ -5,7 +5,7 @@
 - `comparison_53.jsonl` — a fixed copy of the original 53 cases, used for the
   self-improvement loop's before-and-after numbers
   ([ADR-0030](../../docs/adr/0030-fixed-comparison-dataset.md)). It never changes;
-  `improvement_loop/tests/test_ledger.py` checks its SHA-256.
+  `improvement_loop/tests/test_retest.py` checks its SHA-256.
 - `fresh_adjudication.jsonl` — unlabeled questions whose answers a person reads
   instead of scoring.
 

@@ -141,7 +141,6 @@ def test_build_proposal_refuses_an_unreviewed_change_kind() -> None:
             _diagnosis(),
             proposed_change="Use an unreviewed change.",
             implementer_prompt="Do not use this unreviewed change.",
-            applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
             expected_metric="passed",
             expected_effect="increase",
             change_kind="database_rewrite",
@@ -167,64 +166,9 @@ def test_build_proposal_refuses_a_metric_outside_the_frozen_set_rates() -> None:
         )
 
 
-@pytest.mark.parametrize(
-    "applied_diff",
-    (
-        "diff --git a/evals/datasets/ring1_cases.jsonl b/evals/datasets/ring1_cases.jsonl\n",
-        "--- a/evals/datasets/ring1_cases.jsonl\n+++ b/evals/datasets/ring1_cases.jsonl\n",
-    ),
-)
-def test_build_proposal_refuses_a_patch_that_changes_the_frozen_eval_dataset(
-    applied_diff: str,
-) -> None:
-    """Assert proposal creation stops before a reviewer can apply an eval-label diff.
+def test_applied_change_uses_shared_patch_parser() -> None:
+    """Assert an applied change reads paths through the shared patch parser."""
 
-    Args:
-        applied_diff: Standard Git header that names the frozen eval dataset.
-    """
-
-    with pytest.raises(ValueError, match="frozen eval dataset"):
-        proposal_module.build_proposal(
-            _diagnosis(),
-            proposed_change="Change the frozen evaluation input.",
-            implementer_prompt="Do not change the frozen evaluation input.",
-            applied_diff=applied_diff,
-            expected_metric="check.escalation_accuracy",
-            expected_effect="increase",
-        )
-
-
-def test_build_proposal_requires_a_code_regression_test_for_new_regression_test() -> None:
-    """Assert the renamed change kind cannot mean an eval-label addition."""
-
-    with pytest.raises(ValueError, match="must change a file under tests"):
-        proposal_module.build_proposal(
-            _diagnosis(),
-            proposed_change="Add an unrelated test.",
-            implementer_prompt="Do not add this unrelated test.",
-            applied_diff="diff --git a/docs/example.md b/docs/example.md\n",
-            expected_metric="check.escalation_accuracy",
-            expected_effect="increase",
-            change_kind="new_regression_test",
-        )
-
-    proposal = proposal_module.build_proposal(
-        _diagnosis(),
-        proposed_change="Add a regression test for the diagnosed failure.",
-        implementer_prompt="Add one focused regression test for the diagnosed failure.",
-        applied_diff="diff --git a/tests/test_diagnose.py b/tests/test_diagnose.py\n",
-        expected_metric="check.escalation_accuracy",
-        expected_effect="increase",
-        change_kind="new_regression_test",
-    )
-
-    assert proposal.change_kind == "new_regression_test"
-
-
-def test_patch_path_rules_use_one_shared_parser_and_guard() -> None:
-    """Assert proposal and applied-change checks share one parser and both path refusals."""
-
-    assert proposal_module.changed_patch_paths is artifacts_module.changed_patch_paths
     assert schema_module.changed_patch_paths is artifacts_module.changed_patch_paths
     patch = (
         'diff --git "a/tests/test name.py" "b/tests/test name.py"\n'
@@ -237,33 +181,6 @@ def test_patch_path_rules_use_one_shared_parser_and_guard() -> None:
     )
 
     assert artifacts_module.changed_patch_paths(patch) == {"tests/test name.py"}
-
-
-def test_proposal_command_has_no_applied_diff_option(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Assert a proposal command cannot read a patch before a person approves the intent."""
-
-    with pytest.raises(SystemExit) as exc_info:
-        proposal_module.main(
-            [
-                "--diagnosis",
-                "diagnosis.jsonl",
-                "--proposed-change",
-                "Add a regression test.",
-                "--implementer-prompt",
-                "Add one regression test.",
-                "--expected-metric",
-                "check.citation_support",
-                "--expected-effect",
-                "increase",
-                "--applied-diff",
-                "change.patch",
-            ]
-        )
-
-    assert exc_info.value.code == 2
-    assert "unrecognized arguments: --applied-diff change.patch" in capsys.readouterr().err
 
 
 def test_build_proposal_accepts_intent_before_any_patch_exists() -> None:
@@ -301,18 +218,16 @@ def test_improvement_proposal_requires_one_expected_metric_effect() -> None:
         )
 
 
-def test_improvement_proposal_reads_a_patch_first_record_without_a_planner_prompt() -> None:
-    """Assert the older patch-first reader still opens records written before planner prompts."""
+def test_improvement_proposal_rejects_a_patch_first_record_without_a_planner_prompt() -> None:
+    """Assert old patch-first records lack the required plan and prompt."""
 
     old_record = _proposal().model_dump(mode="json")
     old_record.pop("proposed_change")
     old_record.pop("implementer_prompt")
     old_record["applied_diff"] = "diff --git a/docs/example.md b/docs/example.md\n"
 
-    proposal = ImprovementProposal.model_validate(old_record)
-
-    assert proposal.proposed_change == "Review the patch stored with this earlier proposal."
-    assert proposal.implementer_prompt.startswith("Review the patch stored")
+    with pytest.raises(ValueError, match="proposed_change|implementer_prompt"):
+        ImprovementProposal.model_validate(old_record)
 
 
 def test_build_proposal_requires_a_real_description_when_no_patch_exists() -> None:

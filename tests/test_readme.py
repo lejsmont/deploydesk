@@ -219,11 +219,8 @@ def test_readme_documents_cli_commands_for_agentic_flow() -> None:
     assert "${CODEX_HOME:-$HOME/.codex}/prompts" in text
     assert "If this Codex version has no custom prompts" in text
     assert "git diff master" in text
-    assert "python3 -m improvement_loop.proposals" in text
     assert "--implementer-prompt \"<text>\"" in text
     assert "--expected-effect increase\\|decrease" in text
-    assert "python3 -m improvement_loop.ledger" in text
-    assert "improvement_loop/data/loop/ledger.jsonl" in text
     assert "improvement_loop/data/loop/events.jsonl" in text
     assert "IMPROVEMENT_LOOP_DIR" in text
     assert "evals/labels/judge-validation-YYYY-MM-DD.meta.json" in text

@@ -1737,8 +1737,6 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.improve next` | Lists every open case, who needs to act, and its next command. |
 | `python3 -m improvement_loop.improve regression` | Runs closed regression cases with the free label-backed answerer and returns failure when any case fails. |
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
-| `python3 -m improvement_loop.proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `improvement_loop.ledger` for older patch-first proposal records. |
-| `python3 -m improvement_loop.ledger --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `improvement_loop/data/loop/ledger.jsonl`; it does not read the newer worksheet events. |
 | `make check` | Lock-file check + lint + type check + the agent's tests, including figures and links, + diagrams (no self-improvement loop code runs) |
 | `make review-scan` | Prints unused code, similar code, and unexecuted agent and loop source lines. A person decides which suggestions need changes. |
 | `make record-prompts` | Rewrites both saved prompt files for review after an intended prompt change. |

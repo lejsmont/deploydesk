@@ -6,21 +6,13 @@ patch; a later implementer records the returned patch as an ``AppliedChange``.
 
 from __future__ import annotations
 
-import argparse
 import json
-import logging
-import sys
-from collections.abc import Sequence
 from pathlib import Path
-from typing import TextIO, TypeGuard
+from typing import TypeGuard
 
-from deploydesk.schema import load_case_id_records
 from improvement_loop.artifacts import (
     PROPOSALS_DIR,
-    changed_patch_paths,
     fenced_markdown_text,
-    require_allowed_change_paths,
-    select_diagnosis,
 )
 from improvement_loop.schema import (
     EXPECTED_METRIC_EFFECTS,
@@ -33,8 +25,6 @@ from improvement_loop.schema import (
     ProposalChangeKind,
 )
 
-logger = logging.getLogger(__name__)
-
 DEFAULT_PROPOSALS_DIR = PROPOSALS_DIR
 
 
@@ -43,7 +33,6 @@ def build_proposal(
     *,
     proposed_change: str | None = None,
     implementer_prompt: str | None = None,
-    applied_diff: str | None = None,
     expected_metric: str,
     expected_effect: str,
     change_kind: str | None = None,
@@ -54,8 +43,6 @@ def build_proposal(
         diagnosis: Stored classification that identifies the failure to address.
         proposed_change: Sentence or two describing the change a reviewer will consider.
         implementer_prompt: Complete words-only instruction for the later implementer.
-        applied_diff: Optional legacy patch checked for unsafe paths but not stored on the
-            proposal. New proposals must not need code before approval.
         expected_metric: Frozen-set rate the planner expects the change to move.
         expected_effect: Planner prediction that the rate will increase or decrease.
         change_kind: Optional reviewed change kind; the diagnosis recommendation is used by default.
@@ -64,7 +51,7 @@ def build_proposal(
         Structured proposal ready for JSON and Markdown rendering.
 
     Raises:
-        ValueError: If the change, prompt, metric, effect, patch path, or requested kind is not
+        ValueError: If the change, prompt, metric, effect, or requested kind is not
             allowed.
     """
 
@@ -89,14 +76,6 @@ def build_proposal(
         raise ValueError(
             f"proposal expected effect must be one of: {allowed_effects}; "
             f"got {expected_effect!r}"
-        )
-    if applied_diff is not None:
-        if not applied_diff.strip():
-            raise ValueError("an applied diff cannot be empty")
-        require_allowed_change_paths(
-            changed_patch_paths(applied_diff),
-            change_kind=selected_kind,
-            record_name="proposals",
         )
     return ImprovementProposal(
         id=diagnosis.id,
@@ -183,54 +162,6 @@ def render_proposal(proposal: ImprovementProposal) -> str:
     )
 
 
-def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> int:
-    """Create one reviewable proposal from a saved diagnosis file.
-
-    Args:
-        argv: Command arguments excluding the program name.
-        output: Stream used to print the two generated file paths.
-
-    Returns:
-        Process-style success code after only proposal files are written.
-
-    Raises:
-        ValueError: If selection, change, metric, effect, kind, or output path is unsafe.
-    """
-
-    parser = argparse.ArgumentParser(description="Write one DeployDesk improvement proposal.")
-    parser.add_argument("--diagnosis", type=Path, required=True)
-    parser.add_argument("--case-id")
-    parser.add_argument("--proposed-change", required=True)
-    parser.add_argument("--implementer-prompt", required=True)
-    parser.add_argument("--expected-metric", required=True)
-    parser.add_argument("--expected-effect", required=True)
-    parser.add_argument("--kind")
-    parser.add_argument("--out", type=Path, default=DEFAULT_PROPOSALS_DIR)
-    parsed = parser.parse_args(argv)
-
-    diagnosis = select_diagnosis(
-        load_case_id_records(parsed.diagnosis, DiagnosisRecord, label="diagnosis"),
-        case_id=parsed.case_id,
-    )
-    proposal = build_proposal(
-        diagnosis,
-        proposed_change=parsed.proposed_change,
-        implementer_prompt=parsed.implementer_prompt,
-        expected_metric=parsed.expected_metric,
-        expected_effect=parsed.expected_effect,
-        change_kind=parsed.kind,
-    )
-    json_path, markdown_path = write_proposal(proposal, output_dir=parsed.out)
-    logger.info(
-        "proposal_written",
-        extra={"proposal_id": str(proposal.id), "change_kind": proposal.change_kind},
-    )
-    stream = output or sys.stdout
-    print(f"Proposal: {json_path}", file=stream)
-    print(f"View: {markdown_path}", file=stream)
-    return 0
-
-
 def _is_proposal_change_kind(value: str) -> TypeGuard[ProposalChangeKind]:
     """Return whether a command value is one of the reviewed proposal kinds.
 
@@ -286,7 +217,3 @@ def _require_proposals_directory(output_dir: Path, *, proposals_root: Path) -> N
             "proposals may be written only to "
             f"{proposals_root}; refusing output target {output_dir}"
         )
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

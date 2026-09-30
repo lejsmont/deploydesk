@@ -436,7 +436,7 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../improvement_loop/diagnose.py",
         "../improvement_loop/artifacts.py",
         "../improvement_loop/proposals.py",
-        "../improvement_loop/ledger.py",
+        "../improvement_loop/retest.py",
         "../improvement_loop/improve.py",
         "../improvement_loop/schema.py",
         "../improvement_loop/config.py",
@@ -488,16 +488,16 @@ def test_architecture_doc_links_every_decision_record() -> None:
     assert linked == expected
 
 
-def test_architecture_doc_keeps_the_editable_worksheet_and_legacy_ledger_visible() -> None:
-    """Distinguish current worksheet events and plans from the older ledger file."""
+def test_architecture_doc_keeps_worksheet_and_retest_calculations_visible() -> None:
+    """Name the saved worksheet events, plans, and re-test calculations."""
 
     section = " ".join(_section(_doc_text(), "Running the self-improvement loop").split())
     for claim in (
         "Only the decision fields are accepted back",
         "`improvement_loop/data/loop/events.jsonl`",
         "`improvement_loop/data/proposals/`",
-        "`ledger.py` handles the earlier `ledger.jsonl` flow",
-        "current worksheet flow does not add its events to that older file",
+        "`retest.py` reads saved runs",
+        "changed case outcomes",
     ):
         assert claim in section
 
@@ -568,12 +568,10 @@ def test_architecture_doc_names_the_patch_path_rule_callers() -> None:
     )
 
     assert "Git patch-file names" in module_line
-    assert "frozen eval-data edits" in module_line
     for caller_name in (
         "diagnose.py",
         "improve.py",
         "proposals.py",
-        "ledger.py",
         "schema.py",
     ):
         assert caller_name in module_line

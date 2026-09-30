@@ -2362,3 +2362,15 @@ The loop review therefore had no list of loop rules the tests never ran.
 Lesson: run the agent and loop test suites separately under Coverage, then print
 each package's source lines before deleting the temporary data file. The loop
 report now shows 195 unrun statements for the second review pass to inspect.
+
+
+## 2026-09-30 — Remove commands without saved records
+
+Context: the loop kept patch-first proposal and ledger commands because ADR-0023
+expected older records to need a reader. Git history has no ledger file or saved
+patch-first proposal. The live review flow saves plans and dated events instead.
+
+Lesson: check Git history before retaining a compatibility command. Keep the
+saved-result calculations used by `improve measure` in `retest.py`, and remove
+the unused commands and their tests. [ADR-0041](docs/adr/0041-remove-unused-patch-first-commands.md)
+records the choice.

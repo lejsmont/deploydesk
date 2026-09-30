@@ -1194,8 +1194,8 @@ and judge files described above; it does not run inside a support request.
   and `cases.md` are rebuilt views. Plans live in `improvement_loop/data/proposals/`.
 - **Scratch work:** `IMPROVEMENT_LOOP_DIR` moves working files outside the repository; the Git
   branch still belongs to this repository. Details stay in the README.
-- **Older records:** `ledger.py` handles the earlier `ledger.jsonl` flow. The current worksheet
-  flow does not add its events to that older file.
+- **Re-test calculations:** `retest.py` reads saved runs and calculates frozen-case rates
+  and changed case outcomes for `improve measure`.
 
 ### Worked improvement: correct a renewal-refund answer
 
@@ -1212,7 +1212,7 @@ sequenceDiagram
   participant Files as loop and eval files
   Note over Person,Files: improvement_loop/improve.py runs the reviewed commands<br/>improvement_loop/diagnose.py classifies failures<br/>improvement_loop/proposals.py checks plans<br/>improvement_loop/artifacts.py checks returned patch paths
 
-  Note over Files: improvement_loop/config.py selects the work directory<br/>improvement_loop/schema.py defines the saved records<br/>improvement_loop/ledger.py owns older ledger.jsonl records
+  Note over Files: improvement_loop/config.py selects the work directory<br/>improvement_loop/schema.py defines the saved records<br/>improvement_loop/retest.py calculates rates and case changes
   Note over Evidence,Files: a saved paid live run and its judge run already exist
   Person->>Files: scan and diagnose saved evidence as unsupported answer
   Files->>Person: worksheet with the recommended change
@@ -1484,11 +1484,11 @@ offline module or a new request module that no entry command reaches.
 
 - [`improvement_loop/diagnose.py`](../improvement_loop/diagnose.py) - classifies one saved eval failure from trace, code, and judge fields. It does not call a model or the answer graph. Contracts: its docstrings.
 
-- [`improvement_loop/artifacts.py`](../improvement_loop/artifacts.py) - shares diagnosis selection, artifact-directory checks, Markdown fences that contain saved text, Git patch-file names, and the rules that reject frozen eval-data edits or a `new_regression_test` without a `tests/` file. `diagnose.py`, `improve.py`, `proposals.py`, `ledger.py`, and `schema.py` call it. Contracts: its docstrings.
+- [`improvement_loop/artifacts.py`](../improvement_loop/artifacts.py) - shares artifact-directory checks, Markdown fences that contain saved text, and Git patch-file names. `diagnose.py`, `improve.py`, `proposals.py`, and `schema.py` call it. Contracts: its docstrings.
 
 - [`improvement_loop/proposals.py`](../improvement_loop/proposals.py) - checks and writes one planner-created review file and its generated Markdown view under `improvement_loop/data/proposals/`. It does not apply a patch. Contracts: its docstrings.
 
-- [`improvement_loop/ledger.py`](../improvement_loop/ledger.py) - adds one checked review transition to the older repository ledger and calculates re-test totals from saved JSONL. It does not change an earlier row. Contracts: its docstrings.
+- [`improvement_loop/retest.py`](../improvement_loop/retest.py) - calculates frozen-case rates and changed case outcomes from saved JSONL for `improve measure`. Contracts: its docstrings.
 
 - [`improvement_loop/improve.py`](../improvement_loop/improve.py) - writes the typed review worksheet, records dated recommendation and plan decisions, writes an approved implementer brief, checks the returned branch patch, compares two frozen-set runs, checks and adds closed cases to the separate regression file, and rebuilds the per-case views. It does not call a paid model, commit, or merge code. Contracts: its docstrings.
 
@@ -1559,6 +1559,7 @@ The diagrams show structure; these records explain the choices behind it.
 - **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),
   [offline command package](adr/0039-offline-commands-inside-agent-package.md),
   [case views](adr/0023-proposal-intent-and-case-views.md),
+  [removed patch-first commands](adr/0041-remove-unused-patch-first-commands.md),
   [planner review](adr/0024-planner-prompt-and-plan-review.md),
   [returned patch checks](adr/0025-implementer-branch-and-return-check.md),
   [separate datasets](adr/0027-separate-regression-and-comparison-sets.md),
