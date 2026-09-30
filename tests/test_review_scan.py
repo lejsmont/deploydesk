@@ -46,7 +46,7 @@ def test_review_scan_keeps_findings_advisory_and_runs_required_checks(monkeypatc
     assert "dev/review_tools/vulture_allowlist.py" in commands[0]
     assert commands[0][commands[0].index("--exclude") + 1] == "improvement_loop/tests"
     assert commands[0][commands[0].index("--ignore-decorators") + 1] == (
-        "@model_validator,@field_validator,@pytest.fixture,@app.*"
+        "@model_validator,@field_validator,@pytest.fixture,@app.*,@server.tool"
     )
     assert "--min-similarity-lines=8" in commands[1]
     assert [command[2] for command in commands[2:]] == ["coverage", "coverage"]

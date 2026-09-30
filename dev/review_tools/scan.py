@@ -33,9 +33,11 @@ def main() -> int:
             # why: Pydantic calls validators registered by their decorators, not by Python name.
             # why: Pytest calls fixtures registered by decorators when a scanned file has one.
             # why: FastAPI calls route functions through their decorators.
+            # why: The MCP server calls tool functions registered by its decorator.
             [sys.executable, "-m", "vulture", "src", "improvement_loop",
              "dev/review_tools/vulture_allowlist.py", "--exclude", "improvement_loop/tests",
-             "--ignore-decorators", "@model_validator,@field_validator,@pytest.fixture,@app.*"],
+             "--ignore-decorators",
+             "@model_validator,@field_validator,@pytest.fixture,@app.*,@server.tool"],
             3,
         ),
         (
