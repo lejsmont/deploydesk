@@ -2339,3 +2339,26 @@ Lesson: close stdin and assert the command writes no bytes to stdout before a
 client connects. Keep the MCP version in its optional extra and let the development
 extra refer to it. Pin the lock checker in that same development extra so local and
 CI checks use the same version.
+
+
+## 2026-09-30 — Test the command named by the test
+
+Context: a loop judge test said it covered the command's unconfirmed result, but
+it called only the JSONL writer. The command's exit status and printed warning
+could have changed without that test failing. No test tried an unreadable reply,
+a reply for another case, or a verdict that was not true or false.
+
+Lesson: when a test names a command, call the command and assert its status and
+saved output. Exercise the model reply checks with canned replies; temporarily
+removing the case-id and unconfirmed-result checks made the new tests fail.
+
+
+## 2026-09-30 — Measure both packages in the review scan
+
+Context: the advisory scan searched the improvement loop for unused and repeated
+code, but its Coverage run executed only `tests/` and reported only `src/`.
+The loop review therefore had no list of loop rules the tests never ran.
+
+Lesson: run the agent and loop test suites separately under Coverage, then print
+each package's source lines before deleting the temporary data file. The loop
+report now shows 195 unrun statements for the second review pass to inspect.

@@ -41,7 +41,7 @@ def test_review_scan_keeps_findings_advisory_and_runs_required_checks(monkeypatc
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert review_scan.main() == 0
-    assert len(commands) == 4
+    assert len(commands) == 6
     assert "vulture" in commands[0]
     assert "dev/review_tools/vulture_allowlist.py" in commands[0]
     assert commands[0][commands[0].index("--exclude") + 1] == "improvement_loop/tests"
@@ -49,10 +49,17 @@ def test_review_scan_keeps_findings_advisory_and_runs_required_checks(monkeypatc
         "@model_validator,@field_validator,@pytest.fixture,@app.*,@server.tool"
     )
     assert "--min-similarity-lines=8" in commands[1]
-    assert [command[2] for command in commands[2:]] == ["coverage", "coverage"]
+    assert [command[2] for command in commands[2:]] == ["coverage"] * 4
+    assert commands[2][3:] == ["run", "--source=src", "-m", "pytest", "-q"]
     assert "--include=src/deploydesk/*" in commands[3]
-    assert len(coverage_files) == 2
-    assert coverage_files[0] == coverage_files[1]
+    assert commands[4][3:] == [
+        "run", "--source=improvement_loop", "-m", "pytest", "-q",
+        "improvement_loop/tests",
+    ]
+    assert "--include=improvement_loop/*" in commands[5]
+    assert "--omit=improvement_loop/tests/*" in commands[5]
+    assert len(coverage_files) == 4
+    assert len(set(coverage_files)) == 1
     assert not Path(coverage_files[0]).is_relative_to(ROOT)
 
 

@@ -64,6 +64,21 @@ def main() -> int:
             # why: Top-level src files only launch commands; package modules own the behavior.
             [sys.executable, "-m", "coverage", "report", "-m", "--include=src/deploydesk/*"],
         ),
+        (
+            "Unexecuted improvement loop lines",
+            [
+                sys.executable, "-m", "coverage", "run", "--source=improvement_loop",
+                "-m", "pytest", "-q", "improvement_loop/tests",
+            ],
+        ),
+        (
+            "Improvement loop coverage report",
+            # why: Loop tests are not source modules, so their unrun lines are not review findings.
+            [
+                sys.executable, "-m", "coverage", "report", "-m",
+                "--include=improvement_loop/*", "--omit=improvement_loop/tests/*",
+            ],
+        ),
     )
     with tempfile.TemporaryDirectory(prefix="deploydesk-review-") as directory:
         environment = os.environ.copy()

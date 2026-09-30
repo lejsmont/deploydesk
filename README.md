@@ -677,7 +677,7 @@ make review-scan
 ```
 
 It prints Vulture's unused-code suggestions, Pylint's similar blocks of at least
-eight lines, and the agent package lines the tests did not run. A Vulture or
+eight lines, and the agent and loop package lines the tests did not run. A Vulture or
 Pylint finding does not fail the command; a missing tool, tool error, or failed
 test does. If a tool is missing, the command prints an install
 command for the Python interpreter that ran the scan. Record decisions in a dated
@@ -1740,7 +1740,7 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.proposals --diagnosis <path> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Reads one saved diagnosis record and writes a new intent proposal; use `improvement_loop.ledger` for older patch-first proposal records. |
 | `python3 -m improvement_loop.ledger --event diagnosed --diagnosis <path>` | Reads existing patch-first records and appends the next lifecycle row to `improvement_loop/data/loop/ledger.jsonl`; it does not read the newer worksheet events. |
 | `make check` | Lock-file check + lint + type check + the agent's tests, including figures and links, + diagrams (no self-improvement loop code runs) |
-| `make review-scan` | Prints unused code, similar code, and unexecuted source lines. A person decides which suggestions need changes. |
+| `make review-scan` | Prints unused code, similar code, and unexecuted agent and loop source lines. A person decides which suggestions need changes. |
 | `make record-prompts` | Rewrites both saved prompt files for review after an intended prompt change. |
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |
 | `make improvement-check` | The self-improvement loop's own gate: its lint, type check, tests, and closed-case regression |
