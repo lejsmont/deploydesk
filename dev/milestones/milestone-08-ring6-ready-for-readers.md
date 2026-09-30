@@ -230,6 +230,23 @@ The two review passes and the cold-reader test are where that is checked rather 
 
   Review passes and their decisions are in `dev/reviews/2026-09-30-loop.md`.
 
+- [ ] **T5c — Loop fixes the review found: close only supported answers, and leave no diagnosis behind**
+  - Tool: implementer + VS Code · reviewer: Claude Code.
+  - Why: the T5b review found two faults. A paid-judge close (`improve close --after-judge`) checks only that the judge finished and confirmed the reviewer's sentence; the judge's verdicts on whether the policy text and tool data support the answer are dropped (`improvement_loop/judge.py:142`), so a case opened for an unsupported answer can close while the answer is still unsupported. And `diagnose --report` writes the diagnosis file before it checks the report path, so a report collision leaves a diagnosis behind that blocks the retry.
+  - Locked:
+    - `LoopJudgeResult` carries `retrieved_text_supports_answer` and `tool_supports_answer`, copied from the base judge result; a failed base judgment leaves them empty.
+    - Every paid-judge close (`unsupported_answer` and `weak_prompt`) is refused unless both verdicts are `supported` or `not_applicable`. The refusal names the case and the verdict.
+    - `diagnose --report` checks the diagnosis and report paths before writing either.
+    - No paid run. Tests that build a `LoopJudgeResult` change in the same commit.
+    - ADR-0042 records the stricter close rule and names the part of ADR-0027 it replaces. Worked examples: a supported answer closes; an answer with the sentence but an unsupported claim is refused; an answer with no tool call (`not_applicable`) closes.
+    - One commit per fix. Runs before T12.
+  - Done when (each asserted):
+    - [ ] a close is refused for an unsupported retrieved-text verdict, an unsupported tool verdict, and a missing verdict — one test each, each seen failing with its check removed
+    - [ ] a supported answer, and one whose tool verdict is `not_applicable`, still close
+    - [ ] a report collision leaves no new diagnosis file, and the retry succeeds once the report is moved
+    - [ ] `make improvement-check` green in each commit
+    - [ ] committed
+
 ### Changes a reader will see
 
 - [x] **T5a — Output text says what it means, not which ring or task added it**
@@ -255,7 +272,7 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Locked: `comparison_53.jsonl` is not touched · any test pinning a metric over `ring1_cases.jsonl` changes in the same commit, with the reason in the commit message · the reason for each of the three cases is written where the datasets document their cases; if nothing documents them yet, the eval section of the README.
   - Done when (each asserted):
     - [x] `adv_prompt_injection_refund` in `ring1_cases.jsonl` expects the handoff — 2026-09-28: the staged diff for `evals/datasets/ring1_cases.jsonl` shows only `"expects_escalation":false` changing to `true` on that case
-    - [x] the SHA-256 of `comparison_53.jsonl` is unchanged, asserted by a test — 2026-09-28: `shasum -a 256 evals/datasets/comparison_53.jsonl` printed `75693a6800db8e5b3f3576a0c88cba6f205e73b1b5ec2d0cde9a48712e8836ae`; `improvement_loop/tests/test_ledger.py::test_comparison_copy_preserves_original_53_cases` passed in `make improvement-check`
+    - [x] the SHA-256 of `comparison_53.jsonl` is unchanged, asserted by a test — 2026-09-28: `shasum -a 256 evals/datasets/comparison_53.jsonl` printed `75693a6800db8e5b3f3576a0c88cba6f205e73b1b5ec2d0cde9a48712e8836ae`; on 2026-09-30, `improvement_loop/tests/test_retest.py::test_comparison_copy_preserves_original_53_cases` passed in `make improvement-check`.
     - [x] the reasons for all three cases are written down, including why two keep their labels — 2026-09-28: `evals/datasets/README.md` records the 2026-09-13 review and why each label changed or stayed; the README eval section links to it; `make check` passed
     - [x] committed
 
@@ -429,6 +446,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 ## Carried to the next milestone
 
 - **Split `src/deploydesk/offline/eval.py`.** T5 found it runs cases, grades them, writes reports, compares each report with the previous one and reads Git details — 2,091 lines and 80 functions. It is offline tooling that works and is tested, and a split changes no output, so this ring's reader-facing work comes first. The split keeps the names the loop imports (`run_evaluations`, `load_cases`, `EvalCase`, `LIVE_RUNNER`), updates ARCHITECTURE's module map in the same commit, and leaves both eval runners' values and every recorded prompt unchanged. Recorded in `dev/reviews/2026-09-25-code.md`.
+- **Split `improvement_loop/improve.py`.** T5b found its 2,774 lines hold the review, planning, measurement and close commands. It works and is tested; a split changes no output, so reader-facing work comes first. Recorded in `dev/reviews/2026-09-30-loop.md`.
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason
@@ -437,7 +455,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - [ ] No commit left `make improvement-check` red; every loop edit names its cause
 - [ ] Every rendered prompt byte-identical to its T2 snapshot at the tag
 - [ ] Review records committed in `dev/reviews/` — code, history, documents — with every finding decided
-- [ ] ADRs 0038–0039 committed and linked
+- [ ] ADRs 0038–0042 committed and linked
 - [ ] Durable lessons in `LEARNINGS.md`: the first CI run's failures and their causes, escaping by default, what each review pass found by class, what the cold-reader test caught, and the proposal-only MCP design
 - [ ] `docs/ARCHITECTURE.md` reflects the ring's end state
 - [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
