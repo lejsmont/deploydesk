@@ -228,6 +228,8 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] each new check added for a recurring class is seen failing on the pattern it catches
     - [ ] committed
 
+  Review passes and their decisions are in `dev/reviews/2026-09-30-loop.md`.
+
 ### Changes a reader will see
 
 - [x] **T5a — Output text says what it means, not which ring or task added it**
