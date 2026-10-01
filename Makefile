@@ -80,7 +80,16 @@ improvement-test:
 	$(PYTHON) -m pytest -q improvement_loop/tests
 	$(PYTHON) -m improvement_loop.improve regression
 
+# why: Round 2 left 13 of 1,514 loop statements untested (99.1%). Two decimal
+# places enforce the 99% floor without rounding up. Raise it as coverage rises;
+# lower it only with a reason recorded in dev/reviews/.
 improvement-check:
 	$(PYTHON) -m ruff check improvement_loop
 	$(PYTHON) -m mypy improvement_loop --exclude 'improvement_loop/tests/'
-	$(MAKE) improvement-test
+	@set -eu; \
+		coverage_dir=$$(mktemp -d); \
+		trap 'rm -rf "$$coverage_dir"' EXIT; \
+		COVERAGE_FILE="$$coverage_dir/.coverage"; export COVERAGE_FILE; \
+		$(PYTHON) -m coverage run --source=improvement_loop -m pytest -q improvement_loop/tests; \
+		$(PYTHON) -m coverage report --include='improvement_loop/*' --omit='improvement_loop/tests/*' --fail-under=99 --precision=2
+	$(PYTHON) -m improvement_loop.improve regression

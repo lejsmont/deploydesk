@@ -75,6 +75,31 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     assert "eval-live" not in check_dependencies
 
 
+def test_improvement_check_runs_loop_tests_once_with_a_coverage_floor() -> None:
+    """The loop gate checks 99% source coverage before the closed-case regression."""
+
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    recipe = makefile.split("improvement-check:\n", 1)[1].split("\n\n", 1)[0]
+
+    assert "mktemp -d" in recipe
+    assert 'COVERAGE_FILE="$$coverage_dir/.coverage"' in recipe
+    assert "trap 'rm -rf \"$$coverage_dir\"' EXIT" in recipe
+    assert recipe.count("-m pytest -q improvement_loop/tests") == 1
+    coverage_run = (
+        "-m coverage run --source=improvement_loop -m pytest -q improvement_loop/tests"
+    )
+    coverage_report = (
+        "-m coverage report --include='improvement_loop/*' "
+        "--omit='improvement_loop/tests/*' --fail-under=99 --precision=2"
+    )
+    regression = "-m improvement_loop.improve regression"
+    assert coverage_run in recipe
+    assert coverage_report in recipe
+    assert regression in recipe
+    assert recipe.index(coverage_run) < recipe.index(coverage_report) < recipe.index(regression)
+    assert "$(MAKE) improvement-test" not in recipe
+
+
 def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     """Assert CI installs the project and invokes the same local Definition of Done gate."""
 

@@ -2374,3 +2374,17 @@ Lesson: check Git history before retaining a compatibility command. Keep the
 saved-result calculations used by `improve measure` in `retest.py`, and remove
 the unused commands and their tests. [ADR-0041](docs/adr/0041-remove-unused-patch-first-commands.md)
 records the choice.
+
+
+## 2026-10-01 — Put loop coverage in the quality gate
+
+Context: the agent and loop reviews repeatedly found refusals that no test ran.
+The written rule in `dev/skills/write-tests.md` did not prevent more untested
+loop lines from reaching review. Round 2 reduced the loop to 13 unrun statements
+out of 1,514 and recorded a reason for each one.
+
+Lesson: `make improvement-check` now fails below 99% loop source coverage.
+It runs the loop tests once and leaves Coverage data in a temporary directory.
+Coverage needs two decimal places here: its whole-percent report rounded an
+actual 98.88% up to 99% and let the first probe pass.
+Keep the line-by-line review scan for deciding which remaining checks need tests.

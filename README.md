@@ -610,7 +610,8 @@ make check
 ```
 
 This is the agent's gate only; it runs no self-improvement loop code. The loop has its own gate,
-`make improvement-check`, which runs the loop's tests and then its closed-case file at
+`make improvement-check`, which runs the loop's tests under Coverage, requires at least 99% of
+loop source statements to run, and then tests the closed-case file at
 `improvement_loop/data/regression_cases.jsonl` with the stand-in answerer. Before the first case
 closes, that file has no rows and the run reports that there is nothing to run. See
 [the self-improvement loop section](#the-self-improvement-loop) below.
@@ -1741,7 +1742,7 @@ A quick reference for every command mentioned above.
 | `make review-scan` | Prints unused code, similar code, and unexecuted agent and loop source lines. A person decides which suggestions need changes. |
 | `make record-prompts` | Rewrites both saved prompt files for review after an intended prompt change. |
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |
-| `make improvement-check` | The self-improvement loop's own gate: its lint, type check, tests, and closed-case regression |
+| `make improvement-check` | The self-improvement loop's own gate: lint, type check, one loop test run with at least 99% source coverage, and closed-case regression |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores labeled datasets with a real model, or collects unscored answers for `fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1`. Saves the Markdown report and per-case JSONL evidence. Costs money. Human-run only. |
 

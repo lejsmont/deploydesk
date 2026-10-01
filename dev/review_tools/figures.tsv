@@ -2,8 +2,10 @@ file	line	figure	source or decision
 README.md	78	40 days	Decision: synthetic renewal question used to show the answer path
 README.md	431	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
 README.md	446	120s	Decision: explanation of the prepared deploy command's request timeout
+README.md	613	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 README.md	1427	120 seconds	Decision: configured request deadline described in the README
 README.md	1511	40 days	Decision: synthetic renewal question used to show the answer path
+README.md	1745	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 README.md	1781	4 of 25	Source: evals/reports/2026-08-07-judge.md
 README.md	1781	16%	Source: evals/reports/2026-08-07-judge.md
 README.md	1781	3 of 25	Source: evals/reports/2026-08-07-judge.md

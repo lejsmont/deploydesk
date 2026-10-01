@@ -18,6 +18,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 README = PROJECT_ROOT / "README.md"
 CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
 _PERCENTAGE_PATTERN = re.compile(r"\b\d+(?:\.\d+)?%")
+_LOOP_COVERAGE_FLOOR_PATTERN = re.compile(
+    r"`make improvement-check`.*?\bat least (?P<percentage>99%)"
+)
 _ISO_DATE_PATTERN = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _VENDOR_MODEL_PATTERN = re.compile(r"\b[A-Za-z][A-Za-z0-9.-]*\s+`[^`\s]+`")
 _DATED_EVAL_ARTIFACT_PATTERN = re.compile(
@@ -60,7 +63,11 @@ def _readme_run_result_findings(text: str) -> list[str]:
             continue
         for match in _DATED_EVAL_ARTIFACT_PATTERN.finditer(line):
             findings.append(f"line {line_number}: dated eval artifact `{match.group()}`")
+        coverage_floor = _LOOP_COVERAGE_FLOOR_PATTERN.search(line)
         for match in _PERCENTAGE_PATTERN.finditer(line):
+            # why: The gate's 99% is a setting; measured run rates belong in evals/reports/.
+            if coverage_floor and match.span() == coverage_floor.span("percentage"):
+                continue
             findings.append(f"line {line_number}: percentage `{match.group()}`")
         for match in _ISO_DATE_PATTERN.finditer(line):
             findings.append(f"line {line_number}: date `{match.group()}`")
@@ -316,6 +323,7 @@ def test_readme_carries_no_result_from_any_particular_run() -> None:
             "Escalation disagreement: 4 of 25 disagree (16%).",
             "percentage `16%`",
         ),
+        ("`make improvement-check` reached 99% coverage.", "percentage `99%`"),
         ("Escalation disagreement was 6 of 25.", "counted rate `6 of 25`"),
         ("The suite runs 53 test cases.", "fixed case count `53 test cases`"),
         ("The suite runs 53 cases.", "fixed case count `53 cases`"),
@@ -335,6 +343,7 @@ def test_readme_carries_no_result_from_any_particular_run() -> None:
     ],
     ids=[
         "rate-with-words",
+        "measured-loop-coverage",
         "counted-rate-without-percentage",
         "fixed-test-case-count",
         "fixed-case-count",
@@ -368,6 +377,15 @@ def test_readme_result_guard_allows_date_placeholders() -> None:
 
     _assert_readme_carries_no_run_result(
         "Reports go to evals/reports/YYYY-MM-DD-judge.md."
+    )
+
+
+def test_readme_result_guard_allows_configured_loop_coverage_floor() -> None:
+    """Permit the named gate's configured coverage floor in README instructions."""
+
+    _assert_readme_carries_no_run_result(
+        "`make improvement-check` requires at least 99% loop source coverage.\n"
+        "| `make improvement-check` | Tests with at least 99% source coverage |"
     )
 
 
