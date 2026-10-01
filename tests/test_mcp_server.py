@@ -75,7 +75,9 @@ def test_make_mcp_keeps_stdout_empty_without_client_input() -> None:
 
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(
-        ["make", "mcp"], cwd=root, input=b"", capture_output=True, check=False, timeout=30,
+        # why: This test runs inside make test; newer GNU make prints directory lines for nested make.
+        ["make", "--no-print-directory", "mcp"],
+        cwd=root, input=b"", capture_output=True, check=False, timeout=30,
     )
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     assert result.stdout == b""

@@ -2388,3 +2388,15 @@ It runs the loop tests once and leaves Coverage data in a temporary directory.
 Coverage needs two decimal places here: its whole-percent report rounded an
 actual 98.88% up to 99% and let the first probe pass.
 Keep the line-by-line review scan for deciding which remaining checks need tests.
+
+
+## 2026-10-01 — Silence nested Make directory lines in stdout tests
+
+Context: the MCP stdout test runs `make mcp` inside `make test`. Newer GNU make
+prints directory lines for that nested call on GitHub Actions, while macOS make
+3.81 hides them. This is the second test that needed the flag after the diagram
+gate tests.
+
+Lesson: a test that runs Make also runs inside `make test`, so pass
+`--no-print-directory` when checking stdout. Keep the empty-stdout assertion:
+removing the MCP recipe's `@` made the test fail on the echoed command.
