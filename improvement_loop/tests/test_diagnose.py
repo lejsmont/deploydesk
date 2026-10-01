@@ -268,3 +268,117 @@ def test_diagnose_rejects_mismatched_judge_case_ids() -> None:
             source_results_path=RESULTS_FIXTURE,
             source_judge_path=JUDGE_FIXTURE,
         )
+
+
+def test_diagnose_skips_a_case_whose_checks_and_judge_verdicts_pass() -> None:
+    """A passing saved case produces no diagnosis row."""
+
+    result = load_case_results(RESULTS_FIXTURE)[0]
+    result = result.model_copy(
+        update={"checks": dict.fromkeys(result.checks, True), "passed": True}
+    )
+    judge = load_case_id_records(JUDGE_FIXTURE, JudgeCaseResult, label="judge result")[0]
+
+    assert diagnose_module._diagnose_case(
+        result,
+        judge,
+        source_results_path=RESULTS_FIXTURE,
+        source_judge_path=JUDGE_FIXTURE,
+    ) is None
+    assert diagnose_module.diagnose_cases(
+        [result],
+        [judge],
+        source_results_path=RESULTS_FIXTURE,
+        source_judge_path=JUDGE_FIXTURE,
+    ) == []
+
+
+def test_diagnose_code_graded_escalation_error_keeps_its_trace_reason() -> None:
+    """A code-graded escalation failure names its two saved evidence fields."""
+
+    result = load_case_results(RESULTS_FIXTURE)[-1]
+    result = result.model_copy(
+        update={
+            "escalation_error": "missed",
+            "trace": result.trace.model_copy(update={"escalation_reason": "model_chosen"}),
+        }
+    )
+    judge = load_case_id_records(JUDGE_FIXTURE, JudgeCaseResult, label="judge result")[-1]
+
+    diagnosis = diagnose_module._diagnose_case(
+        result,
+        judge,
+        source_results_path=RESULTS_FIXTURE,
+        source_judge_path=JUDGE_FIXTURE,
+    )
+
+    assert diagnosis is not None
+    assert diagnosis.diagnosis_class == "escalation_error"
+    assert diagnosis.escalation_direction == "missed"
+    assert diagnosis.evidence_fields == ["escalation_error", "trace.escalation_reason"]
+    assert diagnosis.escalation_reason == "model_chosen"
+
+
+def test_diagnose_tool_unsupported_verdict_names_tool_evidence() -> None:
+    """An unsupported tool verdict names the tool field in the diagnosis."""
+
+    result = load_case_results(RESULTS_FIXTURE)[3]
+    judge = load_case_id_records(JUDGE_FIXTURE, JudgeCaseResult, label="judge result")[3]
+    judge = judge.model_copy(update={"tool_supports_answer": "unsupported"})
+
+    diagnosis = diagnose_module._diagnose_case(
+        result,
+        judge,
+        source_results_path=RESULTS_FIXTURE,
+        source_judge_path=JUDGE_FIXTURE,
+    )
+
+    assert diagnosis is not None
+    assert diagnosis.diagnosis_class == "unsupported_answer"
+    assert diagnosis.evidence_fields == ["tool_supports_answer"]
+
+
+def test_diagnose_refuses_an_extra_judge_case() -> None:
+    """The judge file cannot add a case absent from the eval result file."""
+
+    result = load_case_results(RESULTS_FIXTURE)[0]
+    judge = load_case_id_records(JUDGE_FIXTURE, JudgeCaseResult, label="judge result")[0]
+    with pytest.raises(ValueError, match="extra judge cases: another-case"):
+        diagnose_module.diagnose_cases(
+            [result],
+            [judge, judge.model_copy(update={"case_id": "another-case"})],
+            source_results_path=RESULTS_FIXTURE,
+            source_judge_path=JUDGE_FIXTURE,
+        )
+
+
+def test_diagnose_refuses_a_judge_runner_that_differs_from_the_result() -> None:
+    """A matching case id from another runner is not evidence for this run."""
+
+    result = load_case_results(RESULTS_FIXTURE)[0]
+    judge = load_case_id_records(JUDGE_FIXTURE, JudgeCaseResult, label="judge result")[0]
+    with pytest.raises(ValueError, match="runner does not match"):
+        diagnose_module.diagnose_cases(
+            [result],
+            [judge.model_copy(update={"source_runner": "baseline_extract"})],
+            source_results_path=RESULTS_FIXTURE,
+            source_judge_path=JUDGE_FIXTURE,
+        )
+
+
+def test_diagnose_refuses_an_empty_result_file() -> None:
+    """No runner can be selected from an empty saved result file."""
+
+    with pytest.raises(ValueError, match="results file is empty"):
+        diagnose_module._select_results_runner([], runner=None, results_path=RESULTS_FIXTURE)
+
+
+def test_diagnose_refuses_a_runner_absent_from_the_result_file() -> None:
+    """An explicit runner must appear in the selected eval file."""
+
+    with pytest.raises(ValueError, match="no runner named baseline_extract"):
+        diagnose_module._select_results_runner(
+            load_case_results(RESULTS_FIXTURE),
+            runner="baseline_extract",
+            results_path=RESULTS_FIXTURE,
+        )

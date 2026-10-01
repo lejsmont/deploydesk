@@ -6,15 +6,19 @@ import json
 import os
 import subprocess
 from datetime import UTC, datetime
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from typing import get_args
+from uuid import uuid4
 
 import pytest
 import yaml
 
 import improvement_loop.improve as improve_module
 import improvement_loop.proposals as proposal_module
+from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.offline.eval import run_evaluations
 from deploydesk.schema import (
     JudgeCaseResult,
     ModelCallTotals,
@@ -27,10 +31,12 @@ from improvement_loop.schema import (
     CaseImprovementRecord,
     DiagnosisClass,
     ImprovementEvent,
+    ImprovementMeasurement,
     LoopJudgeResult,
     ObservedCase,
     RegressionRun,
     ReviewDecision,
+    ReviewDecisionDraft,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -2310,3 +2316,882 @@ def _directory_state(path: Path) -> dict[Path, bytes] | None:
         for file in sorted(path.rglob("*"))
         if file.is_file()
     }
+
+
+@pytest.mark.parametrize("kind", ("invalid", "blank"))
+def test_load_events_refuses_invalid_rows_and_skips_blank_rows(
+    kind: str, tmp_path: Path
+) -> None:
+    """Only blank event rows may be ignored when the history is read."""
+
+    path = tmp_path / "events.jsonl"
+    path.write_text("\n" if kind == "blank" else '{"event_type": "unknown"}\n')
+    if kind == "invalid":
+        with pytest.raises(ValueError, match="invalid improvement event.*:1"):
+            improve_module.load_events(path)
+    else:
+        assert improve_module.load_events(path) == []
+
+
+@pytest.mark.parametrize("kind", ("invalid", "blank"))
+def test_load_regression_cases_refuses_invalid_rows_and_skips_blank_rows(
+    kind: str, tmp_path: Path
+) -> None:
+    """A malformed closed case fails while a blank separator is ignored."""
+
+    path = tmp_path / "regression.jsonl"
+    path.write_text("\n" if kind == "blank" else '{"id": 1}\n')
+    if kind == "invalid":
+        with pytest.raises(ValueError, match="invalid regression case.*:1"):
+            improve_module._load_regression_case_file(path)
+    else:
+        assert improve_module._load_regression_case_file(path) == []
+
+
+def test_append_regression_case_refuses_an_existing_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A close cannot save the same case id twice."""
+
+    case = improve_module.load_cases(improve_module.DEFAULT_COMPARISON_DATASET_PATH)[0]
+    path = tmp_path / "regression.jsonl"
+    path.write_text(case.model_dump_json() + "\n", encoding="utf-8")
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", path)
+
+    with pytest.raises(ValueError, match=f"already include: {case.id}"):
+        improve_module._append_regression_case(case)
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_regression_case_refuses_traffic_and_cases_outside_the_frozen_set() -> None:
+    """A permanent free test needs labels from a frozen comparison case."""
+
+    source = load_case_results(FIXTURES_DIR / "six-class-results.jsonl")[0]
+    observed = ObservedCase.from_case_result(source)
+    with pytest.raises(ValueError, match="no frozen-eval labels"):
+        improve_module._regression_case(
+            observed.model_copy(update={"source": "traffic"}),
+            "Keep the answer grounded.",
+        )
+    with pytest.raises(ValueError, match="not in the frozen comparison dataset"):
+        improve_module._regression_case(
+            observed.model_copy(update={"case_id": "missing-comparison-case"}),
+            "Keep the answer grounded.",
+        )
+
+
+def test_evidence_reader_refuses_a_field_below_a_saved_scalar() -> None:
+    """A dotted field cannot descend through a scalar value."""
+
+    with pytest.raises(ValueError, match="cannot read detail from a saved scalar"):
+        improve_module._read_evidence_value({"field": 7}, ["field", "detail"])
+
+
+def test_evidence_values_render_as_one_line() -> None:
+    """Numbers, Booleans, lists, and strings remain readable on one Markdown line."""
+
+    assert improve_module._render_evidence_value(7) == "7"
+    assert improve_module._render_evidence_value(0.5) == "0.5"
+    assert improve_module._render_evidence_value(True) == "true"
+    assert improve_module._render_evidence_value(None) == "null"
+    assert improve_module._render_evidence_value(["one\ntwo", 7]) == "[one two, 7]"
+    assert improve_module._render_evidence_value({"count": 2}) == "{count: 2}"
+
+    class OtherEvidence:
+        """Supply saved evidence whose fallback text contains a line break."""
+
+        def __str__(self) -> str:
+            """Return the display text for the fallback branch."""
+
+            return "other\nvalue"
+
+    assert improve_module._render_evidence_value(OtherEvidence()) == "other value"
+
+
+def test_prediction_met_checks_decrease_and_rejects_unknown_effect() -> None:
+    """A decreasing prediction requires a strict drop."""
+
+    assert improve_module._prediction_met(0.6, 0.5, "decrease")
+    assert not improve_module._prediction_met(0.5, 0.5, "decrease")
+    assert not improve_module._prediction_met(0.4, 0.5, "decrease")
+    with pytest.raises(ValueError, match="unknown expected metric effect"):
+        improve_module._prediction_met(0.6, 0.5, "sideways")
+
+
+def test_regression_summary_names_empty_and_all_passing_runs() -> None:
+    """The terminal summary distinguishes no saved cases from passing cases."""
+
+    assert improve_module._render_regression_run(RegressionRun(case_count=0)) == (
+        "Regression cases: none have been closed yet."
+    )
+    assert improve_module._render_regression_run(RegressionRun(case_count=2)) == (
+        "Regression cases: 2; all passed."
+    )
+
+
+def test_empty_regression_run_does_not_start_an_eval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No closed cases need no index or free answer run."""
+
+    def unexpected_eval(*_args: object, **_kwargs: object) -> object:
+        """Fail if the empty branch starts the evaluator."""
+
+        raise AssertionError("empty regression must not run an eval")
+
+    monkeypatch.setattr(improve_module, "run_evaluations", unexpected_eval)
+    assert improve_module._run_regression_cases([]) == RegressionRun(case_count=0)
+
+
+def test_decision_refuses_a_blank_choice() -> None:
+    """A worksheet decision must contain an explicit approval or rejection."""
+
+    _, diagnosed = _diagnosis_for_first_fixture_case()
+    draft = ReviewDecisionDraft(
+        case_id=diagnosed.case_id,
+        proposal_id=diagnosed.proposal_id,
+        decision="",
+    )
+    with pytest.raises(ValueError, match="decision must not be empty"):
+        improve_module._complete_decision(draft, recorded_at=datetime(2026, 9, 30, tzinfo=UTC))
+
+
+def test_plan_rejection_requires_a_written_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A person cannot reject a plan without leaving the planner a reason."""
+
+    review_path, events_path, _ = _scan(tmp_path, monkeypatch)
+    _write_decisions(review_path)
+    improve_module.decide_review(review_path, events_path=events_path)
+    case_id = "diagnosis-missing-retrieval"
+    improve_module.plan_case(
+        case_id,
+        change_kind="retrieval_parameter",
+        proposed_change="Keep the active policy chunk.",
+        implementer_prompt="Update retrieval and its test.",
+        expected_metric="check.retrieval_hit",
+        expected_effect="increase",
+        events_path=events_path,
+    )
+    with pytest.raises(ValueError, match="needs a rejection reason"):
+        improve_module.approve_plan(
+            case_id, decision="rejected", comment="   ", events_path=events_path
+        )
+    assert improve_module.load_events(events_path)[-1].event_type == "planned"
+
+
+def test_decision_refuses_a_row_without_one_diagnosis() -> None:
+    """A worksheet cannot make a decision for absent or duplicate diagnosis rows."""
+
+    _, diagnosed = _diagnosis_for_first_fixture_case()
+    draft = ReviewDecisionDraft(
+        case_id=diagnosed.case_id,
+        proposal_id=diagnosed.proposal_id,
+        decision="approved",
+    )
+    for events in ([], [diagnosed, diagnosed]):
+        with pytest.raises(ValueError, match="has no single diagnosed event"):
+            improve_module._require_worksheet_matches_diagnosed_case(draft, events)
+
+
+@pytest.mark.parametrize(
+    "content, message",
+    (
+        ("{}", "must contain a YAML list"),
+        ("- 7\n", "invalid review worksheet row"),
+        ("- case_id: missing\n", "invalid review worksheet row"),
+        ("[]\n", "review worksheet is empty"),
+    ),
+    ids=("not_list", "not_mapping", "invalid_row", "empty"),
+)
+def test_worksheet_loader_refuses_nonlist_invalid_or_empty_rows(
+    content: str, message: str, tmp_path: Path
+) -> None:
+    """Only a nonempty list of complete decision rows can be read."""
+
+    path = tmp_path / "review.yaml"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        improve_module._load_worksheets(path)
+
+
+def test_single_unfinished_review_refuses_zero_or_two_candidates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Decide without a path needs exactly one unfinished worksheet."""
+
+    _, events_path, _ = _scan(tmp_path, monkeypatch)
+    loop_dir = events_path.parent
+    for path in loop_dir.glob("review-*.yaml"):
+        path.unlink()
+    with pytest.raises(ValueError, match="no unfinished review worksheet"):
+        improve_module._single_unfinished_review(events_path)
+    review = loop_dir / "review-2026-08-23.yaml"
+    rows = improve_module._render_worksheet(improve_module.load_events(events_path))
+    review.write_text(rows, encoding="utf-8")
+    (loop_dir / "review-2026-08-23-2.yaml").write_text(rows, encoding="utf-8")
+    with pytest.raises(ValueError, match="more than one unfinished review worksheet"):
+        improve_module._single_unfinished_review(events_path)
+
+
+def test_third_same_day_review_gets_number_three(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Existing first and second worksheets make the third name end in 3."""
+
+    loop_dir = tmp_path / "loop"
+    loop_dir.mkdir()
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(loop_dir))
+    for name in ("review-2026-08-23.yaml", "review-2026-08-23-2.yaml"):
+        (loop_dir / name).write_text("[]\n", encoding="utf-8")
+    assert improve_module._default_review_path(Path("2026-08-23-live.jsonl")) == (
+        loop_dir / "review-2026-08-23-3.yaml"
+    )
+
+
+def test_undated_results_name_cannot_choose_a_review_worksheet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The automatic worksheet name needs the result file's UTC date."""
+
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    with pytest.raises(ValueError, match="must start with YYYY-MM-DD"):
+        improve_module._default_review_path(Path("live.jsonl"))
+
+
+@pytest.mark.parametrize("condition", ("empty", "multiple", "no_diagnosis", "existing_review"))
+def test_scan_refuses_unusable_results_or_an_existing_worksheet(
+    condition: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scan requires one run with a diagnosis and a new worksheet path."""
+
+    results_path, judge_path, loop_dir, _ = _artifact_paths(tmp_path)
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(loop_dir))
+    if condition == "empty":
+        results_path.write_text("", encoding="utf-8")
+        message = "results file is empty"
+    elif condition == "multiple":
+        first = json.loads(results_path.read_text(encoding="utf-8").splitlines()[0])
+        _write_jsonl(results_path, [first, {**first, "runner": "baseline_extract"}])
+        message = "requires one runner"
+    elif condition == "no_diagnosis":
+        first = json.loads(results_path.read_text(encoding="utf-8").splitlines()[0])
+        first["checks"] = dict.fromkeys(first["checks"], True)
+        first["passed"] = True
+        _write_jsonl(results_path, [first])
+        first_judge = json.loads(judge_path.read_text(encoding="utf-8").splitlines()[0])
+        _write_jsonl(judge_path, [first_judge])
+        message = "no diagnosed failures"
+    else:
+        review_path = improve_module.scan_results(results_path, judge_path=judge_path)
+        message = "review worksheet already exists"
+    with pytest.raises(ValueError, match=message):
+        improve_module.scan_results(
+            results_path,
+            judge_path=judge_path,
+            review_path=review_path if condition == "existing_review" else None,
+        )
+
+
+def _review_lifecycle_events() -> dict[str, ImprovementEvent]:
+    """Build valid event rows for each stage without writing a loop file."""
+
+    diagnosis, diagnosed = _diagnosis_for_first_fixture_case()
+    proposal = proposal_module.build_proposal(
+        diagnosis,
+        proposed_change="Keep the current policy chunk.",
+        implementer_prompt="Update retrieval and its test.",
+        expected_metric="check.retrieval_hit",
+        expected_effect="increase",
+    )
+    applied = AppliedChange(
+        change_kind="retrieval_parameter",
+        applied_diff="diff --git a/src/deploydesk/retrieve.py b/src/deploydesk/retrieve.py\n",
+        branch=f"fix/{diagnosed.case_id}",
+        changed_files=["src/deploydesk/retrieve.py"],
+        make_check_passed=True,
+    )
+    rates = dict.fromkeys(IMPROVEMENT_METRICS, 0.5)
+    measurement = ImprovementMeasurement(
+        runner="product_live",
+        case_count=53,
+        expected_metric="check.retrieval_hit",
+        expected_effect="increase",
+        before_rates=rates,
+        after_rates=rates,
+        changed_cases=[],
+        regression_run=RegressionRun(case_count=0),
+    )
+    now = datetime(2026, 9, 30, tzinfo=UTC)
+    common = {"proposal_id": diagnosed.proposal_id, "case_id": diagnosed.case_id, "recorded_at": now}
+    return {
+        "diagnosed": diagnosed,
+        "recommendation_approved": ImprovementEvent(
+            **common, event_type="recommendation_approved", decision=_approved_decision()
+        ),
+        "planned": ImprovementEvent(**common, event_type="planned", proposal=proposal),
+        "plan_approved": ImprovementEvent(
+            **common, event_type="plan_approved", decision=_approved_decision()
+        ),
+        "implemented": ImprovementEvent(
+            **common, event_type="implemented", applied_change=applied
+        ),
+        "measured": ImprovementEvent(
+            **common, event_type="measured", measurement=measurement
+        ),
+        "closing": ImprovementEvent(
+            **common, event_type="closing", reviewer_answer_requirement="Name the policy."
+        ),
+        "closed": ImprovementEvent(
+            **common, event_type="closed", reviewer_answer_requirement="Name the policy."
+        ),
+    }
+
+
+def _rows_through(stage: str) -> list[ImprovementEvent]:
+    """Return one ordinary lifecycle through the requested stage."""
+
+    rows = _review_lifecycle_events()
+    names = (
+        "diagnosed", "recommendation_approved", "planned", "plan_approved",
+        "implemented", "measured", "closing", "closed",
+    )
+    return [rows[name] for name in names[:names.index(stage) + 1]]
+
+
+def _another_lifecycle(rows: list[ImprovementEvent]) -> list[ImprovementEvent]:
+    """Copy a lifecycle under another id while retaining its case id."""
+
+    another_id = uuid4()
+    return [row.model_copy(update={"proposal_id": another_id}) for row in rows]
+
+
+@pytest.mark.parametrize(
+    "function, stage, message",
+    (
+        ("_implemented_plan", "plan_approved", "no implemented change"),
+        ("_measured_lifecycle", "implemented", "no measured result"),
+        ("_closing_lifecycle", "measured", "no pending paid judge close"),
+        ("_planning_diagnosis", "diagnosed", "no approved recommendation"),
+        ("_planned_event_awaiting_review", "diagnosed", "no plan awaiting review"),
+        ("_approved_plan", "planned", "no approved plan"),
+    ),
+)
+def test_readiness_refuses_a_case_before_the_required_stage(
+    function: str, stage: str, message: str
+) -> None:
+    """A case cannot be selected for work before its required event exists."""
+
+    rows = _rows_through(stage)
+    with pytest.raises(ValueError, match=message):
+        getattr(improve_module, function)(rows, rows[0].case_id)
+
+
+@pytest.mark.parametrize(
+    "function, stage, message",
+    (
+        ("_implemented_plan", "implemented", "more than one implemented change"),
+        ("_measured_lifecycle", "measured", "more than one measured result"),
+        ("_closing_lifecycle", "closing", "more than one pending paid judge close"),
+        ("_planning_diagnosis", "recommendation_approved", "more than one lifecycle"),
+        ("_planned_event_awaiting_review", "planned", "more than one plan awaiting review"),
+        ("_approved_plan", "plan_approved", "more than one approved plan"),
+    ),
+)
+def test_readiness_refuses_two_lifecycles_at_the_same_stage(
+    function: str, stage: str, message: str
+) -> None:
+    """A command cannot guess which of two lifecycles the person meant."""
+
+    rows = _rows_through(stage)
+    with pytest.raises(ValueError, match=message):
+        getattr(improve_module, function)(
+            [*rows, *_another_lifecycle(rows)],
+            rows[0].case_id,
+        )
+
+
+@pytest.mark.parametrize(
+    "stage, function, message",
+    (
+        ("implemented", "_implemented_plan", "without a saved plan"),
+        ("plan_approved", "_approved_plan", "without a saved proposal"),
+    ),
+)
+def test_readiness_refuses_an_out_of_order_saved_history(
+    stage: str, function: str, message: str, tmp_path: Path
+) -> None:
+    """A parseable event file with a skipped stage cannot supply missing evidence."""
+
+    rows = _review_lifecycle_events()
+    path = tmp_path / "events.jsonl"
+    path.write_text(rows["diagnosed"].model_dump_json() + "\n" + rows[stage].model_dump_json() + "\n")
+    parsed = improve_module.load_events(path)
+    with pytest.raises(ValueError, match=message):
+        getattr(improve_module, function)(parsed, rows["diagnosed"].case_id)
+
+
+def test_measurement_reader_refuses_two_comparisons_in_saved_history(tmp_path: Path) -> None:
+    """Two parseable measured rows cannot identify one comparison for closure."""
+
+    rows = _rows_through("measured")
+    path = tmp_path / "events.jsonl"
+    path.write_text("".join(row.model_dump_json() + "\n" for row in [*rows, rows[-1]]))
+    parsed = improve_module.load_events(path)
+    with pytest.raises(ValueError, match="no single frozen-set comparison"):
+        improve_module._measurement_for_case(parsed, rows[0].case_id)
+
+
+def _paid_close_judge_path(tmp_path: Path, case_id: str) -> Path:
+    """Write a completed product-live judge verdict for a pending close."""
+
+    path = tmp_path / "paid-judge.jsonl"
+    path.write_text(
+        LoopJudgeResult(
+            case_id=case_id,
+            source_runner="product_live",
+            status="completed",
+            reviewer_answer_requirement="Name the policy.",
+            reviewer_answer_requirement_met=True,
+        ).model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _pending_test_case(case_id: str, *, sentence: str = "Name the policy.") -> object:
+    """Return a saved paid-run input for the selected lifecycle case."""
+
+    source = improve_module.load_cases(improve_module.DEFAULT_COMPARISON_DATASET_PATH)[0]
+    return improve_module.RegressionCase.model_validate(
+        {**source.model_dump(), "id": case_id, "reviewer_answer_requirement": sentence}
+    )
+
+
+def test_paid_close_refuses_a_sentence_different_from_the_pending_event(tmp_path: Path) -> None:
+    """The final command must repeat the person's saved close sentence."""
+
+    rows = _rows_through("closing")
+    with pytest.raises(ValueError, match="must match the pending close request"):
+        improve_module._complete_paid_judge_close(
+            rows[0].case_id,
+            reviewer_answer_requirement="A different policy sentence.",
+            after_judge_path=tmp_path / "not-needed.jsonl",
+            events=rows,
+            events_path=tmp_path / "events.jsonl",
+        )
+
+
+def test_paid_close_requires_one_product_live_judge_row(tmp_path: Path) -> None:
+    """A verdict for another runner cannot confirm this pending answer."""
+
+    rows = _rows_through("closing")
+    path = _paid_close_judge_path(tmp_path, rows[0].case_id)
+    verdict = LoopJudgeResult.model_validate_json(path.read_text(encoding="utf-8"))
+    path.write_text(
+        verdict.model_copy(update={"source_runner": "product_mock"}).model_dump_json() + "\n"
+    )
+    with pytest.raises(ValueError, match="no single product_live row"):
+        improve_module._complete_paid_judge_close(
+            rows[0].case_id,
+            reviewer_answer_requirement="Name the policy.",
+            after_judge_path=path,
+            events=rows,
+            events_path=tmp_path / "events.jsonl",
+        )
+
+
+def test_paid_close_refuses_a_case_still_failing_the_free_regression_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A paid verdict cannot hide a remaining free code-check failure."""
+
+    rows = _rows_through("closing")
+    case_id = rows[0].case_id
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    monkeypatch.setattr(
+        improve_module, "DEFAULT_REGRESSION_DATASET_PATH", tmp_path / "regression.jsonl"
+    )
+    improve_module._write_pending_regression_case(_pending_test_case(case_id))
+    monkeypatch.setattr(
+        improve_module,
+        "_run_regression_cases",
+        lambda _cases: RegressionRun(case_count=1, failed_case_ids=[case_id]),
+    )
+    with pytest.raises(ValueError, match="still fails the free check"):
+        improve_module._complete_paid_judge_close(
+            case_id,
+            reviewer_answer_requirement="Name the policy.",
+            after_judge_path=_paid_close_judge_path(tmp_path, case_id),
+            events=rows,
+            events_path=tmp_path / "loop" / "events.jsonl",
+        )
+
+
+@pytest.mark.parametrize("condition", ("missing", "other_case"))
+def test_pending_paid_input_refuses_missing_or_wrong_case(
+    condition: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pending paid-run input must exist and name the selected case."""
+
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    case_id = "selected-case"
+    if condition == "other_case":
+        path = improve_module._pending_regression_case_path(case_id)
+        path.parent.mkdir(parents=True)
+        path.write_text(_pending_test_case("another-case").model_dump_json() + "\n")
+        message = "must contain one case named selected-case"
+    else:
+        message = "no pending regression input"
+    with pytest.raises(ValueError, match=message):
+        improve_module._read_pending_regression_case(case_id)
+
+
+def test_pending_paid_input_requires_a_nonblank_reviewer_sentence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loop judge cannot invent the sentence a reviewer meant."""
+
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    improve_module._write_pending_regression_case(_pending_test_case("selected-case", sentence=" "))
+    with pytest.raises(ValueError, match="has no reviewer sentence"):
+        improve_module.pending_reviewer_requirement("selected-case")
+
+
+def test_pending_paid_input_requires_the_sentence_the_judge_checked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A final close must use the same sentence as the saved paid-run input."""
+
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    improve_module._write_pending_regression_case(_pending_test_case("selected-case"))
+    with pytest.raises(ValueError, match="different reviewer answer requirement"):
+        improve_module._load_pending_regression_case(
+            "selected-case",
+            reviewer_answer_requirement="An altered sentence.",
+        )
+
+
+@pytest.mark.parametrize("condition", ("other_branch", "dirty_tree"))
+def test_brief_requires_clean_master_before_writing(
+    condition: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The approved brief cannot carry another branch's uncommitted work."""
+
+    events_path, case_id = _approved_plan(tmp_path, monkeypatch)
+
+    def git_output(arguments: tuple[str, ...], _failure: str) -> str:
+        """Return the branch and worktree state requested by brief."""
+
+        if arguments == ("git", "branch", "--show-current"):
+            return "fix/another-case\n" if condition == "other_branch" else "master\n"
+        if arguments == ("git", "status", "--porcelain"):
+            return " M src/other.py\n"
+        raise AssertionError(f"unexpected Git command: {arguments}")
+
+    def unexpected_switch(_arguments: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+        """Fail if brief reaches Git branch creation after a rejected worktree."""
+
+        raise AssertionError("branch switch must not run")
+
+    monkeypatch.setattr(improve_module, "_command_output", git_output)
+    monkeypatch.setattr(improve_module, "_run_command", unexpected_switch)
+    message = "must start on master" if condition == "other_branch" else "clean working tree"
+    with pytest.raises(ValueError, match=message):
+        improve_module.brief_case(case_id, events_path=events_path)
+    assert not improve_module._brief_path(case_id).exists()
+
+
+def test_brief_reports_failed_branch_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed Git switch does not pretend the implementer branch exists."""
+
+    events_path, case_id = _approved_plan(tmp_path, monkeypatch)
+    monkeypatch.setattr(improve_module, "_require_clean_primary_branch", lambda: None)
+    monkeypatch.setattr(
+        improve_module,
+        "_run_command",
+        lambda arguments: _command_result(tuple(arguments), returncode=1, stderr="branch exists"),
+    )
+    with pytest.raises(ValueError, match="cannot create implementer branch: branch exists"):
+        improve_module.brief_case(case_id, events_path=events_path)
+
+
+def test_ingest_requires_the_approved_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An implementer cannot ingest while another branch is checked out."""
+
+    monkeypatch.setattr(
+        improve_module, "_command_output", lambda _arguments, _failure: "fix/another-case\n"
+    )
+    with pytest.raises(ValueError, match="requires checked-out branch fix/selected-case"):
+        improve_module._require_checked_out_branch("fix/selected-case")
+
+
+def test_branch_comparison_reports_a_git_merge_base_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Git error during ancestry comparison is named instead of treated as a commit."""
+
+    monkeypatch.setattr(
+        improve_module,
+        "_command_output",
+        lambda arguments, _failure: "branch-tip\n" if arguments[-1] != "master" else "master-tip\n",
+    )
+    monkeypatch.setattr(
+        improve_module,
+        "_run_command",
+        lambda arguments: _command_result(tuple(arguments), returncode=2, stderr="bad merge base"),
+    )
+    with pytest.raises(ValueError, match="cannot compare implementer branch.*bad merge base"):
+        improve_module._require_branch_not_merged("fix/selected-case")
+
+
+def test_failed_git_command_keeps_its_error_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The caller sees Git's stderr when the local command fails."""
+
+    monkeypatch.setattr(
+        improve_module,
+        "_run_command",
+        lambda arguments: _command_result(tuple(arguments), returncode=128, stderr="fatal: bad ref"),
+    )
+    with pytest.raises(ValueError, match="cannot read branch: fatal: bad ref"):
+        improve_module._command_output(("git", "rev-parse", "bad"), "cannot read branch")
+
+
+def test_working_tree_diff_reads_new_files_and_refuses_new_eval_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real untracked-file diff names both new files and blocks evaluation input."""
+
+    def git(*arguments: str) -> None:
+        """Run one local Git setup command in the isolated repository."""
+
+        completed = subprocess.run(
+            ("git", *arguments), cwd=tmp_path, capture_output=True, text=True, check=False
+        )
+        assert completed.returncode == 0, completed.stderr
+
+    git("init", "-b", "master")
+    git("config", "user.name", "Test Reviewer")
+    git("config", "user.email", "reviewer@example.test")
+    (tmp_path / "tracked.txt").write_text("baseline\n", encoding="utf-8")
+    git("add", "tracked.txt")
+    git("-c", "commit.gpgsign=false", "commit", "-m", "baseline")
+    for relative_path, text in (
+        ("evals/datasets/new.jsonl", '{"id": "new-case"}\n'),
+        ("src/new.py", "value = 1\n"),
+    ):
+        path = tmp_path / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(improve_module, "PROJECT_ROOT", tmp_path)
+
+    changed_files = improve_module.changed_patch_paths(improve_module._working_tree_diff())
+
+    assert changed_files == {"evals/datasets/new.jsonl", "src/new.py"}
+    with pytest.raises(ValueError, match="must not touch evals/datasets/"):
+        improve_module._require_ingestable_change_paths(changed_files)
+
+
+def test_real_free_regression_run_passes_a_saved_comparison_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loop runs one frozen case through the real free answer and code checks."""
+
+    chroma_dir = tmp_path / "chroma"
+    ingest_corpus(corpus_dir=DEFAULT_CORPUS_DIR, chroma_dir=chroma_dir, chunk_summaries=None)
+    monkeypatch.setattr(
+        improve_module,
+        "run_evaluations",
+        partial(run_evaluations, chroma_dir=chroma_dir, load_corpus_before_run=False),
+    )
+    source = next(
+        case for case in improve_module.load_cases(improve_module.DEFAULT_COMPARISON_DATASET_PATH)
+        if case.id == "ans_refund_first_charge"
+    )
+    case = improve_module.RegressionCase.model_validate(
+        {**source.model_dump(), "reviewer_answer_requirement": "Name the refund policy."}
+    )
+    regression_path = tmp_path / "regression_cases.jsonl"
+    regression_path.write_text(case.model_dump_json() + "\n", encoding="utf-8")
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", regression_path)
+
+    direct = improve_module._run_regression_cases([case])
+    from_file = improve_module.run_regression_cases()
+
+    assert direct.case_count == from_file.case_count == 1
+    assert direct.failed_case_ids == from_file.failed_case_ids == []
+    assert improve_module._run_regression_cases([]) == RegressionRun(case_count=0)
+
+
+def test_untracked_git_diff_error_names_the_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed Git diff of a new file stops before ingestion."""
+
+    def output(arguments: tuple[str, ...], _failure: str) -> str:
+        """Return one untracked file after an empty tracked diff."""
+
+        return "src/new.py\0" if arguments[1] == "ls-files" else ""
+
+    monkeypatch.setattr(improve_module, "_command_output", output)
+    monkeypatch.setattr(
+        improve_module,
+        "_run_command",
+        lambda arguments: _command_result(tuple(arguments), returncode=2, stderr="cannot read file"),
+    )
+    with pytest.raises(ValueError, match="cannot read untracked implementer file: cannot read file"):
+        improve_module._working_tree_diff()
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    (
+        ("brief", "Implementer brief:"),
+        ("ingest", "Recorded event: implemented"),
+        ("replan", "Next: a person runs"),
+        ("close_closing", "--after-judge"),
+        ("close_closed", "make improvement-check"),
+        ("next", "Next steps:"),
+    ),
+)
+def test_main_dispatches_remaining_commands_and_prints_the_next_action(
+    command: str, expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each local command calls its selected function and prints its result."""
+
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    rows = _review_lifecycle_events()
+    case_id = rows["diagnosed"].case_id
+    called: list[str] = []
+
+    def brief(_case: str, *, events_path: Path) -> Path:
+        """Record the brief dispatch and return its generated path."""
+
+        assert events_path.name == "events.jsonl"
+        called.append("brief")
+        return tmp_path / "brief.md"
+
+    def ingest(_case: str, *, events_path: Path) -> ImprovementEvent:
+        """Record the ingest dispatch and return its dated event."""
+
+        called.append("ingest")
+        return rows["implemented"]
+
+    def replan(_case: str, **_kwargs: object) -> tuple[ImprovementEvent, Path, Path]:
+        """Record the replan dispatch and return proposal paths."""
+
+        called.append("replan")
+        return rows["planned"], tmp_path / "plan.json", tmp_path / "plan.md"
+
+    def close(_case: str, **_kwargs: object) -> ImprovementEvent:
+        """Record the close dispatch and return the selected close state."""
+
+        called.append("close")
+        return rows["closing" if command == "close_closing" else "closed"]
+
+    def next_steps(_events: object) -> str:
+        """Record the next-step rendering call."""
+
+        called.append("next")
+        return "Next steps:\n- selected-case: person — act now"
+
+    monkeypatch.setattr(improve_module, "brief_case", brief)
+    monkeypatch.setattr(improve_module, "ingest_change", ingest)
+    monkeypatch.setattr(improve_module, "replan_case", replan)
+    monkeypatch.setattr(improve_module, "close_case", close)
+    monkeypatch.setattr(improve_module, "render_next_steps", next_steps)
+    arguments = {
+        "brief": ["brief", "--case", case_id],
+        "ingest": ["ingest", "--case", case_id],
+        "replan": [
+            "replan", "--case", case_id, "--kind", "retrieval_parameter",
+            "--proposed-change", "Keep policy text.", "--implementer-prompt",
+            "Update retrieval.", "--expected-metric", "check.retrieval_hit",
+            "--expected-effect", "increase",
+        ],
+        "close_closing": [
+            "close", "--case", case_id, "--reviewer-answer-requirement", "Name the policy.",
+        ],
+        "close_closed": [
+            "close", "--case", case_id, "--reviewer-answer-requirement", "Name the policy.",
+        ],
+        "next": ["next"],
+    }[command]
+    output = StringIO()
+
+    assert improve_module.main(arguments, output=output) == 0
+    assert called == [command.split("_", 1)[0]]
+    assert expected in output.getvalue()
+
+
+@pytest.mark.parametrize(
+    "stage, command",
+    (
+        ("diagnosed", "improve decide"),
+        ("recommendation_approved", "improve plan"),
+        ("planned", "improve approve-plan"),
+        ("plan_approved", "improve brief"),
+        ("implemented", "make eval-live"),
+        ("measured", "improve close"),
+        ("closing", "improvement_loop.judge"),
+    ),
+)
+def test_next_steps_names_the_command_for_every_open_stage(
+    stage: str, command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every open lifecycle stage names the next action in the case view."""
+
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    text = improve_module.render_next_steps(_rows_through(stage))
+    assert command in text
+
+
+def test_next_steps_handles_rejected_and_finished_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rejection can return to planning; final states leave no waiting case."""
+
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    rows = _review_lifecycle_events()
+    rejected_decision = ReviewDecision(
+        decision="rejected",
+        comment="Change the plan.",
+        decided_at=datetime(2026, 9, 30, tzinfo=UTC),
+    )
+    plan_rejected = rows["plan_approved"].model_copy(
+        update={"event_type": "plan_rejected", "decision": rejected_decision}
+    )
+    recommendation_rejected = rows["recommendation_approved"].model_copy(
+        update={"event_type": "recommendation_rejected", "decision": rejected_decision}
+    )
+    assert "improve plan" in improve_module.render_next_steps(
+        [rows["diagnosed"], rows["recommendation_approved"], rows["planned"], plan_rejected]
+    )
+    assert "No cases are waiting for work." in improve_module.render_next_steps(
+        [rows["diagnosed"], recommendation_rejected]
+    )
+    assert "No cases are waiting for work." in improve_module.render_next_steps([])
+    assert "No cases are waiting for work." in improve_module.render_next_steps(
+        _rows_through("closed")
+    )
+
+
+def test_case_view_shows_pending_and_completed_paid_closes() -> None:
+    """The readable case view says whether the paid judge is still pending."""
+
+    closing_view = improve_module.render_case_view(
+        improve_module.fold_events(_rows_through("closing"))
+    )
+    closed_view = improve_module.render_case_view(
+        improve_module.fold_events(_rows_through("closed"))
+    )
+    assert "Waiting for paid judge" in closing_view
+    assert "Name the policy." in closing_view
+    assert "Closed (" in closed_view
+    assert "Waiting for paid judge" not in closed_view
+    assert "No improvement cases have been recorded." in improve_module.render_case_view([])

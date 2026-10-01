@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -13,7 +14,7 @@ import deploydesk.offline.judge as judge_module
 import improvement_loop.improve as improve_module
 import improvement_loop.judge as loop_judge
 from deploydesk.llm import LLMUsage
-from deploydesk.schema import load_case_results
+from deploydesk.schema import JudgeCaseResult, load_case_results
 from improvement_loop.improve import RegressionCase
 from improvement_loop.schema import LoopJudgeResult
 
@@ -208,3 +209,51 @@ def test_loop_judge_main_writes_results_and_reports_unconfirmed(
     assert exit_code == expected_exit
     assert written[0]["reviewer_answer_requirement_met"] is met
     assert ("could not confirm" in output.getvalue()) is (met is None)
+
+
+@pytest.mark.parametrize("base_verdict", ("failed", "missing"))
+def test_loop_judge_main_fails_without_a_completed_base_verdict(
+    base_verdict: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed or absent base verdict stops before the added model check."""
+
+    _set_mock_judge_settings(monkeypatch)
+    _write_pending_case(
+        "State the refund window before the conclusion.",
+        tmp_path=tmp_path,
+        monkeypatch=monkeypatch,
+    )
+    client = Mock()
+    client.generate.side_effect = AssertionError("meaning model must not run")
+    monkeypatch.setattr(loop_judge, "build_llm_client", lambda _settings: client)
+    base_results = (
+        [
+            JudgeCaseResult(
+                case_id=CASE_ID,
+                source_runner=load_case_results(SAMPLE_RESULTS_PATH)[0].runner,
+                status="failed",
+                checks={},
+                reason="base model failed",
+            )
+        ]
+        if base_verdict == "failed"
+        else []
+    )
+    monkeypatch.setattr(
+        loop_judge, "run_judgments", lambda *_args, **_kwargs: SimpleNamespace(results=base_results)
+    )
+    out_path = tmp_path / "loop-judge.jsonl"
+
+    exit_code = loop_judge.main(
+        ["--results", str(SAMPLE_RESULTS_PATH), "--judge-results-json", str(out_path)],
+        output=StringIO(),
+    )
+
+    verdict = LoopJudgeResult.model_validate_json(out_path.read_text(encoding="utf-8"))
+    assert exit_code == 1
+    assert verdict.status == "failed"
+    assert verdict.reason == (
+        "base model failed" if base_verdict == "failed" else "base judge produced no verdict"
+    )
+    assert verdict.reviewer_answer_requirement_met is None
+    client.generate.assert_not_called()

@@ -240,3 +240,32 @@ def test_build_proposal_requires_a_real_description_when_no_patch_exists() -> No
             expected_metric="check.citation_support",
             expected_effect="increase",
         )
+
+
+def test_build_proposal_requires_an_implementer_prompt() -> None:
+    """A proposed change without a later implementer instruction is refused."""
+
+    with pytest.raises(ValueError, match="implementer prompt is required"):
+        proposal_module.build_proposal(
+            _diagnosis(),
+            proposed_change="Update the retrieval rule.",
+            implementer_prompt="   ",
+            expected_metric="check.retrieval_hit",
+            expected_effect="increase",
+        )
+
+
+def test_write_proposal_refuses_a_nonpositive_replacement_plan_number(
+    tmp_path: Path,
+) -> None:
+    """A replacement plan number must be positive before files are created."""
+
+    proposal_dir = tmp_path / "improvement_loop" / "data" / "proposals"
+    with pytest.raises(ValueError, match="plan number must be positive"):
+        proposal_module.write_proposal(
+            _proposal(),
+            output_dir=proposal_dir,
+            proposals_root=proposal_dir,
+            plan_number=0,
+        )
+    assert not proposal_dir.exists()

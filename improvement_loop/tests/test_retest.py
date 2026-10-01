@@ -141,3 +141,77 @@ def test_measurement_ignores_growth_of_agent_dataset(
         output.write(json.dumps(extra) + "\n")
     with pytest.raises(ValueError, match="must contain every frozen eval case exactly once"):
         retest_module.metrics_from_results(results)
+
+
+def test_retest_metrics_refuse_empty_results(tmp_path: Path) -> None:
+    """A blank result file cannot supply any frozen-set rate."""
+
+    path = tmp_path / "empty.jsonl"
+    path.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="empty results file"):
+        retest_module.metrics_from_results(path)
+
+
+def test_retest_case_directions_refuse_another_runner(tmp_path: Path) -> None:
+    """A before-and-after case cannot change runner while retaining its id."""
+
+    before = tmp_path / "before.jsonl"
+    after = tmp_path / "after.jsonl"
+    rows = _frozen_result_records()
+    _write_jsonl(before, rows)
+    _write_jsonl(after, [{**row, "runner": "baseline_extract"} for row in rows])
+    with pytest.raises(ValueError, match="runner changed for case"):
+        retest_module.changed_case_directions(before, after)
+
+
+def test_retest_case_reader_refuses_multiple_runners(tmp_path: Path) -> None:
+    """Case movement needs one runner in each saved result file."""
+
+    path = tmp_path / "mixed.jsonl"
+    rows = _frozen_result_records()
+    _write_jsonl(path, [*rows, {**rows[0], "runner": "baseline_extract"}])
+    with pytest.raises(ValueError, match="names more than one runner"):
+        retest_module._results_by_case(path)
+
+
+def test_retest_loader_refuses_a_repeated_case_before_rate_calculation(tmp_path: Path) -> None:
+    """The saved-result loader rejects a duplicate before rates are calculated."""
+
+    path = tmp_path / "repeated.jsonl"
+    rows = _frozen_result_records()
+    _write_jsonl(path, [*rows, rows[0]])
+    with pytest.raises(ValueError, match="duplicate runner and case_id"):
+        retest_module.metrics_from_results(path)
+
+
+@pytest.mark.parametrize(
+    "content, message",
+    (
+        ("{bad json}\n", "invalid frozen eval case"),
+        ("{}\n", "has no id"),
+        ('{"id": "same"}\n{"id": "same"}\n', "id is repeated"),
+        ("\n", "dataset is empty"),
+    ),
+    ids=("invalid_json", "missing_id", "repeated_id", "empty"),
+)
+def test_retest_refuses_invalid_frozen_dataset_rows(
+    content: str, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Frozen comparison ids must be readable, present, and unique."""
+
+    path = tmp_path / "comparison.jsonl"
+    path.write_text(content, encoding="utf-8")
+    monkeypatch.setattr(retest_module, "DEFAULT_DATASET_PATH", path)
+    with pytest.raises(ValueError, match=message):
+        retest_module._frozen_case_ids()
+
+
+def test_retest_skips_blank_lines_in_the_frozen_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A blank separator does not create another frozen case id."""
+
+    path = tmp_path / "comparison.jsonl"
+    path.write_text('\n{"id": "selected-case"}\n', encoding="utf-8")
+    monkeypatch.setattr(retest_module, "DEFAULT_DATASET_PATH", path)
+    assert retest_module._frozen_case_ids() == {"selected-case"}
