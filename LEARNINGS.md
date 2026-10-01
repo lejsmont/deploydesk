@@ -2413,3 +2413,14 @@ to be `supported` or `not_applicable` before closing. Refuse a missing verdict
 from an older judge file or edited row. Tests for both verdicts failed when
 their respective checks were removed. [ADR-0042](docs/adr/0042-require-answer-support-to-close-paid-cases.md)
 records the decision.
+
+
+## 2026-10-01 — Check both diagnosis output names before writing
+
+Context: `diagnose --report` wrote its JSONL diagnosis before checking whether
+the Markdown report already existed. A report collision left a diagnosis file
+that then blocked a retry.
+
+Lesson: check the report path before writing the diagnosis, while keeping the
+diagnosis path check in its writer. A command test confirms that moving the
+report check back after the write leaves the diagnosis behind.

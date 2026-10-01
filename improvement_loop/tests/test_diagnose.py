@@ -185,6 +185,64 @@ def test_diagnose_command_writes_json_and_derived_markdown(
     assert f"Diagnosis: {diagnosis_path}" in output.getvalue()
 
 
+def _saved_diagnose_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
+    """Copy saved evidence into the results directory used by command tests."""
+
+    results_dir = tmp_path / "evals" / "results"
+    results_dir.mkdir(parents=True)
+    results_path = results_dir / "live.jsonl"
+    judge_path = results_dir / "judge.jsonl"
+    results_path.write_bytes(RESULTS_FIXTURE.read_bytes())
+    judge_path.write_bytes(JUDGE_FIXTURE.read_bytes())
+    monkeypatch.setattr(diagnose_module, "DEFAULT_RESULTS_DIR", results_dir)
+    return results_dir, results_path, judge_path
+
+
+def test_diagnose_report_collision_leaves_no_diagnosis_and_retry_writes_both(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An existing report leaves the diagnosis path free for a retry."""
+
+    results_dir, results_path, judge_path = _saved_diagnose_inputs(tmp_path, monkeypatch)
+    diagnosis_path = results_dir / "live-diagnosis.jsonl"
+    report_path = results_dir / "live-diagnosis.md"
+    report_path.write_text("Earlier report\n", encoding="utf-8")
+    command = ["--results", str(results_path), "--judge", str(judge_path), "--report"]
+
+    with pytest.raises(ValueError, match="diagnosis report already exists"):
+        diagnose_module.main(command, output=StringIO())
+
+    assert not diagnosis_path.exists()
+    assert report_path.read_text(encoding="utf-8") == "Earlier report\n"
+
+    report_path.rename(results_dir / "moved-report.md")
+    assert diagnose_module.main(command, output=StringIO()) == 0
+    assert diagnosis_path.exists()
+    assert report_path.read_text(encoding="utf-8") == diagnose_module.render_diagnosis_report(
+        load_case_id_records(diagnosis_path, DiagnosisRecord, label="diagnosis")
+    )
+
+
+def test_diagnose_existing_diagnosis_is_refused_without_writing_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An existing diagnosis remains untouched and no report is written."""
+
+    results_dir, results_path, judge_path = _saved_diagnose_inputs(tmp_path, monkeypatch)
+    diagnosis_path = results_dir / "live-diagnosis.jsonl"
+    report_path = results_dir / "live-diagnosis.md"
+    diagnosis_path.write_text("Earlier diagnosis\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="diagnosis file already exists"):
+        diagnose_module.main(
+            ["--results", str(results_path), "--judge", str(judge_path), "--report"],
+            output=StringIO(),
+        )
+
+    assert diagnosis_path.read_text(encoding="utf-8") == "Earlier diagnosis\n"
+    assert not report_path.exists()
+
+
 def test_diagnose_command_requires_a_runner_for_multi_runner_results(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

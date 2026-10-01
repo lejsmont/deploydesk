@@ -147,6 +147,9 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
 
     Returns:
         Process-style success code after the diagnosis file is written.
+
+    Raises:
+        ValueError: If a diagnosis or requested report already exists.
     """
 
     parser = argparse.ArgumentParser(description="Classify failures from saved DeployDesk eval data.")
@@ -179,15 +182,16 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
         source_judge_path=parsed.judge,
     )
     diagnosis_path = parsed.diagnosis_json or _default_diagnosis_path(parsed.results)
+    report_path = diagnosis_path.with_suffix(".md") if parsed.report else None
+    # why: A report collision must leave the diagnosis path free for a later retry.
+    if report_path is not None and report_path.exists():
+        raise ValueError(f"diagnosis report already exists: {report_path}")
     write_diagnoses(diagnoses, path=diagnosis_path, results_path=parsed.results)
     logger.info("diagnosis_completed", extra={"case_count": len(diagnoses)})
 
     stream = output or sys.stdout
     print(f"Diagnosis: {diagnosis_path}", file=stream)
-    if parsed.report:
-        report_path = diagnosis_path.with_suffix(".md")
-        if report_path.exists():
-            raise ValueError(f"diagnosis report already exists: {report_path}")
+    if report_path is not None:
         report_path.write_text(
             render_diagnosis_report(
                 load_case_id_records(diagnosis_path, DiagnosisRecord, label="diagnosis")
