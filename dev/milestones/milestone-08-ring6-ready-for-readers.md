@@ -230,7 +230,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
   Review passes and their decisions are in `dev/reviews/2026-09-30-loop.md`.
 
-- [ ] **T5c — Loop fixes the review found: close only supported answers, and leave no diagnosis behind**
+- [x] **T5c — Loop fixes the review found: close only supported answers, and leave no diagnosis behind**
   - Tool: implementer + VS Code · reviewer: Claude Code.
   - Why: the T5b review found two faults. A paid-judge close (`improve close --after-judge`) checks only that the judge finished and confirmed the reviewer's sentence; the judge's verdicts on whether the policy text and tool data support the answer are dropped (`improvement_loop/judge.py:142`), so a case opened for an unsupported answer can close while the answer is still unsupported. And `diagnose --report` writes the diagnosis file before it checks the report path, so a report collision leaves a diagnosis behind that blocks the retry.
   - Locked:
@@ -241,11 +241,11 @@ The two review passes and the cold-reader test are where that is checked rather 
     - ADR-0042 records the stricter close rule and names the part of ADR-0027 it replaces. Worked examples: a supported answer closes; an answer with the sentence but an unsupported claim is refused; an answer with no tool call (`not_applicable`) closes.
     - One commit per fix. Runs before T12.
   - Done when (each asserted):
-    - [ ] a close is refused for an unsupported retrieved-text verdict, an unsupported tool verdict, and a missing verdict — one test each, each seen failing with its check removed
-    - [ ] a supported answer, and one whose tool verdict is `not_applicable`, still close
-    - [ ] a report collision leaves no new diagnosis file, and the retry succeeds once the report is moved
-    - [ ] `make improvement-check` green in each commit
-    - [ ] committed
+    - [x] a close is refused for an unsupported retrieved-text verdict, an unsupported tool verdict, and a missing verdict — one test each, each seen failing with its check removed — `bea6759`: `test_paid_close_refuses_missing_or_unsupported_answer_evidence_without_writing` covers the three verdicts for both paid classes. With the retrieved-text check removed, its four retrieved-text cases failed. With the tool check removed, its two tool cases failed.
+    - [x] a supported answer, and one whose tool verdict is `not_applicable`, still close — `bea6759`: `test_paid_close_accepts_supported_answer_and_an_unused_tool` closes with the tool verdict `supported` and with `not_applicable`.
+    - [x] a report collision leaves no new diagnosis file, and the retry succeeds once the report is moved — `7f16fe6`: `test_diagnose_report_collision_leaves_no_diagnosis_and_retry_writes_both`. With the report check moved back after the write, the test failed.
+    - [x] `make improvement-check` green in each commit — 2026-10-01: `make improvement-check` passed on the tree of `bea6759` with 99.15% loop coverage (13 of 1,522 statements untested), and on the tree of `7f16fe6` with 99.28% (11 of 1,522).
+    - [x] committed — `bea6759`, `7f16fe6`
 
 ### Changes a reader will see
 
