@@ -213,7 +213,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
   Both review passes and their decisions are in `dev/reviews/2026-09-25-code.md`.
 
-- [ ] **T5b — Model review of the loop code, sorted and fixed**
+- [x] **T5b — Model review of the loop code, sorted and fixed**
   - Tool: two models as reviewers (Codex, Claude Code); implementer for the fixes · reviewer: Claude Code on each fix.
   - Why: T5 reviewed the agent package only. `improvement_loop/`, with 8 modules and 5,195 lines (2,774 of them in `improve.py`), had T4's scripts but no model review, and T12 reviews documents only.
   - Locked:
@@ -223,10 +223,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     - Findings and decisions go to `dev/reviews/<date>-loop.md`.
     - Runs before T12, so the document pass reads the final code.
   - Done when (each asserted):
-    - [ ] every finding carries a decision; no blocker or should-fix is left without one
-    - [ ] `make improvement-check` green in every fix commit
-    - [ ] each new check added for a recurring class is seen failing on the pattern it catches
-    - [ ] committed
+    - [x] every finding carries a decision; no blocker or should-fix is left without one — `dev/reviews/2026-09-30-loop.md` records six Codex findings, 16 Claude Code findings, and the lines decided in round 2; no `Proposed:` remains, and "Lines still unrun" gives a reason for each of the 13 remaining untested statements
+    - [x] `make improvement-check` green in every fix commit — on 2026-10-01, each commit's own Makefile ran in a detached temporary worktree with `PYTHONPATH` pointing to that worktree; `56e0bbd` passed, `2e0ae53` passed, `cbbc6d2` passed, `986afee` passed, `6576ecf` passed, `31ee1b6` passed, and `6d20dd4` passed with 99.14% loop coverage (13 of 1,514 statements untested). The import check resolved both packages inside the first worktree, and all temporary worktrees were removed
+    - [x] each new check added for a recurring class is seen failing on the pattern it catches — `6d20dd4` fails `make improvement-check` below 99.00% loop coverage: a temporary untested function produced 98.88% and failed, then its removal restored 99.14% and passed (`dev/reviews/2026-09-30-loop.md`, "Check for the recurring class")
+    - [x] committed — `56e0bbd`, `2e0ae53`, `cbbc6d2`, `986afee`, `6576ecf`, `31ee1b6`, `6d20dd4`
 
   Review passes and their decisions are in `dev/reviews/2026-09-30-loop.md`.
 
