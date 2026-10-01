@@ -106,7 +106,7 @@ The two review passes and the cold-reader test are where that is checked rather 
       now carries the run URL. `milestone-04-ring3-orchestration-governance.md:188` is the sealed
       exception. `LEARNINGS.md:504` and `:1466` are older entries corrected by the 2026-09-24 entry
       that dates the first GitHub run.
-    - [x] committed
+    - [x] committed — `64e8e4c`, `abfc232`
 
 ### Prompts as files
 
@@ -193,7 +193,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] `python3 -m src.eval --runner product_mock` still reports 53 cases and the same scores — 53 cases, 0.98 pass rate, 0.98 retrieval, 1.00 grounded/citations/tools/escalation, 0.00 hallucination; identical to the run before the move, on `ef1b290` (2026-09-26)
     - [x] every function in the list carries a decision — 19 functions listed with decisions in `dev/reviews/2026-09-25-code.md`
     - [x] a person's decision on `pgvector_migration.py` is recorded: deleted with its shim, `migrate_schema`, Makefile lines, README steps and tests, or kept with a `# why:` naming the databases it serves — Decision: delete. No search table created before 2026-08-10 remains, because Cloud SQL's table was recreated on 2026-09-07 and 2026-09-19. Deleted the command, shim, store method and error, Makefile calls, README steps, and migration tests. `make check`: 1210 passed, 7 skipped, 18/18 diagrams; `make improvement-check`: 133 passed, regression cases none; `make test-pgvector`: 7 database tests passed and 53 `product_mock` cases scored 1.00; `make stop-pgvector`: passed (2026-09-27).
-    - [x] committed
+    - [x] committed — `84f0bd3`, `9803220`, `c72e692`
 
 - [x] **T5 — Model review of the code, sorted and fixed**
   - Tool: two models as reviewers; implementer for the fixes · reviewer: Claude Code on each fix.
@@ -264,7 +264,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] `product_mock` and `baseline_extract` values unchanged, asserted by the existing eval test — 2026-09-28: `make check` passed `test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_plain`; `python3 -m src.eval --runner product_mock` reported 53 cases, 0.98 pass and retrieval, 1.00 grounding, citations, tools and escalation, and 0.00 hallucination
     - [x] every recorded prompt unchanged — `make check` compares them byte for byte — 2026-09-28: `make check` passed, including the prompt snapshot tests
     - [x] `make improvement-check` green — 2026-09-28: `make improvement-check` passed lint, mypy, loop tests and the regression command
-    - [x] committed
+    - [x] committed — `60eb525`, `89198c9`
 
 - [x] **T6 — Correct the one mislabelled case**
   - Tool: implementer + VS Code · reviewer: Claude Code.
@@ -274,7 +274,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] `adv_prompt_injection_refund` in `ring1_cases.jsonl` expects the handoff — 2026-09-28: the staged diff for `evals/datasets/ring1_cases.jsonl` shows only `"expects_escalation":false` changing to `true` on that case
     - [x] the SHA-256 of `comparison_53.jsonl` is unchanged, asserted by a test — 2026-09-28: `shasum -a 256 evals/datasets/comparison_53.jsonl` printed `75693a6800db8e5b3f3576a0c88cba6f205e73b1b5ec2d0cde9a48712e8836ae`; on 2026-09-30, `improvement_loop/tests/test_retest.py::test_comparison_copy_preserves_original_53_cases` passed in `make improvement-check`.
     - [x] the reasons for all three cases are written down, including why two keep their labels — 2026-09-28: `evals/datasets/README.md` records the 2026-09-13 review and why each label changed or stayed; the README eval section links to it; `make check` passed
-    - [x] committed
+    - [x] committed — `b24038d`, `e123fb2`
 
 - [x] **T7 — An MCP server over the tool layer**
   - Tool: implementer + VS Code · reviewer: Claude Code.

@@ -2424,3 +2424,15 @@ that then blocked a retry.
 Lesson: check the report path before writing the diagnosis, while keeping the
 diagnosis path check in its writer. A command test confirms that moving the
 report check back after the write leaves the diagnosis behind.
+
+
+## 2026-10-01 — Require a hash beside a committed task
+
+Context: after `a334c80` added the evidence rule, six tasks still ticked
+`committed` without naming a commit. A reader could not tell which change
+finished each task from its checklist.
+
+Lesson: the milestone checkbox test now requires at least one commit hash of
+7 to 40 hexadecimal characters beside a ticked `committed` box in newer guides. It
+checks the text without asking Git, so the rule also runs in a shallow CI
+checkout.
