@@ -1222,8 +1222,8 @@ sequenceDiagram
   Implementer->>Files: retrieval + wording change on fix/renewal-refund-window
   Person->>Evidence: ingest the patch, run before-and-after on the frozen 53
   Evidence->>Files: case now passes, answer_groundedness rose as predicted
-  Person->>LoopJudge: answer-meaning case - check the reviewer sentence
-  LoopJudge->>Files: recorded answer states the 14-day window - met
+  Person->>LoopJudge: answer-meaning case - check sentence and answer support
+  LoopJudge->>Files: sentence met, policy text supported, no tool call
   Person->>Files: close appends the case + sentence to regression_cases.jsonl
   Note over Files: make improvement-check re-runs it<br/>with the stand-in model
 ```
@@ -1236,7 +1236,9 @@ sequenceDiagram
 - **Measurement:** a person produces the paid comparison runs. The command compares their saved
   results; it does not launch those paid runs by itself.
 - **Meaning check:** the loop judge checks that the recorded answer meets the reviewer's
-  required statement about the 14-day window before the case closes.
+  required statement about the 14-day window. It also saves the base judge's verdicts
+  on whether the policy text and tool result support the answer. The close requires each
+  verdict to be `supported` or `not_applicable`.
 - **Later regression:** the free stand-in run checks the saved labels and mechanics. It does
   not prove that a live model will keep producing the corrected wording.
 - **Failure or rejection:** the case stops or returns for another plan. Those branches are
@@ -1563,6 +1565,7 @@ The diagrams show structure; these records explain the choices behind it.
   [planner review](adr/0024-planner-prompt-and-plan-review.md),
   [returned patch checks](adr/0025-implementer-branch-and-return-check.md),
   [separate datasets](adr/0027-separate-regression-and-comparison-sets.md),
+  [paid answer support](adr/0042-require-answer-support-to-close-paid-cases.md),
   [fixed comparison input](adr/0030-fixed-comparison-dataset.md), and
   [separate package](adr/0028-detach-self-improvement-loop.md).
 - **Risks and limits:** [threat model](threat-model.md) and

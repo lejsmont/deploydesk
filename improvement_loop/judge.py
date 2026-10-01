@@ -146,6 +146,8 @@ def run_loop_judgments(
                 status="completed",
                 reviewer_answer_requirement=reviewer_answer_requirement,
                 reviewer_answer_requirement_met=met,
+                retrieved_text_supports_answer=base.retrieved_text_supports_answer,
+                tool_supports_answer=base.tool_supports_answer,
                 reason=base.reason,
             )
         )

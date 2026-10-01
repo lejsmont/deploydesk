@@ -1148,6 +1148,8 @@ def test_close_allows_an_answer_meaning_case_without_a_code_check_change(
             status="completed",
             reviewer_answer_requirement="State the policy condition before the conclusion.",
             reviewer_answer_requirement_met=False,
+            retrieved_text_supports_answer="supported",
+            tool_supports_answer="supported",
             reason="The answer misses the required policy condition.",
         ).model_dump_json()
         + "\n",
@@ -1167,6 +1169,8 @@ def test_close_allows_an_answer_meaning_case_without_a_code_check_change(
             status="completed",
             reviewer_answer_requirement="State the refund policy before the conclusion.",
             reviewer_answer_requirement_met=True,
+            retrieved_text_supports_answer="supported",
+            tool_supports_answer="supported",
             reason="The answer states the required policy condition.",
         ).model_dump_json()
         + "\n",
@@ -1186,6 +1190,8 @@ def test_close_allows_an_answer_meaning_case_without_a_code_check_change(
             status="completed",
             reviewer_answer_requirement="State the policy condition before the conclusion.",
             reviewer_answer_requirement_met=True,
+            retrieved_text_supports_answer="supported",
+            tool_supports_answer="supported",
             reason="The answer states the required policy condition.",
         ).model_dump_json()
         + "\n",
@@ -1252,6 +1258,8 @@ def test_replan_after_a_failed_paid_judge_keeps_the_regression_set_unchanged(
             status="completed",
             reviewer_answer_requirement=requirement,
             reviewer_answer_requirement_met=False,
+            retrieved_text_supports_answer="supported",
+            tool_supports_answer="supported",
             reason="The answer misses the policy condition.",
         ).model_dump_json()
         + "\n",
@@ -2754,10 +2762,137 @@ def _paid_close_judge_path(tmp_path: Path, case_id: str) -> Path:
             status="completed",
             reviewer_answer_requirement="Name the policy.",
             reviewer_answer_requirement_met=True,
+            retrieved_text_supports_answer="supported",
+            tool_supports_answer="supported",
         ).model_dump_json() + "\n",
         encoding="utf-8",
     )
     return path
+
+
+def _paid_close_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, diagnosis_class: str
+) -> tuple[list[ImprovementEvent], Path, Path, Path]:
+    """Save a pending paid case and isolate its event and regression destinations."""
+
+    rows = _rows_through("closing")
+    diagnosed = rows[0]
+    assert diagnosed.diagnosis is not None
+    rows[0] = diagnosed.model_copy(
+        update={"diagnosis": diagnosed.diagnosis.model_copy(
+            update={"diagnosis_class": diagnosis_class}
+        )}
+    )
+    monkeypatch.setenv("IMPROVEMENT_LOOP_DIR", str(tmp_path / "loop"))
+    regression_path = tmp_path / "regression.jsonl"
+    monkeypatch.setattr(improve_module, "DEFAULT_REGRESSION_DATASET_PATH", regression_path)
+    pending_path = improve_module._write_pending_regression_case(
+        _pending_test_case(diagnosed.case_id)
+    )
+    events_path = tmp_path / "loop" / "events.jsonl"
+    events_path.write_text(
+        "".join(row.model_dump_json() + "\n" for row in rows), encoding="utf-8"
+    )
+    return rows, events_path, regression_path, pending_path
+
+
+@pytest.mark.parametrize("diagnosis_class", ("unsupported_answer", "weak_prompt"))
+@pytest.mark.parametrize(
+    "retrieved_verdict, tool_verdict, refused_field, refused_value",
+    (
+        ("unsupported", "supported", "retrieved_text_supports_answer", "unsupported"),
+        ("supported", "unsupported", "tool_supports_answer", "unsupported"),
+        (None, "supported", "retrieved_text_supports_answer", "None"),
+    ),
+)
+def test_paid_close_refuses_missing_or_unsupported_answer_evidence_without_writing(
+    diagnosis_class: str,
+    retrieved_verdict: str | None,
+    tool_verdict: str,
+    refused_field: str,
+    refused_value: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A reviewer sentence cannot close an answer that lacks either support verdict."""
+
+    rows, events_path, regression_path, pending_path = _paid_close_inputs(
+        tmp_path, monkeypatch, diagnosis_class=diagnosis_class
+    )
+    case_id = rows[0].case_id
+    pending_before = pending_path.read_bytes()
+    events_before = events_path.read_bytes()
+    judge_path = _paid_close_judge_path(tmp_path, case_id)
+    verdict = LoopJudgeResult.model_validate_json(judge_path.read_text(encoding="utf-8"))
+    judge_path.write_text(
+        verdict.model_copy(update={
+            "retrieved_text_supports_answer": retrieved_verdict,
+            "tool_supports_answer": tool_verdict,
+        }).model_dump_json() + "\n",
+        encoding="utf-8",
+    )
+
+    def unexpected_free_run(_cases: object) -> RegressionRun:
+        """Fail if a rejected verdict reaches the free regression run."""
+
+        raise AssertionError("free regression must not run")
+
+    monkeypatch.setattr(improve_module, "_run_regression_cases", unexpected_free_run)
+    with pytest.raises(ValueError) as error:
+        improve_module._complete_paid_judge_close(
+            case_id,
+            reviewer_answer_requirement="Name the policy.",
+            after_judge_path=judge_path,
+            events=rows,
+            events_path=events_path,
+        )
+
+    for part in (case_id, refused_field, refused_value):
+        assert part in str(error.value)
+    assert events_path.read_bytes() == events_before
+    assert not regression_path.exists()
+    assert pending_path.read_bytes() == pending_before
+
+
+@pytest.mark.parametrize("diagnosis_class", ("unsupported_answer", "weak_prompt"))
+@pytest.mark.parametrize("tool_verdict", ("supported", "not_applicable"))
+def test_paid_close_accepts_supported_answer_and_an_unused_tool(
+    diagnosis_class: str,
+    tool_verdict: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A supported answer closes when a tool supports it or no tool was called."""
+
+    rows, events_path, regression_path, pending_path = _paid_close_inputs(
+        tmp_path, monkeypatch, diagnosis_class=diagnosis_class
+    )
+    case_id = rows[0].case_id
+    judge_path = _paid_close_judge_path(tmp_path, case_id)
+    verdict = LoopJudgeResult.model_validate_json(judge_path.read_text(encoding="utf-8"))
+    judge_path.write_text(
+        verdict.model_copy(update={"tool_supports_answer": tool_verdict}).model_dump_json()
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        improve_module,
+        "_run_regression_cases",
+        lambda cases: RegressionRun(case_count=len(cases)),
+    )
+
+    event = improve_module._complete_paid_judge_close(
+        case_id,
+        reviewer_answer_requirement="Name the policy.",
+        after_judge_path=judge_path,
+        events=rows,
+        events_path=events_path,
+    )
+
+    assert event.event_type == "closed"
+    assert json.loads(regression_path.read_text(encoding="utf-8"))["id"] == case_id
+    assert improve_module.load_events(events_path)[-1] == event
+    assert not pending_path.exists()
 
 
 def _pending_test_case(case_id: str, *, sentence: str = "Name the policy.") -> object:

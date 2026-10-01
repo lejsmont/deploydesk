@@ -1707,7 +1707,7 @@ def _complete_paid_judge_close(
     events: Sequence[ImprovementEvent],
     events_path: Path,
 ) -> ImprovementEvent:
-    """Close one answer-meaning case after its paid judge accepts the reviewer sentence.
+    """Close one answer-meaning case after its paid judge confirms the sentence and answer support.
 
     Args:
         case_id: Case whose earlier close request is waiting on the paid judge.
@@ -1721,7 +1721,7 @@ def _complete_paid_judge_close(
 
     Raises:
         ValueError: If no matching pending request exists or the judge did not
-            complete and pass the reviewer-sentence check.
+            complete, pass the reviewer-sentence check, and support the answer.
     """
 
     closing_event = _closing_lifecycle(events, case_id)
@@ -1748,6 +1748,19 @@ def _complete_paid_judge_close(
         or judge_result.reviewer_answer_requirement_met is not True
     ):
         raise ValueError(f"paid judge did not confirm the reviewer answer requirement for {case_id}")
+    # why: Older judge files and edited rows can lack a support verdict even when the
+    # reviewer sentence passed; neither may add an answer to permanent regressions.
+    retrieved_verdict = judge_result.retrieved_text_supports_answer
+    if retrieved_verdict not in ("supported", "not_applicable"):
+        raise ValueError(
+            f"paid judge result for {case_id} has "
+            f"retrieved_text_supports_answer={retrieved_verdict!r}"
+        )
+    tool_verdict = judge_result.tool_supports_answer
+    if tool_verdict not in ("supported", "not_applicable"):
+        raise ValueError(
+            f"paid judge result for {case_id} has tool_supports_answer={tool_verdict!r}"
+        )
     pending_case_path = _pending_regression_case_path(case_id)
     regression_case = _load_pending_regression_case(
         case_id,

@@ -116,6 +116,8 @@ def test_loop_judge_confirms_a_met_reviewer_requirement(
     assert results[0].status == "completed"
     assert results[0].reviewer_answer_requirement == "State the refund window before the conclusion."
     assert results[0].reviewer_answer_requirement_met is True
+    assert results[0].retrieved_text_supports_answer == "supported"
+    assert results[0].tool_supports_answer == "not_applicable"
 
 
 def test_loop_judge_marks_an_unmet_reviewer_requirement(
@@ -194,6 +196,8 @@ def test_loop_judge_main_writes_results_and_reports_unconfirmed(
                 status="completed",
                 reviewer_answer_requirement="State the refund window before the conclusion.",
                 reviewer_answer_requirement_met=met,
+                retrieved_text_supports_answer="supported",
+                tool_supports_answer="not_applicable",
             )
         ],
     )
@@ -256,4 +260,6 @@ def test_loop_judge_main_fails_without_a_completed_base_verdict(
         "base model failed" if base_verdict == "failed" else "base judge produced no verdict"
     )
     assert verdict.reviewer_answer_requirement_met is None
+    assert verdict.retrieved_text_supports_answer is None
+    assert verdict.tool_supports_answer is None
     client.generate.assert_not_called()

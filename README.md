@@ -1277,8 +1277,11 @@ python3 -m improvement_loop.improve close --case <case-id> \
   --after-judge /tmp/deploydesk-regression-judge.jsonl
 ```
 
-The stand-in check still grades only the existing retrieval, citation, tool, and escalation labels;
-the paid judge records whether the answer met the reviewer sentence.
+The stand-in check still grades only the existing retrieval, citation, tool, and escalation labels.
+The paid judge records whether the answer meets the reviewer sentence and whether the retrieved
+policy text and tool result support it. The final close requires both support verdicts to be
+`supported` or `not_applicable`. A missing or `unsupported` verdict leaves the pending case in
+place. `improve replan` sends that case back for another plan.
 
 For a command check that must not create `improvement_loop/data/loop/` or `improvement_loop/data/proposals/`, set
 `IMPROVEMENT_LOOP_DIR` to a scratch `loop` directory outside this repository. The command writes
@@ -1734,7 +1737,7 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.improve ingest --case <case-id>` | Checks the returned branch diff, saves its patch and quality-gate result as an implemented event, and does not commit or merge it. |
 | `python3 -m improvement_loop.improve measure --case <case-id> --before <path> --after <path>` | Compares two saved full comparison runs, records all six before-and-after rates and changed cases, and prints the free regression result. |
 | `python3 -m improvement_loop.improve replan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a new planner proposal after a person sends a measured case back. |
-| `python3 -m improvement_loop.improve close --case <case-id> --reviewer-answer-requirement "<sentence>" [--after-judge <path>]` | Adds a code-check case to the regression file, or completes an answer-meaning case after the paid judge passes its reviewer-sentence check. |
+| `python3 -m improvement_loop.improve close --case <case-id> --reviewer-answer-requirement "<sentence>" [--after-judge <path>]` | Adds a code-check case to the regression file, or completes an answer-meaning case after the paid judge confirms the reviewer sentence and both answer-support verdicts. |
 | `python3 -m improvement_loop.improve next` | Lists every open case, who needs to act, and its next command. |
 | `python3 -m improvement_loop.improve regression` | Runs closed regression cases with the free label-backed answerer and returns failure when any case fails. |
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |

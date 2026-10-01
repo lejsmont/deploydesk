@@ -2400,3 +2400,16 @@ gate tests.
 Lesson: a test that runs Make also runs inside `make test`, so pass
 `--no-print-directory` when checking stdout. Keep the empty-stdout assertion:
 removing the MCP recipe's `@` made the test fail on the echoed command.
+
+
+## 2026-10-01 — Keep base judge support verdicts through paid closure
+
+Context: the loop judge kept the reviewer's sentence check but dropped the base
+judge's verdicts about policy text and tool data. A paid answer could meet the
+sentence while making an unsupported claim.
+
+Lesson: save both support verdicts with the loop judge result and require each
+to be `supported` or `not_applicable` before closing. Refuse a missing verdict
+from an older judge file or edited row. Tests for both verdicts failed when
+their respective checks were removed. [ADR-0042](docs/adr/0042-require-answer-support-to-close-paid-cases.md)
+records the decision.

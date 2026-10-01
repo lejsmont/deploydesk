@@ -574,7 +574,7 @@ class LoopJudgeResult(BaseModel):
     The loop's own judge (``python -m improvement_loop.judge``) runs the agent's base
     judge for the escalation, retrieval, and tool checks, then adds whether the recorded
     answer meets the reviewer's required sentence. ``improve close --after-judge`` reads
-    this record; the agent's ``JudgeCaseResult`` no longer carries the reviewer sentence.
+    the sentence check and both support verdicts from this record.
 
     Attributes:
         case_id: Case identifier shared with the source evidence record.
@@ -583,6 +583,9 @@ class LoopJudgeResult(BaseModel):
         reviewer_answer_requirement: Sentence the reviewer required in the fixed answer.
         reviewer_answer_requirement_met: Whether the recorded answer meets that sentence,
             or ``None`` when the judge could not decide.
+        retrieved_text_supports_answer: Whether the retrieved policy text backs the answer.
+        tool_supports_answer: Whether the recorded tool result backs the answer.
+            ``None`` means the base judge failed or an older record lacks the verdict.
         reason: Short explanation tied to the recorded answer and the requirement.
     """
 
@@ -591,4 +594,8 @@ class LoopJudgeResult(BaseModel):
     status: Literal["completed", "failed"]
     reviewer_answer_requirement: str = Field(min_length=1)
     reviewer_answer_requirement_met: bool | None = None
+    retrieved_text_supports_answer: Literal[
+        "supported", "unsupported", "not_applicable"
+    ] | None = None
+    tool_supports_answer: Literal["supported", "unsupported", "not_applicable"] | None = None
     reason: str = ""
