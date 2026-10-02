@@ -116,7 +116,8 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     assert "npm ci --prefix dev/skills/mermaid-c4" in workflow
     assert 'sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps' in workflow
     assert workflow.index("npm ci") < workflow.index("run: make check")
-    assert [line.strip() for line in workflow.splitlines() if line.strip().startswith("run:")] == [
+    check_job, secrets_job = workflow.split("\n  secrets:\n", maxsplit=1)
+    assert [line.strip() for line in check_job.splitlines() if line.strip().startswith("run:")] == [
         'run: python -m pip install -e ".[dev]"',
         "run: |",
         "run: make check",
@@ -127,9 +128,49 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
         "npm ci --prefix dev/skills/mermaid-c4",
         'sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps',
     ]
-    # why: CI must contain only the reviewed setup and local gates; a new paid command or
-    # credential reference needs a reviewed diff before it can run on push.
-    assert re.search(r"\bsecrets\b", workflow, flags=re.IGNORECASE) is None
+    # why: A stored credential in CI needs a reviewed diff before a job can read it.
+    assert re.search(r"\$\{\{[^}]*\bsecrets\b", workflow, flags=re.IGNORECASE) is None
+    assert "secrets: inherit" not in workflow
+    # why: The secret job must fetch old commits and run the same redacted command a person runs.
+    assert "fetch-depth: 0" in secrets_job
+    assert [line.strip() for line in secrets_job.splitlines() if line.strip().startswith("run:")] == [
+        "run: |",
+        "run: make secrets-scan",
+    ]
+    secrets_install = secrets_job.split("        run: |\n", 1)[1].split("\n      - ", 1)[0]
+    assert [
+        line.strip()
+        for line in secrets_install.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ] == [
+        'archive="$RUNNER_TEMP/gitleaks_8.30.1_linux_x64.tar.gz"',
+        "curl --fail --location --silent --show-error \\",
+        '--output "$archive" \\',
+        "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+        "printf '%s  %s\\n' \\",
+        "'551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' \\",
+        '"$archive" | sha256sum --check --status',
+        'tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks',
+        'echo "$RUNNER_TEMP" >> "$GITHUB_PATH"',
+    ]
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert 'gitleaks git --redact --no-banner --verbose --log-opts="--all" .' in makefile
+
+
+def test_gitleaks_allowlist_matches_only_the_http_key_placeholder() -> None:
+    """Require default rules and one exact sample value; reject broader allowlists."""
+
+    config = tomllib.loads((PROJECT_ROOT / ".gitleaks.toml").read_text(encoding="utf-8"))
+
+    assert set(config) == {"extend", "allowlists"}
+    assert config["extend"] == {"useDefault": True}
+    assert len(config["allowlists"]) == 1
+    allowlist = config["allowlists"][0]
+    assert set(allowlist) == {"description", "regexTarget", "regexes"}
+    assert "README.md" in allowlist["description"]
+    assert ".env.example" in allowlist["description"]
+    assert allowlist["regexTarget"] == "secret"
+    assert allowlist["regexes"] == ["^replace-with-your-http-api-key$"]
 
 
 def test_makefile_exposes_compose_backed_pgvector_tests() -> None:

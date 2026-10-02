@@ -2436,3 +2436,21 @@ Lesson: the milestone checkbox test now requires at least one commit hash of
 7 to 40 hexadecimal characters beside a ticked `committed` box in newer guides. It
 checks the text without asking Git, so the rule also runs in a shallow CI
 checkout.
+
+
+## 2026-10-01 — Prepare a redacted scan of every Git ref
+
+Context: the normal quality gate checked the current files but did not inspect old
+commits for credentials. The local scan covers a repair branch as well as the refs
+on GitHub. On 2026-10-01, gitleaks v8.30.1 scanned 178 commits and reported nine
+README curl-header findings. A person checked the lines at both commits: all nine
+hold the same sample API key value, not a credential. The targeted commit-message
+search also found three messages with `/bin/zsh` in cost figures.
+
+Lesson: use one `make secrets-scan` command with gitleaks `--redact`, `--verbose`,
+and Git's `--all` option locally and in CI. Fetch full history in CI and check the
+pinned archive hash. Allow only the exact sample API key value, while keeping the
+default rules. A stdin check accepted the sample value and rejected a random
+40-character hex value; the next history scan found no leaks across the same 178
+commits. The dated review record names each finding and decision. Leave the three
+old commit messages untouched and single-quote future messages containing `$`.

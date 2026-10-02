@@ -28,6 +28,7 @@ they live here, never in tool-specific agent files.
 - `make check` — the quality gate: Python lock check + lint (**ruff**) + type-check (**mypy**) + tests (**pytest**) + diagrams.
 - `make test` · `make lint` · `make typecheck` · `make diagrams` — the individual steps.
 - `make lock` updates `uv.lock`; `make lock-check` checks it against `pyproject.toml`.
+- `make secrets-scan` scans every commit on every local branch and tag; `make history-scan` runs it and lists committed `.env*`, `*.log`, large blobs, and `evals/results/` paths.
 - `make review-scan` — advisory review: unused code, similar code, untested lines.
   Run it before each milestone's close tag and before any repository is made public;
   record decisions in `dev/reviews/<date>-code.md` following

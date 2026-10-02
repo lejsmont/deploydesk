@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# why: This placeholder appears 11 times in README.md and .env.example; README edits move fingerprints and would fail CI.
+[[allowlists]]
+description = "README.md and .env.example HTTP API key placeholder"
+regexTarget = "secret"
+regexes = ["^replace-with-your-http-api-key$"]

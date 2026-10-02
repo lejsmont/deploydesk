@@ -609,6 +609,14 @@ before lint, types, tests, and diagrams:
 make check
 ```
 
+Install gitleaks with `brew install gitleaks`, then run `make secrets-scan` to check
+every commit reachable from local branches and tags. `make history-scan` runs the same
+secret check after listing committed `.env*` and `*.log` paths, blobs larger than 1 MB,
+and paths under `evals/results/`. `.gitleaks.toml` allows only the sample HTTP API
+key placeholder; any other finding fails the scan. GitHub Actions runs `make secrets-scan` in a
+separate job on every push and pull request, after fetching all branches, tags, and
+their history. The regular `make check` job still runs on each push and pull request.
+
 This is the agent's gate only; it runs no self-improvement loop code. The loop has its own gate,
 `make improvement-check`, which runs the loop's tests under Coverage, requires at least 99% of
 loop source statements to run, and then tests the closed-case file at
@@ -1742,6 +1750,8 @@ A quick reference for every command mentioned above.
 | `python3 -m improvement_loop.improve regression` | Runs closed regression cases with the free label-backed answerer and returns failure when any case fails. |
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
 | `make check` | Lock-file check + lint + type check + the agent's tests, including figures and links, + diagrams (no self-improvement loop code runs) |
+| `make secrets-scan` | Uses gitleaks to check every commit reachable from local branches and tags; GitHub Actions runs it on every push and pull request. |
+| `make history-scan` | Lists committed `.env*` and `*.log` paths, blobs larger than 1 MB, and `evals/results/` paths, then runs the secret scan. |
 | `make review-scan` | Prints unused code, similar code, and unexecuted agent and loop source lines. A person decides which suggestions need changes. |
 | `make record-prompts` | Rewrites both saved prompt files for review after an intended prompt change. |
 | `make diagrams` | Checks Mermaid diagrams in tracked Markdown and `.mmd` files. |

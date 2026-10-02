@@ -18,7 +18,7 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan
 
 # why: Both gates compare exact prompt text; write both reviewed files together.
 record-prompts:
@@ -69,6 +69,20 @@ diagrams:
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
 
 check: lock-check lint typecheck test diagrams
+
+secrets-scan:
+	@command -v gitleaks >/dev/null 2>&1 || { echo "install gitleaks: brew install gitleaks"; exit 1; }
+	@gitleaks git --redact --no-banner --verbose --log-opts="--all" .
+
+# why: Review files above 1 MB for accidental data or generated output; re-measure this limit if normal project artifacts grow.
+history-scan:
+	@echo "Committed .env* and *.log paths (all refs):"
+	@git log --all --format= --name-only --diff-filter=ACMR | LC_ALL=C sort -u | awk '$$0 ~ /(^|\/)\.env[^\/]*$$/ || $$0 ~ /\.log$$/'
+	@echo "Committed blobs larger than 1 MB (all refs):"
+	@git rev-list --objects --all | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' | awk '$$1 == "blob" && $$2 > 1048576 { size = $$2; sub(/^blob [0-9]+ /, ""); print $$0 "\t" size " bytes" }'
+	@echo "Committed evals/results/ paths (all refs):"
+	@git log --all --format= --name-only --diff-filter=ACMR -- evals/results/ | LC_ALL=C sort -u | awk 'NF'
+	@$(MAKE) --no-print-directory secrets-scan
 
 # why: Dead-code and similar-code reports need a person's decision, so this stays outside check.
 review-scan:
