@@ -298,7 +298,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] ADR-0040 and the threat-model rows committed — 760d28d
     - [x] committed — 760d28d; dead-code scan fix ff8d5e8
 
-- [ ] **T8 — Scan the whole history for secrets, then keep scanning**
+- [x] **T8 — Scan the whole history for secrets, then keep scanning**
   - Tool: implementer prepares the scan; you run it and decide on anything found · reviewer: Claude Code.
   - Why: a reader can check out any commit, not only the latest one.
   - Locked:
@@ -307,9 +307,9 @@ The two review passes and the cold-reader test are where that is checked rather 
     - The scan joins CI on every push.
     - Commit messages where the shell expanded `$0` into `/bin/zsh…` stay as they are; future commit messages containing `$` are single-quoted.
   - Done when (each asserted):
-    - [ ] the full-history result recorded in `dev/reviews/<date>-history.md`, with zero unresolved findings
-    - [ ] a fake secret on a throwaway branch makes the CI scan fail, seen failing, and the branch is deleted
-    - [ ] committed
+    - [x] the full-history result recorded in `dev/reviews/2026-10-01-history.md`, with zero unresolved findings — `d685d6f`; 178 commits scanned, nine README placeholder findings each with a decision, open findings 0; [CI run 36974349609](https://github.com/lejsmont/deploydesk/actions/runs/36974349609) passed on `master`
+    - [x] a fake secret on a throwaway branch makes the CI scan fail, seen failing, and the branch is deleted — [CI run 37110786482](https://github.com/lejsmont/deploydesk/actions/runs/37110786482): the `secrets` job failed on a planted `generic-api-key` in `secret-scan-check.txt`; the branch was deleted on GitHub and locally on 2026-10-03
+    - [x] committed — `d685d6f`
 
 - [ ] **T9 — `mermaid-c4` in a repository of its own**
   - Tool: implementer prepares; you create the repository and make its first commit · reviewer: Claude Code.
