@@ -141,6 +141,8 @@ every docstring and comment in `src/`, `improvement_loop/` and `tests/`. No file
   immutable, predicate, entailment, typed abstention, replace-on-ingest, append-only*. Say "at most three
   look-ups", "safe to run twice", "stops instead of guessing", "the history can't be edited
   afterwards".
+- **Claim only what was checked.** Say what the check covered: "the README test does not run
+  it", not "nothing runs it"; "these three actions", not "every action".
 - Ring and task numbers are internal. A reader has no idea what Ring 2 or T3c is.
   Say what changed.
 - Test every sentence: could you say it out loud to a new hire without them asking a follow-up?
