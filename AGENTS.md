@@ -128,8 +128,13 @@ extensions or the integrated terminal. Do not switch IDEs casually.
 
 ## Plain language (every file)
 Binds everything written here: `README.md`, `docs/`, `dev/`, `AGENTS.md`, `LEARNINGS.md`, and
-every docstring and `# why:` comment in `src/` and `tests/`. No file is exempt.
-- Write for a competent engineer who does not know this project. Assume zero patience.
+every docstring and comment in `src/`, `improvement_loop/` and `tests/`. No file is exempt.
+- Write for a reader who may be meeting the subject for the first time: new to this project,
+  and possibly new to the field too (C4, embeddings, MCP). Explain each term of the field in the
+  sentence that first uses it. Assume zero patience.
+- **Show it, then explain it.** Where a worked example, a before-and-after, or a diagram gets the
+  idea across faster than prose, lead with it. Give every command in a code block a `#` line
+  saying what it does.
 - **Name the concrete thing.** Every sentence gives the count, the file, the behavior, or the
   failure — never the category word standing in for it: *bounded, idempotent, fail closed, seam,
   boundary, surface, provenance, deterministic, discriminating, attributable, governed,

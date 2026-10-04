@@ -15,7 +15,8 @@ changes a command, an env var, or a way to run or test the system.
 - Rule of thumb: if the reader needs it to *execute something*, it belongs here.
 
 ## Structure (in this order)
-1. **Intro** — what it does and who it's for, 2-4 sentences. No architecture.
+1. **Intro** — the problem it solves, shown where possible (a picture, a before-and-after, a
+   short example), then what it does and who it's for. No architecture.
 2. **How to run it** — every way to stand the system up.
 3. **How to test it** — every way to verify it.
 4. **Reference** — settings, command list, security, known gaps.
@@ -57,6 +58,8 @@ changes a command, an env var, or a way to run or test the system.
 2. Update those parts end to end — the whole affected option, not just the new flag. Leave
    the rest byte-for-byte.
 3. Run the steps you changed, from the top, as written. An unrun instruction is a guess.
+   Before a repository is made public, run every option end to end from a clean checkout;
+   a test that reads the commands out of the README keeps them from drifting apart.
 4. Check the structure still holds: every option self-contained, every prerequisite stated,
    every option ending in a verification command.
 5. Commit the doc edit in the **same change** as the code, so they never diverge.

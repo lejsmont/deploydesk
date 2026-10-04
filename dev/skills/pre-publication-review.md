@@ -18,7 +18,8 @@ The procedure uses the repository's own commands and works without DeployDesk pa
    independent models when the project calls for them. Check each suggestion
    against the code and the script output.
 4. After the documents stop changing, review one document at a time. Recheck
-   relative links and figures. Ask a reader without repository access what the
+   relative links and figures. Run every command the README gives, in order, from a
+   clean checkout, and record the output. Ask a reader without repository access what the
    product does, how to run it where relevant, and which sentence or term needed
    a second reading. Have a reader describe each diagram, then compare the
    description with the text and the diagram's source.

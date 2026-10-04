@@ -69,8 +69,8 @@ only affected sections; do not turn a small code change into a whole-document re
 
 ## Writing and ownership
 
-- Write for an engineer seeing this repository for the first time. Use short sentences,
-  familiar words, and concrete examples; apply AGENTS.md's Plain language rules.
+- Follow AGENTS.md § Plain language: it sets the reader, and when to lead with an example
+  or a diagram.
 - Prefer bullets for features and explanations, tables for comparisons and decisions, and
   a numbered list for an ordered walkthrough. Avoid long paragraphs and nested lists.
 - Under each C4 diagram, explain what it shows and what it deliberately leaves out.
