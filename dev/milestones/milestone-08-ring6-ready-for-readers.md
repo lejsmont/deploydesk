@@ -62,7 +62,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **[agree]** Walkthrough host: an unlisted video link.
 - **[agree]** T14 in or out.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-adr.md`, `dev/skills/write-readme.md`, `dev/skills/update-architecture.md`, `docs/threat-model.md`, the Ring 3 write-approval ADRs and this file in the implementer. One task = one coherent unit. **T0 → T1 first.** **T2 before T3, always** — the prompts are recorded before anything moves. **Pass 1 (T4, T5, T5a) runs after T3 and before T7 builds on the tool layer.** **Pass 2 (T12) runs only once every document it reads is final**, and T13 records after it.
+> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-adr.md`, `dev/skills/write-readme.md`, `dev/skills/update-architecture.md`, `docs/threat-model.md`, the Ring 3 write-approval ADRs and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 → T1 first.** **T2 before T3, always** — the prompts are recorded before anything moves. **Pass 1 (T4, T5, T5a) runs after T3 and before T7 builds on the tool layer.** **Pass 2 (T12) runs only once every document it reads is final**, and T13 records after it.
 
 ---
 
@@ -329,7 +329,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 ### Documents
 
 - [ ] **T10 — README: the business problem first, and two judgment sections**
-  - Tool: implementer drafts; you write the judgment sections' substance · reviewer: Claude Code. Follow `dev/skills/write-readme.md`.
+  - Tool: you decide what the two judgment sections say and whether the run options move to `docs/running.md`; Claude Code writes the README and `docs/running.md` and Codex reviews the wording; Codex changes the doc-conventions tests and Claude Code reviews them. Follow `dev/skills/write-readme.md`.
   - Why: a newcomer should learn who has the problem and what the agent will and will not do before learning how to install it.
   - Locked:
     - The opening states the problem in plain language: who has it, what it costs them, what the agent does (answers, drafts, routes, proposes) and what it never does without a person (anything that changes data).
@@ -348,7 +348,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] committed
 
 - [ ] **T11 — Two stand-alone documents for a reader who does not write code**
-  - Tool: implementer drafts; you own the substance · reviewer: Claude Code.
+  - Tool: you own the substance; Claude Code writes both documents · reviewer: Codex.
   - Why: some readers will never open the code. They need the problem, the limits and the cost, in one place, without a module name.
   - Locked:
     - `docs/discovery-brief.md`: the problem → what the agent may and may not do → how success is measured → what it costs, from committed reports → how a rollout would go (shadow answers first, handoffs by default, measure, then widen). Start from the Ring 1 discovery work; find it before writing anything new.
@@ -364,7 +364,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 ### Review pass 2 — documents and diagrams
 
 - [ ] **T12 — Scripts again, then the cold-reader test**
-  - Tool: two models as readers; you sort the findings; implementer applies the fixes · reviewer: Claude Code on each fix.
+  - Tool: two models as readers (Codex and Claude Code, each in a fresh session); you sort the findings; Claude Code fixes the wording and Codex reviews it; Codex fixes any code or test and Claude Code reviews it.
   - Why: the Ring 5 lesson — a word list cannot tell you whether a sentence is readable. A reader with no context can.
   - Locked:
     - **Runs only after T3, T7, T10 and T11 are committed** and ARCHITECTURE reflects them. A document that is still changing is not reviewed.
@@ -383,7 +383,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 ### Record and close
 
 - [ ] **T13 — The walkthrough recording (human)**
-  - Tool: you.
+  - Tool: you record it and own the outline; Claude Code writes `docs/walkthrough.md` from your outline and links it from the README · reviewer: Codex.
   - Why: a reader who will not clone the repository should still see it work, and hear why it is built the way it is.
   - Locked:
     - About ten minutes, unscripted: an outline, never a script.
@@ -398,10 +398,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] committed
 
 - [ ] **T14 — Re-validate the newer judge (human-run; first to cut)**
-  - Tool: you for every paid run; implementer prepares the commands and the sample.
+  - Tool: you for every paid run; Codex prepares the commands and the sample and Claude Code reviews them; Claude Code writes the published rates into the documents and Codex reviews that wording.
   - Why: the published judge disagreement rates belong to `claude-sonnet-5` grading answers from before Ring 5. The `claude-opus-5` judge has no human labels, so it has no rate anyone can quote.
   - Locked:
-    - One clean-tree, review-off run on `comparison_53.jsonl` (about $0.45) to produce the answers, then the `claude-opus-5` judge over them (about $1.43). Both run by you; the implementer never keeps either.
+    - One clean-tree, review-off run on `comparison_53.jsonl` (about $0.45) to produce the answers, then the `claude-opus-5` judge over them (about $1.43). Both run by you; neither Codex nor Claude Code keeps either.
     - 25 cases drawn with a recorded seed, keeping the required places for tool cases, as the earlier validation did.
     - Label with the review sheet if its two judgments map onto the judge's three measures; if they do not, use the existing labelling path.
     - Publish all three disagreement rates with the model named, beside the older rates, never replacing them.
@@ -411,7 +411,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] committed
 
 - [ ] **T15 — Deploy check, ARCHITECTURE, ADRs, close**
-  - Tool: you for the deploy; VS Code and the implementer for the docs.
+  - Tool: you for the deploy and the tag; Claude Code writes the ARCHITECTURE changes and the dated deploy note from your results, and Codex reviews them.
   - Steps:
     - Build and deploy the current image. Check readiness, a missing key rejected, the request budget still returning 429, and one completed request with its question and answer text in the log. No paid re-measure, per decision 12, unless T5 changed behavior on the request path — and it should not have.
     - ARCHITECTURE: prompt files and the render function, and the MCP server, on the module map; the version stamp moved.
@@ -432,7 +432,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
 - Carried: **done-when gates the mechanism, not the output shape** — here the byte-identical snapshots, the proposal-only assertion against the database, the planted secret failing the CI scan, and every "seen failing".
-- Carried: **the implementer does not produce measurements** — T14's runs and T15's deploy are yours.
+- Carried: **neither Codex nor Claude Code produces measurements** — T14's runs and T15's deploy are yours.
 - Carried: **a ticked box carries its evidence** — the commit hash, the command and its result, or the run URL.
 - Carried: **a claim stated in more than one place must be changed in all of them** — T4's figure list is this rule turned into a script.
 - Carried: **an audit scoped to one source of untrusted text misses the class** — which is why T3 makes escaping the default rather than a per-builder duty.
