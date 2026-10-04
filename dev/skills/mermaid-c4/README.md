@@ -1,4 +1,4 @@
-Source: https://github.com/lejsmont/mermaid-c4, commit 8156ef0. Change it there first, then copy the files here.
+Source: https://github.com/lejsmont/mermaid-c4, commit d51bd1d. Change it there first, then copy the files here.
 
 # mermaid-c4
 
