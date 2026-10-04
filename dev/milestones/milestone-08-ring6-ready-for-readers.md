@@ -311,7 +311,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] a fake secret on a throwaway branch makes the CI scan fail, seen failing, and the branch is deleted — [CI run 37110786482](https://github.com/lejsmont/deploydesk/actions/runs/37110786482): the `secrets` job failed on a planted `generic-api-key` in `secret-scan-check.txt`; the branch was deleted on GitHub and locally on 2026-10-03
     - [x] committed — `d685d6f`
 
-- [ ] **T9 — `mermaid-c4` in a repository of its own**
+- [x] **T9 — `mermaid-c4` in a repository of its own**
   - Tool: implementer prepares; you create the repository and make its first commit · reviewer: Claude Code.
   - Why: decision 9. It is reusable tooling whose examples draw DeployDesk on synthetic data, and it is the first real reuse of T4's review skill.
   - Locked:
@@ -324,7 +324,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the new repository's tests pass in its own CI, URL beside this box — [CI run 37201526528](https://github.com/lejsmont/mermaid-c4/actions/runs/37201526528) on `8156ef0`: the `test` and `readme-commands` jobs passed; on 2026-10-04 `npm run test:readme` installed from github.com/lejsmont/mermaid-c4 and passed in the Claude Code, Codex and Copilot folders
     - [x] its review findings sorted and recorded — `dev/reviews/2026-10-03-mermaid-c4.md`: 11 pre-publication findings and 12 from Codex's two wording passes, each with a decision
     - [x] `make diagrams` green here — `make diagrams` on Node v22.23.3: 19/19 diagrams pass on 2026-10-03
-    - [ ] committed here, and the new repository's first commit made by you
+    - [x] committed here, and the new repository's first commit made by you — here: `568ddb3`; new repository: `8156ef0`, made by the person on 2026-10-04
 
 ### Documents
 
