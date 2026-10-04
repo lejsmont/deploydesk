@@ -1,27 +1,31 @@
 #!/usr/bin/env node
 /**
- * verify.mjs — check Mermaid diagrams for things a person would otherwise have
- * to notice by eye: unreadable colours, crossing edges, colliding labels,
- * C4 convention breaches, and syntax that only fails at render time.
+ * verify.mjs — checks Mermaid diagrams for problems a person would otherwise
+ * have to spot by eye: colours that are hard to read, lines that cross, labels
+ * that overlap, breaks from the C4 drawing conventions, and mistakes that stop
+ * a diagram from being drawn at all.
  *
  *   node tools/verify.mjs docs/ARCHITECTURE.md diagrams/*.mmd
- *   node tools/verify.mjs --render out/ docs/ARCHITECTURE.md
- *   node tools/verify.mjs --json docs/**\/*.md
+ *   node tools/verify.mjs --render out/ docs/ARCHITECTURE.md   (also saves light and dark pictures)
+ *   node tools/verify.mjs --json docs/**\/*.md                  (machine-readable output)
  *
- * Accepts .mmd files and .md files (every ```mermaid block is checked
- * separately, reported with its line number).
+ * Takes .mmd files (one diagram each) and .md files (every ```mermaid block is
+ * checked on its own and reported with the line it starts on).
  *
- * Exit code 0 when every diagram passes, 1 otherwise, 2 on a usage error.
+ * Exit code: 0 when every diagram passes, 1 when any fails, 2 when the command
+ * itself is wrong (an unknown option, a missing file, or no diagrams found).
  */
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import {
-  PALETTE, BOUNDARY, GATES, auditColours, contrast, worstCvdSeparation,
+  GATES, auditColours, worstCvdSeparation,
   LIGHT_PAGE, DARK_PAGE,
 } from "./palette.mjs";
 
-// ------------------------------------------------------------------- options
+// --------------------------------------------------------- command-line options
+// The default of 12 boxes is the size past which readers skim a diagram instead
+// of reading it; --max-elements changes it.
 const argv = process.argv.slice(2);
 const opts = { json: false, render: null, strictC4: "auto", files: [], maxElements: 12 };
 for (let i = 0; i < argv.length; i++) {
@@ -30,7 +34,16 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--render") opts.render = argv[++i];
   else if (a === "--c4") opts.strictC4 = "on";
   else if (a === "--no-c4") opts.strictC4 = "off";
-  else if (a === "--max-elements") opts.maxElements = Number(argv[++i]);
+  else if (a === "--max-elements") {
+    const limit = Number(argv[++i]);
+    // why: a non-number becomes NaN, and every comparison with NaN is false, so a
+    // bad value would silently switch the size check off.
+    if (!Number.isInteger(limit) || limit < 1) {
+      console.error("--max-elements requires a positive integer");
+      process.exit(2);
+    }
+    opts.maxElements = limit;
+  }
   else if (a === "--help" || a === "-h") { usage(); process.exit(0); }
   else if (a.startsWith("-")) { console.error(`unknown option ${a}`); process.exit(2); }
   else opts.files.push(a);
@@ -41,8 +54,11 @@ function usage() {
 }
 if (opts.files.length === 0) { usage(); process.exit(2); }
 
-// ----------------------------------------------------------------- extraction
-/** Pull every diagram out of a file. Markdown yields one entry per fenced block. */
+// ------------------------------------------------------ finding the diagrams
+/**
+ * Returns every diagram in a file. A .mmd file is one diagram. A Markdown file
+ * gives one entry per ```mermaid block, with the line its source starts on.
+ */
 function extractDiagrams(file) {
   const text = fs.readFileSync(file, "utf8");
   if (!/\.mdx?$/i.test(file)) return [{ file, name: path.basename(file), line: 1, source: text }];
@@ -67,38 +83,49 @@ function extractDiagrams(file) {
   return out;
 }
 
-// --------------------------------------------------------------- source parse
+// ------------------------------------------------- reading the source text
+// The characters that open a box's shape (`[` box, `(` rounded, `[(` cylinder,
+// and so on) and the arrow forms Mermaid accepts between boxes.
 const SHAPE_OPENERS = String.raw`\[\(|\[\[|\(\[|\(\(|\{\{|\[|\(|\{|>`;
 const ARROWS = /(-{2,}>|-{3,}|-\.-*>|\.-+>|={2,}>|~{3,}|-{2,}o|-{2,}x)/;
 
+/** Removes HTML tags such as <b> and <i> from a label. */
 function stripTags(s) {
   return s.replace(/<[^>]+>/g, "").trim();
 }
+/** Splits a label at its <br> line breaks and drops empty lines. */
 function labelLines(raw) {
   return raw.split(/<br\s*\/?>/i).map(stripTags).filter((s) => s.length > 0);
 }
 
+// Words Mermaid reads as instructions. A box named with one stops the diagram
+// from being drawn.
 const RESERVED_IDS = new Set([
   "graph", "end", "subgraph", "class", "classDef", "style", "linkStyle", "click",
   "direction", "flowchart", "o", "x", "default",
 ]);
 
+/**
+ * Reads a diagram's source text line by line and collects what the rules need:
+ * its type, title, description, boxes, classes, boundaries, styles and arrows.
+ * Nothing is drawn here; the browser step measures the drawn result later.
+ */
 function parseSource(src) {
   const all = src.split("\n");
-  // A YAML frontmatter block is configuration, not diagram body. Its `---`
-  // fences would otherwise parse as link syntax.
+  // Skip the settings block between the opening `---` lines, where the title
+  // lives. Its `---` lines would otherwise look like arrows.
   let offset = 0;
   let lines = all;
   if (/^\s*---\s*$/.test(all[0] || "")) {
     const close = all.findIndex((l, i) => i > 0 && /^\s*---\s*$/.test(l));
     if (close > 0) { lines = all.slice(close + 1); offset = close + 1; }
   }
-  const nodes = new Map();     // id -> { raw label, shape, line }
-  const classed = new Set();   // ids that got a class
-  const classDefs = new Map(); // name -> { fill, stroke, color, line }
-  const subgraphs = new Map(); // id -> { line }
-  const styles = [];           // { target, body, line }
-  const edges = [];            // { from, to, label, line, dotted }
+  const nodes = new Map();     // box id -> { raw label, shape, line }
+  const classed = new Set();   // box ids given a colour class
+  const classDefs = new Map(); // class name -> { fill, stroke, color, line }
+  const subgraphs = new Map(); // boundary id -> { line }
+  const styles = [];           // one-off styles: { target, body, line }
+  const edges = [];            // arrows: { from, to, label, line, dotted }
   let header = "";
   let title = null;
   let accDescr = null;
@@ -151,10 +178,10 @@ function parseSource(src) {
     if (st) { styles.push({ target: st[1], body: st[2], line: i + 1 + offset }); continue; }
     if (/^(linkStyle|click|direction|end)\b/.test(raw)) continue;
 
-    // shorthand class application: id:::name
+    // A box can also get its class inline: id:::className
     for (const m of raw.matchAll(/([A-Za-z0-9_-]+)\s*:::\s*([A-Za-z0-9_-]+)/g)) classed.add(m[1]);
 
-    // node declarations, anywhere on the line
+    // Box definitions such as id["Label"], wherever they appear on the line
     const nodeRe = new RegExp(String.raw`(^|[\s>|])([A-Za-z0-9_-]+)\s*(${SHAPE_OPENERS})`, "g");
     for (const m of raw.matchAll(nodeRe)) {
       const id = m[2];
@@ -175,7 +202,7 @@ function parseSource(src) {
       if (!nodes.has(id)) nodes.set(id, { label, shape: open, line: i + 1 + offset });
     }
 
-    // edges
+    // Arrows, with their label when they have one
     if (ARROWS.test(raw)) {
       const dotted = /-\.|\.-/.test(raw);
       let label = null;
@@ -199,8 +226,12 @@ function parseSource(src) {
   return { header, title, accDescr, pinnedTheme, nodes, classed, classDefs, subgraphs, styles, edges };
 }
 
-// ------------------------------------------------------------------ lint pass
-/** `%% mermaid-c4: allow CROSSING, NO-CLASS` — for diagrams a generator owns. */
+// ------------------------------------------------ rules read from the source
+/**
+ * Reads lines like `%% mermaid-c4: allow CROSSING, NO-CLASS`. They are meant for
+ * diagrams a program draws, which a person cannot rearrange. The named rules are
+ * skipped for that diagram, and the output still counts what was skipped.
+ */
 function readAllowList(src) {
   const allowed = new Set();
   for (const m of src.matchAll(/^\s*%%\s*mermaid-c4\s*:\s*allow\s+([A-Z0-9_,\s-]+)$/gim)) {
@@ -209,6 +240,11 @@ function readAllowList(src) {
   return allowed;
 }
 
+/**
+ * Applies the source-text rules to one diagram and returns its findings. Each
+ * finding has a rule name, a file line, a message, a hint on how to fix it, and
+ * a severity: "error" fails the check, "warn" is only reported.
+ */
 function lintSource(d, parsed, mode) {
   const f = [];
   const add = (rule, line, message, hint, severity = "error") => f.push({ rule, line, message, hint, severity });
@@ -218,7 +254,7 @@ function lintSource(d, parsed, mode) {
     add("C4-NATIVE", L(1),
       "uses Mermaid's native C4 syntax",
       "Mermaid's own docs say C4 has no automated layout — shape position depends on statement order, and it is still marked experimental. Rewrite as `flowchart` and carry the C4 meaning in classDef roles and [Stereotype] label lines. See references/c4-conventions.md.");
-    return f; // every later rule assumes flowchart
+    return f; // every later rule is written for flowcharts
   }
   if (/^sequenceDiagram/i.test(parsed.header)) {
     const SEQ_KEYWORDS = new Set(["loop", "alt", "else", "opt", "par", "and", "critical",
@@ -241,7 +277,7 @@ function lintSource(d, parsed, mode) {
     }
     return f;
   }
-  if (!/^(flowchart|graph)/i.test(parsed.header)) return f; // not our business
+  if (!/^(flowchart|graph)/i.test(parsed.header)) return f; // other diagram types get no more rules
 
   if (parsed.pinnedTheme) {
     add("PINNED-THEME", L(1),
@@ -257,7 +293,8 @@ function lintSource(d, parsed, mode) {
       "Add `accDescr: ...`, or describe the diagram in the prose immediately around it. A screen reader reads a diagram as unordered text otherwise.", "warn");
   }
 
-  // --- colours
+  // --- colours: each class on its own, then every pair of fills under
+  // simulated colour blindness
   const fills = [];
   for (const [name, body] of parsed.classDefs) {
     for (const problem of auditColours(body)) {
@@ -268,8 +305,8 @@ function lintSource(d, parsed, mode) {
   }
   for (let i = 0; i < fills.length; i++) {
     for (let j = i + 1; j < fills.length; j++) {
-      // Identical fills are the same role wearing two dash patterns, which is a
-      // deliberate choice, not a collision.
+      // Two classes with the same fill are one kind of thing drawn two ways (for
+      // example with solid and dashed borders), so they are meant to look alike.
       if (fills[i][1].toLowerCase() === fills[j][1].toLowerCase()) continue;
       const sep = worstCvdSeparation(fills[i][1], fills[j][1]);
       if (sep < GATES.cvdDistance) {
@@ -280,7 +317,7 @@ function lintSource(d, parsed, mode) {
     }
   }
 
-  // --- styling discipline
+  // --- styles set on a single box or boundary instead of through a class
   for (const s of parsed.styles) {
     const isSubgraph = parsed.subgraphs.has(s.target);
     if (!isSubgraph) {
@@ -292,8 +329,9 @@ function lintSource(d, parsed, mode) {
     }
   }
 
-  // --- every node carries a role, but only once the diagram styles anything.
-  // A wholly unstyled diagram is themed by the host in both modes and is fine.
+  // --- once a diagram colours any box, every box needs a class. A diagram with
+  // no colours at all is coloured by the host (GitHub, say) in both modes, which
+  // is fine.
   if (parsed.classDefs.size > 0) {
     for (const [id, n] of parsed.nodes) {
       if (!parsed.classed.has(id)) {
@@ -303,7 +341,7 @@ function lintSource(d, parsed, mode) {
     }
   }
 
-  // --- label shape
+  // --- labels: line length, reserved words, and characters that stop drawing
   for (const [id, n] of parsed.nodes) {
     for (const line of labelLines(n.label)) {
       if (line.length > 40) {
@@ -341,7 +379,8 @@ function lintSource(d, parsed, mode) {
     }
   }
 
-  // --- C4 conventions
+  // --- size, then the C4 rules: every box says what kind of thing it is, and
+  // every arrow says what flows along it
   const elements = parsed.nodes.size;
   if (elements > opts.maxElements) {
     add("TOO-MANY-ELEMENTS", L(1),
@@ -365,7 +404,14 @@ function lintSource(d, parsed, mode) {
   return f;
 }
 
-// ------------------------------------------------------------ browser measure
+// ---------------------------------------- measuring the drawn diagram in a browser
+/**
+ * Draws each diagram in a headless Chrome (a browser with no window), measures
+ * where its boxes, lines and labels landed, and runs the layout checks. With
+ * renderDir set, it also saves a light and a dark PNG of each diagram. Returns
+ * one result per diagram: its layout findings, or the error that stopped it
+ * being drawn.
+ */
 async function measure(diagrams, renderDir) {
   const puppeteer = (await import("puppeteer")).default;
   const require = (await import("node:module")).createRequire(import.meta.url);
@@ -407,6 +453,11 @@ async function measure(diagrams, renderDir) {
 }
 
 /* eslint-disable no-undef */
+/**
+ * Runs inside the browser page. Draws one diagram with Mermaid and returns the
+ * position and size of every box, boundary and label, plus points along every
+ * line. Returns { error } when Mermaid cannot draw it.
+ */
 async function measureInPage(src) {
   try {
     mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
@@ -423,6 +474,8 @@ async function measureInPage(src) {
     const clusters = [...root.querySelectorAll("g.cluster")].map((n) => ({ id: n.id || "", ...box(n) }));
     const edges = [...root.querySelectorAll("path.flowchart-link, .edgePath path")].map((p, i) => {
       const len = p.getTotalLength();
+      // A point about every 5 pixels, 12 to 140 per line: enough to find
+      // crossings without slowing large diagrams down.
       const steps = Math.max(12, Math.min(140, Math.round(len / 5)));
       const m = p.getScreenCTM();
       const pts = [];
@@ -432,6 +485,7 @@ async function measureInPage(src) {
       }
       return { id: p.id || `edge${i}`, pts };
     });
+    // Mermaid can list one label twice; keep each text-and-position once.
     const seen = new Set();
     const labels = [];
     for (const l of root.querySelectorAll("g.edgeLabel, .edgeLabels .label")) {
@@ -448,6 +502,10 @@ async function measureInPage(src) {
   }
 }
 
+/**
+ * Runs inside the browser page. Draws one diagram with a Mermaid theme
+ * ("default" for light, "dark") on the given page colour, ready for a screenshot.
+ */
 async function renderInPage(src, theme, bg) {
   const host = document.getElementById("out");
   host.style.background = bg;
@@ -458,8 +516,8 @@ async function renderInPage(src, theme, bg) {
   host.innerHTML = svg;
   const root = host.querySelector("svg");
   root.removeAttribute("style");
-  // Mermaid emits a max-width-constrained SVG. Pin it to its intrinsic size so
-  // the screenshot is legible rather than squeezed into the viewport.
+  // Mermaid limits the picture's width to its container. Set it to the
+  // diagram's own size so the screenshot is full size, not squeezed.
   const vb = (root.getAttribute("viewBox") || "").split(/\s+/).map(Number);
   if (vb.length === 4 && vb[2] > 0) {
     root.setAttribute("width", String(vb[2]));
@@ -469,21 +527,33 @@ async function renderInPage(src, theme, bg) {
 }
 /* eslint-enable no-undef */
 
-// ------------------------------------------------------------------- geometry
+// ------------------------------------------------------------- layout checks
+/**
+ * Finds layout problems in a measured diagram: lines that cross, labels that
+ * overlap each other or sit on a box, and lines that pass through a box they do
+ * not connect to.
+ */
 function analyse(g) {
   const crossings = [], labelCollisions = [], labelOnNode = [], edgeThroughNode = [];
+  // True when segment p–q crosses segment r–s: each segment's ends lie on
+  // opposite sides of the other.
   const crosses = (p, q, r, s) => {
     const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     const d1 = d(r, s, p), d2 = d(r, s, q), d3 = d(p, q, r), d4 = d(p, q, s);
     return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
   };
+  // Two points closer than tol pixels count as the same place.
   const near = (a, b, tol = 14) => Math.hypot(a.x - b.x, a.y - b.y) < tol;
+  // True when two rectangles overlap after growing each by pad pixels; a
+  // negative pad shrinks them, so a slight touch does not count.
   const hit = (a, b, pad = 0) =>
     a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
 
   for (let i = 0; i < g.edges.length; i++) {
     for (let j = i + 1; j < g.edges.length; j++) {
       const A = g.edges[i].pts, B = g.edges[j].pts;
+      // Two lines that start or end at the same box meet there by design, so a
+      // crossing right next to that shared end is not counted.
       const shares = near(A[0], B[0]) || near(A[0], B.at(-1)) || near(A.at(-1), B[0]) || near(A.at(-1), B.at(-1));
       let at = null;
       outer:
@@ -504,6 +574,9 @@ function analyse(g) {
   for (const l of g.labels)
     for (const n of g.nodes)
       if (hit(l, n, -4)) labelOnNode.push([l.text, n.label]);
+  // Skip the boxes a line starts or ends at, then look for points of the line
+  // well inside any other box. The two points at each end are left out because
+  // they sit on the arrow's own boxes.
   for (const e of g.edges) {
     const ends = [e.pts[0], e.pts.at(-1)];
     for (const n of g.nodes) {
@@ -516,13 +589,16 @@ function analyse(g) {
   return { crossings, labelCollisions, labelOnNode, edgeThroughNode };
 }
 
-/** A diagram is C4 when stereotypes sit on their own label lines, more than once. */
+/**
+ * Treats a diagram as C4 when at least two boxes carry a C4 type line such as
+ * [Container] or [Person]. C4 diagrams get the extra C4 rules.
+ */
 function isC4(src) {
   const re = /(?:<br\s*\/?>|<i>)\s*(?:<i>)?\[(Person|Software system|Container|Component|External system|System|Database)\]/gi;
   return (src.match(re) || []).length >= 2;
 }
 
-// --------------------------------------------------------------------- report
+// --------------------------------------------------------- run and report
 const diagrams = [];
 for (const f of opts.files) {
   if (!fs.existsSync(f)) { console.error(`no such file: ${f}`); process.exit(2); }
@@ -536,6 +612,8 @@ const report = diagrams.map((d, i) => {
   const mode = opts.strictC4 === "on" ? "c4"
     : opts.strictC4 === "off" ? "plain"
     : isC4(d.source) ? "c4" : "plain";
+  // Findings for rules named on the diagram's allow line are dropped here and
+  // counted as suppressed, so the output still shows them.
   const allowed = readAllowList(d.source);
   const all = lintSource(d, p, mode);
   const lint = all.filter((l) => !allowed.has(l.rule));

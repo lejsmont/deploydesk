@@ -1,0 +1,15 @@
+---
+title: Dark fills and an unfilled boundary
+---
+flowchart LR
+  accDescr: The same service and store as tests/fixtures/bad-colours.mmd, styled so both stay readable on a light and a dark page.
+  a["<b>Service</b><br><i>[Python]</i><br>Does a thing."]
+  subgraph box ["Cloud"]
+    b[("<b>Store</b><br><i>[Postgres]</i><br>Holds rows.")]
+  end
+  a -- "Writes rows" --> b
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  class a container
+  class b datastore
+  style box fill:none,stroke:#6E7781

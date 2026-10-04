@@ -2454,3 +2454,28 @@ default rules. A stdin check accepted the sample value and rejected a random
 40-character hex value; the next history scan found no leaks across the same 178
 commits. The dated review record names each finding and decision. Leave the three
 old commit messages untouched and single-quote future messages containing `$`.
+
+
+## 2026-10-03 — Load Puppeteer from its installed package
+
+Context: Updating the diagram skill to Puppeteer 25 removed the private file path
+that the review sheet's browser test imported. The diagram checker passed, but
+`make check` failed when that test tried to load the old path.
+
+Lesson: resolve Puppeteer from the diagram skill's `package.json` and import the
+package itself. The browser test then runs against the version in that skill's
+lockfile without naming a file inside `node_modules`.
+
+
+## 2026-10-04 — Test a README by running the commands it prints
+
+Context: `mermaid-c4` was published from a README written for first-time readers.
+Every install and use command had been read many times, but reading a command does
+not show that it works on a clean machine; the "Use" commands had in fact only
+worked from inside the skill's own folder.
+
+Lesson: `tests/readme-commands.sh` copies the bash blocks out of the README and
+runs them in a new, empty project, so a README edit that breaks a command fails
+CI. It ran against a temporary copy before publishing and against GitHub after.
+`dev/skills/write-readme.md` and `pre-publication-review.md` now ask for the same
+end-to-end run before a repository is made public.

@@ -579,7 +579,7 @@ Again, pick the option you need. Each one stands on its own.
 
 This is the one gate every change has to pass.
 
-**You need:** Python 3, `pip`, Node.js 20 or newer and npm. No API key, no Docker, no database — the tests
+**You need:** Python 3, `pip`, Node.js 22.12 or newer and npm. No API key, no Docker, no database — the tests
 use stand-ins for all of those.
 
 **Step 1.** Install the development tools:
@@ -588,8 +588,8 @@ use stand-ins for all of those.
 python3 -m pip install -e ".[dev]"
 ```
 
-**Step 2.** Install the diagram tools and their local Chrome browser. Install Node.js 20 or newer
-with npm first if it is missing; `node --version` should report `v20` or newer (CI uses 22):
+**Step 2.** Install the diagram tools and their local Chrome browser. Install Node.js 22.12 or newer
+with npm first if it is missing; `node --version` should report `v22.12` or newer (CI uses 22):
 
 ```bash
 npm ci --prefix dev/skills/mermaid-c4
@@ -652,7 +652,7 @@ make PYTHON=/path/to/venv/bin/python check
 
 ### 1c. Review code and figures before publication
 
-**You need:** Python 3, `pip`, Node.js 20 or newer and npm. No API key, Docker, or
+**You need:** Python 3, `pip`, Node.js 22.12 or newer and npm. No API key, Docker, or
 database. This command runs the agent tests, including the browser test.
 
 **Step 1.** Install the project and review tools:

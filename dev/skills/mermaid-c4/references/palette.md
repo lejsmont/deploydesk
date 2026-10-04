@@ -1,39 +1,46 @@
 # The palette, and why these colours
 
-## The failure this fixes
+## The problem it fixes
 
-Hosts that render Mermaid — GitHub most importantly — detect light and dark mode
-and theme the diagram accordingly. That works well until you style anything
-yourself. Your `classDef` fills are fixed values; edge lines, edge-label
-backgrounds and default node fills are not. Style the nodes with pale fills and
-the result in dark mode is a diagram whose boxes came from the light theme and
-whose edges came from the dark one. The visible symptom is dark edge-label
-boxes stranded on a pale `subgraph` panel.
+GitHub, like most sites that draw Mermaid, follows the reader's light or dark
+setting and recolours the diagram to match. That works until you colour anything
+yourself. The colours you set in a class (`classDef`) stay exactly as written,
+while lines, label backgrounds and uncoloured boxes switch with the page.
 
-Two escapes exist. Style *nothing* and accept no colour coding, or style
-*enough* that the mismatch cannot arise. This palette is the second.
+Colour a boundary pale and view it on a dark page: the panel stays light while
+its label switches to the dark theme's white text, so the label disappears. If an
+arrow's label lands on that panel, GitHub's dark label background sits on it as a
+black box. The pictures at the top of the [README](../README.md) show the first of
+these: the "Cloud" panel stays white and its label is gone.
 
-## The construction
+There are two ways out. Colour *nothing*, and give up colour-coding the kinds of
+box. Or colour *in a way that cannot clash*. This palette is the second.
 
-- **Fills are dark and opaque.** Text contrast is then a property of the fill
-  alone, so it is identical in both modes. A dark fill also separates the shape
-  from a light page.
-- **Text is always white.** One value, never in question.
-- **Strokes are light tints.** On a dark page the dark fill approaches the
-  background; the stroke is what keeps the shape's outline.
-- **Boundaries have `fill:none`.** The page shows through, so a boundary is
-  never a pale rectangle under dark edge labels. Its own label text inherits
-  the host theme and therefore adapts.
-- **No pinned `theme`.** Leaving it unset keeps edges and edge labels adaptive,
-  which is exactly the half you are not styling.
+## How it is built
+
+- **Box fills are dark and solid.** The text's contrast then depends on the fill
+  alone, so it is the same in both modes. A dark fill also stands out from a
+  white page.
+- **Text is always white.** One value, never in doubt.
+- **Borders are light tints.** On a dark page a dark fill comes close to the
+  background colour; the light border is what keeps the box's outline visible.
+- **Boundaries have `fill:none`.** The page shows through, so a boundary is never
+  a pale panel under dark labels. Its label takes GitHub's colours and switches
+  with the page.
+- **No fixed `theme`.** Leaving the theme unset lets GitHub keep switching lines
+  and label backgrounds, which are exactly the parts you are not colouring.
 
 ## The colours
 
-Hues are darkened Okabe-Ito — the colourblind-safe palette recommended by
-*Nature Methods* — chosen by searching candidates against four gates
-simultaneously.
+The colours are darkened versions of the Okabe–Ito palette, a set designed to
+stay distinct for colour-blind readers and recommended in *Nature Methods*. Each
+was found by trying candidates against the five tests below at once.
 
-| Role | Fill | Stroke | White on fill | Fill on `#ffffff` | Fill on `#0d1117` |
+Contrast is a ratio from 1:1 (no difference) to 21:1 (black on white). WCAG, the
+common web accessibility standard, asks for at least 4.5:1 between normal-size
+text and its background.
+
+| Class | Fill | Border | White text on fill | Fill on a white page | Fill on a dark page (`#0d1117`) |
 |---|---|---|---:|---:|---:|
 | `person` | `#256B3E` | `#6EE7B7` | 6.46:1 | 6.46:1 | 2.93:1 |
 | `focus` | `#124E8C` | `#7DD3FC` | 8.42:1 | 8.42:1 | 2.25:1 |
@@ -42,45 +49,53 @@ simultaneously.
 | `external` | `#7C3AED` | `#DDD6FE` | 5.70:1 | 5.70:1 | 3.32:1 |
 | boundary | `none` | `#6E7781` | — | 4.55:1 | 4.16:1 |
 
-Every white-on-fill ratio clears WCAG AA (4.5:1) for normal text.
+Every white-on-fill ratio meets the 4.5:1 minimum.
 
-## The gates
+## The tests every colour must pass
 
-Enforced by `auditColours()` in `tools/palette.mjs`, so a project that
-substitutes its own colours is held to the same bar rather than exempted.
+`auditColours()` in [tools/palette.mjs](../tools/palette.mjs) runs these on every
+class the checker finds, so a project that picks its own colours is held to the
+same bar rather than let off.
 
-| Gate | Threshold | What it prevents |
+| Test | Pass mark | What it prevents |
 |---|---:|---|
-| text on fill | 4.5:1 | unreadable labels |
-| fill on white page | 2.0:1 | shapes washing out in light mode |
-| fill on `#0d1117` | 2.0:1 | shapes disappearing in dark mode |
-| stroke on `#0d1117` | 3.0:1 | a dark fill with no outline on a dark page |
-| pairwise CVD distance | 60 | two roles that a colourblind reader cannot tell apart |
+| text on fill | 4.5:1 | labels nobody can read |
+| fill on a white page | 2.0:1 | boxes washing out in light mode |
+| fill on `#0d1117` | 2.0:1 | boxes disappearing in dark mode |
+| border on `#0d1117` | 3.0:1 | a dark box with no visible outline on a dark page |
+| difference between any two fills under simulated colour blindness | 60 | two kinds of box that look the same |
 
-## Why only five roles
+The last test simulates the three kinds of colour blindness that remove one type
+of colour receptor (deuteranopia, protanopia and tritanopia) and scores how far
+apart two colours still look. 60 is the smallest gap allowed.
 
-The CVD gate is what limits the count, and it bites earlier than expected.
-Roughly one man in twelve has some colour vision deficiency. Simulating
-deuteranopia, protanopia and tritanopia over an earlier six-role palette found
-slate grey and plum collapsing to a distance of **17** under protanopia — two
-roles that were, for those readers, the same colour.
+## Why only five kinds of box
 
-The fix was not a different purple. It was deleting the role: the sixth role had
-been "offline / not deployed", which is a *modifier* rather than a category. It
-became a dashed boundary. The current five have a worst-case separation of 82
-across all three simulated deficiencies.
+The colour-blindness test is what limits the count, and it bites earlier than you
+might expect. About one man in twelve has some form of colour blindness. An
+earlier six-colour palette had slate grey and plum; under simulated protanopia
+they came out at a difference of **17**, so for those readers they were the same
+colour.
+
+The fix was not a different purple. It was removing that kind of box: the sixth
+colour had meant "offline / not deployed", which describes a box rather than
+naming a kind of box. It became a dashed border. The five colours left are at
+least 82 apart under all three simulations.
 
 The general rule: when you want a sixth colour, you almost always want a second
-channel. Shape and dash pattern are free, and they survive greyscale printing,
-which no colour palette does.
+way of showing a difference. Shape and dashed lines cost nothing, and unlike any
+colour they survive printing in black and white.
 
-## Substituting your own colours
+## Using your own colours
 
-Fine, provided they pass. `tools/verify.mjs` audits whatever `classDef` values
-it finds. To check a candidate before writing it into a diagram:
+That is fine, as long as they pass. `tools/verify.mjs` tests whatever colours it
+finds in a diagram's classes. To test a colour before using it:
 
 ```js
+// Run from the skill's folder, for example with: node --input-type=module -e '...'
 import { auditColours, worstCvdSeparation } from './tools/palette.mjs';
+// An empty list means the colours pass the four tests above that look at one colour
 console.log(auditColours({ fill: '#8A5A00', stroke: '#FCD34D', color: '#ffffff' }));
-console.log(worstCvdSeparation('#8A5A00', '#5A6472'));  // want >= 60
+// How far apart two fills stay under simulated colour blindness; 60 or more passes
+console.log(worstCvdSeparation('#8A5A00', '#5A6472'));
 ```

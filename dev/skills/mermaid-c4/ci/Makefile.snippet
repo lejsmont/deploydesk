@@ -1,12 +1,12 @@
 # Diagram quality gate. Add `diagrams` to your existing check target:
 #   check: lint types test diagrams
 
-DIAGRAM_SOURCES := $(shell git ls-files '*.mmd' 'docs/*.md' 'README.md' 2>/dev/null)
+DIAGRAM_SOURCES := $(shell git ls-files '*.mmd' 'docs/*.md' 'README.md' ':(exclude).claude/skills/mermaid-c4/**' 2>/dev/null)
 
 .PHONY: diagrams diagrams-render
 diagrams:                       ## verify every committed diagram
-	@node tools/mermaid-c4/verify.mjs $(DIAGRAM_SOURCES)
+	@node .claude/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
 
 diagrams-render:                ## write light and dark PNGs for visual review
-	@node tools/mermaid-c4/verify.mjs --render .diagram-renders $(DIAGRAM_SOURCES)
+	@node .claude/skills/mermaid-c4/tools/verify.mjs --render .diagram-renders $(DIAGRAM_SOURCES)
 	@echo "renders in .diagram-renders/"

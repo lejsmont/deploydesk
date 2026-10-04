@@ -2,8 +2,8 @@
 
 Two rules decide it. Anything git ignores is not ours - that keeps an installed
 tool's own documents out of a gate written for our writing. Anything listed in
-VENDORED is third party we keep in the tree on purpose: it has an upstream and
-its own readers, so it follows its own house style, not ours.
+VENDORED is code kept in this tree whose source is its own repository. It
+follows that repository's house style, not ours.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # Kept in the tree, maintained elsewhere. Add a line, say why, keep it short.
 VENDORED = (
-    "dev/skills/mermaid-c4",  # diagram checker; published on its own
+    "dev/skills/mermaid-c4",  # diagram checker; its source is github.com/lejsmont/mermaid-c4
 )
 
 

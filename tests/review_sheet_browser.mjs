@@ -1,8 +1,12 @@
 // Browser behavior checks run by pytest through the standard make test target.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import fs from 'node:fs/promises';
-import puppeteer from '../dev/skills/mermaid-c4/node_modules/puppeteer/lib/esm/puppeteer/puppeteer.js';
+
+// why: Puppeteer is installed inside the diagram skill, not at the repository root.
+const requireSkill = createRequire(new URL('../dev/skills/mermaid-c4/package.json', import.meta.url));
+const puppeteer = requireSkill('puppeteer');
 
 const [sample, sheet, directory] = process.argv.slice(2);
 const options = {args: ['--no-sandbox', '--disable-setuid-sandbox']};
@@ -10,7 +14,7 @@ if (process.env.CHROME_PATH) options.executablePath = process.env.CHROME_PATH;
 const browser = await puppeteer.launch(options);
 try {
   const page = await browser.newPage();
-  // why: page.click hangs on the local Node 18 / Chrome 148 setup; mouse clicks work there.
+  // why: Direct mouse clicks avoid a page.click hang seen with this review sheet.
   async function click(selector) {
     const box = await (await page.$(selector)).boundingBox();
     assert.ok(box, `Clickable element must be visible: ${selector}`);

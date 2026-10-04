@@ -1,64 +1,116 @@
 ---
 name: mermaid-c4
-description: Write C4 architecture diagrams (system context, containers, components) and other Mermaid diagrams that stay readable in both light and dark mode, then prove it with a deterministic check for crossing edges, colliding labels and unreadable colours. Use when adding or editing any diagram in a README, ARCHITECTURE doc or design note, when a diagram renders badly on GitHub, or when someone asks for a C4 model of a codebase.
+description: Write C4 architecture diagrams (system context, containers, components) and other Mermaid diagrams that stay readable in both light and dark mode, then check them with a checker that draws each diagram in a browser and reports crossing lines, overlapping labels, low-contrast colours and colours that come out too close under simulated colour blindness. Use when adding or editing any diagram in a README, ARCHITECTURE doc or design note, when a diagram looks wrong on GitHub, or when someone asks for a C4 model of a codebase.
 ---
 
-# Writing Mermaid diagrams that survive review
+# Writing Mermaid diagrams that stay readable
 
-A diagram is an argument. If a reader has to trace a line under another line, or
-squint at grey-on-grey because they use dark mode, the argument does not land.
-This skill produces diagrams that hold up, and then **measures** whether they do
-rather than trusting your eye.
+A diagram should make one point, quickly. If a reader has to follow a line that
+runs under another line, or squint at grey text on a grey box because they use
+dark mode, the point is lost. This skill tells you how to draw diagrams that hold
+up, then makes you **measure** whether they do instead of trusting how they look
+to you.
+
+Words used below:
+
+- **Mermaid** turns text into diagrams. GitHub draws every ```` ```mermaid ````
+  code block as a picture.
+- **C4** draws software at a few zoom levels: the system and the people around
+  it, the parts it is made of, and the pieces inside one part. See
+  [C4 in one paragraph](#c4-in-one-paragraph).
+- A **class** (`classDef` in Mermaid) is a named set of colours you give to boxes.
+- A **boundary** (`subgraph` in Mermaid) is a labelled frame drawn around other
+  boxes, for example "Cloud account".
 
 ## The two rules that matter most
 
-**1. Never use Mermaid's native C4 syntax.** `C4Context`, `C4Container`,
-`C4Component`, `C4Dynamic` and `C4Deployment` have no automatic layout — the
-Mermaid docs state plainly that shape position depends on the order statements
-are written, and that layout statements will not be supported. It is still
-marked experimental. Diagrams written in it need hand-tuned pixel offsets per
-relationship, which break on the next Mermaid release.
+**1. Never use Mermaid's built-in C4 diagram types.** `C4Context`,
+`C4Container`, `C4Component`, `C4Dynamic` and `C4Deployment` do not lay the
+boxes out for you: each box lands where the order of your text puts it. Mermaid's
+own documentation says so, says layout statements will not be supported, and
+still marks the feature as experimental. Diagrams written this way need a hand-set
+pixel nudge for each arrow, and those nudges break with the next Mermaid release.
 
-Write C4 as a `flowchart` instead. You keep C4's discipline — levels,
-stereotypes, name/technology/description — and gain a real layout engine and
-working `classDef` styling. `references/c4-conventions.md` has the mapping.
+Write C4 as an ordinary `flowchart` instead. You keep everything C4 asks for
+(levels, a type line on every box, a name, technology and description) and you
+get Mermaid's automatic layout and working colour classes.
+[references/c4-conventions.md](references/c4-conventions.md) shows how each C4
+element is written.
 
-**2. Dark fills, light strokes, white text, and boundaries with no fill.**
-Hosts like GitHub auto-theme diagrams, but only the parts you did not style
-yourself. Your `classDef` fills stay put while edge lines and edge-label
-backgrounds flip with the page. Pale fills plus a dark page produces the
-classic failure: dark edge-label boxes stranded on a pale panel.
+**2. Dark fills, light borders, white text, and boundaries with no fill.**
+When GitHub switches to dark mode, it recolours the parts of a diagram you left
+alone (lines, label backgrounds, boundary labels) but keeps every colour you set
+yourself. A boundary filled with a pale colour therefore stays pale on a dark
+page, and GitHub's dark label backgrounds then sit on it as black boxes; its own
+label can turn white on white and vanish.
 
-So: opaque dark fills carry the text contrast, light strokes rescue the shape on
-a dark page, and `fill:none` on every `subgraph` lets the page show through so
-edge labels always land on matching background. **Do not pin a `theme` in the
-init block** — that switches off the host's light/dark detection.
+So:
 
-## The loop — do not skip the middle
+- dark, solid box fills carry the white text in both modes;
+- light borders keep each box's outline visible on a dark page;
+- `fill:none` on every boundary lets the page show through, so labels always sit
+  on the page colour they were drawn for;
+- **never set a `theme` in the init block** (the `%%{init: …}%%` line at the
+  top of a diagram). A fixed theme stops GitHub from
+  switching the parts you did not colour.
 
-Producing a diagram is four steps, and the third is not optional.
+## The loop: do not skip step 3
 
-1. **Model it.** Decide the level and list the elements before writing syntax.
-   Twelve elements is the ceiling; past that, split the diagram.
-2. **Write it.** Copy the skeleton below. Use the palette verbatim.
-3. **Verify it.** Run:
+```mermaid
+---
+title: The loop this skill follows
+---
+flowchart TD
+  accDescr: Write the diagram and run the check, fixing what it reports until the check passes. Then look at the light and dark pictures. If the same layout problem comes back twice, or the pictures miss the point, rethink what the diagram shows and start again.
+  write["Write or change<br>the diagram"]
+  check["Run the check"]
+  fix["Fix what the<br>check reports"]
+  look["Look at the light<br>and dark pictures"]
+  rethink["Rethink what<br>the diagram shows"]
+  done(["Done"])
+  write --> check
+  check -- "Passes" --> look
+  look -- "Makes its point" --> done
+  look -- "Misses the point" --> rethink
+  check -- "Problems found" --> fix
+  fix -- "Try again" --> check
+  fix -- "Same layout<br>problem twice" --> rethink
+  rethink --> write
+```
+
+1. **Model it.** Decide the level and list the boxes before writing any syntax.
+   Twelve boxes is the most one diagram may hold; past that, split it.
+2. **Write it.** Start from the [skeleton](#skeleton) below and use the palette
+   exactly as given.
+3. **Check it.** From the project root, run:
    ```
-   node tools/verify.mjs --render .diagram-renders path/to/file.md
+   # Check every diagram in one file and save a light and a dark picture of each
+   node .claude/skills/mermaid-c4/tools/verify.mjs --render .diagram-renders path/to/file.md
    ```
-   Fix every reported error and run again. **Repeat until it exits 0.** The tool
-   reports things you cannot see in source: edges that cross, labels that sit on
-   top of nodes, edges tunnelling through a box they do not connect to, colour
-   pairs that collapse for a colourblind reader, and syntax that only fails at
-   render time.
-4. **Look at it.** Open both PNGs from `--render`. The check cannot tell you
-   whether the diagram makes its point. Ask: does the eye land on the important
-   box first? Is the reading order obvious? Is any label ambiguous?
+   If you installed the skill under `.agents/skills` or `.github/skills`, use
+   that folder instead. Inside this skill's own repository, the same command is
+   `node tools/verify.mjs --render .diagram-renders path/to/file.md`. Fix every
+   reported problem and run it again.
+   **Repeat until it exits with 0.** The checker finds what you cannot see in the
+   text: lines that cross, labels on top of boxes, lines passing through a box
+   they do not connect to, two colours that come out too close under simulated
+   colour blindness,
+   and mistakes that stop Mermaid drawing the diagram.
+4. **Look at it.** Open both pictures `--render` saved (light and dark). The
+   checker cannot tell you whether the diagram makes its point. Ask: does the
+   eye land on the most important box first? Is the reading order obvious? Could
+   any label mean two things?
 
-If you have made three attempts at the same geometry failure, stop moving boxes.
-A persistent crossing almost always means the diagram is carrying detail from
-another level or another kind of view — see "When the check keeps failing".
+If the same layout problem survives two rounds of reordering, stop moving boxes.
+A crossing that keeps coming back almost always means the diagram shows detail
+from another level, or mixes the order of events into a diagram of parts. See
+[When the check keeps failing](#when-the-check-keeps-failing).
 
 ## Skeleton
+
+A Level 2 (containers) diagram with a person, a container, a data store and an
+external system. The fifth class, `focus`, is for the one system a Level 1
+diagram is about. The `%%` lines are comments; Mermaid ignores them.
 
 ```
 ---
@@ -68,15 +120,20 @@ title: <System> · C4 Level 2 — Containers
 flowchart LR
   accDescr: One sentence a screen reader can use instead of the picture.
 
+  %% A person: rounded ends, and [Person] as the type line
   user(["<b>Role name</b><br><i>[Person]</i><br>What they do here.<br>What they cannot do."])
 
+  %% A boundary around what runs together; it never gets a fill
   subgraph boundary ["Deployment or system boundary"]
     svc["<b>Thing</b><br><i>[Technology]</i><br>Its one responsibility,<br>in two short lines."]
+    %% A data store: cylinder shape
     db[("<b>Store</b><br><i>[Technology]</i><br>What it holds.")]
   end
 
+  %% Something outside your control: double-edged box
   ext[["<b>Outside system</b><br><i>[External system]</i><br>Why we depend on it."]]
 
+  %% Every arrow says what flows and, in brackets, how
   user -- "What flows<br><i>[how]</i>" --> svc
   svc -- "Reads chunks" --> db
   svc -- "One call per answer<br><i>[SDK]</i>" --> ext
@@ -95,100 +152,117 @@ flowchart LR
 
 ## The palette
 
-Five roles. Colour is a scarce channel — a sixth role will collide with an
-existing one for a colourblind reader, and the check will say so.
+Five kinds of box, one colour each. Colour is scarce: a sixth colour is likely to
+come out too close to one of the other five under simulated colour blindness,
+and the checker will say so.
 
-| Role | Fill | Stroke | Use for |
+| Class | Fill | Border | Use it for |
 |---|---|---|---|
-| `person` | `#256B3E` | `#6EE7B7` | a human role — an actor, never software |
+| `person` | `#256B3E` | `#6EE7B7` | a human role, never software |
 | `focus` | `#124E8C` | `#7DD3FC` | the system this diagram is about |
-| `container` | `#2073B0` | `#BAE6FD` | a deployable unit, or a component inside one |
-| `datastore` | `#A16207` | `#FCD34D` | state that outlives a request |
-| `external` | `#7C3AED` | `#DDD6FE` | outside your control or your deployment |
+| `container` | `#2073B0` | `#BAE6FD` | something that runs on its own, or a component inside one |
+| `datastore` | `#A16207` | `#FCD34D` | data that outlives a single request |
+| `external` | `#7C3AED` | `#DDD6FE` | something outside your control or your deployment |
 
-Text is always `#ffffff`. Boundary stroke is always `#6E7781` with `fill:none`.
+Text is always `#ffffff`. Boundaries always have `fill:none` and border `#6E7781`.
 
-Need a further distinction? **Use a non-colour channel.** Shape (`[( )]` for a
-store, `[[ ]]` for external, `([ ])` for a person) and a dashed boundary are
-free and survive greyscale printing. "Not deployed", "optional", "planned" are
-all modifiers — express them with `stroke-dasharray`, not a sixth hue.
+Need to show another difference? **Use shape or line style, not a sixth colour.**
+A cylinder `[( )]` for a store, a double edge `[[ ]]` for an external system,
+rounded ends `([ ])` for a person, and a dashed border all work without colour,
+and they survive printing in black and white. "Not deployed", "optional" and
+"planned" describe a box rather than name a kind of box; show them with
+`stroke-dasharray` (a dashed border).
 
-Derivation, contrast figures and the colourblindness maths: `references/palette.md`.
+How the colours were chosen, with the contrast figures and the colour-blindness
+maths: [references/palette.md](references/palette.md).
 
 ## When the check keeps failing
 
-A geometry failure that survives two reorderings is a modelling problem, not a
-layout problem. In order of likelihood:
+A layout problem that survives two rounds of reordering is a problem with what
+the diagram shows, not with how it is drawn. The usual causes, most likely first:
 
-- **The diagram mixes structure with sequence.** Component diagrams show what
-  *uses* what. The moment you draw "then it goes back to the graph", you have
-  created a cycle the layout engine must route around. Move behaviour to a
-  sequence or state diagram and keep the component diagram a dependency graph.
-- **The diagram is carrying detail from the level below.** Two alternative
-  backends for the same responsibility are one container at Level 2 and two
-  nodes on a deployment diagram. Collapse them.
-- **Two elements want to be adjacent and are not.** Declaration order sets rank
-  order. Move the declaration, not the edge.
+- **The diagram mixes parts with the order of events.** A component diagram
+  shows what *uses* what. As soon as you draw "then it goes back to the graph",
+  you have drawn a loop, and the layout engine has to route a line backwards
+  across the whole diagram. Move the order of events to a sequence or state
+  diagram, and keep the component diagram to "A uses B".
+- **The diagram shows detail from the level below.** Two alternative back-ends
+  for the same job are one container at Level 2. Which one is deployed belongs on
+  a deployment diagram. Merge them into one box.
+- **Two boxes belong next to each other and are not.** The order you declare
+  boxes in sets their order on the page. Move the declaration, not the arrow.
 
-Things that will *not* help, and are known dead ends: `direction` inside a
-`subgraph` is ignored when any edge crosses that subgraph's boundary; the ELK
-layout engine is a separate package that GitHub does not bundle, so it renders
-locally and fails in the place that matters.
+Two things that look like fixes and are not: setting `direction` inside a
+`subgraph` is ignored whenever an arrow crosses that boundary; and Mermaid's ELK
+layout engine is a separate package GitHub does not include, so a diagram that
+uses it looks right on your machine and, on the page your reader opens, falls
+back to the default layout or does not draw at all.
 
-## Syntax that fails at render time
+## Mistakes that stop the drawing
 
-Each of these is a hard parse error, and the check catches all of them:
+Mermaid refuses to draw a diagram with any of these, and the checker catches all
+of them:
 
-- **Reserved words as node ids.** `graph`, `end`, `class`, `style`, `subgraph`,
-  `direction`, `o`, `x`, `default`. `graph["Answer graph"]` does not render.
-- **Braces in a label.** `POST /items/{id}` is a lexical error. Write `/items/../`.
-- **A labelled dotted edge in the solid form.** `A -- "text" -.-> B` is invalid.
-  It must be `A -. "text" .-> B`.
+- **A reserved word as a box id.** `graph`, `end`, `class`, `style`, `subgraph`,
+  `direction`, `o`, `x`, `default`. `graph["Answer graph"]` does not draw; the
+  label may say "graph", only the id may not.
+- **A brace in a label.** `POST /items/{id}` is an error. Write `/items/../`.
+- **A labelled dotted arrow written like a solid one.** `A -- "text" -.-> B`
+  fails. It must be `A -. "text" .-> B`.
 
-And two things that render but read badly:
+And two that draw but read badly:
 
-- **Edge labels wrap at a narrower width than node labels.** Keep edge-label
-  lines to 30 characters and node-label lines to 40, splitting with `<br>`.
-  Past that, Mermaid re-wraps and discards your line breaks.
-- **An unclassed node** inherits the host theme's fill and will look foreign in
-  one of the two colour modes.
+- **Long labels.** Arrow labels wrap at a narrower width than box labels. Keep
+  each arrow-label line to 30 characters and each box-label line to 40, breaking
+  lines with `<br>`. Past that, Mermaid re-wraps the text and ignores your breaks.
+- **A box without a class** gets GitHub's default colours, so it will look out of
+  place next to your coloured boxes in one of the two modes.
 
-More, with reproductions: `references/pitfalls.md`.
+More, each with a before and after: [references/pitfalls.md](references/pitfalls.md).
 
 ## C4 in one paragraph
 
-Four zoom levels, each the inside of one box from the level above. **Level 1,
-context**: who uses the system and what it depends on — no internals. **Level 2,
-containers**: the separately deployable or runnable things and the technology of
-each. **Level 3, components**: the major parts inside one container. **Level 4**
-is the code, and you almost never draw it. Every element gets a name, a
-`[technology or type]`, and one or two lines of description. Every arrow gets a
-label saying what flows, and where it helps, `[how]`. An unlabelled arrow is an
-unanswered question.
+C4 draws software at four zoom levels, each one the inside of a single box from
+the level above:
+
+1. **Context:** who uses the system and what it depends on, with no internals.
+2. **Containers:** the parts that run separately (a web app, an API service, a
+   database, a scheduled job) and the technology of each.
+3. **Components:** the main parts inside one container.
+4. **Code:** classes and functions. You almost never draw this level.
+
+Every box gets a name, a `[technology or type]` line, and one or two lines saying
+what it does. Every arrow gets a label saying what flows along it and, where it
+helps, `[how]`. An unlabelled arrow is an unanswered question.
 
 Do not draw a level nobody asked for. Two good levels beat four thin ones.
 
-## Applying this to an existing document
+## Improving an existing document
 
-When asked to improve diagrams in a repo:
+When asked to improve the diagrams in a repository:
 
-1. Run the check across the document first — `node tools/verify.mjs docs/*.md`.
-   It reports per fenced block with line numbers. Establish the baseline before
-   changing anything.
-2. Fix colour and syntax failures first. Those are mechanical and low-risk.
-3. Only then discuss restructuring. Existing diagrams are often correct and
-   merely mis-styled; a palette fix may be the whole job.
-4. If the document has many detailed diagrams but no overview, the gap is
-   usually a Level 1 and Level 2 pair at the top, not a rewrite of what exists.
+1. **Measure first.** Run the checker across the documents, for example
+   `node .claude/skills/mermaid-c4/tools/verify.mjs docs/*.md` from the project
+   root. It reports each diagram with its line number. Keep this as the baseline
+   before changing anything.
+2. **Fix colours and drawing mistakes first.** They are mechanical and low-risk.
+3. **Only then discuss restructuring.** Existing diagrams are often right and
+   merely badly coloured; a palette fix may be the whole job.
+4. **Look for a missing overview.** If a document has many detailed diagrams but
+   no overview, what is usually missing is a Level 1 and Level 2 pair at the top,
+   not a rewrite of what is there.
 
 ## Files
 
-- `tools/verify.mjs` — the check. Reads `.mmd` and `.md`; `--json` for machine
-  output, `--render DIR` for light and dark PNGs, `--c4`/`--no-c4` to force the
-  convention rules on or off.
-- `tools/palette.mjs` — palette and colour maths. Import it rather than
-  hardcoding hex values elsewhere.
-- `references/palette.md` — why these colours, with the numbers.
-- `references/c4-conventions.md` — C4 mapped onto flowchart syntax.
-- `references/pitfalls.md` — every failure seen, with the fix.
-- `examples/` — three verified levels of one system.
+- `tools/verify.mjs`: the checker. Reads `.mmd` and `.md` files. `--json` prints
+  results for a program to read, `--render DIR` saves light and dark pictures,
+  and `--c4` / `--no-c4` turn the C4 rules on or off regardless of what the
+  checker detects.
+- `tools/palette.mjs`: the palette and the colour maths. Import it rather than
+  copying the colour values elsewhere.
+- `references/palette.md`: why these colours, with the numbers.
+- `references/c4-conventions.md`: each C4 element written as a flowchart.
+- `references/pitfalls.md`: every failure seen so far, with its fix.
+- `examples/`: three checked levels of one system, with light and dark pictures.
+- `tests/`: the checker's own tests and the README command test.
+- `ci/`: a Makefile target and a GitHub Actions workflow to copy into a project.

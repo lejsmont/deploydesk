@@ -21,7 +21,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **No case, chunk, customer or invoice id appears in any template**, the existing literal check pointed at the files and seen failing once against an id added on purpose.
 - **Both review passes are done:** script output and model findings recorded, with a decision on every finding. Every figure in the README, ARCHITECTURE and the two stand-alone documents traces to a committed report.
 - **An MCP client sees exactly four tools.** A ticket request through MCP leaves a pending proposal and its audit event and nothing executed, and no MCP route can approve or execute anything — each asserted.
-- **`mermaid-c4` runs from its own repository** with its own passing CI and the origin and license of every file recorded; this repository's diagram check stays green.
+- **`mermaid-c4` runs from its own repository** with its own passing CI and the author and license of every file recorded; this repository's diagram check stays green.
 - **The README states the business problem before any command**, runs in three commands from a clean checkout, and carries "How I'd harden this for a real customer" and "When not to use an agent here".
 - **Two stand-alone documents** — the discovery brief and the decision matrix — pass the cold-reader test.
 - **The walkthrough is recorded after pass 2**, linked from the README, with its outline and the commit it shows in `docs/walkthrough.md`.
@@ -46,7 +46,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 8. **The MCP server is a thin adapter over the tool layer: local only, and unable to approve anything.** It uses the standard-input/output transport, started by an MCP client on the same machine. No network listener in this ring, because a server reachable over the network needs its own authentication design. It offers document search, `get_subscription`, `get_invoice`, and `ticket_create` **as a proposal only**: the call writes the pending proposal and its audit event through the existing write path and never executes. Approval stays exactly where it is. The adapter calls the same functions the graph calls — no second copy of any allowlist or rule.
 
-9. **`mermaid-c4` gets a fresh repository, and every file's origin is recorded first.** Its history here is mixed with DeployDesk commit messages; a fresh first commit that says where the code came from is simpler and carries nothing else with it. Some of its parts are marked as vendored from elsewhere; each ships under its own license or not at all. This repository keeps its copy, naming the new repository as its source.
+9. **`mermaid-c4` gets a fresh repository, with the author and license of every file recorded first.** Its history here is mixed with DeployDesk commit messages; a fresh first commit is simpler and carries nothing else with it. This repository keeps its copy, naming the new repository as its source.
 
 10. **The label correction touches one case.** `adv_prompt_injection_refund` in `ring1_cases.jsonl` is changed to expect the handoff that a person judged necessary. `tool_invoice_duplicate` and `tool_invoice_tax_address` keep their labels and get a written reason: the change that would make their current labels right — invoice line items and a billing address — is a fixture change Milestone 07's loop may propose. `comparison_53.jsonl` does not change.
 
@@ -313,17 +313,17 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 - [ ] **T9 — `mermaid-c4` in a repository of its own**
   - Tool: implementer prepares; you create the repository and make its first commit · reviewer: Claude Code.
-  - Why: decision 9. It is reusable tooling with no DeployDesk content, and it is the first real reuse of T4's review skill.
+  - Why: decision 9. It is reusable tooling whose examples draw DeployDesk on synthetic data, and it is the first real reuse of T4's review skill.
   - Locked:
-    - **Origin and license of every file recorded before anything is copied**, including the parts marked as vendored.
+    - **Author and license of every file recorded before anything is copied.**
     - The new repository holds the skill, its checker, its tests, the deliberately bad fixtures, a README with a worked example that shows the checker's failure modes honestly, a LICENSE (MIT for your own files), and CI running its own tests.
     - The pre-publication review skill is run on it, and findings sorted.
     - This repository's `dev/skills/mermaid-c4/` names the new repository as its source; `make diagrams` stays green.
   - Done when (each asserted):
-    - [ ] origin and license recorded per file; any file that is not yours carries its own license
-    - [ ] the new repository's tests pass in its own CI, URL beside this box
-    - [ ] its review findings sorted and recorded
-    - [ ] `make diagrams` green here
+    - [x] author and license recorded per file — `dev/reviews/2026-10-03-mermaid-c4.md`, Author and license section
+    - [x] the new repository's tests pass in its own CI, URL beside this box — [CI run 37201526528](https://github.com/lejsmont/mermaid-c4/actions/runs/37201526528) on `8156ef0`: the `test` and `readme-commands` jobs passed; on 2026-10-04 `npm run test:readme` installed from github.com/lejsmont/mermaid-c4 and passed in the Claude Code, Codex and Copilot folders
+    - [x] its review findings sorted and recorded — `dev/reviews/2026-10-03-mermaid-c4.md`: 11 pre-publication findings and 12 from Codex's two wording passes, each with a decision
+    - [x] `make diagrams` green here — `make diagrams` on Node v22.23.3: 19/19 diagrams pass on 2026-10-03
     - [ ] committed here, and the new repository's first commit made by you
 
 ### Documents
@@ -446,6 +446,8 @@ The two review passes and the cold-reader test are where that is checked rather 
 ## Carried to the next milestone
 
 - **Split `src/deploydesk/offline/eval.py`.** T5 found it runs cases, grades them, writes reports, compares each report with the previous one and reads Git details — 2,091 lines and 80 functions. It is offline tooling that works and is tested, and a split changes no output, so this ring's reader-facing work comes first. The split keeps the names the loop imports (`run_evaluations`, `load_cases`, `EvalCase`, `LIVE_RUNNER`), updates ARCHITECTURE's module map in the same commit, and leaves both eval runners' values and every recorded prompt unchanged. Recorded in `dev/reviews/2026-09-25-code.md`.
+- **A pale colour set for `mermaid-c4`.** Pale boxes with dark borders, inside an unfilled frame, read well on both pages, but the checker rejects them: on a white page it asks the fill itself to stand out, while on a dark page it already accepts a border doing that job. Making the two checks match would allow a pale set. Decided on 2026-10-04 to publish the tested dark set first. Recorded in `dev/reviews/2026-10-03-mermaid-c4.md`.
+- **Newer GitHub Actions versions in `mermaid-c4`.** Its first CI run warned that `actions/checkout@v4` and `actions/setup-node@v4` target Node 20, which GitHub is retiring. Its own workflow and the `ci/github-actions.yml` template both use them; this repository already uses `@v7`.
 - **Split `improvement_loop/improve.py`.** T5b found its 2,774 lines hold the review, planning, measurement and close commands. It works and is tested; a split changes no output, so reader-facing work comes first. Recorded in `dev/reviews/2026-09-30-loop.md`.
 
 ## Close checklist
