@@ -43,6 +43,13 @@ dev = [
 
 [tool.pytest.ini_options]
 addopts = "-q"
+# why: chromadb 0.6.3 reads `model_fields` from a model object, which pydantic 2.11 marked
+# for removal: it still works, but prints a warning each time, about 4,900 per test run.
+# The filter matches only that message coming from the chromadb.types module, so the same
+# warning raised by our own code still shows. Remove it once a run without it prints none.
+filterwarnings = [
+    "ignore:^Accessing the 'model_fields' attribute on the instance is deprecated:DeprecationWarning:^chromadb\\.types$",
+]
 markers = [
     "requires_database_url: preserve DATABASE_URL for live pgvector integration tests",
 ]
