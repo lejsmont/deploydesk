@@ -67,7 +67,7 @@ Rules for its run and test sections:
    their real undated names. Point at `LEARNINGS.md` for what a given run produced.
 
 ## Plain language
-- Follow **AGENTS.md § Plain language** — the word list and the new-hire test live there and
+- Follow **AGENTS.md § Plain language**: every writing rule and the terms table live there and
   bind every file. Do not restate them here.
 - Honesty over polish: publish the gaps, and say what a number does *not* prove.
 - The README earns extra scrutiny on this: it is the first thing a stranger reads, and the

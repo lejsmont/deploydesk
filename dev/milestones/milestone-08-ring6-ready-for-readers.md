@@ -355,12 +355,37 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Locked:
     - `docs/discovery-brief.md`: the problem → what the agent may and may not do → how success is measured → what it costs, from committed reports → how a rollout would go (shadow answers first, handoffs by default, measure, then widen). Start from the Ring 1 discovery work; find it before writing anything new.
     - Removed on 2026-10-05: `docs/when-not-to-use-an-agent.md`, with the README section of the same name.
-    - No code names or module names. Every figure from a committed report, with its date.
+    - No code names or module names. No dates in the text: each figure links its dated report, as in the README (decided on 2026-10-08).
     - It links the README.
   - Done when (each asserted):
     - [ ] the document exists and is linked from the README
     - [ ] every figure in it traced to a committed report
     - [ ] it passes the cold-reader test in T12
+    - [ ] committed
+
+- [ ] **T11a — ARCHITECTURE and the threat model: easier to read, in the README's terms**
+  - Tool: you approve any change to the order of sections; Claude Code reads and rewrites both documents, and Codex reviews the wording; Codex writes the two checks and the sentence-length list, and Claude Code reviews them. Follow `dev/skills/update-architecture.md` and `AGENTS.md` § Plain language.
+  - Why: T12's cold reader reads one document at a time, with no repository access, so it can't see two documents use different words for one thing. No other task rewrites ARCHITECTURE: T15 changes only its module map and version stamp. On 2026-10-08, ARCHITECTURE said "saved action" 7 times and "escalation" 24 times, where the README says "ticket request" and "handoff". 39 of its sentences had more than 25 words; the README had 3.
+  - Locked:
+    - Runs after T11 and before T12, so T12 reads the final text.
+    - The writing rules and the terms table live in `AGENTS.md` § Plain language. The writing skills cover the README, the running guide, ARCHITECTURE and ADRs, but not comments and docstrings (decided on 2026-10-08).
+    - ARCHITECTURE is read in full, from top to bottom, and restructured wherever that makes it easier to read (decided on 2026-10-08). If the order of sections changes, the reading order in `dev/skills/update-architecture.md` changes in the same commit. That skill's "four run options" becomes five, as in the guide.
+    - The prose uses the terms table. A code name stays in backticks where a reader needs it to find the code.
+    - Known defects get fixed: the broken links `#two-separate-limits` and `#proposal-notes`, the out-of-date "proposed replacement structure" paragraph, and "fake model".
+    - Each diagram keeps its routing, and its labels use the terms table. Afterwards, the README's three diagrams still match ARCHITECTURE's names and routing.
+    - A figure that moves keeps its row in `dev/review_tools/figures.tsv`.
+    - The threat model gets the same pass.
+    - Two checks join `make check`, and each is seen failing once on a planted error:
+      - every heading link in every Markdown file resolves, not only the links into the README and the running guide;
+      - no word from the table's "Don't write" column appears in the prose of the README, `docs/running.md`, ARCHITECTURE, the threat model, the discovery brief or `docs/walkthrough.md`. Fenced blocks, backticked spans, link targets and file paths are not prose. The test reads the column from `AGENTS.md`, as the plain-language test reads its word list. If it finds wording in the README or the running guide, that wording is fixed in the same commit.
+    - `make review-scan` also lists every sentence over 25 words in the same documents, as advice rather than a failing check (decided on 2026-10-08). Code names and tables would make a hard limit raise false alarms. `docs/running.md` says how to read the list.
+    - Committed ADRs and finished records are not edited (decision 7).
+  - Done when (each asserted):
+    - [ ] the writing rules and the terms table are in `AGENTS.md`, approved by you
+    - [ ] ARCHITECTURE and the threat model read in full and rewritten; Codex's findings, each decision, and the count of sentences over 25 words before and after are recorded in `dev/reviews/<date>-architecture.md`
+    - [ ] the two checks pass, and each was seen failing once
+    - [ ] `make review-scan` lists sentences over 25 words, and a planted long sentence appears in the list
+    - [ ] `make check` and `make diagrams` pass, and light and dark renders of each changed diagram were looked at
     - [ ] committed
 
 ### Review pass 2 — documents and diagrams
@@ -369,7 +394,7 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Tool: two models as readers (Codex and Claude Code, each in a fresh session); you sort the findings; Claude Code fixes the wording and Codex reviews it; Codex fixes any code or test and Claude Code reviews it.
   - Why: the Ring 5 lesson — a word list cannot tell you whether a sentence is readable. A reader with no context can.
   - Locked:
-    - **Runs only after T3, T7, T10 and T11 are committed** and ARCHITECTURE reflects them. A document that is still changing is not reviewed.
+    - **Runs only after T3, T7, T10, T11 and T11a are committed** and ARCHITECTURE reflects them. A document that is still changing is not reviewed.
     - **Scripts again:** links and the figure list, from T4.
     - **Cold-reader test, one document at a time, with no repository access:** the model (1) says what the system does and for whom; (2) for the README and `docs/running.md`, says how to run it; (3) lists every sentence it had to read twice and every term used before it was explained.
     - **Diagrams:** each rendered diagram is described back by a model and compared with the text around it; a description that gets the diagram wrong is a finding against the diagram.

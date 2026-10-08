@@ -13,13 +13,8 @@ a question. Load when a task makes a choice a skeptical senior engineer would qu
 
 ## Rules for the prose
 1. **One fact per sentence.** Two facts joined by a semicolon are two sentences.
-2. **Name the actor and the action.** "The recorder refuses the settings" beats "settings are
-   rejected". A sentence whose subject is an idea hides who does what.
-3. **Define a term in the sentence that first uses it** - "a recorder, one counter per request".
-4. **Meaning before arithmetic.** Say what the rule protects, then give the formula.
-5. **Two names for one thing is one name too many.** Pick "model call" or "application call"
-   and use it everywhere, including the field names you quote.
-6. **Headings name the thing, not the workflow.** "What the deadline does not promise", not
+2. **Meaning before arithmetic.** Say what the rule protects, then give the formula.
+3. **Headings name the thing, not the workflow.** "What the deadline does not promise", not
    "Timing limitation requiring human review".
 
 ## Worked examples (required section)
@@ -57,8 +52,8 @@ where no run has produced one, say which field is set or which count moves inste
 and checks every ADR written after the rule arrived. The template is where they are defined.
 
 ## Plain language
-- Follow **AGENTS.md § Plain language**; the word list lives there and binds this file too.
-  Do not restate it here.
+- Follow **AGENTS.md § Plain language**: every writing rule and the terms table live there and
+  bind this file too. Do not restate them here. The rules above add to them, for ADRs only.
 - An ADR earns extra care: people read it to decide whether to trust the system, months after
   everyone who built it stopped thinking about it.
 

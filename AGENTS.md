@@ -143,6 +143,14 @@ every docstring and comment in `src/`, `improvement_loop/` and `tests/`. No file
   afterwards".
 - **Claim only what was checked.** Say what the check covered: "the README test does not run
   it", not "nothing runs it"; "these three actions", not "every action".
+- **Short sentences, active voice.** A step gives one instruction in at most 20 words, with any
+  condition first: "If the check fails, read the reason." Any other sentence has at most 25
+  words. Say who acts: "the script loads the file", not "the file is loaded".
+- **One term for one thing.** Use the term from the table below every time, never a synonym.
+  A comment or docstring may use the code's own name. A document puts the code name in
+  backticks and explains it the first time.
+- These two rules come from ASD-STE100, a standard for plain technical English. This repository
+  uses only these two rules from it, so no file claims to follow the standard.
 - Ring and task numbers are internal. A reader has no idea what Ring 2 or T3c is.
   Say what changed.
 - Test every sentence: could you say it out loud to a new hire without them asking a follow-up?
@@ -152,6 +160,28 @@ every docstring and comment in `src/`, `improvement_loop/` and `tests/`. No file
   exempt, because it lives in records nobody may rewrite: ADRs 0001-0012, `LEARNINGS.md` from
   the "Persisted trace schemas" entry downwards, and the finished Ring 1-3 task guides. Each
   seal is a named constant in that test. Everything written after them is checked.
+
+| Term | What it means | Don't write | Code name |
+| --- | --- | --- | --- |
+| DeployDesk | The system that answers billing questions | the agent | `deploydesk` |
+| support agent | The person who asks DeployDesk a customer's question | | |
+| billing specialist | The person who answers a handed-off question, and who approves or rejects a ticket request | billing operator, approver | `actor` |
+| ticket request | A request to create a ticket, saved until a billing specialist decides | saved action, pending action, proposal | `proposal`, `/proposals/` |
+| handoff, hand off | DeployDesk says a billing specialist must answer, and why | escalation, escalate | `needs_escalation` |
+| decline | DeployDesk says it found no evidence to answer from | abstain, abstention | the `abstain` step |
+| answer model | The language model that drafts each answer | | `DEPLOYDESK_LLM_MODEL` |
+| answer review | The optional step where the answer-review model reads a draft before it goes out | | the `review` step, `reviewer.py` |
+| answer-review model | The second language model, used only in answer review | the reviewer, reviewer model | `REVIEWER_MODEL` |
+| question set | The questions DeployDesk is scored on, each with its answer key | dataset, eval set | `evals/datasets/`, `--dataset` |
+| question | One entry in a question set | | `case`, `case_id` |
+| answer key | What a good answer to one question must do: its documents, its handoff, its look-ups | expected answer | `expected_docs`, `expected_chunk_ids`, `expected_tool_names` |
+| judge | A language model that grades saved answers | grader | `judge` |
+| label | A person's own grade for one saved answer, used to check the judge | | |
+| stand-in answer model | A stand-in for the answer model, with the correct answers built in | stand-in model, fake model | |
+| bge-small search model | A small open model that turns text into numbers, so that passages with a similar meaning can be found | real search model, local search model, local embedding model | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
+| hash search model | Turns each word into numbers with a hash function, so it matches words, not meanings; free and fast, for tests | stand-in search model | `EMBEDDINGS=hash`, `deploydesk-token-hash-v1` |
+| improvement plan | In the self-improvement loop, the reviewable fix for one failed question | | `plan`, `approve-plan`, `data/proposals/` |
+| code reviewer | In the self-improvement loop, the model that reviews a fix's code | | |
 
 ## Definition of done (per task)
 Tests pass (unit + integration + regression for any fixed bug); `make check` clean;
