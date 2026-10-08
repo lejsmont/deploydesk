@@ -329,7 +329,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Documents
 
-- [ ] **T10 — README: the business problem first, and what I'd improve next**
+- [x] **T10 — README: the business problem first, and what I'd improve next**
   - Tool: you decide what the improvements section says and whether the run options move to `docs/running.md`; Claude Code writes the README and `docs/running.md` and Codex reviews the wording; Codex changes the doc-conventions tests and Claude Code reviews them. Follow `dev/skills/write-readme.md`.
   - Why: a newcomer should learn who has the problem and what the agent will and will not do before learning how to install it.
   - Locked:
@@ -347,7 +347,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] every figure in the README links a committed report and names vendor and model — `test_readme_headline_rows_cite_committed_evidence_and_model`, `test_readme_lessons_cite_committed_evidence_and_model` and `test_readme_human_reading_links_exist`; `python3 -m dev.review_tools.figures --check` lists a source for every README figure; `make check` passed on 2026-10-08
     - [x] the "What I'd improve next" section exists — `test_readme_has_improvements_section`; `make check` passed on 2026-10-08
     - [x] every run option still exists, in `docs/running.md` or the README, with every link to it updated — `test_running_keeps_all_run_and_test_options` and `test_readme_and_running_inbound_heading_links_resolve`; `make check` passed on 2026-10-08
-    - [ ] committed
+    - [x] committed — `2ac1ebf`
 
 - [ ] **T11 — A stand-alone document for a reader who does not write code**
   - Tool: you own the substance; Claude Code writes it · reviewer: Codex.
