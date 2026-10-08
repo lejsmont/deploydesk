@@ -68,3 +68,12 @@ failed, what changed in the guide, and what was not run.
 | Reading the API key from Secret Manager in option 4 step 3 | It reads a live secret | Not run |
 | A successful `close` | It needs a case that a real fix moved from failed to passed | The refusal path, which matches the guide |
 | Option 5 step 3b, Codex | Codex is not installed on this machine | Codex checks its own setup in the next review |
+
+## Follow-up — 2026-10-08
+
+- The person loaded the cloud database again with the real search model, through the tunnel:
+  `EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=... python3 -m src.ingest`. They report
+  that the deployed service's `/health` then returned `"ready": true`. That fixes finding 2.
+- The person then stopped the Cloud SQL instance, setting its activation policy to `NEVER`, so it
+  no longer bills every hour (finding 5). While the instance is stopped, the deployed service's
+  `/health` returns `503`, because it can't reach the database. That is expected.
