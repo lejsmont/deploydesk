@@ -1,27 +1,48 @@
-# Skill: write-readme  (maintainer = implementer; enforced by reviewer)
+# Skill: write-readme  (maintainer = the writer of reader-facing text; enforced by reviewer)
 
-Keep `README.md` usable by someone who has never seen this repo. Load when a change adds or
-changes a command, an env var, or a way to run or test the system.
+Two files serve a reader who has never seen this repo: `README.md` says what DeployDesk is for
+and how well it works, and `docs/running.md` says how to run and test it. Load this skill when a
+change adds or changes a command, an env var, a way to run or test the system, or a published
+result.
 
-## What the doc owns (and what it does not)
-- **Owns:** how to run it, how to test it, what the settings mean, and how to read the output
-  a command produces.
-- **Does NOT own:** how the system fits together (`docs/ARCHITECTURE.md`), why a design
-  choice was made (`docs/adr/`), or what any particular run produced. Run results live in
-  `evals/reports/` as dated files and are explained in `LEARNINGS.md`. Link to those, never
-  restate them.
-- The README must still be correct after someone adds eval cases, edits a corpus document, or
-  changes a tool fixture. So it names no case id, no measured number, and no dated file.
-- Rule of thumb: if the reader needs it to *execute something*, it belongs here.
+## What each file owns (and what neither does)
+- **`README.md` owns:** the problem, what the system does and never does without a person, one
+  short run path, how it is measured and the results, what to improve next, and links to the
+  rest.
+- **`docs/running.md` owns:** how to run it, how to test it, what the settings mean, what each
+  command does, and how to read the output a command produces. Rule of thumb: if the reader
+  needs it to *execute something*, it belongs here.
+- **Neither owns:** how the system fits together (`docs/ARCHITECTURE.md`), why a design choice
+  was made (`docs/adr/`), or what a run meant (`LEARNINGS.md`). Link to those, never restate
+  them.
 
-## Structure (in this order)
-1. **Intro** — the problem it solves, shown where possible (a picture, a before-and-after, a
-   short example), then what it does and who it's for. No architecture.
-2. **How to run it** — every way to stand the system up.
-3. **How to test it** — every way to verify it.
-4. **Reference** — settings, command list, security, known gaps.
+## README.md, in this order
+1. **The problem** — who has it and what it costs them, in plain words, before any command.
+2. **What the system does** — its steps in a diagram, then one bullet per step — and what it
+   never does without a person. Link the system diagram in `docs/ARCHITECTURE.md`.
+3. **One run path** — the fewest commands from a clean checkout to a visible answer, followed by
+   the output they print and what each part of it means.
+4. **Results** — first why and how it is measured, with a diagram; then the numbers. Every
+   figure names the vendor and model that produced it and links the committed report it came
+   from. The report carries the date, so the text says "earlier" or "later" instead. A figure
+   tied to its report stays true when the question set later changes, because it describes
+   that run. The author's own reading of answers sits beside the scores, never folded into
+   them. Say what each number does *not* prove.
+5. **What to improve next** — changes to how the system works, written as improvements, not as
+   shortcomings. A setting someone could change today is not an improvement.
+6. **Links** — to `docs/running.md` and the other documents.
 
-## Rules for the run / test sections
+No case ids, no dates, no module names beyond the commands themselves, and no internal
+milestone or task numbers. Every diagram uses the names and routing that `docs/ARCHITECTURE.md`
+uses, and is written in the author's first person where it shows the author.
+
+## docs/running.md
+It must still be correct after someone adds eval cases, edits a corpus document, or changes a
+tool fixture. So it names no case id, no measured number, and no dated file. Its parts, in
+order: how to run it, how to test it, the settings reference, what the commands do, and how to
+read the scores.
+
+Rules for its run and test sections:
 1. **Chooser table first.** Each section opens with a table: option | what you get | who it's
    for. The reader picks a row and never reads the others.
 2. **One option = one section, self-contained.** Numbered steps, first to last, from a clean
@@ -40,7 +61,7 @@ changes a command, an env var, or a way to run or test the system.
 8. **State what drives scale and cost before the command.** Name the input file, how to count
    its cases, how many paid calls each case can make, and what accounting the command prints.
    A billable command says so in bold before it appears. A past run's cost belongs beside that
-   run in `LEARNINGS.md`, not here.
+   run in `LEARNINGS.md` or the README's results, not here.
 9. **Dated output paths use a `YYYY-MM-DD` placeholder, never a real date.** This applies to
    files under `evals/reports/` and `evals/results/`; corpus, dataset, and fixture paths keep
    their real undated names. Point at `LEARNINGS.md` for what a given run produced.
@@ -49,17 +70,17 @@ changes a command, an env var, or a way to run or test the system.
 - Follow **AGENTS.md § Plain language** — the word list and the new-hire test live there and
   bind every file. Do not restate them here.
 - Honesty over polish: publish the gaps, and say what a number does *not* prove.
-- A README earns extra scrutiny on this: it is the first thing a stranger reads, and the
+- The README earns extra scrutiny on this: it is the first thing a stranger reads, and the
   words it uses set the vocabulary for everything else they read afterwards.
 
 ## Procedure
-1. Diff the change against the doc: which option's steps, settings-table row, or output-reading
-   instruction is now wrong or missing?
+1. Diff the change against the two files: which option's steps, settings-table row,
+   output-reading instruction, or result is now wrong or missing?
 2. Update those parts end to end — the whole affected option, not just the new flag. Leave
    the rest byte-for-byte.
 3. Run the steps you changed, from the top, as written. An unrun instruction is a guess.
    Before a repository is made public, run every option end to end from a clean checkout;
-   a test that reads the commands out of the README keeps them from drifting apart.
+   a test that reads the commands out of the files keeps them from drifting apart.
 4. Check the structure still holds: every option self-contained, every prerequisite stated,
    every option ending in a verification command.
 5. Commit the doc edit in the **same change** as the code, so they never diverge.

@@ -202,7 +202,7 @@ Read from the outside in, then follow the kind of work you are changing:
 
 This is a proposed replacement structure, not an additional architecture guide to maintain
 alongside the current one. The [proposal notes](#proposal-notes) at the end explain what it
-replaces. Installation steps, complete commands, and settings stay in [README.md](../README.md).
+replaces. Installation steps, complete commands, and settings stay in [the running guide](running.md).
 
 ## System context — C4 Level 1
 
@@ -312,17 +312,17 @@ A C4 container is a separately runnable program or database. It does not have to
 
 ## Why there are five run options
 
-The README offers five starting points because engineers need to check different things.
+The [running guide](running.md) offers five starting points because engineers need to check different things.
 Options 1–4 run the answer graph through different callers and hosting. Option 5
 starts a local MCP server that calls policy search and account tools directly.
 
-| README option | Why use it? | What actually runs? | Where the data lives |
+| Run option | Why use it? | What actually runs? | Where the data lives |
 | --- | --- | --- | --- |
-| [1. Terminal](../README.md#option-1--ask-questions-from-the-terminal) | Try a question or debug the answer code with the least setup. | One local Python command. No HTTP server. | Local Chroma and JSON fixtures by default. Actions require PostgreSQL. |
-| [2. Local web API](../README.md#option-2--run-the-web-api-locally) | Test request bodies, API-key failures, rate limits, and approval endpoints. | Local Uvicorn server running FastAPI and the graph. | Local Chroma in 2a; separately running PostgreSQL in 2b. |
-| [3. Docker](../README.md#option-3--run-it-in-docker) | Verify that the packaged server works without relying on your Python installation or local index. | The same HTTP server inside a built image. | The image's own Chroma index and fixtures, or separately configured PostgreSQL. |
-| [4. Google Cloud Run](../README.md#option-4--run-it-on-google-cloud-run) | Make the packaged API available as a private hosted service. | The Dockerfile-built server hosted by Cloud Run. | The documented deployment uses Cloud SQL for policy chunks, proposals, and history. |
-| [5. Local MCP](../README.md#option-5--connect-a-local-mcp-client) | Let another local agent search and call the approved tools. | One stdio server process launched by an MCP client. | Local Chroma and JSON fixtures; PostgreSQL for ticket proposals. |
+| [1. Terminal](running.md#option-1--ask-questions-from-the-terminal) | Try a question or debug the answer code with the least setup. | One local Python command. No HTTP server. | Local Chroma and JSON fixtures by default. Actions require PostgreSQL. |
+| [2. Local web API](running.md#option-2--run-the-web-api-locally) | Test request bodies, API-key failures, rate limits, and approval endpoints. | Local Uvicorn server running FastAPI and the graph. | Local Chroma in 2a; separately running PostgreSQL in 2b. |
+| [3. Docker](running.md#option-3--run-it-in-docker) | Verify that the packaged server works without relying on your Python installation or local index. | The same HTTP server inside a built image. | The image's own Chroma index and fixtures, or separately configured PostgreSQL. |
+| [4. Google Cloud Run](running.md#option-4--run-it-on-google-cloud-run) | Make the packaged API available as a private hosted service. | The Dockerfile-built server hosted by Cloud Run. | The documented deployment uses Cloud SQL for policy chunks, proposals, and history. |
+| [5. Local MCP](running.md#option-5--connect-a-local-mcp-client) | Let another local agent search and call the approved tools. | One stdio server process launched by an MCP client. | Local Chroma and JSON fixtures; PostgreSQL for ticket proposals. |
 
 ### Option 1: the terminal calls Python directly
 
@@ -381,7 +381,7 @@ starts a local MCP server that calls policy search and account tools directly.
 - **Access:** `/health` skips the application API key, but the private Cloud Run service still
   requires cloud permission to invoke it. The two access checks are different.
 - **Human-run deployment:** the implementer checks the artifact locally; a person runs the
-  publishing commands. Exact commands remain in the README.
+  publishing commands. Exact commands remain in the running guide.
 
 ### Three choices that should not be confused
 
@@ -1034,7 +1034,7 @@ escalation necessity, and a note to a separate JSONL under `evals/adjudications/
 Python and browser imports check the source SHA-256 and case ids before accepting decisions.
 No scorer imports this reader or consumes its decision file. Current tool allowlists supply
 the permitted-action text; they do not establish which version produced a historical run.
-See [offline review steps](../README.md#test-option-6--review-saved-answers-offline).
+See [offline review steps](running.md#test-option-6--review-saved-answers-offline).
 
 The offline judge treats a cut-off verdict as a parse failure and spends its existing repair
 call. Two cut-off replies record `parse_budget_exhausted` with their billed usage, rather
@@ -1142,8 +1142,8 @@ sequenceDiagram
 - **Offline reading:** the human sheet can read the same run and optional stored judge
   reasoning. Its browser export names the source hash and case id; replay against a
   changed run stops before applying any decisions.
-- **How to run it:** [README evaluation options](../README.md#test-option-4--quality-scores-with-a-real-model)
-  and [loaded-index comparisons](../README.md#using-one-line-chunk-summaries).
+- **How to run it:** [Evaluation options](running.md#test-option-4--quality-scores-with-a-real-model)
+  and [loaded-index comparisons](running.md#using-one-line-chunk-summaries).
 
 ## Running the self-improvement loop
 
@@ -1193,7 +1193,7 @@ and judge files described above; it does not run inside a support request.
 - **Current files:** `improvement_loop/data/loop/events.jsonl` stores dated events; `cases.jsonl`
   and `cases.md` are rebuilt views. Plans live in `improvement_loop/data/proposals/`.
 - **Scratch work:** `IMPROVEMENT_LOOP_DIR` moves working files outside the repository; the Git
-  branch still belongs to this repository. Details stay in the README.
+  branch still belongs to this repository. Details stay in the running guide.
 - **Re-test calculations:** `retest.py` reads saved runs and calculates frozen-case rates
   and changed case outcomes for `improve measure`.
 
@@ -1243,7 +1243,7 @@ sequenceDiagram
   not prove that a live model will keep producing the corrected wording.
 - **Failure or rejection:** the case stops or returns for another plan. Those branches are
   described in the stage table rather than folded into the example sequence.
-- **How to run it:** [README improvement workflow](../README.md#the-self-improvement-loop).
+- **How to run it:** [Improvement workflow](running.md#the-self-improvement-loop).
 
 ## Preparing data and starting the service
 
@@ -1329,7 +1329,7 @@ sequenceDiagram
 - **Then:** ingestion checks hashes and loads either store using matching local embeddings.
 - **Finally:** evaluation selects `--use-loaded-index` to measure those exact chunks and save
   rank evidence. A plain comparison load uses the documented opt-out for summaries.
-- **Commands:** [README summary workflow](../README.md#using-one-line-chunk-summaries).
+- **Commands:** [Summary workflow](running.md#using-one-line-chunk-summaries).
 
 ### Database setup and image startup
 
@@ -1569,7 +1569,7 @@ The diagrams show structure; these records explain the choices behind it.
   [fixed comparison input](adr/0030-fixed-comparison-dataset.md), and
   [separate package](adr/0028-detach-self-improvement-loop.md).
 - **Risks and limits:** [threat model](threat-model.md) and
-  [current quality gaps](../README.md#where-it-currently-falls-short).
+  [what to improve next](../README.md#what-id-improve-next).
 
 ## Which version of the system this describes
 

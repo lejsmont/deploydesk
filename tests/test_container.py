@@ -8,7 +8,10 @@ from pathlib import Path
 
 from conftest import LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
 
+from tests.documentation_text import collapse_whitespace
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+RUNNING = PROJECT_ROOT / "docs/running.md"
 
 
 def _runtime_environment_names() -> set[str]:
@@ -164,11 +167,11 @@ def test_env_example_documents_runtime_env_without_real_secrets() -> None:
     assert "Nothing in the request path calls it yet" not in env_example
 
 
-def test_readme_documents_pgvector_container_ingest_step() -> None:
+def test_running_documents_pgvector_container_ingest_step() -> None:
     """Assert pgvector container users are told to populate the served store."""
 
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    docker_section = readme.split("## Option 3 — Run it in Docker", maxsplit=1)[1]
+    running = RUNNING.read_text(encoding="utf-8")
+    docker_section = running.split("## Option 3 — Run it in Docker", maxsplit=1)[1]
     docker_section = docker_section.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[0]
 
     assert (
@@ -177,11 +180,11 @@ def test_readme_documents_pgvector_container_ingest_step() -> None:
     ) in docker_section.splitlines()
 
 
-def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
+def test_running_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
     """Assert the prepared deploy uses the socket connector, primary key, and private access."""
 
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    cloud_run_section = readme.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
+    running = RUNNING.read_text(encoding="utf-8")
+    cloud_run_section = running.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
     command = cloud_run_section.split("```bash", maxsplit=1)[1].split("```", maxsplit=1)[0]
 
     for flag in [
@@ -205,17 +208,22 @@ def test_readme_prepares_private_cloud_run_deploy_with_primary_secret() -> None:
         "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' "
         "python3 -m src.ingest"
     ) in cloud_run_section
-    assert "check and the rate limit are a second layer on top of that." in cloud_run_section
+    assert "check and the rate limit are a second layer on top" in collapse_whitespace(
+        cloud_run_section
+    )
     assert "gcloud auth print-identity-token" in cloud_run_section
     assert "curl --fail --header \"$AUTHORIZATION\" \"$SERVICE_URL/health\"" in cloud_run_section
 
 
-def test_readme_docker_run_uses_the_model_baked_into_the_image() -> None:
+def test_running_docker_run_uses_the_model_baked_into_the_image() -> None:
     """Assert the Docker option keeps runtime embedding settings aligned with its index."""
 
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    docker_section = readme.split("## Option 3 — Run it in Docker", maxsplit=1)[1]
+    running = RUNNING.read_text(encoding="utf-8")
+    docker_section = running.split("## Option 3 — Run it in Docker", maxsplit=1)[1]
     docker_section = docker_section.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[0]
 
-    assert "set `EMBEDDINGS=local`" in docker_section
-    assert "downloads the local embedding model" in docker_section
+    step_one = docker_section.split("**Step 1.**", maxsplit=1)[1].split(
+        "**Step 2.**", maxsplit=1
+    )[0]
+    assert "set `EMBEDDINGS=local`" in collapse_whitespace(step_one)
+    assert "downloads the local search model" in docker_section

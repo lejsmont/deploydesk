@@ -7,7 +7,7 @@ a question. Load when a task makes a choice a skeptical senior engineer would qu
 - **Owns:** why this choice and not the obvious one, what it costs, and what would make us
   change it.
 - **Does NOT own:** how the parts fit together (`docs/ARCHITECTURE.md`), how to run anything
-  (`README.md`), or the working log of the task (`LEARNINGS.md`). Link to those, never restate.
+  (`docs/running.md`), or the working log of the task (`LEARNINGS.md`). Link to those, never restate.
 - Once committed, an ADR is never edited; a changed decision gets a new ADR that supersedes it.
   Before it is committed it is a draft like any other file, and review comments apply.
 

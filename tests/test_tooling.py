@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+RUNNING = PROJECT_ROOT / "docs/running.md"
 
 
 def test_pyproject_configures_dev_quality_tools() -> None:
@@ -200,18 +201,18 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
     ) in makefile
 
 
-def test_readme_documents_quality_gate_commands() -> None:
+def test_running_documents_quality_gate_commands() -> None:
     """Assert test and check commands are no longer tribal knowledge."""
 
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    running = RUNNING.read_text(encoding="utf-8")
 
-    assert "## Test option 1 — The standard check" in readme
-    assert 'python3 -m pip install -e ".[dev]"' in readme
-    assert "make check" in readme
-    assert "make lint" in readme
-    assert "make typecheck" in readme
-    assert "make test" in readme
-    assert "make diagrams" in readme
+    assert "## Test option 1 — The standard check" in running
+    assert 'python3 -m pip install -e ".[dev]"' in running
+    assert "make check" in running
+    assert "make lint" in running
+    assert "make typecheck" in running
+    assert "make test" in running
+    assert "make diagrams" in running
 
 
 def test_agent_skill_list_names_existing_files() -> None:

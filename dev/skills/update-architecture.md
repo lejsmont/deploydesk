@@ -21,7 +21,7 @@ rather than copying them as permanent facts.
 
 - Read AGENTS.md, LEARNINGS.md, and the relevant parts of the primary guide. Use Git history
   for historical questions.
-- Read `src/`, the changed modules, and any relevant offline package. Use README.md,
+- Read `src/`, the changed modules, and any relevant offline package. Use `docs/running.md`,
   Makefile, Dockerfile, Compose, and documented cloud commands to establish what runs,
   where it runs, and why those options exist.
 - Distinguish implemented behavior, optional configuration, simulated actions, and future
@@ -79,8 +79,8 @@ only affected sections; do not turn a small code change into a whole-document re
   offline command group is not one always-running service.
 - The feature overview gives benefits; later sections explain mechanics. Link between
   them instead of repeating the same explanation or adding overlapping overview maps.
-- Architecture owns structure and data flow. README owns complete operating commands and
-  settings; explain why run options exist here and link to their steps there. ADRs own
+- Architecture owns structure and data flow. `docs/running.md` owns complete operating commands
+  and settings; explain why run options exist here and link to their steps there. ADRs own
   decision rationale. Docstrings own function contracts; link rather than restating them.
 - A module reference should cover the files an engineer needs to find. Small helpers and
   command shims do not each need a diagram node or an artificial scenario for coverage.

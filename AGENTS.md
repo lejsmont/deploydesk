@@ -1,9 +1,9 @@
 # AGENTS.md — DeployDesk
 
 ## Repository conventions
-- Only use commands actually defined in this repo (pyproject / Makefile / README).
+- Only use commands actually defined in this repo (pyproject / Makefile / `docs/running.md`).
   Don't invent build/lint/run commands; if a needed one is missing, add it to the
-  Makefile/pyproject (and README) rather than fabricating an invocation — or say so.
+  Makefile/pyproject (and `docs/running.md`) rather than fabricating an invocation — or say so.
 - Canonical layout: `src/deploydesk/` (request code, shared helpers, and `offline/` commands) ·
   `src/*.py` (stable command shims) · `tests/` mirroring `src/` (pytest) ·
   `improvement_loop/` (the offline self-improvement loop as its own top-level package: its modules,
@@ -165,9 +165,10 @@ adds/removes/renames a module, changes a cross-module interaction, or changes a 
 function's signature/contract — update the module map, the affected flow, and the worked
 example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
 that touches none of these leaves the doc untouched; never record a no-op update.
-Likewise update README.md in the *same change* when a task adds/removes/renames a command,
-adds/changes an env var, or changes how the system is run or tested — update the affected
-option's steps end to end, not just the new flag. A task that touches none of these leaves
+Likewise update `docs/running.md` in the *same change* when a task adds/removes/renames a
+command, adds/changes an env var, or changes how the system is run or tested — update the
+affected option's steps end to end, not just the new flag. If the change touches the README's
+three-command path, rerun it and update it too. A task that touches none of these leaves
 it untouched.
 
 ## Security & governance (always)
@@ -217,5 +218,5 @@ Output findings as **blocker / should-fix / nit**.
 - Evaluations → follow `dev/skills/eval-runner.md`
 - Architecture → follow `dev/skills/update-architecture.md`
 - Decision records → follow `dev/skills/write-adr.md`
-- README → follow `dev/skills/write-readme.md`
+- README and `docs/running.md` → follow `dev/skills/write-readme.md`
 - Mermaid diagrams → follow `dev/skills/mermaid-c4/SKILL.md`

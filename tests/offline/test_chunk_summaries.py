@@ -38,7 +38,7 @@ from tests.retrievable_text import assert_no_editorial_metadata
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 EVAL_CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
-README = PROJECT_ROOT / "README.md"
+RUNNING = PROJECT_ROOT / "docs/running.md"
 SUMMARY_ADR = PROJECT_ROOT / "docs" / "adr" / "0019-chunk-summary-retrieval.md"
 T4B_MILESTONE = PROJECT_ROOT / "dev" / "milestones" / "milestone-05-ring4-self-improvement-loop.md"
 
@@ -688,12 +688,12 @@ def test_checked_in_summary_lines_match_corpus_and_exclude_eval_wording() -> Non
     assert all(record["question"].lower() not in summary_text for record in eval_records)
 
 
-def test_checked_in_summary_source_matches_adr_and_readme() -> None:
+def test_checked_in_summary_source_matches_adr_and_running_guide() -> None:
     """Assert the data file, decision record, and operating guide name one source."""
 
     source = load_chunk_summary_file(DEFAULT_CHUNK_SUMMARIES_PATH).source
     adr = SUMMARY_ADR.read_text(encoding="utf-8")
-    readme = README.read_text(encoding="utf-8")
+    running = RUNNING.read_text(encoding="utf-8")
 
     assert (source.written_by, source.model, source.written_on) == (
         "model",
@@ -702,10 +702,10 @@ def test_checked_in_summary_source_matches_adr_and_readme() -> None:
     )
     assert f"`{source.model}`" in adr
     assert f"`{source.written_on.isoformat()}`" in adr
-    assert f"The checked-in file says `{source.model}` wrote these lines." in readme
-    assert "data/chunk-summaries.jsonl" in readme
-    assert "source of truth for the exact model and UTC date" in readme
-    assert "[ADR-0019](docs/adr/0019-chunk-summary-retrieval.md)" in readme
+    assert f"The checked-in file says `{source.model}` wrote these lines." in running
+    assert "data/chunk-summaries.jsonl" in running
+    assert "source of truth for the exact model and the UTC date" in running
+    assert "[ADR-0019](adr/0019-chunk-summary-retrieval.md)" in running
 
 
 def test_t4b_corpus_size_claim_matches_current_documents_and_chunks() -> None:

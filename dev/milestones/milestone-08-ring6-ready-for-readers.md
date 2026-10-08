@@ -1,6 +1,6 @@
 # Milestone 08 — Ring 6: Ready for readers who have never seen it
 
-**Ring / deliverable:** Ring 6 — the repository becomes something a stranger can read, run and check without the author in the room. CI runs on GitHub for the first time. Every prompt moves out of Python into its own file, with the text sent to the model unchanged byte for byte. The code, and then the documentation, get a two-pass review for defects, dead code, duplication, stale claims, and writing or diagrams that are hard to follow. An **MCP server** offers document search and the allowlisted tools to MCP clients, with writes still waiting for a person's approval. `mermaid-c4` moves into a repository of its own. The README opens with the business problem and gains two judgment sections, and two stand-alone documents explain the problem, and when not to use an agent, to a reader who does not write code. A ten-minute unscripted walkthrough is recorded on the reviewed state.
+**Ring / deliverable:** Ring 6 — the repository becomes something a stranger can read, run and check without the author in the room. CI runs on GitHub for the first time. Every prompt moves out of Python into its own file, with the text sent to the model unchanged byte for byte. The code, and then the documentation, get a two-pass review for defects, dead code, duplication, stale claims, and writing or diagrams that are hard to follow. An **MCP server** offers document search and the allowlisted tools to MCP clients, with writes still waiting for a person's approval. `mermaid-c4` moves into a repository of its own. The README opens with the business problem and ends with what I'd improve next, and a stand-alone document explains the problem to a reader who does not write code. A ten-minute unscripted walkthrough is recorded on the reviewed state.
 
 **What this ring is trying to find out.**
 
@@ -19,11 +19,11 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **CI passes on GitHub on the tagged commit**, its run URL recorded, running no paid command, with a full-history secret scan inside it.
 - **Every model call's prompt is read from a file** under `src/deploydesk/prompts/` and rendered by one function. Every rendered prompt is byte-identical to its snapshot recorded before the move. Every value is escaped unless the calling code marks it trusted, tested per prompt marker and seen failing with escaping removed.
 - **No case, chunk, customer or invoice id appears in any template**, the existing literal check pointed at the files and seen failing once against an id added on purpose.
-- **Both review passes are done:** script output and model findings recorded, with a decision on every finding. Every figure in the README, ARCHITECTURE and the two stand-alone documents traces to a committed report.
+- **Both review passes are done:** script output and model findings recorded, with a decision on every finding. Every figure in the README, ARCHITECTURE and the stand-alone document traces to a committed report.
 - **An MCP client sees exactly four tools.** A ticket request through MCP leaves a pending proposal and its audit event and nothing executed, and no MCP route can approve or execute anything — each asserted.
 - **`mermaid-c4` runs from its own repository** with its own passing CI and the author and license of every file recorded; this repository's diagram check stays green.
-- **The README states the business problem before any command**, runs in three commands from a clean checkout, and carries "How I'd harden this for a real customer" and "When not to use an agent here".
-- **Two stand-alone documents** — the discovery brief and the decision matrix — pass the cold-reader test.
+- **The README states the business problem before any command**, runs in three commands from a clean checkout, and carries "What I'd improve next".
+- **The stand-alone discovery brief** passes the cold-reader test.
 - **The walkthrough is recorded after pass 2**, linked from the README, with its outline and the commit it shows in `docs/walkthrough.md`.
 - **`evals/datasets/comparison_53.jsonl` is byte-identical**, asserted by hash; one label in `ring1_cases.jsonl` is corrected with its reason.
 - `make check`, `make improvement-check` and `make diagrams` green locally and in CI, and no commit in this ring leaves the loop's gate red.
@@ -57,6 +57,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
 - **[agree]** Sorting rule for findings: blockers and should-fix are fixed in this ring or declined with a written reason; nits are fixed only when the file is already open for another reason; any class of finding that appears three or more times gets a check so it cannot come back.
 - **[agree]** README split: the README keeps the business opening, what is interesting with numbers, the results table, one run path in three commands, the two judgment sections and links. The self-contained run options move to `docs/running.md`, taking the README-only DRY exception with them.
+  - Changed on 2026-10-05: one section, "What I'd improve next", replaces the two judgment sections, and the README text carries no dates; each figure links its dated report.
 - **[agree]** Duplication threshold: blocks of 8 or more similar lines are reported.
 - **[agree]** Secret scanner: gitleaks, over the full history once and on every push in CI.
 - **[agree]** Walkthrough host: an unlisted video link.
@@ -328,37 +329,38 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Documents
 
-- [ ] **T10 — README: the business problem first, and two judgment sections**
-  - Tool: you decide what the two judgment sections say and whether the run options move to `docs/running.md`; Claude Code writes the README and `docs/running.md` and Codex reviews the wording; Codex changes the doc-conventions tests and Claude Code reviews them. Follow `dev/skills/write-readme.md`.
+- [ ] **T10 — README: the business problem first, and what I'd improve next**
+  - Tool: you decide what the improvements section says and whether the run options move to `docs/running.md`; Claude Code writes the README and `docs/running.md` and Codex reviews the wording; Codex changes the doc-conventions tests and Claude Code reviews them. Follow `dev/skills/write-readme.md`.
   - Why: a newcomer should learn who has the problem and what the agent will and will not do before learning how to install it.
   - Locked:
     - The opening states the problem in plain language: who has it, what it costs them, what the agent does (answers, drafts, routes, proposes) and what it never does without a person (anything that changes data).
     - A link to the architecture diagram; one run path in three commands; what is interesting, with numbers, each linked to its dated report and naming vendor and model.
-    - The results: the 2026-08-25 live row as the headline; the 2026-09-20 review-off run beside it, with its modified-worktree note; the human reading beside the scores, never folded into them.
-    - **"How I'd harden this for a real customer."** Candidate content from limits the repository already states: a rate limiter that holds only on one instance; a static API key; a request log that can carry question and answer text; injection protection shown on one live run; a request deadline checked between calls rather than enforced; a reviewer that ships off. You decide what goes in and how it is framed.
-    - **"When not to use an agent here."** Candidate content: an exact calculation such as a refund amount belongs in code; a fixed form beats a conversation; no evaluation set means no way to know it works; low volume with cheap handoffs does not repay the build. You decide.
+    - The results: the earlier scored run as the headline, the later review-off run beside it, the new-questions run as a third row, and my reading of the answers beside the scores, never folded into them. The text says "earlier" and "later", not dates; each figure links its dated report. Changed on 2026-10-05: no dates and no modified-worktree note in the README.
+    - **"What I'd improve next."** Changes to how DeployDesk works, not settings: a sign-in for each person; a call budget shared across running copies; a time limit that stops running work; a measured set of injection attempts. Decided on 2026-10-05: the logs setting and re-testing answer review are settings, so they are left out, and "Where it currently falls short" is removed, its one real gap moving here. Decided on 2026-10-06: that gap, a check that the cited wording supports each claim, is dropped too, because answer review already reads the wording before the answer goes out.
+    - The judge and the self-improvement loop stay out of the README until the loop has full results (decided on 2026-10-06). `docs/running.md` still documents both.
+    - Removed on 2026-10-05: "When not to use an agent here". An agent can be faster and cheaper than a person and needs no training, so most of its candidate content did not hold.
     - The self-contained run options move to `docs/running.md` if the split is agreed, and the doc-conventions tests move their assertions in the same commit.
-    - No graph shape and no module names in the README. No ring numbers.
+    - Diagrams of what DeployDesk does, how it is measured and how it decides, each matching ARCHITECTURE's names and routing, and each showing the optional answer review step where it applies. No module names and no ring numbers.
   - Done when (each asserted):
-    - [ ] the doc-conventions test asserts the problem statement comes before the first command
-    - [ ] the three-command path works from a clean checkout, verified
-    - [ ] every figure in the README links a committed report and names vendor and model
-    - [ ] both judgment sections exist
-    - [ ] every run option still exists, in `docs/running.md` or the README, with every link to it updated
+    - [x] the doc-conventions test asserts the problem statement comes before the first command — `test_readme_problem_precedes_first_bash_command` in `tests/test_readme.py`; `make check` passed on 2026-10-08, with 22 diagrams
+    - [x] the three-command path works from a clean checkout, verified — a clean clone of `7cd4667` ran it on 2026-10-07 and printed the answer the README shows; `dev/reviews/2026-10-07-running-commands.md`
+    - [x] every figure in the README links a committed report and names vendor and model — `test_readme_headline_rows_cite_committed_evidence_and_model`, `test_readme_lessons_cite_committed_evidence_and_model` and `test_readme_human_reading_links_exist`; `python3 -m dev.review_tools.figures --check` lists a source for every README figure; `make check` passed on 2026-10-08
+    - [x] the "What I'd improve next" section exists — `test_readme_has_improvements_section`; `make check` passed on 2026-10-08
+    - [x] every run option still exists, in `docs/running.md` or the README, with every link to it updated — `test_running_keeps_all_run_and_test_options` and `test_readme_and_running_inbound_heading_links_resolve`; `make check` passed on 2026-10-08
     - [ ] committed
 
-- [ ] **T11 — Two stand-alone documents for a reader who does not write code**
-  - Tool: you own the substance; Claude Code writes both documents · reviewer: Codex.
+- [ ] **T11 — A stand-alone document for a reader who does not write code**
+  - Tool: you own the substance; Claude Code writes it · reviewer: Codex.
   - Why: some readers will never open the code. They need the problem, the limits and the cost, in one place, without a module name.
   - Locked:
     - `docs/discovery-brief.md`: the problem → what the agent may and may not do → how success is measured → what it costs, from committed reports → how a rollout would go (shadow answers first, handoffs by default, measure, then widen). Start from the Ring 1 discovery work; find it before writing anything new.
-    - `docs/when-not-to-use-an-agent.md`: a table — situation · use an agent? · what instead · why — with a short explanation under it.
-    - No code names or module names in either. Every figure from a committed report, with its date.
-    - Both link each other and the README.
+    - Removed on 2026-10-05: `docs/when-not-to-use-an-agent.md`, with the README section of the same name.
+    - No code names or module names. Every figure from a committed report, with its date.
+    - It links the README.
   - Done when (each asserted):
-    - [ ] both documents exist and are linked from the README
-    - [ ] every figure in them traced to a committed report
-    - [ ] both pass the cold-reader test in T12
+    - [ ] the document exists and is linked from the README
+    - [ ] every figure in it traced to a committed report
+    - [ ] it passes the cold-reader test in T12
     - [ ] committed
 
 ### Review pass 2 — documents and diagrams
@@ -371,7 +373,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - **Scripts again:** links and the figure list, from T4.
     - **Cold-reader test, one document at a time, with no repository access:** the model (1) says what the system does and for whom; (2) for the README and `docs/running.md`, says how to run it; (3) lists every sentence it had to read twice and every term used before it was explained.
     - **Diagrams:** each rendered diagram is described back by a model and compared with the text around it; a description that gets the diagram wrong is a finding against the diagram.
-    - **In scope:** README, `docs/running.md`, ARCHITECTURE, the two stand-alone documents, the threat model, `docs/walkthrough.md`'s outline if drafted, the ADRs, the finished milestone files and `LEARNINGS.md`. Sealed records follow decision 7. `LEARNINGS.md` is read in full with one question: is there anything here that should not be read by a stranger? The expected answer is no — its candour is part of its value — and the answer is recorded either way.
+    - **In scope:** README, `docs/running.md`, ARCHITECTURE, the stand-alone document, the threat model, `docs/walkthrough.md`'s outline if drafted, the ADRs, the finished milestone files and `LEARNINGS.md`. Sealed records follow decision 7. `LEARNINGS.md` is read in full with one question: is there anything here that should not be read by a stranger? The expected answer is no — its candour is part of its value — and the answer is recorded either way.
     - Findings go to `dev/reviews/<date>-docs.md` under the agreed sorting rule.
   - Done when (each asserted):
     - [ ] cold-reader output recorded per document, and every finding decided
@@ -417,12 +419,12 @@ The two review passes and the cold-reader test are where that is checked rather 
     - ARCHITECTURE: prompt files and the render function, and the MCP server, on the module map; the version stamp moved.
     - ADRs 0038 and 0039 contiguous after 0037 and linked from ARCHITECTURE.
     ```bash
-    git tag -a m8-ring6 -m "Ring 6: CI on GitHub, prompts as files, two review passes, MCP server, README and stand-alone documents, walkthrough"
+    git tag -a m8-ring6 -m "Ring 6: CI on GitHub, prompts as files, two review passes, MCP server, README and stand-alone document, walkthrough"
     ```
   - Done when (each asserted):
     - [ ] the deploy check done, the revision named, results in a dated note
     - [ ] three gates green locally (command and result beside this box) and in CI (run URL)
-    - [ ] every published figure carries its date, vendor and model
+    - [ ] every published figure names its vendor and model and links its dated report
     - [ ] ADRs 0038–0039 contiguous and linked
     - [ ] tagged `m8-ring6` (by you)
     - [ ] committed
