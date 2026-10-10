@@ -19,11 +19,11 @@ title: What DeployDesk does with a billing question
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: A support agent asks DeployDesk a customer's billing question. DeployDesk searches the policies, reads the account when the question needs it, drafts an answer with a model provider, checks its citations, and, if switched on, has a second model review it. It then answers with citations, declines, or hands off. A request for a change becomes a ticket request, and a billing operator decides whether the ticket is created.
+  accDescr: A support agent asks DeployDesk a customer's billing question. DeployDesk searches the policies. If the question gives an id and asks about that account or invoice, DeployDesk can read that record. It drafts an answer with a model provider and checks its citations. If answer review is switched on, a second model tries to review the answer. It then answers with citations, declines, or hands off. A request for a change that DeployDesk recognizes becomes a ticket request, and a billing specialist decides whether the ticket is created.
 
   support(["<b>Support agent</b><br><i>[Person]</i><br>Asks a customer's<br>billing question."])
   subgraph desk ["DeployDesk"]
-    lookup["<b>1. Look up</b><br><i>[Step]</i><br>Searches the policy documents,<br>and reads the account if needed."]
+    lookup["<b>1. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
     draft["<b>2. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
     check["<b>3. Check</b><br><i>[Step]</i><br>Passes the answer on if<br>its citations check out."]
     review["<b>4. Review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
@@ -31,25 +31,25 @@ flowchart LR
     propose["<b>6. Propose</b><br><i>[Step]</i><br>Saves a ticket request.<br>Changes nothing itself."]
   end
   provider[["<b>Model provider</b><br><i>[External system]</i><br>Writes drafts and, if<br>switched on, reviews them."]]
-  operator(["<b>Billing operator</b><br><i>[Person]</i><br>Approves or rejects<br>ticket requests."])
+  specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Approves or rejects<br>ticket requests."])
   ticket[("<b>Ticket</b><br><i>[Created on approval]</i>")]
 
   support -- "A question" --> lookup
-  support -- "A request for a change" --> propose
+  support -- "A recognized request<br>for a change" --> propose
   lookup -- "Evidence" --> draft
   draft -- "Question and evidence" --> provider
   draft -- "Draft answer" --> check
   check -- "Checked answer" --> review
   check -- "Needs a person" --> handoff
   review -- "Answer and evidence" --> provider
-  propose -- "Ticket request" --> operator
-  operator -- "Approves" --> ticket
+  propose -- "Ticket request" --> specialist
+  specialist -- "Approves" --> ticket
 
   classDef person    fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
   classDef external  fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
-  class support,operator person
+  class support,specialist person
   classDef optional  fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,stroke-dasharray:6 4,color:#ffffff
   class lookup,draft,check,handoff,propose container
   class review optional
@@ -58,31 +58,34 @@ flowchart LR
   style desk fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-1. **Look up.** DeployDesk searches the policy documents. When the question is about one
-   customer, it also reads their subscription or invoices, with two account tools that can only
-   read.
+1. **Look up.** DeployDesk searches the policy documents. If the question gives a customer's id
+   and asks about the account, it can also read that subscription. If it gives an invoice's id
+   and asks about the invoice, it can read that invoice. Both account tools can only read.
 2. **Draft.** A language model writes an answer from the question and what DeployDesk found.
-   The answer names its sources.
+   An answer that isn't a handoff names its sources.
 3. **Check.** Code checks the draft's format, and that every source it cites is one that
    DeployDesk found. It doesn't read whether the cited wording supports each claim. If evidence
    is missing, DeployDesk looks again, or declines to answer.
-4. **Review (optional).** A second language model reads the checked answer before it goes out.
+4. **Review (optional).** If answer review is switched on, a second language model tries to read
+   the checked answer before it goes out. If that model fails, the answer goes out without review.
    It can accept the answer, ask for one revision, or ask for more evidence. It is off by
    default; [What the numbers taught me](#what-the-numbers-taught-me) explains why.
 5. **Hand off.** Some questions need a person: they are outside billing, need legal or tax
    advice, or an account look-up failed. Then DeployDesk says that a billing specialist must
-   answer, and why.
-6. **Propose.** When the support agent asks for something to be done, such as a refund,
-   DeployDesk saves a ticket request. It changes nothing itself.
+   answer, and why. The answer model decides most handoffs, and it sometimes misses one.
+6. **Propose.** When DeployDesk recognizes a request for something to be done, such as a
+   refund, it saves a ticket request. It changes nothing itself.
 
 DeployDesk never changes anything without a person. The only action it can take is to create a
-ticket, and only after a billing operator approves the ticket request. The application saves
+ticket, and only after a billing specialist approves the ticket request. The application saves
 every ticket request, approval and rejection in a history. The application has no way to change
 or delete that history.
 
 The company, its policies and its customers are all made up. No real customer data is in this
 repository. To see how the parts fit together, start with the
-[system diagram](docs/ARCHITECTURE.md#system-context--c4-level-1).
+[system diagram](docs/ARCHITECTURE.md#system-context--c4-level-1). If you don't write code,
+[DeployDesk in brief](docs/discovery-brief.md) covers the problem, the limits, the cost and a
+rollout plan, with no code.
 
 ## Try it in three commands
 
@@ -141,7 +144,7 @@ can then use DeployDesk's four tools:
 - `ticket_create` saves a ticket request.
 
 Nothing that goes through MCP can approve a ticket request or run an action. That still needs a
-billing operator.
+billing specialist.
 
 With Claude Code, run these after the three commands above:
 
@@ -197,8 +200,8 @@ flowchart LR
   class qset,newq,saved,report datastore
 ```
 
-- **Scoring against an answer key.** The question set has billing questions, each with an
-  answer key. The answer key says which documents a careful support agent would cite, which
+- **Scoring against an answer key.** The question set has questions that a support agent might
+  ask, each with an answer key. The answer key says which documents a careful support agent would cite, which
   account tool they would use, and whether the question needs a handoff. DeployDesk answers
   every question with a real model, and code checks each answer against the key.
 - **My own reading.** I read the answers that the earlier run counted as failures, and every
@@ -265,7 +268,15 @@ setup:
 - On the new questions, I compared each first draft with its final answer. Answer review fully
   corrected one of five defects, and removed no necessary handoff.
 - Three of the other four defects got a revision, but each revision was too long for the output
-  limit and was cut off. So the fix never reached the final answer.
+  limit and was cut off. DeployDesk handed those questions off instead. Nobody can tell whether
+  the cut-off revisions would have fixed their defect.
+- On the question set, the output limit played no part. In both new failures, the answer-review
+  model wrote that the core of the answer was correct. But its second review found a fault in
+  the revised draft: a claim worded more strongly than the policy and a missing citation, or a
+  contradiction about the handoff. After a second request for a revision, DeployDesk declines.
+  By my reading, answer review was too strict here: small faults turned answers with a correct
+  core into declines.
+  [Why the two were declined](evals/reports/2026-10-10-answer-review-declines.md).
 - The two runs on the question set got different answers from the answering model. So the pair
   compares the whole system, not answer review alone.
 
@@ -277,15 +288,17 @@ question cost under $0.10, which I think is small next to a support agent's time
 rule I set before the runs keeps answer review off by default.
 [Reviewer comparison](evals/reports/2026-09-20-t12-reviewer-comparison.md).
 
-**In the cloud, a question takes about three and a half seconds and costs just under a cent.**
+**In the cloud, repeated requests for one question had a median time of about three and a half
+seconds. Model fees averaged just under a cent per request.**
 
-- The service ran on Google Cloud Run, with Anthropic `claude-sonnet-5` answering.
+- I sent one billing question 21 times to the service on Google Cloud Run, with Anthropic
+  `claude-sonnet-5` answering. Other questions may take longer or cost more.
 - It used the real search model, with a one-line summary before each chunk, and a PostgreSQL
   database.
-- The median time of 20 questions was 3.582 s. This leaves out the first question, which also
-  waits for the service to start.
-- The model cost was $0.009203 per question, over all 21 questions. This does not include the
-  database charges.
+- The median time was 3.582 s. It leaves out the first of the 21 requests, as an earlier
+  measurement did.
+- The model cost was $0.009203 per request, over all 21. This does not include the database
+  charges.
 
 [Deployment report](evals/reports/2026-09-19-deployed.md).
 
@@ -344,9 +357,9 @@ flowchart LR
   class answer,decline,handoff,ticket ending
 ```
 
-- **Read the question.** A request for a change, such as a refund, becomes a ticket request
-  before any search or model call. DeployDesk then hands the question off at once, with the
-  ticket request's id.
+- **Read the question.** A request for a change that DeployDesk recognizes, such as a refund,
+  becomes a ticket request before any search or model call. DeployDesk then hands the question
+  off at once, with the ticket request's id.
 - **Plan the next step.** Rules in code, not a model, choose the next step. Account facts come
   first, then a policy search, then a draft.
 - **Look up the account, or search the policies.** Each result goes back to planning.
@@ -374,8 +387,8 @@ DeployDesk works on made-up data today. To serve real customers, I'd improve fou
 one changes how DeployDesk works; none is a setting.
 
 - **Give each person their own sign-in.** Every caller of the protected HTTP endpoints sends the
-  same `X-API-Key`, so DeployDesk can't tell who asked. On an approval, the operator's name is whatever the caller
-  types. I'd add sign-in through the company's identity provider, and record the signed-in
+  same `X-API-Key`, so DeployDesk can't tell who asked. On an approval, the billing specialist's
+  name is whatever the caller types. I'd add sign-in through the company's identity provider, and record the signed-in
   person on every approval.
 - **Share the call budget across running copies.** Each key gets a budget of calls per time
   window. Each running copy of the service keeps its own count in memory, so the budget holds
@@ -390,13 +403,35 @@ one changes how DeployDesk works; none is a setting.
   wording also missed one question whose wording it did not expect. I'd build a large set of
   injection attempts, each worded differently, and measure DeployDesk against it.
 
+## How a rollout would go
+
+A rollout would start with drafts that nobody sends to customers. DeployDesk would then draft
+answers only for allowed kinds of questions. A kind is allowed once DeployDesk's drafts for it
+meet a bar agreed in advance. For every other kind, support agents answer as they do today.
+
+1. **Shadow.** No kind is allowed yet. Support agents answer every question as today.
+   DeployDesk also drafts answers that nobody sends. A billing specialist compares a sample of
+   the drafts with the answers that were sent.
+2. **Start with what passed.** The kinds whose drafts met the bar are allowed. For those, the
+   support agent gets DeployDesk's draft, checks it, and sends it.
+3. **Fix what missed.** For each kind that missed the bar, a developer and a billing specialist
+   find the cause and fix it. The failed questions join the question set, and the developer
+   scores the whole set to check that nothing else broke.
+4. **Widen.** DeployDesk drafts answers again for a fixed kind, and nobody sends them. When a
+   sample meets the bar, the kind is allowed. An allowed kind that falls below the bar goes back
+   to step 3.
+
+DeployDesk can't do this yet: it needs one new setting that lists the allowed kinds.
+[DeployDesk in brief](docs/discovery-brief.md#how-a-rollout-would-go) has the full plan, with
+what to prepare first and an example.
+
 ## Security
 
 DeployDesk treats everything it finds as possibly hostile, whether a policy document or an
 account look-up result. It marks that content as data in the prompt, and escapes text that
-imitates the prompt's own markers. That makes it harder for hostile text to pass as instructions,
-but it can't guarantee that a model ignores such text. What limits the damage is that DeployDesk
-can take only actions on a fixed, approved list, and only after a person approves.
+imitates the prompt's own markers. A model may still follow instructions hidden in that content.
+What limits the damage is what code allows. DeployDesk can only read account records, with its
+two look-ups. It creates a ticket only after a billing specialist approves the ticket request.
 
 The [OWASP LLM Top 10 threat model](docs/threat-model.md) has the full details, including the
 risks that are still open and what is out of scope. OWASP is a nonprofit that works on software
@@ -408,8 +443,8 @@ models.
   a way that does not leak the key through timing.
 - Each key gets a budget of calls per time window. `RATE_LIMIT_REQUESTS` and
   `RATE_LIMIT_WINDOW_SECONDS` set that budget.
-- A question that asks for an action makes no model call. DeployDesk saves the ticket request
-  and returns its id.
+- A question that DeployDesk recognizes as a request to change an account makes no model call.
+  DeployDesk saves the ticket request and returns its id.
 
 ## Running, testing and settings
 
@@ -426,6 +461,8 @@ DeployDesk. Each option there is complete. Pick one and follow it from the top.
 
 ## Read more
 
+- [DeployDesk in brief](docs/discovery-brief.md): a short guide for readers who don't write
+  code.
 - [How the parts fit together](docs/ARCHITECTURE.md): diagrams of the system at three levels of
   detail, and example questions followed step by step.
 - [Decision records](docs/adr/): one short record for each design decision, with its reason.

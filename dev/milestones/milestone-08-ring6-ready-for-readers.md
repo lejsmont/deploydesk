@@ -358,8 +358,8 @@ The two review passes and the cold-reader test are where that is checked rather 
     - No code names or module names. No dates in the text: each figure links its dated report, as in the README (decided on 2026-10-08).
     - It links the README.
   - Done when (each asserted):
-    - [ ] the document exists and is linked from the README
-    - [ ] every figure in it traced to a committed report
+    - [x] the document exists and is linked from the README — `test_readme_links_existing_discovery_brief` in `tests/test_readme.py`; `make check` passed on 2026-10-09
+    - [x] every figure in it traced to a committed report — `python3 -m dev.review_tools.figures --check` lists a source for each of its 10 figures; `make check` passed on 2026-10-09
     - [ ] it passes the cold-reader test in T12
     - [ ] committed
 
@@ -381,7 +381,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - `make review-scan` also lists every sentence over 25 words in the same documents, as advice rather than a failing check (decided on 2026-10-08). Code names and tables would make a hard limit raise false alarms. `docs/running.md` says how to read the list.
     - Committed ADRs and finished records are not edited (decision 7).
   - Done when (each asserted):
-    - [ ] the writing rules and the terms table are in `AGENTS.md`, approved by you
+    - [x] the writing rules and the terms table are in `AGENTS.md`, approved by you — committed in `9025e41`
     - [ ] ARCHITECTURE and the threat model read in full and rewritten; Codex's findings, each decision, and the count of sentences over 25 words before and after are recorded in `dev/reviews/<date>-architecture.md`
     - [ ] the two checks pass, and each was seen failing once
     - [ ] `make review-scan` lists sentences over 25 words, and a planted long sentence appears in the list
@@ -468,6 +468,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - Watch: **reviewing a document that is still changing wastes the review.** Pass 2 waits.
 - Watch: **a review fix that changes behavior is not a review fix.** It becomes its own task, with its own measurement.
 - Watch: **an MCP server cannot control what its client's model does with the text it returns.** Say so; do not imply otherwise.
+- 2026-10-09: **A figure says what was measured, in the report's own terms.** The README's cloud lesson said "20 questions", and said the dropped first request waited for start-up. The report shows one question sent 21 times to a running service. I wrote it in T10 and Codex reviewed it then; Codex caught it in T11 while checking the brief against the report. No new rule: "Claim only what was checked" already covers it.
 - 2026-__-__: …
 
 ## Carried to the next milestone

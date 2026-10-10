@@ -609,6 +609,16 @@ def test_readme_problem_precedes_first_bash_command() -> None:
     assert "```bash" not in text.split("## Try it in three commands", 1)[0]
 
 
+def test_readme_links_existing_discovery_brief() -> None:
+    """Check that `docs/discovery-brief.md` exists, and that the README links it."""
+
+    brief = PROJECT_ROOT / "docs/discovery-brief.md"
+    assert brief.is_file(), "The reader's brief must exist."
+    assert "docs/discovery-brief.md" in _links(README.read_text(encoding="utf-8")), (
+        "The README must link the reader's brief."
+    )
+
+
 def test_readme_headline_rows_cite_committed_evidence_and_model() -> None:
     """Tie each headline row to a vendor, model, and committed eval file."""
 

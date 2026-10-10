@@ -1,24 +1,24 @@
 file	line	figure	source or decision
-README.md	107	40 days	Decision: synthetic renewal question used to show the answer path
-README.md	115	14 days	Decision: policy text printed by the README's example run, quoted from data/corpus/refunds-policy.md
-README.md	183	49/53	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	183	4.1 s	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	183	$0.4516	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	184	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	184	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	184	$0.4538	Source: evals/reports/2026-09-20T104227.193109Z-live.md
-README.md	185	12/18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
-README.md	185	5.4 s	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
-README.md	185	$0.2676	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
-README.md	230	48/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	230	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	231	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	231	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	232	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	232	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	244	$0.10	Decision: rounded ceiling over the review-on cost per question, $0.062926 on the question set and $0.084398 on the new questions, in evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	253	3.582 s	Source: evals/reports/2026-09-19-deployed.md
-README.md	255	$0.009203	Source: evals/reports/2026-09-19-deployed.md
+README.md	112	40 days	Decision: synthetic renewal question used to show the answer path
+README.md	120	14 days	Decision: policy text printed by the README's example run, quoted from data/corpus/refunds-policy.md
+README.md	218	49/53	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	218	4.1 s	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	218	$0.4516	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	219	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	219	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	219	$0.4538	Source: evals/reports/2026-09-20T104227.193109Z-live.md
+README.md	220	12/18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
+README.md	220	5.4 s	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
+README.md	220	$0.2676	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
+README.md	265	48/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	265	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	266	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	266	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	267	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	267	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	287	$0.10	Decision: rounded ceiling over the review-on cost per question, $0.062926 on the question set and $0.084398 on the new questions, in evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	298	3.582 s	Source: evals/reports/2026-09-19-deployed.md
+README.md	300	$0.009203	Source: evals/reports/2026-09-19-deployed.md
 docs/ARCHITECTURE.md	112	60 seconds	Decision: configured per-key rate-limit window
 docs/ARCHITECTURE.md	706	1 of 3	Decision: worked example of the configured three-action limit
 docs/ARCHITECTURE.md	718	40 days	Decision: synthetic renewal question used in the worked request
@@ -26,13 +26,23 @@ docs/ARCHITECTURE.md	804	1 of 3	Decision: worked example of the configured three
 docs/ARCHITECTURE.md	809	2 of 3	Decision: worked example of the configured three-action limit
 docs/ARCHITECTURE.md	859	1 of 2	Decision: worked two-search test uses max_steps=2
 docs/ARCHITECTURE.md	869	2 of 2	Decision: worked two-search test uses max_steps=2
-docs/running.md	75	40 days	Decision: synthetic renewal question used to show the answer path
-docs/running.md	456	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
-docs/running.md	471	120s	Decision: explanation of the prepared deploy command's request timeout
-docs/running.md	664	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
-docs/running.md	1619	120 seconds	Decision: configured request deadline described in the running guide
-docs/running.md	1711	40 days	Decision: synthetic renewal question used to show the answer path
-docs/running.md	1885	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/discovery-brief.md	148	50 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	157	12 of 18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
+docs/discovery-brief.md	184	48 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	203	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	208	3.582 s	Source: evals/reports/2026-09-19-deployed.md
+docs/discovery-brief.md	209	$0.009203	Source: evals/reports/2026-09-19-deployed.md
+docs/discovery-brief.md	214	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	214	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	214	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/discovery-brief.md	215	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+docs/running.md	69	40 days	Decision: synthetic renewal question used to show the answer path
+docs/running.md	470	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
+docs/running.md	485	120s	Decision: explanation of the prepared deploy command's request timeout
+docs/running.md	722	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/running.md	1705	120 seconds	Decision: configured request deadline described in the running guide
+docs/running.md	1797	40 days	Decision: synthetic renewal question used to show the answer path
+docs/running.md	1971	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 docs/threat-model.md	25	3 of 25	Source: evals/reports/2026-08-07-judge.md
 docs/threat-model.md	25	12%	Source: evals/reports/2026-08-07-judge.md
 docs/adr/0014-stale-account-data.md	16	90 days	Decision: fixture staleness threshold established by this ADR

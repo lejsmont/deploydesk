@@ -319,7 +319,7 @@ Approve that ticket request. Then read its full history. Replace `<id>` with the
 back:
 
 ```bash
-# Approve the ticket request, recording billing-ops as the billing operator
+# Approve the ticket request, recording billing-ops as the billing specialist
 curl --fail --request POST http://localhost:8000/proposals/<id>/approve \
   --header 'content-type: application/json' \
   --header 'X-API-Key: replace-with-your-http-api-key' \
@@ -639,7 +639,7 @@ made-up account records. A tool failure returns a named reason, such as `tool_no
 `tool_data_stale`.
 
 Calling `ticket_create` returns the id of a pending ticket request. It doesn't create a ticket. A
-billing operator can approve or reject that id with the terminal or HTTP commands in option 2b.
+billing specialist can approve or reject that id with the terminal or HTTP commands in option 2b.
 
 **Step 4.** From this folder, check the tool calls, and a real launch over standard input and
 output:
