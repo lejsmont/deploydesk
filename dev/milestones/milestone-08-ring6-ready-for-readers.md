@@ -365,7 +365,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] it passes the cold-reader test in T12
     - [x] committed — `25f9d6c`
 
-- [ ] **T11a — ARCHITECTURE and the threat model: easier to read, in the README's terms**
+- [x] **T11a — ARCHITECTURE and the threat model: easier to read, in the README's terms**
   - Tool: you approve any change to the order of sections; Claude Code reads and rewrites both documents, and Codex reviews the wording; Codex writes the two checks and the sentence-length list, and Claude Code reviews them. Follow `dev/skills/update-architecture.md` and `AGENTS.md` § Plain language.
   - Why: T12's cold reader reads one document at a time, with no repository access, so it can't see two documents use different words for one thing. No other task rewrites ARCHITECTURE: T15 changes only its module map and version stamp. On 2026-10-08, ARCHITECTURE said "saved action" 7 times and "escalation" 24 times, where the README says "ticket request" and "handoff". 39 of its sentences had more than 25 words; the README had 3.
   - Locked:
@@ -389,7 +389,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] the two checks pass, and each was seen failing once — `test_every_markdown_heading_link_resolves` and `test_reader_documents_use_the_terms_table`; planted errors fail `test_heading_link_check_rejects_planted_error_then_accepts_repair`, `test_retired_term_check_rejects_planted_error_then_accepts_replacement` and `test_mermaid_unquoted_text_rejects_planted_term_then_accepts_replacement`; `make check` passed on 2026-10-10
     - [x] `make review-scan` lists sentences over 25 words, and a planted long sentence appears in the list — `test_sentence_list_reports_planted_sentence_then_clears_after_repair` and `test_review_scan_prints_long_sentences_without_failing`; Codex ran `make review-scan` on 2026-10-10 and it passed (`dev/reviews/2026-10-10-architecture.md`)
     - [x] `make check` and `make diagrams` pass, and light and dark renders of each changed diagram were looked at — `make check` passed on 2026-10-11 with 24 diagrams. Claude Code looked at all 15 ARCHITECTURE renders in both modes on a contact sheet on 2026-10-10, and at the C4 diagrams at full size. On 2026-10-11 it looked again, in both modes, at the 10 diagrams changed that day: both C4 views, worked requests 1–5, the two new evaluation diagrams and the worked evaluation
-    - [ ] committed
+    - [x] committed in `1fa0910`
 
 ### Review pass 2 — documents and diagrams
 
