@@ -195,6 +195,10 @@ adds/removes/renames a module, changes a cross-module interaction, or changes a 
 function's signature/contract — update the module map, the affected flow, and the worked
 example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
 that touches none of these leaves the doc untouched; never record a no-op update.
+Until the self-improvement loop finishes its first full run, ARCHITECTURE leaves out
+`improvement_loop/` and the offline judge. The judge's files are `src/deploydesk/offline/judge.py`,
+`validation.py` and `cited_chunks.py`, with `src/judge.py` and `src/validate.py`. Changes to
+those files don't need an ARCHITECTURE update.
 Likewise update `docs/running.md` in the *same change* when a task adds/removes/renames a
 command, adds/changes an env var, or changes how the system is run or tested — update the
 affected option's steps end to end, not just the new flag. If the change touches the README's

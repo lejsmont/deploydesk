@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from tests._repo_files import repo_markdown
+from tests.documentation_text import MARKDOWN_LINK, REFERENCE_LINK
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 THREAT_MODEL = PROJECT_ROOT / "docs" / "threat-model.md"
@@ -27,8 +28,6 @@ OWASP_2025_RISKS = (
     "LLM09:2025 Misinformation",
     "LLM10:2025 Unbounded Consumption",
 )
-MARKDOWN_LINK = re.compile(r"\[[^]]+\]\((?P<target>(?:[^()]|\([^()]*\))*)\)")
-REFERENCE_LINK = re.compile(r"^\s{0,3}\[[^]]+\]:\s*(?P<target><[^>]+>|\S+)", re.MULTILINE)
 LOCAL_EVIDENCE_LINK = re.compile(
     r"\[[^]]+\]\((?P<path>\.\./(?:(?:src|tests)/[^)#]+|pyproject\.toml))(?:#[^)]+)?\)"
 )

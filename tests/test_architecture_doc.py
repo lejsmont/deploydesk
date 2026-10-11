@@ -6,10 +6,24 @@ import re
 from html import unescape
 from pathlib import Path
 
+import pytest
+
 from deploydesk.answer import _build_answer_graph
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE_DOC = PROJECT_ROOT / "docs" / "ARCHITECTURE.md"
+
+# why: AGENTS.md's Definition of done leaves these files out until the loop's first full run.
+ARCHITECTURE_OMITTED_MODULES = {
+    path.relative_to(PROJECT_ROOT).as_posix()
+    for path in (PROJECT_ROOT / "improvement_loop").glob("*.py")
+} | {
+    "src/deploydesk/offline/judge.py",
+    "src/deploydesk/offline/validation.py",
+    "src/deploydesk/offline/cited_chunks.py",
+    "src/judge.py",
+    "src/validate.py",
+}
 
 # why: The doc draws LangGraph's `__end__` as a readable node; both sides are renamed before
 # comparison so the picture can be legible without misreporting the compiled topology.
@@ -123,15 +137,15 @@ def test_architecture_doc_follows_required_section_order() -> None:
     assert text.splitlines()[0] == "# DeployDesk — Architecture"
     assert "Draft status" not in text
     assert re.findall(r"^## .+$", text, flags=re.MULTILINE) == [
-        "## Features at a glance",
         "## How to read this page",
+        "## Features at a glance",
         "## System context — C4 Level 1",
         "## Running programs — C4 Level 2",
         "## Why there are five run options",
         "## Inside the web service — C4 Level 3",
-        "## Running live requests",
-        "## Running evaluations and human review",
-        "## Running the self-improvement loop",
+        "## Answering a question",
+        "## Ticket requests and approval",
+        "## Running evaluations",
         "## Preparing data and starting the service",
         "## Module reference",
         "## Decision records and further reading",
@@ -145,7 +159,7 @@ def test_architecture_doc_opens_with_system_context() -> None:
     text = _doc_text()
     block = _mermaid_blocks(_section(text, "System context"))[0]
     assert _mermaid_blocks(text)[0] == block
-    for name in ("Support agent", "Billing operator", "Developer or reviewer", "DeployDesk",
+    for name in ("Support agent", "Billing specialist", "Developer", "DeployDesk",
                  "Model provider"):
         assert f"<b>{name}</b>" in block
     for internal in (".py", "Cloud Run", "PostgreSQL", "Chroma"):
@@ -159,9 +173,9 @@ def test_architecture_doc_separates_running_programs() -> None:
     block = _mermaid_blocks(_section(text, "Running programs"))[0]
     assert _mermaid_blocks(text)[1] == block
     for name in ("Web service", "Terminal program", "Application database",
-                 "Index and database preparation", "Evaluation and human review",
-                 "Improvement loop"):
+                 "Index and database preparation", "Evaluation"):
         assert f"<b>{name}</b>" in block
+    assert "<b>Improvement loop</b>" not in block
     assert 'subgraph offline ["Developer workstation or CI · separate command runs"]' in block
     assert "Python, FastAPI, Uvicorn" in block
     assert "PostgreSQL; optional pgvector" in block
@@ -182,13 +196,13 @@ def test_architecture_doc_components_share_one_service_process() -> None:
 
 
 def test_architecture_doc_pins_diagrams_per_workflow() -> None:
-    """Keep one graph, three C4 views, and the ten selected worked sequences."""
+    """Keep three C4 views, three flowcharts, and nine worked sequences."""
 
     text = _doc_text()
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
-        ("Running live requests", 6), ("Running evaluations and human review", 2),
-        ("Running the self-improvement loop", 1),
+        ("Answering a question", 5), ("Ticket requests and approval", 1),
+        ("Running evaluations", 3),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
@@ -198,9 +212,9 @@ def test_architecture_doc_pins_diagrams_per_workflow() -> None:
 def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> None:
     """Keep all runner choices and the saved-run sequence's calls and output order."""
 
-    section = _section(_doc_text(), "Running evaluations and human review")
+    section = _section(_doc_text(), "Running evaluations")
     for row in (
-        "| `product_mock` | Same graph with a stand-in model |",
+        "| `product_mock` | Same graph with the stand-in answer model |",
         "| `baseline_extract` | Extracts text directly from retrieved chunks |",
         "| `product_live` | Same graph with the configured paid model |",
     ):
@@ -212,7 +226,7 @@ def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> Non
         "Developer->>Eval: select product_live and use-loaded-index",
         "Eval->>Store: check embedding settings against the saved load",
         "Store-->>Eval: matching load details",
-        "Eval->>Agent: run one dataset question",
+        "Eval->>Agent: run one question from the question set",
         "Agent->>Store: retrieve policy evidence",
         "Agent->>Model: draft from gathered evidence",
         "Model-->>Agent: response and token counts",
@@ -245,7 +259,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
     assert len(_mermaid_blocks(text)) == 15
-    assert len(scenario_blocks) == 10
+    assert len(scenario_blocks) == 9
     for block in scenario_blocks:
         assert "\nsequenceDiagram\n" in block
         assert "alt " not in block
@@ -259,7 +273,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
 def test_architecture_doc_agent_graph_matches_compiled_topology() -> None:
     """Assert the drawn graph has exactly the compiled graph's edges - no more, no fewer."""
 
-    live_blocks = _mermaid_blocks(_section(_doc_text(), "Running live requests"))
+    live_blocks = _mermaid_blocks(_section(_doc_text(), "Answering a question"))
     graphs = [block for block in live_blocks if "\nflowchart LR\n" in block]
     assert len(graphs) == 1
     block = graphs[0]
@@ -282,30 +296,61 @@ def test_architecture_doc_agent_graph_matches_compiled_topology() -> None:
     assert all("fill:" in style and "color:#ffffff" in style for style in classes)
 
 
-def test_architecture_doc_glosses_every_router_destination() -> None:
-    """Every graph box must explain all its compiled outgoing destinations in its table row."""
+def test_architecture_doc_glosses_every_router_destination(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Check each box's routes and reject a temporary copy with one destination removed."""
 
-    section = _section(_doc_text(), "Running live requests")
-    table = section.split("### What each step decides\n", 1)[1].split("\n### ", 1)[0]
-    rows = dict(re.findall(r"^\| `([^`]+)` \| (.+) \|$", table, flags=re.MULTILINE))
     graph = _build_answer_graph().get_graph()
-    assert set(rows) == (set(graph.nodes) - {"__start__", "__end__"}) | {"answer returned"}
-    for edge in graph.edges:
-        if edge.source == "__start__":
-            continue
-        destination = "answer returned" if edge.target == "__end__" else edge.target
-        assert f"`{destination}`" in rows[edge.source].split(" | ")[-1]
-    assert "A retrieval\n  exception propagates to the caller" in section
+
+    def check_routes() -> None:
+        """Compare the current document's box names and outgoing routes with the graph."""
+
+        section = _section(_doc_text(), "Answering a question")
+        decisions = section.split("### What each step decides\n", 1)[1].split("\n### ", 1)[0]
+        parts = dict(re.findall(
+            r"^#### `([^`]+)`: [^\n]+\n(.*?)(?=^#### |\Z)",
+            decisions,
+            flags=re.MULTILINE | re.DOTALL,
+        ))
+        assert set(parts) == (set(graph.nodes) - {"__start__", "__end__"}) | {"answer returned"}
+        for edge in graph.edges:
+            if edge.source == "__start__":
+                continue
+            destination = "answer returned" if edge.target == "__end__" else edge.target
+            routes = parts[edge.source].split("**Where it goes:**", 1)[1].split("**Code:**", 1)[0]
+            assert f"- `{destination}`:" in routes.splitlines(), (
+                f"{edge.source} must explain its route to {destination}"
+            )
+        assert (
+            "If the search itself fails, the graph stops, and the caller gets an error instead of an answer"
+        ) in (
+            " ".join(parts["act_retrieve"].split())
+        )
+
+    check_routes()
+    temporary_doc = tmp_path / "ARCHITECTURE.md"
+    text = _doc_text()
+    gate_part = text.split("#### `gate`:", 1)[1].split("\n#### ", 1)[0]
+    route = "- `plan`:"
+    assert gate_part.splitlines().count(route) == 1
+    # why: Keep the earlier mention of `plan` so only its destination line can satisfy the check.
+    changed_gate = gate_part.replace(f"\n{route}\n", "\n", 1)
+    assert "`plan`" in changed_gate
+    temporary_doc.write_text(text.replace(gate_part, changed_gate, 1), encoding="utf-8")
+    monkeypatch.setattr(__name__ + ".ARCHITECTURE_DOC", temporary_doc)
+    with pytest.raises(AssertionError, match="gate must explain its route to plan"):
+        check_routes()
 
 
 def test_architecture_doc_explains_how_each_node_decides() -> None:
     """Distinguish Python planning and citation checks from model drafting and review."""
 
-    section = " ".join(_section(_doc_text(), "Running live requests").split())
+    section = " ".join(_section(_doc_text(), "Answering a question").split())
     for claim in (
-        "**The runtime planner is Python:**", "does not call a planning model",
-        "cited document/chunk pairs must have been retrieved",
-        "these checks do not prove that a cited sentence supports the answer",
+        "does not call a planning model",
+        "Each citation must name a passage that the search returned",
+        "These checks do not prove that the cited passages support the answer",
         "`max_parse_attempts`",
     ):
         assert claim in section
@@ -317,24 +362,22 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
     sections = _scenario_sections(_doc_text())
     assert [section.splitlines()[0] for section in sections] == [
         "### Worked request 1: a policy answer over HTTP",
-        "### Worked request 2: a saved action and later approval",
-        "### Worked request 3: account facts followed by policy search",
-        "### Worked request 4: a retry still finds no evidence",
-        "### Worked request 5: a rejecting reviewer stops the answer",
+        "### Worked request 2: account facts followed by policy search",
+        "### Worked request 3: a retry still finds no evidence",
+        "### Worked request 4: answer review rejects the draft twice",
+        "### Worked request 5: a ticket request and its approval",
         "### Worked evaluation: score the already loaded index",
-        "### Worked improvement: correct a renewal-refund answer",
         "### Worked preparation: write, load, then measure summaries",
         "### Worked startup: build once, then start the server",
         "### Worked readiness check",
     ]
     details = [
         ("Question", "Evidence", "Result"),
-        ("Question", "First response", "Later request", "What actually changes"),
         ("Question", "First look-up", "Second look-up", "Result"),
         ("Question", "First attempt", "Second attempt", "Why the test matters"),
         ("Question", "Evidence", "Result"),
+        ("Question", "First response", "Later request", "What actually changes"),
         ("Starting point", "Chosen path", "One case shown", "Next reader"),
-        ("Saved failure", "First decision", "Second decision", "Measurement", "Meaning check"),
         ("First", "Then", "Finally"),
         ("What is reused", "What changes at startup", "What has to exist first"),
         ("Caller", "Work", "Outcome", "Limits"),
@@ -357,13 +400,13 @@ def test_architecture_doc_worked_requests_pin_five_distinct_paths() -> None:
     paths = _GRAPH_PATH_PATTERN.findall(text)
     assert paths == [
         "gate → plan → act_retrieve → observe → plan → generate → validate → review → END",
-        "gate → validate → END",
         "gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → "
         "generate → validate → review → END",
         "gate → plan → act_retrieve → observe → plan → generate → validate → plan → "
         "act_retrieve → observe → plan → generate → validate → abstain → END",
         "gate → plan → act_retrieve → observe → plan → generate → validate → review → "
         "generate → validate → review → abstain → END",
+        "gate → validate → END",
     ]
 
 
@@ -399,13 +442,13 @@ def test_architecture_doc_scenario_lifelines_match_their_graph_paths() -> None:
 
 
 def test_architecture_module_map_names_reviewer_settings_and_routes() -> None:
-    """Keep the optional reviewer visible in the two modules that connect its route."""
+    """Keep answer review visible in the two modules that connect its route."""
 
     section = _section(_doc_text(), "Module reference")
     config_line = next(line for line in section.splitlines() if "deploydesk/config.py" in line)
     answer_line = next(line for line in section.splitlines() if "deploydesk/answer.py" in line)
 
-    assert "answerer, reviewer, and judge" in config_line
+    assert "The answer model and the answer-review model each get their own" in config_line
     for phrase in ("review node", "revision", "more evidence", "handoff"):
         assert phrase in answer_line
 
@@ -413,8 +456,14 @@ def test_architecture_module_map_names_reviewer_settings_and_routes() -> None:
 def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
     """Assert module sections link to source docstrings without copying contract blocks."""
 
-    text = _section(_doc_text(), "Module reference")
+    document = _doc_text()
+    text = _section(document, "Module reference")
     linked = set(re.findall(r"\[[^]]+\]\(([^)]+)\)", text))
+    all_linked = {
+        target.split("#", 1)[0]
+        for target in re.findall(r"\[[^]]+\]\(([^)]+)\)", document)
+    }
+    assert not all_linked & {f"../{path}" for path in ARCHITECTURE_OMITTED_MODULES}
 
     for module_path in (
         "../src/deploydesk/__init__.py",
@@ -422,7 +471,6 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/audit.py",
         "../src/deploydesk/auth.py",
         "../src/deploydesk/app.py",
-        "../src/deploydesk/offline/cited_chunks.py",
         "../src/deploydesk/offline/chunk_summaries.py",
         "../src/deploydesk/chunk_summary_file.py",
         "../src/deploydesk/config.py",
@@ -431,16 +479,6 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/embeddings.py",
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
-        "../src/deploydesk/offline/judge.py",
-        "../src/deploydesk/offline/validation.py",
-        "../improvement_loop/diagnose.py",
-        "../improvement_loop/artifacts.py",
-        "../improvement_loop/proposals.py",
-        "../improvement_loop/retest.py",
-        "../improvement_loop/improve.py",
-        "../improvement_loop/schema.py",
-        "../improvement_loop/config.py",
-        "../improvement_loop/judge.py",
         "../src/deploydesk/llm.py",
         "../src/deploydesk/obs.py",
         "../src/deploydesk/prompting.py",
@@ -456,8 +494,6 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/governance.py",
         "../src/ingest.py",
         "../src/summarize_chunks.py",
-        "../src/judge.py",
-        "../src/validate.py",
     ):
         assert module_path in linked
         assert (ARCHITECTURE_DOC.parent / module_path).is_file()
@@ -488,34 +524,6 @@ def test_architecture_doc_links_every_decision_record() -> None:
     assert linked == expected
 
 
-def test_architecture_doc_keeps_worksheet_and_retest_calculations_visible() -> None:
-    """Name the saved worksheet events, plans, and re-test calculations."""
-
-    section = " ".join(_section(_doc_text(), "Running the self-improvement loop").split())
-    for claim in (
-        "Only the decision fields are accepted back",
-        "`improvement_loop/data/loop/events.jsonl`",
-        "`improvement_loop/data/proposals/`",
-        "`retest.py` reads saved runs",
-        "changed case outcomes",
-    ):
-        assert claim in section
-
-
-def test_architecture_doc_shows_the_implementer_branch_and_return_check() -> None:
-    """Keep the approved brief, protected-file check, and uncommitted result visible."""
-
-    section = " ".join(_section(_doc_text(), "Running the self-improvement loop").split())
-    for claim in (
-        "Create a clean fix branch and approved brief",
-        "Uncommitted patch on the fix branch",
-        "Reject protected-file edits and invalid branch state",
-        "record the patch and `make check` result",
-        "The commands do not commit or merge",
-    ):
-        assert claim in section
-
-
 def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
     """Assert the module map keeps the one client-building route visible."""
 
@@ -525,12 +533,12 @@ def test_architecture_doc_names_the_shared_model_provider_registry() -> None:
     assert "adr/0022-runtime-model-provider-registry.md" in text
     module_line = next(line for line in text.splitlines() if "src/deploydesk/llm.py" in line)
     assert "provider registry" in module_line
-    for caller_name in ("cli.py", "app.py", "eval.py", "judge.py", "chunk_summaries.py"):
+    for caller_name in ("cli.py", "app.py", "eval.py", "chunk_summaries.py"):
         assert caller_name in module_line
 
 
 def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios() -> None:
-    """Draw the review module with the other modules used by live workflows."""
+    """Show each module in the guide's scope in a map or worked scenario."""
 
     # why: Only rendered labels count; comments and accessibility text cannot hide missing files.
     visible = "\n".join(
@@ -538,8 +546,7 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
         if not line.strip().startswith(("%%", "accDescr:", "title:"))
     )
     tokens = set(re.findall(r"[\w/]+\.py", visible))
-    # why: The guide defines bare file names relative to the live package; the offline
-    # package must be explicit so its judge or schema cannot stand in for the live one.
+    # why: The guide defines bare file names relative to the request package; other packages use paths.
     mentioned = {
         token if token.startswith(("src/", "improvement_loop/"))
         else f"src/{token}" if token.startswith("deploydesk/")
@@ -552,33 +559,32 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
     expected = {
         path.relative_to(PROJECT_ROOT).as_posix() for path in modules
         if path.name != "__init__.py"
-    }
+    } - ARCHITECTURE_OMITTED_MODULES
     reference = _section(_doc_text(), "Module reference")
     assert "../src/deploydesk/reviewer.py" in reference
     assert "answer.py` calls it" in reference
     assert expected - mentioned == set(), f"modules missing from diagrams: {expected - mentioned}"
 
 
-def test_architecture_doc_names_the_patch_path_rule_callers() -> None:
-    """Assert the artifact helper map names its patch-path rules and direct callers."""
+def test_architecture_doc_omitted_modules_match_definition_of_done() -> None:
+    """Require AGENTS.md to name each excluded file or its excluded package."""
 
-    text = _section(_doc_text(), "Module reference")
-    module_line = next(
-        line for line in text.splitlines() if "improvement_loop/artifacts.py" in line
+    instructions = _section(
+        (PROJECT_ROOT / "AGENTS.md").read_text(encoding="utf-8"), "Definition of done",
     )
-
-    assert "Git patch-file names" in module_line
-    for caller_name in (
-        "diagnose.py",
-        "improve.py",
-        "proposals.py",
-        "schema.py",
-    ):
-        assert caller_name in module_line
+    for module_path in ARCHITECTURE_OMITTED_MODULES:
+        names = {module_path}
+        if module_path.startswith("improvement_loop/"):
+            names = {"improvement_loop/"}
+        elif module_path.startswith("src/deploydesk/offline/"):
+            names.add(Path(module_path).name)
+        assert any(f"`{name}`" in instructions for name in names), (
+            f"AGENTS.md must name {module_path} as left out"
+        )
 
 
 def test_architecture_close_stamp_distinguishes_implementation_from_measurement() -> None:
-    """Name the completed release and measured reviewer decision for new readers."""
+    """Name the measured release and answer review decision for new readers."""
     section = _section(_doc_text(), "Which version of the system this describes")
     unwrapped = " ".join(section.split())
     assert (
@@ -590,15 +596,3 @@ def test_architecture_close_stamp_distinguishes_implementation_from_measurement(
     assert "2026-09-20-t12-reviewer-comparison.md" in section
     assert "review stays off by default" in section
     assert "2026-09-19-deployed.md" in section
-    assert "No improvement case has closed end to end" in section
-    assert "milestone-07-close-the-loop.md" in section
-
-
-def test_architecture_saved_review_map_keeps_human_before_proposal() -> None:
-    """Keep the saved-input connections and human review before a proposal visible."""
-    section = _section(_doc_text(), "Running evaluations and human review")
-    block = next(block for block in _mermaid_blocks(section) if "flowchart LR" in block)
-    assert set(re.findall(r"(\w+)(?:\[.*?\])? --> (\w+)", block)) == {
-        ("Results", "Judge"), ("Results", "Diagnose"), ("Judge", "Diagnose"), ("Diagnose", "Person"),
-        ("Person", "Planner"), ("Planner", "Proposal"),
-    }

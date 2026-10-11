@@ -255,13 +255,13 @@ findings. [My decisions on the four failures](evals/adjudications/review-decisio
 
 ### What the numbers taught me
 
-**Answer review depends on the reviewer model and the output limit.** Answer review is an
-optional step. A second model, the reviewer, reads each checked answer before it goes out. The
-reviewer can accept the answer, ask for one revision, or ask for more evidence. I tried one
+**Answer review depends on the answer-review model and the output limit.** Answer review is an
+optional step. A second model, the answer-review model, reads each checked answer before it goes
+out. It can accept the answer, ask for one revision, or ask for more evidence. I tried one
 setup:
 
-- Anthropic `claude-sonnet-5` answered, and Anthropic `claude-opus-5` reviewed. The reviewer is
-  a larger model, and costs 2.5 times as much per token.
+- Anthropic `claude-sonnet-5` answered, and Anthropic `claude-opus-5` reviewed. The answer-review
+  model is a larger model, and costs 2.5 times as much per token.
 - With answer review on, 48/53 questions passed, instead of 50/53.
 - The median time per question went from 3.3 s to 16.0 s.
 - The cost per question went from $0.0086 to $0.063.
@@ -277,11 +277,11 @@ setup:
   By my reading, answer review was too strict here: small faults turned answers with a correct
   core into declines.
   [Why the two were declined](evals/reports/2026-10-10-answer-review-declines.md).
-- The two runs on the question set got different answers from the answering model. So the pair
+- The two runs on the question set got different answers from the answer model. So the pair
   compares the whole system, not answer review alone.
 
-These numbers describe one reviewer model at one output limit, not answer review in general.
-Setting up review needs its own evaluation of other reviewer models and output limits. I expect
+These numbers describe one answer-review model at one output limit, not answer review in general.
+Setting up review needs its own evaluation of other answer-review models and output limits. I expect
 a higher output limit to let more revisions through, and to raise the pass rate. Each question
 would then take longer and cost more. I haven't tested that yet. Even with review on, a
 question cost under $0.10, which I think is small next to a support agent's time. For now, the
@@ -293,8 +293,8 @@ seconds. Model fees averaged just under a cent per request.**
 
 - I sent one billing question 21 times to the service on Google Cloud Run, with Anthropic
   `claude-sonnet-5` answering. Other questions may take longer or cost more.
-- It used the real search model, with a one-line summary before each chunk, and a PostgreSQL
-  database.
+- It used the bge-small search model, a small open model that finds passages with a similar
+  meaning. It added a one-line summary before each chunk, and used a PostgreSQL database.
 - The median time was 3.582 s. It leaves out the first of the 21 requests, as an earlier
   measurement did.
 - The model cost was $0.009203 per request, over all 21. This does not include the database

@@ -226,4 +226,4 @@ def test_running_docker_run_uses_the_model_baked_into_the_image() -> None:
         "**Step 2.**", maxsplit=1
     )[0]
     assert "set `EMBEDDINGS=local`" in collapse_whitespace(step_one)
-    assert "downloads the local search model" in docker_section
+    assert "downloads the bge-small search model" in docker_section

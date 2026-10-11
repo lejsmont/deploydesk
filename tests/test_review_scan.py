@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dev.review_tools import scan as review_scan
+from dev.review_tools.markdown import long_sentences
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -83,3 +84,58 @@ def test_review_scan_names_install_command_when_tool_is_missing(monkeypatch, cap
     monkeypatch.setattr(review_scan.importlib.util, "find_spec", lambda name: None)
     assert review_scan.main() == 2
     assert f'{review_scan.sys.executable} -m pip install -e ".[dev]"' in capsys.readouterr().err
+
+
+def test_sentence_list_reports_planted_sentence_then_clears_after_repair() -> None:
+    """Report a wrapped 26-word sentence, and remove its finding after it becomes two sentences."""
+
+    first = " ".join(f"word{number}" for number in range(1, 14))
+    second = " ".join(f"word{number}" for number in range(14, 27))
+    assert long_sentences(f"# Heading\n\n{first}\n{second}.\n") == [
+        (3, 26, f"{first} {second}.")
+    ]
+    assert long_sentences(f"{first}.\n{second}.\n") == []
+    assert long_sentences(" ".join(["word"] * 25) + ".") == []
+
+
+def test_sentence_list_skips_tables_headings_and_both_fence_styles() -> None:
+    """Quoted diagram labels count for terms, but remain outside the prose sentence list."""
+
+    long = " ".join(["word"] * 26) + "."
+    text = f"# {long}\n| {long} |\n```mermaid\nA[\"{long}\"]\n```\n~~~text\n{long}\n~~~\n"
+    assert long_sentences(text) == []
+    assert long_sentences(f"{long}\n===\n\n{long} | Words\n--- | ---\n{long} | Words\n") == []
+
+
+def test_sentence_list_splits_bold_lead_ins_and_keeps_code_names_as_words() -> None:
+    """A bold title is separate; code dots and link destinations must not split the sentence."""
+
+    words = " ".join(["word"] * 24)
+    for lead in ("**A short title.**", "**A short title:**", "**A short title**:"):
+        text = f"{lead} {words} [a link](https://example.com/very.long.path)."
+        assert long_sentences(text) == [(1, 26, f"{words} a link.")]
+    assert long_sentences(f"{words} `proposal.py` answers.") == [
+        (1, 26, f"{words} proposal.py answers.")
+    ]
+
+
+def test_review_scan_prints_long_sentences_without_failing(monkeypatch, capsys, tmp_path) -> None:
+    """The command prints prose findings in top-level reader documents and still succeeds."""
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    adr = docs / "adr"
+    adr.mkdir()
+    long = " ".join(["word"] * 26) + ".\n"
+    for path in (tmp_path / "README.md", docs / "guide.md", docs / "discovery-brief.md",
+                 adr / "record.md"):
+        path.write_text(long, encoding="utf-8")
+    monkeypatch.setattr(review_scan, "ROOT", tmp_path)
+    monkeypatch.setattr(review_scan.importlib.util, "find_spec", lambda name: True)
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    assert review_scan.main() == 0
+    output = capsys.readouterr().out
+    assert "README.md:1: 26 words" in output
+    assert "docs/guide.md:1: 26 words" in output
+    assert output.count("docs/discovery-brief.md:1: 26 words") == 1
+    assert "record.md" not in output

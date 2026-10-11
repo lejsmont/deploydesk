@@ -1,11 +1,16 @@
-"""Check that every file names the concrete thing instead of a category word.
+"""Check the plain-language rules in Markdown and Python prose, and the terms in reader documents.
 
-The word list lives in `AGENTS.md` § Plain language and is read from there, so that heading is
-the only place the words are defined and the two can never drift apart. Markdown is checked as
-prose only: fenced blocks, backticked spans, and link targets are code, not writing.
+The category-word check reads the Markdown that `_checked_markdown()` returns, and the comments
+and docstrings in `src/`, `tests/` and `improvement_loop/`. The terms check reads the reader
+documents. Both read their lists from `AGENTS.md` § Plain language, which defines them.
 
-Two records are sealed rather than exempt, because AGENTS.md forbids rewriting either one:
-ADRs up to `SEALED_ADR_THROUGH`, and the named `LEARNINGS.md` entry plus entries dated before it.
+Markdown counts as prose, except fenced blocks, backticked spans and link targets. The terms
+check also reads Mermaid titles, descriptions, messages, participant labels and quoted labels,
+because readers see them.
+
+The category-word check skips sealed records, which AGENTS.md forbids rewriting: ADRs up to
+`SEALED_ADR_THROUGH`, the finished task guides in `SEALED_MILESTONES`, and the named
+`LEARNINGS.md` entry plus the entries dated before it.
 """
 
 from __future__ import annotations
@@ -13,12 +18,14 @@ from __future__ import annotations
 import ast
 import io
 import re
+import sys
 import tokenize
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
 import pytest
+from dev.review_tools.markdown import visible_lines
 
 from tests._repo_files import repo_markdown
 
@@ -79,6 +86,158 @@ def _listed_words() -> list[str]:
         f"AGENTS.md {RULE_HEADING} must hold exactly one italic word list; found {len(spans)}"
     )
     return [word.strip(" .\n") for word in spans[0].replace("\n", " ").split(",") if word.strip()]
+
+
+def _retired_terms() -> list[str]:
+    """Read the terms table's forbidden column; fail if its header or entries are missing."""
+
+    rows = [line for line in _rule_section().splitlines() if line.startswith("| ")]
+    assert rows and rows[0].split("|")[3].strip() == "Don't write", (
+        "AGENTS.md must retain the terms table's Don't write column"
+    )
+    terms = [term.strip() for row in rows[2:]
+             for term in row.split("|")[3].split(",") if term.strip()]
+    assert terms, "AGENTS.md must name retired terms"
+    return terms
+
+
+def _retired_term_hits(text: str, source: Path) -> list[str]:
+    """Return file, line, and matched term for visible prose and quoted diagram labels.
+
+    Match whole words without case differences, including the final word's plural spelling.
+    Join wrapped lines so a phrase does not escape the check at a line break.
+    """
+
+    lines = list(visible_lines(text, mermaid_labels=True))
+    prose = "\n".join(line for _, line in lines)
+    hits: list[tuple[int, str]] = []
+    for term in _retired_terms():
+        parts = term.split()
+        last = re.escape(parts[-1])
+        plural = last[:-1] + "ies" if last.endswith("y") else last + ("es" if last.endswith(("s", "x", "ch", "sh")) else "s")
+        parts[-1] = f"(?:{last}|{plural})"
+        parts[:-1] = [re.escape(part) for part in parts[:-1]]
+        pattern = re.compile(r"\b" + r"(?:[ \t]+|[ \t]*\n[ \t]*)".join(parts) + r"\b", re.IGNORECASE)
+        for match in pattern.finditer(prose):
+            number = prose.count("\n", 0, match.start()) + 1
+            hits.append((number, " ".join(match.group().split())))
+    return [f"{source.relative_to(PROJECT_ROOT)}:{line} — {term}"
+            for line, term in sorted(hits)]
+
+
+def _assert_no_retired_terms(text: str, source: Path) -> None:
+    """Fail with every retired term's file and line so the writer can replace it."""
+
+    hits = _retired_term_hits(text, source)
+    assert not hits, "Use the terms from AGENTS.md:\n" + "\n".join(hits)
+
+
+@pytest.mark.parametrize("relative", [
+    "README.md", "docs/running.md", "docs/ARCHITECTURE.md", "docs/threat-model.md",
+    "docs/discovery-brief.md", "docs/walkthrough.md",
+])
+def test_reader_documents_use_the_terms_table(relative: str) -> None:
+    """Require the reader documents to use the terms table; the recording outline is optional."""
+
+    source = PROJECT_ROOT / relative
+    if relative == "docs/walkthrough.md" and not source.exists():
+        pytest.skip("The recording outline has not been written")
+    _assert_no_retired_terms(source.read_text(encoding="utf-8"), source)
+
+
+def test_retired_term_check_rejects_planted_error_then_accepts_replacement() -> None:
+    """Show a planted plural fails, then its replacement passes the same assertion."""
+
+    source = PROJECT_ROOT / "README.md"
+    with pytest.raises(AssertionError, match="README.md:1 — Proposals"):
+        _assert_no_retired_terms("Proposals need a person's decision.", source)
+    _assert_no_retired_terms("Ticket requests need a person's decision.", source)
+
+
+def test_retired_terms_follow_table_edits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read a changed column instead of relying on a copied source-code list."""
+
+    monkeypatch.setattr(sys.modules[__name__], "_rule_section",
+                        lambda: "| Term | What it means | Don't write | Code name |\n"
+                        "| --- | --- | --- | --- |\n| question | text | obsolete word | |")
+    assert _retired_terms() == ["obsolete word"]
+
+
+@pytest.mark.parametrize("section", [
+    "No table.",
+    "| Term | What it means | Old column | Code name |",
+    "| Term | What it means | Don't write | Code name |\n| --- | --- | --- | --- |",
+])
+def test_retired_term_check_requires_its_table(section: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing headers or entries must fail instead of silently checking an empty list."""
+
+    monkeypatch.setattr(sys.modules[__name__], "_rule_section", lambda: section)
+    with pytest.raises(AssertionError, match="AGENTS.md must"):
+        _retired_terms()
+
+
+def test_retired_term_check_preserves_labels_and_skips_code_and_paths() -> None:
+    """Check visible link and diagram labels while skipping names, destinations, and code."""
+
+    source = PROJECT_ROOT / "README.md"
+    text = (
+        "[Proposals](data/proposals/) and [questions][source].\n"
+        "[source]: datasets.jsonl\n"
+        "`proposal` ``a `proposal` span`` and data/proposals/ and datasets.jsonl\n"
+        "~~~~python\nproposals\n~~~~\n"
+        '```mermaid\n A["Saved actions and proposals; proposal.py proposal_id /proposals/"]\n```\n'
+        "The agentic method uses a question set.\n"
+        "Expected\nanswers describe the target.\n"
+        "`a multiline\nproposal`\n"
+    )
+    assert _retired_term_hits(text, source) == [
+        "README.md:1 — Proposals", "README.md:8 — Saved actions",
+        "README.md:8 — proposals", "README.md:11 — Expected answers",
+    ]
+
+
+def test_retired_term_check_reads_emphasis_and_html_line_breaks() -> None:
+    """Formatting must not hide a visible term or expose text in an HTML comment."""
+
+    text = ('**Saved** actions and _expected_ answers.\n'
+            '<!-- proposals\nmore proposals -->\n'
+            '```mermaid\nA["Ticket request<br/>Escalations"]\n'
+            '%% "proposal" is a hidden comment\n```\n'
+            'proposals.xlsx and proposals.config and C:\\proposals\\record\n')
+    assert _retired_term_hits(text, PROJECT_ROOT / "README.md") == [
+        "README.md:1 — Saved actions", "README.md:1 — expected answers",
+        "README.md:5 — Escalations",
+    ]
+
+
+@pytest.mark.parametrize("label", [
+    "title: Proposals", "accDescr: Proposals", "A->>B: Proposals", "A-->>B: Proposals",
+    "Note over A,B: Proposals", "Note right of A: Proposals",
+    "participant A as Proposals", "actor A as Proposals",
+])
+def test_mermaid_unquoted_text_rejects_planted_term_then_accepts_replacement(label: str) -> None:
+    """Every visible diagram text form must reject a retired term and accept its replacement."""
+
+    source = PROJECT_ROOT / "README.md"
+    with pytest.raises(AssertionError, match="README.md:2 — Proposals"):
+        _assert_no_retired_terms(f"```mermaid\n{label}\n```", source)
+    _assert_no_retired_terms(f"```mermaid\n{label.replace('Proposals', 'Ticket requests')}\n```", source)
+
+
+def test_mermaid_unquoted_text_skips_ids_comments_and_code_names() -> None:
+    """Inspect only readable text, without turning a diagram id or code name into a term hit."""
+
+    text = (
+        "```mermaid\n---\ntitle: Ticket requests\n---\nsequenceDiagram\n"
+        "participant Proposal as Billing specialist\n"
+        "actor Escalation as Support agent\n"
+        "Proposal->>Escalation: proposal.py proposal_id /proposals/\n"
+        "Note over Proposal: proposal.py proposal_id /proposals/\n"
+        "accDescr: proposal.py proposal_id /proposals/\n"
+        '%% participant A as Proposals and "Proposals"\n'
+        'A->>B: Discuss "ticket requests".\n```'
+    )
+    _assert_no_retired_terms(text, PROJECT_ROOT / "README.md")
 
 
 def _word_pattern(word: str) -> re.Pattern[str]:

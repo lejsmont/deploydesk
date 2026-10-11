@@ -2479,3 +2479,26 @@ runs them in a new, empty project, so a README edit that breaks a command fails
 CI. It ran against a temporary copy before publishing and against GitHub after.
 `dev/skills/write-readme.md` and `pre-publication-review.md` now ask for the same
 end-to-end run before a repository is made public.
+
+## 2026-10-10 — Check reader terms and heading links from their existing sources
+
+Context: the heading check covered only links into two guides. The terms table had no matching test.
+The broader checks found three stale ARCHITECTURE links and retired terms in four reader documents.
+
+Lesson: reuse the heading parser and read the terms directly from `AGENTS.md`.
+Read quoted diagram labels too, while excluding code names and paths.
+Keep sentence counts in the advisory scan; tables and code can distort a hard word limit.
+Three planted errors made their focused tests fail. Restoring each input made those tests pass.
+The document rewrites must land with the new checks because the existing prose still fails them.
+
+## 2026-10-11 — Describe a workflow in ARCHITECTURE only after it has run end to end
+
+Context: ARCHITECTURE gave the self-improvement loop eight stages and a worked fix, but no case has
+yet gone through the loop end to end. Its evaluation section also mixed scoring with the offline
+judge and with the human labels that check the judge. A reader couldn't tell which step produced
+which number.
+
+Lesson: ARCHITECTURE now covers evaluations and the offline review page, and leaves out the loop and
+the judge. AGENTS.md names the files left out, so changes to them don't need an ARCHITECTURE
+update. The running guide and the ADRs still describe both. After the loop's first full run, rewrite
+those sections from what actually ran, using Git history as a starting point.

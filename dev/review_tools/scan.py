@@ -1,4 +1,4 @@
-"""Run advisory unused-code, similar-code, and source-coverage checks.
+"""Run advisory code checks and list prose sentences over 25 words.
 
 The command prints each tool's findings for a person to sort. A missing tool,
 tool error, or failed test makes the command fail.
@@ -13,6 +13,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from dev.review_tools.markdown import long_sentences
+
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED_TOOLS = ("vulture", "pylint", "coverage", "pytest")
 
@@ -26,6 +28,11 @@ def main() -> int:
         print(f'Install them with: {sys.executable} -m pip install -e ".[dev]"',
               file=sys.stderr)
         return 2
+
+    print("\nProse sentences over 25 words (review each finding)", flush=True)
+    for path in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
+        for line, count, sentence in long_sentences(path.read_text(encoding="utf-8")):
+            print(f"{path.relative_to(ROOT)}:{line}: {count} words — {sentence}", flush=True)
 
     advisory_commands = (
         (

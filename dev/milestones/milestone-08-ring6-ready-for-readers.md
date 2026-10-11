@@ -58,6 +58,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **[agree]** Sorting rule for findings: blockers and should-fix are fixed in this ring or declined with a written reason; nits are fixed only when the file is already open for another reason; any class of finding that appears three or more times gets a check so it cannot come back.
 - **[agree]** README split: the README keeps the business opening, what is interesting with numbers, the results table, one run path in three commands, the two judgment sections and links. The self-contained run options move to `docs/running.md`, taking the README-only DRY exception with them.
   - Changed on 2026-10-05: one section, "What I'd improve next", replaces the two judgment sections, and the README text carries no dates; each figure links its dated report.
+  - Changed on 2026-10-10: a short "How a rollout would go" section sums up the brief's plan and links it.
 - **[agree]** Duplication threshold: blocks of 8 or more similar lines are reported.
 - **[agree]** Secret scanner: gitleaks, over the full history once and on every push in CI.
 - **[agree]** Walkthrough host: an unlisted video link.
@@ -354,14 +355,15 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Why: some readers will never open the code. They need the problem, the limits and the cost, in one place, without a module name.
   - Locked:
     - `docs/discovery-brief.md`: the problem → what the agent may and may not do → how success is measured → what it costs, from committed reports → how a rollout would go (shadow answers first, handoffs by default, measure, then widen). Start from the Ring 1 discovery work; find it before writing anything new.
+      - Changed on 2026-10-10: a kind of question that hasn't met the bar is answered by support agents as today, not handed off; and a step to fix what missed the bar comes before widening.
     - Removed on 2026-10-05: `docs/when-not-to-use-an-agent.md`, with the README section of the same name.
     - No code names or module names. No dates in the text: each figure links its dated report, as in the README (decided on 2026-10-08).
     - It links the README.
   - Done when (each asserted):
     - [x] the document exists and is linked from the README — `test_readme_links_existing_discovery_brief` in `tests/test_readme.py`; `make check` passed on 2026-10-09
-    - [x] every figure in it traced to a committed report — `python3 -m dev.review_tools.figures --check` lists a source for each of its 10 figures; `make check` passed on 2026-10-09
+    - [x] every figure in it traced to a committed report — `python3 -m dev.review_tools.figures --check` lists a source for each of its 10 figures; `make check` passed on 2026-10-10
     - [ ] it passes the cold-reader test in T12
-    - [ ] committed
+    - [x] committed — `25f9d6c`
 
 - [ ] **T11a — ARCHITECTURE and the threat model: easier to read, in the README's terms**
   - Tool: you approve any change to the order of sections; Claude Code reads and rewrites both documents, and Codex reviews the wording; Codex writes the two checks and the sentence-length list, and Claude Code reviews them. Follow `dev/skills/update-architecture.md` and `AGENTS.md` § Plain language.
@@ -380,12 +382,13 @@ The two review passes and the cold-reader test are where that is checked rather 
       - no word from the table's "Don't write" column appears in the prose of the README, `docs/running.md`, ARCHITECTURE, the threat model, the discovery brief or `docs/walkthrough.md`. Fenced blocks, backticked spans, link targets and file paths are not prose. The test reads the column from `AGENTS.md`, as the plain-language test reads its word list. If it finds wording in the README or the running guide, that wording is fixed in the same commit.
     - `make review-scan` also lists every sentence over 25 words in the same documents, as advice rather than a failing check (decided on 2026-10-08). Code names and tables would make a hard limit raise false alarms. `docs/running.md` says how to read the list.
     - Committed ADRs and finished records are not edited (decision 7).
+    - ARCHITECTURE leaves out the self-improvement loop and the offline judge until the loop's first full run (decided on 2026-10-11). `AGENTS.md` names the files left out.
   - Done when (each asserted):
     - [x] the writing rules and the terms table are in `AGENTS.md`, approved by you — committed in `9025e41`
-    - [ ] ARCHITECTURE and the threat model read in full and rewritten; Codex's findings, each decision, and the count of sentences over 25 words before and after are recorded in `dev/reviews/<date>-architecture.md`
-    - [ ] the two checks pass, and each was seen failing once
-    - [ ] `make review-scan` lists sentences over 25 words, and a planted long sentence appears in the list
-    - [ ] `make check` and `make diagrams` pass, and light and dark renders of each changed diagram were looked at
+    - [x] ARCHITECTURE and the threat model read in full and rewritten; Codex's findings, each decision, and the count of sentences over 25 words before and after are recorded in `dev/reviews/<date>-architecture.md` — `dev/reviews/2026-10-10-architecture.md`: no blockers, 13 should-fix and 7 nits, all accepted; sentences over 25 words fell from 27 to 3 in ARCHITECTURE (the 3 are lists of ADR links) and from 1 to 0 in the threat model
+    - [x] the two checks pass, and each was seen failing once — `test_every_markdown_heading_link_resolves` and `test_reader_documents_use_the_terms_table`; planted errors fail `test_heading_link_check_rejects_planted_error_then_accepts_repair`, `test_retired_term_check_rejects_planted_error_then_accepts_replacement` and `test_mermaid_unquoted_text_rejects_planted_term_then_accepts_replacement`; `make check` passed on 2026-10-10
+    - [x] `make review-scan` lists sentences over 25 words, and a planted long sentence appears in the list — `test_sentence_list_reports_planted_sentence_then_clears_after_repair` and `test_review_scan_prints_long_sentences_without_failing`; Codex ran `make review-scan` on 2026-10-10 and it passed (`dev/reviews/2026-10-10-architecture.md`)
+    - [x] `make check` and `make diagrams` pass, and light and dark renders of each changed diagram were looked at — `make check` passed on 2026-10-11 with 24 diagrams. Claude Code looked at all 15 ARCHITECTURE renders in both modes on a contact sheet on 2026-10-10, and at the C4 diagrams at full size. On 2026-10-11 it looked again, in both modes, at the 10 diagrams changed that day: both C4 views, worked requests 1–5, the two new evaluation diagrams and the worked evaluation
     - [ ] committed
 
 ### Review pass 2 — documents and diagrams

@@ -1,208 +1,97 @@
 # DeployDesk — Architecture
 
-DeployDesk is a support assistant for a made-up software company's billing and subscriptions.
-Think of a new support colleague with a policy handbook, a few account records, and a rule:
-check the facts before answering, and ask a person before taking action.
+This page explains how DeployDesk is built: which programs run, what each part of the code does,
+and how a question becomes an answer. It is for engineers who will read or change the code. The
+[README](../README.md) and [DeployDesk in brief](discovery-brief.md) explain the business problem
+and the measured results.
 
-A customer might ask, “Can I get a refund after my subscription renews?” A useful answer needs
-more than a confident sentence. It needs the right refund policy, any relevant account facts,
-and a way for the support team to check where the answer came from.
+For each question, DeployDesk works through five steps:
 
-DeployDesk handles that work in small steps:
+1. **Read the question.** Code stops blank or hostile input. A recognized request for a change
+   becomes a ticket request, which waits for a billing specialist.
+2. **Find the facts.** DeployDesk searches the policy documents. If the question gives a
+   customer's or an invoice's id and asks about it, DeployDesk also reads that record.
+3. **Draft.** The answer model writes an answer from the question and the facts. The answer
+   cites the policy passages it used.
+4. **Check.** Code checks the draft's format, and that every cited passage is one that DeployDesk
+   found. If answer review is switched on, the answer-review model then reads the draft.
+5. **Answer, decline or hand off.** A checked draft goes out as the answer. Otherwise DeployDesk
+   declines, or says that a billing specialist must answer.
 
-1. **Check the request.** Is this a question, a request to take action, or an input the app
-   should stop? A recognized action request becomes a saved proposal for a person to review.
-2. **Find the facts.** Search the policy handbook and, when needed, look up the customer's
-   subscription or invoice. These account records are synthetic JSON files in this demo.
-3. **Write an answer.** Give the language model the question and the facts it found. Ask it
-   to answer with references to the policy text, so the support colleague can check the source.
-4. **Check the result.** Check the response format and that its citation ids came from the
-   search. If configured, a second model reads the checked draft beside the evidence and can
-   accept it, request one revision, or request more evidence. The acceptance rule agreed before
-   the paid runs keeps this second check off by default. These checks catch specific failures;
-   they do not prove every sentence is correct.
-5. **Keep evidence for improvement.** Record the steps taken. Separate evaluation commands
-   save answers and their supporting text, so a model judge and a person can review mistakes.
-   The improvement workflow records proposed fixes and their before-and-after results.
+Two terms recur on this page. **Retrieval-augmented generation (RAG)** means searching the
+company's documents first, then giving the passages found to the model, so that it answers from
+them. The **answer graph** is the small workflow, built with LangGraph, that decides which step
+runs next. Python rules choose the steps; the answer model only writes the draft.
 
-The search-before-writing approach is called **retrieval-augmented generation (RAG)**.
-It lets the model use this company's policy documents without training a new model.
-The **answer graph** is the small workflow that decides which step happens next. Its planner
-uses Python rules; the language model writes the draft rather than choosing arbitrary tools.
-
-- **Who it helps:** a support colleague answering billing questions, an operator reviewing
-  proposed actions, and an engineer measuring and improving answer quality.
-- **What you receive:** an answer with policy citations, or an explicit request for human help.
-  A recognized action request also returns the saved proposal id.
-- **What approval does today:** it builds a ticket result from a local JSON template. The demo
-  does not issue refunds, change real accounts, or contact a real ticket platform.
-- **How to try it:** start with the terminal, then use the same answering code through a local
-  API, a Docker image, or a private Google Cloud Run service.
-
-## Features at a glance
-
-The features below cover what the application does and how it controls access, handles failures,
-and measures quality. Each group links to the detailed explanation later on this page.
-
-### Support features
-
-- **Policy answers with citations:** show which document chunks were used, so a support
-  colleague can inspect the evidence rather than accept an answer on trust.
-- **Subscription and invoice look-ups:** combine account facts with policy text for questions
-  that a handbook alone cannot answer. Account facts can also guide the next search.
-- **Human escalation:** return an explicit refusal or escalation when the workflow cannot
-  produce an acceptable answer, instead of silently treating every draft as successful.
-- **Saved action proposals:** let an operator inspect, approve, or reject a recognized action
-  request. The answer-writing model cannot approve its own proposal.
-- **Proposal history:** keep the decision, supplied actor name, and result together, so an
-  operator can see what happened to a request.
-- **Terminal and HTTP access:** support quick debugging and integration through the same core
-  code. An extractive baseline also provides a simple, model-free comparison.
-
-Details: [live requests and approvals](#running-live-requests).
-
-### Search quality and RAG improvements
-
-- **Small document chunks:** retrieve relevant passages instead of sending the whole handbook
-  with every question. Keep document and chunk ids for later citation checks.
-- **Vector and word-based ranking:** combine similarity search with rarity-weighted word
-  overlap among its candidates. This helps account for both related meaning and exact terms.
-- **A larger candidate pool:** consider more chunks than the final answer receives, then rank
-  them before selecting the answer's evidence.
-- **Preference for current policy:** move an old passage down when its replacement is also
-  among the candidates, reducing the chance of answering from a superseded policy.
-- **Short context summaries:** optionally add a checked summary line before each chunk for
-  search, helping a small passage retain the context of its source document.
-- **Local embedding model:** use FastEmbed and ONNX on the CPU to create search vectors.
-  A download-free hash mode supports quick development checks; it is a search stand-in.
-- **Two storage options:** use embedded Chroma for local work or PostgreSQL with pgvector
-  for a separately running database, without replacing the answer workflow.
-- **Recorded index settings:** keep the embedding mode, model, and load details with the
-  index. Check summary hashes and evaluation settings to catch mismatched inputs.
-
-Details: [data preparation and search](#preparing-data-and-starting-the-service).
-
-### Information security and action controls
-
-- **HTTP API key:** require `X-API-Key` on protected routes. The current shared key controls
-  access; it does not give different people different operator permissions.
-- **Private cloud access:** the documented Cloud Run setup adds a cloud permission check
-  before requests reach the application's own API-key check.
-- **Secrets supplied at runtime:** read keys and database settings from the environment;
-  the cloud setup supplies secrets through Secret Manager.
-- **Prompt-injection defenses:** check specific hostile request patterns, mark question and
-  evidence text as data, and escape text that imitates prompt section markers. Tests cover
-  these defenses; they are not a guarantee against every hostile prompt.
-- **Allowed tools and checked inputs:** expose specific account reads and a controlled ticket
-  action, rather than allowing the model to run arbitrary code or choose unknown tools.
-- **Approval before action:** save a proposal before execution. A database transaction and row
-  lock protect competing decisions; repeating an approval returns the existing finished result.
-- **Limited logging of user data:** request logs omit questions and answers by default; tool argument values are never copied from the trace.
-  Proposal arguments and evaluation files can contain request text and need their own care.
-- **Synthetic support data:** demonstrate policy and account workflows without using real
-  customer records. The image runs as a user without root privileges.
-- **Documented security risks:** the [threat model](threat-model.md) records remaining risks
-  and relates them to OWASP's list of common language-model application threats.
-
-Details: [access by run option](#why-there-are-four-run-options) and
-[request safeguards](#rules-behind-those-steps).
-
-### Reliability, cost, and operation
-
-- **Request rate limit:** allow 30 protected HTTP requests per key per 60 seconds by default;
-  return HTTP 429 with a retry delay when exceeded. This limits bursts and paid model work.
-  The counter lives in one process, which is why the documented cloud setup uses one instance.
-- **Limited evidence gathering:** complete at most three searches or account look-ups per
-  normal question, preventing a question from searching indefinitely.
-- **Limited response repair:** allow one repair call after an initial malformed response by
-  default. A cut-off reply uses that call with more reply room once per request, then asks
-  for a person if it is still cut off. A new draft after another search has its own allowance.
-- **Model reply caps:** configure maximum output tokens to control response size and spending.
-  Live evaluations and summary writing are explicit paid operations outside the normal test gate.
-- **Failure reporting:** record tool and model failures and use escalation paths. HTTP routes
-  translate selected dependency failures into service errors; not every search error is caught
-  inside the graph.
-- **Request traces:** record retrieved ids, tool outcomes, retry reasons, final decisions, and
-  latency as structured logs, giving an engineer a path to investigate an unexpected answer.
-- **Readiness endpoint:** require the selected search store to return a policy row before relying
-  on it. PostgreSQL also has to name the same embedding mode and model as the service; local loads
-  must name the current checked summary-file hash. This check does not establish model-provider
-  or approval-database readiness.
-- **Repeatable packaging:** build the server, dependencies, fixtures, and default local index
-  into a Docker image, then run that server locally or on Cloud Run.
-- **Restartable summary work:** save completed paid summary calls and reuse them after a
-  compatible restart, avoiding payment again for work already completed.
-
-Details: [request limits](#two-separate-limits), [logs](#returned-data-and-logs), and
-[startup](#database-setup-and-image-startup).
-
-### Quality checks and reviewed improvement
-
-- **Baseline, stand-in, and live evaluations:** compare a simple extractor with the agent;
-  use a fake model for repeatable checks and a real model to measure actual answer quality.
-- **Saved evidence:** retain per-case answers, retrieved text, tool calls and outcomes, latency, and
-  available token and cost data, so a failure can be examined without another paid answer call.
-- **Separate model judge:** review saved answers with a different provider/model pair from
-  the answerer. A judge verdict adds evidence; it does not replace human review.
-- **Optional answer reviewer:** let a second model inspect a checked draft before delivery.
-  It can request one revision or more evidence. A failed review returns the checked answer
-  with a skip marker. The agreed acceptance rule keeps review off by default.
-- **Human-label comparison:** measure where the judge disagrees with people, so a quality
-  score comes with a check on the reviewer that produced it.
-- **Reviewed improvement workflow:** record a failure, recommendation, approved plan, patch,
-  and measured result. People approve the changes; the running service does not rewrite itself.
-- **Stable comparisons and regression cases:** compare changes on a fixed question set and
-  keep closed failure cases in a separate regression set, so fixes remain checkable.
-- **Automated engineering checks:** Ruff, mypy, and pytest check style, types, and behavior.
-  Pytest also compares money, time, percentages, and denominators with
-  `dev/review_tools/figures.tsv` in `make check`.
-  The same gate checks relative Markdown links. `make review-scan` separately prints
-  code suggestions before a milestone closes or the repository is made public.
-  Separate database integration tests exercise PostgreSQL; the improvement package has its
-  own checks and does not ship in the service image.
-
-Details: [evaluation and human review](#running-evaluations-and-human-review) and
-[the improvement loop](#running-the-self-improvement-loop).
-
-### Technology choices
-
-- **Python:** one language for the server, command-line programs, search, and evaluation tools.
-- **FastAPI, Pydantic, and Uvicorn:** HTTP routing, checked request/response data, and the server
-  process that runs the application.
-- **LangGraph:** explicit workflow steps and routes that engineers can inspect and test.
-- **Chroma or PostgreSQL with pgvector:** local search storage or a separate database;
-  PostgreSQL also stores action proposals and audit events.
-- **FastEmbed and ONNX:** local CPU embeddings for search, separate from the answer-writing model.
-- **Anthropic and OpenAI-compatible APIs:** configurable model access, with separate answerer,
-  reviewer, and judge settings so each can be chosen and measured independently.
-- **Docker, Google Cloud Run, Cloud SQL, and Secret Manager:** the documented path from a
-  locally checked image to a private hosted service with database and secret configuration.
-- **JSON logs and JSONL evaluation files:** inspectable records for debugging and comparison.
-  Langfuse is not currently part of the running implementation.
-
-Details: [C4 containers](#running-programs--c4-level-2) and [module reference](#module-reference).
+The company, its policies and its accounts are made up. Approving a ticket request builds a ticket
+from a local JSON template. Nothing reaches a real account or a real ticket system.
 
 ## How to read this page
 
-Read from the outside in, then follow the kind of work you are changing:
+Read from the outside in. Then go to the kind of work you are changing:
 
-1. [System context](#system-context--c4-level-1): who uses DeployDesk and its external dependency.
-2. [Running programs](#running-programs--c4-level-2): what runs separately and what shares a process.
-3. [Why there are five run options](#why-there-are-five-run-options): which parts move between
-   your terminal, a local web service, Docker, Google Cloud Run, and a local MCP client.
-4. [Inside the web service](#inside-the-web-service--c4-level-3): the main code responsibilities.
-5. [Running live requests](#running-live-requests): graph decisions, approvals, and worked requests.
-6. [Running evaluations and human review](#running-evaluations-and-human-review): saved answers,
-   model judgments, and human labels.
-7. [Running the self-improvement loop](#running-the-self-improvement-loop): turning a saved failure
-   into a reviewed and measured code change.
-8. [Preparing data and starting the service](#preparing-data-and-starting-the-service): index loading,
-   image construction, and readiness checks.
-9. [Module reference](#module-reference): files to open when making a change.
+1. [System context](#system-context--c4-level-1): who uses DeployDesk, and what it depends on.
+2. [Running programs](#running-programs--c4-level-2): what runs on its own, and what shares a
+   process.
+3. [Why there are five run options](#why-there-are-five-run-options): the terminal, a local web
+   API, Docker, Google Cloud Run and a local MCP client.
+4. [Inside the web service](#inside-the-web-service--c4-level-3): the main parts of the code.
+5. [Answering a question](#answering-a-question): the answer graph, its rules and four worked
+   questions.
+6. [Ticket requests and approval](#ticket-requests-and-approval): how a request for a change
+   waits for a person.
+7. [Running evaluations](#running-evaluations): scoring DeployDesk on a question set, and
+   reading the saved answers.
+8. [Preparing data and starting the service](#preparing-data-and-starting-the-service): loading
+   the index, building the image and the readiness check.
+9. [Module reference](#module-reference): which file to open.
 
-This is a proposed replacement structure, not an additional architecture guide to maintain
-alongside the current one. The [proposal notes](#proposal-notes) at the end explain what it
-replaces. Installation steps, complete commands, and settings stay in [the running guide](running.md).
+**C4** is a common way to draw software at a few zoom levels. This page uses three of them: the
+whole system, the programs it runs, and the parts inside one program.
+
+Commands, installation steps and settings live in [the running guide](running.md). The reasons
+behind each design choice live in the [decision records](#decision-records-and-further-reading).
+
+This page leaves out the self-improvement loop and the offline judge until the loop finishes its
+first full run. [The running guide](running.md) explains how to run them.
+
+### Words and code names
+
+This page uses the same words as the README. Where the code uses another name, this table gives
+it.
+
+| This page says | Meaning | The code says |
+| --- | --- | --- |
+| ticket request | A request to create a ticket, saved until a billing specialist decides | `proposal`, the `/proposals/` routes, `proposals.py` |
+| billing specialist | The person who answers a handed-off question, and approves or rejects a ticket request | `actor`, the name recorded with each decision |
+| hand off, handoff | DeployDesk says that a billing specialist must answer, and why | `needs_escalation`, `escalation_reason` |
+| decline | DeployDesk says that it can't give a checked answer, for example because evidence is missing. Its reply points to a billing specialist. | the `abstain` step, `final_decision = abstained` |
+| answer model | The language model that drafts each answer | `DEPLOYDESK_LLM_MODEL` |
+| answer review, answer-review model | The optional step, and the second model that reads a checked draft in it | the `review` step, `reviewer.py`, `REVIEWER_MODEL` |
+| question set | The questions DeployDesk is scored on, each with its answer key | `evals/datasets/`, `--dataset` |
+| question | One entry in a question set | `case`, `case_id` |
+| answer key | What a good answer to one question must do | `expected_docs`, `expected_chunk_ids`, `expected_tool_names`, `expects_escalation` |
+| stand-in answer model | A stand-in for the answer model, with the correct answers built in | the `product_mock` runner |
+| bge-small search model | The search model that finds passages with a similar meaning | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
+| hash search model | A fast search model that matches words, not meanings, for tests | `EMBEDDINGS=hash` |
+
+## Features at a glance
+
+These are the features that set DeployDesk apart from a typical agent loop. The sections below
+explain everything else it does.
+
+| Feature | What it means | Read more |
+| --- | --- | --- |
+| **Code decides, the model writes** | A few fixed rules in Python choose every step, in this order. If the question's wording matches the rules for a request to change an account, such as "please issue a refund", save a ticket request and stop. If it gives a customer's or an invoice's id, together with a word such as "plan" or "invoice", read that record. If no policy search has run yet, search. Then let the model draft. After the draft, code checks the format and the citations. It then retries, declines, finishes, or sends the draft to answer review if that is switched on. The model only writes text: it can't call a tool or add a step. So it is easy to swap: Anthropic or any OpenAI-compatible API. Every route is drawn on this page, and a test checks the drawing against the code. | [Graph](#graph-steps-and-routing) |
+| **Nothing changes without a person** | DeployDesk's only action is creating a ticket, and only after a billing specialist approves. A request for a change that matches the wording rules is saved before any model sees it. One worded differently reaches the model, which has no way to make the change. Approval runs once, in one database transaction, and the application can't edit the history. This holds however DeployDesk runs: from a terminal, a web API, Docker or a private Cloud Run service. AI tools connected through MCP can request a ticket, but never approve one. | [Ticket requests](#ticket-requests-and-approval) |
+| **Answers show their sources** | An answer that isn't a handoff cites the policy passages it used, and code rejects any citation that search didn't return. A support agent can follow each citation to its policy passage. Declines, handoffs and ticket-request replies can have no citation. *Limit:* code checks that a passage was found, not that it supports the claim. | [Checks](#validate-check-the-draft) |
+| **It declines instead of guessing** | When evidence is missing, DeployDesk searches again if its limits allow, and otherwise declines. When a question needs a person, it hands off and says why. That covers questions outside billing, or about legal or tax matters. A failed account look-up also leads to a handoff. *Limit:* the answer model decides most handoffs, and can miss one. The measurements count those misses. | [Steps](#what-each-step-decides) |
+| **Predictable cost and time** | Every question has fixed limits: at most three searches and account look-ups, three drafts, one repair per draft and two answer reviews. A time check runs before each model call. A recognized request for a change costs no model call at all. Each API key also has a request budget. | [Steps](#what-each-step-decides) |
+| **Hostile text stays data** | Questions, documents and look-up results are marked and escaped as data before they reach the model. Known hostile wording stops before any model call. DeployDesk has three tools, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
+| **Search that knows which policy is current** | Search ranks the passages twice. The bge-small search model ranks them by meaning, so a passage can match even when it uses different words from the question. A second ranking counts the words a passage shares with the question, and gives more weight to words that few passages contain. DeployDesk then merges the two rankings by position. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced passage moves behind every passage that hasn't been replaced. The model sees the top eight by default, so a moved passage drops out whenever at least eight passages come before it. Each passage can also carry a one-line summary of what it covers, which keeps a short passage tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. They are saved in `data/chunk-summaries.jsonl`, and loading checks that they still match the current passages. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
+| **A second opinion, measured before use** | An optional answer-review model can read each draft, and ask for a revision or more evidence. It was measured against a rule agreed before the runs. It stays off by default, because the one setup measured so far failed that rule. | [Answer review](#review-optional-answer-review) |
+| **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the real one. With `--report`, a run saves every answer with the exact passages, look-ups, token counts and timings, and writes a report. A person can then read the saved answers on a review page, without paying for them again. The reports behind the published numbers are committed to this repository. | [Evaluations](#running-evaluations) |
+| **An audit trail, private by default** | Each HTTP request's log line records the ids of the passages found, the look-ups and their outcomes, retries, the final decision and the time taken. The question and answer text stay out of the logs unless switched on. Ticket requests keep a history that the application can't edit. | [Logs](#returned-data-and-logs) |
 
 ## System context — C4 Level 1
 
@@ -212,33 +101,33 @@ title: DeployDesk · C4 Level 1 — System context
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 95}}}%%
 flowchart LR
-  accDescr: Support staff ask DeployDesk billing questions. Billing operators decide whether a saved action may run. Developers prepare data and review fixes. DeployDesk uses an external model provider to draft answers.
-  support(["<b>Support agent</b><br><i>[Person]</i><br>Asks billing questions.<br>Receives cited answers or a refusal."])
-  operator(["<b>Billing operator</b><br><i>[Person]</i><br>Approves or rejects saved actions.<br>Reads action history."])
-  developer(["<b>Developer or reviewer</b><br><i>[Person]</i><br>Loads policies and checks answers.<br>Reviews proposed code fixes."])
-  desk["<b>DeployDesk</b><br><i>[Software system]</i><br>Answers from policies and account facts.<br>Saves action requests for approval."]
+  accDescr: Support agents ask DeployDesk billing questions. Billing specialists approve or reject ticket requests. Developers prepare data and run evaluations. DeployDesk uses an outside model provider to draft answers.
+  support(["<b>Support agent</b><br><i>[Person]</i><br>Asks billing questions.<br>Gets cited answers or a handoff."])
+  specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Approves or rejects ticket requests.<br>Reads their history."])
+  developer(["<b>Developer</b><br><i>[Person]</i><br>Loads policies.<br>Runs evaluations and reads the results."])
+  desk["<b>DeployDesk</b><br><i>[Software system]</i><br>Answers from policies and account facts.<br>Saves ticket requests for approval."]
   provider[["<b>Model provider</b><br><i>[External system]</i><br>Generates draft answers<br>from the supplied evidence."]]
-  support -- "Asks questions;<br>receives answers" --> desk
-  operator -- "Decides on actions;<br>reads history" --> desk
-  developer -- "Prepares data; tests answers;<br>reviews proposed fixes" --> desk
-  desk -- "Sends evidence and question;<br>receives draft text" --> provider
+  support -- "Asks questions;<br>gets answers" --> desk
+  specialist -- "Decides on ticket requests;<br>reads history" --> desk
+  developer -- "Prepares data;<br>runs evaluations" --> desk
+  desk -- "Sends evidence and question;<br>gets draft text" --> provider
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef focus fill:#124E8C,stroke:#7DD3FC,stroke-width:2px,color:#ffffff
   classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
-  class support,operator,developer person
+  class support,specialist,developer person
   class desk focus
   class provider external
 ```
 
-- **Support agent:** asks policy and account questions and reads the answer.
-- **Billing operator:** approves or rejects a saved action and reads its history.
-- **Developer or reviewer:** prepares data, measures answers, and reviews proposed code fixes.
-- **Model provider:** receives prompts and returns text. The configured client supports
-  Anthropic or an API that accepts the OpenAI request format.
-- **Deliberately omitted:** databases, modules, and hosting. They appear at the next levels.
-  There is no customer-facing chat frontend or external escalation inbox in this repository.
-- **Role limitation:** these are workflow roles. The HTTP code checks one shared API key,
-  not separate operator permissions. The approval request supplies the actor name for the log.
+- **Support agent:** asks policy and account questions, and reads the answer.
+- **Billing specialist:** approves or rejects a ticket request, and reads its history.
+- **Developer:** prepares data, and measures answers with evaluations.
+- **Model provider:** receives prompts and returns text. The model client supports Anthropic, or
+  any API that accepts the OpenAI request format.
+- **Left out on purpose:** databases, modules and hosting. They appear at the next levels. This
+  repository has no chat screen for customers and no outside inbox for handoffs.
+- **Roles are not permissions:** the HTTP code checks one shared API key, not who the caller is.
+  The approval request supplies the name recorded in the history.
 
 ## Running programs — C4 Level 2
 
@@ -248,152 +137,154 @@ title: DeployDesk · C4 Level 2 — Containers
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 105}}}%%
 flowchart LR
-  accDescr: Support staff use the web service, terminal program, or a local MCP client. The MCP server exposes search, account look-ups, and pending ticket proposals over standard input and output. Developers separately run preparation, evaluation, and improvement commands.
-  caller(["<b>Support agent or billing operator</b><br><i>[Person]</i><br>Asks questions or decides<br>on saved actions."])
-  developer(["<b>Developer or reviewer</b><br><i>[Person]</i><br>Runs local commands.<br>Reviews results and proposed fixes."])
+  accDescr: Support agents use the web service, the terminal program, or a local MCP client. The MCP server offers search, account look-ups, and ticket requests over standard input and output. Developers run preparation and evaluation commands separately.
+  caller(["<b>Support agent or billing specialist</b><br><i>[Person]</i><br>Asks questions, or decides<br>on ticket requests."])
+  developer(["<b>Developer</b><br><i>[Person]</i><br>Runs local commands.<br>Reads the results."])
   subgraph system ["DeployDesk support application"]
     api["<b>Web service</b><br><i>[Python, FastAPI, Uvicorn]</i><br>Serves questions and approvals.<br>Runs in Docker or Cloud Run."]
-    cli["<b>Terminal program</b><br><i>[Python, argparse]</i><br>Answers or decides on an action.<br>Runs locally, then exits."]
-    mcp["<b>Local MCP server</b><br><i>[Python, stdio, mcp_server.py]</i><br>Searches and reads account facts.<br>Saves pending ticket proposals."]
-    database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores proposals and action history.<br>Can also hold the policy index.")]
+    cli["<b>Terminal program</b><br><i>[Python, argparse]</i><br>Answers, or decides on a ticket request.<br>Runs locally, then exits."]
+    mcp["<b>Local MCP server</b><br><i>[Python, stdio, mcp_server.py]</i><br>Searches and reads account facts.<br>Saves ticket requests."]
+    database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores ticket requests and history.<br>Can also hold the policy index.")]
   end
   subgraph offline ["Developer workstation or CI · separate command runs"]
-    setup["<b>Index and database preparation</b><br><i>[Python command group]</i><br>Loads policies and creates tables.<br>Runs locally or during image build."]
-    evaluation["<b>Evaluation and human review</b><br><i>[Python command group, model SDK]</i><br>Scores answers and reviews saved runs.<br>Runs locally; tests run in CI."]
-    improvement["<b>Improvement loop</b><br><i>[Python command group]</i><br>Records failures, plans, and decisions.<br>Runs locally; absent from the image."]
+    setup["<b>Index and database preparation</b><br><i>[Python command group]</i><br>Loads policies and creates tables.<br>Runs locally or during the image build."]
+    evaluation["<b>Evaluation</b><br><i>[Python command group, model SDK]</i><br>Scores answers on a question set.<br>Runs locally; tests run in CI."]
   end
-  provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Generates draft answers<br>when a live model is selected."]]
+  provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Generates draft answers<br>when a real model is selected."]]
   caller -- "Questions and decisions<br><i>[HTTPS / JSON]</i>" --> api
   caller -- "Questions and decisions<br><i>[Terminal arguments]</i>" --> cli
   caller -- "Search and tool calls<br><i>[Local MCP client / stdio]</i>" --> mcp
-  api -- "Actions; policies if pgvector<br><i>[SQL via psycopg]</i>" --> database
-  mcp -- "Proposals; pgvector search<br><i>[SQL via psycopg]</i>" --> database
+  api -- "Ticket requests;<br>policies if pgvector<br><i>[SQL via psycopg]</i>" --> database
+  mcp -- "Ticket requests;<br>pgvector search<br><i>[SQL via psycopg]</i>" --> database
   api -- "Requests draft text<br><i>[HTTPS via SDK]</i>" --> provider
   developer -- "Prepares stores<br><i>[Terminal commands]</i>" --> setup
-  developer -- "Runs and labels cases<br><i>[Terminal commands]</i>" --> evaluation
-  developer -- "Records reviewed fixes<br><i>[Terminal commands]</i>" --> improvement
+  developer -- "Runs question sets<br><i>[Terminal commands]</i>" --> evaluation
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
   classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   class caller,developer person
-  class api,cli,mcp,setup,evaluation,improvement container
+  class api,cli,mcp,setup,evaluation container
   class database datastore
   class provider external
   style system fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
   style offline fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-A C4 container is a separately runnable program or database. It does not have to be a Docker image.
+A C4 container is a program or a database that runs on its own. It doesn't have to be a Docker
+image.
 
-- **Web service:** FastAPI runs under Uvicorn. The API and answer graph run in the same process.
-- **Terminal program:** runs the answer and approval code directly, then exits. It does not
-  send HTTP requests to the web service. Its repeated database and model arrows are omitted.
-- **Local MCP server:** starts when an MCP client launches it. Search and account look-ups
-  call the same functions as the answer graph. Ticket requests save pending proposals;
-  approval stays in the terminal and HTTP operator paths. It never opens a network port.
-- **PostgreSQL:** runs separately. Proposals, audit events, and policy chunks use different tables
-  in the same database. Policy search uses it only when `VECTOR_STORE=pgvector` is selected.
-- **Embedded Chroma:** the default search adapter opens local files with `PersistentClient`.
-  It is part of its caller, not another server. The embedding code also runs in that process.
-- **Developer commands:** the three boxes are groups of short-lived programs, not three
-  background services. Their detailed calls and saved files appear in their own sections below.
-- **Improvement loop:** lives in `improvement_loop/`. It is not copied into the Docker image,
-  and the agent package never imports it. Sharing Python code does not mean sharing a process.
-- **Offline commands:** `src/deploydesk/offline/` holds evaluation, judging, human review,
-  validation, and summary writing. The web service and terminal answer command do not import it.
-  The existing `src/*.py` commands still start those modules when a developer asks for them.
+- **Web service:** FastAPI runs under Uvicorn. The API and the answer graph run in the same
+  process.
+- **Terminal program:** runs the answering and approval code directly, then exits. It doesn't
+  send HTTP requests to the web service. The picture leaves out its own database and model
+  arrows, which repeat the web service's.
+- **Local MCP server:** starts when an MCP client launches it. Its search and account look-ups
+  call the same functions as the answer graph. A ticket request through MCP waits for a billing
+  specialist, who approves it with the terminal or HTTP approval commands. The server never
+  opens a network port.
+- **PostgreSQL:** runs on its own. Ticket requests, their history and policy passages use
+  different tables in the same database. Search uses it only when `VECTOR_STORE=pgvector` is set.
+- **Embedded Chroma:** the default search store opens local files with `PersistentClient`. It is
+  part of the program that uses it, not another server. The search model runs in that process
+  too.
+- **Developer commands:** each of the two boxes is a group of short programs, not a background
+  service. Their calls and saved files appear in their own sections below.
+- **Offline commands:** `src/deploydesk/offline/` holds the evaluation runner, the review page
+  and the summary writer, among others. The web service and the terminal answer command don't
+  import it. The `src/*.py` commands still start those modules when a developer asks for them.
 
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
-| Index and database preparation | Policy loader, summary writer, governance setup | Search index, checked summary lines, database tables |
-| Evaluation and human review | Evaluation runner, saved-answer judge, human-label worksheet tool | Reports, per-case results, judge verdicts, human labels |
-| Improvement loop | Diagnosis, review decisions, plans, patch checks, measurements, case closure | Review history, proposed fixes, regression cases |
+| Index and database preparation | Policy loader, summary writer, table setup | Search index, checked summary lines, database tables |
+| Evaluation | Evaluation runner, offline review page | Reports, per-question results, a person's decisions from the review page |
 
 ## Why there are five run options
 
-The [running guide](running.md) offers five starting points because engineers need to check different things.
-Options 1–4 run the answer graph through different callers and hosting. Option 5
-starts a local MCP server that calls policy search and account tools directly.
+The [running guide](running.md) offers five starting points, because engineers need to check
+different things. Options 1–4 run the answer graph through different callers and hosting.
+Option 5 starts a local MCP server that calls policy search and the account tools directly.
 
 | Run option | Why use it? | What actually runs? | Where the data lives |
 | --- | --- | --- | --- |
-| [1. Terminal](running.md#option-1--ask-questions-from-the-terminal) | Try a question or debug the answer code with the least setup. | One local Python command. No HTTP server. | Local Chroma and JSON fixtures by default. Actions require PostgreSQL. |
-| [2. Local web API](running.md#option-2--run-the-web-api-locally) | Test request bodies, API-key failures, rate limits, and approval endpoints. | Local Uvicorn server running FastAPI and the graph. | Local Chroma in 2a; separately running PostgreSQL in 2b. |
-| [3. Docker](running.md#option-3--run-it-in-docker) | Verify that the packaged server works without relying on your Python installation or local index. | The same HTTP server inside a built image. | The image's own Chroma index and fixtures, or separately configured PostgreSQL. |
-| [4. Google Cloud Run](running.md#option-4--run-it-on-google-cloud-run) | Make the packaged API available as a private hosted service. | The Dockerfile-built server hosted by Cloud Run. | The documented deployment uses Cloud SQL for policy chunks, proposals, and history. |
-| [5. Local MCP](running.md#option-5--connect-a-local-mcp-client) | Let another local agent search and call the approved tools. | One stdio server process launched by an MCP client. | Local Chroma and JSON fixtures; PostgreSQL for ticket proposals. |
+| [1. Terminal](running.md#option-1--ask-questions-from-the-terminal) | Try a question, or debug the answering code, with the least setup. | One local Python command. No HTTP server. | Local Chroma and JSON records by default. Ticket requests need PostgreSQL. |
+| [2. Local web API](running.md#option-2--run-the-web-api-locally) | Test request bodies, API-key failures, the request budget and the approval routes. | A local Uvicorn server, running FastAPI and the graph. | Local Chroma in 2a; a separate PostgreSQL in 2b. |
+| [3. Docker](running.md#option-3--run-it-in-docker) | Check that the packaged server works without your Python setup or local index. | The same HTTP server, inside a built image. | The image's own Chroma index and records, or a separate PostgreSQL. |
+| [4. Google Cloud Run](running.md#option-4--run-it-on-google-cloud-run) | Offer the packaged API as a private hosted service. | The server built from the Dockerfile, hosted by Cloud Run. | Cloud SQL holds the policy passages, ticket requests and their history. |
+| [5. Local MCP](running.md#option-5--connect-a-local-mcp-client) | Let a local AI coding tool search the policies and call the allowed tools. | One stdio server process, launched by an MCP client. | Local Chroma and JSON records; PostgreSQL for ticket requests. |
 
 ### Option 1: the terminal calls Python directly
 
-- **Path:** terminal arguments → `cli.py` → `answer_with_trace()` → printed answer and trace.
-- **What it skips:** HTTP routing, the HTTP API-key check, and the HTTP rate limiter.
-- **Normal answering:** the graph gathers evidence and calls the configured model.
-- **Baseline variant:** `--baseline` calls `baseline_extract()` instead of the graph.
-  It extracts text without a model or account tools. This is a comparison for measuring
-  the agent, not a second implementation of the full agent.
-- **Database access:** local Chroma is enough for ordinary questions. Saving, approving,
-  or rejecting an action needs the proposal tables in PostgreSQL, even from the terminal.
+- **Path:** terminal arguments → `cli.py` → `answer_with_trace()` → the printed answer and trace.
+- **What it skips:** HTTP routing, the HTTP API-key check and the HTTP request budget.
+- **Normal answering:** the graph gathers evidence and calls the configured answer model.
+- **Baseline variant:** `--baseline` calls `baseline_extract()` instead of the graph. It extracts
+  text with no model and no account tools. It is a yardstick for measuring DeployDesk, not a
+  second version of it.
+- **Database access:** local Chroma is enough for ordinary questions. Saving, approving or
+  rejecting a ticket request needs the ticket request tables in PostgreSQL, even from the
+  terminal.
 
 ### Option 2: the local API adds HTTP around the same code
 
-- **Path:** an HTTP client → local Uvicorn, normally port 8000 → FastAPI → the answer graph.
+- **Path:** an HTTP client → local Uvicorn, normally on port 8000 → FastAPI → the answer graph.
 - **Option 2a:** uses local Chroma. This is enough to try policy and account questions.
-- **Option 2b:** starts the Compose `db` service and loads PostgreSQL. This exercises the
-  database adapters and saved approval workflow before hosting anything in the cloud.
-- **API behavior:** protected routes check `X-API-Key` and the process-local request counter.
-  `/query` returns the `Answer`; the full internal trace is logged rather than returned as
-  an `AnswerRun`. The CLI prints the trace.
-- **Model requirement:** a local HTTP server does not make model generation offline.
-  Ordinary generated answers still need the configured provider. A health probe or a request
-  that stops at the gate can avoid the model.
+- **Option 2b:** starts the Compose `db` service and loads PostgreSQL. This tests the database
+  code and the approval routes before anything is hosted in the cloud.
+- **API behavior:** protected routes check `X-API-Key` and the request count kept in the process.
+  `/query` returns the `Answer`. The full internal trace goes to the log, not into the reply.
+  The terminal program prints the trace.
+- **Model requirement:** a local HTTP server doesn't make answering work offline. Ordinary
+  answers still need the configured model provider. A health check, or a request that stops at
+  the gate, makes no model call.
 
 ### Option 3: Docker checks the packaged server
 
-- **Path:** an HTTP client → the published local Docker port, normally 8080 → the same FastAPI app.
-- **What the image supplies:** Python, installed dependencies, the package, the synthetic corpus,
-  fixtures, and an index created during the build. The runtime user is not root.
-- **What it does not copy:** your `.env`, your local `.chroma` or `.fastembed` directory, or
-  `improvement_loop/`. Runtime settings and secrets are supplied when the container starts.
-- **Default index:** the build downloads the local embedding model into the image, then creates
-  the Chroma index with that model and the checked summary lines. Runtime queries read the image
-  cache without a download.
-- **PostgreSQL variant:** runs the database separately and points the app at it. Putting the
-  API in Docker does not also put PostgreSQL inside that API container.
-- **Why this option matters:** it catches missing packaged files and dependencies before a
-  cloud deployment. It is not a different answer engine.
+- **Path:** an HTTP client → the published local Docker port, normally 8080 → the same FastAPI
+  app.
+- **What the image holds:** Python, the installed dependencies, the package, the made-up
+  documents and records, and an index created during the build. The server doesn't run as root.
+- **What it leaves out:** your `.env`, and your local `.chroma` or `.fastembed` folder. Settings
+  and secrets arrive when the container starts.
+- **Default index:** the build downloads the bge-small search model into the image. Then it
+  creates the Chroma index with that model and the checked summary lines. Queries read the
+  image's copy of the model, with no download.
+- **PostgreSQL variant:** runs the database on its own, and points the app at it. Putting the API
+  in Docker doesn't put PostgreSQL inside the same container.
+- **Why this option matters:** it catches missing packaged files and dependencies before a cloud
+  deployment. It is not a different way of answering.
 
 ### Option 4: Cloud Run hosts that server privately
 
-- **Path:** an authorized HTTPS client → Cloud Run's access check → FastAPI's API-key check
-  for protected routes → the same answer graph.
+- **Path:** an authorized HTTPS client → Cloud Run's access check → FastAPI's API-key check for
+  protected routes → the same answer graph.
 - **Build:** the documented `--source .` deployment builds from this repository's Dockerfile.
-- **Data:** the deployment selects pgvector in Cloud SQL. The built-in Chroma fallback remains
-  in the image but is not the selected search store. Both stores use the local embedding model.
-- **Database connection:** the configured Cloud SQL attachment and socket-based database URL
-  connect the service to PostgreSQL. The local Cloud SQL proxy is used by setup commands,
-  not by the answer graph as a separate component.
-- **Secrets:** Secret Manager supplies the database URL, model key, and application API key
-  to the deployed service. Cloud hosting adds this configuration mechanism; it does not
-  add another model-planning layer.
-- **Instance limit:** the documented deployment allows one instance because the request
-  counter lives in process memory. Sharing the counter is a prerequisite for scaling that design.
-- **Access:** `/health` skips the application API key, but the private Cloud Run service still
-  requires cloud permission to invoke it. The two access checks are different.
-- **Human-run deployment:** the implementer checks the artifact locally; a person runs the
-  publishing commands. Exact commands remain in the running guide.
+- **Data:** the deployment selects pgvector in Cloud SQL. The image's built-in Chroma index stays
+  in the image, unused. Both stores use the bge-small search model.
+- **Database connection:** the Cloud SQL attachment and a socket-based database URL connect the
+  service to PostgreSQL. Setup commands use the local Cloud SQL proxy; the answer graph doesn't.
+- **Secrets:** Secret Manager supplies the database URL, the model key and the application API
+  key to the deployed service. Hosting adds this way of passing settings, not another layer of
+  answering.
+- **One copy only:** the documented deployment allows one instance, because the request count
+  lives in process memory. Sharing that count would have to come before running more copies.
+- **Access:** `/health` skips the application API key. The private Cloud Run service still needs
+  cloud permission to call it. The two access checks are different.
+- **A person deploys:** the implementer checks the artifact locally, and a person runs the
+  publishing commands. The exact commands are in the running guide.
 
 ### Three choices that should not be confused
 
-- **How to call the app:** terminal or HTTP. Docker and Cloud Run package and host the HTTP option.
-- **Where to search:** Chroma on local disk or pgvector in PostgreSQL. This is independent of
-  how the caller sends the question. Approval storage always uses PostgreSQL.
-- **How to turn text into search vectors:** `EMBEDDINGS=hash` uses a fast stand-in;
-  `EMBEDDINGS=local` uses a cached CPU model. Neither is the external answer-writing model.
-  Loading and querying must use matching embedding settings.
+- **How to call the app:** the terminal or HTTP. Docker and Cloud Run package and host the HTTP
+  option.
+- **Where to search:** Chroma on local disk, or pgvector in PostgreSQL. This doesn't depend on how
+  the question arrives. Ticket requests always use PostgreSQL.
+- **Which search model turns text into numbers:** `EMBEDDINGS=hash` uses the hash search model.
+  `EMBEDDINGS=local` uses the bge-small search model, from a cached copy. Neither is the answer
+  model. Loading and searching must use the same search model.
 
-There is no need for four copies of the component diagram: the next view applies to the
-local API, Docker, and Cloud Run. The CLI reuses its answer, search, tool, and approval code.
+One component diagram is enough: the next view applies to the local API, Docker and Cloud Run.
+The terminal program reuses its answering, search, tool and approval code.
 
 ## Inside the web service — C4 Level 3
 
@@ -403,26 +294,26 @@ title: DeployDesk · C4 Level 3 — Web service components
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 55, "rankSpacing": 105}}}%%
 flowchart TB
-  accDescr: HTTP routes use the answer graph and approval code. The graph uses policy search, read-only account tools, the model client, and proposal storage. The ticket action belongs with approval code. PostgreSQL and the model provider run outside the web service.
+  accDescr: HTTP routes use the answer graph and the approval code. The graph uses policy search, read-only account tools, the model client, and ticket request storage. The ticket action belongs with the approval code. PostgreSQL and the model provider run outside the web service.
   subgraph service ["Web service · one Python process"]
-    routes["<b>HTTP routes and access checks</b><br><i>[Python, FastAPI]</i><br>Checks the API key and rate limit.<br>Handles requests and logs results."]
+    routes["<b>HTTP routes and access checks</b><br><i>[Python, FastAPI]</i><br>Checks the API key and request budget.<br>Handles requests and logs results."]
     agent["<b>Answer graph and answer checks</b><br><i>[Python, LangGraph, Pydantic]</i><br>Selects look-ups, checks citations,<br>then reviews eligible drafts."]
-    proposals["<b>Approval and ticket action</b><br><i>[Python, psycopg, JSON template]</i><br>Saves decisions and action history.<br>Builds only approved ticket results."]
-    search["<b>Policy search</b><br><i>[Python, Chroma / psycopg]</i><br>Embeds queries and ranks chunks.<br>Uses local Chroma or PostgreSQL."]
+    proposals["<b>Approval and ticket action</b><br><i>[Python, psycopg, JSON template]</i><br>Saves decisions and their history.<br>Builds only approved tickets."]
+    search["<b>Policy search</b><br><i>[Python, Chroma / psycopg]</i><br>Embeds queries and ranks passages.<br>Uses local Chroma or PostgreSQL."]
     tools["<b>Read-only account tools</b><br><i>[Python, JSON files]</i><br>Reads invoices and subscriptions.<br>Rejects missing or stale records."]
     client["<b>Model client</b><br><i>[Python, provider SDK]</i><br>Sends prompts to the chosen provider.<br>Returns text and token counts."]
   end
-  database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores actions and history;<br>optionally stores policy chunks.")]
+  database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores ticket requests and history;<br>can also store policy passages.")]
   provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Generates draft text."]]
   routes -- "Runs questions" --> agent
-  routes -- "Decides on actions;<br>reads history" --> proposals
+  routes -- "Approves or rejects;<br>reads history" --> proposals
   agent -- "Requests read-only facts" --> tools
-  agent -- "Saves a pending action" --> proposals
+  agent -- "Saves a ticket request" --> proposals
   agent -- "Requests policy evidence" --> search
   agent -- "Requests draft text" --> client
   client -- "Sends prompts<br><i>[HTTPS]</i>" --> provider
-  proposals -- "Reads and writes action rows<br><i>[SQL]</i>" --> database
-  search -- "Reads chunks if selected<br><i>[SQL]</i>" --> database
+  proposals -- "Reads and writes<br>ticket request rows<br><i>[SQL]</i>" --> database
+  search -- "Reads passages if selected<br><i>[SQL]</i>" --> database
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
   classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
@@ -432,39 +323,38 @@ flowchart TB
   style service fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-This opens the web-service box from Level 2. Blue boxes are code in one Python process;
-arrows between them are Python calls. Only PostgreSQL and the model provider run outside it.
+This opens the web service box from Level 2. The blue boxes are code in one Python process, and
+the arrows between them are Python calls. Only PostgreSQL and the model provider run outside it.
 
 | Component | Where to start reading | What it owns |
 | --- | --- | --- |
-| HTTP routes and access checks | `app.py`, `auth.py`, `obs.py` | Request parsing, shared-key check, request limits, dependency setup, request logs |
-| Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py` | Choosing evidence look-ups, drafting, citation checks, eligible answer reviews, and the final result |
-| Prompt text and rendering | `prompts/*.txt`, `prompting.py` | Packaged model instructions and marker escaping before each model call |
-| Approval and ticket action | `proposals.py`, `audit.py`, approved-action functions in `tools.py` | Saved requests, decisions, ticket results, and action history |
-| Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, candidate retrieval, and ranking |
-| Read-only account tools | Read-only functions in `tools.py` | Invoice and subscription facts from JSON fixtures |
-| Model client | `llm.py`, `request_calls.py` | Provider settings, SDK requests, returned text, and token usage |
+| HTTP routes and access checks | `app.py`, `auth.py`, `obs.py` | Reading requests, the shared-key check, the request budget, wiring the parts together, request logs |
+| Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py` | Choosing look-ups, drafting, citation checks, answer review and the final result |
+| Prompt text and rendering | `prompts/*.txt`, `prompting.py` | The packaged model instructions, and escaping before each model call |
+| Approval and ticket action | `proposals.py`, `audit.py`, the ticket function in `tools.py` | Saved ticket requests, decisions, tickets and their history |
+| Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, finding candidates and ranking them |
+| Read-only account tools | The read-only functions in `tools.py` | Invoice and subscription facts from JSON records |
+| Model client | `llm.py`, `request_calls.py` | Provider settings, SDK requests, returned text and token counts |
 
-- **Components follow responsibilities:** `tools.py` contains both read-only functions and the
-  approved ticket function. The picture places the latter with its approval caller.
-- **The answer checker is inside the graph:** it is not the offline judge in `offline/judge.py`.
-- **Deliberately omitted:** graph step order, retry arrows, individual data files, shared
-  configuration helpers, and the health route's direct store check.
-- **Next zoom:** the graph diagram below shows step order. The worked sequences show individual
-  paths through it. Neither needs to repeat this component map.
+- **Components follow jobs, not files:** `tools.py` holds both the read-only functions and the
+  ticket function. The picture puts the ticket function with the approval code that calls it.
+- **Left out on purpose:** the order of graph steps, retry arrows, single data files, shared
+  settings helpers, and the health route's direct store check.
+- **Next zoom:** the graph diagram below shows the order of steps. The worked questions show
+  single paths through it.
 
-## Running live requests
+## Answering a question
 
-This section expands the web-service components and the answer code reused by the terminal.
-The graph is in [answer.py](../src/deploydesk/answer.py); HTTP and terminal code call it directly.
-File names in sequence diagrams are relative to `src/deploydesk/` unless a package or `src/`
-prefix is shown.
+This section follows one question through the answer graph in
+[answer.py](../src/deploydesk/answer.py). The HTTP routes and the terminal program call the graph
+directly. File names in sequence diagrams are relative to `src/deploydesk/`, unless a package or
+`src/` prefix is shown.
 
 ### Graph steps and routing
 
-Read this single graph from left to right. The top loop gathers evidence; the boxes on the
-right check the result and finish the request. It shows all registered routes in the compiled
-graph, including the unused retrieval route explained below.
+A question enters at `gate` and leaves at `answer returned`. The loop at the top gathers
+evidence, and the boxes on the right check the draft and finish the request. The picture shows
+every route in the code, and a test compares the two.
 
 ```mermaid
 ---
@@ -474,7 +364,7 @@ title: Answer graph — from question to checked answer
 flowchart LR
   %% Review retries and early exits cross other arrows; crossings are not graph steps.
   %% mermaid-c4: allow CROSSING
-  accDescr: The planner selects account reads or policy search, observation counts them and returns to planning, and generation passes a draft to validation. Checked drafts reach review, which can accept, revise, seek more evidence, or refuse.
+  accDescr: The planner selects account reads or policy search. Observation counts them and returns to planning. Generation passes a draft to validation. Checked drafts reach review, which can accept, ask for a revision, ask for more evidence, or decline.
   gate(gate)
   plan(plan)
   act_retrieve(act_retrieve)
@@ -516,160 +406,282 @@ flowchart LR
   class abstain,done ending
 ```
 
-- **Start at `gate`, then follow `plan`:** an ordinary question goes to planning. The planner
-  chooses an account look-up, a policy search, or answer generation.
-- **The top loop:** a completed look-up goes to `observe`, which counts the work and returns
-  to `plan` along the top arrow. The planner reads the collected facts before choosing again.
-- **The right-hand side:** `generate` sends a draft to `validate`. Code checks can return a
-  decision, send it through `abstain`, or request another search. A checked model draft reaches
-  `review`. Review can accept, request one revision, ask for more evidence, or abstain. Early
-  exits reach validation without generating a draft and leave without a review call.
-- **Arrow key:** solid arrows always lead to their destination; dotted arrows are choices
-  made by routing code. Where lines cross, there is no extra step or connection.
-- **Colour key:** blue boxes do look-up or drafting work; amber boxes check requests and
-  results; purple boxes plan and count; green boxes finish the request.
-- **Registered but unused route:** `act_retrieve → validate` is present in the compiled graph,
-  but the current retrieval step never creates the answer that would select it. A retrieval
-  exception propagates to the caller; `act_tool → validate` handles account-tool failures.
-- **What is left out:** calls inside each box, such as model requests and database writes.
-  The worked requests below show those calls in order.
+- **Arrows:** a solid arrow is always taken. A dotted arrow is a choice that code makes. Crossing
+  lines don't connect.
+- **Colours:** purple boxes plan and count. Blue boxes search, read an account or draft. Amber
+  boxes check. Green boxes finish the request.
+- **Left out:** the calls inside each box, such as model requests and database writes. The worked
+  requests below show them in order.
 
 ### What each step decides
 
-| Box | Logic in plain language | Where it goes next |
-| --- | --- | --- |
-| `gate` | Decide whether work should start. Stop blank input and the recognized hostile request patterns. Save a proposal when the user asks for a recognized action, so a person can decide later. | Ordinary question → `plan`; a stopped request or saved proposal → `validate`. |
-| `plan` | Choose the next useful task using Python rules. First do any needed account look-up that has not been completed; otherwise search policy if needed; otherwise draft. Stop further look-ups when the action limit is reached. | `act_tool`, `act_retrieve`, `generate`, or `validate`. |
-| `act_tool` | Read the requested subscription or invoice from the synthetic account files. Keep the facts for the answer. If the read fails, record the failure instead of making up account details. | Success → `observe`; handled failure → `validate`. |
-| `act_retrieve` | Search the policy documents using the planned query. Keep the ranked passages and their ids, so the draft can use them and cite them. | `observe` after the search returns, even if it found no passages. The registered route to `validate` is unused by this step. |
-| `observe` | Count the completed search or account look-up and record why it ran. The facts stay available for the planner's next decision. This box does not call a model. | Back to `plan`. |
-| `generate` | Give the model the question, policy passages, and account facts, then ask for a draft with citations. A requested revision also receives the previous draft and the review observation as data. A model-call failure produces an escalation result. | `validate`. |
-| `validate` | Check the response format and citation ids. Try a permitted response repair when needed. If evidence is missing, request another search while work is still allowed; otherwise record a refusal. A gate stop or tool failure can already supply the result to return. | Retry → `plan`; missing-evidence refusal → `abstain`; checked draft → `review`; code-decided result → `answer returned`. |
-| `review` | If a separate reviewer is configured, ask it to inspect a checked draft against all retrieved chunks and account facts. A second review accepts or refuses; it cannot start a third review. Without reviewer settings, finish the checked answer. A failed review returns the checked draft with a skip marker. | Accepted, reviewer off, or reviewer failed → `answer returned`; first revision → `generate`; first evidence request → `plan`; rejected second look or exhausted budget → `abstain`. |
-| `abstain` | Record what evidence was missing and prepare a refusal, so the caller knows the system could not answer the question. | `answer returned`. |
-| `answer returned` | Finish this graph run. The result may be a cited answer, a refusal or escalation, or a saved proposal id. This is the exit, not another model call or an approval action. | The HTTP caller receives the answer; the CLI also prints the trace. |
+The boxes come in the order that a question meets them. Each one says what the box does, where
+the question goes next and when, and which functions do the work. Python code makes every
+choice. The answer model only writes drafts, and the answer-review model only reads them.
 
-### Rules behind those steps
+#### `gate`: should work start?
 
-- **Gate before paid work:** recognized action requests save a pending proposal before any
-  search, account look-up, or model call. Unknown tool names and encoded action requests stop
-  without creating a proposal. HTTP rejects an empty string during request parsing; the core
-  graph also handles blank input from other callers.
-- **Phrasing matters:** “How do I cancel?” can be a policy question. The write gate matches
-  request patterns rather than rejecting every question containing “cancel” or “refund”.
-- **The runtime planner is Python:** it applies rules to collected state and does not call a
-  planning model. The separate improvement workflow has its own planner and prompts.
-- **Observed account facts guide search:** a question about a customer's current plan can
-  include the plan returned by `get_subscription` in its subsequent policy query.
-- **Allowed reads:** `get_subscription` and `get_invoice` read local JSON. Missing, duplicate,
-  unreadable, or stale records stop the tool path. Staleness is measured against the newest
-  date in the same fixture file, not today's date.
-- **Prompt construction:** `answer.py` selects a file in `prompts/` and prepares any
-  retrieved or tool sections. `prompting.py` loads that file from the installed package,
-  fills its named fields, and escapes ordinary values that imitate section markers.
-  A previous reply added by `_retry_prompt` receives the same escape. This reduces
-  instruction confusion; it does not prove the model will resist every hostile input.
-- **Citation checks:** cited document/chunk pairs must have been retrieved. An answer that
-  does not escalate must carry a citation. Empty retrieval produces a missing-evidence result.
-- **Meaning is a separate question:** these checks do not prove that a cited sentence supports
-  the answer. The offline judge and human labels measure that gap.
-- **Retry keeps useful facts:** a retry clears the draft and policy chunks while retaining
-  completed tool results. It must gather new evidence before drafting again.
-- **Review eligibility:** a grounded draft or model-chosen handoff reaches `review` after the
-  code checks. Gate, tool, parsing, cut-off, deadline, and action-limit decisions finish first.
-  Reviewer settings are read only after an eligible draft reaches that node.
-- **Review failure:** a reviewer setup or call error returns the answer that passed code checks.
-  The trace and request log mark the review skipped and name the error without copying vendor
-  text. If the first review requested a revision, its verdict remains in the trace when the
-  second review fails. A review call refused by the request clock also returns the checked
-  answer, with `request_deadline_exhausted` as its skip reason and no additional review call.
-- **Failure handling differs by dependency:** tool and model errors have graph escalation paths.
-  Retrieval exceptions are not all translated there; the HTTP layer handles selected dependency
-  errors. A diagram connection alone does not mean every exception is caught.
+Code reads the question's wording before any search, account look-up or model call. It looks for
+a request to change an account, such as "please issue a refund". A match saves a ticket request
+for a billing specialist, and the reply gives its id. "How do I cancel?" doesn't match, because it
+can be a policy question. Wording that the rules miss goes on to `plan`. That is safe, because the
+answer model can't change an account.
 
-### Request limits
+The gate also stops three other kinds of question with a handoff, and saves no ticket request.
+These are a blank question, a question that asks for a tool DeployDesk doesn't have, and a
+request for a change hidden in encoded text.
 
-- **Evidence gathering:** at most three completed searches or account look-ups. Core Python
-  callers can choose a smaller `max_steps`; the normal API and CLI use the default.
-- **Model response repair:** `max_parse_attempts` is two by default, including the initial
-  response. That permits one further call to repair that response, not two extra calls.
-- **Cut-off answers:** `llm.py` reads the stop reason even when text is present and raises
-  `LLMTruncationError`. Generation passes it to validation. Validation spends an existing
-  repair call repeating the original prompt with the optional larger reply limit. The answer's
-  repair allowance carries one larger reply per request. Another cut-off reply returns the human
-  handoff with `answer_truncated`, saying the answer was too long to return in full.
-  Unusable completed output still uses `parse_budget_exhausted`. If no repair call remains,
-  the cut-off reply goes straight to that handoff. The graph routes and call ceiling stay the
-  same.
-  Adapters expose their ordinary reply cap. The request recorder rejects a smaller retry
-  cap before the graph starts, even when an injected adapter uses different settings from
-  the environment. Its answer-retry flag is separate from call totals, so a larger review
-  call cannot spend the answer's retry allowance.
-- **A fresh draft has its own repair allowance:** after another evidence search, generation can
-  happen again. There is no promise of one model call per question.
-- **Review limit:** one checked draft may receive a revision or another evidence search. The
-  next checked draft gets the final review. There are at most two review calls and three draft
-  cycles, with at most one repair call per cycle. A revision consumes one of those draft cycles.
+**Where it goes:**
 
-- **Before every model call:** `request_calls.py` checks elapsed time against the configured
-  admission deadline, reserving the timeout for every configured SDK attempt. At graph entry,
-  settings that leave no room for one call raise `ValueError`; HTTP returns 503. Generation
-  and repair share that recorder. Exhaustion goes through
-  `validate → abstain` with `request_deadline_exhausted`, rather than retrying evidence.
-  If the clock refuses a review after a checked draft, review returns that draft and records
-  `request_deadline_exhausted` as a review skip. No review call starts or adds to its count.
-  SDK inactivity timeouts and retry counts are explicit for every model role. This does not
-  interrupt a running call or guarantee a wall-clock completion time; see
-  [ADR-0031](adr/0031-request-time-limits-and-model-call-counts.md).
-- **Accounting:** terminal traces carry draft, repair, and review totals. HTTP attempts and
-  application calls are separate. Tokens cover known usage; unknown calls are counted alongside
-  them. Older saved traces have unknown call counts. The loop preserves the new trace fields.
-  Each of those three totals carries `expanded_reply_calls`, which counts calls using the
-  larger reply limit; older totals keep that count unknown. The reason and count reach eval
-  records and HTTP logs.
+- `plan`:
+  - No rule matched, so the question is an ordinary one.
+- `validate`:
+  - The gate saved a ticket request or stopped the question. Either way, the reply is already
+    written.
 
-### Saved actions and approval
+**Code:** `answer.py`: `_gate_node`, `_route_after_gate`. `tools.py`: `is_state_changing_request`,
+`is_off_allowlist_tool_solicitation`, `decoded_state_change_request`, `select_write_tool_call`.
+`proposals.py`: `create_pending`.
 
-- **Creating:** the graph receives `ProposalStore`, whose request path offers `create_pending()`.
-  The pending row stores the action and arguments; the original request can be in those arguments.
-  The rationale is a fixed sentence.
-- **Deciding:** the API and CLI use `ProposalGovernanceStore` to approve, reject, or read a proposal.
-  `PostgresProposalStore` implements both interfaces and owns the database transactions.
-- **Approving:** the store locks the proposal row, records approval, builds the allowed ticket
-  result, marks execution, and adds the execution event in one transaction.
-- **Repeating:** approving an executed proposal returns its finished state without running it
-  again. Rejecting an already rejected proposal also leaves it unchanged.
-- **Conflicting decisions:** approving a rejected proposal or rejecting an executed one returns
-  HTTP 409. An unknown id returns 404; handled persistence failures return 503.
-- **Audit data:** history contains action, actor, and result metadata. It omits the raw request.
-  The application provides no update/delete path for audit events.
-- **Current scope:** the transaction protects this local fixture action. A future external ticket
-  service would need protection against a repeated external request after a crash; a database
-  row lock alone does not provide that.
-- **Setup belongs elsewhere:** table creation runs before requests through the governance
-  setup command. See [data preparation](#preparing-data-and-starting-the-service).
+#### `plan`: what to do next?
 
-| Current state | Operator decision | Result |
-| --- | --- | --- |
-| `pending` | Approve | `executed`, with approval and execution events |
-| `pending` | Reject | `rejected`, with a rejection event and no ticket action |
-| `executed` | Approve again | Return the existing result |
-| `rejected` | Reject again | Return the existing result |
-| Either final state | Opposite decision | Reject the decision |
+Fixed rules choose the next step. This planner does not call a planning model. The rules run in
+this order:
+
+1. If the question names a customer or invoice id, with a word such as "plan" or "invoice", read
+   that record. Each record is read once.
+2. If no policy search has run yet, search. For a question about a customer's current plan, the
+   plan read in rule 1 joins the search words.
+3. Otherwise, draft.
+
+Rule 1 matches text, not meaning. Any word that starts with `cus_` counts as a customer id, and any
+word that starts with `inv_` counts as an invoice id. A customer id also needs an account word
+anywhere in the question, such as "plan". An invoice id needs an invoice word, such as "payment".
+These words match inside longer words too, so "explanation" counts because it contains "plan".
+Whether the record exists is checked only when `act_tool` reads it.
+
+The planner doesn't judge whether the evidence is good enough. It checks only two facts that
+earlier boxes saved: which records were read (`tool_results`), and whether a search has run
+(`has_retrieved`). `validate` judges the evidence after the draft.
+
+Searches and account look-ups share one limit: three in total for each question. Python callers
+can lower it with `max_steps`; the API and the terminal program use three.
+
+**Where it goes:**
+
+- `act_tool`:
+  - The question names a record that hasn't been read yet (rule 1).
+- `act_retrieve`:
+  - Every named record has been read, and no search has run yet (rule 2).
+- `generate`:
+  - Every named record has been read, and a search has run (rule 3).
+- `validate`:
+  - Rule 1 or 2 applies, but three searches and look-ups have already run. The planner hands off.
+
+**Code:** `answer.py`: `_plan_node`, `_next_tool_call`, `_policy_retrieval_query`,
+`_action_limit_escalation`, `_route_after_plan`. `tools.py`: `select_tool_calls`, with
+`CUSTOMER_ID_PATTERN`, `INVOICE_ID_PATTERN`, `ACCOUNT_TERMS` and `INVOICE_TERMS`.
+
+#### `act_tool`: read an account record
+
+It reads the subscription or invoice that the planner chose, from the made-up account files.
+Only two reads exist, `get_subscription` and `get_invoice`, and neither changes anything. A
+missing, duplicated or unreadable record stops the look-up. So does a stale record: one more than
+90 days older than the newest date in the same file.
+
+**Where it goes:**
+
+- `observe`:
+  - The read worked. Its facts are saved for the planner and the draft.
+- `validate`:
+  - The read failed. The box hands off, so that DeployDesk never makes up account details.
+
+**Code:** `answer.py`: `_act_tool_node`, `_route_after_action`. `tools.py`: `get_subscription`,
+`get_invoice`, `assert_read_only_tool`, `tool_failure_details`.
+
+#### `act_retrieve`: search the policies
+
+It searches the policy documents with the planner's search words. It keeps the passages found,
+with their ids, so that the draft can cite them. It also notes that a search has run, even if
+nothing was found. [How a request ranks those chunks](#how-a-request-ranks-those-chunks) explains
+the ranking.
+
+If the search itself fails, the graph stops, and the caller gets an error instead of an answer.
+Over HTTP, an index that isn't loaded, or whose vectors don't fit the search model, gets a 503
+reply. Any other search error gets a 500 reply.
+
+**Where it goes:**
+
+- `observe`:
+  - The search returned, even with no passages.
+- `validate`:
+  - Never. The arrow exists because this box shares its routing function with `act_tool`, where a
+    failed read uses it.
+
+**Code:** `answer.py`: `_act_retrieve_node`, `_route_after_action`. `retrieve.py`: `retrieve`,
+`retrieval_step`.
+
+#### `observe`: count the work
+
+It adds one to the count of searches and account look-ups. It also records why that step ran: an
+ordinary step, a retry after `validate`, or a request for more evidence from answer review. It
+makes no model call.
+
+**Where it goes:**
+
+- `plan`:
+  - Always. The planner then sees the new facts.
+
+**Code:** `answer.py`: `_observe_node`.
+
+#### `generate`: draft the answer
+
+It fills a prompt file from `prompts/` with the question, the passages found and the account
+facts. The answer model then writes a draft, with citations. For a revision, the prompt also
+holds the earlier draft and the review's critique, as data. A question gets at most three
+drafts, counting revisions.
+
+`prompting.py` escapes any text that imitates a section marker of the prompt. So hostile text in
+a question, a passage or a reply can't open a new section. Repair and review prompts get the same
+escaping. This doesn't prove that the model ignores instructions inside a section.
+
+Before this call, and before every repair or review call, `request_calls.py` checks the time. A
+call starts only if its timeout and retries fit in the time left for the request. The check can't
+stop a call that is already running. Settings that leave no room for even one call fail when the
+request starts, and HTTP replies 503.
+[ADR-0031](adr/0031-request-time-limits-and-model-call-counts.md) explains the time check and the
+call counts.
+
+**Where it goes:**
+
+- `validate`:
+  - The model replied, even if the reply was cut off at its output limit.
+  - The model call failed. The box hands off.
+  - The time check refused the call. `validate` then sends the question to `abstain`.
+
+**Code:** `answer.py`: `_generate_node`, `_build_prompt`, `_build_revise_prompt`.
+`prompting.py`: `render_prompt`. `request_calls.py`: `RequestCalls.generate`.
+
+#### `validate`: check the draft
+
+Code checks the reply; no model judges it here. The reply must use the answer format that the
+prompt asks for. Each citation must name a passage that the search returned. An answer that isn't
+a handoff must cite at least one passage.
+
+If a check fails, the answer model gets a repair call. `max_parse_attempts` is two by default,
+counting the first reply, so each draft gets one repair. A reply cut off at its output limit
+counts as unreadable. Its repair repeats the prompt with a larger output limit, which only one
+call per question can use. If a reply is cut off after that, DeployDesk hands off and says that
+the answer was too long. [ADR-0032](adr/0032-cut-off-replies-and-repair-allowances.md) explains
+cut-off replies and the repair.
+
+These checks do not prove that the cited passages support the answer.
+
+Evidence counts as missing when the search found nothing, or when the repaired reply still has a
+citation problem.
+
+**Where it goes:**
+
+- `review`:
+  - The draft passed every check.
+  - The answer model chose to hand off, and its reply passed the checks.
+- `plan`:
+  - Evidence is missing, and the limits allow another search and another draft. The retry drops
+    the draft and the passages but keeps the account facts, so the planner searches again.
+- `abstain`:
+  - Evidence is missing, and the limit on searches or drafts has been reached.
+  - The time check refused a draft or repair call.
+- `answer returned`:
+  - An earlier box already wrote a handoff: `gate`, `plan` at its limit, `act_tool` after a failed
+    read, or `generate` after a failed model call. `validate` passes it on unchanged.
+  - The reply is still unreadable after its repair, is cut off again, or the repair call failed.
+    `validate` hands off.
+
+**Code:** `answer.py`: `_validate_node`, `_validate_generated_answer`, `_parse_model_answer`,
+`_validate_answer_citations`, `_retry_prompt`, `_validator_retry_state`, `_route_after_validate`.
+
+#### `review`: optional answer review
+
+Answer review is off unless `REVIEWER_MODEL` is set. When it is on, the answer-review model gets
+the question, every passage found, the account facts with their look-up arguments, and the draft.
+It has its own client and its own key. It replies with a verdict: accept, revise or insufficient
+evidence. A critique of limited length comes with the verdict, and so do the passage ids it
+checked. Code checks that the search returned those passages. It doesn't check that the critique
+follows from them. A question gets at most two reviews.
+
+**Where it goes:**
+
+- `answer returned`:
+  - Answer review is off.
+  - The verdict is "accept".
+  - The review failed: the call failed, the reply was unreadable or cited a passage the search
+    didn't return, or the time check refused the call. The checked draft goes out, and the trace
+    marks the review as skipped, with the cause. If it was the second review, the trace also
+    marks the draft `unreviewed_after_revision`, so that it can't read as approved.
+- `generate`:
+  - The first verdict is "revise", and fewer than three drafts have been written. The critique
+    goes to the answer model as data.
+- `plan`:
+  - The first verdict is "insufficient evidence", and the limits allow another search and draft.
+    The planner searches again, as after a retry from `validate`.
+- `abstain`:
+  - The second verdict is anything but "accept".
+  - The first verdict asks for a revision or more evidence, but the limits leave no room for it.
+
+**Code:** `answer.py`: `_review_node`, `_route_after_review`. `reviewer.py`: `review_answer`.
+`config.py`: `configured_reviewer_llm_settings`.
+
+[ADR-0033](adr/0033-standalone-reviewer-and-critique-cap.md) explains what answer review returns.
+[ADR-0034](adr/0034-review-after-code-checks.md) explains its routes and call limits.
+[ADR-0035](adr/0035-deliver-checked-drafts-when-review-fails.md) explains why a checked draft
+still goes out when review fails.
+
+#### `abstain`: decline
+
+It records why DeployDesk can't return a checked answer: evidence is missing or incomplete,
+answer review rejected the draft, or no time is left. Then it declines. The reply always points
+the question to a billing specialist, and sets the handoff flag.
+
+**Where it goes:**
+
+- `answer returned`:
+  - Always.
+
+**Code:** `answer.py`: `_abstain_node`, `_abstention_answer`.
+
+#### `answer returned`: the exit
+
+The run ends here, with a cited answer, a handoff, a handoff with a ticket request's id, or a
+decline. Leaving makes no model call and approves nothing.
+
+**Where it goes:**
+
+- Back to the caller:
+  - Over HTTP, the caller gets the answer, and `obs.py` writes one log line.
+  - The terminal program prints the answer and the trace.
+
+**Code:** `answer.py`: `answer_with_trace`. `app.py`: `post_query`. `obs.py`:
+`log_request_trace`.
 
 ### Returned data and logs
 
-- **`Answer`:** answer text, citations, confidence, escalation flag, and an optional proposal id.
-- **`AnswerRun`:** the internal answer plus its trace. The CLI prints both; HTTP returns the answer.
-- **`AnswerTrace`:** retrieval steps, tool outcomes, iteration causes, validation results,
-  each review verdict with its reason, checked draft, revision choice, cited ids and usage,
-  a skipped-review marker and reason, and the final decision. Evaluation files also retain
-  the exact retrieved text.
-- **`ProposalDetail`:** current proposal and time-ordered audit events, read through the proposal route.
-- **`obs.py`:** records request metadata and trace fields. `LOG_ANSWER_TEXT=true` adds the question
-  and answer; tool argument values are never copied from the trace. This is not
-  an implemented Langfuse service.
-- **Exact field contracts:** live in [schema.py](../src/deploydesk/schema.py), not this page.
+- **`Answer`:** what HTTP returns. It holds the answer text, its citations, a confidence value,
+  the handoff flag (`needs_escalation`), and the ticket request's id if one was saved.
+- **`AnswerRun`:** the answer and its trace together.
+- **`AnswerTrace`:** what happened on the way. It holds the searches, the account look-ups, each
+  retry's cause, the check results, and each review verdict with its reason. It also holds the
+  checked draft, the cited ids, any skipped review with its cause, and the final decision.
+- **Call counts:** the trace counts the draft, repair and review calls, their tokens, and how many
+  used the larger output limit. Older saved traces have none.
+- **Evaluation records:** these keep the call counts and the exact retrieved text of each passage.
+- **`ProposalDetail`:** a ticket request and its history events in time order, read through the
+  `/proposals/` route.
+- **Log line:** `obs.py` writes one JSON line for each HTTP request. It holds the trace's ids,
+  outcomes, counts and decisions, the time taken, and the question's length and a short hash. The
+  question and answer text are added only when `LOG_ANSWER_TEXT=true`. Look-up argument values
+  never reach the log; only their names do.
+- **Exact fields:** [schema.py](../src/deploydesk/schema.py) defines them; this page doesn't repeat
+  them.
 
 ### Worked request 1: a policy answer over HTTP
 
@@ -678,7 +690,7 @@ flowchart LR
 title: Policy question through the HTTP API
 ---
 sequenceDiagram
-  actor User
+  actor Agent as Support agent
   participant Entry as app.py /query + auth.py
   box transparent answer.py graph
     participant gate
@@ -695,90 +707,40 @@ sequenceDiagram
   Note over Retrieve: embeddings.py embeds the query<br/>retrieval/store.py defines the store interface<br/>retrieval/chroma_store.py or<br/>retrieval/pgvector_store.py searches
   Note over generate: prompting.py protects prompt section markers<br/>request_calls.py checks time and counts model calls
 
-  User->>Entry: API key and a refund-policy question
+  Agent->>Entry: API key and a refund-policy question
   Entry->>Entry: check the API key, count the request
   Entry->>gate: question and model client
   gate->>plan: an ordinary question, nothing to approve
   plan->>act_retrieve: no account look-up fits, nothing retrieved yet
   act_retrieve->>Retrieve: policy query and k
-  Retrieve-->>act_retrieve: reranked chunks with ids
-  act_retrieve->>observe: chunks stored
-  observe->>plan: 1 of 3 actions used
-  plan->>generate: evidence is in, nothing left to look up
-  generate->>LLM: question and chunks, each in its own marked-off block
-  LLM-->>generate: JSON answer citing chunk ids
-  generate->>validate: the draft and the chunks it was given
+  Retrieve-->>act_retrieve: reranked passages with ids
+  act_retrieve->>observe: passages stored
+  observe->>plan: 1 of 3 look-ups used
+  plan->>generate: a search has run, no look-up is left
+  generate->>LLM: question and passages, each in its own marked-off block
+  LLM-->>generate: JSON answer citing passage ids
+  generate->>validate: the draft and the passages it was given
   validate->>review: every citation matches a retrieved id
   Note over review: no REVIEWER_MODEL is set in this example
   review-->>Entry: AnswerRun(answered) without a review call
   Entry->>Obs: one JSON log line, text off by default
-  Entry-->>User: answer and citations
+  Entry-->>Agent: answer and citations
 ```
 
 - **Question:** “Can I get a refund after 40 days on a renewal?”
-- **Evidence:** policy chunks only; no account identifier requires an account look-up.
-- **Result:** a valid cited answer from the model. HTTP logs the internal trace and returns `Answer`.
+- **Evidence:** policy passages only. No account id calls for a look-up.
+- **Result:** a valid cited answer from the model. HTTP logs the internal trace, and returns the
+  `Answer`.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → review → END`.
 
-### Worked request 2: a saved action and later approval
-
-```mermaid
----
-title: Save a ticket request, then approve it
----
-sequenceDiagram
-  actor User
-  participant Entry as app.py /query + auth.py
-  box transparent answer.py graph
-    participant gate
-    participant validate
-  end
-  participant Proposals as proposals.py
-  participant Audit as audit.py + PostgreSQL
-  participant Tools as tools.py + fixtures
-
-  User->>Entry: API key and "Please issue a refund for customer cus_acme"
-  Entry->>gate: question with no model client
-  gate->>Proposals: save a pending ticket_create request
-  Proposals->>Audit: add a proposal_created line
-  Audit-->>Proposals: saved history row
-  Proposals-->>gate: proposal id
-  gate->>validate: nothing to check, an answer already exists
-  validate-->>Entry: AnswerRun with needs_escalation carrying the proposal id
-  Entry-->>User: escalation and the pending proposal id
-  User->>Entry: API key, the proposal id, and who is approving
-  Entry->>Proposals: lock the pending row, then approve it
-  Proposals->>Audit: add proposal_approved inside the transaction
-  Proposals->>Tools: ticket_create(the saved arguments)
-  Tools-->>Proposals: fixture result
-  Proposals->>Audit: mark it executed and add a proposal_executed line
-  Proposals-->>Entry: the executed proposal
-  Entry-->>User: executed proposal
-```
-
-- **Question:** “Please issue a refund for customer cus_acme.”
-- **First response:** the id of a pending `ticket_create` request, with escalation. No model call.
-- **Later request:** an operator approves the id. The store records the decision and fixture result.
-- **What actually changes:** proposal status and audit rows. No real refund is issued.
-- **Other outcome:** rejection records the decision without running the ticket function.
-- **Graph path for the initial request:** `gate → validate → END`.
-
-### A local MCP client saves a ticket request
-
-The MCP client calls `ticket_create`. `mcp_server.py` asks `proposals.py` to save a
-pending row and a `proposal_created` audit event, then returns the id. The MCP process
-cannot approve that id. An operator uses the terminal or HTTP approval path shown above.
-Policy search and account reads call the same search and tool functions as the graph;
-their returned text can still influence the client's model.
-
-### Worked request 3: account facts followed by policy search
+### Worked request 2: account facts followed by policy search
 
 ```mermaid
 ---
 title: Account look-up before a policy answer
 ---
 sequenceDiagram
-  actor User
+  actor Agent as Support agent
   participant CLI as deploydesk/cli.py
   box transparent answer.py graph
     participant gate
@@ -790,53 +752,55 @@ sequenceDiagram
     participant validate
     participant review
   end
-  participant Tools as tools.py and fixtures
+  participant Tools as tools.py and its records
   participant Retrieve as retrieve.py
   participant LLM as llm.py LLMClient
 
-  User->>CLI: question naming a customer id
+  Agent->>CLI: question naming a customer id
   CLI->>gate: question and model client
   gate->>plan: an ordinary question, nothing to approve
   plan->>act_tool: get_subscription fits and has not run
   act_tool->>Tools: get_subscription(cus_acme)
-  Tools-->>act_tool: fixture facts, plan is Growth
-  act_tool->>observe: tool result stored
-  observe->>plan: 1 of 3 actions used
-  plan->>act_retrieve: nothing retrieved yet, search using the plan name
+  Tools-->>act_tool: the record's facts, the plan is Growth
+  act_tool->>observe: look-up result stored
+  observe->>plan: 1 of 3 look-ups used
+  plan->>act_retrieve: nothing retrieved yet, search with the plan name
   act_retrieve->>Retrieve: Growth-specific policy query
-  Retrieve-->>act_retrieve: policy chunks with ids
-  act_retrieve->>observe: chunks stored
-  observe->>plan: 2 of 3 actions used
+  Retrieve-->>act_retrieve: policy passages with ids
+  act_retrieve->>observe: passages stored
+  observe->>plan: 2 of 3 look-ups used
   plan->>generate: an account fact and policy text are both in
-  generate->>LLM: prompt carrying chunks and tool results
-  LLM-->>generate: JSON answer citing chunk ids
-  generate->>validate: the draft and the chunks it was given
+  generate->>LLM: prompt with passages and look-up results
+  LLM-->>generate: JSON answer citing passage ids
+  generate->>validate: the draft and the passages it was given
   validate->>review: checked draft and both kinds of evidence
   Note over review: no REVIEWER_MODEL is set in this example
   review-->>CLI: AnswerRun(answered) with both look-ups in the trace
-  CLI-->>User: answer, citations, and trace
+  CLI-->>Agent: answer, citations, and trace
 ```
 
 - **Question:** “Which feature of the current plan for cus_acme provides service-level agreement tracking?”
-- **First look-up:** the subscription fixture says the plan is Growth.
-- **Second look-up:** search includes that observed plan name.
-- **Result:** the model receives both policy text and account facts; the CLI prints the answer and trace.
+- **First look-up:** the subscription record says that the plan is Growth.
+- **Second look-up:** the search includes that plan name.
+- **Result:** the model gets both policy text and account facts. The terminal program prints the
+  answer and the trace.
 - **Graph path:** `gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → generate → validate → review → END`.
-- **Tool-error variant:** a timeout records the failed attempt and skips search and generation.
+- **When the look-up fails:** a timeout records the failed attempt, and skips search and drafting.
   Its path is `gate → plan → act_tool → validate → END`.
 
-### Worked request 4: a retry still finds no evidence
+### Worked request 3: a retry still finds no evidence
 
 This is the smaller, two-search case from the Python regression test in
-[tests/test_answer.py](../tests/test_answer.py). The caller supplies `max_steps=2`,
-`max_parse_attempts=1`, an empty retriever, and a stand-in model. It is not a CLI flag.
+[tests/test_answer.py](../tests/test_answer.py). The caller passes `max_steps=2`,
+`max_parse_attempts=1`, an empty search, and the stand-in answer model. It is not a terminal
+option.
 
 ```mermaid
 ---
-title: Two-search test that finishes with a refusal
+title: Two-search test that ends in a decline
 ---
 sequenceDiagram
-  actor User
+  actor Developer
   participant Caller as Python test caller
   box transparent answer.py graph
     participant gate
@@ -850,54 +814,55 @@ sequenceDiagram
   participant Retrieve as retrieve.py
   participant LLM as llm.py LLMClient
 
-  User->>Caller: a question the corpus does not cover
+  Developer->>Caller: a question the documents do not cover
   Caller->>gate: question and model client
   gate->>plan: an ordinary question, nothing to approve
   plan->>act_retrieve: nothing retrieved yet
   act_retrieve->>Retrieve: policy query and k
-  Retrieve-->>act_retrieve: an empty chunk list
-  act_retrieve->>observe: 1 of 2 actions used
+  Retrieve-->>act_retrieve: an empty list of passages
+  act_retrieve->>observe: 1 of 2 look-ups used
   observe->>plan: still no usable evidence
   plan->>generate: draft from what little there is
-  generate->>LLM: prompt carrying the available chunks
-  LLM-->>generate: an escalation draft with no citations
-  generate->>validate: the draft and the chunks it was given
-  validate->>plan: retrieval is empty, one action left, try again
+  generate->>LLM: prompt with the available passages
+  LLM-->>generate: a handoff draft with no citations
+  generate->>validate: the draft and the passages it was given
+  validate->>plan: nothing found, one look-up left, try again
   plan->>act_retrieve: a retry must fetch something new
   act_retrieve->>Retrieve: second policy query
-  Retrieve-->>act_retrieve: still an empty chunk list
-  act_retrieve->>observe: 2 of 2 actions used
+  Retrieve-->>act_retrieve: still an empty list of passages
+  act_retrieve->>observe: 2 of 2 look-ups used
   observe->>plan: still no usable evidence
   plan->>generate: draft again from what little there is
-  generate->>LLM: prompt carrying the available chunks
-  LLM-->>generate: another escalation draft with no citations
-  generate->>validate: the draft and the chunks it was given
+  generate->>LLM: prompt with the available passages
+  LLM-->>generate: another handoff draft with no citations
+  generate->>validate: the draft and the passages it was given
   validate->>abstain: still unsupported, record what was missing
-  abstain-->>Caller: AnswerRun with abstained and missing evidence
-  Caller-->>User: a refusal, plus a trace you can read
+  abstain-->>Caller: AnswerRun(abstained) with the missing evidence
+  Caller-->>Developer: a decline, and a trace you can read
 ```
 
 - **Question:** “Does DeployDesk sign HIPAA business associate agreements?”
-- **First attempt:** the stand-in produces an answer despite an empty evidence list. Validation
-  records missing evidence and sends the graph back for a search.
-- **Second attempt:** the list is still empty and both allowed searches are used. The graph
-  returns its own refusal instead of the stand-in's text.
-- **Why the test matters:** it asserts a real failure outcome without paying a model or depending
-  on how a particular corpus happens to rank that question.
+- **First attempt:** the stand-in answer model drafts an answer, although no passage was found.
+  Validation records the missing evidence, and sends the graph back to search.
+- **Second attempt:** the search still finds nothing, and both allowed searches are used. The
+  graph declines, instead of returning the stand-in's text.
+- **Why the test matters:** it checks a real failure outcome, without paying for a model and
+  without depending on how the documents happen to rank.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → plan → act_retrieve → observe → plan → generate → validate → abstain → END`.
 
-### Worked request 5: a rejecting reviewer stops the answer
+### Worked request 4: answer review rejects the draft twice
 
 This is the two-review case from [tests/test_answer_review.py](../tests/test_answer_review.py).
-The Python caller supplies one answer client, a separate rejecting reviewer client, and a fixed
-policy passage. The reviewer setting is normally optional; this example injects the client.
+The Python caller passes one answer model client, a separate answer-review client that always
+asks for a revision, and one fixed policy passage. Answer review is normally off; this example
+passes the answer-review client in directly.
 
 ```mermaid
 ---
-title: Two rejected drafts end with a refusal
+title: Two rejected drafts end in a decline
 ---
 sequenceDiagram
-  actor User
+  actor Developer
   participant Caller as Python test caller
   box transparent answer.py graph
     participant gate
@@ -909,222 +874,280 @@ sequenceDiagram
     participant review
     participant abstain
   end
-  participant Retrieve as fixed policy retriever
+  participant Retrieve as fixed policy search
   participant LLM as answer model client
-  participant Reviewer as reviewer model client
-  Note over review: reviewer.py checks verdict fields and cited ids
+  participant Reviewer as answer-review model client
+  Note over review: reviewer.py checks the verdict fields and cited ids
 
-  User->>Caller: a payment-deadline question
+  Developer->>Caller: a payment-deadline question
   Caller->>gate: question and two model clients
   gate->>plan: ordinary question
-  plan->>act_retrieve: seek policy evidence
+  plan->>act_retrieve: look for policy evidence
   act_retrieve->>Retrieve: policy query
-  Retrieve-->>act_retrieve: one policy chunk
-  act_retrieve->>observe: store the chunk
-  observe->>plan: one action used
-  plan->>generate: draft from the chunk
+  Retrieve-->>act_retrieve: one policy passage
+  act_retrieve->>observe: store the passage
+  observe->>plan: one look-up used
+  plan->>generate: draft from the passage
   generate->>LLM: answer prompt
   LLM-->>generate: first cited draft
-  generate->>validate: check format and citation ids
+  generate->>validate: check the format and citation ids
   validate->>review: checked draft
-  review->>Reviewer: draft and all available evidence
-  Reviewer-->>review: revise with a reason
+  review->>Reviewer: the draft and all the evidence
+  Reviewer-->>review: revise, with a reason
   review->>generate: one revision is allowed
   generate->>LLM: evidence, first draft, and critique as data
   LLM-->>generate: second cited draft
   generate->>validate: check the revised draft
   validate->>review: checked revision
-  review->>Reviewer: revised draft and evidence
+  review->>Reviewer: the revised draft and the evidence
   Reviewer-->>review: revise again
   review->>abstain: the second rejection's reason
-  abstain-->>Caller: refusal with both verdicts in the trace
-  Caller-->>User: ask a billing specialist
+  abstain-->>Caller: a decline, with both verdicts in the trace
+  Caller-->>Developer: ask a billing specialist
 ```
 
 - **Question:** “When is payment due?”
-- **Evidence:** one fixed chunk says payment is due in ten days.
-- **Result:** the second rejecting verdict sends the checked revision to `abstain`. The caller
-  receives a refusal and a trace with two reviews, two drafts, and the reviewer's reason.
+- **Evidence:** one fixed passage says that payment is due in ten days.
+- **Result:** the second rejection sends the checked revision to `abstain`. The caller gets a
+  decline, and a trace with two reviews, two drafts and the answer-review model's reason.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → review → generate → validate → review → abstain → END`.
 
-### Answer reviewer in the graph
+## Ticket requests and approval
 
-[`reviewer.py`](../src/deploydesk/reviewer.py) is called by `answer.py` after code validation.
-The call sends the question, all retrieved chunks, tool results with their arguments,
-and the structured draft through the shared prompt-marker escape to a reviewer-only client.
-The client comes from `configured_reviewer_llm_settings()` and `build_llm_client()`.
-`RequestCalls` applies its existing time check and records billed tokens on the separate
-`review` line, including a usable provider reply whose review JSON is rejected afterwards.
+A request for a change, such as a refund, never runs on DeployDesk's own decision. The gate saves
+it as a ticket request. Later, a billing specialist approves or rejects it, from the terminal or
+through the HTTP API.
 
-The returned `ReviewResult` can be saved as JSON. It carries the verdict, capped critique,
-checked chunk ids, per-call usage, and whether the critique was shortened with its original
-character count. Completion logs contain counts and the verdict, without the evidence or
-critique text. Invalid replies raise `ReviewResponseError` inside the module. Provider and
-deadline errors also leave the module. The answer graph returns the checked draft and marks
-review skipped. If the second look fails, the graph returns the checked revision and keeps
-the first rejection. The trace, saved case, and request log set
-`unreviewed_after_revision` so the delivered revision cannot read as reviewer-approved.
-`review_failure_reason` keeps one cause for counting skips, while
-`review_failure_message` keeps the full adapter-written error when available. Other errors
-retain only their type name. Invalid JSON and an invented verdict have separate causes.
-A request-clock refusal uses `request_deadline_exhausted` so request logs can count it
-separately from reviewer faults. A cut-off provider reply raises
-`LLMTruncationError`, retaining available usage without returning a partial verdict or making
-a larger retry.
-The module checks and returns the verdict; `answer.py` chooses the graph route and limits
-the request to two review calls.
-Checking chunk ids proves that they were retrieved, not that the critique follows from them.
-Prompt escaping keeps section markers inside data, not general instruction detection.
-The [response and critique choices](adr/0033-standalone-reviewer-and-critique-cap.md)
-explain what this callable can return. [The reviewer-failure decision](adr/0035-deliver-checked-drafts-when-review-fails.md)
-explains why a checked revision still reaches the caller after a failed second look.
+### Saving a ticket request and deciding on it
 
-## Running evaluations and human review
+- **Saving:** the graph gets a `ProposalStore`, and calls its `create_pending()`. The waiting row
+  holds the action and its arguments, which can include the original request. Its reason is a
+  fixed sentence.
+- **Deciding:** the API and the terminal program use `ProposalGovernanceStore` to approve, reject
+  or read a ticket request. `PostgresProposalStore` implements both, and owns the database
+  transactions.
+- **Approving:** in one database transaction, the store locks the row and records the approval.
+  In the same transaction, it builds the ticket from the JSON template, marks the request
+  executed, and adds the history event.
+- **Repeating:** approving an executed ticket request again returns its finished state, and runs
+  nothing. Rejecting a rejected one also changes nothing.
+- **Conflicting decisions:** approving a rejected request, or rejecting an executed one, returns
+  HTTP 409. An unknown id returns 404. A handled database failure returns 503.
+- **History:** creating a ticket request records the action. An approval or a rejection records
+  the name supplied for the billing specialist, and the result. Running the action records the
+  ticket. No event holds the raw request. The application has no way to change or delete one.
+- **What a crash does today:** the ticket function only fills in a local JSON template, and sends
+  nothing anywhere. If the process crashes, the database undoes the whole approval, and the
+  ticket request stays waiting. Approving it again is safe.
+- **What a real ticket system would add:** it would create the ticket outside the database
+  transaction. A crash after that, but before the database saves the result, would leave the
+  request waiting. Approving it again would then create a second ticket. The ticket system would
+  have to recognize a repeated request, for example by a request id. A row lock can't do that.
+- **Setup comes first:** a separate setup command creates the tables before any request. See
+  [database setup](#database-setup-and-image-startup).
 
-This expands the evaluation command group in Level 2. It runs when no support caller is waiting.
-
-### Three runners, three different kinds of evidence
-
-| Runner | How it gets an answer | What the result tells us |
+| Current state | Billing specialist's decision | Result |
 | --- | --- | --- |
-| `product_mock` | Same graph with a stand-in model | Whether search, tools, traces, and code checks still work |
-| `baseline_extract` | Extracts text directly from retrieved chunks | What the simpler approach achieves without the graph or model |
-| `product_live` | Same graph with the configured paid model | How that model performed on this saved run |
+| `pending` | Approve | `executed`, with approval and execution events |
+| `pending` | Reject | `rejected`, with a rejection event and no ticket |
+| `executed` | Approve again | Returns the existing result |
+| `rejected` | Reject again | Returns the existing result |
+| Either final state | The opposite decision | Refused, with HTTP 409 |
 
-- **Shared code:** `offline/eval.py` imports the answer functions; it does not call the deployed HTTP API.
-- **Default setup:** evaluation refreshes the selected index. `--use-loaded-index` instead checks
-  the stored load record and scores the existing index without replacing it.
-- **Paid runs:** a person selects live mode and supplies prices. The Makefile's `eval-live`
-  target selects local embeddings and Chroma; it is outside `make check`.
-- **Saved evidence first:** per-case JSONL is written before the Markdown report so report-writing
-  failure cannot discard the paid answer records.
-- **Scope of proof:** a passing mock run is not evidence that a real model writes correct answers,
-  and a Python evaluation does not test cloud access controls or network latency.
-- **Questions for human adjudication:** `--adjudicate` explicitly selects question-only rows
-  tagged with `defect_class`, and requires the paid answerer and `--report`. Tags in a labeled
-  dataset do not select a different mode. This mode skips label-based grading and wanted-chunk
-  searches. The saved records contain the answer, full trace, usage, and tool values joined
-  through `offline/evidence.py` from the unchanged fixture snapshot during the run. Their separate
-  report names keep them out of scored regression comparisons. These records await human
-  decisions; the existing offline judge and improvement scanner accept labeled results only.
-- **Interrupted paid runs:** both collection loops carry completed records to the CLI when
-  a later case raises. With `--report`, it saves those records to the chosen JSONL or an
-  `incomplete` filename, logs only the error type, and returns failure. It writes no normal
-  report from an incomplete run. Python callers of `run_evaluations` can catch the public
-  `IncompleteEvalError` to read completed records. This does not recover the failed case
-  or its unknown usage.
-
-### One saved run feeds the later reviews
-
-| Step | Reads | Writes | Main modules |
-| --- | --- | --- | --- |
-| Evaluate | Dataset, selected index, fixtures, configured model or stand-in | Per-case JSONL and optional Markdown report | `offline/eval.py`, `answer.py`, `retrieve.py`, `schema.py` |
-| Collect adjudication answers | Tagged questions, selected index, fixtures, paid answerer | Unscored answer records and runtime report | `offline/eval.py`, `answer.py`, `offline/evidence.py` |
-| Judge saved answers | Exact saved retrieved text and matched fixture records | Model verdicts and a separately priced report | `offline/judge.py`, `offline/cited_chunks.py`, `offline/evidence.py`, `llm.py` |
-| Prepare human review | The saved run and optional judge case ids | Worksheet, blank/carried labels, input hashes, sample ids | `offline/validation.py` |
-| Compare labels | Completed human labels and the matching judge dump | Disagreement counts and rates in the judge report | `offline/validation.py` |
-| Review answers offline | One labeled or question-only run, optional judge records and human decisions | Self-contained HTML; the browser exports separate human decisions | `offline/review_sheet.py`, `review_sheet.html` |
-
-The offline sheet is a separate human reading step, outside the scoring and improvement
-flows. `offline/review_sheet.py` reads the source file once, hashes those bytes, and embeds its
-questions, saved policy text, and saved tool values in `review_sheet.html`. Older missing
-policy or tool text stays missing; the sheet does not join today's fixtures.
-The browser displays one case across three scrolling panes and exports claim support,
-escalation necessity, and a note to a separate JSONL under `evals/adjudications/`.
-Python and browser imports check the source SHA-256 and case ids before accepting decisions.
-No scorer imports this reader or consumes its decision file. Current tool allowlists supply
-the permitted-action text; they do not establish which version produced a historical run.
-See [offline review steps](running.md#test-option-6--review-saved-answers-offline).
-
-The offline judge treats a cut-off verdict as a parse failure and spends its existing repair
-call. Two cut-off replies record `parse_budget_exhausted` with their billed usage, rather
-than `judge_client_error`. The repair instructions name the reply-limit failure. The previous
-response section stays empty because the adapter retained no partial reply. The judge keeps
-its own ordinary reply limit.
-
-### Saved answers become a proposed fix
+### Worked request 5: a ticket request and its approval
 
 ```mermaid
 ---
-title: Saved evidence to a reviewed proposal
+title: Save a ticket request, then approve it
 ---
-flowchart LR
-  accDescr: Saved answers pass through judging, diagnosis and human review before a planner proposes a fix.
-  Results["Per-case results dump"]
-  Judge["Offline judge"]
-  Diagnose["Diagnose saved failures"]
-  Person["Person reviews recommendation"]
-  Planner["Planner proposes fix"]
-  Proposal["JSON and Markdown proposal"]
-  Results --> Judge
-  Results --> Diagnose
-  Judge --> Diagnose
-  Diagnose --> Person
-  Person --> Planner
-  Planner --> Proposal
-  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
-  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
-  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
-  class Judge,Diagnose,Planner container
-  class Results,Proposal datastore
-  class Person person
+sequenceDiagram
+  actor Agent as Support agent
+  actor Specialist as Billing specialist
+  participant Entry as app.py routes + auth.py
+  box transparent answer.py graph
+    participant gate
+    participant validate
+  end
+  participant Store as proposals.py
+  participant Audit as audit.py + PostgreSQL
+  participant Tools as tools.py + its records
+
+  Agent->>Entry: /query, API key and "Please issue a refund for customer cus_acme"
+  Entry->>gate: question with no model client
+  gate->>Store: save a waiting ticket_create request
+  Store->>Audit: add a proposal_created event
+  Audit-->>Store: saved history row
+  Store-->>gate: the ticket request's id
+  gate->>validate: nothing to check, the result already exists
+  validate-->>Entry: AnswerRun with needs_escalation and the id
+  Entry-->>Agent: a handoff and the ticket request's id
+  Specialist->>Entry: approve route, API key, the id and their name
+  Entry->>Store: lock the waiting row, then approve it
+  Store->>Audit: add proposal_approved inside the transaction
+  Store->>Tools: ticket_create(the saved arguments)
+  Tools-->>Store: the ticket from the template
+  Store->>Audit: mark it executed and add a proposal_executed event
+  Store-->>Entry: the executed ticket request
+  Entry-->>Specialist: the executed ticket request
 ```
 
-The offline judge and diagnosis both read the saved answer evidence; the arrows show review order.
-The proposal stops for a person's plan approval before an implementer writes code.
-The separate improvement section below covers implementation, measurement, and closure.
+- **Question:** “Please issue a refund for customer cus_acme.”
+- **First response:** the id of a waiting `ticket_create` request, and a handoff. No model call.
+- **Later request:** a billing specialist approves the id. The store records the decision and the
+  ticket.
+- **What actually changes:** the ticket request's status and its history rows. No real refund is
+  issued.
+- **Other outcome:** a rejection records the decision without running the ticket function.
+- **Graph path for the initial request:** `gate → validate → END`.
 
-### What an evaluation record keeps
+## Running evaluations
 
-- **Answer evidence:** original question, answer, citations, exact retrieved text, tool trace,
-  validation outcome, and escalation reason.
-- **Search measurement:** candidate-pool ranks and wanted-chunk positions, including chunks
-  outside the final answer window.
-- **Run identity:** dataset, embedding mode/model, answer window, candidate count, load details,
-  Git commit, working-tree state, and timestamp.
-- **Cost:** provider token totals and the supplied prices for live runs. Judge cost stays separate.
-- **Comparison:** a later report uses the earlier paired results to count rank movement and
-  changed cases. Saved scores remain in `evals/reports/`, not copied into this guide.
+An evaluation runs every question in a question set through DeployDesk, and code scores each answer
+against its answer key. These commands run on their own, never inside a support request.
 
-### What the judge and human reviewer do
+### How an evaluation run works
 
-- **The judge does not rerun the graph or tools.** `offline/cited_chunks.py` prefers saved policy text;
-  older records fall back to the corpus. `offline/evidence.py` resolves successful tool arguments
-  against the supplied fixture snapshot without executing a tool.
-- **Three model questions:** should the answer escalate, does retrieved policy text support it,
-  and do the account facts support it? Citation membership alone does not answer these questions.
-- **Failures remain visible:** judge output records incomplete verdicts and sample coverage.
-  Repeated early provider failures can stop the run instead of spending the remaining budget.
-- **Human sample:** failed cases and cases with tool calls are included, then seeded selection
-  fills the 25-case sample. Extra code-versus-judge disagreements can be reviewed separately.
-- **Unbiased worksheet:** it shows the question, answer, policy text, and tool facts while hiding
-  dataset decisions, judge verdicts, prior pass/fail results, and selection reasons.
-- **Label handling:** sampling can carry earlier escalation labels within the matching dated
-  label file; it refuses to overwrite completed evidence decisions. It does not invent a
-  cross-date label history.
-- **Published rates:** completed human labels supply the three disagreement rates. Additional
-  audit cases are listed separately. Saved input hashes tie the comparison to its actual files.
-- **Re-running a judge:** refreshing the recorded judge hash checks labelled ids and preserves
-  the human decisions; it does not relabel answers.
+```mermaid
+---
+title: One evaluation run
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 70, "rankSpacing": 70}}}%%
+flowchart TB
+  accDescr: A developer runs the evaluation command. It prepares the index, measures search, answers every question with each selected runner, and scores each answer against its answer key. With the report option, it saves per-question results first, then a report that compares them with the earlier run.
+  developer(["<b>Developer</b><br><i>[Person]</i>"])
+  dataset[("<b>Question set</b><br>evals/datasets/")]
+  prep["<b>1. Prepare the index</b><br>Reload it, or check<br>its load record"]
+  rank["<b>2. Measure search</b><br>Where each wanted<br>passage ranks"]
+  answer["<b>3. Answer each question</b><br>Once for each<br>selected runner"]
+  provider[["<b>Model provider</b><br>product_live only"]]
+  score["<b>4. Score each answer</b><br>Against its answer key"]
+  results[("<b>5. Per-question JSONL</b><br>evals/results/")]
+  report[("<b>6. Markdown report</b><br>evals/reports/")]
+  earlier[("<b>Earlier run's JSONL</b><br>evals/results/")]
+  developer -- "python3 -m src.eval" --> prep
+  prep --> rank
+  rank --> answer
+  answer --> score
+  dataset -- "questions" --> answer
+  dataset -- "answer keys" --> score
+  answer -. "paid runs" .-> provider
+  score -- "with --report" --> results
+  results --> report
+  earlier -- "compared with" --> report
+  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
+  class developer person
+  class prep,rank,answer,score container
+  class dataset,results,report,earlier datastore
+  class provider external
+```
+
+1. **Prepare the index:** by default, evaluation refreshes the selected index from the policy
+   documents. With `--use-loaded-index`, it keeps the index already loaded. First it checks the
+   load record: the search model and its mode must match today's settings.
+2. **Measure search:** for each question, it records where each wanted passage ranks among the
+   candidates. That includes passages ranked too low for the answer model to see.
+3. **Answer each question:** each selected runner answers every question. `offline/eval.py`
+   imports the answering code; it doesn't call the deployed HTTP API. The table below compares the
+   three runners.
+4. **Score each answer:** code compares each answer with its answer key. The scores cover the
+   passages found and cited, the look-ups and the handoff, plus cost and time. The command prints
+   them as a table.
+5. **Save the answers:** with `--report`, the per-question JSONL file is written first, so a failed
+   report can't lose paid answers. Each record keeps the question, the answer and its citations. It
+   also keeps the exact retrieved text, the look-up trace, the check result, the handoff reason and
+   the token counts.
+6. **Write the report:** a later report uses the earlier paired results to count rank movement and
+   changed cases. It reads the JSONL file of the latest earlier report of the same kind, paid or
+   free. The report also lists the run details: the question set, the search settings, the Git
+   commit, the working-tree state and the time.
+
+| Runner | How it gets an answer | What the result tells us |
+| --- | --- | --- |
+| `product_mock` | Same graph with the stand-in answer model | Whether search, tools, traces and the code checks still work |
+| `baseline_extract` | Extracts text directly from retrieved chunks | What the simpler approach achieves without the graph or a model |
+| `product_live` | Same graph with the configured paid model | How that model did on this saved run |
+
+- **Free by default:** without `--runner`, a run uses `product_mock` and `baseline_extract`. Only
+  `product_live` calls the model provider.
+- **Paid runs:** a person selects `product_live` and supplies the prices. It needs the bge-small
+  search model. `make eval-live` selects it, with Chroma. `make check` never runs a paid run.
+- **What a run proves:** a passing stand-in run doesn't show that a real model writes correct
+  answers. An evaluation calls Python directly, so it doesn't test cloud access or network delay.
+- **A paid run that fails partway:** with `--report`, the finished answers are saved to the chosen
+  file, or to a file named `incomplete`. No report is written, and the command exits with a
+  failure. The failed question and its token counts are lost.
+
+### Reading saved answers offline
+
+```mermaid
+---
+title: Reading saved answers offline
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
+flowchart LR
+  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file.
+  tagged[("<b>New questions</b><br>No answer key yet")]
+  adjudicate["<b>src.eval --adjudicate</b><br>Paid answer model,<br>no scores"]
+  unscored[("<b>Unscored run</b><br>Its own report name")]
+  scored[("<b>Scored run</b><br>Per-question JSONL")]
+  sheet["<b>review_sheet.py</b><br>Hashes the run file<br>and builds the page"]
+  page["<b>review_sheet.html</b><br>Opens in a browser"]
+  person(["<b>Person</b><br><i>[Person]</i><br>Reads each answer"])
+  decisions[("<b>Decisions</b><br>evals/adjudications/")]
+  tagged --> adjudicate
+  adjudicate --> unscored
+  unscored --> sheet
+  scored --> sheet
+  sheet --> page
+  person -- "records decisions" --> page
+  page -- "exports" --> decisions
+  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  class person person
+  class adjudicate,sheet,page container
+  class tagged,unscored,scored,decisions datastore
+```
+
+- **New questions without an answer key:** `--adjudicate` answers questions tagged with
+  `defect_class`, with the paid answer model, for a person to read. It needs `--report`, and scores
+  nothing. Its records hold the answer, the full trace, the token counts and the look-up values,
+  which `offline/evidence.py` joins in. They get their own report names, so they stay out of scored
+  comparisons.
+- **The page:** `offline/review_sheet.py` reads one saved run, scored or unscored, and hashes the
+  file. It puts the questions, the saved policy text and the saved look-up values into
+  `review_sheet.html`. If an older run lacks that text, the page shows it as missing; it doesn't
+  fill it in from today's records.
+- **The person's decisions:** for each question, the person records whether the policy text
+  supports the answer, whether a handoff was needed, and a note. The browser exports them to a
+  JSONL file under `evals/adjudications/`. No scoring code reads that file.
+- **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
+  ids before they accept decisions.
+- **Limit:** the page lists today's allowed tools, so it doesn't show which version produced an old
+  run.
+- **How to run it:** [offline review steps](running.md#test-option-6--review-saved-answers-offline).
 
 ### Worked evaluation: score the already loaded index
 
 ```mermaid
 ---
-title: Score an index and preserve the evidence
+title: Score an index and keep the evidence
 ---
 sequenceDiagram
   actor Developer
   participant Eval as offline/eval.py
   participant Store as selected index and load record
   participant Agent as answer.py in the eval process
-  participant Model as configured live provider
+  participant Model as configured paid provider
   participant Files as results and reports
-  Note over Eval,Files: schema.py defines saved records<br/>offline/judge.py and offline/validation.py later read these files<br/>offline/cited_chunks.py and offline/evidence.py supply their saved facts<br/>offline/review_sheet.py embeds evidence for offline human reading
+  Note over Eval,Files: schema.py defines saved records<br/>offline/evidence.py matches saved look-ups with account records<br/>offline/review_sheet.py later shows these files to a person
   Developer->>Eval: select product_live and use-loaded-index
   Eval->>Store: check embedding settings against the saved load
   Store-->>Eval: matching load details
-  Eval->>Agent: run one dataset question
+  Eval->>Agent: run one question from the question set
   Agent->>Store: retrieve policy evidence
   Agent->>Model: draft from gathered evidence
   Model-->>Agent: response and token counts
@@ -1134,170 +1157,76 @@ sequenceDiagram
 ```
 
 - **Starting point:** an engineer has loaded the index whose ranking they want to measure.
-- **Chosen path:** live evaluation with `--use-loaded-index`; this is deliberately different
-  from the default reload path.
-- **One case shown:** a policy question that needs one model draft. The runner repeats the
-  process across its dataset; graph retries can add calls within a case.
-- **Next reader:** the saved-answer judge reads that JSONL rather than buying the same answers again.
-- **Offline reading:** the human sheet can read the same run and optional stored judge
-  reasoning. Its browser export names the source hash and case id; replay against a
-  changed run stops before applying any decisions.
-- **How to run it:** [Evaluation options](running.md#test-option-4--quality-scores-with-a-real-model)
-  and [loaded-index comparisons](running.md#using-one-line-chunk-summaries).
-
-## Running the self-improvement loop
-
-This expands the improvement command group in Level 2. It consumes the saved evaluation
-and judge files described above; it does not run inside a support request.
-
-- **Package:** `improvement_loop/` imports `deploydesk`; imports never go the other way.
-- **Execution:** a sequence of commands with human review between stages. There is no worker
-  polling a queue or automatic model-driven code deployment.
-- **Two meanings of proposal:** a billing action lives in PostgreSQL; a proposed code fix lives
-  in the improvement files. They have different callers, records, and approval steps.
-- **Two meanings of planner:** `answer.py` plans evidence look-ups with Python rules. The
-  offline planner prepares a code-change plan and implementer instructions for human review.
-- **Own checks:** `make improvement-check` runs this package's lint, types, tests, and closed-case
-  regression. The repository CI runs it alongside the agent's separate `make check`.
-
-### From a failure to a measured fix
-
-| Stage | Work and human decision | Saved result |
-| --- | --- | --- |
-| Diagnose and scan | Read the saved checks and judge verdicts; classify the failure. | Diagnosis and a review worksheet |
-| Decide | A person approves or rejects the recommendation. | A dated decision event |
-| Plan | A planner supplies the change kind, exact implementer prompt, and expected metric movement. | JSON and Markdown plan files |
-| Approve plan | A person accepts the plan or sends it back. | Approval or rejection event |
-| Brief and implement | Create a clean fix branch and approved brief; implementer changes code and runs checks. | Uncommitted patch on the fix branch |
-| Check returned work | Reject protected-file edits and invalid branch state; record the patch and `make check` result. | Implemented event and patch details |
-| Measure | Compare two full saved runs of the fixed comparison set and run free regression. | Six rates, changed cases, and predicted-versus-observed movement |
-| Close or replan | Require the corrected case to pass; answer-meaning cases also need the paid loop judge. | Closed regression label or another plan |
-
-### Records and the commands that own them
-
-- **`diagnose.py`:** assigns failure classes from saved data without a model or tool call.
-- **`improve scan` / `decide`:** write and read review worksheets. Only the decision fields are
-  accepted back; displayed evidence is not treated as editable source data.
-- **`improve plan` / `approve-plan`:** save the planner's exact instruction and the person's
-  decision before implementation starts. Rejected plans stay in the history.
-- **`improve brief` / `ingest`:** create the fix branch and check its returned patch. Protected
-  paths include evaluation inputs, saved results, human labels, and improvement history.
-  The commands do not commit or merge.
-- **`improve measure`:** compares complete before-and-after runs on the unchanged 53-case
-  `evals/datasets/comparison_53.jsonl`. Agent evaluations use the growing
-  `evals/datasets/ring1_cases.jsonl`; the regression dataset is kept separate.
-- **`improve close`:** records a corrected case in `improvement_loop/data/regression_cases.jsonl`.
-  An answer-meaning case first writes a pending input for a human-run live evaluation and
-  `improvement_loop.judge`; the latter adds the reviewer's required-answer check to the base judge.
-- **`improve view` / `next`:** rebuild readable case views and identify who needs to act next.
-- **Current files:** `improvement_loop/data/loop/events.jsonl` stores dated events; `cases.jsonl`
-  and `cases.md` are rebuilt views. Plans live in `improvement_loop/data/proposals/`.
-- **Scratch work:** `IMPROVEMENT_LOOP_DIR` moves working files outside the repository; the Git
-  branch still belongs to this repository. Details stay in the running guide.
-- **Re-test calculations:** `retest.py` reads saved runs and calculates frozen-case rates
-  and changed case outcomes for `improve measure`.
-
-### Worked improvement: correct a renewal-refund answer
-
-```mermaid
----
-title: A reviewed fix for a saved refund-answer failure
----
-sequenceDiagram
-  actor Person
-  participant Planner
-  participant Implementer
-  participant Evidence as paid live run + agent judge
-  participant LoopJudge as improvement_loop/judge.py
-  participant Files as loop and eval files
-  Note over Person,Files: improvement_loop/improve.py runs the reviewed commands<br/>improvement_loop/diagnose.py classifies failures<br/>improvement_loop/proposals.py checks plans<br/>improvement_loop/artifacts.py checks returned patch paths
-
-  Note over Files: improvement_loop/config.py selects the work directory<br/>improvement_loop/schema.py defines the saved records<br/>improvement_loop/retest.py calculates rates and case changes
-  Note over Evidence,Files: a saved paid live run and its judge run already exist
-  Person->>Files: scan and diagnose saved evidence as unsupported answer
-  Files->>Person: worksheet with the recommended change
-  Person->>Planner: approve the recommendation, ask for a plan
-  Planner->>Files: words-only plan - state the 14-day refund window
-  Person->>Implementer: approve the plan, hand over the fix branch
-  Implementer->>Files: retrieval + wording change on fix/renewal-refund-window
-  Person->>Evidence: ingest the patch, run before-and-after on the frozen 53
-  Evidence->>Files: case now passes, answer_groundedness rose as predicted
-  Person->>LoopJudge: answer-meaning case - check sentence and answer support
-  LoopJudge->>Files: sentence met, policy text supported, no tool call
-  Person->>Files: close appends the case + sentence to regression_cases.jsonl
-  Note over Files: make improvement-check re-runs it<br/>with the stand-in model
-```
-
-- **Saved failure:** the answer says renewal charges cannot be refunded, although the saved
-  policy evidence gives a 14-day window. This is an illustrative case, not a new measured result.
-- **First decision:** a person agrees that the saved failure is worth fixing.
-- **Second decision:** the person approves a concrete plan and its expected measurement before
-  the implementer changes the answer code.
-- **Measurement:** a person produces the paid comparison runs. The command compares their saved
-  results; it does not launch those paid runs by itself.
-- **Meaning check:** the loop judge checks that the recorded answer meets the reviewer's
-  required statement about the 14-day window. It also saves the base judge's verdicts
-  on whether the policy text and tool result support the answer. The close requires each
-  verdict to be `supported` or `not_applicable`.
-- **Later regression:** the free stand-in run checks the saved labels and mechanics. It does
-  not prove that a live model will keep producing the corrected wording.
-- **Failure or rejection:** the case stops or returns for another plan. Those branches are
-  described in the stage table rather than folded into the example sequence.
-- **How to run it:** [Improvement workflow](running.md#the-self-improvement-loop).
+- **Chosen path:** a paid evaluation with `--use-loaded-index`. This differs on purpose from the
+  default path, which reloads the index.
+- **One case shown:** a policy question that needs one model draft. The runner repeats this for
+  every question in the set. Graph retries can add calls within one question.
+- **Next reader:** a person can open the same JSONL file on the offline review page, without
+  paying for the answers again. Its browser export names the run file's hash and the question
+  id. Replaying decisions against a changed run stops before applying any of them.
+- **How to run it:** [evaluation options](running.md#test-option-4--quality-scores-with-a-real-model)
+  and [comparisons of a loaded index](running.md#using-one-line-chunk-summaries).
 
 ## Preparing data and starting the service
 
-This expands the preparation command group and service startup from Level 2. Loading the
-corpus happens before questions; a request searches the prepared index instead of rebuilding it.
+This section opens the preparation command group and the service startup from Level 2. Loading
+the documents happens before any question. A request searches the prepared index, and never
+rebuilds it.
 
 ### Policy documents become a search index
 
-- **Inputs:** synthetic documents in `data/corpus/`, document replacement metadata, and optional
-  checked summary lines from `data/chunk-summaries.jsonl`.
-- **Loader:** `ingest.py` reads documents, splits chunks, checks any summary file, embeds the
-  search text, writes the selected store, and records the completed load.
-- **Embeddings:** hash mode needs no download. Local mode uses FastEmbed with a cached ONNX model;
-  ingestion may download it, but request-time embedding requires the cache to be present.
-- **Store implementations:** the loader writes Chroma or PostgreSQL. Both expose the retrieval
-  types in `retrieval/store.py`; changing store selection does not create another answer path.
-- **Replacement labels:** every chunk keeps `status` and `replaced_by`. Every load creates
-  those two columns in the PostgreSQL search table.
-- **Load identity:** mode, model, time, optional summary file, and hash are recorded beside the
+- **Inputs:** the made-up documents in `data/corpus/`, the replacement details for each document,
+  and optional checked summary lines from `data/chunk-summaries.jsonl`.
+- **Loader:** `ingest.py` reads the documents and splits them into passages. It checks any summary
+  file, turns the search text into numbers, writes the selected store and records the finished
+  load.
+- **Search models:** the hash search model needs no download. The bge-small search model runs
+  through FastEmbed, from a cached ONNX file. Loading may download it, but a request needs the
+  cached copy.
+- **Two stores:** the loader writes Chroma or PostgreSQL. Both offer the search types in
+  `retrieval/store.py`, so changing the store doesn't create another way of answering.
+- **Replacement fields:** every passage keeps `status` and `replaced_by`. Every load creates those
+  two columns in the PostgreSQL search table.
+- **Load record:** the mode, model, time, optional summary file and its hash are saved beside the
   Chroma index or in the PostgreSQL one-row load table.
-- **Matching settings:** a change of embedding mode/model requires a matching new index and
-  request-time configuration. A local PostgreSQL load must also use the current checked summary
-  file. The Chroma files on two machines are not automatically shared.
+- **Matching settings:** a new search model needs a new index, and the same setting at request
+  time. With PostgreSQL and the bge-small search model, the readiness check also requires the
+  current hash of the adopted summary file. Chroma files are not shared between machines.
 
 ### How a request ranks those chunks
 
-- **Retrieve candidates:** embed the question and ask the selected store for more candidates
-  than the final answer window needs.
-- **Combine two rankings:** rank candidates by vector distance and by rarity-weighted word
-  overlap, then combine their positions. Raw vector and word scores are not added together.
-- **Prefer current policy:** move a replaced chunk down when a chunk from its replacement is
-  also present among the candidates. Save the earlier combined position as `base_rank`.
-- **Return the answer window:** send the top selected chunks to the graph and retain their ids
-  for citation checks. Evaluation can separately record the full candidate pool.
-- **Why measure again:** corpus changes, embedding changes, and summary changes can all alter
-  ranking. Past scores do not establish the quality of the next index.
+- **Find candidates:** turn the question into numbers, and ask the selected store for more
+  candidates than the answer window needs.
+- **Combine two rankings:** rank the candidates by meaning, and by rare shared words. Then combine
+  their positions. The raw scores are never added together.
+- **Prefer current policy:** check whether a replaced passage and a passage from its replacement
+  are both among the candidates. If so, move the replaced passage after every passage that hasn't
+  been replaced. Several moved passages keep their order among themselves. Save each one's earlier
+  combined position as `base_rank`. A replaced passage whose replacement isn't among the
+  candidates isn't moved.
+- **Return the answer window:** send the top passages to the graph, and keep their ids for the
+  citation checks. Evaluation can also record the full list of candidates.
+- **Why measure again:** changing the documents, the search model or the summaries can all change
+  the ranking. Past scores don't show the quality of the next index.
 
 ### Summary writing is a separate paid job
 
-- **Writer:** `offline/chunk_summaries.py` sends the whole source document and selected chunk to the
-  configured model to obtain one short summary line.
-- **Human decision:** the writer requires explicit confirmation before paid calls. The loader
-  imports no model client and does not generate these lines during ingestion.
-- **Restart:** each completed call is checkpointed to a `.partial` file. Restart checks the
-  model and full-corpus hash before reusing completed work.
-- **Cut-off summary:** the writer repeats the original prompt once with the configured larger
-  reply limit. If that call also fails, the writer stops and keeps completed chunks.
-  The paid-call preview reports both ordinary calls and the maximum with retries.
-- **Final file:** replace the adopted output only after every chunk succeeds. Each line has a
-  chunk-text hash; `chunk_summary_file.py` checks that the file covers the current chunks.
+- **Writer:** `offline/chunk_summaries.py` sends the whole source document and one passage to the
+  configured model, and gets back one short summary line.
+- **A person decides:** the writer asks for confirmation before any paid call. The loader uses no
+  model client, and doesn't write these lines while loading.
+- **Restart:** each finished call is saved to a `.partial` file. Restart checks the model and
+  full-corpus hash before reusing completed work.
+- **Cut-off summary:** the writer repeats the prompt once, with the larger output limit. If that
+  call also fails, the writer stops, and keeps the passages already done. The cost preview shows
+  both the ordinary number of calls and the most it could take with retries.
+- **Final file:** the writer replaces the adopted file only after every passage succeeds. Each
+  line carries a hash of its passage text. `chunk_summary_file.py` checks that the file covers
+  the current passages.
 - **Default use:** local-embedding loads use the adopted lines unless disabled. Hash-mode loads
   stay plain unless a summary file is explicitly selected.
-- **Effect on search:** a checked line is placed before the chunk for embedding and stored word
-  search. The exact prefixed text is saved in later evaluation evidence.
+- **Effect on search:** a checked line goes before its passage, both for the search model and for
+  the stored word search. Later evaluation evidence saves the exact text with its line.
 
 ### Worked preparation: write, load, then measure summaries
 
@@ -1313,34 +1242,35 @@ sequenceDiagram
   participant Ingest as ingest.py
   participant Eval as offline/eval.py
 
-  Dev->>Writer: confirm one paid call per current chunk
-  Writer->>Model: whole document and selected chunk
+  Dev->>Writer: confirm one paid call per current passage
+  Writer->>Model: whole document and one passage
   Model-->>Writer: one summary line
-  Writer->>Files: checkpoint each completed paid call with the full-corpus hash
-  Writer->>Files: replace final file after every chunk succeeds
-  Dev->>Ingest: run a local-embedding load for either store
+  Writer->>Files: save each finished paid call with the full-corpus hash
+  Writer->>Files: replace the final file after every passage succeeds
+  Dev->>Ingest: load either store with the bge-small search model
   Note over Ingest: chunk_summary_file.py<br/>checks coverage and hashes
-  Ingest->>Files: read checked lines and write chunks plus a load record
+  Ingest->>Files: read the checked lines, write passages and a load record
   Dev->>Eval: score the loaded index
-  Eval->>Files: check mode and model, then write rank evidence with exact retrieved text
+  Eval->>Files: check mode and model, then save ranks with the exact retrieved text
 ```
 
-- **First:** the person counts and confirms the paid summary work.
-- **Then:** ingestion checks hashes and loads either store using matching local embeddings.
-- **Finally:** evaluation selects `--use-loaded-index` to measure those exact chunks and save
-  rank evidence. A plain comparison load uses the documented opt-out for summaries.
-- **Commands:** [Summary workflow](running.md#using-one-line-chunk-summaries).
+- **First:** a person counts the paid summary calls, and confirms them.
+- **Then:** loading checks the hashes, and fills either store with the bge-small search model.
+- **Finally:** evaluation uses `--use-loaded-index` to measure those exact passages, and saves the
+  ranks. A plain comparison load turns the summaries off, as documented.
+- **Commands:** [the summary workflow](running.md#using-one-line-chunk-summaries).
 
 ### Database setup and image startup
 
-- **Governance setup:** `governance.py` invokes the proposal/audit schema setup before saving an
-  action. Request handling does not create those tables.
-- **Search loading:** ingestion replaces the policy contents; it is not a harmless readiness probe.
-- **Image build:** installs the package, downloads the local embedding model to
-  `/app/.fastembed`, and creates the image-local Chroma index with that model and the checked
-  summary lines. A later process starts the API; building the image does not start a server.
-- **Cloud preparation:** a person loads Cloud SQL through the local proxy. Deploying code does
-  not automatically load the policy documents into the selected PostgreSQL database.
+- **Table setup:** `governance.py` creates the ticket request and history tables before any
+  ticket request is saved. Handling a request never creates them.
+- **Loading the index:** loading replaces the policy contents. It is not a harmless readiness
+  check.
+- **Image build:** installs the package, and downloads the bge-small search model to
+  `/app/.fastembed`. Then it creates the image's Chroma index with that model and the checked
+  summary lines. A later process starts the API; building the image starts no server.
+- **Cloud preparation:** a person loads Cloud SQL through the local proxy. Deploying the code
+  doesn't load the policy documents into the selected PostgreSQL database.
 
 ### Worked startup: build once, then start the server
 
@@ -1354,22 +1284,23 @@ sequenceDiagram
   participant Image as application image
   participant Runtime as Docker or Cloud Run
   participant API as Uvicorn and FastAPI
-  Note over Developer: governance.py creates action tables before use
+  Note over Developer: governance.py creates the ticket request tables before use
   Developer->>Build: build from the Dockerfile
-  Build->>Image: copy src and synthetic data, install package
-  Build->>Image: download the local embedding model into its runtime cache
-  Build->>Image: create the local Chroma index with that model and summary lines
+  Build->>Image: copy src and the made-up data, install the package
+  Build->>Image: download the bge-small search model into its cache
+  Build->>Image: create the local Chroma index with that model and the summary lines
   Build-->>Developer: finished image
-  Developer->>Runtime: start the image with runtime settings
+  Developer->>Runtime: start the image with its settings
   Runtime->>API: run the image command on PORT
   API-->>Runtime: server is listening
 ```
 
 - **What is reused:** the packaged FastAPI entry point is the same for Docker and Cloud Run.
-- **What changes at startup:** environment values choose the search store, provider, and access keys.
-- **What has to exist first:** the selected index and any proposal tables needed by the workload.
-- **Scope:** the sequence omits cloud provisioning and secret delivery; those are explained
-  in [option 4](#option-4-cloud-run-hosts-that-server-privately).
+- **What changes at startup:** settings choose the search store, the model provider and the
+  access keys.
+- **What has to exist first:** the selected index, and any ticket request tables the work needs.
+- **Left out:** setting up cloud resources and delivering secrets. Those are explained in
+  [option 4](#option-4-cloud-run-hosts-that-server-privately).
 
 ### Worked readiness check
 
@@ -1386,187 +1317,135 @@ sequenceDiagram
 
   Platform->>API: GET /health
   API->>Config: selected store, embedding mode, and embedding model
-  API->>Store: if PostgreSQL, read the completed load record
+  API->>Store: if PostgreSQL, read the finished load record
   Store-->>API: loaded mode, model, and summary hash, or skip for Chroma
-  API->>Summaries: if local PostgreSQL, hash the checked summary file
+  API->>Summaries: if PostgreSQL with bge-small, hash the checked summary file
   Summaries-->>API: expected summary hash
   API->>Store: one minimal read query
   Store-->>API: one policy row, no rows, or an error
-  API-->>Platform: 200 ready, or 503 degraded JSON
+  API-->>Platform: 200 ready, or 503 with degraded JSON
 ```
 
-- **Caller:** an engineer or a platform explicitly configured to probe `/health`.
-- **Work:** `app.py` loads the configured local embedder, compares PostgreSQL's completed-load
-  mode and model when PostgreSQL is selected, checks the summary-file hash for local loads, and
-  asks the store for one row. This makes no paid model call and never downloads the embedding
-  model.
-- **Outcome:** 200 when ready, or 503 with degraded details when the check fails.
-- **Limits:** search readiness is not a test of model credentials, answer quality, or every
-  governance table. A healthy search index does not prove the approval workflow is ready.
-- **Access:** the application API key is not required. Private cloud invocation permissions
-  still apply when hosted on Cloud Run.
+- **Caller:** an engineer, or a platform set up to probe `/health`.
+- **Work:** `app.py` loads the configured search model. With PostgreSQL, it compares the finished
+  load's mode and model, and checks the summary-file hash for a bge-small load. Then it asks the
+  store for one row. It makes no paid model call, and never downloads the search model.
+- **Outcome:** 200 when ready, or 503 with details of what failed.
+- **Limits:** this checks search only. It doesn't test model keys, answer quality or the ticket
+  request tables. A ready index doesn't show that approval works.
+- **Access:** the application API key isn't needed. On Cloud Run, the private cloud permissions
+  still apply.
 
 ## Module reference
 
-- [`src/deploydesk/offline/review_sheet.py`](../src/deploydesk/offline/review_sheet.py) - reads saved answers and optional judge records, checks imported human decisions against the source hash, and embeds data in the [HTML template](../src/deploydesk/offline/review_sheet.html). The [command shim](../src/review_sheet.py) exposes this offline reader. Browser exports stay separate from scoring. Contracts: its docstrings.
+These are the files to open once you know which workflow you are changing. Each file's docstrings
+hold its exact contract. The command files under `src/` only forward to `deploydesk`, so that the
+documented commands keep working; they are not extra services.
 
-Paths below are the final lookup step after choosing a workflow. Modules under `src/` that
-only forward to `deploydesk` keep documented commands working; they are not extra services.
-Exact contracts remain in docstrings.
+The modules under `src/deploydesk/offline/` run only from developer commands. Shared settings, saved record shapes, policy loading and search stay with
+the request code, because both kinds of code use them. `tests/test_agent_offline_imports.py`
+fails if request code imports an offline module, or if no command reaches a new request module.
 
-The seven modules under `src/deploydesk/offline/` run only from developer commands or the
-separate improvement loop. Shared settings, saved record shapes, policy loading, and search
-stay beside the request code because both request and offline paths use them. The import
-check in `tests/test_agent_offline_imports.py` catches a request module importing an
-offline module or a new request module that no entry command reaches.
+### Request code: `src/deploydesk/`
 
-- [`src/deploydesk/__init__.py`](../src/deploydesk/__init__.py) - marks the package. Contracts: its docstring.
+| File | What it does |
+| --- | --- |
+| [`__init__.py`](../src/deploydesk/__init__.py) | Marks the package. |
+| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
+| [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
+| [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
+| [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. |
+| [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its three-look-up limit and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the baseline that extracts text. |
+| [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every passage and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It returns the critique with its token counts. See [answer review](#review-optional-answer-review). |
+| [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. |
+| [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
+| [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. |
+| [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and review calls in one request, with their tokens and the calls that used a larger output limit. The graph passes it through drafting and repair. |
+| [`retrieve.py`](../src/deploydesk/retrieve.py) | Turns a question into numbers, asks the store for extra candidates, merges the two rankings by position, and records what came back. |
+| [`retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) | Marks the package of store adapters. |
+| [`retrieval/store.py`](../src/deploydesk/retrieval/store.py) | The interface every store implements, plus raw candidates and the load details shared with evaluation. |
+| [`retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) | Sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. |
+| [`retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) | Creates the PostgreSQL passage table and its one-row load table, replaces both on each load, and turns distances into scores. |
+| [`embeddings.py`](../src/deploydesk/embeddings.py) | The two search models: the hash search model and the bge-small search model, each with a fixed vector length. |
+| [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into passages, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a summary file is named. |
+| [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record, its lines and their text hashes. It uses no language model. |
+| [`tools.py`](../src/deploydesk/tools.py) | Runs the two read-only look-ups, checks their record dates, and names each read failure. It also holds the ticket function, which only an approval can run. |
+| [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. |
+| [`audit.py`](../src/deploydesk/audit.py) | Creates the history table, and adds one row per event. No code path updates or deletes a row. |
+| [`governance.py`](../src/deploydesk/governance.py) | The setup command that creates the ticket request and history tables in PostgreSQL. |
+| [`mcp_server.py`](../src/deploydesk/mcp_server.py) | Runs the local stdio MCP server. It offers search and the two reads, and saves ticket requests through `proposals.py`. It offers no approval. |
+| [`obs.py`](../src/deploydesk/obs.py) | It writes the HTTP request line and owns the approved fields for it and the answer-graph trace line. It adds the question and answer text only when configured, and never copies look-up argument values. |
+| [`schema.py`](../src/deploydesk/schema.py) | The typed shapes for answers, citations, traces, look-up results, saved evaluation records, and ticket requests. It also holds the shared loader of question ids, and the rule that names a missed or unneeded handoff. |
 
-- [`src/deploydesk/offline/__init__.py`](../src/deploydesk/offline/__init__.py) - marks the offline command package. Contracts: its docstring.
+### Offline commands: `src/deploydesk/offline/`
 
-- [`src/deploydesk/app.py`](../src/deploydesk/app.py) - parses HTTP requests, serves the approval routes behind the key check, wires the pieces together, and reports whether the store holds a row written with the selected embedding settings. Its FastAPI lifespan startup adds a root stderr handler when none exists and raises `deploydesk.obs` to INFO. Importing the module does not configure logging. Answering stays in the graph. Contracts: its docstrings.
+| File | What it does |
+| --- | --- |
+| [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
+| [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key, including closed regression questions when asked. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the baseline. |
+| [`evidence.py`](../src/deploydesk/offline/evidence.py) | Matches saved successful look-ups against a given folder of account records, without running a tool. |
+| [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
+| [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | After a person confirms, it asks the configured model for one line per passage. It saves each call for a restart, and replaces the final file only when all succeed. |
 
-- [`src/deploydesk/auth.py`](../src/deploydesk/auth.py) - checks the HTTP API key and counts each key's requests inside this one process. It has nothing to do with answering. Contracts: its docstrings.
+### Command files: `src/`
 
-- [`src/deploydesk/cli.py`](../src/deploydesk/cli.py) - parses arguments, prints results to the terminal, and runs the local approve and reject commands. Answering stays in the graph. Contracts: its docstrings.
-
-- [`src/deploydesk/config.py`](../src/deploydesk/config.py) - reads every setting from the environment: separate answerer, reviewer, and judge provider, model, key, endpoint, reply cap and its API field, and request values, plus retrieval, store, embedding, and data-file settings. Contracts: its docstrings.
-
-- [`src/deploydesk/answer.py`](../src/deploydesk/answer.py) - the plan-act-observe graph with its three-action limit, the answer check that retries or gives up, and the optional review node that accepts a checked draft or routes it to one revision, more evidence, or a handoff. It also owns the simple text-extraction baseline. Contracts: its docstrings.
-
-- [`src/deploydesk/retrieve.py`](../src/deploydesk/retrieve.py) - turns a question into a vector, asks the store for more candidates than needed, merges vector and rarity-weighted word rankings by position, logs what came back, and makes the shared ranked retrieval trace step. Contracts: its docstrings.
-
-- [`src/deploydesk/retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) - marks the retrieval adapter package. Contracts: its docstring.
-
-- [`src/deploydesk/retrieval/store.py`](../src/deploydesk/retrieval/store.py) - the shared interface every vector store implements, plus raw candidates and completed-load details used by Chroma, PostgreSQL, and evaluation. Contracts: its docstrings.
-
-- [`src/deploydesk/retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) - sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. Contracts: its docstrings.
-
-- [`src/deploydesk/retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) - creates the PostgreSQL chunk table and one-row load table, replaces both on each load, reads stored chunks and load details, and converts distances to scores. Contracts: its docstrings.
-
-- [`src/deploydesk/ingest.py`](../src/deploydesk/ingest.py) - reads the documents, splits them into chunks, adds the adopted lines to local-embedding loads unless asked not to, embeds the result, writes it to the selected store, and records each Chroma or PostgreSQL load where that store keeps its record. Hash-mode loads stay plain when no summary file is named. Contracts: its docstrings.
-
-- [`src/deploydesk/chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) - owns the adopted file path and reads and writes its source record, one-line summaries, and current-text hashes. It imports no language-model client. Contracts: its docstrings.
-
-- [`src/deploydesk/offline/chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) - asks the configured model for one line per current chunk after a person confirms the paid run, saves each completed call for restart, and replaces the final file only when all chunks succeed. It does not load an index or run an eval. Contracts: its docstrings.
-
-- [`src/deploydesk/governance.py`](../src/deploydesk/governance.py) — the operator command that creates the proposal and history tables in PostgreSQL before anything uses them. Contracts: its docstrings.
-
-- [`src/deploydesk/mcp_server.py`](../src/deploydesk/mcp_server.py) - runs the local stdio MCP server, exposes search and allowlisted reads, and saves ticket requests through `proposals.py`. It offers no approval or execution call. Contracts: its docstrings.
-
-- [`src/deploydesk/embeddings.py`](../src/deploydesk/embeddings.py) - the two ways of turning text into vectors — the fast stand-in and the cached local ONNX model — each with a fixed vector length. Contracts: its docstrings.
-
-- [`src/deploydesk/tools.py`](../src/deploydesk/tools.py) - owns the live fixture directory, runs the read-only look-ups, checks their fixture dates, maps read failures to named reasons, and separately holds the write action that only an approval can trigger. Contracts: its docstrings.
-
-- [`src/deploydesk/proposals.py`](../src/deploydesk/proposals.py) - moves a saved proposal between states in PostgreSQL, runs its approved fixture action once, and reads back its history. Contracts: its docstrings.
-
-- [`src/deploydesk/audit.py`](../src/deploydesk/audit.py) - creates the history table and adds one row per event. There is no code path that updates or deletes a row. Contracts: its docstrings.
-
-- [`src/deploydesk/request_calls.py`](../src/deploydesk/request_calls.py) - counts draft, repair, and review calls within one request and reads provider token deltas and HTTP-send counts, including calls given more reply room after a cut-off answer. The graph passes the same recorder through generation and repair; terminal traces carry its totals into HTTP logs, eval records, and saved loop cases. Older traces retain unknown counts. Contracts: its docstrings.
-
-- [`src/deploydesk/reviewer.py`](../src/deploydesk/reviewer.py) - reviews a checked draft beside all available chunks and tool results using a separate model client and the request recorder. `answer.py` calls it and routes the returned verdict. It names an invented verdict separately from invalid JSON, checks cited ids, and returns the capped critique with usage and truncation fields. See [answer reviewer in the graph](#answer-reviewer-in-the-graph). Contracts: its docstrings.
-
-- [`src/deploydesk/llm.py`](../src/deploydesk/llm.py) - owns the `anthropic` and `openai` provider registry behind `LLMClient` and extracts JSON object text for answer and judge callers; `cli.py`, `app.py`, `offline/eval.py`, `offline/judge.py`, and `offline/chunk_summaries.py` all build clients through it. DeepSeek and Moonshot/Kimi use the `openai` builder with their own base URL and configured reply-cap field. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry and how optional model settings reach the SDK. Contracts: its docstrings.
-
-- [`src/deploydesk/prompting.py`](../src/deploydesk/prompting.py) - loads one named prompt file from the package, rejects missing or unknown fields, and escapes ordinary values before inserting them. Contracts: its docstrings.
-
-- [`src/deploydesk/prompts/`](../src/deploydesk/prompts/) - holds eight text files: answer draft, answer revision, answer repair, reviewer, judge, judge repair, summary, and loop meaning. The offline loop reads its meaning-check prompt through `deploydesk.prompting`. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the file and escape choices.
-
-- [`src/deploydesk/obs.py`](../src/deploydesk/obs.py) - writes the HTTP request line and owns the approved fields for it and the answer-graph trace line, including question and answer text only when configured, and never copying tool argument values. Contracts: its docstrings.
-
-- [`src/deploydesk/schema.py`](../src/deploydesk/schema.py) - the typed shapes for an answer, a citation, a trace with retrieval steps and exact retrieved text, tool results, escalation reason, saved eval and judge records, and the write-approval proposal records, plus the shared JSONL case-id loader and the rule that names a missed or unnecessary escalation. The self-improvement loop's shapes live in `improvement_loop/schema.py`, not here. Contracts: its docstrings.
-
-- [`src/deploydesk/offline/cited_chunks.py`](../src/deploydesk/offline/cited_chunks.py) - gives the judge and label worksheet exact saved retrieved text, falls back to the corpus for older results, and renders retrieved chunks with agent citation marks. Contracts: its docstrings.
-
-- [`src/deploydesk/offline/evidence.py`](../src/deploydesk/offline/evidence.py) - resolves saved successful tool calls against a caller-supplied fixture directory without executing a tool. Contracts: its docstrings.
-
-- [`src/deploydesk/offline/eval.py`](../src/deploydesk/offline/eval.py) - loads and grades labeled JSONL cases, including closed regression labels when requested. It also collects tagged, question-only cases for later human adjudication without grading them. Both use the same paid answer path and index checks. Labeled reports retain full candidate-pool ranks and compare matching earlier scores; adjudication reports retain answers and joined fixture values under separate filenames. Contracts: its docstrings.
-
-- [`src/deploydesk/offline/judge.py`](../src/deploydesk/offline/judge.py) - reads a saved live eval dump, the retrieved policy set, and resolved fixture evidence, then writes a separately priced typed review of the escalation, retrieved-text, and tool checks. It renders human-label rates only when the caller supplies them. It never calls the answer graph. The loop's answer-meaning check lives in `improvement_loop/judge.py`. Contracts: its docstrings.
-
-- [`improvement_loop/diagnose.py`](../improvement_loop/diagnose.py) - classifies one saved eval failure from trace, code, and judge fields. It does not call a model or the answer graph. Contracts: its docstrings.
-
-- [`improvement_loop/artifacts.py`](../improvement_loop/artifacts.py) - shares artifact-directory checks, Markdown fences that contain saved text, and Git patch-file names. `diagnose.py`, `improve.py`, `proposals.py`, and `schema.py` call it. Contracts: its docstrings.
-
-- [`improvement_loop/proposals.py`](../improvement_loop/proposals.py) - checks and writes one planner-created review file and its generated Markdown view under `improvement_loop/data/proposals/`. It does not apply a patch. Contracts: its docstrings.
-
-- [`improvement_loop/retest.py`](../improvement_loop/retest.py) - calculates frozen-case rates and changed case outcomes from saved JSONL for `improve measure`. Contracts: its docstrings.
-
-- [`improvement_loop/improve.py`](../improvement_loop/improve.py) - writes the typed review worksheet, records dated recommendation and plan decisions, writes an approved implementer brief, checks the returned branch patch, compares two frozen-set runs, checks and adds closed cases to the separate regression file, and rebuilds the per-case views. It does not call a paid model, commit, or merge code. Contracts: its docstrings.
-
-- [`improvement_loop/schema.py`](../improvement_loop/schema.py) - the typed shapes used only by the loop: diagnosis, proposal, review decision, lifecycle event, before-and-after measurement, the closed-case reviewer sentence, and the loop judge verdict. Contracts: its docstrings.
-
-- [`improvement_loop/config.py`](../improvement_loop/config.py) - resolves the loop's working directory, defaulting to `improvement_loop/data/loop` and refusing any other in-repository location. Contracts: its docstrings.
-
-- [`improvement_loop/judge.py`](../improvement_loop/judge.py) - runs the agent's base judge for a closing case, then adds one paid check of whether the recorded answer meets the reviewer's required sentence. A person runs it. Contracts: its docstrings.
-
-- [`src/deploydesk/offline/validation.py`](../src/deploydesk/offline/validation.py) - chooses saved eval cases for escalation and evidence labels, adds optional judge-versus-code audit cases without exposing them, carries old escalation labels into the new shape without replacing completed evidence labels, writes the hashes and evidence worksheet, then compares completed labels with a judge dump. It makes no model or network call. Contracts: its docstrings.
-
-- [`src/app.py`](../src/app.py) - keeps the milestone's `uvicorn src.app:app` command pointed at the package FastAPI app. Contracts: its docstring.
-
-- [`src/cli.py`](../src/cli.py) - keeps the milestone's `python3 -m src.cli` command pointed at the package CLI. Contracts: its docstring.
-
-- [`src/eval.py`](../src/eval.py) - keeps the milestone's `python3 -m src.eval --report` command pointed at the package eval runner. Contracts: its docstring.
-
-- [`src/judge.py`](../src/judge.py) - keeps the human-run `python3 -m src.judge` command pointed at the package judge runner. Contracts: its docstring.
-
-- [`src/validate.py`](../src/validate.py) - keeps the human-run `python3 -m src.validate` command pointed at the package validation runner. Contracts: its docstring.
-
-- [`src/ingest.py`](../src/ingest.py) - keeps the milestone's `python3 -m src.ingest` command pointed at the package ingestion command. Contracts: its docstring.
-
-- [`src/summarize_chunks.py`](../src/summarize_chunks.py) - keeps the human-run `python3 -m src.summarize_chunks` command pointed at the package summary command. Contracts: its docstring.
-
-- [`src/governance.py`](../src/governance.py) - keeps the operator's `python3 -m src.governance` command pointed at the table-creation command in the package. Contracts: its docstring.
+| File | Command it keeps working |
+| --- | --- |
+| [`app.py`](../src/app.py) | `uvicorn src.app:app` |
+| [`cli.py`](../src/cli.py) | `python3 -m src.cli` |
+| [`eval.py`](../src/eval.py) | `python3 -m src.eval --report` |
+| [`ingest.py`](../src/ingest.py) | `python3 -m src.ingest` |
+| [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
+| [`governance.py`](../src/governance.py) | `python3 -m src.governance` |
+| [`review_sheet.py`](../src/review_sheet.py) | `python3 -m src.review_sheet` |
 
 ## Decision records and further reading
 
-The diagrams show structure; these records explain the choices behind it.
+The diagrams show the structure. These records explain the choices behind it.
 
-- **Request timing and cost:** [time checks and model-call counts](adr/0031-request-time-limits-and-model-call-counts.md).
-  [Cut-off replies and repair allowances](adr/0032-cut-off-replies-and-repair-allowances.md)
-  supersedes the five-number trace description with six counts for each of draft, repair,
-  and review.
-
-- **Request logging:** [optional question and answer text](adr/0029-optional-request-text-logging.md).
-
-- **Foundations:** [initial search store](adr/0001-vector-store-chroma.md),
+- **Foundations:** [first search store](adr/0001-vector-store-chroma.md),
   [original answer loop](adr/0002-framework-free-loop.md),
-  [model-drafted answers](adr/0003-llm-grounded-answerer.md), and
-  [action limits and refusal](adr/0004-bounded-autonomy-fail-closed.md).
+  [answers drafted by a model](adr/0003-llm-grounded-answerer.md), and
+  [look-up limits and declining](adr/0004-bounded-autonomy-fail-closed.md).
 - **Serving and data:** [FastAPI](adr/0006-http-surface-fastapi.md),
   [pgvector](adr/0005-served-pgvector-store.md), and
   [Cloud SQL access](adr/0007-cloud-run-cloud-sql-socket-private-access.md).
 - **Answering:** [LangGraph](adr/0009-langgraph-orchestrator.md),
   [answer checks](adr/0011-runtime-validator.md),
   [injection checks](adr/0013-deterministic-injection-escalation.md), and
-  [fixture dates](adr/0014-stale-account-data.md).
-- **Approved actions:** [proposal and execution flow](adr/0010-write-path-governance.md) and
-  [separate schema setup](adr/0012-governance-schema-migration.md), and
-  [local MCP proposal access](adr/0040-local-mcp-proposals.md).
-- **Search:** [embedding modes](adr/0008-local-embedding-model.md),
-  [image-time model download](adr/0036-download-embedding-model-during-image-build.md),
-  [deployed search cutover and rollback](adr/0037-deployed-search-cutover-and-rollback.md),
-  [replacement ordering](adr/0017-retrieval-supersession.md),
-  [rank combination](adr/0018-retrieval-rank-fusion.md),
+  [record dates](adr/0014-stale-account-data.md).
+- **Request time and cost:** [time checks and model-call counts](adr/0031-request-time-limits-and-model-call-counts.md),
+  and [cut-off replies and repair allowances](adr/0032-cut-off-replies-and-repair-allowances.md).
+  The second replaces the first one's five trace numbers with six counts each for drafts,
+  repairs and reviews.
+- **Request logs:** [optional question and answer text](adr/0029-optional-request-text-logging.md).
+- **Ticket requests:** [ticket request and approval flow](adr/0010-write-path-governance.md),
+  [separate table setup](adr/0012-governance-schema-migration.md), and
+  [ticket requests from a local MCP client](adr/0040-local-mcp-proposals.md).
+- **Search:** [search models](adr/0008-local-embedding-model.md),
+  [downloading the search model during the image build](adr/0036-download-embedding-model-during-image-build.md),
+  [switching the deployed search, and switching back](adr/0037-deployed-search-cutover-and-rollback.md),
+  [ordering replaced passages](adr/0017-retrieval-supersession.md),
+  [combining rankings](adr/0018-retrieval-rank-fusion.md),
   [summary lines](adr/0019-chunk-summary-retrieval.md), and
   [PostgreSQL load records](adr/0020-postgresql-summary-load-record.md).
-- **Model review:** [offline judge](adr/0015-offline-llm-judge.md),
-  [standalone reviewer and critique cap](adr/0033-standalone-reviewer-and-critique-cap.md),
-  [review routes and call limits](adr/0034-review-after-code-checks.md),
-  [reviewer failures](adr/0035-deliver-checked-drafts-when-review-fails.md),
+- **Model checks:** [offline judge](adr/0015-offline-llm-judge.md),
+  [answer review in its own module, and its critique limit](adr/0033-standalone-reviewer-and-critique-cap.md),
+  [answer review's routes and call limits](adr/0034-review-after-code-checks.md),
+  [when answer review fails](adr/0035-deliver-checked-drafts-when-review-fails.md),
   [saved evidence](adr/0016-retrieved-set-judge.md),
-  [answerer and judge models](adr/0026-answerer-and-judge-models.md), and
+  [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [provider registry](adr/0022-runtime-model-provider-registry.md), and
-  [packaged prompts](adr/0038-packaged-prompts-and-default-escaping.md).
+  [prompt files](adr/0038-packaged-prompts-and-default-escaping.md).
 - **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),
-  [offline command package](adr/0039-offline-commands-inside-agent-package.md),
-  [case views](adr/0023-proposal-intent-and-case-views.md),
+  [offline commands inside the package](adr/0039-offline-commands-inside-agent-package.md),
+  [per-question views](adr/0023-proposal-intent-and-case-views.md),
   [removed patch-first commands](adr/0041-remove-unused-patch-first-commands.md),
   [planner review](adr/0024-planner-prompt-and-plan-review.md),
   [returned patch checks](adr/0025-implementer-branch-and-return-check.md),
-  [separate datasets](adr/0027-separate-regression-and-comparison-sets.md),
-  [paid answer support](adr/0042-require-answer-support-to-close-paid-cases.md),
-  [fixed comparison input](adr/0030-fixed-comparison-dataset.md), and
+  [separate question sets](adr/0027-separate-regression-and-comparison-sets.md),
+  [answer support needed to close paid questions](adr/0042-require-answer-support-to-close-paid-cases.md),
+  [fixed comparison set](adr/0030-fixed-comparison-dataset.md), and
   [separate package](adr/0028-detach-self-improvement-loop.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).
@@ -1575,13 +1454,8 @@ The diagrams show structure; these records explain the choices behind it.
 
 This guide describes the current checkout. Its measurements were recorded at the
 `m6-ring5` tag; moving the prompt text preserved the recorded model requests.
-It includes request time checks, model-call accounting, the optional answer
-reviewer and its revision routes, saved review evidence, and the deployed local-embedding
-search path. The [reviewer comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
+It includes request time checks, model-call accounting, optional answer review and
+its revision routes, saved review evidence, and the deployed bge-small search path. The [answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
 failed the agreed acceptance rule, so review stays off by default. The
 [deployment report](../evals/reports/2026-09-19-deployed.md) records the checked Cloud Run
 revision and search settings. The tagged commit is `a334c80`.
-
-No improvement case has closed end to end. [Milestone 07](../dev/milestones/milestone-07-close-the-loop.md)
-owns that measurement. [Worked improvement: correct a renewal-refund answer](#worked-improvement-correct-a-renewal-refund-answer)
-is an illustration, not a measured success.

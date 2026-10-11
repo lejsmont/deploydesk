@@ -12,6 +12,8 @@ rather than copying them as permanent facts.
   explicit request to create, revise, or reorganize architecture documentation.
 - For a code change that triggers none of those conditions, skip the architecture edit
   and do not record a no-op update.
+- Leave out the self-improvement loop and the offline judge until the loop finishes its first
+  full run. AGENTS.md § Definition of done names their files.
 - Edit the document named by the user; otherwise update `docs/ARCHITECTURE.md`, the primary
   guide. Earlier versions are available in Git history.
 - Proposal notes explain a draft's status. Remove or revise them when adopting the guide
@@ -32,40 +34,35 @@ rather than copying them as permanent facts.
 Use this order for a new guide or a requested restructure. For routine maintenance, update
 only affected sections; do not turn a small code change into a whole-document rewrite.
 
-1. **Introduction:** explain the support problem with a concrete question, then walk through
-   how DeployDesk checks the request, finds facts, drafts, checks the answer, and records
-   evidence. Explain RAG and the answer graph in everyday language. State who benefits,
-   what they receive, and what the demo's actions actually do. Give this enough space to
-   make sense on a first read; do not restrict it to a two-sentence product summary.
-2. **Features at a glance:** group functional features, search/RAG improvements, information
-   security and approval controls, reliability/cost/operation, quality checks and improvement,
-   and technology choices. Cover the implemented features across these groups, with a short
-   explanation of the benefit of each. Include rate limits, access checks, secrets, traces,
-   evaluation, and search optimization when present. State material limits beside the claim;
-   demonstrate a thoughtful design through concrete behavior, not unsupported praise.
-3. **How to read this page:** link the sections in reading order, so a new engineer can follow
-   the whole guide or jump to the workflow they are changing.
+1. **Introduction:** say what the page covers and who it is for. Walk through one question's
+   steps in the README's terms. Explain RAG and the answer graph in everyday language. Say what
+   approving a ticket request does in this demo. Link the README and the brief for the business
+   problem; don't retell it.
+2. **How to read this page:** link the sections in reading order. Add a "Words and code names"
+   table for each term whose code name differs.
+3. **Features at a glance:** give one table of the features that set DeployDesk apart, about ten.
+   Each row says what the feature does and how, its limit where one matters, and where it is
+   explained. Leave ordinary functions to the sections that explain them.
 4. **C4 Level 1 — system context:** users, DeployDesk, and outside systems; no internal modules,
    databases, or hosting details.
-5. **C4 Level 2 — containers:** separately runnable programs and databases, each with its
+5. **C4 Level 2 — containers:** programs and databases that run on their own, each with its
    technology. Keep developer commands outside the deployed service.
-6. **Why there are four run options:** compare terminal, local HTTP API, Docker, and Cloud Run
-   in a table, then explain each with short bullets: purpose, request path, data, and access.
-   Explain the shared implementation once. Distinguish how to call it, where it is hosted,
-   which search store it uses, and which embedding mode it uses.
-7. **C4 Level 3 — components:** major responsibilities inside the web-service process, with
-   a table linking those responsibilities to files. Explain which code the CLI also reuses.
-8. **Running live requests:** one answer graph, box explanations, request rules and limits,
-   approval transitions, returned data/logs, and worked request sequences.
-9. **Running evaluations and human review:** runners, saved evidence, judging, human labels,
-   and a worked sequence. Identify outputs used by the improvement workflow.
-10. **Running the self-improvement loop:** review stages, saved files, human decisions, and
-    a worked fix. Distinguish the separate development program from the live answer graph.
-11. **Preparing data and starting the service:** chunk loading, ranking, summaries, database
-    setup, image build/startup, and the scope of readiness checks.
-12. **Module reference, then decision records:** linked file responsibilities for lookup,
-    followed by ADRs and further reading. Describe a release or deployed version only when
-    the document has actually been checked against it.
+6. **Why there are five run options:** compare the five run options in a table. Explain each
+   option's purpose, request path, data and access in short bullets. Explain the shared code
+   once. Keep apart the way of calling it, the hosting, the search store and the search model.
+7. **C4 Level 3 — components:** the main jobs inside the web-service process, with a table that
+   links each job to its files. Say which code the terminal program also reuses.
+8. **Answering a question:** one answer graph, then a walk through every box in the order a
+   question meets it. Then answer review, returned data and logs, and worked questions.
+9. **Ticket requests and approval:** how a ticket request is saved and decided, its states, and a
+   worked request.
+10. **Running evaluations:** a diagram of one run with its numbered steps, the runners, a diagram
+    of reading saved answers offline, and a worked sequence.
+11. **Preparing data and starting the service:** loading passages, ranking, summaries, database
+    setup, image build and startup, and what the readiness check covers.
+12. **Module reference, then decision records:** tables of files grouped by package, then the
+    ADRs and further reading. Describe a release or deployed version only when the document has
+    actually been checked against it.
 
 ## Writing and ownership
 
@@ -98,12 +95,13 @@ levels distinct rather than mixing modules, processes, and deployment platforms.
 - Take nodes and routes from `compiled.get_graph().draw_mermaid()`. Reorder declarations
   and adjust Mermaid layout for readability, while preserving every registered route
   and the distinction between unconditional and router-selected connections.
-- Explain every box directly below the diagram: its logic in plain language and where
-  it goes next. Include the displayed exit and say which steps use Python rules or model
-  calls. Explain arrow styles, colours, early exits, and retry routes.
+- Below the diagram, explain only the arrow styles and the colours.
+- Then walk through every box, including the displayed exit. Give its logic and where it goes next.
+- State each rule and limit once, in the box that applies it. Don't add a separate rules list.
+- Say which steps use Python rules and which call a model.
 - Distinguish a registered route from one current code can actually select. A drawn edge
-  does not establish that dependency errors are caught. Repairs inside a node are not
-  additional graph edges; explain their limits in the request rules.
+  does not establish that dependency errors are caught. Repairs inside a box are not
+  graph routes; explain their limits in that box.
 - Minimize crossings, but preserve this single complete view rather than splitting it to
   satisfy the layout checker. A few crossings are accepted for this graph. If needed,
   add `%% mermaid-c4: allow CROSSING` with a short reason in this block only. Fix label

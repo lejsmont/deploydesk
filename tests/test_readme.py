@@ -4,14 +4,16 @@ may appear, and that their links and command comments hold."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 import pytest
 
-from tests.documentation_text import collapse_whitespace
+from tests._repo_files import repo_markdown
+from tests.documentation_text import MARKDOWN_LINK, REFERENCE_LINK, collapse_whitespace
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 README = PROJECT_ROOT / "README.md"
@@ -137,9 +139,12 @@ def _tracked_files(pattern: str) -> set[Path]:
 
 
 def _links(text: str) -> list[str]:
-    """Return destinations of inline Markdown links."""
+    """Return destinations of inline and reference Markdown links, without optional titles."""
 
-    return _MARKDOWN_LINK_PATTERN.findall(text)
+    targets = [match.group("target") for match in MARKDOWN_LINK.finditer(text)]
+    targets.extend(match.group("target") for match in REFERENCE_LINK.finditer(text))
+    return [target[1:target.index(">")] if target.startswith("<") and ">" in target
+            else target.split()[0] for target in targets if target.strip()]
 
 
 def _heading_anchor(heading: str) -> str:
@@ -186,16 +191,23 @@ def _anchors(text: str) -> set[str]:
 def _broken_heading_links(
     sources: dict[Path, str], destinations: dict[Path, set[str]]
 ) -> list[str]:
-    """Find links into the two guides whose heading anchors do not exist."""
+    """Find local Markdown heading links whose target heading does not exist."""
 
     findings: list[str] = []
     for source, text in sources.items():
         for target in _links(text):
-            if "#" not in target:
+            parsed = urlsplit(target)
+            if parsed.scheme or parsed.netloc or not parsed.fragment:
                 continue
-            path, anchor = target.split("#", 1)
-            resolved = (source.parent / unquote(path)).resolve() if path else source.resolve()
-            if resolved in destinations and unquote(anchor) not in destinations[resolved]:
+            path = unquote(parsed.path)
+            base = PROJECT_ROOT if path.startswith("/") else source.parent
+            resolved = (base / path.lstrip("/")).resolve() if path else source.resolve()
+            if resolved.suffix.lower() != ".md":
+                continue
+            anchors = destinations.get(resolved)
+            if anchors is None and resolved.is_file():
+                anchors = _anchors(resolved.read_text(encoding="utf-8"))
+            if anchors is None or unquote(parsed.fragment) not in anchors:
                 findings.append(f"{source.relative_to(PROJECT_ROOT)}: {target}")
     return findings
 
@@ -203,7 +215,7 @@ def _broken_heading_links(
 def _assert_heading_links_resolve(
     sources: dict[Path, str], destinations: dict[Path, set[str]]
 ) -> None:
-    """Fail when a link into the README or running guide names no heading."""
+    """Fail when a local Markdown link names no heading."""
 
     findings = _broken_heading_links(sources, destinations)
     assert not findings, "Broken heading links:\n" + "\n".join(findings)
@@ -740,7 +752,7 @@ def test_running_keeps_all_run_and_test_options() -> None:
         assert re.search(rf"(?m)^## Option {number} — ", text)
     for number in range(1, 7):
         assert re.search(rf"(?m)^## Test option {number} — ", text)
-    assert "## Test option 3 — Quality scores with a stand-in model" in text
+    assert "## Test option 3 — Quality scores with a stand-in answer model" in text
 
 
 def test_heading_anchor_handles_em_dash() -> None:
@@ -758,17 +770,14 @@ def test_heading_anchors_skip_fenced_code_comments() -> None:
     assert _anchors(text) == {"real-heading", "next-heading"}
 
 
-def test_readme_and_running_inbound_heading_links_resolve() -> None:
-    """Check only anchors that target the README or the running guide."""
+def test_every_markdown_heading_link_resolves() -> None:
+    """Check local heading links across repository Markdown, skipping third-party source files."""
 
-    destinations = {
-        README: _anchors(README.read_text(encoding="utf-8")),
-        RUNNING: _anchors(RUNNING.read_text(encoding="utf-8")),
-    }
     sources = {
         source: source.read_text(encoding="utf-8")
-        for source in _tracked_files("*.md") | {README, RUNNING}
+        for source in repo_markdown()
     }
+    destinations = {source.resolve(): _anchors(text) for source, text in sources.items()}
     _assert_heading_links_resolve(sources, destinations)
 
 
@@ -780,6 +789,46 @@ def test_same_file_link_to_missing_heading_fails() -> None:
             {RUNNING: "[missing](#missing-heading)\n"},
             {RUNNING: {"existing-heading"}},
         )
+
+
+def test_heading_link_check_rejects_planted_error_then_accepts_repair() -> None:
+    """Check a third document, a same-file link, reference links, and escaped heading names."""
+
+    source = PROJECT_ROOT / "docs/discovery-brief.md"
+    destination = PROJECT_ROOT / "docs/ARCHITECTURE.md"
+    sources = {source: "[missing](ARCHITECTURE.md#missing-heading)\n"}
+    destinations = {destination: _anchors("## Existing heading\n## Existing heading\n"),
+                    source: _anchors("## Same file\n")}
+    with pytest.raises(AssertionError, match="discovery-brief.md: ARCHITECTURE.md#missing-heading"):
+        _assert_heading_links_resolve(sources, destinations)
+    sources[source] = (
+        '[good](<ARCHITECTURE.md#existing%2Dheading-1> "title")\n'
+        "[same](#same-file) [reference][ref]\n"
+        '[ref]: /docs/ARCHITECTURE.md#existing-heading "title"\n'
+        "[external](https://example.com/page#other) [code](file.py#L10)\n"
+    )
+    _assert_heading_links_resolve(sources, destinations)
+
+
+def test_heading_link_check_reports_missing_markdown_file() -> None:
+    """A missing Markdown target cannot escape the check because its anchors were not loaded."""
+
+    assert _broken_heading_links({README: "[missing](missing.md#heading)"}, {}) == [
+        "README.md: missing.md#heading"
+    ]
+
+
+def test_heading_link_check_loads_target_outside_source_inventory(tmp_path: Path) -> None:
+    """A local target omitted from source discovery still has its heading checked."""
+
+    target = tmp_path / "third-party.md"
+    target.write_text("## Existing heading\n", encoding="utf-8")
+    # why: A relative path can point into third-party files that are skipped as link sources.
+    relative = os.path.relpath(target, README.parent)
+    _assert_heading_links_resolve({README: f"[good]({relative}#existing-heading)"}, {})
+    assert _broken_heading_links({README: f"[missing]({relative}#missing)"}, {}) == [
+        f"README.md: {relative}#missing"
+    ]
 
 
 def test_bash_blocks_label_each_command() -> None:
