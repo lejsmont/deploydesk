@@ -53,7 +53,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 11. **The walkthrough is recorded on the reviewed state, and the video is not committed.** Changed on 2026-10-13: T13 is cut, so this ring records no video. A video does not belong in Git. The README links it; `docs/walkthrough.md` holds its outline with chapter times and names the commit it shows.
 
-12. **No new paid measurement unless a task needs one.** Byte-identical prompts, and review fixes that do not change behavior, leave every published number describing the code. The deploy at close is a check, not a re-measure. The only paid runs in this ring belong to T14, which is the first thing to cut.
+12. **No new paid measurement unless a task needs one.** Byte-identical prompts, and review fixes that do not change behavior, leave every published number describing the code. The deploy at close is a check, not a re-measure. The only paid runs in this ring belong to T14, which is the first thing to cut. Changed on 2026-10-13: T14 is carried to milestone 07, so this ring makes no paid measurement.
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
 - **[agree]** Sorting rule for findings: blockers and should-fix are fixed in this ring or declined with a written reason; nits are fixed only when the file is already open for another reason; any class of finding that appears three or more times gets a check so it cannot come back.
@@ -65,6 +65,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **[agree]** Walkthrough host: an unlisted video link.
   - Changed on 2026-10-13: no walkthrough in this ring; T13 is carried.
 - **[agree]** T14 in or out.
+  - Changed on 2026-10-13: out, carried to milestone 07.
 
 > Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-adr.md`, `dev/skills/write-readme.md`, `dev/skills/update-architecture.md`, `docs/threat-model.md`, the Ring 3 write-approval ADRs and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 → T1 first.** **T2 before T3, always** — the prompts are recorded before anything moves. **Pass 1 (T4, T5, T5a) runs after T3 and before T7 builds on the tool layer.** **Pass 2 (T12) runs only once every document it reads is final**, and T13 records after it.
 
@@ -434,7 +435,8 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] the README links the recording
     - [ ] committed
 
-- [ ] **T14 — Re-validate the newer judge (human-run; first to cut)**
+- [ ] **T14 — Re-validate the newer judge (human-run; first to cut)** *(carried to milestone 07 on 2026-10-13)*
+  - Carried: on 2026-10-13 the person set the objective: a judge and loop that anyone can run from step-by-step instructions. Today's judge path needs many exported settings, copied file paths and a hand-edited label file, so one run would prove nothing about that. Milestone 07 builds the easy path first, and this measurement becomes the run that proves it. Nothing in the README, the brief or the threat model implies an Opus-judge rate. They name Opus 5 only as the answer-review model, and the threat model says the Opus judge has no human check.
   - Tool: you for every paid run; Codex prepares the commands and the sample and Claude Code reviews them; Claude Code writes the published rates into the documents and Codex reviews that wording.
   - Why: the published judge disagreement rates belong to `claude-sonnet-5` grading answers from before Ring 5. The `claude-opus-5` judge has no human labels, so it has no rate anyone can quote.
   - Locked:
@@ -485,6 +487,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ## Carried to the next milestone
 
+- **T14, the judge check, moves to milestone 07.** There it becomes the run that proves an easy judge and loop path. Codex's plan for the labelling page, written on 2026-10-13, is that path's first piece. Milestone 07's header says it runs last, after Rings 6 to 9. The next planning chat decides whether it moves earlier, given the person's objective.
 - **A public demo page, in place of the recorded walkthrough (T13).** On 2026-10-13 the person chose a web page outside GitHub, which is easier to follow, showing the working system through a user interface. A voice-over, perhaps made with ElevenLabs, is an option. A public page needs its own design first. Today the Cloud Run service is private, and every caller shares one API key. Each question that reaches drafting is a paid model call.
 - **Split `src/deploydesk/offline/eval.py`.** T5 found it runs cases, grades them, writes reports, compares each report with the previous one and reads Git details — 2,091 lines and 80 functions. It is offline tooling that works and is tested, and a split changes no output, so this ring's reader-facing work comes first. The split keeps the names the loop imports (`run_evaluations`, `load_cases`, `EvalCase`, `LIVE_RUNNER`), updates ARCHITECTURE's module map in the same commit, and leaves both eval runners' values and every recorded prompt unchanged. Recorded in `dev/reviews/2026-09-25-code.md`.
 - **A pale colour set for `mermaid-c4`.** Pale boxes with dark borders, inside an unfilled frame, read well on both pages, but the checker rejects them: on a white page it asks the fill itself to stand out, while on a dark page it already accepts a border doing that job. Making the two checks match would allow a pale set. Decided on 2026-10-04 to publish the tested dark set first. Recorded in `dev/reviews/2026-10-03-mermaid-c4.md`.

@@ -990,8 +990,8 @@ set a budget:
 wc -l < evals/datasets/ring1_cases.jsonl
 ```
 
-Each question makes one model call at first. It can make more calls to use tools, or to repair an
-answer. The report prints the model, the token counts, the prices and the total cost of the run.
+A question that the gate stops makes no model call. Every other question makes one model call at
+first. It can make more calls to use tools, or to repair an answer. The report prints the model, the token counts, the prices and the total cost of the run.
 
 **You need:** Python 3.12 or newer, `pip`, an API key from a supported model provider, and the
 bge-small search model. Steps 2 and 3 below set up the search model. You don't need Docker or a
@@ -1113,7 +1113,9 @@ model's current prices. The saved file must include each question's text. For an
 before questions were saved, run step 6 again.
 
 The judge names its first report with today's date. A second run on the same date adds `-2` to
-the name, and later runs add higher numbers, so each Markdown report is kept.
+the name, and later runs add higher numbers, so each Markdown report is kept. The JSONL file's
+name has the date only, so a second run on the same day replaces it. Then
+`python3 -m src.validate report` reads that day's first report. Run the judge at most once a day.
 
 **You need:** a finished `YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl` from step 6, an API key, and the
 judge model's current prices. You don't need Docker or a database.
@@ -1697,7 +1699,7 @@ from the environment. No secret ever belongs in the source code.
 | `EVAL_ADJUDICATE` | optional; shell or Make setting only | `0` by default. Set it to `1` to pass `--adjudicate` through `make eval-live`. Make doesn't read it from `.env`. |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, in dollars per million tokens |
 | `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | running `make eval-live` | Current output price, in dollars per million tokens |
-| `JUDGE_MODEL` | running `python3 -m src.judge` | Model id used with `JUDGE_PROVIDER`. It must differ from the answer model's provider and id. |
+| `JUDGE_MODEL` | running `python3 -m src.judge` | Model id used with `JUDGE_PROVIDER`. The judge's provider and model together must differ from the answer model's. The same provider with another model is allowed. |
 | `JUDGE_PROVIDER` | optional; defaults to `anthropic` | Provider name for the offline judge |
 | `JUDGE_API_KEY` | optional for the older Anthropic setup; required for another judge provider | API key sent only to the judge's provider |
 | `JUDGE_BASE_URL` | optional | Address of a judge provider that accepts OpenAI's request format |

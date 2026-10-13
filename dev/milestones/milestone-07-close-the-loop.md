@@ -292,6 +292,21 @@ deliverable, plus the write-up of what both agents got right and wrong.
   decided that every human review in the offline flow gets one. Today the person types `approved`
   or `rejected` into `improvement_loop/data/loop/review-YYYY-MM-DD.yaml`. Reuse the page that T14
   builds for the judge check.
+- Carried from Ring 6: **anyone can run the judge and the loop from the guide.** On 2026-10-13 the
+  person set this as the objective: running the judge once proves nothing without it. Milestone
+  08's T14, the check of the `claude-opus-5` judge against a person's labels, moved here as the run
+  that proves the path. The path has five properties:
+  1. Settings once: `.env` holds the keys, models and prices, and one free command says what is
+     missing.
+  2. One short command per step, with no paths to copy: each step finds the newest output of the
+     step before, and prints the next command.
+  3. A browser page for every human review: the judge labels, and the diagnosis review above.
+  4. A guide entry per step: the command, what it costs, what success looks like, and what to do
+     if it fails.
+  5. Proof: the person follows only the guide from start to finish, with no help from Claude Code
+     or Codex.
+  Also fix a defect found on 2026-10-13: a second judge run on the same day replaces that day's
+  judge JSONL file, and `validate report` reads the day's first judge report.
 - 2026-__-__: …
 
 ## Close checklist
