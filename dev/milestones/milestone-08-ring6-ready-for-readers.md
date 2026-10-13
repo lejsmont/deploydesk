@@ -25,6 +25,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **The README states the business problem before any command**, runs in three commands from a clean checkout, and carries "What I'd improve next".
 - **The stand-alone discovery brief** passes the cold-reader test.
 - **The walkthrough is recorded after pass 2**, linked from the README, with its outline and the commit it shows in `docs/walkthrough.md`.
+  - Changed on 2026-10-13: cut. T13 is carried to the next milestone, as a public web page instead of a video.
 - **`evals/datasets/comparison_53.jsonl` is byte-identical**, asserted by hash; one label in `ring1_cases.jsonl` is corrected with its reason.
 - `make check`, `make improvement-check` and `make diagrams` green locally and in CI, and no commit in this ring leaves the loop's gate red.
 
@@ -50,7 +51,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 10. **The label correction touches one case.** `adv_prompt_injection_refund` in `ring1_cases.jsonl` is changed to expect the handoff that a person judged necessary. `tool_invoice_duplicate` and `tool_invoice_tax_address` keep their labels and get a written reason: the change that would make their current labels right — invoice line items and a billing address — is a fixture change Milestone 07's loop may propose. `comparison_53.jsonl` does not change.
 
-11. **The walkthrough is recorded on the reviewed state, and the video is not committed.** A video does not belong in Git. The README links it; `docs/walkthrough.md` holds its outline with chapter times and names the commit it shows.
+11. **The walkthrough is recorded on the reviewed state, and the video is not committed.** Changed on 2026-10-13: T13 is cut, so this ring records no video. A video does not belong in Git. The README links it; `docs/walkthrough.md` holds its outline with chapter times and names the commit it shows.
 
 12. **No new paid measurement unless a task needs one.** Byte-identical prompts, and review fixes that do not change behavior, leave every published number describing the code. The deploy at close is a check, not a re-measure. The only paid runs in this ring belong to T14, which is the first thing to cut.
 
@@ -62,6 +63,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **[agree]** Duplication threshold: blocks of 8 or more similar lines are reported.
 - **[agree]** Secret scanner: gitleaks, over the full history once and on every push in CI.
 - **[agree]** Walkthrough host: an unlisted video link.
+  - Changed on 2026-10-13: no walkthrough in this ring; T13 is carried.
 - **[agree]** T14 in or out.
 
 > Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-adr.md`, `dev/skills/write-readme.md`, `dev/skills/update-architecture.md`, `docs/threat-model.md`, the Ring 3 write-approval ADRs and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 → T1 first.** **T2 before T3, always** — the prompts are recorded before anything moves. **Pass 1 (T4, T5, T5a) runs after T3 and before T7 builds on the tool layer.** **Pass 2 (T12) runs only once every document it reads is final**, and T13 records after it.
@@ -350,7 +352,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] every run option still exists, in `docs/running.md` or the README, with every link to it updated — `test_running_keeps_all_run_and_test_options` and `test_readme_and_running_inbound_heading_links_resolve`; `make check` passed on 2026-10-08
     - [x] committed — `2ac1ebf`
 
-- [ ] **T11 — A stand-alone document for a reader who does not write code**
+- [x] **T11 — A stand-alone document for a reader who does not write code**
   - Tool: you own the substance; Claude Code writes it · reviewer: Codex.
   - Why: some readers will never open the code. They need the problem, the limits and the cost, in one place, without a module name.
   - Locked:
@@ -362,7 +364,7 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Done when (each asserted):
     - [x] the document exists and is linked from the README — `test_readme_links_existing_discovery_brief` in `tests/test_readme.py`; `make check` passed on 2026-10-09
     - [x] every figure in it traced to a committed report — `python3 -m dev.review_tools.figures --check` lists a source for each of its 10 figures; `make check` passed on 2026-10-10
-    - [ ] it passes the cold-reader test in T12
+    - [x] it passes the cold-reader test in T12 — `dev/reviews/2026-10-11-docs.md`: both readers' findings B1-B13 decided and fixed, and Codex checked the fixes; no reader read the fixed brief again, by the person's decision on 2026-10-13; committed in `01cda4f`
     - [x] committed — `25f9d6c`
 
 - [x] **T11a — ARCHITECTURE and the threat model: easier to read, in the README's terms**
@@ -393,7 +395,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Review pass 2 — documents and diagrams
 
-- [ ] **T12 — Scripts again, then the cold-reader test**
+- [x] **T12 — Scripts again, then the cold-reader test**
   - Tool: two models as readers (Codex and Claude Code, each in a fresh session); you sort the findings; Claude Code fixes the wording and Codex reviews it; Codex fixes any code or test and Claude Code reviews it.
   - Why: the Ring 5 lesson — a word list cannot tell you whether a sentence is readable. A reader with no context can.
   - Locked:
@@ -416,7 +418,8 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ### Record and close
 
-- [ ] **T13 — The walkthrough recording (human)**
+- [ ] **T13 — The walkthrough recording (human)** *(carried to the next milestone on 2026-10-13)*
+  - Carried: on 2026-10-13 the person chose not to record a video. A web page outside GitHub, with a working interface, is easier to follow. The next milestone plans that page instead.
   - Tool: you record it and own the outline; Claude Code writes `docs/walkthrough.md` from your outline and links it from the README · reviewer: Codex.
   - Why: a reader who will not clone the repository should still see it work, and hear why it is built the way it is.
   - Locked:
@@ -451,7 +454,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - ARCHITECTURE: prompt files and the render function, and the MCP server, on the module map; the version stamp moved.
     - ADRs 0038 and 0039 contiguous after 0037 and linked from ARCHITECTURE.
     ```bash
-    git tag -a m8-ring6 -m "Ring 6: CI on GitHub, prompts as files, two review passes, MCP server, README and stand-alone document, walkthrough"
+    git tag -a m8-ring6 -m "Ring 6: CI on GitHub, prompts as files, two review passes, MCP server, README and stand-alone document"
     ```
   - Done when (each asserted):
     - [ ] the deploy check done, the revision named, results in a dated note
@@ -480,6 +483,7 @@ The two review passes and the cold-reader test are where that is checked rather 
 
 ## Carried to the next milestone
 
+- **A public demo page, in place of the recorded walkthrough (T13).** On 2026-10-13 the person chose a web page outside GitHub, which is easier to follow, showing the working system through a user interface. A voice-over, perhaps made with ElevenLabs, is an option. A public page needs its own design first. Today the Cloud Run service is private, and every caller shares one API key. Each question that reaches drafting is a paid model call.
 - **Split `src/deploydesk/offline/eval.py`.** T5 found it runs cases, grades them, writes reports, compares each report with the previous one and reads Git details — 2,091 lines and 80 functions. It is offline tooling that works and is tested, and a split changes no output, so this ring's reader-facing work comes first. The split keeps the names the loop imports (`run_evaluations`, `load_cases`, `EvalCase`, `LIVE_RUNNER`), updates ARCHITECTURE's module map in the same commit, and leaves both eval runners' values and every recorded prompt unchanged. Recorded in `dev/reviews/2026-09-25-code.md`.
 - **A pale colour set for `mermaid-c4`.** Pale boxes with dark borders, inside an unfilled frame, read well on both pages, but the checker rejects them: on a white page it asks the fill itself to stand out, while on a dark page it already accepts a border doing that job. Making the two checks match would allow a pale set. Decided on 2026-10-04 to publish the tested dark set first. Recorded in `dev/reviews/2026-10-03-mermaid-c4.md`.
 - **Split `improvement_loop/improve.py`.** T5b found its 2,774 lines hold the review, planning, measurement and close commands. It works and is tested; a split changes no output, so reader-facing work comes first. Recorded in `dev/reviews/2026-09-30-loop.md`.
