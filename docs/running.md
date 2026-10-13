@@ -794,21 +794,26 @@ dollar amount, time, percentage and fraction in the README, the top-level `docs/
 ADRs with the [figure list](../dev/review_tools/figures.tsv). A new or changed figure of those
 kinds, without an entry in the list, fails `make check`.
 
-**Step 4.** Before each milestone's close tag, and before the repository is made public, run the
-advisory review scan:
+**Step 4.** Before each milestone's close tag, and before anyone makes the repository public, run
+the advisory review scan:
 
 ```bash
-# Print code suggestions and prose sentences over 25 words
+# Print code suggestions, long sentences and likely passives
 make review-scan
 ```
 
-It prints four things:
+It prints five things:
 
 - Vulture's suggestions of unused code;
 - Pylint's similar blocks of eight lines or more;
 - the lines in DeployDesk and the loop that the tests didn't run;
-- every sentence over 25 words in the README and the top-level `docs/` files, with its file,
-  line and word count.
+- every sentence over 25 words, table cells included, with its file, line and word count;
+- every likely passive verb, with its file and line. A passive that describes a state can stay;
+  rewrite one that hides who acts.
+
+The two prose lists read the README, the top-level `docs/` files, and the ADR index and
+template. They also read any other ADR that Git shows as new or changed. They skip committed
+ADRs, because nobody rewrites those.
 
 None of these findings fails the command. A missing tool, a tool error or a failed test does. If a
 tool is missing, the command prints how to install it for the Python that ran the scan. Record
@@ -1978,7 +1983,7 @@ A quick reference for the main commands in this guide.
 | `make check` | Lock-file check, lint, type checks, DeployDesk's tests (including figures and links) and diagrams. Runs no self-improvement loop code. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |
-| `make review-scan` | Prints unused code, similar code, unrun code lines, and prose sentences over 25 words. A person decides which suggestions need changes. |
+| `make review-scan` | Prints unused code, similar code, unrun code lines, sentences over 25 words, and likely passives. A person decides which suggestions need changes. |
 | `make record-prompts` | Rewrites both saved prompt files for review, after a prompt change that you intend. |
 | `make diagrams` | Checks the Mermaid diagrams in tracked Markdown and `.mmd` files. |
 | `make improvement-check` | The self-improvement loop's own check: lint, type checks, one run of the loop's tests with at least 99% source coverage, and the closed regression cases |

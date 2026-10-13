@@ -7,8 +7,9 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from dev.review_tools import scan as review_scan
-from dev.review_tools.markdown import long_sentences
+from dev.review_tools.markdown import likely_passives, long_sentences
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,6 +34,7 @@ def test_review_scan_keeps_findings_advisory_and_runs_required_checks(monkeypatc
 
     commands = []
     coverage_files = []
+    monkeypatch.setattr(review_scan, "prose_files", lambda root: [])
 
     def fake_run(command: list[str], **kwargs):
         commands.append(command)
@@ -68,6 +70,7 @@ def test_review_scan_fails_on_tool_error(monkeypatch) -> None:
     """Do not confuse an advisory finding with a broken tool invocation."""
 
     calls = []
+    monkeypatch.setattr(review_scan, "prose_files", lambda root: [])
 
     def failed_run(command: list[str], **kwargs):
         calls.append(command)
@@ -98,13 +101,39 @@ def test_sentence_list_reports_planted_sentence_then_clears_after_repair() -> No
     assert long_sentences(" ".join(["word"] * 25) + ".") == []
 
 
-def test_sentence_list_skips_tables_headings_and_both_fence_styles() -> None:
-    """Quoted diagram labels count for terms, but remain outside the prose sentence list."""
+def test_sentence_list_reads_table_cells_but_skips_headings_and_both_fence_styles() -> None:
+    """Read table bodies while ignoring headings and either style of fenced example."""
 
     long = " ".join(["word"] * 26) + "."
-    text = f"# {long}\n| {long} |\n```mermaid\nA[\"{long}\"]\n```\n~~~text\n{long}\n~~~\n"
-    assert long_sentences(text) == []
-    assert long_sentences(f"{long}\n===\n\n{long} | Words\n--- | ---\n{long} | Words\n") == []
+    text = f"# {long}\n| Header |\n| --- |\n| {long} |\n```mermaid\nA[\"{long}\"]\n```\n~~~text\n{long}\n~~~\n"
+    assert long_sentences(text) == [(4, 26, long)]
+    assert long_sentences(f"{long}\n===\n\n{long} | Words\n--- | ---\n{long} | Words\n") == [(6, 26, long)]
+
+
+def test_sentence_list_reports_26_word_table_cell_but_not_25_word_cell_or_header() -> None:
+    """Pin the word limit and row number without counting a long table header."""
+
+    long = " ".join(["word"] * 26) + "."
+    short = " ".join(["word"] * 25) + "."
+    text = f"| {long} | Header |\n| :--- | ---: |\n| {short} | {long} |\n"
+    assert long_sentences(text) == [(3, 26, long)]
+
+
+def test_sentence_list_does_not_join_neighbouring_table_cells() -> None:
+    """Keep two short cells separate even when their combined word count exceeds 25."""
+
+    short = " ".join(["word"] * 13)
+    assert long_sentences(f"Left | Right\n--- | ---\n{short} | {short}\n") == []
+
+
+@pytest.mark.parametrize("pipe", ["`left | right`", r"left \| right"])
+def test_sentence_list_keeps_code_and_escaped_pipes_inside_table_cells(pipe: str) -> None:
+    """A protected pipe must not split one long cell into two short fragments."""
+
+    words = " ".join(["word"] * 12)
+    sentence = f"{words} {pipe} {words}."
+    text = f"| Header | Next |\n| --- | --- |\n| {sentence} | Short. |\n"
+    assert long_sentences(text) == [(3, 26, sentence.replace("`", ""))]
 
 
 def test_sentence_list_splits_bold_lead_ins_and_keeps_code_names_as_words() -> None:
@@ -119,23 +148,191 @@ def test_sentence_list_splits_bold_lead_ins_and_keeps_code_names_as_words() -> N
     ]
 
 
-def test_review_scan_prints_long_sentences_without_failing(monkeypatch, capsys, tmp_path) -> None:
-    """The command prints prose findings in top-level reader documents and still succeeds."""
+@pytest.mark.parametrize("phrase", [
+    "is loaded", "is never edited", "wasn't saved", "isn't saved", "aren't saved", "weren't saved",
+    "is not saved", "is safely loaded", "gets written", "was taken", "are found", "is kept",
+    "was built", "is made", "is sent", "is set", "is run", "is read", "is held", "is shown",
+    "is given", "is done", "is seen", "is lost", "is put", "isn't opened", "isn’t saved",
+    "is frozen", "am given", "be read", "being kept", "been made", "get put", "got loaded",
+    "getting shown", "gotten taken",
+    "is left", "is cut", "is told", "be paid", "is drawn", "is known", "is split",
+    "is meant", "is spent", "is brought", "is caught", "is thrown", "is grown",
+    "is chosen", "is broken", "is hidden", "is spoken", "is driven", "is proven",
+    "is gotten", "is forgotten", "is fallen", "is beaten", "is stolen", "is eaten",
+])
+def test_passive_list_reports_auxiliary_modifier_and_participle(phrase: str) -> None:
+    """Report the required verb forms and participles in a visible sentence."""
+
+    sentence = f"The file {phrase}."
+    assert likely_passives(sentence) == [(1, phrase, sentence)]
+
+
+@pytest.mark.parametrize("text", [
+    'A charge is "captured" when the company takes the money.',
+    "is then", "is often", "is even", "is between", "is open",
+])
+def test_passive_list_does_not_treat_other_en_words_as_participles(text: str) -> None:
+    """Skipping a quote must not make nearby non-verbs count as passive participles."""
+
+    assert likely_passives(text) == []
+
+
+def test_passive_list_uses_matched_line_in_wrapped_prose_and_reads_table_cells() -> None:
+    """Locate the passive on its own line, and keep separate findings in table cells."""
+
+    text = "The file\nis loaded.\n\n| Header | Next |\n| --- | --- |\n| It was made. | It is kept. |\n"
+    assert likely_passives(text) == [
+        (2, "is loaded", "The file is loaded."),
+        (6, "was made", "It was made."),
+        (6, "is kept", "It is kept."),
+    ]
+
+
+def test_passive_list_skips_active_voice_quotes_code_headings_and_fences() -> None:
+    """Quoted examples and code cannot become advice to rewrite someone else's words."""
+
+    text = (
+        '# The file is loaded\n\nThe script loads the file.\n'
+        '"The file is loaded." “The file is never edited.”\n'
+        '`The file was saved.`\n[active link](https://example.com/the-file-is-loaded)\n'
+        '```text\nThe file is written.\n```\n~~~text\nThe file is found.\n~~~\n'
+        '| The file is loaded | Header |\n| --- | --- |\n'
+        '| "The file is loaded." | `is kept` |\n'
+        '\nThe file is loaded\n===\n'
+    )
+    assert likely_passives(text) == []
+
+
+def test_passive_list_skips_wrapped_quotes_but_keeps_the_following_passive() -> None:
+    """Hide a quotation across wrapped lines without losing the next finding's line."""
+
+    text = 'She wrote "the file\nis loaded".\nIt was saved.\n'
+    assert likely_passives(text) == [(3, "was saved", "It was saved.")]
+
+
+@pytest.mark.parametrize("ticks", ["`", "``"])
+def test_passive_list_skips_wrapped_code_spans_and_preserves_the_next_line(ticks: str) -> None:
+    """A code span across lines must hide its passive without moving the following finding."""
+
+    text = f"Example: {ticks}sample\nis loaded{ticks}.\nThe file was saved.\n"
+    assert likely_passives(text) == [(3, "was saved", "The file was saved.")]
+
+
+@pytest.mark.parametrize(("opening", "closing"), [('"', '"'), ("“", "”")])
+def test_passive_list_skips_quotes_across_paragraphs(opening: str, closing: str) -> None:
+    """A paragraph break inside a quote must not expose the quoted passive."""
+
+    text = f"She wrote {opening}the file\n\nis loaded.{closing}\nThe file was saved.\n"
+    assert likely_passives(text) == [(4, "was saved", "The file was saved.")]
+
+
+def _git(root: Path, *arguments: str) -> None:
+    """Run Git in a temporary test repository; raise when an operation fails."""
+
+    subprocess.run(["git", "-C", str(root), *arguments], check=True, capture_output=True, text=True)
+
+
+def test_review_scan_prose_files_include_changed_adrs_and_always_include_index_and_template(tmp_path) -> None:
+    """Read edited, staged and new ADRs while skipping unchanged committed records."""
+
+    adr = tmp_path / "docs" / "adr"
+    adr.mkdir(parents=True)
+    names = ["README.md", "0000-adr-template.md", "0001-sealed.md", "0002-edited.md",
+             "0003-staged.md", "0004-deleted.md"]
+    for name in names:
+        (adr / name).write_text("Original.\n", encoding="utf-8")
+    readme = tmp_path / "README.md"
+    guide = tmp_path / "docs" / "guide.md"
+    readme.write_text("Reader introduction.\n", encoding="utf-8")
+    guide.write_text("Reader guide.\n", encoding="utf-8")
+    _git(tmp_path, "init")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+         "commit", "-m", "Create test records")
+    (adr / "0002-edited.md").write_text("Edited.\n", encoding="utf-8")
+    staged = adr / "0003-staged.md"
+    staged.write_text("Staged.\n", encoding="utf-8")
+    _git(tmp_path, "add", staged.relative_to(tmp_path).as_posix())
+    # why: Restoring the worktree still leaves a staged change that must stay in the review.
+    staged.write_text("Original.\n", encoding="utf-8")
+    untracked = adr / "0005-untracked.md"
+    untracked.write_text("New.\n", encoding="utf-8")
+    (adr / "0004-deleted.md").unlink()
+    assert set(review_scan.prose_files(tmp_path)) == {
+        readme, guide, adr / "README.md", adr / "0000-adr-template.md",
+        adr / "0002-edited.md", staged, untracked,
+    }
+
+
+def test_review_scan_prose_files_handle_renamed_adrs_with_spaces(tmp_path) -> None:
+    """Read a renamed record's new path without treating its old path as another status."""
+
+    adr = tmp_path / "docs" / "adr"
+    adr.mkdir(parents=True)
+    old = adr / "0001-old name.md"
+    old.write_text("Original.\n", encoding="utf-8")
+    _git(tmp_path, "init")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+         "commit", "-m", "Create test record")
+    new = adr / "0001-new name.md"
+    _git(tmp_path, "mv", old.relative_to(tmp_path).as_posix(), new.relative_to(tmp_path).as_posix())
+    (adr / "0002-new.md").write_text("New.\n", encoding="utf-8")
+    assert review_scan.prose_files(tmp_path) == [new, adr / "0002-new.md"]
+
+
+def test_review_scan_fails_when_git_cannot_list_changed_adrs(monkeypatch, capsys, tmp_path) -> None:
+    """A Git failure must stop the command instead of silently skipping changed records."""
+
+    monkeypatch.setattr(review_scan, "ROOT", tmp_path)
+    monkeypatch.setattr(review_scan.importlib.util, "find_spec", lambda name: True)
+    assert review_scan.main() == 1
+    assert "Cannot read prose files" in capsys.readouterr().err
+
+
+def test_review_scan_prints_both_prose_lists_without_failing(monkeypatch, capsys, tmp_path) -> None:
+    """Both lists use one file inventory; their findings must not fail the command."""
 
     docs = tmp_path / "docs"
     docs.mkdir()
     adr = docs / "adr"
     adr.mkdir()
-    long = " ".join(["word"] * 26) + ".\n"
+    long = " ".join(["word"] * 26) + ".\nThe file is loaded.\n"
     for path in (tmp_path / "README.md", docs / "guide.md", docs / "discovery-brief.md",
-                 adr / "record.md"):
+                 adr / "README.md", adr / "0000-adr-template.md", adr / "record.md"):
         path.write_text(long, encoding="utf-8")
+    _git(tmp_path, "init")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+         "commit", "-m", "Create test documents")
     monkeypatch.setattr(review_scan, "ROOT", tmp_path)
     monkeypatch.setattr(review_scan.importlib.util, "find_spec", lambda name: True)
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    original_run = subprocess.run
+    original_files = review_scan.prose_files
+    inventories = []
+
+    def files(root):
+        inventories.append(root)
+        return original_files(root)
+
+    def run(command, **kwargs):
+        if command[0] == "git":
+            return original_run(command, **kwargs)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(review_scan, "prose_files", files)
+    monkeypatch.setattr(subprocess, "run", run)
     assert review_scan.main() == 0
+    assert inventories == [tmp_path]
     output = capsys.readouterr().out
+    assert "Prose sentences over 25 words (review each finding)" in output
+    assert "Likely passive voice (keep one that describes a state; rewrite one that hides who acts)" in output
     assert "README.md:1: 26 words" in output
+    assert "README.md:2: is loaded — The file is loaded." in output
     assert "docs/guide.md:1: 26 words" in output
     assert output.count("docs/discovery-brief.md:1: 26 words") == 1
+    assert "docs/adr/README.md:1: 26 words" in output
+    assert "docs/adr/README.md:2: is loaded" in output
+    assert "docs/adr/0000-adr-template.md:1: 26 words" in output
+    assert "docs/adr/0000-adr-template.md:2: is loaded" in output
     assert "record.md" not in output

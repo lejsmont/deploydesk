@@ -10,6 +10,21 @@ INLINE_LINK = re.compile(r"\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")
 REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[[^]]+\]:\s*\S+")
 INLINE_CODE = re.compile(r"(?P<ticks>`+)(?!`)(?P<body>.*?)(?<!`)(?P=ticks)(?!`)", re.DOTALL)
 FENCE = re.compile(r"^ {0,3}(?P<marker>`{3,}|~{3,})(?P<rest>.*)$")
+# why: Code spans and escaped characters consume their pipes before table separators do.
+TABLE_TOKEN = re.compile(r"\\.|" + INLINE_CODE.pattern + r"|\|", re.DOTALL)
+DOUBLE_QUOTE = re.compile(r'"[^"]*"|“[^”]*”', re.DOTALL)
+# why: This deliberately broad list also finds states; a person decides which findings need a rewrite.
+# why: An -en ending also matches non-verbs; the explicit list avoids false findings after hidden quotes.
+PASSIVE = re.compile(
+    r"\b(?:am|is|are|was|were|be|being|been|get|gets|got|getting|gotten|"
+    r"(?:isn|aren|wasn|weren)['’]t)\s+"
+    r"(?:(?:not|never|[a-z]+ly)\s+)?"
+    r"(?:[a-z]+ed|built|made|kept|sent|set|run|read|found|held|shown|done|lost|put|"
+    r"left|cut|told|paid|drawn|known|split|meant|spent|brought|caught|thrown|grown|"
+    r"written|given|taken|seen|chosen|frozen|broken|hidden|spoken|driven|proven|"
+    r"gotten|forgotten|fallen|beaten|stolen|eaten)\b",
+    re.IGNORECASE,
+)
 
 
 def _mermaid_text(line: str) -> str:
@@ -37,6 +52,12 @@ def _mermaid_text(line: str) -> str:
     )
 
 
+def _hide_text(match: re.Match[str]) -> str:
+    """Replace matched text with spaces while retaining line breaks and character offsets."""
+
+    return "".join("\n" if char == "\n" else " " for char in match.group())
+
+
 def visible_lines(text: str, *, mermaid_labels: bool = False,
                   keep_code: bool = False) -> Iterator[tuple[int, str]]:
     """Yield line numbers and text, omitting fences, code spans, paths, and link destinations.
@@ -44,9 +65,6 @@ def visible_lines(text: str, *, mermaid_labels: bool = False,
     With ``mermaid_labels``, yield visible diagram text too. With ``keep_code``, retain
     inline code and paths for sentence counts. Blank lines preserve paragraph breaks.
     """
-
-    def hide(match: re.Match[str]) -> str:
-        return "".join("\n" if char == "\n" else " " for char in match.group())
 
     marker = ""
     length = 0
@@ -72,9 +90,9 @@ def visible_lines(text: str, *, mermaid_labels: bool = False,
         lines.append(line)
     # why: Process spans after fences, so diagram labels survive and multiline spans keep their line numbers.
     prose = "\n".join(lines)
-    prose = re.sub(r"<!--.*?-->", hide, prose, flags=re.DOTALL)
+    prose = re.sub(r"<!--.*?-->", _hide_text, prose, flags=re.DOTALL)
     if not keep_code:
-        prose = INLINE_CODE.sub(hide, prose)
+        prose = INLINE_CODE.sub(_hide_text, prose)
     for number, line in enumerate(prose.splitlines(), 1):
         if REFERENCE_DEFINITION.match(line):
             yield number, ""
@@ -89,19 +107,83 @@ def visible_lines(text: str, *, mermaid_labels: bool = False,
         yield number, line
 
 
-def long_sentences(text: str) -> list[tuple[int, int, str]]:
-    """Return the starting line, word count, and text of each prose sentence over 25 words.
+def _table_cells(line: str) -> list[str] | None:
+    """Split a row at visible pipes; return None when it has no table separators."""
 
-    Skip headings, tables, and fenced blocks. Join wrapped lines; a bold lead-in ending
-    in a period or colon forms its own sentence. Inline code counts as visible words.
+    cells = []
+    start = 0
+    for match in TABLE_TOKEN.finditer(line):
+        if match.group() == "|":
+            cells.append(line[start:match.start()].strip())
+            start = match.end()
+    if not cells:
+        return None
+    cells.append(line[start:].strip())
+    if not cells[0]:
+        cells.pop(0)
+    if cells and not cells[-1]:
+        cells.pop()
+    return cells
+
+
+def _prose_paragraphs(text: str, *, omit_code: bool = False,
+                      omit_quotes: bool = False) -> Iterator[list[tuple[int, str]]]:
+    """Yield each prose paragraph, and each table body cell alone, as (line, text) pairs.
+
+    With ``omit_code`` or ``omit_quotes``, blank out code spans or double-quoted text first.
     """
 
-    findings: list[tuple[int, int, str]] = []
-    paragraph: list[tuple[int, str]] = []
+    lines = list(visible_lines(text, keep_code=True))
+    if omit_code or omit_quotes:
+        # why: Code and quotes can span paragraphs; mask complete spans before splitting the prose.
+        prose = "\n".join(line for _, line in lines)
+        if omit_code:
+            prose = INLINE_CODE.sub(_hide_text, prose)
+        if omit_quotes:
+            prose = DOUBLE_QUOTE.sub(_hide_text, prose)
+        lines = list(enumerate(prose.splitlines(), 1))
+    ignored: set[int] = set()
+    table_rows: dict[int, list[str]] = {}
+    for index, (number, line) in enumerate(lines):
+        cells = _table_cells(line)
+        if index and cells and all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+            if _table_cells(lines[index - 1][1]) is not None:
+                ignored.update((lines[index - 1][0], number))
+                for row_number, row in lines[index + 1:]:
+                    row_cells = _table_cells(row)
+                    if row_cells is None:
+                        break
+                    table_rows[row_number] = row_cells
+        if re.fullmatch(r" {0,3}(?:=+|-+)\s*", line) and index:
+            ignored.update((lines[index - 1][0], number))
 
-    def flush() -> None:
-        if not paragraph:
-            return
+    paragraph: list[tuple[int, str]] = []
+    for number, line in lines:
+        if number in table_rows and number not in ignored:
+            if paragraph:
+                yield paragraph
+                paragraph = []
+            for cell in table_rows[number]:
+                yield [(number, cell)]
+            continue
+        if number in ignored or not line.strip() or re.match(r"^\s*(?:#{1,6}\s|\||[-=]{3,}\s*$)", line):
+            if paragraph:
+                yield paragraph
+                paragraph = []
+            continue
+        if re.match(r"^\s*(?:[-*+]\s|\d+[.)]\s|\*\*)", line) and paragraph:
+            yield paragraph
+            paragraph = []
+        paragraph.append((number, line))
+    if paragraph:
+        yield paragraph
+
+
+def _sentences(text: str, *, omit_code: bool = False,
+               omit_quotes: bool = False) -> Iterator[tuple[str, list[int]]]:
+    """Yield visible sentences with one source line number for each character."""
+
+    for paragraph in _prose_paragraphs(text, omit_code=omit_code, omit_quotes=omit_quotes):
         rendered = ""
         locations: list[int] = []
         for number, line in paragraph:
@@ -115,29 +197,34 @@ def long_sentences(text: str) -> list[tuple[int, int, str]]:
             rendered += line + " "
             locations.extend([number] * (len(line) + 1))
         for match in re.finditer(r"\S.*?(?:[.!?][\"’”)]*(?=\s|$)|\n|$)", rendered):
-            sentence = match.group().strip().replace("\uE000", ".")
-            words = [word for word in sentence.split() if re.search(r"\w", word)]
-            if len(words) > 25:
-                findings.append((locations[match.start()], len(words), sentence))
-        paragraph.clear()
+            sentence = match.group().rstrip().replace("\uE000", ".")
+            yield sentence, locations[match.start():match.start() + len(sentence)]
 
-    lines = list(visible_lines(text, keep_code=True))
-    table_or_title: set[int] = set()
-    for index, (number, line) in enumerate(lines):
-        if re.match(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$", line):
-            table_or_title.update(range(max(1, number - 1), number + 1))
-            for following_number, following_line in lines[index + 1:]:
-                if "|" not in following_line or not following_line.strip():
-                    break
-                table_or_title.add(following_number)
-        if re.fullmatch(r" {0,3}(?:=+|-+)\s*", line) and index:
-            table_or_title.update((number - 1, number))
-    for number, line in lines:
-        if number in table_or_title or not line.strip() or re.match(r"^\s*(?:#{1,6}\s|\||[-=]{3,}\s*$)", line):
-            flush()
-            continue
-        if re.match(r"^\s*(?:[-*+]\s|\d+[.)]\s|\*\*)", line):
-            flush()
-        paragraph.append((number, line))
-    flush()
+
+def long_sentences(text: str) -> list[tuple[int, int, str]]:
+    """Return each sentence over 25 words as its source line, word count and visible text.
+
+    Read each table body cell separately. Skip headers, headings and fences. Join wrapped
+    prose; a bold lead-in ending in a period or colon forms its own sentence. Count inline code.
+    """
+
+    findings = []
+    for sentence, locations in _sentences(text):
+        words = [word for word in sentence.split() if re.search(r"\w", word)]
+        if len(words) > 25:
+            findings.append((locations[0], len(words), sentence))
     return findings
+
+
+def likely_passives(text: str) -> list[tuple[int, str, str]]:
+    """Return each likely passive as its matched line, matched words and visible sentence.
+
+    Read prose and table body cells. Skip headers, headings, fences, code spans, link targets
+    and double-quoted words. States also match; a person decides which findings need a rewrite.
+    """
+
+    return [
+        (locations[match.start()], " ".join(match.group().split()), " ".join(sentence.split()))
+        for sentence, locations in _sentences(text, omit_code=True, omit_quotes=True)
+        for match in PASSIVE.finditer(sentence)
+    ]

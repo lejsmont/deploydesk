@@ -408,7 +408,11 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [x] every diagram described back and compared; each mismatch fixed or recorded with a reason — both readers described the README's 3, ARCHITECTURE's 15 and the brief's 2 diagrams; the mismatches are fixed (R10-R12, A3-A16, B2-B3), and Claude Code looked at the light and dark render of each changed diagram
     - [x] the `LEARNINGS.md` read done and its answer recorded — Claude: "Yes", one first-line comment, removed with the person's approval; Codex: "No", twice (findings L1-L2)
     - [x] links green, figures traced, `make diagrams` green — `make check` passed on 2026-10-12 with 24 of 24 diagrams; all 40 sourced figures traced to their reports; no command changed since the 2026-10-07 run, except option 4's Cloud SQL commands, which still need a person's run
-    - [ ] committed
+    - [x] committed — `01cda4f`
+  - Follow-up, 2026-10-13: the person asked whether T12's text met the sentence-length and active-voice
+    rules. It didn't fully, and the scan had missed it. `make review-scan` now reads table cells, lists
+    likely passives, and reads the ADR index, the template and any new or changed ADR. See "Sentence
+    length and active voice" in `dev/reviews/2026-10-11-docs.md`.
 
 ### Record and close
 

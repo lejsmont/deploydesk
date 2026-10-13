@@ -28,8 +28,9 @@ they live here, never in tool-specific agent files.
 - `make test` · `make lint` · `make typecheck` · `make diagrams` — the individual steps.
 - `make lock` updates `uv.lock`; `make lock-check` checks it against `pyproject.toml`.
 - `make secrets-scan` scans every commit on every local branch and tag; `make history-scan` runs it and lists committed `.env*`, `*.log`, large blobs, and `evals/results/` paths.
-- `make review-scan` — advisory review: unused code, similar code, untested lines.
-  Run it before each milestone's close tag and before any repository is made public;
+- `make review-scan` — advisory review: unused code, similar code, untested lines, sentences over
+  25 words and likely passives.
+  Run it before each milestone's close tag and before anyone makes a repository public;
   record decisions in `dev/reviews/<date>-code.md` following
   `dev/skills/pre-publication-review.md`.
 The gate must be defined in the Makefile and pass on every change (see Definition of done).

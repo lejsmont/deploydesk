@@ -1,4 +1,4 @@
-"""Run advisory code checks and list prose sentences over 25 words.
+"""Run advisory code checks and list long sentences and likely passive verbs.
 
 The command prints each tool's findings for a person to sort. A missing tool,
 tool error, or failed test makes the command fail.
@@ -13,10 +13,40 @@ import sys
 import tempfile
 from pathlib import Path
 
-from dev.review_tools.markdown import long_sentences
+from dev.review_tools.markdown import likely_passives, long_sentences
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED_TOOLS = ("vulture", "pylint", "coverage", "pytest")
+
+
+def prose_files(root: Path) -> list[Path]:
+    """Return the files that both prose lists read.
+
+    These are README.md, docs/*.md, the ADR index and template, and any other ADR that Git
+    shows as new, staged or changed. The list leaves out a file that doesn't exist, such as a
+    deleted ADR. Raises CalledProcessError when the Git command fails.
+    """
+
+    adr = root / "docs" / "adr"
+    paths = {root / "README.md", *root.joinpath("docs").glob("*.md"),
+             adr / "README.md", adr / "0000-adr-template.md"}
+    # why: Nobody may rewrite a committed ADR, so its findings could never lead to a fix.
+    result = subprocess.run(
+        ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "docs/adr/"],
+        cwd=root, capture_output=True, text=True, check=True,
+    )
+    records = iter(result.stdout.split("\0"))
+    for record in records:
+        if not record:
+            continue
+        status, name = record[:2], record[3:]
+        path = root / name
+        if path.parent == adr and path.suffix == ".md":
+            paths.add(path)
+        # why: With -z, a rename or copy's next record holds its old path, not another status.
+        if "R" in status or "C" in status:
+            next(records, None)
+    return sorted(path for path in paths if path.is_file())
 
 
 def main() -> int:
@@ -29,10 +59,21 @@ def main() -> int:
               file=sys.stderr)
         return 2
 
+    try:
+        documents = [(path, path.read_text(encoding="utf-8")) for path in prose_files(ROOT)]
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(f"Cannot read prose files: {exc}", file=sys.stderr)
+        return 1
+
     print("\nProse sentences over 25 words (review each finding)", flush=True)
-    for path in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
-        for line, count, sentence in long_sentences(path.read_text(encoding="utf-8")):
+    for path, text in documents:
+        for line, count, sentence in long_sentences(text):
             print(f"{path.relative_to(ROOT)}:{line}: {count} words — {sentence}", flush=True)
+
+    print("\nLikely passive voice (keep one that describes a state; rewrite one that hides who acts)", flush=True)
+    for path, text in documents:
+        for line, words, sentence in likely_passives(text):
+            print(f"{path.relative_to(ROOT)}:{line}: {words} — {sentence}", flush=True)
 
     advisory_commands = (
         (

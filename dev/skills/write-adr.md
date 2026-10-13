@@ -69,3 +69,6 @@ and checks every ADR written after the rule arrived. The template is where they 
    Then reread it out loud; any sentence you have to restart gets rewritten, not defended.
 5. Add the ADR to the list in `docs/adr/README.md`, and explain any new term in its word list.
    Link it from `docs/ARCHITECTURE.md`, and commit it in the same change as the code.
+6. Before you hand the change over, run `make review-scan`. While Git shows the ADR as new, the
+   scan lists its long sentences and likely passives. Fix each long sentence, and each passive
+   that hides who acts.
