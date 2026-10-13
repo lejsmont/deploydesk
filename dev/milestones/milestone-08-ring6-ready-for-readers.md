@@ -441,9 +441,11 @@ The two review passes and the cold-reader test are where that is checked rather 
     - One clean-tree, review-off run on `comparison_53.jsonl` (about $0.45) to produce the answers, then the `claude-opus-5` judge over them (about $1.43). Both run by you; neither Codex nor Claude Code keeps either.
     - 25 cases drawn with a recorded seed, keeping the required places for tool cases, as the earlier validation did.
     - Label with the review sheet if its two judgments map onto the judge's three measures; if they do not, use the existing labelling path.
+      - Changed on 2026-10-13: the person labels in a browser page. They don't map, and the person decided that every human review in the offline flow gets a browser page. Codex plans the page first; Claude Code reviews the plan, and the person approves it.
     - Publish all three disagreement rates with the model named, beside the older rates, never replacing them.
     - **If cut:** mark this task carried with its reason, and confirm nothing in the docs implies an Opus-judge rate.
   - Done when (each asserted):
+    - [ ] the judge check labelled in a browser page, whose export writes the label file
     - [ ] a report committed naming the dataset, the answer file's hash, the judge's vendor and model, the seed and the three rates — or the task marked carried with its reason
     - [ ] committed
 

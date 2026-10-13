@@ -125,6 +125,8 @@ extensions or the integrated terminal. Do not switch IDEs casually.
 - Every numeric constant in `src/` carries a `# why:` comment naming what must be re-measured to
   change it.
 - Type hints where they aid clarity (enforced by mypy). No notebook-only code in the flagship.
+- A person reviews saved model output on a browser page, never by editing a data file. The page
+  shows the evidence beside the choices, and a command imports what the page exports.
 
 ## Plain language (every file)
 Binds everything written here: `README.md`, `docs/`, `dev/`, `AGENTS.md`, `LEARNINGS.md`, and

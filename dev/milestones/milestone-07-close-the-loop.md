@@ -288,6 +288,10 @@ deliverable, plus the write-up of what both agents got right and wrong.
   run on `comparison_53.jsonl`, and the result file names switch between timestamped and
   date-only forms. The first full run follows those steps and fixes them in the guide
   (`dev/reviews/2026-10-11-docs.md`, finding G8).
+- Carried from Ring 6: **the diagnosis review gets a browser page.** On 2026-10-13 the person
+  decided that every human review in the offline flow gets one. Today the person types `approved`
+  or `rejected` into `improvement_loop/data/loop/review-YYYY-MM-DD.yaml`. Reuse the page that T14
+  builds for the judge check.
 - 2026-__-__: …
 
 ## Close checklist
