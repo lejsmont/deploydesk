@@ -404,10 +404,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     - **In scope:** README, `docs/running.md`, ARCHITECTURE, the stand-alone document, the threat model, `docs/walkthrough.md`'s outline if drafted, the ADRs, the finished milestone files and `LEARNINGS.md`. Sealed records follow decision 7. `LEARNINGS.md` is read in full with one question: is there anything here that should not be read by a stranger? The expected answer is no — its candour is part of its value — and the answer is recorded either way.
     - Findings go to `dev/reviews/<date>-docs.md` under the agreed sorting rule.
   - Done when (each asserted):
-    - [ ] cold-reader output recorded per document, and every finding decided
-    - [ ] every diagram described back and compared; each mismatch fixed or recorded with a reason
-    - [ ] the `LEARNINGS.md` read done and its answer recorded
-    - [ ] links green, figures traced, `make diagrams` green
+    - [x] cold-reader output recorded per document, and every finding decided — `dev/reviews/2026-10-11-docs.md`: both readers' findings per document, merged and checked; the person accepted every proposal on 2026-10-11, and Codex's review of the fixes on 2026-10-12 was accepted in full. The readers' answers stay outside the repository, in `~/Dev/deploydesk-cold-read/_findings/`, by the person's decision. The finished milestone files were read once, not again, also by the person's decision
+    - [x] every diagram described back and compared; each mismatch fixed or recorded with a reason — both readers described the README's 3, ARCHITECTURE's 15 and the brief's 2 diagrams; the mismatches are fixed (R10-R12, A3-A16, B2-B3), and Claude Code looked at the light and dark render of each changed diagram
+    - [x] the `LEARNINGS.md` read done and its answer recorded — Claude: "Yes", one first-line comment, removed with the person's approval; Codex: "No", twice (findings L1-L2)
+    - [x] links green, figures traced, `make diagrams` green — `make check` passed on 2026-10-12 with 24 of 24 diagrams; all 40 sourced figures traced to their reports; no command changed since the 2026-10-07 run, except option 4's Cloud SQL commands, which still need a person's run
     - [ ] committed
 
 ### Record and close

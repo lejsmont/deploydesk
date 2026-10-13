@@ -10,8 +10,8 @@ Run every command from the repository's top folder, the one that holds `README.m
 
 # How to run it
 
-Pick **one** option below and follow it from the top. Each option is complete, so you don't need
-to read the others.
+Pick **one** option below and follow it from the top. Each option lists its own steps, and links
+any step that it shares with another option.
 
 | Option | What you get | Good for |
 | --- | --- | --- |
@@ -25,10 +25,10 @@ to read the others.
 
 - Python 3.12 or newer, with `pip`, for every option except the basic Docker path. Each option
   shows how to make a Python environment for the project.
-- Docker Desktop, for options 2b, 3 and 4 only.
-- An API key from a supported model provider, if you want answers from a real model. Options 1a
-  and 2 run without one. Option 1a then answers with the offline fallback. Option 2 fails at the
-  step that writes the answer.
+- Docker Desktop, for options 2b, 3 and 4, and for option 5's optional database.
+- An API key from a supported model provider, if you want answers from a real model. Option 1a
+  needs no key: it answers with the offline fallback, which copies sentences from the documents
+  without a language model. Option 2 starts without a key, but can't answer.
 
 ---
 
@@ -39,8 +39,8 @@ This is the quickest way to see DeployDesk work. You need no server, no database
 ### 1a. Without an API key (offline fallback)
 
 This runs the offline fallback. It copies the most relevant sentences from the documents and
-calls no model, so it is free and works offline. Its answers are worse on purpose, because
-DeployDesk is measured against it.
+calls no model, so it is free and works offline. It is simple on purpose, as a point of
+comparison for DeployDesk's scores.
 
 **You need:** Python 3.12 or newer, and `pip`. You don't need an API key, Docker or a database.
 
@@ -69,7 +69,7 @@ python3 -m src.ingest
 python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
 ```
 
-DeployDesk prints the answer, the documents it cited, and a trace of what it did.
+DeployDesk prints the answer, the documents it cited, and a trace: a record of what it did.
 
 ### 1b. With a real model
 
@@ -208,8 +208,8 @@ curl --fail --request POST http://localhost:8000/query \
 ```
 
 If the health check fails with `503`, run `curl http://localhost:8000/health` without `--fail`,
-to read the reason. If the reason names the embedding mode, the index was loaded in the other
-search mode. Load the documents again, with the same `EMBEDDINGS` value that the server uses.
+to read the reason. If the reason mentions "embedding mode", the index came from a load with the
+other search mode (`EMBEDDINGS`). Load the documents again, with the value that the server uses.
 
 This option can answer questions. It can't handle a question that asks DeployDesk to *change*
 something, because that needs the database from option 2b.
@@ -224,7 +224,7 @@ setting.
 
 ### 2b. With Postgres (the same setup the cloud version uses)
 
-This gives you every feature, including the approval workflow for ticket requests.
+This gives you every feature of the service, including the approval workflow for ticket requests.
 
 **You need:** Python 3.12 or newer, `pip`, an API key from a supported model provider, and Docker
 Desktop running. Docker supplies the Postgres database. To check that Docker is running, run
@@ -266,7 +266,7 @@ DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python
 ```
 
 Run this once before you use the server. It is safe to run again: it doesn't damage tables that
-already exist. It is a setup step for operators. The server never runs it while it handles
+already exist. It is a setup step for the person who runs the service. The server never runs it while it handles
 requests.
 
 **Step 5.** Load the policy documents into Postgres:
@@ -301,8 +301,8 @@ curl --fail --request POST http://localhost:8000/query \
 ```
 
 If the health check fails with `503`, run `curl http://localhost:8000/health` without `--fail`,
-to read the reason. If the reason names the embedding mode, the index was loaded in the other
-search mode. Load the documents again, with the same `EMBEDDINGS` value that the server uses.
+to read the reason. If the reason mentions "embedding mode", the index came from a load with the
+other search mode (`EMBEDDINGS`). Load the documents again, with the value that the server uses.
 
 **Step 8 (optional).** Try the approval workflow. Ask DeployDesk to do something, instead of
 asking for information. DeployDesk doesn't do it. It saves a ticket request and returns its id:
@@ -412,7 +412,7 @@ curl --fail --request POST http://localhost:8080/query \
 ```
 
 If the health check fails with `503`, run `curl http://localhost:8080/health` without `--fail`,
-to read the reason. If the reason names the embedding mode, check that `.env` sets
+to read the reason. If the reason mentions "embedding mode", check that `.env` sets
 `EMBEDDINGS=local`. The image's built-in index uses the bge-small search model, so the container must
 use it too. Then start the container again. For the Postgres variant below, load the documents
 into Postgres again with `EMBEDDINGS=local`.
@@ -441,8 +441,8 @@ Then set `VECTOR_STORE=pgvector` and `DATABASE_URL` in the `.env` file that you 
 ## Option 4 — Run it on Google Cloud Run
 
 > This section assumes that the Google Cloud project already exists. Billing is on, the APIs are
-> enabled, a Cloud SQL instance exists, and the service account may read secrets and connect to
-> Cloud SQL. A separate private runbook covers that setup; it is not in this repository.
+> enabled, and a Cloud SQL instance exists. The service account, the identity that the service
+> runs as, may read secrets and connect to Cloud SQL. A separate private runbook covers that setup; it is not in this repository.
 
 **These commands cost money and create real cloud resources, so a person runs them, never a
 coding assistant.** Build and check the container image locally first. Only a person runs the
@@ -457,7 +457,9 @@ deploy.
   option 1a. Step 2 runs on your machine, against the cloud database through a tunnel.
 - Permission to deploy to Cloud Run, and to read the secrets in Secret Manager.
 
-**Step 1.** Deploy the service:
+**Step 1.** Deploy the service. The command uses this repository's own names: the project
+`deploydesk`, the region `europe-central2`, the database instance `deploydesk-pg`, and the three
+`deploydesk-` secrets. Replace them with yours:
 
 ```bash
 # Build from this repository, and deploy it as a private Cloud Run service
@@ -487,7 +489,7 @@ What each flag does:
 - `--add-cloudsql-instances`: connects the service to the database.
 - `--set-env-vars`: the settings that aren't secret. They include the bge-small search model, and
   `LOG_ANSWER_TEXT=true`, so that made-up questions and answers reach Cloud Logging for later
-  review. Keep text logging off for real customer data.
+  review. This suits made-up traffic only: remove it before the service sees real customer data.
 - `--set-secrets`: reads the database URL and both keys from Secret Manager. So no secret appears
   in the command or in the repository.
 - `--no-allow-unauthenticated`: keeps the service private. The `X-API-Key` check and the rate
@@ -504,19 +506,19 @@ cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg
 ```
 
 In a second terminal, create the tables. Then load the documents. Use the Cloud SQL `postgres`
-password here, **not** the local `deploydesk` / `deploydesk` credentials from option 2b:
+password here, **not** the local `deploydesk` / `deploydesk` credentials from option 2b. The `read`
+command reads the password without showing it, so it stays out of your shell history:
 
 ```bash
 # Switch to the project's Python environment in this terminal
 source .venv/bin/activate
+# Type the Cloud SQL postgres password, then press Enter; nothing is shown
+read -rs DB_PASSWORD
 # Create the tables for ticket requests and their history, through the tunnel
-DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.governance
+DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.governance
 # Load the policy documents into the cloud database, through the tunnel
-EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.ingest
+EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.ingest
 ```
-
-Keep the password out of your shell history where you can. Read it from a secret manager,
-instead of typing it into the command.
 
 You can run these commands again later. The table command is safe to repeat. Loading replaces the
 documents, which is what you want when the policies change.
@@ -545,8 +547,8 @@ curl --fail --request POST \
 ```
 
 If the health check fails with `503`, run `curl --header "$AUTHORIZATION" "$SERVICE_URL/health"`
-without `--fail`, to read the reason. If the reason names the embedding mode, the cloud database
-was loaded in the other search mode. Run the loading command in step 2 again.
+without `--fail`, to read the reason. If the reason mentions "embedding mode", the passages in the
+cloud database came from a load with the other search mode (`EMBEDDINGS`). Run the loading command in step 2 again.
 
 ---
 
@@ -574,7 +576,7 @@ python3 -m src.ingest
 # Start the database service, and wait until it is ready
 docker compose up --detach --wait db
 # Create the tables for ticket requests and their history
-DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk make migrate-governance
+DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python3 -m src.governance
 ```
 
 Without the database, `ticket_create` returns `proposals_unavailable`. The other three tools
@@ -656,7 +658,7 @@ alone in a terminal, it shows no prompt that a person can read.
 
 # How to test it
 
-Again, pick the option you need. Each one is complete on its own.
+Again, pick the option you need. Each one lists its own steps, and links any step it shares.
 
 | Option | What it checks | Costs money? |
 | --- | --- | --- |
@@ -686,7 +688,7 @@ python3 -m pip install -e ".[dev]"
 ```
 
 **Step 2.** If Node.js 22.12 or newer is missing, install it first; npm comes with it. To check,
-run `node --version`, which should print `v22.12` or newer. CI uses version 22. Then install the
+run `node --version`, which should print `v22.12` or newer. CI, the check that GitHub runs on every push, uses version 22. Then install the
 diagram tools, and their own Chrome browser:
 
 ```bash
@@ -699,7 +701,7 @@ needs installing again, run `npx --prefix dev/skills/mermaid-c4 puppeteer browse
 On Linux, also install its system libraries with
 `sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps`.
 That needs administrator access. To check the result, run `make diagrams`: every selected diagram
-should pass. It checks the tracked Markdown under `docs/`, `README.md`, and the tracked `.mmd`
+should pass. The diagrams use Mermaid, a text format that GitHub draws as pictures. `make diagrams` checks the tracked Markdown under `docs/`, `README.md`, and the tracked `.mmd`
 files. It skips the four bad examples that the `Makefile` names, which are bad on purpose.
 
 **Step 3.** Run everything. The check first confirms that `uv.lock` matches `pyproject.toml`.
@@ -946,10 +948,10 @@ so that you can compare them. It writes a Markdown report to
 with earlier reports from this command. It also writes one JSONL record per question and runner,
 to the matching name under `evals/results/`. JSONL is a file with one JSON record on each line.
 
-The report names the search model and mode, the answer window and the number of chunks
-requested. It also names the question set, the commit, whether the code had uncommitted changes,
-and how the local index was loaded. The JSONL file keeps the answer, the citations, the trace, the rank of each wanted
-chunk, and each check's result. So you can study a failure without running the model again. Git
+The report names the search model and mode, and the answer window: the chunks that the answer
+model sees, eight by default. It also names the number of chunks requested, the question set, the commit, and whether the code had
+uncommitted changes. Last, it names the load that filled the index, with that load's search model and time. The JSONL file keeps the answer, the citations, the trace, and each check's result. It also keeps
+the rank of each wanted chunk: a chunk that the question's answer key names. So you can study a failure without running the model again. Git
 ignores these result files.
 
 To save the JSONL evidence somewhere else, choose the path yourself:
@@ -1009,8 +1011,8 @@ keeps a copy:
 EMBEDDINGS=local python3 -m src.ingest
 ```
 
-You don't need to change `EMBEDDINGS` in `.env`, because `make eval-live` switches to the real
-model itself. The prefix above only makes this one command download the right model.
+You don't need to change `EMBEDDINGS` in `.env`, because `make eval-live` switches to the
+bge-small search model itself. The prefix above only makes this one command download the right model.
 
 The first run downloads `BAAI/bge-small-en-v1.5`, about 65 MB, into a `.fastembed` folder in the
 project. Later runs reuse it, and need no network.
@@ -1140,8 +1142,8 @@ python3 -m src.judge --results evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.json
 The command writes `evals/reports/YYYY-MM-DD-judge.md` and `evals/results/YYYY-MM-DD-judge.jsonl`.
 Its report gives the judge's provider and model, token counts, prices and cost, on a line of their
 own. It doesn't add that cost to the live report. The `openai` provider also works for DeepSeek
-and Moonshot/Kimi, when you set that provider's address for OpenAI's request format; no separate
-builder is needed. Set `JUDGE_OUTPUT_TOKEN_PARAMETER=max_tokens` for DeepSeek. For another
+and Moonshot/Kimi, when you set that provider's address for OpenAI's request format; DeployDesk needs no
+separate client code. Set `JUDGE_OUTPUT_TOKEN_PARAMETER=max_tokens` for DeepSeek. For another
 endpoint that accepts OpenAI's format, use the output-limit field that its API reference names.
 
 The judge decides three things for each question. Should a person have handled it? Does the
@@ -1149,11 +1151,6 @@ retrieved policy text support the answer (`retrieved_text_supports_answer`)? Doe
 tool result support it (`tool_supports_answer`)? It sees every retrieved
 chunk, with DeployDesk's own citations marked. It also sees the made-up account record behind
 each successful tool call.
-
-**Check this before you trust a disagreement rate.** Under "Validation status", the "Human-label
-rate sample coverage" line must show the same count on both sides, for all three measures. The
-validation command records a smaller compared count when a sampled question has no verdict. A
-failed question outside that sample doesn't spoil the rates.
 
 Also read the "Result status" completion pattern. A single refusal is followed by a later usable
 verdict. An API balance that ran out leaves a failed tail instead: after its first question, no
@@ -1190,9 +1187,9 @@ error. Leave out `--judge` to label only the 25 sampled questions. You can leave
 and `--worksheet`, because their defaults are these same places. Keep `--fixtures-dir` the same
 as in the judge command. Then the person who labels the worksheet sees the same account record.
 
-If the dated label file already exists, sampling keeps its completed `needs_escalation` values
+If the dated label file already exists, sampling keeps its completed handoff labels (`needs_escalation`)
 and notes for questions that stay selected. It adds blank rows for questions that join, drops
-questions that leave, and drops the retired citation value. It leaves the retrieved-text and tool
+questions that leave, and drops the old citation-support field, which labels no longer use. It leaves the retrieved-text and tool
 decisions blank. A later sample can change which questions are in the 25-question rate sample.
 Labels for the questions that stay follow their case ids. Sampling refuses to overwrite a new
 evidence decision that is already filled in, even when that question leaves the sample.
@@ -1229,12 +1226,18 @@ python3 -m src.validate report \
 The command replaces the validation section in `evals/reports/YYYY-MM-DD-judge.md`. That report
 keeps the judge model, token counts, prices and cost from the original judge run.
 
+**Check this before you trust a disagreement rate.** In that report, under "Validation status", the "Human-label
+rate sample coverage" line must show the same count on both sides, for all three measures. The
+validation command records a smaller compared count when a sampled question has no verdict. A
+failed question outside that sample doesn't spoil the rates.
+
 It publishes three disagreement counts: handoff, support from the retrieved text, and support
 from the tool result. It names every disagreement by case id, so a reader can check a rate
 instead of trusting it. For each count, it separates two kinds of disagreement. In the first,
 one side said supported and the other said unsupported: a difference of opinion. In the second,
 one side said `not_applicable`, which usually means that the judge and the person answered
-different questions. Audit questions go in a table of their own, and stay out of every rate. Every rate
+different questions. Audit questions, the extra questions outside the 25-question sample, go in a table of their own,
+and stay out of every rate. Every rate
 comes from the finished labels; none comes from the code checks.
 
 **After you run the judge again.** A new judge file has different bytes from the one named in the
@@ -1309,7 +1312,8 @@ python3 -m improvement_loop.improve scan \
   --judge evals/results/YYYY-MM-DD-judge.jsonl
 ```
 
-In the new `improvement_loop/data/loop/review-YYYY-MM-DD.yaml` file, fill in `decision` for every
+In the new worksheet, `improvement_loop/data/loop/review-YYYY-MM-DD.yaml`, a YAML file of plain-text
+fields, fill in `decision` for every
 case. Each `decision` starts as `TODO: set to approved or rejected`. Replace it with
 `approved` or `rejected`. Leave `comment` empty, or write one sentence if the planner needs
 direction. The next command reads only `case_id`, `proposal_id`, `decision` and `comment`. It
@@ -1360,8 +1364,9 @@ implementer.
 
 From a clean `master` branch, create the implementer's brief for the approved plan. This command
 creates the branch `fix/<case-id>`, and switches to it. The brief keeps the approved prompt for
-the implementer word for word. Then it adds the saved question and answer, the two free checks,
-and the four paths that the change may not touch.
+the implementer word for word. Then it adds the saved question and answer, and two checks that cost nothing: `make check`
+and `python3 -m src.eval --runner product_mock`. Last, it names the four folders that the change
+may not touch: `evals/datasets/`, `evals/labels/`, `evals/results/` and `improvement_loop/data/`.
 
 ```bash
 # Write the implementer's brief, on a new fix/<case-id> branch
@@ -1421,7 +1426,7 @@ python3 -m improvement_loop.improve measure --case <case-id> \
   --after evals/results/YYYY-MM-DD-after-live.jsonl
 ```
 
-`measure` prints the six code-check rates from both runs, and every case whose overall result
+`measure` prints the six code-check rates from both runs, the six `--expected-metric` names below, and every case whose overall result
 changed. It also prints the planner's predicted rate, whether it moved as predicted, and the
 current free regression result. It stores the rates in the case's dated history. So later readers
 can check a published number without the result files, which Git ignores. The person reviews the
@@ -1442,9 +1447,14 @@ python3 -m improvement_loop.improve next
 ```
 
 `--kind` takes one of `doc_gap_fill`, `new_regression_test`, `prompt_patch`,
-`retrieval_parameter` and `tool_schema_fix`. `--expected-metric` takes one of `passed`,
-`check.answer_groundedness`, `check.citation_support`, `check.escalation_accuracy`,
-`check.retrieval_hit` and `check.tool_call_correctness`.
+`retrieval_parameter` and `tool_schema_fix`. `--expected-metric` takes one of these six rates:
+
+- `passed`: the question passed every check.
+- `check.retrieval_hit`: search found every passage that the answer key wants.
+- `check.answer_groundedness`: the answer cites a source, and search found every document it cites.
+- `check.citation_support`: the answer cites every document that the answer key requires.
+- `check.tool_call_correctness`: the account look-ups match the answer key.
+- `check.escalation_accuracy`: the handoff decision matches the answer key.
 
 Only a final close adds a row to `improvement_loop/data/regression_cases.jsonl`. It never changes
 the fixed comparison file. The required sentence goes with the new regression case into a later
@@ -1661,7 +1671,7 @@ from the environment. No secret ever belongs in the source code.
 | `LLM_BASE_URL` | optional | Address of a provider that accepts OpenAI's request format |
 | `LLM_MAX_OUTPUT_TOKENS` | optional; defaults to `700` | Output limit for an ordinary answer. With the default retry limit, `1400` or more makes requests return HTTP 503, so also raise `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` above this value. |
 | `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` | optional; defaults to `1400` | Output limit for the one repair call after a cut-off answer. It must be larger than `LLM_MAX_OUTPUT_TOKENS`. |
-| `LLM_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | The request field that carries the answer's output limit to the provider |
+| `LLM_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | The request field that carries the answer's output limit to the provider |
 | `LLM_TIMEOUT_SECONDS` | optional | Seconds that every model client waits with no network activity; default `30` |
 | `LLM_CONNECT_TIMEOUT_SECONDS` | optional | Seconds that every model client waits to connect; default `5` |
 | `REQUEST_DEADLINE_SECONDS` | optional | Default `120`. DeployDesk stops before a model call when the time spent, plus `LLM_TIMEOUT_SECONDS * (LLM_MAX_RETRIES + 1)`, is over this value. If that allowance alone is over it, the service rejects its settings with HTTP 503. |
@@ -1687,7 +1697,7 @@ from the environment. No secret ever belongs in the source code.
 | `JUDGE_API_KEY` | optional for the older Anthropic setup; required for another judge provider | API key sent only to the judge's provider |
 | `JUDGE_BASE_URL` | optional | Address of a judge provider that accepts OpenAI's request format |
 | `JUDGE_MAX_OUTPUT_TOKENS` | optional; defaults to `2000` | Output limit for the judge's verdict |
-| `JUDGE_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | The request field that carries the judge's output limit |
+| `JUDGE_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | The request field that carries the judge's output limit |
 | `JUDGE_EXTRA_PARAMS` | optional | JSON object added to the judge's request. It can't replace the model, the prompt or the output limit. |
 | `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, in dollars per million tokens |
 | `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, in dollars per million tokens |
@@ -1696,13 +1706,13 @@ from the environment. No secret ever belongs in the source code.
 | `REVIEWER_API_KEY` | optional; required when `REVIEWER_MODEL` is set | Key sent only to the answer-review model. It never falls back to the answer model's key or the judge's key. |
 | `REVIEWER_BASE_URL` | optional | Address of a reviewer provider that accepts OpenAI's request format |
 | `REVIEWER_MAX_OUTPUT_TOKENS` | optional; defaults to `2000` | Output limit for the answer-review model's JSON reply. It is separate from the answer's output limit. |
-| `REVIEWER_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` builder | The request field that carries the answer-review model's output limit |
+| `REVIEWER_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | The request field that carries the answer-review model's output limit |
 | `REVIEWER_EXTRA_PARAMS` | optional | JSON object added to the answer-review model's request. It can't replace the model, the prompt or the output limit. |
 | `REVIEWER_MAX_CRITIQUE_CHARS` | optional; defaults to `4000` | Keeps only the start of a longer critique. The returned review fields and the log record the cut, and the original length in characters. Must be a whole number above zero. |
 | `PORT` | optional | Port that the container listens on; defaults to `8080` |
 
 Every model client, including the offline judge and the summary writer, applies the network wait
-limits. DeployDesk checks the request deadline only before draft and repair calls. It doesn't
+limits. DeployDesk checks the request deadline before every draft, repair and review call. It doesn't
 cancel the client library's retries, or a tool that is running. So it doesn't guarantee that
 every request returns within 120 seconds. A Cloud Run timeout can return an HTTP timeout
 instead of an answer.
@@ -1723,8 +1733,8 @@ recorded reason is `answer_truncated`. A finished output that can't be used keep
 
 Each of the three totals carries `expanded_reply_calls`, which counts the larger retries,
 including failed ones. Older totals carry `null`. A larger output limit can add tokens and time
-without adding calls. Python callers that supply their own model adapter must also set the retry
-limit above that adapter's ordinary limit. Invalid settings raise `ValueError`, before any search
+without adding calls. A model adapter is the code that sends requests to one provider. Python callers that supply their
+own adapter must also set the retry limit above that adapter's ordinary limit. Invalid settings raise `ValueError`, before any search
 or model call starts.
 
 ## Optional answer review
@@ -1789,7 +1799,8 @@ original policy text.
 du -sh .fastembed
 ```
 
-A size in the tens of megabytes means that you're set. After this, everything runs offline.
+A size in the tens of megabytes means that you're set. After this, search runs offline. A command
+that calls the answer model still needs the internet.
 
 **Step 4.** Use it. If you didn't put `EMBEDDINGS=local` in `.env`, put it in front of each
 command:
@@ -1821,7 +1832,7 @@ person passes a summary file. The checked-in file says `claude-haiku-4-5-2025100
 [ADR-0020](adr/0020-postgresql-summary-load-record.md) records how PostgreSQL saves the matching
 load details. The measured evidence stays under `evals/reports/` and `evals/rag-optimization/`.
 
-This result doesn't prove that summaries improve every set of documents. It covers one small,
+That measured evidence doesn't prove that summaries improve every set of documents. It covers one small,
 made-up set of documents, one search model, and summaries that one model wrote on one day.
 Different summary lines can rank chunks differently. Writing new lines calls a paid model.
 Loading and scoring the checked-in lines makes no paid call to a language model.
@@ -1923,8 +1934,8 @@ wanted chunk; lower is better.
 If the earlier report's matching JSONL file is there, the later report also counts the questions
 that got better, stayed level or got worse. It names the largest move each way. It also lists
 wanted chunks in the last two answer places, or outside the answer window. Check that neither
-runner's precision changes. The matching JSONL files under `evals/results/` keep each question's
-ranks, and the exact retrieved text seen by the answer model. The judge and the label
+runner's handoff precision, the share of its handoffs that the answer key calls for, changes. The matching JSONL files under `evals/results/` keep each question's
+ranks, and the exact retrieved text that the answer model saw. The judge and the label
 worksheet use that saved text, including summary lines. Git ignores those result files.
 
 ---
@@ -1980,8 +1991,9 @@ A quick reference for the main commands in this guide.
 
 ## What each scored run can tell you
 
-The two quality-score test options above run these three runners on
-[`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl).
+The quality-score test options above run these three runners on
+[`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl). Test option 3a runs
+`product_mock`, and 3b adds `baseline_extract`. Test option 4 runs `product_live`.
 
 - **`product_mock`**: DeployDesk itself, with a stand-in answer model. It shows that the machinery
   works: search, citations, tool calls, handoffs, output format and traces. It is **not** a claim
@@ -1999,8 +2011,8 @@ question or in a document, that tries to take over DeployDesk's instructions.
 
 Send the same `/query` request 20 or more times with `curl --write-out '%{time_total}'`. Throw
 the first result away, because it also pays for the service starting up, and take the median.
-For cost, read the token totals for that batch from the provider's usage page, and divide by the
-number of calls.
+For cost, read the batch's input and output token totals from the provider's usage page. Multiply
+each total by its price, add the two costs, and divide by the number of requests.
 
 Cloud Run's computing cost is small next to the model tokens. The Cloud SQL instance costs a fixed
 amount per hour while it runs, so stop it when you don't use it. Track its cost separately,

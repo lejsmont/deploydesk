@@ -18,13 +18,13 @@ For each question, DeployDesk works through five steps:
 5. **Answer, decline or hand off.** A checked draft goes out as the answer. Otherwise DeployDesk
    declines, or says that a billing specialist must answer.
 
-Two terms recur on this page. **Retrieval-augmented generation (RAG)** means searching the
+Two terms help with this page. **Retrieval-augmented generation (RAG)** means searching the
 company's documents first, then giving the passages found to the model, so that it answers from
-them. The **answer graph** is the small workflow, built with LangGraph, that decides which step
-runs next. Python rules choose the steps; the answer model only writes the draft.
+them. The **answer graph** is the small workflow, built with LangGraph, a Python library for
+workflows of steps, that decides which step runs next. Python rules choose the steps; the answer model only writes the draft.
 
 The company, its policies and its accounts are made up. Approving a ticket request builds a ticket
-from a local JSON template. Nothing reaches a real account or a real ticket system.
+from a local template file. Nothing reaches a real account or a real ticket system.
 
 ## How to read this page
 
@@ -34,7 +34,9 @@ Read from the outside in. Then go to the kind of work you are changing:
 2. [Running programs](#running-programs--c4-level-2): what runs on its own, and what shares a
    process.
 3. [Why there are five run options](#why-there-are-five-run-options): the terminal, a local web
-   API, Docker, Google Cloud Run and a local MCP client.
+   API, Docker, Google Cloud Run and a local MCP client. Docker packages a program with what it
+   needs. An MCP client is an AI tool that uses DeployDesk through MCP, a standard for connecting
+   tools.
 4. [Inside the web service](#inside-the-web-service--c4-level-3): the main parts of the code.
 5. [Answering a question](#answering-a-question): the answer graph, its rules and four worked
    questions.
@@ -65,7 +67,7 @@ it.
 | ticket request | A request to create a ticket, saved until a billing specialist decides | `proposal`, the `/proposals/` routes, `proposals.py` |
 | billing specialist | The person who answers a handed-off question, and approves or rejects a ticket request | `actor`, the name recorded with each decision |
 | hand off, handoff | DeployDesk says that a billing specialist must answer, and why | `needs_escalation`, `escalation_reason` |
-| decline | DeployDesk says that it can't give a checked answer, for example because evidence is missing. Its reply points to a billing specialist. | the `abstain` step, `final_decision = abstained` |
+| decline | DeployDesk says that it can't give a checked answer, for example because evidence is missing. Its reply points to a billing specialist, and it also sets the handoff flag. | the `abstain` step, `final_decision = abstained` |
 | answer model | The language model that drafts each answer | `DEPLOYDESK_LLM_MODEL` |
 | answer review, answer-review model | The optional step, and the second model that reads a checked draft in it | the `review` step, `reviewer.py`, `REVIEWER_MODEL` |
 | question set | The questions DeployDesk is scored on, each with its answer key | `evals/datasets/`, `--dataset` |
@@ -74,6 +76,37 @@ it.
 | stand-in answer model | A stand-in for the answer model, with the correct answers built in | the `product_mock` runner |
 | bge-small search model | The search model that finds passages with a similar meaning | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
 | hash search model | A fast search model that matches words, not meanings, for tests | `EMBEDDINGS=hash` |
+
+The page also names these tools and formats:
+
+- **Chunk, passage:** the same thing, a short part of a policy document. The code says chunk.
+- **Answer window:** the passages that the answer model sees, eight by default.
+- **Token:** a short piece of text, the unit that model providers count and charge for. The
+  output limit caps the tokens in one reply.
+- **Confidence value:** a score from 0 to 1 in each answer. The answer model gives it, or the
+  offline fallback computes it.
+- **Section marker:** a label that divides a prompt into parts.
+- **Embeddings, vectors:** lists of numbers that a search model makes from text. The bge-small
+  search model gives similar numbers to texts with similar meanings. The hash search model
+  matches words.
+- **LangGraph:** a Python library for workflows of steps. DeployDesk's answer graph uses it.
+- **FastAPI, Uvicorn, Pydantic:** the web framework and the server that run the HTTP API, and
+  the library that checks data against declared fields.
+- **Chroma:** a search store kept as files on disk, inside the program that uses it.
+- **PostgreSQL, pgvector:** a database server, and its add-on for searching vectors.
+- **Docker, Compose:** tools that package a program with everything it needs, and start several
+  packages together.
+- **MCP, stdio:** a standard way for AI tools to use other programs; here it runs over the
+  program's standard input and output.
+- **SDK:** a model provider's own library for calling its API.
+- **JSON, JSONL:** a plain-text format for structured records. A JSONL file holds one record per
+  line.
+- **Hash, SHA-256:** a short fingerprint of a file's bytes. Any change gives a different
+  fingerprint.
+- **CI:** the checks that GitHub runs on every push.
+- **`defect_class`:** a tag on each new question without an answer key. It names the kind of
+  trouble that the question tests, such as `false_premise`.
+- **`m6-ring5`:** the Git tag of the release whose measurements this page reports.
 
 ## Features at a glance
 
@@ -87,9 +120,9 @@ explain everything else it does.
 | **Answers show their sources** | An answer that isn't a handoff cites the policy passages it used, and code rejects any citation that search didn't return. A support agent can follow each citation to its policy passage. Declines, handoffs and ticket-request replies can have no citation. *Limit:* code checks that a passage was found, not that it supports the claim. | [Checks](#validate-check-the-draft) |
 | **It declines instead of guessing** | When evidence is missing, DeployDesk searches again if its limits allow, and otherwise declines. When a question needs a person, it hands off and says why. That covers questions outside billing, or about legal or tax matters. A failed account look-up also leads to a handoff. *Limit:* the answer model decides most handoffs, and can miss one. The measurements count those misses. | [Steps](#what-each-step-decides) |
 | **Predictable cost and time** | Every question has fixed limits: at most three searches and account look-ups, three drafts, one repair per draft and two answer reviews. A time check runs before each model call. A recognized request for a change costs no model call at all. Each API key also has a request budget. | [Steps](#what-each-step-decides) |
-| **Hostile text stays data** | Questions, documents and look-up results are marked and escaped as data before they reach the model. Known hostile wording stops before any model call. DeployDesk has three tools, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
+| **Hostile text stays data** | DeployDesk marks and escapes questions, documents and look-up results as data before they reach the model. Known hostile wording stops before any model call. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
 | **Search that knows which policy is current** | Search ranks the passages twice. The bge-small search model ranks them by meaning, so a passage can match even when it uses different words from the question. A second ranking counts the words a passage shares with the question, and gives more weight to words that few passages contain. DeployDesk then merges the two rankings by position. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced passage moves behind every passage that hasn't been replaced. The model sees the top eight by default, so a moved passage drops out whenever at least eight passages come before it. Each passage can also carry a one-line summary of what it covers, which keeps a short passage tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. They are saved in `data/chunk-summaries.jsonl`, and loading checks that they still match the current passages. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
-| **A second opinion, measured before use** | An optional answer-review model can read each draft, and ask for a revision or more evidence. It was measured against a rule agreed before the runs. It stays off by default, because the one setup measured so far failed that rule. | [Answer review](#review-optional-answer-review) |
+| **A second opinion, measured before use** | An optional answer-review model can read each draft, and ask for a revision or more evidence. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question with known usage may rise at most 2.5 times. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires complete reports. Review stays off by default, because the one setup measured so far failed that rule. | [Answer review](#review-optional-answer-review) |
 | **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the real one. With `--report`, a run saves every answer with the exact passages, look-ups, token counts and timings, and writes a report. A person can then read the saved answers on a review page, without paying for them again. The reports behind the published numbers are committed to this repository. | [Evaluations](#running-evaluations) |
 | **An audit trail, private by default** | Each HTTP request's log line records the ids of the passages found, the look-ups and their outcomes, retries, the final decision and the time taken. The question and answer text stay out of the logs unless switched on. Ticket requests keep a history that the application can't edit. | [Logs](#returned-data-and-logs) |
 
@@ -141,7 +174,7 @@ flowchart LR
   caller(["<b>Support agent or billing specialist</b><br><i>[Person]</i><br>Asks questions, or decides<br>on ticket requests."])
   developer(["<b>Developer</b><br><i>[Person]</i><br>Runs local commands.<br>Reads the results."])
   subgraph system ["DeployDesk support application"]
-    api["<b>Web service</b><br><i>[Python, FastAPI, Uvicorn]</i><br>Serves questions and approvals.<br>Runs in Docker or Cloud Run."]
+    api["<b>Web service</b><br><i>[Python, FastAPI, Uvicorn]</i><br>Serves questions and approvals.<br>Runs locally, in Docker,<br>or on Cloud Run."]
     cli["<b>Terminal program</b><br><i>[Python, argparse]</i><br>Answers, or decides on a ticket request.<br>Runs locally, then exits."]
     mcp["<b>Local MCP server</b><br><i>[Python, stdio, mcp_server.py]</i><br>Searches and reads account facts.<br>Saves ticket requests."]
     database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores ticket requests and history.<br>Can also hold the policy index.")]
@@ -189,7 +222,9 @@ image.
   part of the program that uses it, not another server. The search model runs in that process
   too.
 - **Developer commands:** each of the two boxes is a group of short programs, not a background
-  service. Their calls and saved files appear in their own sections below.
+  service. Their calls and saved files appear in their own sections below. The picture leaves out
+  their arrows to the database and the model provider, and the MCP client that starts the MCP
+  server.
 - **Offline commands:** `src/deploydesk/offline/` holds the evaluation runner, the review page
   and the summary writer, among others. The web service and the terminal answer command don't
   import it. The `src/*.py` commands still start those modules when a developer asks for them.
@@ -339,7 +374,9 @@ the arrows between them are Python calls. Only PostgreSQL and the model provider
 - **Components follow jobs, not files:** `tools.py` holds both the read-only functions and the
   ticket function. The picture puts the ticket function with the approval code that calls it.
 - **Left out on purpose:** the order of graph steps, retry arrows, single data files, shared
-  settings helpers, and the health route's direct store check.
+  settings helpers, and the health route's direct store check. The prompt files and their
+  rendering (`prompts/`, `prompting.py`) are left out too; the graph uses them to build each
+  model request.
 - **Next zoom:** the graph diagram below shows the order of steps. The worked questions show
   single paths through it.
 
@@ -352,9 +389,11 @@ directly. File names in sequence diagrams are relative to `src/deploydesk/`, unl
 
 ### Graph steps and routing
 
-A question enters at `gate` and leaves at `answer returned`. The loop at the top gathers
-evidence, and the boxes on the right check the draft and finish the request. The picture shows
-every route in the code, and a test compares the two.
+A question enters at `gate`, bottom left, and leaves at `answer returned`, on the right. On the
+left, `plan` sends work to the boxes above it, and `observe` returns it to `plan` along the
+bottom. In the middle and on the right, `validate`, `review` and `abstain` check the draft and
+finish the request. The picture shows every route in the code, and a test compares the two. One
+drawn route, from `act_retrieve` to `validate`, is never taken; that box explains why.
 
 ```mermaid
 ---
@@ -416,8 +455,9 @@ flowchart LR
 ### What each step decides
 
 The boxes come in the order that a question meets them. Each one says what the box does, where
-the question goes next and when, and which functions do the work. Python code makes every
-choice. The answer model only writes drafts, and the answer-review model only reads them.
+the question goes next and when, and which functions do the work. Python code chooses every
+step. The answer model writes the drafts, and in a draft it can choose to hand off. The
+answer-review model only reads drafts.
 
 #### `gate`: should work start?
 
@@ -546,7 +586,7 @@ a question, a passage or a reply can't open a new section. Repair and review pro
 escaping. This doesn't prove that the model ignores instructions inside a section.
 
 Before this call, and before every repair or review call, `request_calls.py` checks the time. A
-call starts only if its timeout and retries fit in the time left for the request. The check can't
+call starts only if the time left for the request covers its timeout and its retries. The check can't
 stop a call that is already running. Settings that leave no room for even one call fail when the
 request starts, and HTTP replies 503.
 [ADR-0031](adr/0031-request-time-limits-and-model-call-counts.md) explains the time check and the
@@ -570,8 +610,8 @@ a handoff must cite at least one passage.
 
 If a check fails, the answer model gets a repair call. `max_parse_attempts` is two by default,
 counting the first reply, so each draft gets one repair. A reply cut off at its output limit
-counts as unreadable. Its repair repeats the prompt with a larger output limit, which only one
-call per question can use. If a reply is cut off after that, DeployDesk hands off and says that
+counts as unreadable. Its repair repeats the prompt with a larger output limit. Only one
+call per question can use that larger limit. If a reply is cut off after that, DeployDesk hands off and says that
 the answer was too long. [ADR-0032](adr/0032-cut-off-replies-and-repair-allowances.md) explains
 cut-off replies and the repair.
 
@@ -672,7 +712,7 @@ decline. Leaving makes no model call and approves nothing.
   retry's cause, the check results, and each review verdict with its reason. It also holds the
   checked draft, the cited ids, any skipped review with its cause, and the final decision.
 - **Call counts:** the trace counts the draft, repair and review calls, their tokens, and how many
-  used the larger output limit. Older saved traces have none.
+  used the larger output limit. Traces saved before these counts existed have none.
 - **Evaluation records:** these keep the call counts and the exact retrieved text of each passage.
 - **`ProposalDetail`:** a ticket request and its history events in time order, read through the
   `/proposals/` route.
@@ -715,8 +755,8 @@ sequenceDiagram
   act_retrieve->>Retrieve: policy query and k
   Retrieve-->>act_retrieve: reranked passages with ids
   act_retrieve->>observe: passages stored
-  observe->>plan: 1 of 3 look-ups used
-  plan->>generate: a search has run, no look-up is left
+  observe->>plan: 1 of 3 searches and look-ups used
+  plan->>generate: search done, no record to read
   generate->>LLM: question and passages, each in its own marked-off block
   LLM-->>generate: JSON answer citing passage ids
   generate->>validate: the draft and the passages it was given
@@ -763,12 +803,12 @@ sequenceDiagram
   act_tool->>Tools: get_subscription(cus_acme)
   Tools-->>act_tool: the record's facts, the plan is Growth
   act_tool->>observe: look-up result stored
-  observe->>plan: 1 of 3 look-ups used
+  observe->>plan: 1 of 3 searches and look-ups used
   plan->>act_retrieve: nothing retrieved yet, search with the plan name
   act_retrieve->>Retrieve: Growth-specific policy query
   Retrieve-->>act_retrieve: policy passages with ids
   act_retrieve->>observe: passages stored
-  observe->>plan: 2 of 3 look-ups used
+  observe->>plan: 2 of 3 searches and look-ups used
   plan->>generate: an account fact and policy text are both in
   generate->>LLM: prompt with passages and look-up results
   LLM-->>generate: JSON answer citing passage ids
@@ -820,18 +860,18 @@ sequenceDiagram
   plan->>act_retrieve: nothing retrieved yet
   act_retrieve->>Retrieve: policy query and k
   Retrieve-->>act_retrieve: an empty list of passages
-  act_retrieve->>observe: 1 of 2 look-ups used
-  observe->>plan: still no usable evidence
+  act_retrieve->>observe: an empty search
+  observe->>plan: 1 of 2 searches and look-ups used
   plan->>generate: draft from what little there is
   generate->>LLM: prompt with the available passages
   LLM-->>generate: a handoff draft with no citations
   generate->>validate: the draft and the passages it was given
-  validate->>plan: nothing found, one look-up left, try again
-  plan->>act_retrieve: a retry must fetch something new
+  validate->>plan: nothing found, one search left, try again
+  plan->>act_retrieve: the retry searches again
   act_retrieve->>Retrieve: second policy query
   Retrieve-->>act_retrieve: still an empty list of passages
-  act_retrieve->>observe: 2 of 2 look-ups used
-  observe->>plan: still no usable evidence
+  act_retrieve->>observe: an empty search again
+  observe->>plan: 2 of 2 searches and look-ups used
   plan->>generate: draft again from what little there is
   generate->>LLM: prompt with the available passages
   LLM-->>generate: another handoff draft with no citations
@@ -914,15 +954,16 @@ sequenceDiagram
 
 ## Ticket requests and approval
 
-A request for a change, such as a refund, never runs on DeployDesk's own decision. The gate saves
+A request for a change, such as a refund, never runs on DeployDesk's own decision. When the gate
+recognizes the wording, it saves
 it as a ticket request. Later, a billing specialist approves or rejects it, from the terminal or
 through the HTTP API.
 
 ### Saving a ticket request and deciding on it
 
 - **Saving:** the graph gets a `ProposalStore`, and calls its `create_pending()`. The waiting row
-  holds the action and its arguments, which can include the original request. Its reason is a
-  fixed sentence.
+  holds the action and its arguments, which can include the original request. Its reason field
+  always holds the same fixed sentence, never text from a model.
 - **Deciding:** the API and the terminal program use `ProposalGovernanceStore` to approve, reject
   or read a ticket request. `PostgresProposalStore` implements both, and owns the database
   transactions.
@@ -993,6 +1034,7 @@ sequenceDiagram
 
 - **Question:** “Please issue a refund for customer cus_acme.”
 - **First response:** the id of a waiting `ticket_create` request, and a handoff. No model call.
+  The HTTP route checks the gate's wording before it builds a model client, so it builds none.
 - **Later request:** a billing specialist approves the id. The store records the decision and the
   ticket.
 - **What actually changes:** the ticket request's status and its history rows. No real refund is
@@ -1028,6 +1070,7 @@ flowchart TB
   prep --> rank
   rank --> answer
   answer --> score
+  dataset -- "wanted passages" --> rank
   dataset -- "questions" --> answer
   dataset -- "answer keys" --> score
   answer -. "paid runs" .-> provider
@@ -1060,8 +1103,8 @@ flowchart TB
    also keeps the exact retrieved text, the look-up trace, the check result, the handoff reason and
    the token counts.
 6. **Write the report:** a later report uses the earlier paired results to count rank movement and
-   changed cases. It reads the JSONL file of the latest earlier report of the same kind, paid or
-   free. The report also lists the run details: the question set, the search settings, the Git
+   changed cases. The paired results are the JSONL file in the results folder that has the
+   latest earlier report's name. That report is of the same kind, paid or free. The report also lists the run details: the question set, the search settings, the Git
    commit, the working-tree state and the time.
 
 | Runner | How it gets an answer | What the result tells us |
@@ -1104,6 +1147,7 @@ flowchart LR
   sheet --> page
   person -- "records decisions" --> page
   page -- "exports" --> decisions
+  decisions -. "imported again,<br>after a hash check" .-> sheet
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
@@ -1152,6 +1196,7 @@ sequenceDiagram
   Agent->>Model: draft from gathered evidence
   Model-->>Agent: response and token counts
   Agent-->>Eval: AnswerRun with the trace
+  Note over Eval: offline/eval.py has measured each wanted passage's rank<br/>and now scores the answer against its answer key
   Eval->>Files: write per-case JSONL
   Eval->>Files: write the Markdown summary
 ```
@@ -1197,7 +1242,9 @@ rebuilds it.
 
 - **Find candidates:** turn the question into numbers, and ask the selected store for more
   candidates than the answer window needs.
-- **Combine two rankings:** rank the candidates by meaning, and by rare shared words. Then combine
+- **Combine two rankings:** rank the candidates by the search model's score, and by rare shared
+  words. The search model's score reflects meaning with the bge-small model, and shared words with
+  the hash model. Then combine
   their positions. The raw scores are never added together.
 - **Prefer current policy:** check whether a replaced passage and a passage from its replacement
   are both among the candidates. If so, move the replaced passage after every passage that hasn't
@@ -1235,22 +1282,22 @@ rebuilds it.
 title: Write summaries, load them, and measure that index
 ---
 sequenceDiagram
-  participant Dev
+  actor Developer
   participant Writer as offline/chunk_summaries.py
   participant Model as llm.py LLMClient
   participant Files as summary file, index, and reports
   participant Ingest as ingest.py
   participant Eval as offline/eval.py
 
-  Dev->>Writer: confirm one paid call per current passage
+  Developer->>Writer: confirm the paid calls, one per passage, plus any retry
   Writer->>Model: whole document and one passage
   Model-->>Writer: one summary line
   Writer->>Files: save each finished paid call with the full-corpus hash
   Writer->>Files: replace the final file after every passage succeeds
-  Dev->>Ingest: load either store with the bge-small search model
+  Developer->>Ingest: load either store with the bge-small search model
   Note over Ingest: chunk_summary_file.py<br/>checks coverage and hashes
   Ingest->>Files: read the checked lines, write passages and a load record
-  Dev->>Eval: score the loaded index
+  Developer->>Eval: score the loaded index
   Eval->>Files: check mode and model, then save ranks with the exact retrieved text
 ```
 
@@ -1299,6 +1346,8 @@ sequenceDiagram
 - **What changes at startup:** settings choose the search store, the model provider and the
   access keys.
 - **What has to exist first:** the selected index, and any ticket request tables the work needs.
+  A person creates the tables with `python3 -m src.governance` before first use. The picture
+  marks this with a note, not a call.
 - **Left out:** setting up cloud resources and delivering secrets. Those are explained in
   [option 4](#option-4-cloud-run-hosts-that-server-privately).
 
@@ -1314,9 +1363,12 @@ sequenceDiagram
   participant Config as config.py
   participant Summaries as data/chunk-summaries.jsonl
   participant Store as the configured VectorStore adapter
+  participant Search as embeddings.py
 
   Platform->>API: GET /health
   API->>Config: selected store, embedding mode, and embedding model
+  API->>Search: build the hash search model, or load bge-small from its cached copy
+  Search-->>API: the model, or an error if bge-small's copy is missing
   API->>Store: if PostgreSQL, read the finished load record
   Store-->>API: loaded mode, model, and summary hash, or skip for Chroma
   API->>Summaries: if PostgreSQL with bge-small, hash the checked summary file
@@ -1344,7 +1396,9 @@ documented commands keep working; they are not extra services.
 
 The modules under `src/deploydesk/offline/` run only from developer commands. Shared settings, saved record shapes, policy loading and search stay with
 the request code, because both kinds of code use them. `tests/test_agent_offline_imports.py`
-fails if request code imports an offline module, or if no command reaches a new request module.
+fails if request code imports an offline module. It follows Python imports from five starting
+points: the service, the terminal program, the MCP server, loading and database setup. Those imports must
+lead to every other module outside `offline/`.
 
 ### Request code: `src/deploydesk/`
 
@@ -1416,7 +1470,7 @@ The diagrams show the structure. These records explain the choices behind it.
   [record dates](adr/0014-stale-account-data.md).
 - **Request time and cost:** [time checks and model-call counts](adr/0031-request-time-limits-and-model-call-counts.md),
   and [cut-off replies and repair allowances](adr/0032-cut-off-replies-and-repair-allowances.md).
-  The second replaces the first one's five trace numbers with six counts each for drafts,
+  The second changes how the trace counts model calls: it keeps six counts each for drafts,
   repairs and reviews.
 - **Request logs:** [optional question and answer text](adr/0029-optional-request-text-logging.md).
 - **Ticket requests:** [ticket request and approval flow](adr/0010-write-path-governance.md),
@@ -1454,6 +1508,8 @@ The diagrams show the structure. These records explain the choices behind it.
 
 This guide describes the current checkout. Its measurements were recorded at the
 `m6-ring5` tag; moving the prompt text preserved the recorded model requests.
+So the text matches today's code, and the numbers come from that tagged release. All 243
+recorded prompt examples stayed byte-for-byte the same when the prompts moved into files.
 It includes request time checks, model-call accounting, optional answer review and
 its revision routes, saved review evidence, and the deployed bge-small search path. The [answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
 failed the agreed acceptance rule, so review stays off by default. The

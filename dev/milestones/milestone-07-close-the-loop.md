@@ -284,6 +284,10 @@ deliverable, plus the write-up of what both agents got right and wrong.
 - Watch: **the parked loop is the first thing to rot.** L0 exists because the agent moved for a
   whole ring while nobody read the loop's gate. If L0 turns out to be large, that is the finding —
   record what it cost before deciding to park anything again.
+- Carried from Ring 6: **the running guide's loop steps have two gaps.** No step makes the "before"
+  run on `comparison_53.jsonl`, and the result file names switch between timestamped and
+  date-only forms. The first full run follows those steps and fixes them in the guide
+  (`dev/reviews/2026-10-11-docs.md`, finding G8).
 - 2026-__-__: …
 
 ## Close checklist

@@ -64,5 +64,8 @@ and checks every ADR written after the rule arrived. The template is where they 
 3. Write Context, Alternatives and Consequences around them.
 4. List every term the ADR uses for a part of this system - adapter, recorder, label, trace -
    and point at the sentence that defines it; a term with no defining sentence is a defect.
+   A term from the word list in [docs/adr/README.md](../../docs/adr/README.md) may link that
+   list instead.
    Then reread it out loud; any sentence you have to restart gets rewritten, not defended.
-5. Link the ADR from `docs/ARCHITECTURE.md` and commit it in the same change as the code.
+5. Add the ADR to the list in `docs/adr/README.md`, and explain any new term in its word list.
+   Link it from `docs/ARCHITECTURE.md`, and commit it in the same change as the code.

@@ -1,4 +1,4 @@
-<!-- Engineering lessons only. No proof-gate/career/rebrand/application language — that's requalification. -->
+<!-- Engineering lessons only. -->
 # LEARNINGS — code
 
 ## 2026-09-06 — Share the repository file inventory
@@ -2502,3 +2502,18 @@ Lesson: ARCHITECTURE now covers evaluations and the offline review page, and lea
 the judge. AGENTS.md names the files left out, so changes to them don't need an ARCHITECTURE
 update. The running guide and the ADRs still describe both. After the loop's first full run, rewrite
 those sections from what actually ran, using Git history as a starting point.
+
+## 2026-10-12 — Keep each cold reader's answer out of every reader's folder
+
+Context: the documents review gave two models the same packets, one folder per document. Claude
+Code saved each sub-agent's answer inside its packet while Codex was still reading the packets in
+turn. Codex then saw Claude's answer in 11 of 12 folders, and judged it as one more file in six.
+Two readers who can see each other's answers are not two independent readers.
+
+Lesson: the script writes readers' answers to a separate folder that no reader reads.
+`dev/skills/pre-publication-review.md` now says so. Codex read ten packets again; the person
+chose to skip the finished milestone files.
+
+A second miss in the same task: one scripted README edit printed success without saving the file.
+Codex's review found the missing fixes. After a scripted edit, search the file for one of its new
+sentences before reporting the edit as done.

@@ -90,8 +90,9 @@ levels distinct rather than mixing modules, processes, and deployment platforms.
 
 ### The answer graph
 
-- Keep **one horizontal graph**. Place `observe` above the main flow, with its return to
-  `plan` along the top. Put `validate`, `abstain`, and `answer returned` on the right.
+- Keep **one horizontal graph**. Keep the evidence loop (`plan`, `act_tool`, `act_retrieve`,
+  `observe`) on the left, and `validate`, `abstain`, and `answer returned` on the right.
+  Describe the layout as the render draws it.
 - Take nodes and routes from `compiled.get_graph().draw_mermaid()`. Reorder declarations
   and adjust Mermaid layout for readability, while preserving every registered route
   and the distinction between unconditional and router-selected connections.

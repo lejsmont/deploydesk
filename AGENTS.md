@@ -16,8 +16,7 @@
   Tool-specific agent files (e.g. `CLAUDE.md`) stay thin: import this file and add only
   their tool-specific role. Never duplicate AGENTS.md content into them.
 - `LEARNINGS.md` — decision log; append new entries at the bottom, never edit or delete old ones.
-  Read before planning, update after non-trivial changes. Engineering decisions only — no proof-gate,
-  career, or job-search language (that lives in the requalification repo).
+  Read before planning, update after non-trivial changes. Engineering decisions only.
 - `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
 - `dev/milestones/` — current milestone task guide(s).
 - `docs/adr/` — architecture decision records + ADR template.

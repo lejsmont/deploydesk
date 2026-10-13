@@ -203,11 +203,13 @@ def test_running_prepares_private_cloud_run_deploy_with_primary_secret() -> None
         assert flag in command
     assert "--allow-unauthenticated" not in command
     assert "keeps the service private" in cloud_run_section
+    assert "read -rs DB_PASSWORD" in cloud_run_section
     assert (
         "EMBEDDINGS=local VECTOR_STORE=pgvector "
-        "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' "
+        'DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" '
         "python3 -m src.ingest"
     ) in cloud_run_section
+    assert "<password>" not in cloud_run_section.split("\n## ", maxsplit=1)[0]
     assert "check and the rate limit are a second layer on top" in collapse_whitespace(
         cloud_run_section
     )

@@ -1,17 +1,20 @@
 # DeployDesk
 
 A company that sells software by subscription gets the same billing questions every day.
-*Can I get a refund?* *What happens to my bill if I remove five seats?* *Why was I charged
-twice?* Its support agents answer them. For each one, a support agent finds the right policy and
-looks up the customer's account. Then they answer without promising something that the policy
+*Can I get a refund?* *What happens to my bill if I remove five users?* *Why was I charged
+twice?* The company's support agents answer these questions. For each one, a support agent finds
+the right policy and looks up the customer's account. Then they answer without promising something that the policy
 does not allow.
 
 This costs the support team in two ways. Every question takes someone's time, even when the
 policy already answers it. And a wrong answer costs more than a slow one. A refund promised
 against the policy must be paid anyway, or taken back from an unhappy customer.
 
-DeployDesk is an AI agent for that support team. A support agent asks it a customer's question,
-and DeployDesk works through the steps below. Step 4 is optional and off by default.
+DeployDesk is an AI agent for that support team. It is a program that uses a language model, the
+kind of AI behind chat assistants, to write its answers. A support agent gives DeployDesk a
+customer's question. DeployDesk then works through the six steps below, but it does step 6
+first: it checks whether the question asks it to change something. Step 4 is optional and off by
+default.
 
 ```mermaid
 ---
@@ -19,29 +22,32 @@ title: What DeployDesk does with a billing question
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: A support agent asks DeployDesk a customer's billing question. DeployDesk searches the policies. If the question gives an id and asks about that account or invoice, DeployDesk can read that record. It drafts an answer with a model provider and checks its citations. If answer review is switched on, a second model tries to review the answer. It then answers with citations, declines, or hands off. A request for a change that DeployDesk recognizes becomes a ticket request, and a billing specialist decides whether the ticket is created.
+  accDescr: A support agent asks DeployDesk a customer's billing question. DeployDesk first checks whether the wording is a request for a change that it recognizes; if so, it saves a ticket request for a billing specialist. Otherwise it searches the policies, and can read an account or invoice that the question names. It asks a model provider for a draft, and code checks the draft. If answer review is switched on, a second model reads the checked draft. The support agent then gets a cited answer, or DeployDesk hands the question to a billing specialist with the reason.
 
   support(["<b>Support agent</b><br><i>[Person]</i><br>Asks a customer's<br>billing question."])
   subgraph desk ["DeployDesk"]
+    propose["<b>6. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
     lookup["<b>1. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
     draft["<b>2. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
-    check["<b>3. Check</b><br><i>[Step]</i><br>Passes the answer on if<br>its citations check out."]
+    check["<b>3. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited passage was found."]
     review["<b>4. Review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
     handoff["<b>5. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
-    propose["<b>6. Propose</b><br><i>[Step]</i><br>Saves a ticket request.<br>Changes nothing itself."]
   end
   provider[["<b>Model provider</b><br><i>[External system]</i><br>Writes drafts and, if<br>switched on, reviews them."]]
-  specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Approves or rejects<br>ticket requests."])
+  reply(["<b>Cited answer</b><br><i>[Back to the support agent]</i>"])
+  specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Answers handed-off questions.<br>Approves or rejects<br>ticket requests."])
   ticket[("<b>Ticket</b><br><i>[Created on approval]</i>")]
 
-  support -- "A question" --> lookup
   support -- "A recognized request<br>for a change" --> propose
+  support -- "Any other question" --> lookup
   lookup -- "Evidence" --> draft
-  draft -- "Question and evidence" --> provider
+  draft -- "Asks for a draft" --> provider
   draft -- "Draft answer" --> check
   check -- "Checked answer" --> review
   check -- "Needs a person" --> handoff
-  review -- "Answer and evidence" --> provider
+  review -- "Asks for a review" --> provider
+  review -- "Accepted, or<br>review off" --> reply
+  handoff -- "Question<br>and reason" --> specialist
   propose -- "Ticket request" --> specialist
   specialist -- "Approves" --> ticket
 
@@ -53,7 +59,7 @@ flowchart LR
   classDef optional  fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,stroke-dasharray:6 4,color:#ffffff
   class lookup,draft,check,handoff,propose container
   class review optional
-  class ticket datastore
+  class ticket,reply datastore
   class provider external
   style desk fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
@@ -62,19 +68,24 @@ flowchart LR
    and asks about the account, it can also read that subscription. If it gives an invoice's id
    and asks about the invoice, it can read that invoice. Both account tools can only read.
 2. **Draft.** A language model writes an answer from the question and what DeployDesk found.
-   An answer that isn't a handoff names its sources.
+   The answer names its sources, unless it hands the question to a person (step 5).
 3. **Check.** Code checks the draft's format, and that every source it cites is one that
-   DeployDesk found. It doesn't read whether the cited wording supports each claim. If evidence
+   DeployDesk found. It doesn't check whether the cited wording supports each claim. If evidence
    is missing, DeployDesk looks again, or declines to answer.
-4. **Review (optional).** If answer review is switched on, a second language model tries to read
-   the checked answer before it goes out. If that model fails, the answer goes out without review.
-   It can accept the answer, ask for one revision, or ask for more evidence. It is off by
-   default; [What the numbers taught me](#what-the-numbers-taught-me) explains why.
+4. **Review (optional).** If answer review is on, a second language model reads the
+   checked answer before it goes out. It can accept the answer, ask for one revision, or ask for
+   more evidence. After a second request, DeployDesk declines instead of revising again. If DeployDesk
+   can't reach that model, or can't use its reply, the checked answer goes out without review.
+   It is off by default; [What the numbers taught me](#what-the-numbers-taught-me) explains why.
 5. **Hand off.** Some questions need a person: they are outside billing, need legal or tax
    advice, or an account look-up failed. Then DeployDesk says that a billing specialist must
    answer, and why. The answer model decides most handoffs, and it sometimes misses one.
-6. **Propose.** When DeployDesk recognizes a request for something to be done, such as a
-   refund, it saves a ticket request. It changes nothing itself.
+6. **Propose.** Before step 1, DeployDesk checks the question's wording for a request for a
+   change, such as "please issue a refund". If it recognizes one, it saves a ticket request and
+   hands off, with no search or model call. It changes nothing itself.
+
+The diagram leaves out a second search and a decline;
+[How DeployDesk decides what to do](#how-deploydesk-decides-what-to-do) shows them.
 
 DeployDesk never changes anything without a person. The only action it can take is to create a
 ticket, and only after a billing specialist approves the ticket request. The application saves
@@ -89,8 +100,8 @@ rollout plan, with no code.
 
 ## Try it in three commands
 
-**You need:** Python 3.12 or newer, and Git. You don't need an API key, Docker or a database,
-and nothing costs money.
+**You need:** Python 3.12 or newer, and Git. For these three commands, you don't need an API key,
+Docker (a tool that packages and runs programs) or a database, and nothing costs money.
 
 First, get the code and make a Python environment for it:
 
@@ -132,6 +143,12 @@ Trace: retrieved=[refunds-policy.md::chunk-0, cancellation.md::chunk-0, cancella
 - **Trace** shows what DeployDesk did. The search returned eight chunks. DeployDesk used no
   account tool, because the question is about the policy, not about one customer. Its decision
   was `answered`, so it did not hand off the question.
+- `iterations` counts the searches and look-ups that the answer steps ran; the offline answer
+  skips those steps, so it shows 0. `deficiency` names missing evidence when DeployDesk declines.
+  `confidence` is a score from 0 to 1, not a measured probability. Here it comes mostly from how
+  many of the question's words the best chunk shares.
+- The search index holds the policy documents, split into chunks, so that DeployDesk can search
+  them.
 
 ## Use it from Claude Code or another AI tool
 
@@ -175,10 +192,10 @@ title: How DeployDesk is measured
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: DeployDesk answers every question in the question set and some new questions, and saves each answer with its evidence. Code scores the answers that have an answer key and writes a report. I read the earlier run's failed answers and every answer to a new question myself.
+  accDescr: DeployDesk answers the 53 questions in the question set and 18 new questions, and saves each answer with its evidence. Code scores the answers that have an answer key and writes a report. I read the earlier run's failed answers and every answer to a new question myself.
 
-  qset[("<b>Question set</b><br><i>[With answer key]</i><br>Questions, and what a<br>good answer must do.")]
-  newq[("<b>New questions</b><br><i>[No answer key]</i>")]
+  qset[("<b>Question set</b><br><i>[With answer key]</i><br>53 questions, and what a<br>good answer must do.")]
+  newq[("<b>18 new questions</b><br><i>[No answer key]</i>")]
   desk["<b>DeployDesk</b><br><i>[With a real model]</i><br>Answers every question."]
   saved[("<b>Saved answers</b><br><i>[With evidence]</i><br>Answer, sources, look-ups.")]
   score["<b>Scoring</b><br><i>[Code]</i><br>Checks each answer<br>against the answer key."]
@@ -189,8 +206,10 @@ flowchart LR
   newq -- "Every question" --> desk
   desk -- "Answers and evidence" --> saved
   saved -- "Answers with a key" --> score
-  score -- "Scores" --> report
-  saved -- "Failures and<br>new answers" --> me
+  score -- "Scores and failures" --> report
+  saved -- "Time and cost" --> report
+  report -- "Failures" --> me
+  saved -- "New answers" --> me
 
   classDef person    fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
@@ -200,12 +219,12 @@ flowchart LR
   class qset,newq,saved,report datastore
 ```
 
-- **Scoring against an answer key.** The question set has questions that a support agent might
-  ask, each with an answer key. The answer key says which documents a careful support agent would cite, which
+- **Scoring against an answer key.** The question set has 53 questions that a support agent
+  might ask, each with an answer key. The answer key says which documents a careful support agent would cite, which
   account tool they would use, and whether the question needs a handoff. DeployDesk answers
   every question with a real model, and code checks each answer against the key.
 - **My own reading.** I read the answers that the earlier run counted as failures, and every
-  answer to new questions that have no answer key. This finds problems that an answer key
+  answer to 18 new questions that have no answer key. This finds problems that an answer key
   cannot show.
 
 Every run saves its answers with their evidence, and a report with the scores, the time and the
@@ -217,7 +236,7 @@ model cost. Every number below links to its report.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Earlier run | Anthropic `claude-sonnet-5` | 49/53 | none (recall 1.00) | four questions (precision 0.84) | 4.1 s | $0.4516 | [Run report](evals/reports/2026-08-25T194527.720266Z-live.md) |
 | Later run, answer review off | Anthropic `claude-sonnet-5` | 50/53 | none (recall 1.00) | precision 0.88 | 3.3 s | $0.4538 | [Run report](evals/reports/2026-09-20T104227.193109Z-live.md) · [comparison](evals/reports/2026-09-20-t12-reviewer-comparison.md) |
-| New questions, no answer key | Anthropic `claude-sonnet-5` | not scored; 12/18 had no defect, by my reading | two, by my reading | three, by my reading | 5.4 s | $0.2676 | [Run report](evals/reports/2026-09-12T162955.758820Z-adjudication-live.md) · [my decisions](evals/adjudications/review-decisions-e694b4ea605a.jsonl) |
+| 18 new questions, no answer key | Anthropic `claude-sonnet-5` | not scored; 12/18 had no defect, by my reading | two, by my reading | three, by my reading | 5.4 s | $0.2676 | [Run report](evals/reports/2026-09-12T162955.758820Z-adjudication-live.md) · [my decisions](evals/adjudications/review-decisions-e694b4ea605a.jsonl) |
 
 How to read it:
 
@@ -228,7 +247,7 @@ How to read it:
 - **Unneeded handoffs** counts handoffs that a person did not need to take. Precision is the
   share of handoffs that were needed. For example, 0.84 means that 16 of every 100 handoffs
   were not needed.
-- **New questions** have no answer key, so code cannot score them. I read every answer instead,
+- **The 18 new questions** have no answer key, so code cannot score them. I read every answer instead,
   and their row shows what I found.
 
 The first two runs asked the same 53 questions and used the same answer key. A language model can give a
@@ -240,44 +259,48 @@ A score checks only what the answer key says. So I also read the answers myself,
 things separately: do the documents support every claim, and was a handoff necessary?
 
 - **Three of the four failures were mistakes in the answer key.** The earlier run counted four
-  handoffs as failures. I judged that three of those handoffs were necessary. The answer key
-  for one of those questions is now corrected. The other two questions keep their old answer
+  handoffs as failures. I judged that three of those handoffs were necessary. I corrected the
+  answer key for one of those questions after these runs. The other two questions keep their old answer
   key, for a reason given in [the question set's notes](evals/datasets/README.md). I did not
   recalculate the scores above.
-- **New questions found problems that the question set did not.** The third row of the table
+- **The 18 new questions found problems that the 53 questions did not.** The third row of the table
   shows 18 new questions that have no answer key. Six of their answers had a defect: three
   unneeded handoffs, two missed handoffs and two claims without support. One answer had two of
-  these defects. The question set had shown no missed handoffs at all.
+  these defects. The 53 questions had shown no missed handoffs at all.
 
-I keep my reading next to the scores, not inside them. A score alone would have hidden both
-findings. [My decisions on the four failures](evals/adjudications/review-decisions-9e16d2faaef2.jsonl)
+My reading doesn't change the scores; I report it beside them. A score alone would have hidden
+both findings. [My decisions on the four failures](evals/adjudications/review-decisions-9e16d2faaef2.jsonl)
 · [my decisions on the 18 new questions](evals/adjudications/review-decisions-e694b4ea605a.jsonl).
 
 ### What the numbers taught me
 
-**Answer review depends on the answer-review model and the output limit.** Answer review is an
+**How well answer review works depends on the answer-review model and the output limit.** The
+output limit is the most text that a model may write in one reply. Answer review is an
 optional step. A second model, the answer-review model, reads each checked answer before it goes
 out. It can accept the answer, ask for one revision, or ask for more evidence. I tried one
 setup:
 
 - Anthropic `claude-sonnet-5` answered, and Anthropic `claude-opus-5` reviewed. The answer-review
-  model is a larger model, and costs 2.5 times as much per token.
+  model is a larger model, and costs 2.5 times as much per token. A token is a short piece of
+  text, the unit that model providers charge for.
 - With answer review on, 48/53 questions passed, instead of 50/53.
 - The median time per question went from 3.3 s to 16.0 s.
 - The cost per question went from $0.0086 to $0.063.
-- On the new questions, I compared each first draft with its final answer. Answer review fully
-  corrected one of five defects, and removed no necessary handoff.
+- I asked the 18 new questions again with answer review on, and compared each first draft with
+  its final answer. The model wrote new first drafts, so they differ from the run above: five
+  had a defect, against six before. Answer review fully corrected one of five defects, and
+  removed no necessary handoff.
 - Three of the other four defects got a revision, but each revision was too long for the output
   limit and was cut off. DeployDesk handed those questions off instead. Nobody can tell whether
   the cut-off revisions would have fixed their defect.
-- On the question set, the output limit played no part. In both new failures, the answer-review
-  model wrote that the core of the answer was correct. But its second review found a fault in
-  the revised draft: a claim worded more strongly than the policy and a missing citation, or a
-  contradiction about the handoff. After a second request for a revision, DeployDesk declines.
+- On the 53 questions with an answer key, the output limit played no part. In both questions that newly failed, the
+  answer-review model wrote that the core of the answer was correct. But its second review found
+  a fault in each revised draft. In one, the draft stated a claim more strongly than the policy did, and
+  left out a citation. In the other, the draft contradicted itself about the handoff. After a second request for a revision, DeployDesk declines.
   By my reading, answer review was too strict here: small faults turned answers with a correct
   core into declines.
   [Why the two were declined](evals/reports/2026-10-10-answer-review-declines.md).
-- The two runs on the question set got different answers from the answer model. So the pair
+- The two runs on the 53 questions got different answers from the answer model. So the pair
   compares the whole system, not answer review alone.
 
 These numbers describe one answer-review model at one output limit, not answer review in general.
@@ -293,10 +316,11 @@ seconds. Model fees averaged just under a cent per request.**
 
 - I sent one billing question 21 times to the service on Google Cloud Run, with Anthropic
   `claude-sonnet-5` answering. Other questions may take longer or cost more.
-- It used the bge-small search model, a small open model that finds passages with a similar
-  meaning. It added a one-line summary before each chunk, and used a PostgreSQL database.
-- The median time was 3.582 s. It leaves out the first of the 21 requests, as an earlier
-  measurement did.
+- The service used the bge-small search model, a small open model, whose files anyone can
+  download. It finds passages with a similar meaning. The service put a one-line summary before
+  each chunk, to help search, and used a PostgreSQL database.
+- The median time was 3.582 s. Like the earlier measurement, this one leaves out the first
+  request, so a reader can compare the two medians.
 - The model cost was $0.009203 per request, over all 21. This does not include the database
   charges.
 
@@ -307,7 +331,7 @@ seconds. Model fees averaged just under a cent per request.**
 These are the steps inside DeployDesk, between the question and the reply. The colours follow
 the [diagram in ARCHITECTURE](docs/ARCHITECTURE.md#graph-steps-and-routing): purple plans, blue
 does the work, amber checks, and green ends. A dashed border marks an optional step. A dotted
-arrow is a choice that code makes, and a solid arrow is always taken.
+arrow is a choice made by code, sometimes from a model's verdict. A solid arrow is always taken.
 
 ```mermaid
 ---
@@ -357,8 +381,8 @@ flowchart LR
   class answer,decline,handoff,ticket ending
 ```
 
-- **Read the question.** A request for a change that DeployDesk recognizes, such as a refund,
-  becomes a ticket request before any search or model call. DeployDesk then hands the question
+- **Read the question.** A request for a change that DeployDesk recognizes, such as "please
+  issue a refund", becomes a ticket request before any search or model call. DeployDesk then hands the question
   off at once, with the ticket request's id.
 - **Plan the next step.** Rules in code, not a model, choose the next step. Account facts come
   first, then a policy search, then a draft.
@@ -378,36 +402,37 @@ flowchart LR
   draft says that a person must answer, or when an account look-up fails. It never invents
   account facts.
 
-To stay readable, the picture leaves out review's two return arrows. It also leaves out the
-blank or hostile questions that the first step stops.
+To stay readable, the picture leaves out review's two return arrows, and the check's one repair.
+It also leaves out the blank or hostile questions that the first step stops.
 
 ## What I'd improve next
 
-DeployDesk works on made-up data today. To serve real customers, I'd improve four things. Each
-one changes how DeployDesk works; none is a setting.
+DeployDesk works on made-up data today. To serve real customers, I'd improve four things. Changing
+a setting can't do any of them.
 
-- **Give each person their own sign-in.** Every caller of the protected HTTP endpoints sends the
-  same `X-API-Key`, so DeployDesk can't tell who asked. On an approval, the billing specialist's
-  name is whatever the caller types. I'd add sign-in through the company's identity provider, and record the signed-in
-  person on every approval.
+- **Give each person their own sign-in.** Every caller of the protected web addresses, the HTTP
+  endpoints, sends the same `X-API-Key`, so DeployDesk can't tell who asked. On an approval, the billing specialist's
+  name is whatever the caller types. I'd add sign-in through the company's own sign-in service, its identity provider. I'd
+  record the signed-in person on every approval.
 - **Share the call budget across running copies.** Each key gets a budget of calls per time
   window. Each running copy of the service keeps its own count in memory, so the budget holds
-  only on a single instance. With Cloud Run's `--max-instances` above 1, a caller gets one
+  only while one copy runs. With Cloud Run's `--max-instances` above 1, a caller gets one
   budget per copy. I'd keep the count in a store that every copy shares.
 - **Stop work when the time limit runs out.** DeployDesk checks its time limit before each model
   call. It doesn't stop a model call, a retry or an account look-up that is already running. I'd
   stop the running work when time is up, and hand the question off.
 - **Measure protection against prompt injection.** Prompt injection is text in a question or a
-  document that tries to give DeployDesk new instructions. The question set includes such
-  attempts, but one scored run is too few to call DeployDesk protected. The check for injection
-  wording also missed one question whose wording it did not expect. I'd build a large set of
-  injection attempts, each worded differently, and measure DeployDesk against it.
+  document that tries to give DeployDesk new instructions. The 53 questions include such
+  attempts, but one scored run is too few to call DeployDesk protected. DeployDesk's first step
+  spots hostile wording only from a fixed list, and one question in the set got past it. I'd build
+  a large set of injection attempts, each worded differently, and measure DeployDesk against it.
 
 ## How a rollout would go
 
-A rollout would start with drafts that nobody sends to customers. DeployDesk would then draft
-answers only for allowed kinds of questions. A kind is allowed once DeployDesk's drafts for it
-meet a bar agreed in advance. For every other kind, support agents answer as they do today.
+A rollout would start with drafts that nobody sends to customers. Support agents would then
+see DeployDesk's drafts only for allowed kinds of questions. A kind is a group of similar
+questions, such as plan and pricing questions. The company sets a bar in advance, and allows a
+kind once DeployDesk's drafts for it meet that bar. For every other kind, support agents answer as they do today.
 
 1. **Shadow.** No kind is allowed yet. Support agents answer every question as today.
    DeployDesk also drafts answers that nobody sends. A billing specialist compares a sample of
@@ -417,21 +442,23 @@ meet a bar agreed in advance. For every other kind, support agents answer as the
 3. **Fix what missed.** For each kind that missed the bar, a developer and a billing specialist
    find the cause and fix it. The failed questions join the question set, and the developer
    scores the whole set to check that nothing else broke.
-4. **Widen.** DeployDesk drafts answers again for a fixed kind, and nobody sends them. When a
+4. **Widen.** DeployDesk drafts answers again for a kind fixed in step 3, and nobody sends them. When a
    sample meets the bar, the kind is allowed. An allowed kind that falls below the bar goes back
    to step 3.
 
-DeployDesk can't do this yet: it needs one new setting that lists the allowed kinds.
+DeployDesk can't limit its drafts by kind yet: it needs one new setting that lists the allowed
+kinds.
 [DeployDesk in brief](docs/discovery-brief.md#how-a-rollout-would-go) has the full plan, with
 what to prepare first and an example.
 
 ## Security
 
 DeployDesk treats everything it finds as possibly hostile, whether a policy document or an
-account look-up result. It marks that content as data in the prompt, and escapes text that
-imitates the prompt's own markers. A model may still follow instructions hidden in that content.
+account look-up result. The prompt is the text that the model reads. In it, code marks that content as
+data. Code also changes any text that copies the prompt's own section markers, so that the content
+can't start a new section. A model may still follow instructions hidden in that content.
 What limits the damage is what code allows. DeployDesk can only read account records, with its
-two look-ups. It creates a ticket only after a billing specialist approves the ticket request.
+two account look-ups. It creates a ticket only after a billing specialist approves the ticket request.
 
 The [OWASP LLM Top 10 threat model](docs/threat-model.md) has the full details, including the
 risks that are still open and what is out of scope. OWASP is a nonprofit that works on software
@@ -449,7 +476,8 @@ models.
 ## Running, testing and settings
 
 [docs/running.md](docs/running.md) has everything you need to run, test or configure
-DeployDesk. Each option there is complete. Pick one and follow it from the top.
+DeployDesk. Each option lists its own steps, and links any step it shares with another. Pick
+one and follow it from the top.
 
 - [How to run it](docs/running.md#how-to-run-it): five ways. They are a terminal, a local web
   API, Docker, a private service on Google Cloud Run, and the local MCP server described above.

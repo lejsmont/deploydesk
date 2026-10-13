@@ -603,10 +603,12 @@ def test_running_documents_cloud_sql_load_and_measurement() -> None:
     cloud = _section(text, "## Option 4 — Run it on Google Cloud Run")
     for fact in (
         "cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg",
-        "postgres:<password>", "python3 -m src.ingest",
-        "DATABASE_URL='postgresql://postgres:<password>@127.0.0.1:5432/deploydesk' python3 -m src.governance",
+        "read -rs DB_PASSWORD",
+        'DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.governance',
+        'EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL="postgresql://postgres:${DB_PASSWORD}@127.0.0.1:5432/deploydesk" python3 -m src.ingest',
     ):
         assert fact in cloud
+    assert "<password>" not in cloud
     assert "postgresql://deploydesk:deploydesk@localhost" not in cloud
     scores = collapse_whitespace(_section(text, "## Measuring the deployed service yourself"))
     assert "curl --write-out '%{time_total}'" in scores
