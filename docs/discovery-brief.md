@@ -15,8 +15,8 @@ policy allows.
 This costs the company in two ways:
 
 - **Time.** Every question takes a support agent's time, even when a policy already answers it.
-- **Wrong promises.** A wrong answer costs more than a slow one. A refund promised against the
-  policy must be paid anyway, or taken back from an unhappy customer.
+- **Wrong promises.** A wrong answer costs more than a slow one. If DeployDesk promises a refund
+  against the policy, the company must pay it anyway, or take it back from an unhappy customer.
 
 DeployDesk is an AI agent for the support team. It uses a language model, the kind of AI behind
 chat assistants, to write its answers. A model provider, a company that runs such models, runs it.
@@ -132,7 +132,7 @@ scored run, DeployDesk answered or handed off all four as the table says.
   history. It has no way to change or delete that history.
 - **Answer the customer directly.** It answers the support agent, who decides what to send.
 
-**Some limits are kept by code, and some only by the model.** Code does the same thing every
+**Code keeps some limits, and only the model keeps others.** Code does the same thing every
 time. A language model follows its instructions most of the time, but not always.
 
 | Limit | Who keeps it |
@@ -140,9 +140,9 @@ time. A language model follows its instructions most of the time, but not always
 | No account changes, and a ticket only after approval | Code. DeployDesk has no tool for any other change. |
 | Every source an answer cites is one that DeployDesk found | Code checks each source. |
 | At most three look-ups per question | Code. |
-| Answers only from the policies and the account facts it read | The answer model is told to. Code does not check that each cited passage supports the claim. |
+| Answers only from the policies and the account facts it read | Its instructions tell the answer model to. Code does not check that each cited passage supports the claim. |
 | Hands off legal, tax and out-of-scope questions | The answer model decides. The measurements below found two missed handoffs. |
-| Ignores instructions hidden in a question or a document | The answer model is told to. Code marks that text so that the model treats it as data, but the model may still follow instructions hidden there. |
+| Ignores instructions hidden in a question or a document | Its instructions tell the answer model to. Code marks that text so that the model treats it as data, but the model may still follow instructions hidden there. |
 
 ## How I measured it
 
@@ -201,7 +201,7 @@ draft with the final answer.
   out a citation. In the other, the draft contradicted itself about the handoff. After a second request for a revision, DeployDesk declines, and says a billing
   specialist must answer. By my reading, answer review was too strict here: small faults turned
   answers with a correct core into declines.
-  [Why the two were declined](../evals/reports/2026-10-10-answer-review-declines.md).
+  [Why DeployDesk declined the two](../evals/reports/2026-10-10-answer-review-declines.md).
 
 [Answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md) ·
 [my decisions](../evals/adjudications/review-decisions-9e4ea21bd10a.jsonl).
@@ -275,7 +275,7 @@ made up.
 
 | Step | Plan and pricing questions | Refund questions |
 | --- | --- | --- |
-| 1. Shadow | Support agents answer as today. A billing specialist reads a sample of DeployDesk's drafts, and finds no missed handoff and no claim without support. The bar is met. | Support agents answer as today. The sample shows one missed handoff: DeployDesk drafted an answer to a refund request that needed a billing specialist. The bar is missed. |
+| 1. Shadow | Support agents answer as today. A billing specialist reads a sample of DeployDesk's drafts, and finds no missed handoff and no claim without support. The drafts meet the bar. | Support agents answer as today. The sample shows one missed handoff: DeployDesk drafted an answer to a refund request that needed a billing specialist. The drafts miss the bar. |
 | 2. Start with what passed | Plan and pricing questions are now allowed. Support agents get DeployDesk's draft, check it, and send it to the customer. | Refund questions aren't allowed yet. Support agents answer them as today. |
 | 3. Fix what missed | Nothing to fix. | A developer and a billing specialist read the missed handoff. They find that the refund policy never says when a refund needs a billing specialist. The company adds that rule to the policy. The question joins the question set, and the developer scores the whole set to check that nothing else broke. |
 | 4. Widen | A billing specialist keeps reading a sample. If a missed handoff appears, plan and pricing questions stop being allowed and go to step 3. | DeployDesk drafts refund answers again, and nobody sends them. Once a sample meets the bar, refund questions are allowed too. |
@@ -303,7 +303,7 @@ made up.
 
 **Step 1: Shadow.** No kind is allowed yet. Support agents answer every question as they do
 today. DeployDesk also drafts an answer to each question, and nobody sends it. A billing
-specialist compares a sample of the drafts with the answers that were sent, one kind of
+specialist compares a sample of the drafts with the answers that support agents sent, one kind of
 question at a time.
 
 **Step 2: Start with what passed.** Each kind whose drafts met the bar is allowed. For a

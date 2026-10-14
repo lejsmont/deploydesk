@@ -896,7 +896,7 @@ These runs use a stand-in answer model that has the correct answers built in. So
 the same every time, and they catch a change that breaks something. They test the machinery
 around the model: document search, citations, tool calls, handoffs and output format.
 
-**What gets run:** every question in
+**What it runs:** every question in
 [`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl), one per line. Each
 line holds a question and its answer key. The answer key names the documents the answer should
 come from, whether it should hand off, and which account look-ups it should make. The files and
@@ -978,10 +978,10 @@ python3 -m src.eval --runner product_mock --dataset <your-question-file>.jsonl
 
 ## Test option 4 — Quality scores with a real model
 
-**This calls a paid API, so a person must choose to run it. It is left out of `make check` on
+**This calls a paid API, so a person must choose to run it. `make check` leaves it out on
 purpose.**
 
-**What gets run:** every question from option 3, one per line in
+**What it runs:** every question from option 3, one per line in
 [`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl). Count them before you
 set a budget:
 
@@ -1070,8 +1070,8 @@ model.
 
 It writes a report to `evals/reports/YYYY-MM-DDTHHMMSS.ffffffZ-live.md`. It also writes a JSONL
 evidence file, with one record per question, under the matching name in `evals/results/`. The
-`-live` ending keeps these files apart from the stand-in reports, so the two kinds are never
-compared. The report has the same checks as option 3. It also has the model, the tokens that the
+`-live` ending keeps these files apart from the stand-in reports, so no report compares the
+two kinds. The report has the same checks as option 3. It also has the model, the tokens that the
 provider reported, your prices, and the total estimated cost.
 
 To collect answers to new questions for a person to read, use the separate question file, after
@@ -1110,7 +1110,7 @@ saved answer, and more when a reply needs repair. It reads the saved answers, ev
 DeployDesk retrieved, and the matching successful tool records from `data/fixtures`. It does not
 run DeployDesk again, and it does not run a tool. First set a different model id, and that
 model's current prices. The saved file must include each question's text. For any file made
-before questions were saved, run step 6 again.
+before runs saved each question's text, run step 6 again.
 
 The judge names its first report with today's date. A second run on the same date adds `-2` to
 the name, and later runs add higher numbers, so each Markdown report is kept. The JSONL file's
@@ -1159,8 +1159,8 @@ tool result support it (`tool_supports_answer`)? It sees every retrieved
 chunk, with DeployDesk's own citations marked. It also sees the made-up account record behind
 each successful tool call.
 
-Also read the "Result status" completion pattern. A single refusal is followed by a later usable
-verdict. An API balance that ran out leaves a failed tail instead: after its first question, no
+Also read the "Result status" completion pattern. After a single refusal, a later question still gets a
+usable verdict. An API balance that ran out leaves a failed tail instead: after its first question, no
 later question completes. Run a failed-tail pass again. Don't treat its partial coverage as a
 full judge run.
 
@@ -1172,7 +1172,7 @@ a number that makes the choice of the other passing questions repeatable. The 25
 sample takes every failed question, and every question with at least one recorded tool call.
 Then it draws from the other passing questions until it reaches 25. With `--judge`, it also adds
 the evidence questions where the saved code check and the judge disagree. Those get labels along
-with the sample, and are published separately later.
+with the sample, and the report later lists them in a table of their own.
 
 **You need:** the finished `YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl` file from step 6, and the
 matching `YYYY-MM-DD-judge.jsonl` if you use `--judge`. You don't need an API key, Docker or a
@@ -1281,7 +1281,7 @@ The loop is a separate program, in the `improvement_loop/` folder. Running Deplo
 `make check`, never touches it. The loop has its own check, `make improvement-check`. You don't
 need the loop to run or test DeployDesk.
 [ADR-0028](adr/0028-detach-self-improvement-loop.md), a short record of that decision, explains
-why the loop is kept separate.
+why the loop stays separate.
 
 No single command runs the loop. Each stage stops for a person, so it is a short series of
 commands, with a review between them. At any point, `python3 -m improvement_loop.improve next`
@@ -1557,7 +1557,7 @@ curl --fail --request POST http://localhost:8000/query \
 To see DeployDesk stop because it has no evidence, run this check in the terminal. `--k 0`
 returns no policy documents on purpose, so it is a safe way to show the no-evidence result. It
 is not an ordinary support question. **This makes at least three paid model calls, and a few
-more if the model's output can't be read.**
+more if code can't read the model's output.**
 
 ```bash
 # Switch to the project's Python environment in this terminal
@@ -1622,7 +1622,7 @@ another file name for a later sheet.
 **Step 4.** Open the new HTML file. The left side shows the question and the tools. The middle
 shows every saved retrieved chunk. The right side shows the first draft, each verdict and critique
 from answer review, and the final answer that went out. A revised answer appears once, as the
-final answer, and never again inside the review record. Cited chunks are marked. Each pane
+final answer, and never again inside the review record. The sheet marks cited chunks. Each pane
 scrolls on its own. To change questions, use Previous and Next, or the left and right arrow keys
 outside the input fields.
 
@@ -1692,7 +1692,7 @@ from the environment. No secret ever belongs in the source code.
 | `EMBEDDING_MODEL_CACHE` | optional | Folder for the downloaded search model; defaults to `.fastembed` |
 | `IMPROVEMENT_LOOP_DIR` | optional | Scratch `loop` folder, outside this repository, for `improvement_loop.improve`. The default is `improvement_loop/data/loop`. |
 | `RETRIEVE_K` | optional | How many chunks DeployDesk reads for each question; defaults to `8`. Changing it changes the evidence that the answer model sees, so it changes the results. |
-| `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` adds the full `question_text` and `answer_text` to HTTP request logs; capital letters and spaces around it don't matter. Other values keep text out. Keep it off for real customer data. Values passed to tools are never copied from the trace. |
+| `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` adds the full `question_text` and `answer_text` to HTTP request logs; capital letters and spaces around it don't matter. Other values keep text out. Keep it off for real customer data. The log never copies the values passed to tools from the trace. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key in each window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
 | `EVAL_DATASET` | optional; used by `make eval-live` | Defaults to `evals/datasets/ring1_cases.jsonl`, which has an answer key. Use `evals/datasets/comparison_53.jsonl`, which has one too, for the loop's before-and-after runs. Use `evals/datasets/fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1` to collect answers without scores. |
@@ -1734,7 +1734,7 @@ at most three drafts and three repairs, unless an earlier time check stops it.
 When the provider cuts off a reply, DeployDesk tries once more with a larger output limit. That
 retry uses the repair call that the answer already has, and asks the same full question again.
 Ordinary replies keep their usual limit. If the larger reply is also cut off, the question goes
-to a billing specialist. The caller is told that the answer was too long to return in full. The
+to a billing specialist. DeployDesk tells the caller that the answer was too long to return in full. The
 recorded reason is `answer_truncated`. A finished output that can't be used keeps
 `parse_budget_exhausted`.
 
@@ -1880,7 +1880,7 @@ document id, one chunk id, one summary line, and a SHA-256 of the chunk text tha
 After each successful call, the command saves a `.partial` file next to the output. If a later
 call fails, run the same command again. It checks the model and the hash of all the documents,
 before it skips the calls already done. Editing even a paragraph without a summary stops the
-restart. The final JSONL file is replaced only when every chunk has a summary. If the larger
+restart. The writer replaces the final JSONL file only when every chunk has a summary. If the larger
 retry is also cut off or fails, the run stops, and keeps the finished chunks in the `.partial`
 file. It never saves a partial reply as a finished summary.
 
@@ -1935,7 +1935,7 @@ checks either record before it scores the store.
 
 **Step 6.** For another comparison, load each input in turn. After each load, run
 `python3 -m src.eval --use-loaded-index --report`. Open the two Markdown files under
-`evals/reports/` that are named with the UTC time. Compare each question's mean rank of the
+`evals/reports/` named with the UTC time. Compare each question's mean rank of the
 wanted chunk; lower is better.
 
 If the earlier report's matching JSONL file is there, the later report also counts the questions

@@ -7,8 +7,8 @@ the right policy and looks up the customer's account. Then they answer without p
 does not allow.
 
 This costs the support team in two ways. Every question takes someone's time, even when the
-policy already answers it. And a wrong answer costs more than a slow one. A refund promised
-against the policy must be paid anyway, or taken back from an unhappy customer.
+policy already answers it. And a wrong answer costs more than a slow one. If DeployDesk promises a
+refund against the policy, the company must pay it anyway, or take it back from an unhappy customer.
 
 DeployDesk is an AI agent for that support team. It is a program that uses a language model, the
 kind of AI behind chat assistants, to write its answers. A support agent gives DeployDesk a
@@ -299,7 +299,7 @@ setup:
   left out a citation. In the other, the draft contradicted itself about the handoff. After a second request for a revision, DeployDesk declines.
   By my reading, answer review was too strict here: small faults turned answers with a correct
   core into declines.
-  [Why the two were declined](evals/reports/2026-10-10-answer-review-declines.md).
+  [Why DeployDesk declined the two](evals/reports/2026-10-10-answer-review-declines.md).
 - The two runs on the 53 questions got different answers from the answer model. So the pair
   compares the whole system, not answer review alone.
 
@@ -436,14 +436,14 @@ kind once DeployDesk's drafts for it meet that bar. For every other kind, suppor
 
 1. **Shadow.** No kind is allowed yet. Support agents answer every question as today.
    DeployDesk also drafts answers that nobody sends. A billing specialist compares a sample of
-   the drafts with the answers that were sent.
-2. **Start with what passed.** The kinds whose drafts met the bar are allowed. For those, the
+   the drafts with the answers that support agents sent.
+2. **Start with what passed.** The company allows the kinds whose drafts met the bar. For those, the
    support agent gets DeployDesk's draft, checks it, and sends it.
 3. **Fix what missed.** For each kind that missed the bar, a developer and a billing specialist
    find the cause and fix it. The failed questions join the question set, and the developer
    scores the whole set to check that nothing else broke.
 4. **Widen.** DeployDesk drafts answers again for a kind fixed in step 3, and nobody sends them. When a
-   sample meets the bar, the kind is allowed. An allowed kind that falls below the bar goes back
+   sample meets the bar, the company allows the kind. An allowed kind that falls below the bar goes back
    to step 3.
 
 DeployDesk can't limit its drafts by kind yet: it needs one new setting that lists the allowed

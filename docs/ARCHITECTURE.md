@@ -14,7 +14,7 @@ For each question, DeployDesk works through five steps:
 3. **Draft.** The answer model writes an answer from the question and the facts. The answer
    cites the policy passages it used.
 4. **Check.** Code checks the draft's format, and that every cited passage is one that DeployDesk
-   found. If answer review is switched on, the answer-review model then reads the draft.
+   found. If answer review is on, the answer-review model then reads the draft.
 5. **Answer, decline or hand off.** A checked draft goes out as the answer. Otherwise DeployDesk
    declines, or says that a billing specialist must answer.
 
@@ -116,14 +116,14 @@ explain everything else it does.
 | Feature | What it means | Read more |
 | --- | --- | --- |
 | **Code decides, the model writes** | A few fixed rules in Python choose every step, in this order. If the wording matches a known request for a change, save a ticket request and stop. One example is "please issue a refund". If it gives a customer or invoice id and a word such as "plan" or "invoice", read that record. If no policy search has run yet, search. Then let the model draft. After the draft, code checks the format and the citations. It then retries, declines, finishes, or sends the draft to answer review when that step is on. The model only writes text: it can't call a tool or add a step. So it is easy to swap: Anthropic or any OpenAI-compatible API. This page draws every route, and a test checks the drawing against the code. | [Graph](#graph-steps-and-routing) |
-| **Nothing changes without a person** | DeployDesk's only action is creating a ticket, and only after a billing specialist approves. A request for a change that matches the wording rules is saved before any model sees it. One worded differently reaches the model, which has no way to make the change. Approval runs once, in one database transaction, and the application can't edit the history. This holds however DeployDesk runs: from a terminal, a web API, Docker or a private Cloud Run service. AI tools connected through MCP can request a ticket, but never approve one. | [Ticket requests](#ticket-requests-and-approval) |
+| **Nothing changes without a person** | DeployDesk's only action is creating a ticket, and only after a billing specialist approves. The gate saves a request for a change that matches the wording rules, before any model sees it. One worded differently reaches the model, which has no way to make the change. Approval runs once, in one database transaction, and the application can't edit the history. This holds however DeployDesk runs: from a terminal, a web API, Docker or a private Cloud Run service. AI tools connected through MCP can request a ticket, but never approve one. | [Ticket requests](#ticket-requests-and-approval) |
 | **Answers show their sources** | An answer that isn't a handoff cites the policy passages it used, and code rejects any citation that search didn't return. A support agent can follow each citation to its policy passage. Declines, handoffs and ticket-request replies can have no citation. *Limit:* code checks that a passage was found, not that it supports the claim. | [Checks](#validate-check-the-draft) |
 | **It declines instead of guessing** | When evidence is missing, DeployDesk searches again if its limits allow, and otherwise declines. When a question needs a person, it hands off and says why. That covers questions outside billing, or about legal or tax matters. A failed account look-up also leads to a handoff. *Limit:* the answer model decides most handoffs, and can miss one. The measurements count those misses. | [Steps](#what-each-step-decides) |
 | **Predictable cost and time** | Every question has fixed limits: at most three searches and account look-ups, three drafts, one repair per draft and two answer reviews. A time check runs before each model call. A recognized request for a change costs no model call at all. Each API key also has a request budget. | [Steps](#what-each-step-decides) |
 | **Hostile text stays data** | DeployDesk marks and escapes questions, documents and look-up results as data before they reach the model. Known hostile wording stops before any model call. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
-| **Search that knows which policy is current** | Search ranks the passages twice. The bge-small search model ranks them by meaning, so a passage can match even when it uses different words from the question. A second ranking counts the words a passage shares with the question, and gives more weight to words that few passages contain. DeployDesk then merges the two rankings by position. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced passage moves behind every passage that hasn't been replaced. The model sees the top eight by default, so a moved passage drops out whenever at least eight passages come before it. Each passage can also carry a one-line summary of what it covers, which keeps a short passage tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. They are saved in `data/chunk-summaries.jsonl`, and loading checks that they still match the current passages. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
+| **Search that knows which policy is current** | Search ranks the passages twice. The bge-small search model ranks them by meaning, so a passage can match even when it uses different words from the question. A second ranking counts the words a passage shares with the question, and gives more weight to words that few passages contain. DeployDesk then merges the two rankings by position. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced passage moves behind every passage that hasn't been replaced. The model sees the top eight by default, so a moved passage drops out whenever at least eight passages come before it. Each passage can also carry a one-line summary of what it covers, which keeps a short passage tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current passages. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
 | **A second opinion, measured before use** | An optional answer-review model can read each draft, and ask for a revision or more evidence. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question with known usage may rise at most 2.5 times. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires complete reports. Review stays off by default, because the one setup measured so far failed that rule. | [Answer review](#review-optional-answer-review) |
-| **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the real one. With `--report`, a run saves every answer with the exact passages, look-ups, token counts and timings, and writes a report. A person can then read the saved answers on a review page, without paying for them again. The reports behind the published numbers are committed to this repository. | [Evaluations](#running-evaluations) |
+| **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the real one. With `--report`, a run saves every answer with the exact passages, look-ups, token counts and timings, and writes a report. A person can then read the saved answers on a review page, without paying for them again. This repository holds the reports behind the published numbers. | [Evaluations](#running-evaluations) |
 | **An audit trail, private by default** | Each HTTP request's log line records the ids of the passages found, the look-ups and their outcomes, retries, the final decision and the time taken. The question and answer text stay out of the logs unless switched on. Ticket requests keep a history that the application can't edit. | [Logs](#returned-data-and-logs) |
 
 ## System context — C4 Level 1
@@ -265,7 +265,7 @@ Option 5 starts a local MCP server that calls policy search and the account tool
 - **Path:** an HTTP client → local Uvicorn, normally on port 8000 → FastAPI → the answer graph.
 - **Option 2a:** uses local Chroma. This is enough to try policy and account questions.
 - **Option 2b:** starts the Compose `db` service and loads PostgreSQL. This tests the database
-  code and the approval routes before anything is hosted in the cloud.
+  code and the approval routes before anything runs in the cloud.
 - **API behavior:** protected routes check `X-API-Key` and the request count kept in the process.
   `/query` returns the `Answer`. The full internal trace goes to the log, not into the reply.
   The terminal program prints the trace.
@@ -374,8 +374,8 @@ the arrows between them are Python calls. Only PostgreSQL and the model provider
 - **Components follow jobs, not files:** `tools.py` holds both the read-only functions and the
   ticket function. The picture puts the ticket function with the approval code that calls it.
 - **Left out on purpose:** the order of graph steps, retry arrows, single data files, shared
-  settings helpers, and the health route's direct store check. The prompt files and their
-  rendering (`prompts/`, `prompting.py`) are left out too; the graph uses them to build each
+  settings helpers, and the health route's direct store check. The picture also leaves out
+  the prompt files and their rendering (`prompts/`, `prompting.py`); the graph uses them to build each
   model request.
 - **Next zoom:** the graph diagram below shows the order of steps. The worked questions show
   single paths through it.
@@ -489,7 +489,7 @@ Fixed rules choose the next step. This planner does not call a planning model. T
 this order:
 
 1. If the question names a customer or invoice id, with a word such as "plan" or "invoice", read
-   that record. Each record is read once.
+   that record. It reads each record once.
 2. If no policy search has run yet, search. For a question about a customer's current plan, the
    plan read in rule 1 joins the search words.
 3. Otherwise, draft.
@@ -498,7 +498,7 @@ Rule 1 matches text, not meaning. Any word that starts with `cus_` counts as a c
 word that starts with `inv_` counts as an invoice id. A customer id also needs an account word
 anywhere in the question, such as "plan". An invoice id needs an invoice word, such as "payment".
 These words match inside longer words too, so "explanation" counts because it contains "plan".
-Whether the record exists is checked only when `act_tool` reads it.
+`act_tool` checks whether the record exists only when it reads it.
 
 The planner doesn't judge whether the evidence is good enough. It checks only two facts that
 earlier boxes saved: which records were read (`tool_results`), and whether a search has run
@@ -532,7 +532,7 @@ missing, duplicated or unreadable record stops the look-up. So does a stale reco
 **Where it goes:**
 
 - `observe`:
-  - The read worked. Its facts are saved for the planner and the draft.
+  - The read worked. `act_tool` saves the record's facts for the planner and the draft.
 - `validate`:
   - The read failed. The box hands off, so that DeployDesk never makes up account details.
 
@@ -717,8 +717,8 @@ decline. Leaving makes no model call and approves nothing.
 - **`ProposalDetail`:** a ticket request and its history events in time order, read through the
   `/proposals/` route.
 - **Log line:** `obs.py` writes one JSON line for each HTTP request. It holds the trace's ids,
-  outcomes, counts and decisions, the time taken, and the question's length and a short hash. The
-  question and answer text are added only when `LOG_ANSWER_TEXT=true`. Look-up argument values
+  outcomes, counts and decisions, the time taken, and the question's length and a short hash. `obs.py`
+  adds the question and answer text only when `LOG_ANSWER_TEXT=true`. Look-up argument values
   never reach the log; only their names do.
 - **Exact fields:** [schema.py](../src/deploydesk/schema.py) defines them; this page doesn't repeat
   them.
@@ -1037,8 +1037,8 @@ sequenceDiagram
   The HTTP route checks the gate's wording before it builds a model client, so it builds none.
 - **Later request:** a billing specialist approves the id. The store records the decision and the
   ticket.
-- **What actually changes:** the ticket request's status and its history rows. No real refund is
-  issued.
+- **What actually changes:** the ticket request's status and its history rows. Approval issues no
+  real refund.
 - **Other outcome:** a rejection records the decision without running the ticket function.
 - **Graph path for the initial request:** `gate → validate → END`.
 
@@ -1098,7 +1098,7 @@ flowchart TB
 4. **Score each answer:** code compares each answer with its answer key. The scores cover the
    passages found and cited, the look-ups and the handoff, plus cost and time. The command prints
    them as a table.
-5. **Save the answers:** with `--report`, the per-question JSONL file is written first, so a failed
+5. **Save the answers:** with `--report`, the command writes the per-question JSONL file first, so a failed
    report can't lose paid answers. Each record keeps the question, the answer and its citations. It
    also keeps the exact retrieved text, the look-up trace, the check result, the handoff reason and
    the token counts.
@@ -1119,8 +1119,8 @@ flowchart TB
   search model. `make eval-live` selects it, with Chroma. `make check` never runs a paid run.
 - **What a run proves:** a passing stand-in run doesn't show that a real model writes correct
   answers. An evaluation calls Python directly, so it doesn't test cloud access or network delay.
-- **A paid run that fails partway:** with `--report`, the finished answers are saved to the chosen
-  file, or to a file named `incomplete`. No report is written, and the command exits with a
+- **A paid run that fails partway:** with `--report`, the command saves the finished answers to the
+  chosen file, or to a file named `incomplete`. It writes no report, and exits with a
   failure. The failed question and its token counts are lost.
 
 ### Reading saved answers offline
@@ -1232,8 +1232,8 @@ rebuilds it.
   `retrieval/store.py`, so changing the store doesn't create another way of answering.
 - **Replacement fields:** every passage keeps `status` and `replaced_by`. Every load creates those
   two columns in the PostgreSQL search table.
-- **Load record:** the mode, model, time, optional summary file and its hash are saved beside the
-  Chroma index or in the PostgreSQL one-row load table.
+- **Load record:** the load saves the mode, model, time, optional summary file and its hash beside
+  the Chroma index or in the PostgreSQL one-row load table.
 - **Matching settings:** a new search model needs a new index, and the same setting at request
   time. With PostgreSQL and the bge-small search model, the readiness check also requires the
   current hash of the adopted summary file. Chroma files are not shared between machines.
@@ -1245,12 +1245,12 @@ rebuilds it.
 - **Combine two rankings:** rank the candidates by the search model's score, and by rare shared
   words. The search model's score reflects meaning with the bge-small model, and shared words with
   the hash model. Then combine
-  their positions. The raw scores are never added together.
+  their positions. Search never adds the raw scores together.
 - **Prefer current policy:** check whether a replaced passage and a passage from its replacement
   are both among the candidates. If so, move the replaced passage after every passage that hasn't
   been replaced. Several moved passages keep their order among themselves. Save each one's earlier
-  combined position as `base_rank`. A replaced passage whose replacement isn't among the
-  candidates isn't moved.
+  combined position as `base_rank`. Search doesn't move a replaced passage whose replacement
+  isn't among the candidates.
 - **Return the answer window:** send the top passages to the graph, and keep their ids for the
   citation checks. Evaluation can also record the full list of candidates.
 - **Why measure again:** changing the documents, the search model or the summaries can all change
@@ -1262,7 +1262,7 @@ rebuilds it.
   configured model, and gets back one short summary line.
 - **A person decides:** the writer asks for confirmation before any paid call. The loader uses no
   model client, and doesn't write these lines while loading.
-- **Restart:** each finished call is saved to a `.partial` file. Restart checks the model and
+- **Restart:** the writer saves each finished call to a `.partial` file. Restart checks the model and
   full-corpus hash before reusing completed work.
 - **Cut-off summary:** the writer repeats the prompt once, with the larger output limit. If that
   call also fails, the writer stops, and keeps the passages already done. The cost preview shows
@@ -1348,8 +1348,8 @@ sequenceDiagram
 - **What has to exist first:** the selected index, and any ticket request tables the work needs.
   A person creates the tables with `python3 -m src.governance` before first use. The picture
   marks this with a note, not a call.
-- **Left out:** setting up cloud resources and delivering secrets. Those are explained in
-  [option 4](#option-4-cloud-run-hosts-that-server-privately).
+- **Left out:** setting up cloud resources and delivering secrets.
+  [Option 4](#option-4-cloud-run-hosts-that-server-privately) explains those.
 
 ### Worked readiness check
 
@@ -1421,7 +1421,7 @@ lead to every other module outside `offline/`.
 | [`retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) | Sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. |
 | [`retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) | Creates the PostgreSQL passage table and its one-row load table, replaces both on each load, and turns distances into scores. |
 | [`embeddings.py`](../src/deploydesk/embeddings.py) | The two search models: the hash search model and the bge-small search model, each with a fixed vector length. |
-| [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into passages, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a summary file is named. |
+| [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into passages, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. |
 | [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record, its lines and their text hashes. It uses no language model. |
 | [`tools.py`](../src/deploydesk/tools.py) | Runs the two read-only look-ups, checks their record dates, and names each read failure. It also holds the ticket function, which only an approval can run. |
 | [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. |
