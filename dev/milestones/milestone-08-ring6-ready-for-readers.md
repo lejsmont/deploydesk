@@ -461,10 +461,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     git tag -a m8-ring6 -m "Ring 6: CI on GitHub, prompts as files, two review passes, MCP server, README and stand-alone document"
     ```
   - Done when (each asserted):
-    - [ ] the deploy check done, the revision named, results in a dated note
+    - [x] the deploy check done, the revision named, results in a dated note — `evals/reports/2026-10-14-deployed.md`: revision `deploydesk-t15-20261014-8645fbc` ready with 100% of traffic; readiness 200, no key 401, budget 429 after 30, one logged question with its text; the database stopped again
     - [ ] three gates green locally (command and result beside this box) and in CI (run URL)
     - [ ] every published figure names its vendor and model and links its dated report
-    - [ ] ADRs 0038–0039 contiguous and linked
+    - [x] ADRs 0038–0039 contiguous and linked — `docs/adr/0038-packaged-prompts-and-default-escaping.md` and `0039-offline-commands-inside-agent-package.md` follow 0037; ARCHITECTURE links both in its ADR list, and `docs/adr/README.md` lists both
     - [ ] tagged `m8-ring6` (by you)
     - [ ] committed
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.

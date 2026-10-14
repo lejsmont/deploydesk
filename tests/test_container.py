@@ -185,7 +185,15 @@ def test_running_prepares_private_cloud_run_deploy_with_primary_secret() -> None
 
     running = RUNNING.read_text(encoding="utf-8")
     cloud_run_section = running.split("## Option 4 — Run it on Google Cloud Run", maxsplit=1)[1]
-    command = cloud_run_section.split("```bash", maxsplit=1)[1].split("```", maxsplit=1)[0]
+    # why: Free image checks can precede the deploy command in this option.
+    commands = (
+        block.split("```", maxsplit=1)[0]
+        for block in cloud_run_section.split("```bash")[1:]
+    )
+    command = next(
+        block for block in commands
+        if any(line.startswith("gcloud run deploy ") for line in block.splitlines())
+    )
 
     for flag in [
         "gcloud run deploy deploydesk --source .",

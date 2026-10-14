@@ -6,6 +6,11 @@ works. Start there if you haven't read it.
 
 Run every command from the repository's top folder, the one that holds `README.md`.
 
+Each command block starts with a `#` line that says what the block does. On a Mac, the Terminal's
+shell, zsh, tries to run that line as a command unless comments are switched on. If you paste a
+block and see `command not found: #`, run `setopt interactive_comments` once, or add that line to
+`~/.zshrc`.
+
 ---
 
 # How to run it
@@ -445,8 +450,20 @@ Then set `VECTOR_STORE=pgvector` and `DATABASE_URL` in the `.env` file that you 
 > runs as, may read secrets and connect to Cloud SQL. A separate private runbook covers that setup; it is not in this repository.
 
 **These commands cost money and create real cloud resources, so a person runs them, never a
-coding assistant.** Build and check the container image locally first. Only a person runs the
-deploy.
+coding assistant.** Only a person runs the deploy. First, build the container image and check it
+on your machine, for free:
+
+```bash
+# Build the image for Cloud Run's processor type, which a Mac with Apple silicon must ask for
+docker build --platform linux/amd64 -t deploydesk .
+# Start it with a sample key and no model key; it only has to report ready
+docker run --detach --rm --name deploydesk-check --platform linux/amd64 -p 127.0.0.1:8080:8080 \
+  -e API_KEY=local-check -e EMBEDDINGS=local -e VECTOR_STORE=chroma deploydesk
+# Check that it reports "ready":true; if curl can't connect yet, wait a few seconds and run it again
+curl --max-time 30 http://localhost:8080/health
+# Stop and remove the container
+docker stop deploydesk-check
+```
 
 **You need:**
 
@@ -456,6 +473,18 @@ deploy.
 - Python 3.12 or newer, with the project installed in a Python environment, as in step 1 of
   option 1a. Step 2 runs on your machine, against the cloud database through a tunnel.
 - Permission to deploy to Cloud Run, and to read the secrets in Secret Manager.
+
+**Before step 1, start the database.** A stopped Cloud SQL instance bills only for its storage.
+Starting it can take more than ten minutes, which is longer than `gcloud` waits:
+
+```bash
+# Start the database; it bills for every hour it runs
+gcloud sql instances patch deploydesk-pg --project deploydesk --activation-policy=always --quiet
+# If gcloud says the operation is taking longer than expected, keep waiting with the id it printed
+gcloud sql operations wait <operation-id> --project deploydesk --timeout=unlimited
+# Check that it runs: expect RUNNABLE and ALWAYS
+gcloud sql instances describe deploydesk-pg --project deploydesk --format='value(state,settings.activationPolicy)'
+```
 
 **Step 1.** Deploy the service. The command uses this repository's own names: the project
 `deploydesk`, the region `europe-central2`, the database instance `deploydesk-pg`, and the three
@@ -549,6 +578,37 @@ curl --fail --request POST \
 If the health check fails with `503`, run `curl --header "$AUTHORIZATION" "$SERVICE_URL/health"`
 without `--fail`, to read the reason. If the reason mentions "embedding mode", the passages in the
 cloud database came from a load with the other search mode (`EMBEDDINGS`). Run the loading command in step 2 again.
+
+Three more checks make no model call:
+
+```bash
+# A request without the API key is refused: expect 401
+curl --include --request POST --header "$AUTHORIZATION" --header 'content-type: application/json' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}' "$SERVICE_URL/query"
+# A minute after the question above, find its log line, with the question and answer text
+gcloud logging read 'resource.type="cloud_run_revision" resource.labels.service_name="deploydesk" jsonPayload.event="request_completed" jsonPayload.query.sha256_16="0306dda37459e719"' \
+  --project deploydesk --freshness=1h --limit=1
+# Use up the budget of 30 requests a minute with blank questions, which make no model call: expect 30 lines of 200
+for n in {1..30}; do curl --silent --output /dev/null --write-out "$n %{http_code}\n" \
+  --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QUERY_API_KEY" \
+  --header 'content-type: application/json' --data '{"question":" "}' "$SERVICE_URL/query"; done
+# The next request in the same minute is refused: expect 429, with a Retry-After header
+curl --include --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QUERY_API_KEY" \
+  --header 'content-type: application/json' --data '{"question":" "}' "$SERVICE_URL/query"
+```
+
+`0306dda37459e719` is the start of that question's SHA-256 hash. The log keeps it, so you can find
+a question's log line even when the question text is not logged. The question above also used
+one request of the budget, so the budget check runs after the minute that the log read waits.
+
+**Step 4.** Stop the database when you're done, so that it bills only for its storage:
+
+```bash
+# Stop the database
+gcloud sql instances patch deploydesk-pg --project deploydesk --activation-policy=never --quiet
+```
+
+After that, `/health` answers `503`, because the service can't reach its database.
 
 ---
 

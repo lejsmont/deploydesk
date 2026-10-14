@@ -1514,4 +1514,6 @@ It includes request time checks, model-call accounting, optional answer review a
 its revision routes, saved review evidence, and the deployed bge-small search path. The [answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
 failed the agreed acceptance rule, so review stays off by default. The
 [deployment report](../evals/reports/2026-09-19-deployed.md) records the checked Cloud Run
-revision and search settings. The tagged commit is `a334c80`.
+revision and search settings. The tagged commit is `a334c80`. The
+[2026-10-14 deploy check](../evals/reports/2026-10-14-deployed.md) found commit `8645fbc` running as
+revision `deploydesk-t15-20261014-8645fbc`, without a new measurement.
