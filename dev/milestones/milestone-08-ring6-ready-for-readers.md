@@ -463,7 +463,7 @@ The two review passes and the cold-reader test are where that is checked rather 
   - Done when (each asserted):
     - [x] the deploy check done, the revision named, results in a dated note — `evals/reports/2026-10-14-deployed.md`: revision `deploydesk-t15-20261014-8645fbc` ready with 100% of traffic; readiness 200, no key 401, budget 429 after 30, one logged question with its text; the database stopped again
     - [ ] three gates green locally (command and result beside this box) and in CI (run URL)
-    - [ ] every published figure names its vendor and model and links its dated report
+    - [x] every published figure names its vendor and model and links its dated report — checked on 2026-10-15: every model-dependent figure in the README, the brief and the threat model names Anthropic and its model in its table row, its sentence, or its section's opening (the brief's line 149); `python3 -m dev.review_tools.figures --check` traced all 75 figures to their sources; ARCHITECTURE publishes no figure
     - [x] ADRs 0038–0039 contiguous and linked — `docs/adr/0038-packaged-prompts-and-default-escaping.md` and `0039-offline-commands-inside-agent-package.md` follow 0037; ARCHITECTURE links both in its ADR list, and `docs/adr/README.md` lists both
     - [ ] tagged `m8-ring6` (by you)
     - [ ] committed

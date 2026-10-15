@@ -53,7 +53,8 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     ):
         assert target in phony_line.split()
     # why: the loop's closed-case regression left the agentic gate; it now has its own target.
-    assert "test:\n\t$(PYTHON) -m pytest -q\n" in makefile
+    assert "TEST_COMMAND = $(PYTHON) -m pytest -q\n" in makefile
+    assert "test:\n\t$(TEST_COMMAND)\n" in makefile
     assert "src.improve regression" not in makefile
     assert (
         "improvement-test:\n\t$(PYTHON) -m pytest -q improvement_loop/tests\n"
@@ -70,10 +71,30 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
     assert "diagrams:\n\t@test -d" in makefile
     assert "\t@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)" in makefile
-    check_line = next(line for line in makefile.splitlines() if line.startswith("check:"))
+    check_line = next(line for line in makefile.splitlines() if line.startswith("check: lock-check"))
     check_dependencies = check_line.split(":", maxsplit=1)[1].split()
     assert check_dependencies == ["lock-check", "lint", "typecheck", "test", "diagrams"]
     assert "eval-live" not in check_dependencies
+
+
+def test_check_runs_application_tests_once_with_a_coverage_floor() -> None:
+    """The application gate requires 98.50% coverage of the review scan's source files."""
+
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    command = makefile.split("check: TEST_COMMAND = ", 1)[1].split("\n\n", 1)[0]
+
+    assert "set -eu" in command
+    assert "mktemp -d" in command
+    assert 'COVERAGE_FILE="$$coverage_dir/.coverage"; export COVERAGE_FILE' in command
+    assert "trap 'rm -rf \"$$coverage_dir\"' EXIT" in command
+    assert command.count("-m pytest -q") == 1
+    coverage_run = "-m coverage run --source=src -m pytest -q"
+    coverage_report = (
+        "-m coverage report --include='src/deploydesk/*' --fail-under=98.50 --precision=2"
+    )
+    assert coverage_run in command
+    assert coverage_report in command
+    assert command.index(coverage_run) < command.index(coverage_report)
 
 
 def test_improvement_check_runs_loop_tests_once_with_a_coverage_floor() -> None:

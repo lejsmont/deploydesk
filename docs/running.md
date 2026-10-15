@@ -765,7 +765,9 @@ should pass. The diagrams use Mermaid, a text format that GitHub draws as pictur
 files. It skips the four bad examples that the `Makefile` names, which are bad on purpose.
 
 **Step 3.** Run everything. The check first confirms that `uv.lock` matches `pyproject.toml`.
-Then it runs lint, type checks, tests and diagrams:
+Then it runs lint, type checks, tests and diagrams. It fails if the tests leave too much of
+DeployDesk's code unrun; the `Makefile` sets that floor. `make test` alone runs the tests without
+measuring this:
 
 ```bash
 # Run the whole standard check
@@ -2042,7 +2044,7 @@ A quick reference for the main commands in this guide.
 | `python3 -m improvement_loop.improve next` | Lists every open case, who must act, and the next command. |
 | `python3 -m improvement_loop.improve regression` | Runs the closed regression cases with the free stand-in answerer, which uses the answer key. Fails when any case fails. |
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
-| `make check` | Lock-file check, lint, type checks, DeployDesk's tests (including figures and links) and diagrams. Runs no self-improvement loop code. |
+| `make check` | Lock-file check, lint, type checks, DeployDesk's tests (including figures and links) with the coverage floor that the `Makefile` sets, and diagrams. Runs no self-improvement loop code. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |
 | `make review-scan` | Prints unused code, similar code, unrun code lines, sentences over 25 words, and likely passives. A person decides which suggestions need changes. |

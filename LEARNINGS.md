@@ -2517,3 +2517,66 @@ chose to skip the finished milestone files.
 A second miss in the same task: one scripted README edit printed success without saving the file.
 Codex's review found the missing fixes. After a scripted edit, search the file for one of its new
 sentences before reporting the edit as done.
+
+## 2026-10-15 — What the two review passes found
+
+Context: this ring reviewed the code first, then the documents, with scripts before models.
+
+- **Pass 1, code.** The scripts listed unused names and repeated blocks; each needed a search
+  for real callers before anyone deleted it. The model passes found rules that no test checked.
+  Removing each of 11 such rules broke no test, so commit `8e83ff4` added tests for them. On
+  2026-10-01 the loop also gained a 99% coverage floor. At the close, the application's tests still skipped 195 statements; 77 new tests cut that to 55.
+- **Pass 2, documents.** Two cold readers made 84 findings across the documents. The largest
+  classes were terms used before their explanation, in every document, and sentences that a
+  reader had to read twice. Others were claims that the code didn't support, such as when code
+  checks the request deadline, and diagrams whose text described something else. Codex's review
+  of the fixes added 39 more findings. It also caught a README edit that a script had never saved.
+
+Lesson: scripts catch length, retired terms and broken links. Only a reader catches meaning: an
+unexplained term, or a claim that the code contradicts. So run scripts first and readers second.
+Then turn each reader class that recurs into a check. The review scan now reads table cells and
+lists likely passives, and a test reads the terms table from `AGENTS.md`.
+
+## 2026-10-15 — Process retro for this ring
+
+Context: the close sorted this ring's misses by who missed them, as step 5 of `AGENTS.md`'s loop
+asks. Each recurring class below names its prevention.
+
+Implementer misses:
+
+- **Boxes ticked without evidence,** three times: 2026-09-23, 2026-09-29 and 2026-10-01.
+  Prevention, automated: the milestone checkbox test requires a commit hash beside a committed box.
+- **Refusals with no test,** found in both code passes and again at the close, where 161 deferred
+  rows were due. Prevention, automated: coverage floors in both gates, 99% in `make improvement-check` for
+  the loop and, from 2026-10-15, 98.50% in `make check` for the application. The review skill
+  also says that a should-fix which waits names its milestone task.
+- **Writing that breaks the plain-language rules:** long sentences in table cells, and passives
+  that hide who acts. Prevention, automated as advice: the review scan lists both.
+- **Wrong claims in Claude Code's own text:** two in ARCHITECTURE's walk-through, about the
+  diagram's layout and about who chooses each step. Prevention: the architecture skill asks for
+  the layout as drawn, and the cold readers caught the rest.
+
+Reviewer misses, which the person caught:
+
+- **Claude Code reviewed the judge-check commands for correctness only.** The person saw that
+  nobody new could follow them. Prevention: milestone 07 makes "a newcomer runs it from the guide
+  alone" a requirement, with a proof run.
+- **A comment line inside a pasted zsh loop failed at the prompt.** Codex wrote it, and Claude
+  Code approved it. Prevention: the running guide says how to switch on comments in zsh. A test
+  already requires a label line above every command, so loops stay on one command.
+- **The 2026-09-30 review collected deferred tests only for the files that T7 edited.** Edits by
+  T4a, T5 and T5a went unnoticed for two weeks. Prevention: the review skill no longer allows
+  "test when the file is next edited".
+
+False alarms, which the person overrode: in the documents review, the person declined two
+findings. One flagged a command that worked as written, and one flagged links that were already
+public. At the close,
+65 of the review scan's 114 likely passives described a state; the list stays advice for that
+reason. Its three long-sentence findings, ARCHITECTURE's lists of ADR links, recur at every scan
+and stay accepted.
+
+Pruned: the "test when the file is next edited" deferral, the one check that failed silently.
+
+Lesson: the costliest misses this ring were deferrals and reviews that checked only the obvious
+question. Each now has a written trigger: a named task, or a requirement that a newcomer can run
+the path.

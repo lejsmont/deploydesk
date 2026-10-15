@@ -1,4 +1,5 @@
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+TEST_COMMAND = $(PYTHON) -m pytest -q
 
 EVAL_DATASET ?= evals/datasets/ring1_cases.jsonl
 EVAL_ADJUDICATE ?= 0
@@ -26,7 +27,7 @@ record-prompts:
 	$(PYTHON) -m improvement_loop.tests.record_prompt_snapshots
 
 test:
-	$(PYTHON) -m pytest -q
+	$(TEST_COMMAND)
 
 test-mcp:
 	$(PYTHON) -m pytest -q tests/test_mcp_server.py
@@ -67,6 +68,16 @@ typecheck:
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
+
+# why: On 2026-10-15, tests left 55 of 4,614 application statements unrun (98.81%).
+# Re-measure application statement coverage and review unrun statements before changing this floor.
+# `check` holds the coverage floor; `test` alone stays a quick run without Coverage.
+check: TEST_COMMAND = @set -eu; \
+	coverage_dir=$$(mktemp -d); \
+	trap 'rm -rf "$$coverage_dir"' EXIT; \
+	COVERAGE_FILE="$$coverage_dir/.coverage"; export COVERAGE_FILE; \
+	$(PYTHON) -m coverage run --source=src -m pytest -q; \
+	$(PYTHON) -m coverage report --include='src/deploydesk/*' --fail-under=98.50 --precision=2
 
 check: lock-check lint typecheck test diagrams
 
