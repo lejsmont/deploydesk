@@ -451,7 +451,7 @@ The two review passes and the cold-reader test are where that is checked rather 
     - [ ] a report committed naming the dataset, the answer file's hash, the judge's vendor and model, the seed and the three rates — or the task marked carried with its reason
     - [ ] committed
 
-- [ ] **T15 — Deploy check, ARCHITECTURE, ADRs, close**
+- [x] **T15 — Deploy check, ARCHITECTURE, ADRs, close**
   - Tool: you for the deploy and the tag; Claude Code writes the ARCHITECTURE changes and the dated deploy note from your results, and Codex reviews them.
   - Steps:
     - Build and deploy the current image. Check readiness, a missing key rejected, the request budget still returning 429, and one completed request with its question and answer text in the log. No paid re-measure, per decision 12, unless T5 changed behavior on the request path — and it should not have.
@@ -462,10 +462,10 @@ The two review passes and the cold-reader test are where that is checked rather 
     ```
   - Done when (each asserted):
     - [x] the deploy check done, the revision named, results in a dated note — `evals/reports/2026-10-14-deployed.md`: revision `deploydesk-t15-20261014-8645fbc` ready with 100% of traffic; readiness 200, no key 401, budget 429 after 30, one logged question with its text; the database stopped again
-    - [ ] three gates green locally (command and result beside this box) and in CI (run URL) — locally on `2b39e6c`, 2026-10-15: `make check` exit 0 with 24 of 24 diagrams, and `make improvement-check` exit 0. CI: pending your push.
+    - [x] three gates green locally (command and result beside this box) and in CI (run URL) — locally on `2b39e6c`, 2026-10-15: `make check` exit 0 with 24 of 24 diagrams, and `make improvement-check` exit 0. CI: [run 38699697810](https://github.com/lejsmont/deploydesk/actions/runs/38699697810) on the tagged commit `4fcbd1c` passed the quality gate, the loop gate and the secret scan.
     - [x] every published figure names its vendor and model and links its dated report — checked on 2026-10-15: every model-dependent figure in the README, the brief and the threat model names Anthropic and its model in its table row, its sentence, or its section's opening (the brief's line 149); `python3 -m dev.review_tools.figures --check` traced all 75 figures to their sources; ARCHITECTURE publishes no figure
     - [x] ADRs 0038–0039 contiguous and linked — `docs/adr/0038-packaged-prompts-and-default-escaping.md` and `0039-offline-commands-inside-agent-package.md` follow 0037; ARCHITECTURE links both in its ADR list, and `docs/adr/README.md` lists both
-    - [ ] tagged `m8-ring6` (by you)
+    - [x] tagged `m8-ring6` (by you) — on `4fcbd1c`, pushed to GitHub on 2026-10-15
     - [x] committed — `f30e39c` (deploy check), `15fa7b2` and `9bc6c4a` (close scan), `2b39e6c` (coverage floor, lessons and retro)
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.
 
@@ -495,9 +495,9 @@ The two review passes and the cold-reader test are where that is checked rather 
 - **Split `improvement_loop/improve.py`.** T5b found its 2,774 lines hold the review, planning, measurement and close commands. It works and is tested; a split changes no output, so reader-facing work comes first. Recorded in `dev/reviews/2026-09-30-loop.md`.
 
 ## Close checklist
-- [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it — open until CI runs on the tagged commit. The evidence so far, in the order of the exit criteria:
-  - CI on the tagged commit: pending your push. The workflow runs `make check`, `make improvement-check` and the full-history secret scan; T8's [CI run 36974349609](https://github.com/lejsmont/deploydesk/actions/runs/36974349609) shows that scan inside it.
+- [x] All tasks checked, or marked carried with a reason — T0 to T12 and T15 checked; T13 and T14 carried with their reasons on 2026-10-13
+- [x] Exit criteria met, each with its evidence beside it — in the order of the exit criteria:
+  - CI on the tagged commit: [run 38699697810](https://github.com/lejsmont/deploydesk/actions/runs/38699697810) on `4fcbd1c` passed, with no paid command; the gates use the stand-in answer model. The workflow runs `make check`, `make improvement-check` and the full-history secret scan; T8's [CI run 36974349609](https://github.com/lejsmont/deploydesk/actions/runs/36974349609) shows that scan inside it.
   - Prompts read from files, byte-identical, escaped by default: T3's boxes, committed in `21e17ee`, with [CI on `21e17ee`](https://github.com/lejsmont/deploydesk/actions/runs/36150294829). The snapshot tests still pass in `make check` on `2b39e6c`.
   - No case, chunk, customer or invoice id in a template: T3's literal-id box, seen failing on 2026-09-25.
   - Both review passes done, every figure traced: pass 1 in `dev/reviews/2026-09-25-code.md`, `2026-09-30-code.md` and `2026-09-30-loop.md`; pass 2 in `2026-10-11-docs.md`; the close scan in `2026-10-14-code.md`. The figure check traced all 75 figures on 2026-10-15.
@@ -508,13 +508,13 @@ The two review passes and the cold-reader test are where that is checked rather 
   - The walkthrough: cut on 2026-10-13; T13 is carried with its reason.
   - `comparison_53.jsonl` byte-identical by hash, one label corrected: T6's boxes, committed in `e123fb2` and `b24038d`.
   - The three gates: see the next box.
-- [ ] `make check`, `make improvement-check` and `make diagrams` green locally — command and result beside this box — and in CI — run URL beside this box — locally on `2b39e6c`, 2026-10-15: `make check` exit 0, with 24 of 24 diagrams and application coverage 98.81% against the 98.50% floor; `make improvement-check` exit 0, loop coverage 99.28%. CI: pending your push.
+- [x] `make check`, `make improvement-check` and `make diagrams` green locally — command and result beside this box — and in CI — run URL beside this box — locally on `2b39e6c`, 2026-10-15: `make check` exit 0, with 24 of 24 diagrams and application coverage 98.81% against the 98.50% floor; `make improvement-check` exit 0, loop coverage 99.28%. CI: [run 38699697810](https://github.com/lejsmont/deploydesk/actions/runs/38699697810) on `4fcbd1c` passed both gates.
 - [x] No commit left `make improvement-check` red; every loop edit names its cause — T5, T5b and T5c record a passing run for each commit that touched code the loop imports. No commit after `7f16fe6` touched `improvement_loop/`. The later code commits `d685d6f` and `5a9b1ca` passed CI, and `2b39e6c` passed locally. The one red CI run on `master`, [36873301916](https://github.com/lejsmont/deploydesk/actions/runs/36873301916) on `d4adcbb`, failed in `make check`'s MCP stdout test, not in the loop's gate; `ff81c34` fixed it. Loop edits name their cause in T3, T5b and T5c's boxes.
-- [ ] Every rendered prompt byte-identical to its T2 snapshot at the tag — `make check` and `make improvement-check` passed both snapshot tests on `2b39e6c`; CI on the tagged commit confirms it.
+- [x] Every rendered prompt byte-identical to its T2 snapshot at the tag — `make check` and `make improvement-check` passed both snapshot tests on `2b39e6c`, and again in [CI on the tagged commit `4fcbd1c`](https://github.com/lejsmont/deploydesk/actions/runs/38699697810).
 - [x] Review records committed in `dev/reviews/` — code, history, documents — with every finding decided — code: `2026-09-25-code.md` (`1b6b147` to `3f25bb1`), `2026-09-30-code.md` (`0b66f3d`), `2026-09-30-loop.md` (`cbbc6d2` to `6d20dd4`) and `2026-10-14-code.md` (`15fa7b2`, `9bc6c4a`); history: `2026-10-01-history.md` (`d685d6f`, `8d7d91c`); documents: `2026-10-11-docs.md` (`01cda4f`)
 - [x] ADRs 0038–0042 committed and linked — 0038 in `21e17ee`, 0039 in `c72e692`, 0040 in `760d28d`, 0041 in `986afee`, 0042 in `bea6759`; ARCHITECTURE's ADR list and `docs/adr/README.md` link all five
 - [x] Durable lessons in `LEARNINGS.md`: the first CI run's failures and their causes, escaping by default, what each review pass found by class, what the cold-reader test caught, and the proposal-only MCP design — first CI run: 2026-09-24 entry (`2309c7a`); escaping by default: 2026-09-24 and 2026-09-25 entries (`37e6ece`, `21e17ee`); both review passes and the cold readers: 2026-10-15 entry (`2b39e6c`), with the reader-folder lesson of 2026-10-12 (`01cda4f`); MCP: 2026-09-29 entry (`760d28d`)
 - [x] `docs/ARCHITECTURE.md` reflects the ring's end state — rewritten in T11a (`1fa0910`), with the prompt files, the render function and the MCP server on its module map; the deploy check added in `f30e39c`
 - [x] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check — `LEARNINGS.md`, 2026-10-15 entry (`2b39e6c`). New preventions: the application coverage floor (`2b39e6c`), the review skill's rule for waiting should-fixes (`9bc6c4a`), and the review scan's table cells and passive list (`c3412d3`). Pruned: the "test when the file is next edited" deferral.
-- [ ] Tagged `m8-ring6`
+- [x] Tagged `m8-ring6` — on `4fcbd1c`
 - [ ] Kick off Ring 7 in a new planning chat, handing it this milestone's Learnings
