@@ -21,6 +21,203 @@ from deploydesk.llm import AnthropicLLMClient
 from deploydesk.offline.validation import write_validation_sample
 
 
+@pytest.mark.parametrize("mixed", [False, True])
+def test_validation_sample_refuses_partial_or_mixed_evidence_labels(tmp_path: Path, mixed: bool) -> None:
+    """Keep existing label bytes when their evidence columns disagree."""
+
+    results, _ = _write_result_dump(tmp_path, case_count=25, failure_count=0)
+    artifacts = write_validation_sample(results, seed=1, labels_dir=tmp_path / "labels")
+    labels = _labels(artifacts)
+    if mixed:
+        labels[0].pop("retrieved_text_supports_answer")
+        labels[0].pop("tool_supports_answer")
+    else:
+        labels[0].pop("tool_supports_answer")
+    artifacts.labels_path.write_text("\n".join(json.dumps(row) for row in labels) + "\n")
+    previous = artifacts.labels_path.read_bytes()
+    with pytest.raises(ValueError) as raised:
+        write_validation_sample(results, seed=1, labels_dir=tmp_path / "labels")
+    expected = "mixes older cited-text labels and evidence labels" if mixed else "only one of retrieved_text_supports_answer and tool_supports_answer"
+    assert expected in str(raised.value)
+    assert artifacts.labels_path.read_bytes() == previous
+
+
+def test_validation_report_refuses_partial_evidence_columns(tmp_path: Path) -> None:
+    """Reject one evidence column before choosing a report calculation."""
+
+    row = _human_label("case", needs_escalation=False)
+    row["retrieved_text_supports_answer"] = "supported"
+    labels = _write_completed_labels(tmp_path, [row], rate_case_ids=["case"])
+    with pytest.raises(ValueError) as raised:
+        validation_module.main(["report", "--judge", str(tmp_path / "unused.jsonl"), "--labels", str(labels)])
+    assert str(raised.value) == f"human label file has a row with only one of retrieved_text_supports_answer and tool_supports_answer: {labels}"
+
+
+@pytest.mark.parametrize("evidence,value,field", [
+    (False, "yes", "needs_escalation"),
+    (True, "yes", "needs_escalation"),
+    (True, None, "needs_escalation"),
+    (True, "invalid", "tool_supports_answer"),
+])
+def test_validation_completed_labels_refuse_invalid_values(
+    tmp_path: Path, evidence: bool, value: object, field: str,
+) -> None:
+    """Name the case and invalid human decision instead of comparing it."""
+
+    row = (_t3c_human_label("case", needs_escalation=False, retrieved_text_supports_answer="supported",
+                           tool_supports_answer="supported") if evidence else _human_label("case", needs_escalation=False))
+    row[field] = value
+    labels = _write_completed_labels(tmp_path, [row], rate_case_ids=["case"])
+    judge = _write_judge_dump(tmp_path, [_judge_record("case", cited_text_supports="supported")])
+    calculate = validation_module.calculate_judge_validation if evidence else validation_module.calculate_escalation_validation
+    with pytest.raises(ValueError) as raised:
+        calculate(judge, labels_path=labels)
+    assert str(raised.value) == f"invalid {field} label for case case: {value!r}"
+
+
+@pytest.mark.parametrize("content", [None, "not JSON", "[]"])
+def test_validation_missing_or_invalid_metadata_refuses(tmp_path: Path, content: str | None) -> None:
+    """Require readable sample metadata before comparing a valid label."""
+
+    labels = _write_completed_labels(tmp_path, [_human_label("case", needs_escalation=False)], rate_case_ids=["case"])
+    metadata = labels.with_suffix(".meta.json")
+    if content is None:
+        metadata.unlink()
+    else:
+        metadata.write_text(content)
+    with pytest.raises(ValueError) as raised:
+        validation_module.calculate_escalation_validation(tmp_path / "unused.jsonl", labels_path=labels)
+    assert str(raised.value) == f"invalid validation metadata: {metadata}"
+
+
+@pytest.mark.parametrize("selected,expected", [(["case", "missing"], "label file is missing selected case missing"),
+                                                  ([], "label file has unselected case case")])
+def test_validation_labels_must_match_selected_cases(tmp_path: Path, selected: list[str], expected: str) -> None:
+    """Refuse both omitted selected labels and additional unselected labels."""
+
+    labels = _write_completed_labels(tmp_path, [_human_label("case", needs_escalation=False)], rate_case_ids=selected)
+    judge = _write_judge_dump(tmp_path, [_judge_record("case", cited_text_supports="supported")])
+    with pytest.raises(ValueError) as raised:
+        validation_module.calculate_escalation_validation(judge, labels_path=labels)
+    assert str(raised.value) == expected
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_validation_evidence_counts_missing_and_other_verdicts(tmp_path: Path, missing: bool) -> None:
+    """Separate unavailable judge verdicts from disagreements involving no applicable evidence."""
+
+    labels = _write_completed_labels(tmp_path, [_t3c_human_label("case", needs_escalation=False,
+        retrieved_text_supports_answer="supported", tool_supports_answer="supported")], rate_case_ids=["case"])
+    row = _judge_record("case", cited_text_supports="not_applicable", tool_supports_answer="not_applicable")
+    if missing:
+        row.update(status="failed", retrieved_text_supports_answer=None, tool_supports_answer=None,
+                   judge_needs_escalation=None, failure_reason="usage_unavailable")
+    judge = _write_judge_dump(tmp_path, [row])
+    summary = validation_module.calculate_judge_validation(judge, labels_path=labels)
+    for metric in (summary.retrieved_text, summary.tool):
+        assert metric.compared_case_count == (0 if missing else 1)
+        assert metric.missing_judge_case_ids == (("case",) if missing else ())
+        assert metric.other_disagreement_case_ids == (() if missing else ("case",))
+        assert metric.disagreement_case_ids == (() if missing else ("case",))
+
+
+def test_validation_only_human_finds_unsupported_evidence(tmp_path: Path) -> None:
+    """Count the disagreement where the human rejects evidence the judge accepted."""
+
+    labels = _write_completed_labels(tmp_path, [_t3c_human_label("case", needs_escalation=False,
+        retrieved_text_supports_answer="unsupported", tool_supports_answer="unsupported")], rate_case_ids=["case"])
+    judge = _write_judge_dump(tmp_path, [_judge_record("case", cited_text_supports="supported", tool_supports_answer="supported")])
+    summary = validation_module.calculate_judge_validation(judge, labels_path=labels)
+    for metric in (summary.retrieved_text, summary.tool):
+        assert metric.human_unsupported_case_ids == ("case",)
+        assert metric.judge_unsupported_case_ids == metric.other_disagreement_case_ids == ()
+        assert metric.disagreement_case_ids == ("case",)
+
+
+def test_validation_old_cited_text_label_requires_a_decision(tmp_path: Path) -> None:
+    """Refuse an unfilled cited-text decision before reading judge records."""
+
+    labels = _write_completed_labels(tmp_path, [_human_label("case", needs_escalation=False, cited_text_supports=None)], rate_case_ids=["case"])
+    with pytest.raises(ValueError) as raised:
+        validation_module.calculate_escalation_validation(tmp_path / "unused.jsonl", labels_path=labels)
+    assert str(raised.value) == "unfilled cited_text_supports label for case case"
+
+
+def test_validation_report_command_prints_evidence_rates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Choose the evidence report and print both comparisons through the command."""
+
+    labels = _write_completed_labels(tmp_path, [_t3c_human_label("case", needs_escalation=False,
+        retrieved_text_supports_answer="supported", tool_supports_answer="supported")], rate_case_ids=["case"])
+    judge = _write_judge_dump(tmp_path, [_judge_record("case", cited_text_supports="supported", tool_supports_answer="supported")])
+    report = _write_judge_report(tmp_path)
+    monkeypatch.setattr(judge_module, "DEFAULT_REPORT_DIR", report.parent)
+    output = StringIO()
+    assert validation_module.main(["report", "--judge", str(judge), "--labels", str(labels)], output=output) == 0
+    assert "retrieved-text 1 of 1; tool-result 1 of 1" in output.getvalue()
+    assert "Tool-result support disagreement" in report.read_text()
+
+
+@pytest.mark.parametrize("replacement", [None, "not JSON", "[]"])
+def test_validation_refresh_refuses_metadata_changed_during_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replacement: str | None,
+) -> None:
+    """Refuse a second metadata read after the file changes during report writing."""
+
+    labels = _write_completed_labels(tmp_path, [_human_label("case", needs_escalation=False)], rate_case_ids=["case"])
+    judge = _write_judge_dump(tmp_path, [_judge_record("case", cited_text_supports="supported")])
+    report = _write_judge_report(tmp_path)
+    monkeypatch.setattr(judge_module, "DEFAULT_REPORT_DIR", report.parent)
+    metadata = labels.with_suffix(".meta.json")
+    write_report = judge_module.write_judge_validation_status
+
+    def change_metadata(path: Path, **kwargs: object) -> Path:
+        """Reproduce a local file change between the command's two reads."""
+
+        result = write_report(path, **kwargs)
+        if replacement is None:
+            metadata.unlink()
+        else:
+            metadata.write_text(replacement)
+        return result
+
+    monkeypatch.setattr(judge_module, "write_judge_validation_status", change_metadata)
+    with pytest.raises(ValueError) as raised:
+        validation_module.main(["report", "--judge", str(judge), "--labels", str(labels), "--refresh-judge-hash"])
+    assert str(raised.value) == f"invalid validation metadata: {metadata}"
+    assert not metadata.exists() if replacement is None else metadata.read_text() == replacement
+
+
+def test_validation_report_undated_judge_filename_refuses(tmp_path: Path) -> None:
+    """Require a date before looking up the report paired with a judge dump."""
+
+    labels = _write_completed_labels(tmp_path, [_human_label("case", needs_escalation=False)], rate_case_ids=["case"])
+    original = _write_judge_dump(tmp_path, [_judge_record("case", cited_text_supports="supported")])
+    judge = tmp_path / "undated.jsonl"
+    original.rename(judge)
+    with pytest.raises(ValueError) as raised:
+        validation_module.main(["report", "--judge", str(judge), "--labels", str(labels)])
+    assert str(raised.value) == f"judge filename must start with YYYY-MM-DD: {judge}"
+
+
+def test_validation_sample_ignores_judge_case_absent_from_answers(tmp_path: Path) -> None:
+    """Exclude an unrelated judge record from the selected audit cases."""
+
+    results, _ = _write_result_dump(tmp_path, case_count=25, failure_count=0)
+    judge = _write_judge_dump(tmp_path, [_judge_record("other-case", cited_text_supports="unsupported")])
+    artifacts = write_validation_sample(results, seed=1, labels_dir=tmp_path / "labels", judge_path=judge)
+    assert _metadata(artifacts)["audit_case_ids"] == []
+    assert "other-case" not in _label_case_ids(artifacts)
+
+
+def test_validation_worksheet_names_unavailable_tool_evidence(tmp_path: Path) -> None:
+    """Keep a readable worksheet when saved tool evidence cannot join a fixture."""
+
+    rows = [_result_record(index, passed=True, tool_calls=[_tool_call()] if index == 0 else []) for index in range(25)]
+    results = _write_records(tmp_path, rows)
+    artifacts = write_validation_sample(results, seed=1, labels_dir=tmp_path / "labels", fixtures_dir=tmp_path / "missing")
+    assert "Tool evidence unavailable: cannot read tool fixture:" in artifacts.worksheet_path.read_text()
+
+
 def _result_record(
     index: int,
     *,

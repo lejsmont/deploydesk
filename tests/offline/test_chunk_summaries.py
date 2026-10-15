@@ -932,3 +932,35 @@ def test_src_summary_shim_exposes_package_main() -> None:
     spec.loader.exec_module(module)
 
     assert module.main is main
+
+
+def test_summary_blank_model_refuses_before_generation(tmp_path: Path) -> None:
+    """Refuse an unnamed model before inspecting the corpus or calling the stand-in."""
+
+    client = Mock()
+    with pytest.raises(ValueError) as raised:
+        summary_module.write_model_chunk_summaries(corpus_dir=tmp_path, output_path=tmp_path / "summary.jsonl",
+                                                  client=client, model="   ", paid_api_confirmed=True)
+    assert str(raised.value) == "chunk-summary model must not be blank"
+    client.generate.assert_not_called()
+
+
+
+def test_summary_command_prints_completed_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Complete the command using only a stand-in answer model and temporary files."""
+
+    corpus = tmp_path / "corpus"
+    _write_test_corpus(corpus)
+    client = _RecordingSummaryClient()
+    settings = LLMSettings(provider="anthropic", model="stand-in", api_key="test-key",
+                           base_url=None, max_output_tokens=2000, extra_params={})
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "build_llm_client", lambda configured: client)
+    output, error = StringIO(), StringIO()
+    path = tmp_path / "summary.jsonl"
+    assert summary_module.main(["--confirm-paid-api", "--corpus-dir", str(corpus), "--output", str(path)],
+                               output=output, error=error) == 0
+    assert output.getvalue() == f"Wrote chunk summaries to {path}.\n"
+    assert error.getvalue() == ""
+    assert len(client.prompts) == 2
+    assert len(load_chunk_summary_file(path).summaries) == 2

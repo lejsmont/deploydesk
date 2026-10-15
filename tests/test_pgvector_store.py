@@ -6,6 +6,7 @@ import os
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import Mock
 
 import psycopg
 import pytest
@@ -15,6 +16,95 @@ import deploydesk.retrieval.pgvector_store as pgvector_store_module
 from deploydesk.embeddings import HASH_EMBEDDING_DIMENSIONS
 from deploydesk.retrieval.pgvector_store import EmbeddingDimensionMismatchError, PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord, StoreNotIngestedError
+
+
+def test_pgvector_invalid_table_identifier_refuses() -> None:
+    """Reject SQL punctuation in a table name before any connection."""
+
+    with pytest.raises(ValueError) as raised:
+        PgvectorVectorStore("unused", table_name="chunks; DROP TABLE chunks")
+    assert str(raised.value) == "pgvector table_name must be a simple SQL identifier"
+
+
+def test_pgvector_nonpositive_query_limit_skips_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Return no candidates when no result is requested."""
+
+    connect = Mock()
+    monkeypatch.setattr(pgvector_store_module, "_connect", connect)
+    assert PgvectorVectorStore("unused").query([1.0], 0) == []
+    connect.assert_not_called()
+
+
+@pytest.mark.parametrize("chunks,vectors,dimension,message", [
+    ([{"doc_id": "p", "chunk_id": "p::0", "text": "Policy"}], [], 1, "chunk and embedding counts must match"),
+    ([], [], 1, "at least one embedding is required to create a pgvector table"),
+    ([{"doc_id": "p", "chunk_id": "p::0", "text": "Policy"}], [[]], 1, "embedding dimension must be positive"),
+    ([{"doc_id": "p", "chunk_id": "p::0", "text": "Policy"}], [[1.0]], 0, "embedding dimension must be positive"),
+    ([{"doc_id": "p", "chunk_id": "p::0", "text": "Policy"}] * 2, [[1.0], [1.0, 2.0]], 1, "all embeddings must have the same dimension"),
+])
+def test_pgvector_invalid_chunk_vectors_refuse_before_connecting(
+    monkeypatch: pytest.MonkeyPatch, chunks: list[dict[str, str]], vectors: list[list[float]],
+    dimension: int, message: str,
+) -> None:
+    """Reject count and dimension errors without starting a database write."""
+
+    connect = Mock()
+    monkeypatch.setattr(pgvector_store_module, "_connect", connect)
+    with pytest.raises(ValueError) as raised:
+        PgvectorVectorStore("unused").replace_chunks(chunks, vectors, embedding_dimension=dimension, load_record=_load_record())
+    assert str(raised.value) == message
+    connect.assert_not_called()
+
+
+@pytest.mark.parametrize("field,value", [("doc_id", ""), ("chunk_id", None), ("text", 7)])
+def test_pgvector_invalid_chunk_text_refuses(monkeypatch: pytest.MonkeyPatch, field: str, value: object) -> None:
+    """Name the malformed required field instead of inserting its value."""
+
+    connection = FakeConnection()
+    monkeypatch.setattr(pgvector_store_module, "_connect", lambda url: connection)
+    chunk: dict[str, object] = {"doc_id": "p", "chunk_id": "p::0", "text": "Policy"}
+    chunk[field] = value
+    with pytest.raises(ValueError) as raised:
+        PgvectorVectorStore("unused").replace_chunks([chunk], [[1.0]], embedding_dimension=1, load_record=_load_record())
+    assert str(raised.value) == f"chunk field {field!r} must be a nonblank string"
+    assert not any(f"INSERT INTO {pgvector_store_module.PGVECTOR_TABLE_NAME}\n" in query for query, _ in connection.executed)
+
+
+def test_pgvector_registration_other_error_is_reraised(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preserve a registration error that does not mean the extension is absent."""
+
+    connection = FakeConnection()
+    error = psycopg.ProgrammingError("different registration error")
+    monkeypatch.setattr(psycopg, "connect", Mock(return_value=connection))
+    monkeypatch.setattr(pgvector_store_module, "_register_vector", Mock(side_effect=error))
+    with pytest.raises(psycopg.ProgrammingError) as raised:
+        PgvectorVectorStore("unused").query([1.0], 1)
+    assert raised.value is error
+    assert connection.executed == []
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="Use make test-pgvector for local PostgreSQL")
+@pytest.mark.requires_database_url
+def test_pgvector_empty_table_returns_no_candidates_and_load_record() -> None:
+    """Read emptied local tables without inventing candidates or a completed load."""
+
+    from uuid import uuid4
+
+    table = f"due_{uuid4().hex[:12]}"
+    store = PgvectorVectorStore(os.environ["DATABASE_URL"], table_name=table)
+    try:
+        assert store.read_load_record() is None
+        store.replace_chunks([{"doc_id": "p", "chunk_id": "p::0", "text": "Policy"}], [[1.0]],
+                             embedding_dimension=1, load_record=_load_record())
+        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+            connection.execute(f"DELETE FROM {table}")
+            connection.execute(f"DELETE FROM {table}_load_record")
+        assert store.query([1.0], 1) == []
+        assert store.read_load_record() is None
+    finally:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
+            connection.execute(f"DROP TABLE IF EXISTS {table}_load_record")
 
 
 class FakeCursor:

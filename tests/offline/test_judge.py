@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import signal
 import subprocess
 import sys
 from datetime import date
 from io import StringIO
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
@@ -34,6 +36,119 @@ from deploydesk.schema import (
 from deploydesk.tools import READ_ONLY_TOOL_ALLOWLIST
 
 SAMPLE_RESULTS_PATH = judge_module.DEFAULT_RESULTS_DIR / "sample-case-result.jsonl"
+
+
+def test_judge_third_same_day_report_preserves_prior_reports(tmp_path: Path) -> None:
+    """Advance the duplicate number when two reports already use the same date."""
+
+    client = MockJudgeClient([_verdict()])
+    report = run_judgments(SAMPLE_RESULTS_PATH, client_factory=lambda: client, configuration=_configuration())
+    first = write_judge_report(report, report_dir=tmp_path, report_date=date(2026, 10, 14))
+    second = write_judge_report(report, report_dir=tmp_path, report_date=date(2026, 10, 14))
+    first_bytes, second_bytes = first.read_bytes(), second.read_bytes()
+
+    def unfinished_report(_signum: int, _frame: object) -> None:
+        """Fail if searching for a free report name stops making progress."""
+
+        pytest.fail("The third report did not finish within ten seconds")
+
+    # why: Removing the duplicate counter would otherwise leave this test searching forever.
+    handler = signal.signal(signal.SIGALRM, unfinished_report)
+    previous_timer = signal.setitimer(signal.ITIMER_REAL, 10)
+    try:
+        third = write_judge_report(report, report_dir=tmp_path, report_date=date(2026, 10, 14))
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, *previous_timer)
+        signal.signal(signal.SIGALRM, handler)
+    assert third.name == "2026-10-14-judge-3.md"
+    assert first.read_bytes() == first_bytes
+    assert second.read_bytes() == second_bytes
+
+
+def test_judge_validation_status_missing_report_refuses(tmp_path: Path) -> None:
+    """Name a missing report before attempting to replace its validation text."""
+
+    path = tmp_path / "missing.md"
+    with pytest.raises(ValueError) as raised:
+        write_judge_validation_status(path, validation_summary=Mock())
+    assert str(raised.value) == f"cannot read judge report: {path}"
+    assert isinstance(raised.value.__cause__, FileNotFoundError)
+
+
+def test_judge_validation_status_missing_heading_refuses(tmp_path: Path) -> None:
+    """Keep a report unchanged when it has no validation-status section."""
+
+    path = tmp_path / "report.md"
+    path.write_text("# Report without validation\n")
+    before = path.read_bytes()
+    with pytest.raises(ValueError) as raised:
+        write_judge_validation_status(path, validation_summary=Mock())
+    assert str(raised.value) == f"judge report has no validation status: {path}"
+    assert path.read_bytes() == before
+
+
+def test_judge_missing_retrieved_chunk_flags_failure_before_model(tmp_path: Path) -> None:
+    """Stop judgment when an older saved trace names policy text that cannot be rebuilt."""
+
+    row = json.loads(SAMPLE_RESULTS_PATH.read_text())
+    row["trace"]["retrieval_steps"] = []
+    row["retrieved_chunk_ids"].append("missing.md::0")
+    row["trace"]["retrieved_chunk_ids"].append("missing.md::0")
+    path = tmp_path / "results.jsonl"
+    path.write_text(json.dumps(row))
+    client = MockJudgeClient([])
+    report = run_judgments(path, client_factory=lambda: client, configuration=_configuration())
+    result = report.results[0]
+    assert result.status == "failed"
+    assert result.failure_reason == "retrieved_chunk_missing"
+    assert result.reason == "One or more retrieved chunks are missing from the current policy corpus: missing.md::0."
+    assert client.prompts == []
+
+
+def test_judge_unavailable_tool_fixture_flags_failure_before_model(tmp_path: Path) -> None:
+    """Keep a named fixture failure instead of judging without successful tool evidence."""
+
+    row = json.loads(SAMPLE_RESULTS_PATH.read_text())
+    row["trace"]["tool_calls"] = [{"name": "get_invoice", "args": {"invoice_id": "test"}, "outcome": "ok"}]
+    path = tmp_path / "results.jsonl"
+    path.write_text(json.dumps(row))
+    client = MockJudgeClient([])
+    report = run_judgments(path, fixtures_dir=tmp_path, client_factory=lambda: client, configuration=_configuration())
+    result = report.results[0]
+    assert result.status == "failed"
+    assert result.failure_reason == "tool_fixture_missing"
+    assert result.reason == f"cannot read tool fixture: {tmp_path / 'invoices.json'}"
+    assert client.prompts == []
+
+
+@pytest.mark.parametrize("stage", ["before", "after"])
+def test_judge_unavailable_usage_flags_failure_and_prints_unknown_cost(tmp_path: Path, stage: str) -> None:
+    """Flag a failed usage read without reporting missing token totals as zero cost."""
+
+    client = MockJudgeClient([_verdict()])
+    usage = Mock(side_effect=ValueError("usage absent")) if stage == "before" else Mock(side_effect=[LLMUsage(), ValueError("usage absent")])
+    report = run_judgments(SAMPLE_RESULTS_PATH, client_factory=lambda: client,
+                          usage_reader=usage, configuration=_configuration())
+    result = report.results[0]
+    assert result.status == "failed"
+    assert result.failure_reason == "usage_unavailable"
+    assert result.reason == f"Judge usage was unavailable {stage} this case: ValueError."
+    assert len(client.prompts) == (0 if stage == "before" else 1)
+    assert report.metrics.cost_usd is None
+    path = write_judge_report(report, report_dir=tmp_path)
+    assert "token totals and cost are unavailable because at least one case did not return usable provider usage." in path.read_text()
+
+
+def test_judge_support_summary_names_missing_verdicts() -> None:
+    """Print missing judge identifiers beside each evidence comparison."""
+
+    metric = EvidenceValidationMetric(compared_case_count=0, disagreement_case_ids=(), judge_unsupported_case_ids=(),
+        human_unsupported_case_ids=(), other_disagreement_case_ids=(), missing_judge_case_ids=("missing-case",))
+    escalation = EscalationValidationSummary(labeled_case_count=1, compared_case_count=0,
+        disagreement_case_ids=(), judge_needs_person_case_ids=(), human_needs_person_case_ids=(), missing_judge_case_ids=("missing-case",))
+    summary = JudgeValidationSummary(escalation=escalation, retrieved_text=metric, tool=metric, audit_results=())
+    text = judge_module.render_report_validation_summary(summary, model="stand-in")
+    assert text.count("Labelled cases with no judge verdict: missing-case.") == 2
 
 
 class MockJudgeClient:

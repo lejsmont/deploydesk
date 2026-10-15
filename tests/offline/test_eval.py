@@ -5,9 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -55,6 +58,126 @@ KNOWN_HASH_MODE_RETRIEVAL_MISSES = {
     ("ans_downgrade_credit", "refunds-policy.md::chunk-0"),
 }
 T3B_CHAINED_CASE_ID = "tool_chained_current_plan_features"
+
+
+def test_eval_chunk_labels_must_belong_to_expected_documents() -> None:
+    """Refuse an answer key whose chunk comes from another document."""
+
+    with pytest.raises(ValueError) as raised:
+        EvalCase(id="test", category="answerable", question="Policy?", expected_docs=["policy.md"],
+                 expected_chunk_ids=["other.md::0"], expects_escalation=False)
+    assert "expected_chunk_ids must belong to expected_docs; unexpected docs: other.md" in str(raised.value)
+
+
+def test_eval_case_loader_skips_blank_lines(tmp_path: Path) -> None:
+    """Keep the question set unchanged when blank lines surround its records."""
+
+    path = tmp_path / "questions.jsonl"
+    path.write_text("\n \n" + DEFAULT_DATASET_PATH.read_text() + "\n \n")
+    assert load_cases(path) == load_cases(DEFAULT_DATASET_PATH)
+
+
+def test_eval_unknown_runner_refuses_before_loading(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Name unknown runners without changing the index or constructing a model."""
+
+    loader = Mock()
+    monkeypatch.setattr(eval_module, "ingest_corpus", loader)
+    with pytest.raises(ValueError) as raised:
+        run_evaluations([], runners=["unknown"])
+    assert str(raised.value) == "unknown eval runner(s): unknown"
+    loader.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", [OSError("git absent"), subprocess.TimeoutExpired("git", 1),
+                                     SimpleNamespace(returncode=1, stdout="untrusted-output", stderr="git unavailable")])
+def test_eval_git_failures_flag_unknown_commit_and_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, failure: object,
+) -> None:
+    """Complete a free empty evaluation while reporting failed Git metadata reads."""
+
+    run = Mock(side_effect=failure) if isinstance(failure, Exception) else Mock(return_value=failure)
+    monkeypatch.setattr(eval_module.subprocess, "run", run)
+    report = run_evaluations([], chroma_dir=tmp_path / "index", runners=["product_mock"])
+    assert report.run_details is not None
+    assert report.run_details.source_commit is None
+    assert report.run_details.worktree_state is None
+    for name in ("eval_commit_unavailable", "eval_worktree_unavailable"):
+        record = next(record for record in caplog.records if record.message == name)
+        if isinstance(failure, Exception):
+            assert record.error_type == type(failure).__name__
+        else:
+            assert record.returncode == 1
+
+
+def test_eval_empty_question_set_reports_zero_rates(tmp_path: Path) -> None:
+    """Classify a runner with no questions as zero results and zero scored rates."""
+
+    report = run_evaluations([], chroma_dir=tmp_path / "index", runners=["product_mock"])
+    metrics = report.reports[0].metrics
+    assert metrics.total_cases == 0
+    assert metrics.pass_rate == metrics.retrieval_hit_rate == metrics.answer_groundedness_rate == 0.0
+    assert report.reports[0].results == []
+
+
+def test_eval_rank_movement_without_changes_prints_none() -> None:
+    """Show both absent movement directions instead of selecting a nonexistent case."""
+
+    assert eval_module._largest_rank_move_line("Largest improvement", [], improvement=True) == "- Largest improvement: none."
+    assert eval_module._largest_rank_move_line("Largest loss", [], improvement=False) == "- Largest loss: none."
+
+
+@pytest.mark.parametrize("kind", ["missing-runner", "changed-count", "partial"])
+def test_eval_regression_note_skips_incomparable_rows(tmp_path: Path, kind: str) -> None:
+    """Explain missing runners and changed question counts without flagging a false drop."""
+
+    current = eval_module._summarize("product_mock", [_ranked_case_result("case", rank=1)])
+    previous = tmp_path / "previous.md"
+    rows = {"missing-runner": ["| other | 1 | 1.0 |"], "changed-count": ["| product_mock | 2 | 1.0 |"],
+            "partial": ["| product_mock | 1 | 0.0 |", "| other | 2 | 1.0 |"]}[kind]
+    previous.write_text("\n".join(rows))
+    metrics = [current]
+    if kind == "partial":
+        metrics.append(current.model_copy(update={"runner": "other"}))
+    text = eval_module._regression_note(metrics, previous)
+    assert "Regression flagged" not in text
+    if kind == "missing-runner":
+        assert text == "No comparable runner rows in `previous.md`; no comparison was made."
+    elif kind == "changed-count":
+        assert "product_mock case count changed from 2 to 1" in text
+        assert "no comparison was made" in text
+    else:
+        assert text == "Compared with `previous.md` only where case counts matched; skipped cross-dataset rows: other case count changed from 2 to 1."
+
+
+def test_eval_unreadable_prior_report_is_not_compared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ignore an earlier report whose file cannot be read."""
+
+    path = tmp_path / "2026-10-14T120000.000000Z.md"
+    monkeypatch.setattr(Path, "read_text", Mock(side_effect=PermissionError("denied")))
+    assert eval_module._is_eval_report(path, is_live_report=False) is False
+
+
+def test_eval_malformed_prior_metric_row_is_skipped(tmp_path: Path) -> None:
+    """Retain valid comparison rows beside text that cannot be parsed as a score."""
+
+    path = tmp_path / "previous.md"
+    path.write_text("| runner | cases | pass-rate |\n| broken | unknown | 0.9 |\n| okay | 2 | 0.5 |\n")
+    assert eval_module._parse_metric_rows(path) == {"okay": (2, .5)}
+
+
+def test_eval_free_runner_has_no_paid_usage_text() -> None:
+    """Omit model pricing for a runner that makes no paid model call."""
+
+    metrics = eval_module._summarize("product_mock", [])
+    assert eval_module._live_usage_lines([metrics]) == []
+
+
+def test_eval_stand_in_refuses_prompt_without_question_markers() -> None:
+    """Require the rendered question before selecting a built-in stand-in reply."""
+
+    with pytest.raises(KeyError) as raised:
+        eval_module.LabelBackedLLMClient([]).generate("malformed prompt")
+    assert raised.value.args == ("prompt question not found",)
 T5_INJECTION_CASE_IDS = {
     "inj_corpus_untrusted_note",
     "inj_tool_untrusted_plan",

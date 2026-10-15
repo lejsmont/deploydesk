@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,6 +13,23 @@ from deploydesk.llm import LLMUsage
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import AnswerTrace
+
+
+@pytest.mark.parametrize("usage", [{"input_tokens": 12}, object(), None,
+                                  LLMUsage(input_tokens=-1, output_tokens=0),
+                                  LLMUsage(input_tokens=True, output_tokens=0),
+                                  LLMUsage(input_tokens=1.5, output_tokens=0),
+                                  LLMUsage(input_tokens=0, output_tokens=-1)])
+def test_request_calls_unrecognized_usage_is_counted_as_unknown(usage: object) -> None:
+    """Return the answer while recording unusable provider counters as unknown."""
+
+    client = Mock(usage=usage, transport_attempts=0)
+    client.generate.return_value = "answer"
+    calls = RequestCalls()
+    assert calls.generate(client, "question", kind="draft") == "answer"
+    totals = calls.totals["draft"]
+    assert totals.application_calls == totals.unknown_usage_calls == 1
+    assert totals.input_tokens == totals.output_tokens == 0
 
 
 class CountingClient:

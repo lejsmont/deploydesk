@@ -8,6 +8,8 @@ import sys
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -35,6 +37,74 @@ from deploydesk.ingest import (
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.store import ChunkRecord, IndexLoadRecord
 from deploydesk.retrieve import retrieve
+
+
+def test_ingest_empty_document_refuses_without_chunks(tmp_path: Path) -> None:
+    """Refuse an existing Markdown document whose content produces no chunks."""
+
+    (tmp_path / "empty.md").write_text("   \n")
+    with pytest.raises(ValueError) as raised:
+        ingest_module.ingest_corpus(tmp_path, tmp_path / "index", chunk_summaries=None)
+    assert str(raised.value) == f"no chunks produced from {tmp_path}"
+    assert not (tmp_path / "index").exists()
+
+
+@pytest.mark.parametrize("content", ["not JSON", "{}"])
+def test_ingest_invalid_load_record_warns_and_returns_none(
+    tmp_path: Path, content: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Flag an unreadable load record instead of trusting its metadata."""
+
+    path = index_load_record_path(tmp_path)
+    path.write_text(content)
+    assert read_index_load_record(tmp_path) is None
+    event = next(record for record in caplog.records if record.message == "index_load_record_unavailable")
+    assert event.record_path == str(path)
+    assert event.error_type == "ValidationError"
+
+
+def test_ingest_unreadable_load_record_warns_and_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Treat a filesystem read failure as unavailable load metadata."""
+
+    monkeypatch.setattr(Path, "read_text", Mock(side_effect=PermissionError("denied")))
+    assert read_index_load_record(tmp_path) is None
+    event = next(record for record in caplog.records if record.message == "index_load_record_unavailable")
+    assert event.record_path == str(index_load_record_path(tmp_path))
+    assert event.error_type == "PermissionError"
+
+
+def test_ingest_older_chroma_collection_objects_are_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Accept the collection objects returned by supported older Chroma versions."""
+
+    (tmp_path / "policy.md").write_text("Policy text.")
+    collection = Mock()
+    client = Mock()
+    client.list_collections.return_value = [SimpleNamespace(name=ingest_module.COLLECTION_NAME)]
+    client.get_or_create_collection.return_value = collection
+    monkeypatch.setattr(ingest_module.chromadb, "PersistentClient", Mock(return_value=client))
+    count = ingest_module.ingest_corpus(tmp_path, tmp_path / "index", chunk_summaries=None)
+    assert count == 1
+    client.delete_collection.assert_called_once_with(ingest_module.COLLECTION_NAME)
+    assert collection.add.call_args.kwargs["documents"] == ["Policy text."]
+
+
+def test_ingest_missing_markdown_documents_refuses(tmp_path: Path) -> None:
+    """Report an empty corpus rather than create an empty index."""
+
+    with pytest.raises(ValueError) as raised:
+        load_corpus_docs(tmp_path)
+    assert str(raised.value) == f"no markdown docs found in {tmp_path}"
+
+
+def test_ingest_repeated_replacement_fields_refuses(tmp_path: Path) -> None:
+    """Reject two replacement targets before resolving either target."""
+
+    (tmp_path / "old.md").write_text("<!-- replaced_by: first.md -->\n<!-- replaced_by: second.md -->\nOld policy.")
+    with pytest.raises(ValueError) as raised:
+        load_corpus_docs(tmp_path)
+    assert str(raised.value) == "old.md contains multiple replaced_by fields"
 
 
 def _write_summary_file(path: Path, chunks: list[ChunkRecord]) -> Path:

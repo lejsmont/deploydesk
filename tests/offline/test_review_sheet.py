@@ -20,6 +20,43 @@ ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "evals/results/sample-case-result.jsonl"
 
 
+def test_review_sheet_old_retrieved_ids_show_missing_text(tmp_path: Path) -> None:
+    """Keep older retrieved identifiers visible without copying current policy text."""
+
+    row = json.loads(SAMPLE.read_text())
+    row["trace"]["retrieval_steps"] = []
+    source = tmp_path / "old.jsonl"
+    source.write_text(json.dumps(row))
+    sheet = write_review_sheet(source, output_path=tmp_path / "review.html")
+    chunks = _payload(sheet)["cases"][0]["chunks"]
+    assert [chunk["chunk_id"] for chunk in chunks] == row["trace"]["retrieved_chunk_ids"]
+    assert all(chunk["text"] is None for chunk in chunks)
+    assert chunks[0]["cited"] is True
+
+
+def test_review_sheet_invalid_answer_artifact_refuses(tmp_path: Path) -> None:
+    """Name a source artifact whose row cannot supply the required answer fields."""
+
+    source = tmp_path / "invalid.jsonl"
+    source.write_text(json.dumps({"case_id": "case"}))
+    with pytest.raises(ValueError) as raised:
+        write_review_sheet(source, output_path=tmp_path / "review.html")
+    assert str(raised.value) == f"invalid review artifact: {source}"
+    assert not (tmp_path / "review.html").exists()
+
+
+def test_review_sheet_invalid_judge_artifact_refuses(tmp_path: Path) -> None:
+    """Name a judge artifact that cannot supply a valid verdict row."""
+
+    source = _artifact(tmp_path)
+    judge = tmp_path / "invalid-judge.jsonl"
+    judge.write_text(json.dumps({"case_id": "case"}))
+    with pytest.raises(ValueError) as raised:
+        write_review_sheet(source, judge_path=judge, output_path=tmp_path / "review.html")
+    assert str(raised.value) == f"invalid judge artifact: {judge}"
+    assert not (tmp_path / "review.html").exists()
+
+
 def _artifact(tmp_path: Path) -> Path:
     row = json.loads(SAMPLE.read_text())
     row["question"] = 'Question <img src="https://invalid.example/image" onerror="window.pwned=true">'

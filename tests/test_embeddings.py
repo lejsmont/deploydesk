@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -14,6 +15,34 @@ from deploydesk.embeddings import (
     LocalEmbedder,
     configured_embedder,
 )
+
+
+def test_local_embedder_factory_uses_cached_cpu_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Build the configured local provider with downloads disabled in the SDK constructor."""
+
+    import fastembed
+
+    model = Mock()
+    model.embed.return_value = [[1.0] * LOCAL_EMBEDDING_DIMENSIONS]
+    factory = Mock(return_value=model)
+    monkeypatch.setattr(fastembed, "TextEmbedding", factory)
+    monkeypatch.setenv("EMBEDDINGS", "local")
+    monkeypatch.setenv("EMBEDDING_MODEL_CACHE", str(tmp_path))
+    embeddings_module._local_embedder.cache_clear()
+    try:
+        embedder = configured_embedder()
+        assert embedder.embed_texts(["policy"]) == [[1.0] * LOCAL_EMBEDDING_DIMENSIONS]
+        factory.assert_called_once_with(model_name=LOCAL_EMBEDDING_MODEL, cache_dir=str(tmp_path),
+                                        providers=["CPUExecutionProvider"], local_files_only=True)
+        assert configured_embedder() is embedder
+    finally:
+        embeddings_module._local_embedder.cache_clear()
+
+
+def test_hash_embedding_without_words_returns_zero_vectors() -> None:
+    """Keep zero magnitude text as a zero vector instead of dividing by zero."""
+
+    assert configured_embedder().embed_texts(["!!!", "   "]) == [[0.0] * 96, [0.0] * 96]
 
 
 def test_configured_embedding_mode_defaults_to_hash(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1000,3 +1000,9 @@ def _euclidean_distance(left: list[float], right: list[float]) -> float:
             for left_value, right_value in zip(left, right, strict=True)
         )
     )
+
+
+def test_lexical_query_without_words_scores_every_candidate_zero() -> None:
+    """Leave punctuation-only searches without word-match evidence."""
+
+    assert retrieve_module._lexical_scores("!!!", ["Refund terms", "Other policy"]) == [0.0, 0.0]

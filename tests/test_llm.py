@@ -6,6 +6,7 @@ import inspect
 import json
 import sys
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from anthropic import DefaultHttpxClient as AnthropicHTTPClient
@@ -21,6 +22,38 @@ from deploydesk.llm import (
     build_llm_client,
     register_provider,
 )
+
+
+@pytest.mark.parametrize("name,message", [
+    ("   ", "LLM provider name must not be blank"),
+    ("ANTHROPIC", "LLM provider is already registered: anthropic"),
+])
+def test_provider_registration_refuses_blank_or_duplicate_names(name: str, message: str) -> None:
+    """Refuse invalid registry names before invoking their builder."""
+
+    builder = Mock()
+    with pytest.raises(ValueError) as raised:
+        register_provider(name, builder)
+    assert str(raised.value) == message
+    builder.assert_not_called()
+
+
+def test_anthropic_blank_provider_labels_are_omitted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Classify empty provider codes as absent in a saved response error."""
+
+    sdk = Mock()
+    sdk.messages.create.return_value = SimpleNamespace(
+        content=[], stop_reason="   ", stop_details={"category": "   "},
+        usage=SimpleNamespace(input_tokens=1, output_tokens=1),
+    )
+    import anthropic
+
+    monkeypatch.setattr(anthropic, "Anthropic", Mock(return_value=sdk))
+    client = AnthropicLLMClient(model="stand-in", api_key="test-key")
+    with pytest.raises(LLMResponseError) as raised:
+        client.generate("synthetic question")
+    assert str(raised.value) == "Anthropic response contained no readable text (types: no blocks; stop_reason: None)"
+    assert client.usage == LLMUsage(input_tokens=1, output_tokens=1)
 
 
 def test_llm_response_error_remains_a_runtime_error() -> None:

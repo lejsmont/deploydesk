@@ -41,6 +41,7 @@ An unrun line that refuses, limits, flags, or classifies is at least should-fix
 until a test fails without it; a line count is never the reason to skip one.
 
 Fix blockers and should-fix findings during the review, or record why a person
-declined each one. Fix a nit only when its file is already being edited. When the
+declined each one. A should-fix that waits names the milestone task that will fix it,
+never "when the file is next edited". Fix a nit only when its file is already being edited. When the
 same class appears at least three times, propose a test or another lasting check.
 Record the decision on the same line as the finding so none disappear in a list.

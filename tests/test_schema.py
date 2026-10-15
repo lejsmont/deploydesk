@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from deploydesk.schema import escalation_direction
+from deploydesk.schema import escalation_direction, load_case_results
+
+
+def test_case_result_loader_skips_blank_lines(tmp_path: Path) -> None:
+    """Ignore whitespace records while retaining the adjacent saved answer."""
+
+    sample = Path(__file__).resolve().parents[1] / "evals/results/sample-case-result.jsonl"
+    path = tmp_path / "results.jsonl"
+    path.write_text("\n  \n" + sample.read_text() + "\n \n")
+    expected = load_case_results(sample)
+    assert load_case_results(path) == expected
 
 
 @pytest.mark.parametrize(

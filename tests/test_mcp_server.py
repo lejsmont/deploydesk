@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
+from unittest.mock import Mock
 from uuid import UUID
 
 import psycopg
@@ -81,6 +83,65 @@ def test_make_mcp_keeps_stdout_empty_without_client_input() -> None:
     )
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     assert result.stdout == b""
+
+
+def test_mcp_main_logs_to_stderr_and_runs_stdio(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Startup keeps logs on stderr while the server reads standard input and writes standard output."""
+
+    transports: list[str] = []
+
+    class Server:
+        """Record the selected transport without starting a blocking server."""
+
+        def run(self, *, transport: str) -> None:
+            """Record startup and emit a synthetic application log."""
+
+            transports.append(transport)
+            mcp_module.logger.info("MCP startup check")
+
+    # why: Pytest installs root handlers before startup; isolate them to exercise basicConfig.
+    root_logger = logging.getLogger()
+    root_level = root_logger.level
+    application_level = mcp_module.logger.level
+    info_enabled = mcp_module.logger.isEnabledFor(logging.INFO)
+    with monkeypatch.context() as isolated:
+        isolated.setattr(root_logger, "handlers", [])
+        isolated.setattr(mcp_module, "create_server", Server)
+        root_logger.setLevel(logging.WARNING)
+        mcp_module.logger.setLevel(logging.NOTSET)
+        try:
+            mcp_module.main()
+            captured = capsys.readouterr()
+        finally:
+            for handler in root_logger.handlers:
+                handler.close()
+            # why: setLevel also clears cached INFO decisions for later tests.
+            mcp_module.logger.setLevel(application_level)
+            root_logger.setLevel(root_level)
+
+    assert transports == ["stdio"]
+    assert captured.out == ""
+    assert captured.err == "MCP startup check\n"
+    assert mcp_module.logger.isEnabledFor(logging.INFO) == info_enabled
+
+
+@pytest.mark.anyio
+async def test_mcp_subscription_returns_the_allowlisted_read_result(
+    client: Client, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The subscription handler forwards its customer id and returns the tool's record."""
+
+    record = {"customer_id": "cus_demo", "plan": "Growth"}
+    read_subscription = Mock(return_value=record)
+    monkeypatch.setitem(tools_module.READ_ONLY_TOOLS, "get_subscription", read_subscription)
+
+    result = await client.call_tool("get_subscription", {"customer_id": "cus_demo"})
+
+    assert result.is_error is False
+    assert result.structured_content == record
+    read_subscription.assert_called_once_with(customer_id="cus_demo")
 
 
 @pytest.mark.anyio

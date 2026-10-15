@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 from datetime import UTC, datetime
@@ -29,12 +30,141 @@ from deploydesk.proposals import (
     ProposalPersistenceError,
     initialize_governance_schema,
 )
+from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Proposal, ProposalAuditEvent, ProposalDetail
 
 API_KEY_HEADERS = {"X-API-Key": "test-api-key"}
+
+
+def test_http_startup_emits_plain_request_json(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Start with no logging setup and assert the request JSON reaches stderr."""
+
+    monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
+    root = logging.getLogger()
+    obs = logging.getLogger("deploydesk.obs")
+    handlers, root_level, obs_level = root.handlers[:], root.level, obs.level
+    root.handlers = []
+    root.setLevel(logging.WARNING)
+    obs.setLevel(logging.WARNING)
+    try:
+        with TestClient(app) as client:
+            response = client.post("/query", json={"question": "   "}, headers=API_KEY_HEADERS)
+        assert response.status_code == 200
+        records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+        assert len(records) == 1
+        assert records[0]["question_text"] == "   "
+        assert records[0]["answer_text"] == response.json()["text"]
+    finally:
+        for handler in root.handlers:
+            handler.close()
+        root.handlers = handlers
+        root.setLevel(root_level)
+        obs.setLevel(obs_level)
+
+
+def test_http_model_construction_failure_returns_503_and_reason(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Report unavailable model setup without calling a model."""
+
+    monkeypatch.setattr(app_module, "configured_answerer_llm_settings", Mock(return_value=Mock()))
+    builder = Mock(side_effect=RuntimeError("provider unavailable"))
+    monkeypatch.setattr(app_module, "build_llm_client", builder)
+    caplog.set_level(logging.INFO, logger="deploydesk.app")
+    response = TestClient(app).post("/query", json={"question": "What are the terms?"}, headers=API_KEY_HEADERS)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "provider unavailable"}
+    event = next(record for record in caplog.records if record.message == "http_query_unavailable")
+    assert event.reason == "llm_client_unavailable"
+    assert event.error_type == "RuntimeError"
+    builder.assert_called_once()
+
+
+def test_http_invalid_retrieval_limit_returns_503_and_reason(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Refuse a nonpositive context limit and name its configuration error."""
+
+    monkeypatch.setenv("RETRIEVE_K", "0")
+    caplog.set_level(logging.INFO, logger="deploydesk.app")
+    response = TestClient(app).post("/query", json={"question": "   "}, headers=API_KEY_HEADERS)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "RETRIEVE_K must be a positive integer"}
+    event = next(record for record in caplog.records if record.message == "http_query_unavailable")
+    assert event.reason == "invalid_retrieve_k"
+
+
+def test_http_default_proposal_dependencies_defer_database_access() -> None:
+    """Construct both stores without configured database credentials."""
+
+    assert isinstance(app_module.get_proposal_store(), PostgresProposalStore)
+    assert isinstance(app_module.get_governance_store(), PostgresProposalStore)
+
+
+@pytest.mark.parametrize("action", ["reject", "read"])
+def test_http_unknown_proposal_returns_404(action: str) -> None:
+    """Return the public not-found message for rejection and history reads."""
+
+    url = f"/proposals/{uuid4()}"
+    client = TestClient(app)
+    response = (
+        client.post(f"{url}/reject", json={"actor": "billing-test"}, headers=API_KEY_HEADERS)
+        if action == "reject" else client.get(url, headers=API_KEY_HEADERS)
+    )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Proposal not found"}
+
+
+def test_http_reject_executed_proposal_returns_409(proposal_store: InMemoryProposalStore) -> None:
+    """Keep an executed ticket request and refuse its rejection."""
+
+    proposal = proposal_store.create_pending(action="ticket_create", args={}, rationale="test")
+    proposal_store.approve(proposal.id, actor="billing-test")
+    response = TestClient(app).post(
+        f"/proposals/{proposal.id}/reject", json={"actor": "billing-test"}, headers=API_KEY_HEADERS,
+    )
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Executed proposals cannot be rejected."}
+    assert proposal_store.proposals[proposal.id].status == "executed"
+
+
+@pytest.mark.parametrize("store_name", ["chroma", "pgvector"])
+def test_http_health_constructs_selected_adapter_and_reports_ready(
+    monkeypatch: pytest.MonkeyPatch, store_name: str,
+) -> None:
+    """Use the real adapter factory while replacing database and disk queries."""
+
+    monkeypatch.setenv("VECTOR_STORE", store_name)
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test:test@localhost/unused")
+    query = Mock(return_value=[object()])
+    adapter = PgvectorVectorStore if store_name == "pgvector" else ChromaVectorStore
+    monkeypatch.setattr(adapter, "query", query)
+    monkeypatch.setattr(PgvectorVectorStore, "read_load_record", Mock(return_value=IndexLoadRecord(
+        load_name="plain", embedding_model="deploydesk-token-hash-v1", embedding_mode="hash",
+        vector_store="pgvector", loaded_at=datetime(2026, 10, 14, tzinfo=UTC),
+    )))
+    response = TestClient(app).get("/health")
+    assert response.status_code == 200
+    assert response.json()["ready"] is True
+    assert response.json()["vector_store"] == store_name
+    query.assert_called_once_with([0.0] * 96, 1)
+
+
+def test_http_unknown_store_reports_degraded_chroma(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Classify an invalid store setting without exposing its value."""
+
+    monkeypatch.setenv("VECTOR_STORE", "unsupported-store")
+    response = TestClient(app).get("/health")
+    assert response.status_code == 503
+    assert response.json()["vector_store"] == "chroma"
+    assert response.json()["ready"] is False
+    assert response.json()["detail"] == "VECTOR_STORE must be one of: chroma, pgvector"
 
 
 class InMemoryProposalStore:

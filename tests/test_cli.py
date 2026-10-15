@@ -15,8 +15,83 @@ import pytest
 import deploydesk.cli as cli
 from deploydesk.cli import main
 from deploydesk.ingest import ingest_corpus
+from deploydesk.proposals import ProposalNotFoundError
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Proposal
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal, TraceToolCall
+
+
+@pytest.mark.parametrize("error", [ProposalNotFoundError("missing ticket request"), ValueError("invalid actor")])
+def test_cli_governance_errors_print_message_and_exit_one(error: Exception) -> None:
+    """Refuse failed approval and print its specific message on stderr."""
+
+    store = Mock()
+    store.approve.side_effect = error
+    output, stderr = StringIO(), StringIO()
+    code = main(["--approve", str(uuid4()), "--actor", "billing-test"],
+                governance_store=store, output=output, error=stderr)
+    assert code == 1
+    assert stderr.getvalue() == f"{error}\n"
+    assert output.getvalue() == ""
+
+
+@pytest.mark.parametrize("args,message", [
+    (["question", "--approve", "ID", "--actor", "billing-test"], "a support question cannot be combined"),
+    (["--baseline", "--reject", "ID", "--actor", "billing-test"], "--baseline cannot be combined"),
+    (["--approve", "ID"], "--actor is required"),
+    ([], "a support question is required"),
+    (["question", "--actor", "billing-test"], "--actor is only valid"),
+])
+def test_cli_incompatible_arguments_refuse_before_work(
+    args: list[str], message: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject each conflicting argument combination before any model or store work."""
+
+    identifier = str(uuid4())
+    work = Mock()
+    monkeypatch.setattr(cli, "answer_with_trace", work)
+    with pytest.raises(SystemExit) as raised:
+        main([identifier if arg == "ID" else arg for arg in args], client=Mock(), governance_store=work)
+    assert raised.value.code == 2
+    assert message in capsys.readouterr().err
+    work.assert_not_called()
+    work.approve.assert_not_called()
+    work.reject.assert_not_called()
+
+
+def test_cli_default_governance_store_approves_and_prints_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use the default store factory for an approval command without opening a connection."""
+
+    from deploydesk import proposals
+
+    identifier = uuid4()
+    proposal = Proposal(id=identifier, action="ticket_create", args={}, rationale="test",
+                        created_at=datetime.now(UTC), status="executed")
+    store = Mock()
+    store.approve.return_value = proposal
+    factory = Mock(return_value=store)
+    monkeypatch.setattr(proposals, "PostgresProposalStore", factory)
+    output = StringIO()
+    assert main(["--approve", str(identifier), "--actor", "billing-test"], output=output) == 0
+    factory.assert_called_once_with()
+    store.approve.assert_called_once_with(identifier, actor="billing-test")
+    assert output.getvalue() == f"Proposal: {identifier}\nStatus: executed\n"
+
+
+@pytest.mark.parametrize("args,expected", [({"z": "last", "a": "first"}, "lookup(a=first, z=last)"), ({}, "lookup()")])
+def test_cli_trace_prints_sorted_tool_arguments(
+    monkeypatch: pytest.MonkeyPatch, args: dict[str, str], expected: str,
+) -> None:
+    """Print both tool forms through the public command's output."""
+
+    run = AnswerRun(
+        answer=Answer(text="Hand off", citations=[], confidence=0, needs_escalation=True),
+        trace=AnswerTrace(retrieved_chunk_ids=[], tool_calls=[TraceToolCall(name="lookup", args=args)],
+                          final_decision="escalated"),
+    )
+    monkeypatch.setattr(cli, "answer_with_trace", Mock(return_value=run))
+    output = StringIO()
+    assert main(["question"], client=Mock(), output=output) == 0
+    assert f"tools=[{expected}]" in output.getvalue()
 
 
 def test_cli_main_prints_answer_citations_and_trace_without_duplicate_log(

@@ -16,6 +16,7 @@ from deploydesk.config import (
     configured_answerer_llm_settings,
     configured_api_key,
     configured_database_url,
+    configured_embedding_model_cache,
     configured_judge_api_key,
     configured_judge_input_cost_per_mtok,
     configured_judge_llm_settings,
@@ -35,6 +36,30 @@ from deploydesk.config import (
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
+
+
+def test_project_root_without_data_uses_module_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Choose the module's third parent when neither location contains project data."""
+
+    monkeypatch.chdir(tmp_path)
+    module_path = tmp_path / "package" / "deploydesk" / "config.py"
+    assert project_root_from(module_path) == tmp_path
+
+
+def test_embedding_cache_expands_home_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve a configured home-relative cache path without writing files."""
+
+    monkeypatch.setenv("EMBEDDING_MODEL_CACHE", "~/deploydesk-test-cache")
+    assert configured_embedding_model_cache() == Path.home() / "deploydesk-test-cache"
+
+
+def test_judge_missing_anthropic_keys_names_all_accepted_keys() -> None:
+    """Refuse judge setup with the judge-specific credential guidance."""
+
+    with pytest.raises(ValueError) as raised:
+        configured_judge_api_key()
+    assert str(raised.value) == "JUDGE_API_KEY or LLM_API_KEY or ANTHROPIC_API_KEY is required for offline judge runs"
+    assert isinstance(raised.value.__cause__, ValueError)
 
 
 @pytest.mark.parametrize("model", [None, "", "   "])
