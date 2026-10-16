@@ -212,7 +212,8 @@ Others: a request for a change, an attack, and a catch-all.
 - **Accuracy: probably little overall on today's sets, more where the failures are.** The 53
   leave at most three questions to fix. In the 18 new questions, five of the seven defects were
   handoff decisions, which category rules target directly. The two claims without support are a
-  grounding problem, which routing helps less. Phase 0 measures this instead of guessing.
+  grounding problem, which routing helps less. Phase 0 shows where failures sit; only a test of
+  category prompts shows how much they help.
 - **Flexibility: the main gain.**
   - A new category becomes data: its look-ups, a prompt addition, a handoff rule, its documents,
     its checks and its questions.
@@ -269,14 +270,25 @@ Sizes are rough. Milestone 08 has about 20 tasks.
 
 - **What:** tag the 71 questions, the 53 and the 18 new ones, with intent categories. Then
   compute each category's failure rate from the saved runs. No model call is needed.
-- **What it decides:** if failures cluster in one or two categories, routing pays off. If they
-  spread evenly, categories mostly buy measurement and safety, not accuracy.
+- **What it shows:** where failures sit today, so the first test of category prompts starts with
+  the categories that fail most.
+- **What it can't show:** whether categories help. **Corrected by the person on 2026-10-15:**
+  even when failures spread evenly, a prompt written for one category may fix that category's
+  failures. It may also improve answers that pass the scoring but could be better. Only a test
+  shows this: change one category's prompt, then compare that category and the others before
+  and after.
 - **Constraints:**
   - `evals/datasets/comparison_53.jsonl` must stay byte for byte the same; milestone 08 asserts
     its hash. The categories go in a separate file, keyed by question id.
   - Where the answer key decides the category (its documents, look-ups and handoff), a rule
     tags the question, and no model is involved. A tag that a model proposes falls under the
     browser-page rule, so the person reviews it on a page.
+- **Result, 2026-10-15:** [failures per question category](../../evals/reports/2026-10-15-question-categories.md).
+  - The fixed 53 no longer fail on the deployed setting.
+  - On the 18 new questions, refunds and service credits hold four of the five defective answers
+    in the newest reading.
+  - The first test of a category prompt should start there.
+  - The 18 cover only five categories, so a zero elsewhere means untested.
 
 ## 8. The labelling page
 

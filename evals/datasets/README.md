@@ -8,6 +8,16 @@
   `improvement_loop/tests/test_retest.py` checks its SHA-256.
 - `fresh_adjudication.jsonl` — unlabeled questions whose answers a person reads
   instead of scoring.
+- `categories_v1.json` — version 1 of the intent categories: what a question is
+  about, or what it asks DeployDesk to do. The order is the order a question is
+  checked in: attack, request for a change, out of scope, the topics, catch-all.
+  Each topic names its policy documents. A change to this list needs a new version.
+- `question_categories_v1.jsonl` — one category for each question in
+  `comparison_53.jsonl` and `fresh_adjudication.jsonl`. Each line keeps the
+  category the person was offered and who offered it: the rule from the answer
+  key, or Claude. On 2026-10-15 a person confirmed all 71 offers on a review page
+  and changed none. `make category-import` writes this file after it checks every
+  choice; see the [running guide](../../docs/running.md#test-option-7--count-failures-per-question-category).
 
 ## Labels checked by a person
 

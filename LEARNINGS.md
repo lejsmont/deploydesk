@@ -2580,3 +2580,17 @@ Pruned: the "test when the file is next edited" deferral, the one check that fai
 Lesson: the costliest misses this ring were deferrals and reviews that checked only the obvious
 question. Each now has a written trigger: a named task, or a requirement that a newcomer can run
 the path.
+
+## 2026-10-15 — Question categories: where the failures sit, and a page that pre-selects
+
+Each of the 71 test questions now has one intent category
+([report](evals/reports/2026-10-15-question-categories.md)). With answer review off, the fixed 53
+no longer fail. On the 18 new questions, refunds and service credits hold four of the five
+defective answers in the newest reading. So the first test of a category prompt starts there.
+The count can't show whether category prompts help; only that test can.
+
+The person confirmed all 71 proposed tags on the review page and changed none. The page opened
+each card on the proposal, so the record can't tell agreement from acceptance. Before these tags
+become the right answers for a classifier, the 17 questions with a second fitting category get a
+second reading. A future page that collects right answers for scoring should start each card
+with no choice made.

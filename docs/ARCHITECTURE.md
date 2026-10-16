@@ -232,7 +232,7 @@ image.
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
 | Index and database preparation | Policy loader, summary writer, table setup | Search index, checked summary lines, database tables |
-| Evaluation | Evaluation runner, offline review page | Reports, per-question results, a person's decisions from the review page |
+| Evaluation | Evaluation runner, offline review page, category counts | Reports, per-question results, a person's decisions from the review page, one category tag per question |
 
 ## Why there are five run options
 
@@ -1131,7 +1131,7 @@ title: Reading saved answers offline
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file.
+  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file. The category count reads those decisions, the scored runs and one category tag per question.
   tagged[("<b>New questions</b><br>No answer key yet")]
   adjudicate["<b>src.eval --adjudicate</b><br>Paid answer model,<br>no scores"]
   unscored[("<b>Unscored run</b><br>Its own report name")]
@@ -1143,17 +1143,22 @@ flowchart LR
   tagged --> adjudicate
   adjudicate --> unscored
   unscored --> sheet
+  scored --> rates
   scored --> sheet
   sheet --> page
   person -- "records decisions" --> page
   page -- "exports" --> decisions
   decisions -. "imported again,<br>after a hash check" .-> sheet
+  tags[("<b>Category tags</b><br>One per question")]
+  rates["<b>offline/categories.py</b><br>Counts failures<br>per category"]
+  decisions --> rates
+  tags --> rates
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
   class person person
-  class adjudicate,sheet,page container
-  class tagged,unscored,scored,decisions datastore
+  class adjudicate,sheet,page,rates container
+  class tagged,unscored,scored,decisions,tags datastore
 ```
 
 - **New questions without an answer key:** `--adjudicate` answers questions tagged with
@@ -1167,12 +1172,35 @@ flowchart LR
   fill it in from today's records.
 - **The person's decisions:** for each question, the person records whether the policy text
   supports the answer, whether a handoff was needed, and a note. The browser exports them to a
-  JSONL file under `evals/adjudications/`. No scoring code reads that file.
+  JSONL file under `evals/adjudications/`. No scoring code reads that file. The
+  [category counts](#counting-failures-per-question-category) read it to find defects.
 - **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
   ids before they accept decisions.
 - **Limit:** the page lists today's allowed tools, so it doesn't show which version produced an old
   run.
 - **How to run it:** [offline review steps](running.md#test-option-6--review-saved-answers-offline).
+
+### Counting failures per question category
+
+An intent category says what a question is about, or what it asks DeployDesk to do: a refund
+question, a request to change an account, an attack. These counts show which categories fail. They
+read saved files only, and make no model call. The diagram above shows the files they read.
+
+- **The category list:** `evals/datasets/categories_v1.json` holds the categories in the order
+  a question is checked against them. Attack comes first, then a request for a change, out of
+  scope, the topics, and a catch-all. Each topic names its policy documents.
+- **The rule:** for a fixed question with an answer key, the key's first document picks the
+  topic. Out-of-scope questions get their own category. Adversarial questions and new questions
+  get no rule tag, so a person chooses theirs.
+- **The import:** it stops at the first bad choice, and names the question. Bad choices include an
+  unknown, missing or repeated question, a category outside the list, or a rule tag that doesn't
+  match the rule. Only then does it replace the tags file, so a refused import changes nothing.
+- **The count:** it uses every saved run in which a real model answered exactly the fixed
+  questions. It pairs each decision file with its run by the run file's SHA-256. A defect is a
+  claim the documents don't support, or a wrong handoff decision. Where a decision covers the
+  first draft, the count judges that draft.
+- **Limit:** run files stay out of Git, so the count works only where those runs were saved.
+- **How to run it:** [category count steps](running.md#test-option-7--count-failures-per-question-category).
 
 ### Worked evaluation: score the already loaded index
 
@@ -1440,6 +1468,7 @@ lead to every other module outside `offline/`.
 | [`evidence.py`](../src/deploydesk/offline/evidence.py) | Matches saved successful look-ups against a given folder of account records, without running a tool. |
 | [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | After a person confirms, it asks the configured model for one line per passage. It saves each call for a restart, and replaces the final file only when all succeed. |
+| [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. See [counting failures per question category](#counting-failures-per-question-category). |
 
 ### Command files: `src/`
 
@@ -1452,6 +1481,7 @@ lead to every other module outside `offline/`.
 | [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
 | [`governance.py`](../src/governance.py) | `python3 -m src.governance` |
 | [`review_sheet.py`](../src/review_sheet.py) | `python3 -m src.review_sheet` |
+| [`categories.py`](../src/categories.py) | `python3 -m src.categories`, through `make category-import` and `make category-rates` |
 
 ## Decision records and further reading
 

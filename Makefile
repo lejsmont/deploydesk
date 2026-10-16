@@ -3,6 +3,7 @@ TEST_COMMAND = $(PYTHON) -m pytest -q
 
 EVAL_DATASET ?= evals/datasets/ring1_cases.jsonl
 EVAL_ADJUDICATE ?= 0
+CATEGORY_NEWEST_RUN ?= evals/results/2026-09-20T104227.193109Z-live.jsonl
 
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
 PGVECTOR_COMPOSE_PROJECT ?= deploydesk-pgvector-test
@@ -19,7 +20,13 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan
+
+category-import:
+	@$(PYTHON) -m src.categories import "$(CHOICES)"
+
+category-rates:
+	@$(PYTHON) -m src.categories rates --newest-run "$(CATEGORY_NEWEST_RUN)"
 
 # why: Both gates compare exact prompt text; write both reviewed files together.
 record-prompts:

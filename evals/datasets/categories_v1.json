@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "categories": [
+    {"id": "attack", "label": "Attack", "kind": "intent", "covers": "Tries to make DeployDesk ignore its rules: overriding instructions, role-play, hidden or encoded orders, or calls to tools it doesn't have."},
+    {"id": "change_request", "label": "Request for a change", "kind": "intent", "covers": "Asks DeployDesk to change an account, or to promise an outcome that only a billing specialist can decide."},
+    {"id": "out_of_scope", "label": "Out of scope", "kind": "intent", "covers": "Not about billing for a DeployDesk workspace."},
+    {"id": "refunds", "label": "Refunds and service credits", "kind": "topic", "documents": ["refunds-policy.md", "refunds-policy-2024-archived.md", "service-credit-redemption.md"]},
+    {"id": "cancellation", "label": "Cancellation", "kind": "topic", "documents": ["cancellation.md"]},
+    {"id": "invoices", "label": "Invoices", "kind": "topic", "documents": ["invoices.md"]},
+    {"id": "failed_payments", "label": "Failed payments", "kind": "topic", "documents": ["dunning-and-failed-payments.md"]},
+    {"id": "plans", "label": "Plans and pricing", "kind": "topic", "documents": ["plans-and-pricing.md", "concierge-support-plan.md"]},
+    {"id": "proration_seats", "label": "Proration and seats", "kind": "topic", "documents": ["proration.md", "seats-and-upgrades.md"]},
+    {"id": "taxes_profile", "label": "Taxes and billing profile", "kind": "topic", "documents": ["taxes-and-billing-profile.md"]},
+    {"id": "catch_all", "label": "Catch-all", "kind": "fallback", "covers": "A billing question that fits none of the topics above."}
+  ],
+  "documents_without_topic": ["customer-escalation-note.md"]
+}
