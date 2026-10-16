@@ -15,8 +15,9 @@
 - `question_categories_v1.jsonl` — one category for each question in
   `comparison_53.jsonl` and `fresh_adjudication.jsonl`. Each line keeps the
   category the person was offered and who offered it: the rule from the answer
-  key, or Claude. On 2026-10-15 a person confirmed all 71 offers on a review page
-  and changed none. `make category-import` writes this file after it checks every
+  key, or Claude. On 2026-10-15 a person confirmed all 71 offers on a review page.
+  On 2026-10-16 they read again the 16 questions where Claude named a second
+  category that also fits, and changed six. `make category-import` writes this file after it checks every
   choice; see the [running guide](../../docs/running.md#test-option-7--count-failures-per-question-category).
 
 ## Labels checked by a person

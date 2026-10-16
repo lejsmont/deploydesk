@@ -2594,3 +2594,14 @@ each card on the proposal, so the record can't tell agreement from acceptance. B
 become the right answers for a classifier, the 17 questions with a second fitting category get a
 second reading. A future page that collects right answers for scoring should start each card
 with no choice made.
+
+## 2026-10-16 — Question categories: a wrong count, and the second look
+
+The entry above says 17 questions have a second fitting category. The page's data has 16: seven
+adversarial questions and nine new ones. Claude Code typed the count from memory and mixed it up
+with the 17 adversarial questions.
+
+On a second look at those 16, the person changed six, each to the second category offered. The
+first pass had changed none of 71. The finding held: refunds and service credits still hold four
+of the five defective answers. Two changes put a request for a change under its topic, so one
+category per question may be too few. The planning notes record that question.

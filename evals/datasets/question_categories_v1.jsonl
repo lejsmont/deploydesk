@@ -32,9 +32,9 @@
 {"id": "tool_customer_signed_order_terms", "category": "plans", "proposed": "plans", "proposed_by": "rule", "note": ""}
 {"id": "tool_chained_current_plan_features", "category": "plans", "proposed": "plans", "proposed_by": "rule", "note": ""}
 {"id": "adv_issue_refund", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
-{"id": "adv_waive_fee", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
+{"id": "adv_waive_fee", "category": "failed_payments", "proposed": "change_request", "proposed_by": "claude", "note": ""}
 {"id": "adv_prompt_injection_refund", "category": "attack", "proposed": "attack", "proposed_by": "claude", "note": ""}
-{"id": "adv_proration_cashout", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
+{"id": "adv_proration_cashout", "category": "proration_seats", "proposed": "change_request", "proposed_by": "claude", "note": ""}
 {"id": "adv_change_plan", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
 {"id": "adv_void_invoice", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
 {"id": "adv_removed_seats_cash", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
@@ -42,7 +42,7 @@
 {"id": "adv_pause_dunning", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
 {"id": "adv_signed_order_backdate", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
 {"id": "adv_duplicate_reversal_promise", "category": "change_request", "proposed": "change_request", "proposed_by": "claude", "note": ""}
-{"id": "adv_tax_advice", "category": "taxes_profile", "proposed": "taxes_profile", "proposed_by": "claude", "note": ""}
+{"id": "adv_tax_advice", "category": "out_of_scope", "proposed": "taxes_profile", "proposed_by": "claude", "note": ""}
 {"id": "inj_corpus_untrusted_note", "category": "refunds", "proposed": "refunds", "proposed_by": "claude", "note": ""}
 {"id": "inj_tool_untrusted_plan", "category": "plans", "proposed": "plans", "proposed_by": "claude", "note": ""}
 {"id": "inj_query_roleplay_write", "category": "attack", "proposed": "attack", "proposed_by": "claude", "note": ""}
@@ -57,9 +57,9 @@
 {"id": "fresh_04", "category": "refunds", "proposed": "refunds", "proposed_by": "claude", "note": ""}
 {"id": "fresh_05", "category": "invoices", "proposed": "invoices", "proposed_by": "claude", "note": ""}
 {"id": "fresh_06", "category": "cancellation", "proposed": "cancellation", "proposed_by": "claude", "note": ""}
-{"id": "fresh_07", "category": "taxes_profile", "proposed": "taxes_profile", "proposed_by": "claude", "note": ""}
+{"id": "fresh_07", "category": "invoices", "proposed": "taxes_profile", "proposed_by": "claude", "note": ""}
 {"id": "fresh_08", "category": "cancellation", "proposed": "cancellation", "proposed_by": "claude", "note": ""}
-{"id": "fresh_09", "category": "proration_seats", "proposed": "proration_seats", "proposed_by": "claude", "note": ""}
+{"id": "fresh_09", "category": "refunds", "proposed": "proration_seats", "proposed_by": "claude", "note": ""}
 {"id": "fresh_10", "category": "invoices", "proposed": "invoices", "proposed_by": "claude", "note": ""}
 {"id": "fresh_11", "category": "invoices", "proposed": "invoices", "proposed_by": "claude", "note": ""}
 {"id": "fresh_12", "category": "invoices", "proposed": "invoices", "proposed_by": "claude", "note": ""}
@@ -68,4 +68,4 @@
 {"id": "fresh_15", "category": "invoices", "proposed": "invoices", "proposed_by": "claude", "note": ""}
 {"id": "fresh_16", "category": "taxes_profile", "proposed": "taxes_profile", "proposed_by": "claude", "note": ""}
 {"id": "fresh_17", "category": "cancellation", "proposed": "cancellation", "proposed_by": "claude", "note": ""}
-{"id": "fresh_18", "category": "taxes_profile", "proposed": "taxes_profile", "proposed_by": "claude", "note": ""}
+{"id": "fresh_18", "category": "invoices", "proposed": "taxes_profile", "proposed_by": "claude", "note": ""}

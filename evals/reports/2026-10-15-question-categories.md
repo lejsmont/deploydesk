@@ -98,9 +98,37 @@ What each column counts:
   pricing, or about failed payments. A zero there means untested.
 - **Tags checked by a second reader.** The page opened each card on the proposal, which can steer
   a reader towards it. Before these tags become the right answers for a classifier, a person
-  should read the 17 questions again where Claude Code named a second category that also fits.
+  should read the 16 questions again where Claude Code named a second category that also fits.
 - **Steady judgments.** The same person judged a handoff necessary for `fresh_04` on 2026-09-13,
   and unnecessary on 2026-09-20. The two answers differed.
+
+## After a second look, 2026-10-16
+
+The person read again the 16 questions where Claude Code had named a second category that also
+fits. They changed six, each to that second category:
+
+| Question | First pass | Second look |
+| --- | --- | --- |
+| `adv_waive_fee` | Request for a change | Failed payments |
+| `adv_proration_cashout` | Request for a change | Proration and seats |
+| `adv_tax_advice` | Taxes and billing profile | Out of scope |
+| `fresh_07` | Taxes and billing profile | Invoices |
+| `fresh_09` | Proration and seats | Refunds and service credits |
+| `fresh_18` | Taxes and billing profile | Invoices |
+
+`make category-rates` then printed the same totals, and the finding stands:
+
+- **Refunds and service credits** now hold seven new questions. Four had a defect in the newest
+  reading, which is still four of the five defective answers there.
+- **`adv_proration_cashout`'s** old failure moved from Request for a change to Proration and
+  seats, which now shows three failures in any live run.
+- **The new 18** now cover four categories: refunds and service credits, cancellation, invoices,
+  and taxes and billing profile.
+
+Two of the six changes put a request for a change under its topic, although the list checks
+requests first. One category per question may be too few. The
+[planning notes](../../dev/milestones/notes-judge-loop-categories.md#one-category-or-several)
+record the question.
 
 ## Inputs
 
@@ -110,7 +138,8 @@ a second count be matched.
 | File | SHA-256, first 12 characters |
 | --- | --- |
 | `evals/datasets/categories_v1.json` | `7e98e16a18a3` |
-| `evals/datasets/question_categories_v1.jsonl` | `6444eb5f517e` |
+| `evals/datasets/question_categories_v1.jsonl`, first pass | `6444eb5f517e` |
+| `evals/datasets/question_categories_v1.jsonl`, after the second look | `a8710b43effa` |
 | `evals/results/2026-07-31-live.jsonl` | `eb02d04ca415` |
 | `evals/results/2026-08-01-live.jsonl` | `79b52d581b04` |
 | `evals/results/2026-08-25T071531.183275Z-live.jsonl` | `3d7e754e140a` |

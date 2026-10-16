@@ -237,6 +237,32 @@ Others: a request for a change, an attack, and a catch-all.
 - **Attacks.** A classifier must never be the only defence. Today's gate runs first, costs nothing
   and stops attacks before any model call. A category never grants an action.
 
+### One category or several
+
+**The person's question, 2026-10-16:** many questions span two categories. Would one category
+stop DeployDesk from using passages from the other? The person proposed one to three categories in
+order of importance, with look-ups and checks taken from all of them.
+
+- **Today, no.** Categories are labels that `make category-rates` counts. Search still reads
+  passages from all 12 policy documents.
+- **In phase 1, it could.** A category that narrowed search would hurt the questions that fail most.
+  On the 18, questions where a look-up result disagrees with a policy had defects in 3 of 3.
+  Questions that span two policies had defects in 2 of 3.
+- **Claude Code's proposal:** a category only ever adds, and search always covers every document.
+  Split the list into two fields:
+  - one intent: a question, a request for a change, an attack, or out of scope. It picks the route.
+  - one to three topics, in order. Each adds its look-ups, prompt text and checks. The first topic
+    wins a conflict.
+- **The second look supports the split.** The person moved two requests for a change under their
+  topics: waiving failed-payment fees, and paying out a proration credit.
+- **Costs:**
+  - A fix to one topic reaches every question that lists it, so its retest covers those too.
+  - Each question gets more prompt text.
+  - A ranked set of topics is harder to score than one label.
+  - A failure counts against the first topic, and questions with several topics get their own row.
+- **To decide** in the planning chat, before phase 1. Version 1 stays as it is: its single tag
+  serves as the first topic.
+
 ### The classifier
 
 1. **Rules in code,** as today: free, instant, and easy to check.
@@ -288,7 +314,8 @@ Sizes are rough. Milestone 08 has about 20 tasks.
   - On the 18 new questions, refunds and service credits hold four of the five defective answers
     in the newest reading.
   - The first test of a category prompt should start there.
-  - The 18 cover only five categories, so a zero elsewhere means untested.
+  - After the person's second look on 2026-10-16, the 18 cover only four categories. A zero
+    elsewhere means untested.
 
 ## 8. The labelling page
 
