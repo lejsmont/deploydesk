@@ -30,7 +30,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - **The coding-agent loop is parked.** CI runs no loop step, and `make check` still fails if any `deploydesk` module imports `improvement_loop` or `prompt_loop`.
 - `make check` green locally and in CI on the tagged commit.
 
-**Fourteen decisions I pre-made (override at kickoff — you arbitrate):**
+**Fourteen decisions I pre-made (override at kickoff — you arbitrate):** agreed as written on 2026-10-19.
 
 1. **Park the coding-agent loop; don't delete it.** The CI step "Run self-improvement loop gate" leaves `.github/workflows/ci.yml`. `make improvement-check` stays as a target anyone may run, with no promise that it passes. `AGENTS.md` marks `improvement_loop/` as parked, and the `docs/running.md` sections for it say so at the top. `milestone-07-close-the-loop.md` gets one header line. **ADR-0043** records the parking together with the new design, superseding ADR-0024, ADR-0025 and the CI-gate part of ADR-0028.
 
@@ -60,19 +60,22 @@ The proof run in T13 is where that is checked rather than assumed.
 
 14. **The guide is the proof.** Each step gets a `docs/running.md` entry with the command, what it costs, what success looks like, and what to do if it fails. The five properties carried from milestone 07 apply: settings once, one short command per step with no paths to copy, a browser page for every human review, a guide entry per step, and a proof run from the guide alone.
 
-**Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
-- **[agree]** Package name `prompt_loop/` and the `loop-` prefix for its `make` targets.
-- **[agree]** Held-out questions: 6 of the 18 in `fresh_adjudication.jsonl`, drawn with a recorded seed, at most one per `defect_class`. The other 12 are the working set. The proposer never sees a held-out question, and a test proves it. The draw happens once, in T2, and is committed.
-- **[agree]** Repeats: each target and held-out question is answered 3 times on the unchanged prompts and 3 times with the edit. A target counts as **fixed** when the judge passes it in at least 2 of 3 answers after and at most 1 of 3 before.
-- **[agree]** The acceptance rule. An edit passes only if all three hold:
+**Numbers and choices to agree at kickoff, not to be discovered mid-ring:** all agreed on 2026-10-19, before any paid run.
+- **[agreed 2026-10-19]** Package name `prompt_loop/` and the `loop-` prefix for its `make` targets.
+- **[agreed 2026-10-19]** Held-out questions: 6 of the 18 in `fresh_adjudication.jsonl`, drawn with a recorded seed, at most one per `defect_class`. The draw leaves out every question with a defect in any reading of the [2026-10-15 report](../../evals/reports/2026-10-15-question-categories.md). Those six are `fresh_01`, `fresh_02`, `fresh_04`, `fresh_05`, `fresh_12` and `fresh_14`. They stay in the working set, where the loop can target them. A question that failed before could also fail by chance in a retest, and break rule 2 for a good edit. The 12 questions left to draw from still cover all 7 types. `make loop-split` reads the six ids from a committed data file that names the report; its code names no question id. The 12 questions not drawn are the working set. The proposer never sees a held-out question, and a test proves it. The draw happens once, in T2, and is committed.
+- **[agreed 2026-10-19]** Repeats: each target and held-out question is answered 3 times on the unchanged prompts and 3 times with the edit. A target counts as **fixed** when the judge passes it in at least 2 of 3 answers after and at most 1 of 3 before.
+- **[agreed 2026-10-19]** The acceptance rule. An edit passes only if all three hold:
   1. more than half of its target questions are fixed;
   2. no held-out question goes from passing in at least 2 of 3 answers to at most 1 of 3;
   3. no question of the 53 that passed in the before-run fails twice with the edit.
-- **[agree]** A target that already passes in at least 2 of 3 answers before the edit is reported as "not reproduced" and left out of rule 1. If no target reproduces, the retest gives no verdict, and page 2 offers only reject, or keep for a later run.
-- **[agree]** Edit size: one edit adds at most 600 characters, and no allowed prompt file grows past 125% of its starting length.
-- **[agree]** Fix the judge when more than 2 of the last 20 "is this problem real?" answers were "no". The count only includes decisions made under the current judge model and judge prompt, so it restarts after either changes. With fewer than 20 decisions, it covers all of them.
-- **[agree]** Models: the judge stays `claude-opus-5`; the proposer model is your choice, set once in `.env`.
-- **[agree]** The size check for one log line carrying 8 passages, against the per-entry limit Cloud Logging documents at the time of the task.
+- **[agreed 2026-10-19]** A target that already passes in at least 2 of 3 answers before the edit is reported as "not reproduced" and left out of rule 1. If no target reproduces, the retest gives no verdict, and page 2 offers only reject, or keep for a later run.
+- **[agreed 2026-10-19]** Edit size: one edit adds at most 300 characters, counted as the new text's length minus the old text's. No allowed prompt file grows more than 600 characters past its `baseline` row. The plan's first numbers, 600 per edit and 125% per file, contradicted each other. `answer_draft.txt` is 678 characters, so 125% would have allowed only 169 more in total. With these limits it may reach 1,278.
+- **[agreed 2026-10-19]** Fix the judge when more than 2 of the last 20 "is this problem real?" answers were "no". The count only includes decisions made under the current judge model and judge prompt, so it restarts after either changes. With fewer than 20 decisions, it covers all of them.
+- **[agreed 2026-10-19]** Models: the judge and the proposer both use Anthropic `claude-opus-5-5`, set once in `.env`. The answer model stays `claude-sonnet-5`.
+  - The judge moves off `claude-opus-5`. So no earlier judge verdict compares with the loop's, and no person has checked this judge yet. The page-1 false-alarm count is that first check.
+  - One model grades the answers and writes the fixes. Rule 3 guards against that, because code checks score the 53, not the judge.
+  - `src/deploydesk/llm.py` sends only `model`, `max_tokens` and `messages`. Anthropic's notes for `claude-opus-5-5` reject none of these; T3's first paid call confirms it.
+- **[agreed 2026-10-19]** The size check: one log line carrying the 8 longest passages in the corpus stays under half of the per-entry limit Cloud Logging documents when T4 runs. T4 records the limit it read and the page it read it from. The other half leaves room for the fields Cloud Run adds and for longer documents later.
 
 > Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2 before T3–T6.** **T7 before T8–T11.** **T12 before T13**, because the proof run follows the guide. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
 
@@ -89,10 +92,21 @@ The proof run in T13 is where that is checked rather than assumed.
     - The CI step that runs `make improvement-check` is removed; the `check` job keeps `make check`, and the `secrets` job is unchanged.
     - `AGENTS.md`: the layout line marks `improvement_loop/` as parked; the sentence that keeps it and the offline judge out of ARCHITECTURE now says `improvement_loop/` stays out while parked, and that the prompt loop and the judge enter ARCHITECTURE after this ring's proof run.
     - `docs/running.md`: each section about the coding-agent loop opens with one line saying it is parked, its last passing commit, and that no test keeps it working.
+    - The last passing commit is `ad0b08b`: CI run 38916399195 on 2026-10-16 passed both `make check` and `make improvement-check`.
     - `milestone-07-close-the-loop.md`: one header line saying it is parked on 2026-10-18 and replaced by this milestone. Nothing else in that file changes.
     - **ADR-0043**, following `dev/skills/write-adr.md`, records the parking and the prompt-loop design. Worked examples: an approved edit that passes its retest and is accepted; an edit that fixes its targets but breaks a question in the 53 twice and is rejected by the rule; a suggestion to edit `judge.txt` or a question set, refused by code. Each names its test, written later in this ring.
+    - The three test names, fixed now so that T8 and T11 create them under these names:
+      - `prompt_loop/tests/test_retest.py::test_edit_meeting_all_three_rules_passes` (T11);
+      - `prompt_loop/tests/test_retest.py::test_edit_failing_a_passing_question_twice_is_rejected` (T11);
+      - `prompt_loop/tests/test_edit_checks.py::test_edit_to_judge_prompt_is_refused` (T8).
+    - Three tests list packages by name, and each gains `prompt_loop/`:
+      - `tests/test_plain_language.py` checks its docstrings and comments, as `AGENTS.md` will require;
+      - `tests/test_architecture_doc.py` leaves its modules out of the ARCHITECTURE module map until T14;
+      - `tests/test_container.py` reads the settings it uses, so T1's `PROPOSER_*` settings must be documented.
     - The no-import test also fails when a `deploydesk` module imports `prompt_loop`, and when `prompt_loop` imports `improvement_loop`.
     - `AGENTS.md`'s layout line gains `prompt_loop/`, and its plain-language rules name `prompt_loop/` beside `src/`, `improvement_loop/` and `tests/`. `make check` lints, type-checks and tests the package, and the application coverage floor counts it.
+    - Agreed 2026-10-19: the package's tests live in `prompt_loop/tests/`, as `improvement_loop/tests/` do. The `testpaths` setting in `pyproject.toml` gains that folder, and the coverage floor leaves it out.
+    - Agreed 2026-10-19: `make record-prompts` runs only `tests.record_prompt_snapshots`. It stops calling the parked loop's recorder, because T7 and T11 run it after every edit, and parked code must not be able to stop them. The parked loop's saved prompt copy may go out of date; whoever restarts that loop records it again.
   - Done when (each asserted):
     - [ ] the CI workflow has no step running `make improvement-check`, and a CI run on the branch passes
     - [ ] the no-import test fails on a planted `import prompt_loop` in a `deploydesk` module and on a planted `import improvement_loop` in `prompt_loop`, each seen failing, then passes once they are removed
@@ -135,7 +149,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - Passage text stays in `trace.retrieval_steps[].hits[].text`; look-up results stay in `tool_evidence`.
     - `prompt_version` is computed by one function in `deploydesk`, used by the eval and, in T4, by the service.
     - `make loop-answer SET=<question set> REPEAT=<n>` runs the question-only eval and writes timestamped files under `evals/results/loop/`. It prints the estimated cost first and runs only with `CONFIRM=1`.
-    - `make loop-split SEED=<n>` draws the held-out questions once and writes the working set and the held-out set as two question sets under `evals/datasets/`. It refuses to overwrite either, and both files record the seed.
+    - `make loop-split SEED=<n>` draws the held-out questions once and writes the working set and the held-out set as two question sets under `evals/datasets/`. It refuses to overwrite either, and both files record the seed. It leaves out the questions listed in the committed data file the kickoff choice describes.
     - The working and held-out sets use ids that name no design and no expected outcome; a test checks every id in them. The judge never grades `comparison_53.jsonl` in the loop, so its ids stay as they are.
     - The scored eval's run files also carry `prompt_version`, and whether the tree was clean.
     - No rendered prompt changes, and `make record-prompts` is not run.
@@ -253,7 +267,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - A refused edit gets a `refused` row with the check that refused it. A suggestion naming anything outside the allowed list is saved as a flag.
   - Done when (each asserted):
     - [ ] each check refuses a stand-in edit that breaks it — one test per check, each seen failing with that check removed
-    - [ ] a stand-in edit to `judge.txt`, to a question set and to `src/deploydesk/answer.py` is each refused
+    - [ ] a stand-in edit to `judge.txt`, to a question set and to `src/deploydesk/answer.py` is each refused; the `judge.txt` case is `test_edit_to_judge_prompt_is_refused`, the name ADR-0043 gives
     - [ ] an answer whose `prompt_version` is older is counted as skipped, not grouped
     - [ ] an `answer_truncated` handoff is saved as a flag, not grouped
     - [ ] a held-out question never reaches a group, including one read from a log with no receipt, seen failing with the filter removed
@@ -314,7 +328,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - `make loop-next` reads the history file and the newest output of each step, and prints where the loop stands and the exact next command.
   - Done when (each asserted):
     - [ ] every snapshot row that changed differs only by the edit: putting the old text back in each changed rendered prompt gives the recorded row
-    - [ ] with stand-in models, a result that meets the rule is marked passed and one that breaks rule 3 is marked failed — one test per rule
+    - [ ] with stand-in models, a result that meets the rule is marked passed and one that breaks rule 3 is marked failed — one test per rule, using the two names ADR-0043 gives
     - [ ] a retest where no target reproduces gives no verdict
     - [ ] the retest refuses to start with an unrelated change in the working tree
     - [ ] after a reject, the prompt file and the snapshots are byte-identical to before the retest
