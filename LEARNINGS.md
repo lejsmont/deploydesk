@@ -2626,3 +2626,65 @@ Earlier judge verdicts no longer compare with the loop's. The false-alarm count 
 review page is the new judge's first check against a person.
 
 Lesson: before agreeing a limit, measure the thing it limits.
+
+## 2026-10-20 — Code, not answer review, made three handoffs in the review comparison
+
+The [review comparison](evals/reports/2026-09-20-t12-reviewer-comparison.md) credits answer
+review with three handoffs that code made. The report is a committed record, so this entry
+corrects it. The evidence is the run with answer review on,
+`evals/results/2026-09-20T113403.520699Z-adjudication-live.jsonl`, kept on the person's machine.
+The run recorded `a0062e5` as its base commit, with uncommitted changes in the working tree. So
+the commit alone doesn't show the exact code that ran.
+
+The trace shows which code made the handoffs. Each final answer reads "The answer was too long
+to return in full", with `escalation_reason: answer_truncated`. Outside the tests, only
+`_truncated_answer()` in `src/deploydesk/answer.py` writes that text and sets that reason. A
+search of the committed source at `a0062e5` and today found no other place. Nobody can see the
+run's uncommitted changes now, but its saved text and reason match that function exactly.
+`_validate_generated_answer` calls it when a reply is cut off and the request's one larger retry
+is already spent. That retry gives a reply cut off at the 700-token limit one more try, with room
+for 1,400 tokens. In all three answers, the first draft spent the retry, and the revision was
+then cut off.
+
+| Answer | First draft's `needs_escalation` | `reviews[0].verdict` | `final_decision` | `escalation_reason` | `model_calls.repair.expanded_reply_calls` | `model_calls.draft` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fresh_01` | `true`, not needed | `revise` | `escalated` | `answer_truncated` | 1 | 2 calls, 1,400 tokens |
+| `fresh_04` | `true`, not needed | `revise` | `escalated` | `answer_truncated` | 1 | 2 calls, 1,400 tokens |
+| `fresh_14` | `false`, but needed | `revise` | `escalated` | `answer_truncated` | 1 | 2 calls, 1,400 tokens |
+
+Two draft calls that wrote 1,400 tokens are two replies cut off at 700.
+
+Which sentences this corrects:
+- Report lines 107–108 say `fresh_01` and `fresh_04` "retained unnecessary handoffs". Code made
+  both final handoffs. Their revisions were cut off, so nobody knows whether they kept the
+  handoff.
+- Report lines 110–111 say `fresh_14` "corrected the missed necessary handoff". Code made that
+  handoff, not either model.
+- Report line 96 counts one more correct handoff decision after review, 15/18 against 14/18. That
+  one is `fresh_14`'s handoff, which code made.
+
+The 2026-09-22 entry's "corrected one of five initial defect cases" means `fresh_02`, and it still
+holds. Its trace shows `revise`, then `accept`, and `final_decision: answered` with no
+`escalation_reason`. Its two draft calls wrote 1,283 tokens, and the first was cut off at 700. So
+its delivered revision fit under the limit. The same entry's
+"Four fresh answers improved" also holds: report line 131 names `fresh_02`, `fresh_08`,
+`fresh_16` and `fresh_17`. On the 53 questions, the two new failures end in `review_rejected`:
+the answer-review model's own verdicts decided them. Where code decided, that section names
+`answer_truncated`. So it needs no correction.
+
+What the check found: in three of the five defect cases, a revision was cut off and became a
+handoff that code made. So the output limit, not the answer-review model, decided those three
+outcomes. This doesn't change the decision to keep answer review off. That decision rested on
+the pass rate, the response time and the cost, which this check doesn't touch.
+
+Repeated sentences, searched in the README, the discovery brief, ARCHITECTURE, the threat model
+and `docs/running.md`:
+- `docs/discovery-brief.md`, lines 187–188, said two questions "kept the unneeded handoff" and
+  the third "now got the handoff it needed". This change rewrites them: code made all three
+  handoffs, and neither model chose them.
+- The README, lines 291–295, already says the revisions were cut off and DeployDesk handed the
+  questions off. It needs no change. ARCHITECTURE, the threat model and `docs/running.md` repeat
+  none of the credit.
+
+Lesson: before saying which step made a handoff, read the trace's `escalation_reason`. Comparing
+the first draft with the final answer shows what changed, not who changed it.

@@ -183,9 +183,11 @@ draft with the final answer.
   which had six defective answers. Answer review fully corrected one of the five.
 - **In three, the revision was longer than the output limit.** The output limit caps how much
   text the answer model may write in one reply. In each of the three, the answer-review model
-  asked for a revision, and the revision was cut off. So DeployDesk returned no answer and handed
-  the question off. Two of these questions kept the unneeded handoff from their first draft. The
-  third now got the handoff it needed, but nobody could check the revision's claims.
+  asked for a revision, and the revision was cut off. Each request had already spent its one
+  retry with a larger limit, on the first draft. So DeployDesk returned no answer and handed the
+  question off. In two of the three, the first draft had handed off without need. The third
+  needed a handoff that its first draft missed. In all three, code made the final handoff because
+  the revision was cut off. Neither model chose it, and nobody could check the revision's claims.
 - **In the fifth, answer review missed the defect.** The answer-review model accepted a draft
   that missed a needed handoff.
 - **On the 18 new questions, answer review caused no new error.** No supported claim became
