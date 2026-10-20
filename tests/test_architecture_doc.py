@@ -13,10 +13,11 @@ from deploydesk.answer import _build_answer_graph
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE_DOC = PROJECT_ROOT / "docs" / "ARCHITECTURE.md"
 
-# why: AGENTS.md's Definition of done leaves these files out until the loop's first full run.
+# why: AGENTS.md and ADR-0043 leave loop modules out until their first proof run.
 ARCHITECTURE_OMITTED_MODULES = {
     path.relative_to(PROJECT_ROOT).as_posix()
-    for path in (PROJECT_ROOT / "improvement_loop").glob("*.py")
+    for package in ("improvement_loop", "prompt_loop")
+    for path in (PROJECT_ROOT / package).glob("*.py")
 } | {
     "src/deploydesk/offline/judge.py",
     "src/deploydesk/offline/validation.py",
@@ -548,13 +549,14 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
     tokens = set(re.findall(r"[\w/]+\.py", visible))
     # why: The guide defines bare file names relative to the request package; other packages use paths.
     mentioned = {
-        token if token.startswith(("src/", "improvement_loop/"))
+        token if token.startswith(("src/", "improvement_loop/", "prompt_loop/"))
         else f"src/{token}" if token.startswith("deploydesk/")
         else f"src/deploydesk/{token}"
         for token in tokens
     }
     modules = list((PROJECT_ROOT / "src/deploydesk").rglob("*.py"))
     modules += list((PROJECT_ROOT / "improvement_loop").glob("*.py"))
+    modules += list((PROJECT_ROOT / "prompt_loop").glob("*.py"))
     # why: Package markers carry no workflow. Command shims are covered by source links.
     expected = {
         path.relative_to(PROJECT_ROOT).as_posix() for path in modules
@@ -576,6 +578,8 @@ def test_architecture_doc_omitted_modules_match_definition_of_done() -> None:
         names = {module_path}
         if module_path.startswith("improvement_loop/"):
             names = {"improvement_loop/"}
+        elif module_path.startswith("prompt_loop/"):
+            names = {"prompt_loop/"}
         elif module_path.startswith("src/deploydesk/offline/"):
             names.add(Path(module_path).name)
         assert any(f"`{name}`" in instructions for name in names), (

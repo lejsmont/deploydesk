@@ -25,6 +25,7 @@ def _runtime_environment_names() -> set[str]:
     package_directories = (
         PROJECT_ROOT / "src" / "deploydesk",
         PROJECT_ROOT / "improvement_loop",
+        PROJECT_ROOT / "prompt_loop",
     )
     for package_directory in package_directories:
         # why: Importing every module can run dependency setup; syntax parsing finds names without

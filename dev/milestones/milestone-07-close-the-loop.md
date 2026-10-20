@@ -1,5 +1,7 @@
 # Milestone 07 — Close the self-improvement loop on one real failure
 
+> **Parked on 2026-10-18.** [Milestone 09](milestone-09-ring7-prompt-loop.md) replaces this plan, and [ADR-0043](../../docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md) explains why.
+
 **Written 2026-09-06, during Ring 4. Runs last, after Rings 6 to 9.** Ring 4 built the whole
 self-improvement loop and gated every piece with tests, then stopped one step short of running it
 end to end. The answer flow had more rings ahead of it, and ADR-0028 had just made the loop a

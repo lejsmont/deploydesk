@@ -1,10 +1,9 @@
-"""Assert the agent and its main test suite never import the improvement loop.
+"""Check which packages may import which, by reading source files without running them.
 
-The loop is a separate top-level package (``improvement_loop``) that reuses the agent
-but is never on the agent's own import path: running the agent, its quality gate, or its
-container must touch no loop code. This test reads source files under ``src/deploydesk``
-and ``tests`` so neither the app nor ``make check`` loads the loop package.
-See docs/adr/0028-detach-self-improvement-loop.md.
+No ``deploydesk`` module or main-suite test imports ``improvement_loop`` (ADR-0028). No
+``deploydesk`` module imports ``prompt_loop``, and ``prompt_loop`` never imports
+``improvement_loop`` (ADR-0043). So a break in the parked loop can't stop DeployDesk or the
+prompt loop.
 """
 
 from __future__ import annotations
@@ -12,6 +11,8 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterable
 from pathlib import Path
+
+import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def _imported_module_names(source: str) -> set[str]:
@@ -26,15 +27,15 @@ def _imported_module_names(source: str) -> set[str]:
     return names
 
 
-def _loop_import_offenders(paths: Iterable[Path], *, root: Path) -> list[str]:
-    """Name source files that import the loop package, relative to the scan root."""
+def _loop_import_offenders(
+    paths: Iterable[Path], *, root: Path, package: str,
+) -> list[str]:
+    """Name files importing the prohibited package or its modules, relative to ``root``."""
 
     offenders = []
     for path in sorted(paths):
         modules = _imported_module_names(path.read_text(encoding="utf-8"))
-        if any(
-            name == "improvement_loop" or name.startswith("improvement_loop.") for name in modules
-        ):
+        if any(name == package or name.startswith(f"{package}.") for name in modules):
             offenders.append(str(path.relative_to(root)))
     return offenders
 
@@ -51,7 +52,9 @@ def _checked_paths(root: Path) -> tuple[Path, ...]:
 def test_no_agent_module_imports_the_improvement_loop() -> None:
     """Fail if an agent module or main-suite test imports the loop package."""
 
-    offenders = _loop_import_offenders(_checked_paths(PROJECT_ROOT), root=PROJECT_ROOT)
+    offenders = _loop_import_offenders(
+        _checked_paths(PROJECT_ROOT), root=PROJECT_ROOT, package="improvement_loop",
+    )
     assert not offenders, f"agent and main-suite tests must not import the loop: {offenders}"
 
 
@@ -62,6 +65,64 @@ def test_new_main_suite_import_is_found(tmp_path: Path) -> None:
     path.parent.mkdir(parents=True)
     path.write_text("from improvement_loop import judge\n", encoding="utf-8")
 
-    assert _loop_import_offenders(_checked_paths(tmp_path), root=tmp_path) == [
+    assert _loop_import_offenders(
+        _checked_paths(tmp_path), root=tmp_path, package="improvement_loop",
+    ) == [
         "tests/helpers/test_new_prompt.py",
     ]
+
+
+def test_no_agent_module_imports_prompt_loop() -> None:
+    """Keep the request package usable without prompt-improvement code."""
+
+    offenders = _loop_import_offenders(
+        (PROJECT_ROOT / "src" / "deploydesk").rglob("*.py"),
+        root=PROJECT_ROOT,
+        package="prompt_loop",
+    )
+    assert not offenders, f"deploydesk must not import prompt_loop: {offenders}"
+
+
+@pytest.mark.parametrize("source", [
+    "import prompt_loop\n",
+    "import prompt_loop.history\n",
+    "from prompt_loop import history\n",
+    "from prompt_loop.history import replay\n",
+])
+def test_new_agent_prompt_loop_import_is_found(tmp_path: Path, source: str) -> None:
+    """Show that package and module imports cannot bypass the request-package check."""
+
+    path = tmp_path / "src" / "deploydesk" / "nested" / "helper.py"
+    path.parent.mkdir(parents=True)
+    path.write_text(source, encoding="utf-8")
+
+    assert _loop_import_offenders(
+        (tmp_path / "src" / "deploydesk").rglob("*.py"), root=tmp_path, package="prompt_loop",
+    ) == ["src/deploydesk/nested/helper.py"]
+
+
+def test_no_prompt_loop_module_imports_improvement_loop() -> None:
+    """Keep parked code from becoming a dependency of prompt improvements."""
+
+    offenders = _loop_import_offenders(
+        (PROJECT_ROOT / "prompt_loop").rglob("*.py"), root=PROJECT_ROOT, package="improvement_loop",
+    )
+    assert not offenders, f"prompt_loop must not import improvement_loop: {offenders}"
+
+
+@pytest.mark.parametrize("source", [
+    "import improvement_loop\n",
+    "import improvement_loop.judge\n",
+    "from improvement_loop import judge\n",
+    "from improvement_loop.judge import judge_case\n",
+])
+def test_new_prompt_loop_improvement_import_is_found(tmp_path: Path, source: str) -> None:
+    """Show that nested prompt-loop modules cannot import the parked package."""
+
+    path = tmp_path / "prompt_loop" / "nested" / "helper.py"
+    path.parent.mkdir(parents=True)
+    path.write_text(source, encoding="utf-8")
+
+    assert _loop_import_offenders(
+        (tmp_path / "prompt_loop").rglob("*.py"), root=tmp_path, package="improvement_loop",
+    ) == ["prompt_loop/nested/helper.py"]

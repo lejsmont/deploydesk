@@ -28,10 +28,9 @@ category-import:
 category-rates:
 	@$(PYTHON) -m src.categories rates --newest-run "$(CATEGORY_NEWEST_RUN)"
 
-# why: Both gates compare exact prompt text; write both reviewed files together.
+# why: This skips the parked loop's recorder, so a break in parked code can't stop a prompt edit (ADR-0043).
 record-prompts:
 	$(PYTHON) -m tests.record_prompt_snapshots
-	$(PYTHON) -m improvement_loop.tests.record_prompt_snapshots
 
 test:
 	$(TEST_COMMAND)
@@ -70,21 +69,22 @@ lint:
 
 typecheck:
 	$(PYTHON) -m mypy src
+	$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'
 	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
 
-# why: On 2026-10-15, tests left 55 of 4,614 application statements unrun (98.81%).
+# why: On 2026-10-19, tests left 55 of 4,957 application and prompt-loop statements unrun (98.89%).
 # Re-measure application statement coverage and review unrun statements before changing this floor.
 # `check` holds the coverage floor; `test` alone stays a quick run without Coverage.
 check: TEST_COMMAND = @set -eu; \
 	coverage_dir=$$(mktemp -d); \
 	trap 'rm -rf "$$coverage_dir"' EXIT; \
 	COVERAGE_FILE="$$coverage_dir/.coverage"; export COVERAGE_FILE; \
-	$(PYTHON) -m coverage run --source=src -m pytest -q; \
-	$(PYTHON) -m coverage report --include='src/deploydesk/*' --fail-under=98.50 --precision=2
+	$(PYTHON) -m coverage run --source=src,prompt_loop -m pytest -q; \
+	$(PYTHON) -m coverage report --include='src/deploydesk/*,prompt_loop/*' --omit='prompt_loop/tests/*' --fail-under=98.50 --precision=2
 
 check: lock-check lint typecheck test diagrams
 
@@ -106,8 +106,8 @@ history-scan:
 review-scan:
 	$(PYTHON) -m dev.review_tools.scan
 
-# why: The self-improvement loop is a separate top-level package with its own gate, so the
-# agentic `check` never runs loop code. Run this to check the loop and its closed-case regression.
+# why: ADR-0043 parks the self-improvement loop: CI runs neither target, and no test keeps them
+# passing. `check` runs no code from it. Run this to check the loop and its closed-case regression.
 improvement-test:
 	$(PYTHON) -m pytest -q improvement_loop/tests
 	$(PYTHON) -m improvement_loop.improve regression

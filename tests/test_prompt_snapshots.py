@@ -18,7 +18,6 @@ from tests.test_prompt_safety import PROMPT_BUILDERS
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOTS = Path(__file__).with_name("prompt_snapshots.jsonl")
-LOOP_SNAPSHOTS = ROOT / "improvement_loop" / "tests" / "prompt_snapshots.jsonl"
 
 BUILDER_SOURCES = {
     "answer.draft": ("src/deploydesk/answer.py", "_build_prompt"),
@@ -178,15 +177,6 @@ def test_snapshots_cover_each_builder_marker_and_optional_section() -> None:
         + judge.PROMPT_BOUNDARY_MARKERS
         + chunk_summaries.SUMMARY_PROMPT_MARKERS
     )
-    # why: Read the loop record as data so this gate checks its presence without
-    # importing or rendering loop code; the loop gate checks its exact text.
-    loop_names = {
-        json.loads(line)["case"]
-        for line in LOOP_SNAPSHOTS.read_text(encoding="utf-8").splitlines()
-    }
-    assert loop_names == {"loop.meaning/ordinary"} | {
-        f"loop.meaning/marker_{marker}" for marker in markers
-    }
     for builder in AGENT_BUILDERS:
         assert f"{builder}/ordinary" in names
         for marker in markers:

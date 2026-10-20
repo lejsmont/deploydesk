@@ -74,3 +74,7 @@ docs/adr/0031-request-time-limits-and-model-call-counts.md	105	120 seconds	Decis
 docs/adr/0031-request-time-limits-and-model-call-counts.md	107	30 seconds	Decision: worked timeout and retry example in ADR-0031
 docs/adr/0031-request-time-limits-and-model-call-counts.md	113	75 seconds	Decision: worked timeout and retry example in ADR-0031
 docs/adr/0031-request-time-limits-and-model-call-counts.md	117	120s	Decision: same prepared Cloud Run request timeout shown in README.md
+docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md	71	1 of 3	Decision: retest rule agreed at kickoff, in dev/milestones/milestone-09-ring7-prompt-loop.md
+docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md	72	2 of 3	Decision: retest rule agreed at kickoff, in dev/milestones/milestone-09-ring7-prompt-loop.md
+docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md	76	2 of 3	Decision: retest rule agreed at kickoff, in dev/milestones/milestone-09-ring7-prompt-loop.md
+docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md	76	1 of 3	Decision: retest rule agreed at kickoff, in dev/milestones/milestone-09-ring7-prompt-loop.md

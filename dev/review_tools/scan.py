@@ -82,8 +82,8 @@ def main() -> int:
             # why: Pytest calls fixtures registered by decorators when a scanned file has one.
             # why: FastAPI calls route functions through their decorators.
             # why: The MCP server calls tool functions registered by its decorator.
-            [sys.executable, "-m", "vulture", "src", "improvement_loop",
-             "dev/review_tools/vulture_allowlist.py", "--exclude", "improvement_loop/tests",
+            [sys.executable, "-m", "vulture", "src", "improvement_loop", "prompt_loop",
+             "dev/review_tools/vulture_allowlist.py", "--exclude", "improvement_loop/tests,prompt_loop/tests",
              "--ignore-decorators",
              "@model_validator,@field_validator,@pytest.fixture,@app.*,@server.tool"],
             3,
@@ -91,7 +91,7 @@ def main() -> int:
         (
             "Similar code (eight or more lines; review each finding)",
             [sys.executable, "-m", "pylint", "--disable=all", "--enable=duplicate-code",
-             "--min-similarity-lines=8", "--persistent=n", "src", "improvement_loop", "tests"],
+             "--min-similarity-lines=8", "--persistent=n", "src", "improvement_loop", "prompt_loop", "tests"],
             8,
         ),
     )
@@ -105,27 +105,13 @@ def main() -> int:
     required_commands = (
         (
             "Unexecuted source lines",
-            [sys.executable, "-m", "coverage", "run", "--source=src", "-m", "pytest", "-q"],
+            [sys.executable, "-m", "coverage", "run", "--source=src,prompt_loop", "-m", "pytest", "-q"],
         ),
         (
             "Source coverage report",
             # why: Top-level src files only launch commands; package modules own the behavior.
-            [sys.executable, "-m", "coverage", "report", "-m", "--include=src/deploydesk/*"],
-        ),
-        (
-            "Unexecuted improvement loop lines",
-            [
-                sys.executable, "-m", "coverage", "run", "--source=improvement_loop",
-                "-m", "pytest", "-q", "improvement_loop/tests",
-            ],
-        ),
-        (
-            "Improvement loop coverage report",
-            # why: Loop tests are not source modules, so their unrun lines are not review findings.
-            [
-                sys.executable, "-m", "coverage", "report", "-m",
-                "--include=improvement_loop/*", "--omit=improvement_loop/tests/*",
-            ],
+            [sys.executable, "-m", "coverage", "report", "-m",
+             "--include=src/deploydesk/*,prompt_loop/*", "--omit=prompt_loop/tests/*"],
         ),
     )
     with tempfile.TemporaryDirectory(prefix="deploydesk-review-") as directory:

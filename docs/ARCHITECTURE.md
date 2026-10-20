@@ -54,8 +54,10 @@ whole system, the programs it runs, and the parts inside one program.
 Commands, installation steps and settings live in [the running guide](running.md). The reasons
 behind each design choice live in the [decision records](#decision-records-and-further-reading).
 
-This page leaves out the self-improvement loop and the offline judge until the loop finishes its
-first full run. [The running guide](running.md) explains how to run them.
+This page leaves out the self-improvement loop, which is parked, and the prompt loop, which is
+still being built. It also leaves out the offline judge. The prompt loop and the judge join this
+page after a newcomer has run the prompt loop once from the running guide alone.
+[The running guide](running.md) explains how to run the parked loop and the judge.
 
 ### Words and code names
 
@@ -1529,8 +1531,9 @@ The diagrams show the structure. These records explain the choices behind it.
   [returned patch checks](adr/0025-implementer-branch-and-return-check.md),
   [separate question sets](adr/0027-separate-regression-and-comparison-sets.md),
   [answer support needed to close paid questions](adr/0042-require-answer-support-to-close-paid-cases.md),
-  [fixed comparison set](adr/0030-fixed-comparison-dataset.md), and
-  [separate package](adr/0028-detach-self-improvement-loop.md).
+  [fixed comparison set](adr/0030-fixed-comparison-dataset.md),
+  [separate package](adr/0028-detach-self-improvement-loop.md), and
+  [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).
 

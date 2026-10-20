@@ -783,8 +783,10 @@ so any other finding fails the scan. GitHub Actions runs `make secrets-scan` as 
 every push and pull request, after it fetches all branches, tags and their history. The
 `make check` job also runs on every push and pull request.
 
-This check covers DeployDesk only, and runs no code from the self-improvement loop. The loop has
-its own check: `make improvement-check` requires at least 99% of the loop's code to run.
+This check covers DeployDesk and `prompt_loop/`, the package for a new loop that may edit only the
+prompt files. It runs no code from the self-improvement loop, which is parked. CI no longer runs that
+loop's own check, and no test keeps it working.
+`make improvement-check` requires at least 99% of the loop's code to run.
 That check runs the loop's tests. Then it tests the closed improvement cases in
 `improvement_loop/data/regression_cases.jsonl` with the stand-in answer model. Until the first case
 closes, that file is empty, and the run reports that there is nothing to run. See
@@ -807,9 +809,9 @@ make test
 make diagrams
 ```
 
-`make record-prompts` rewrites `tests/prompt_snapshots.jsonl` and
-`improvement_loop/tests/prompt_snapshots.jsonl` from the current prompt code. Run it only for a
-prompt change that you intend. Then read both file diffs, to see the exact change in the text.
+`make record-prompts` rewrites `tests/prompt_snapshots.jsonl` from the current prompt code. Run it
+only for a prompt change that you intend. Then read the file's diff, to see the exact change in
+the text. It no longer rewrites the parked loop's copy, `improvement_loop/tests/prompt_snapshots.jsonl`.
 After a reviewed change to the dependencies, run `make lock` to refresh `uv.lock`. Then run
 `make check`.
 
@@ -1328,6 +1330,10 @@ python3 -m src.validate report \
 
 ## The self-improvement loop
 
+**Parked:** CI no longer runs this loop's check, and no test keeps the loop working. Its check,
+`make improvement-check`, last passed in CI on commit `ad0b08b`.
+[ADR-0043](adr/0043-park-coding-agent-loop-and-improve-prompts.md) explains why.
+
 The self-improvement loop is an offline check on the quality of DeployDesk's live answers, run
 now and then. It reads saved scoring and judge results, and sorts a repeated failure into a
 class. Then it takes that one improvement case through five stages: propose, approve, implement,
@@ -1341,7 +1347,8 @@ no case has yet gone all the way through it.
 [Its own plan](../dev/milestones/milestone-07-close-the-loop.md) covers that first measured close.
 
 The loop is a separate program, in the `improvement_loop/` folder. Running DeployDesk, or its
-`make check`, never touches it. The loop has its own check, `make improvement-check`. You don't
+`make check`, never touches it. The loop has its own check, `make improvement-check`, which CI no
+longer runs. You don't
 need the loop to run or test DeployDesk.
 [ADR-0028](adr/0028-detach-self-improvement-loop.md), a short record of that decision, explains
 why the loop stays separate.
@@ -1849,7 +1856,7 @@ from the environment. No secret ever belongs in the source code.
 | `DATABASE_URL` | you use Postgres, or handle ticket requests | Postgres connection string |
 | `EMBEDDINGS` | optional | Search mode: `hash` (the hash search model, fast and the default) or `local` (the bge-small search model) |
 | `EMBEDDING_MODEL_CACHE` | optional | Folder for the downloaded search model; defaults to `.fastembed` |
-| `IMPROVEMENT_LOOP_DIR` | optional | Scratch `loop` folder, outside this repository, for `improvement_loop.improve`. The default is `improvement_loop/data/loop`. |
+| `IMPROVEMENT_LOOP_DIR` | optional | For the parked self-improvement loop only. Scratch `loop` folder, outside this repository, for `improvement_loop.improve`. The default is `improvement_loop/data/loop`. |
 | `RETRIEVE_K` | optional | How many chunks DeployDesk reads for each question; defaults to `8`. Changing it changes the evidence that the answer model sees, so it changes the results. |
 | `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` adds the full `question_text` and `answer_text` to HTTP request logs; capital letters and spaces around it don't matter. Other values keep text out. Keep it off for real customer data. The log never copies the values passed to tools from the trace. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key in each window; defaults to `30` |
@@ -2142,13 +2149,13 @@ A quick reference for the main commands in this guide.
 | `python3 -m improvement_loop.improve next` | Lists every open case, who must act, and the next command. |
 | `python3 -m improvement_loop.improve regression` | Runs the closed regression cases with the free stand-in answerer, which uses the answer key. Fails when any case fails. |
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
-| `make check` | Lock-file check, lint, type checks, DeployDesk's tests (including figures and links) with the coverage floor that the `Makefile` sets, and diagrams. Runs no self-improvement loop code. |
+| `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |
 | `make review-scan` | Prints unused code, similar code, unrun code lines, sentences over 25 words, and likely passives. A person decides which suggestions need changes. |
-| `make record-prompts` | Rewrites both saved prompt files for review, after a prompt change that you intend. |
+| `make record-prompts` | Rewrites `tests/prompt_snapshots.jsonl`, the saved prompt text, for review, after a prompt change that you intend. |
 | `make diagrams` | Checks the Mermaid diagrams in tracked Markdown and `.mmd` files. |
-| `make improvement-check` | The self-improvement loop's own check: lint, type checks, one run of the loop's tests with at least 99% source coverage, and the closed regression cases |
+| `make improvement-check` | Parked: CI no longer runs it, and no test keeps it passing. The self-improvement loop's own check: lint, type checks, one run of the loop's tests with at least 99% source coverage, and the closed regression cases |
 | `make test-pgvector` | Integration tests against a real Postgres container |
 | `make eval-live` | Scores question sets that have an answer key, with a real model. Or, with `EVAL_ADJUDICATE=1`, collects answers without scores for `fresh_adjudication.jsonl`. Saves the Markdown report and the per-question JSONL evidence. Costs money; only a person runs it. |
 

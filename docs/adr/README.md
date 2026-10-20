@@ -13,7 +13,7 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 
 | In the records | Meaning | Today's term |
 | --- | --- | --- |
-| `Ring 1` to `Ring 6` | One stage of building this repository. The table below lists them. | |
+| `Ring 1` to `Ring 7` | One stage of building this repository. The table below lists them. | |
 | `T3a`, `T5b` and similar | One task inside a stage's task guide, in [dev/milestones/](../../dev/milestones/) | |
 | `escalation`, `escalate`, `needs_escalation` | DeployDesk says that a billing specialist must answer, and why | handoff |
 | `abstain`, `abstention`, `typed abstention`, `Deficiency` | DeployDesk says that it can't give a checked answer, and why | decline |
@@ -35,6 +35,9 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | `validator`, `validate` | The step where code checks a draft's format and citations | |
 | `planner` | In ADRs 0002 to 0011, the step that chooses the next search or look-up. From ADR-0021 on, the model in the self-improvement loop that writes a plan for a fix. | |
 | `the loop`, `improvement case` | The self-improvement loop: commands that turn a failed question into a reviewed, measured fix | |
+| `coding-agent loop` | From ADR-0043 on, the self-improvement loop above, now parked: CI no longer runs its check | |
+| `prompt loop`, `prompt_loop` | From ADR-0043 on, the loop that may edit only DeployDesk's prompt files, with a person approving each edit | |
+| `proposer` | In the prompt loop, the model that suggests exact edits to the prompt files | |
 | `implementer` | In the loop, the coding model that writes the fix | |
 | `judge`, `offline judge`, `base judge`, `loop judge` | A language model that grades saved answers after a run, never during a request. The loop judge adds one check of a person's required sentence. | judge |
 | `hash embeddings`, `hash mode` | A search model that matches words, not meanings; free and fast, for tests | hash search model |
@@ -61,6 +64,7 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | Ring 4 | The judge and the self-improvement loop | [milestone 05](../../dev/milestones/milestone-05-ring4-self-improvement-loop.md) |
 | Ring 5 | Answer review, request time limits and model-call counts | [milestone 06](../../dev/milestones/milestone-06-ring5-answer-review.md) |
 | Ring 6 | Readiness for new readers: CI, prompt files, MCP and reviews | [milestone 08](../../dev/milestones/milestone-08-ring6-ready-for-readers.md) |
+| Ring 7 | A loop that improves the prompt files, and the coding-agent loop parked | [milestone 09](../../dev/milestones/milestone-09-ring7-prompt-loop.md) |
 
 ## The records
 
@@ -91,11 +95,11 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0021](0021-self-improvement-loop.md) | Keep diagnoses and proposed fixes for failed questions as saved files. | ADR-0023, in full |
 | [ADR-0022](0022-runtime-model-provider-registry.md) | Choose the model provider from settings at run time, separately for answers and the judge. | |
 | [ADR-0023](0023-proposal-intent-and-case-views.md) | Keep a proposed fix apart from the applied change, with a short worksheet for the person. | ADR-0024, ADR-0041 |
-| [ADR-0024](0024-planner-prompt-and-plan-review.md) | Show the person the exact prompt that the implementer will get, before they approve it. | |
-| [ADR-0025](0025-implementer-branch-and-return-check.md) | Keep the implementer's work uncommitted on a branch until a person reviews it. | |
-| [ADR-0026](0026-answerer-and-judge-models.md) | Answer with Anthropic Sonnet 5, and judge with Anthropic Opus 5. | |
+| [ADR-0024](0024-planner-prompt-and-plan-review.md) | Show the person the exact prompt that the implementer will get, before they approve it. | ADR-0043, in full |
+| [ADR-0025](0025-implementer-branch-and-return-check.md) | Keep the implementer's work uncommitted on a branch until a person reviews it. | ADR-0043, in full |
+| [ADR-0026](0026-answerer-and-judge-models.md) | Answer with Anthropic Sonnet 5, and judge with Anthropic Opus 5. | ADR-0043, the judge's model |
 | [ADR-0027](0027-separate-regression-and-comparison-sets.md) | Keep closed questions in their own file, apart from the before-and-after comparison. | ADR-0030, ADR-0042 |
-| [ADR-0028](0028-detach-self-improvement-loop.md) | Move the self-improvement loop into its own package. | |
+| [ADR-0028](0028-detach-self-improvement-loop.md) | Move the self-improvement loop into its own package. | ADR-0043, the loop's check in CI |
 | [ADR-0029](0029-optional-request-text-logging.md) | Let a setting add the question and answer text to request logs; it is off by default. | It has no Status line. Its commit date is 2026-09-06. |
 | [ADR-0030](0030-fixed-comparison-dataset.md) | Use a fixed copy of the question set for before-and-after comparisons. | |
 | [ADR-0031](0031-request-time-limits-and-model-call-counts.md) | Check the time left before each model call, and count the model calls and their tokens. | ADR-0032 |
@@ -110,6 +114,7 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0040](0040-local-mcp-proposals.md) | Offer search, account reads and ticket requests to a local MCP client, which can't approve them. | |
 | [ADR-0041](0041-remove-unused-patch-first-commands.md) | Remove loop commands that read records which were never saved. | |
 | [ADR-0042](0042-require-answer-support-to-close-paid-cases.md) | Close a paid improvement case only when the judge finds the answer supported. | |
+| [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | |
 
 A new record starts from [the template](0000-adr-template.md) and follows
 [the writing guide](../../dev/skills/write-adr.md).

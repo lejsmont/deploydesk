@@ -2605,3 +2605,24 @@ On a second look at those 16, the person changed six, each to the second categor
 first pass had changed none of 71. The finding held: refunds and service credits still hold four
 of the five defective answers. Two changes put a request for a change under its topic, so one
 category per question may be too few. The planning notes record that question.
+
+## 2026-10-20 — Park the coding-agent loop, and agree the prompt loop's numbers
+
+On 2026-10-18 the person parked the coding-agent loop in `improvement_loop/`. Two stages of work
+built it, and no failed question went all the way through it. CI no longer runs
+`make improvement-check`, which last passed in CI on commit `ad0b08b`. `make record-prompts` no
+longer rewrites the parked loop's prompt copy, because the prompt loop will run it after every
+edit. [ADR-0043](docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md) records the parking
+and the prompt loop's design.
+
+The kickoff on 2026-10-19 found two planned numbers that didn't fit what they limit. The plan let
+each prompt file grow to 125% of its size, but `answer_draft.txt` is 678 characters. So every edit
+the loop ever made could add one sentence between them. Now each file may grow by at most 600
+characters past its starting text, and one edit may add at most 300. A random held-out draw
+could also have kept back known failures, which the loop then couldn't target. The draw will leave out every question with a defect in any reading.
+
+The person moved the judge from `claude-opus-5` to `claude-opus-5-5`, the proposer's model too.
+Earlier judge verdicts no longer compare with the loop's. The false-alarm count on the first
+review page is the new judge's first check against a person.
+
+Lesson: before agreeing a limit, measure the thing it limits.

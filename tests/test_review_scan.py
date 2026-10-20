@@ -30,7 +30,7 @@ def test_vulture_allowlist_has_one_reason_directly_above_each_name() -> None:
 
 
 def test_review_scan_keeps_findings_advisory_and_runs_required_checks(monkeypatch) -> None:
-    """Vulture and similarity findings must not stop the later checks."""
+    """Advisory findings and broken parked-loop tests must not stop the source checks."""
 
     commands = []
     coverage_files = []
@@ -40,28 +40,29 @@ def test_review_scan_keeps_findings_advisory_and_runs_required_checks(monkeypatc
         commands.append(command)
         if "coverage" in command:
             coverage_files.append(kwargs["env"]["COVERAGE_FILE"])
+            if "--source=improvement_loop" in command or "improvement_loop/tests" in command:
+                return SimpleNamespace(returncode=1)
         return SimpleNamespace(returncode={1: 3, 2: 8}.get(len(commands), 0))
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert review_scan.main() == 0
-    assert len(commands) == 6
+    assert len(commands) == 4
     assert "vulture" in commands[0]
+    assert "improvement_loop" in commands[0]
+    assert "prompt_loop" in commands[0]
     assert "dev/review_tools/vulture_allowlist.py" in commands[0]
-    assert commands[0][commands[0].index("--exclude") + 1] == "improvement_loop/tests"
+    assert commands[0][commands[0].index("--exclude") + 1] == "improvement_loop/tests,prompt_loop/tests"
     assert commands[0][commands[0].index("--ignore-decorators") + 1] == (
         "@model_validator,@field_validator,@pytest.fixture,@app.*,@server.tool"
     )
     assert "--min-similarity-lines=8" in commands[1]
-    assert [command[2] for command in commands[2:]] == ["coverage"] * 4
-    assert commands[2][3:] == ["run", "--source=src", "-m", "pytest", "-q"]
-    assert "--include=src/deploydesk/*" in commands[3]
-    assert commands[4][3:] == [
-        "run", "--source=improvement_loop", "-m", "pytest", "-q",
-        "improvement_loop/tests",
-    ]
-    assert "--include=improvement_loop/*" in commands[5]
-    assert "--omit=improvement_loop/tests/*" in commands[5]
-    assert len(coverage_files) == 4
+    assert "improvement_loop" in commands[1]
+    assert "prompt_loop" in commands[1]
+    assert [command[2] for command in commands[2:]] == ["coverage"] * 2
+    assert commands[2][3:] == ["run", "--source=src,prompt_loop", "-m", "pytest", "-q"]
+    assert "--include=src/deploydesk/*,prompt_loop/*" in commands[3]
+    assert "--omit=prompt_loop/tests/*" in commands[3]
+    assert len(coverage_files) == 2
     assert len(set(coverage_files)) == 1
     assert not Path(coverage_files[0]).is_relative_to(ROOT)
 

@@ -34,8 +34,6 @@ jobs:
           sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps
       - name: Run quality gate
         run: make check
-      - name: Run self-improvement loop gate
-        run: make improvement-check
 
   secrets:
     runs-on: ubuntu-24.04

@@ -400,9 +400,11 @@ def test_review_prompt_contains_complete_evidence_and_draft() -> None:
 
 
 def _reviewer_callers(project_root: Path) -> list[str]:
-    """Find reviewer imports and named calls in both packages, excluding their tests."""
+    """Find reviewer imports and named calls in all three packages, excluding their tests."""
 
-    source_roots = (project_root / "src", project_root / "improvement_loop")
+    source_roots = (
+        project_root / "src", project_root / "improvement_loop", project_root / "prompt_loop",
+    )
     reviewer = project_root / "src/deploydesk/reviewer.py"
     callers: list[str] = []
     for source in source_roots:
@@ -430,15 +432,16 @@ def _reviewer_callers(project_root: Path) -> list[str]:
     "import deploydesk.reviewer", "from deploydesk.reviewer import review_answer",
     "from deploydesk import reviewer", "reviewer.review_answer()",
 ])
+@pytest.mark.parametrize("package", ["improvement_loop", "prompt_loop"])
 def test_review_caller_scan_checks_loop_subpackages_and_same_named_files(
-    tmp_path: Path, statement: str,
+    tmp_path: Path, statement: str, package: str,
 ) -> None:
     """A loop subpackage's reviewer.py cannot hide a reviewer import or named call."""
 
-    caller = tmp_path / "improvement_loop/subpackage/reviewer.py"
+    caller = tmp_path / package / "subpackage" / "reviewer.py"
     caller.parent.mkdir(parents=True)
     caller.write_text(statement, encoding="utf-8")
-    tests_dir = tmp_path / "improvement_loop/tests"
+    tests_dir = tmp_path / package / "tests"
     tests_dir.mkdir()
     (tests_dir / "test_reviewer.py").write_text(statement, encoding="utf-8")
     assert _reviewer_callers(tmp_path) == [str(caller)]

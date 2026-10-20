@@ -27,8 +27,8 @@ def test_pyproject_configures_dev_quality_tools() -> None:
     assert pyproject["project"]["optional-dependencies"]["mcp"] == ["mcp==2.2.0"]
 
     assert pyproject["tool"]["ruff"]["target-version"] == "py312"
-    assert pyproject["tool"]["mypy"]["files"] == ["src", "improvement_loop"]
-    assert pyproject["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests"]
+    assert pyproject["tool"]["mypy"]["files"] == ["src", "improvement_loop", "prompt_loop"]
+    assert pyproject["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests", "prompt_loop/tests"]
     assert pyproject["tool"]["pytest"]["ini_options"]["addopts"] == "-q"
 
 
@@ -55,6 +55,8 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     # why: the loop's closed-case regression left the agentic gate; it now has its own target.
     assert "TEST_COMMAND = $(PYTHON) -m pytest -q\n" in makefile
     assert "test:\n\t$(TEST_COMMAND)\n" in makefile
+    recorder = makefile.split("record-prompts:\n", 1)[1].split("\n\n", 1)[0]
+    assert recorder == "\t$(PYTHON) -m tests.record_prompt_snapshots"
     assert "src.improve regression" not in makefile
     assert (
         "improvement-test:\n\t$(PYTHON) -m pytest -q improvement_loop/tests\n"
@@ -69,6 +71,7 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     assert "lock:\n\t$(PYTHON) -m uv lock" in makefile
     assert "lock-check:\n\t$(PYTHON) -m uv lock --check" in makefile
     assert "typecheck:\n\t$(PYTHON) -m mypy src" in makefile
+    assert "\t$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'" in makefile
     assert "diagrams:\n\t@test -d" in makefile
     assert "\t@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)" in makefile
     check_line = next(line for line in makefile.splitlines() if line.startswith("check: lock-check"))
@@ -88,9 +91,10 @@ def test_check_runs_application_tests_once_with_a_coverage_floor() -> None:
     assert 'COVERAGE_FILE="$$coverage_dir/.coverage"; export COVERAGE_FILE' in command
     assert "trap 'rm -rf \"$$coverage_dir\"' EXIT" in command
     assert command.count("-m pytest -q") == 1
-    coverage_run = "-m coverage run --source=src -m pytest -q"
+    coverage_run = "-m coverage run --source=src,prompt_loop -m pytest -q"
     coverage_report = (
-        "-m coverage report --include='src/deploydesk/*' --fail-under=98.50 --precision=2"
+        "-m coverage report --include='src/deploydesk/*,prompt_loop/*' "
+        "--omit='prompt_loop/tests/*' --fail-under=98.50 --precision=2"
     )
     assert coverage_run in command
     assert coverage_report in command
@@ -143,7 +147,6 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
         'run: python -m pip install -e ".[dev]"',
         "run: |",
         "run: make check",
-        "run: make improvement-check",
     ]
     install_commands = workflow.split("        run: |\n", 1)[1].split("\n      - ", 1)[0]
     assert [line.strip() for line in install_commands.splitlines()] == [

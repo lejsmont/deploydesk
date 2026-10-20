@@ -259,14 +259,16 @@ def test_no_scoring_path_imports_sheet_or_accepts_decisions(tmp_path: Path) -> N
     for loader in (load_cases, _load_adjudication_cases, load_case_results):
         with pytest.raises(ValueError):
             loader(decisions)
-    for path in list((ROOT / "src/deploydesk").rglob("*.py")) + list((ROOT / "improvement_loop").rglob("*.py")):
-        if path.name == "review_sheet.py":
-            continue
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.ImportFrom):
-                assert "review_sheet" not in (node.module or ""), path
-            elif isinstance(node, ast.Import):
-                assert all("review_sheet" not in alias.name for alias in node.names), path
+    for package in ("src/deploydesk", "improvement_loop", "prompt_loop"):
+        source = ROOT / package
+        for path in source.rglob("*.py"):
+            if path.name == "review_sheet.py" or "tests" in path.relative_to(source).parts:
+                continue
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.ImportFrom):
+                    assert "review_sheet" not in (node.module or ""), path
+                elif isinstance(node, ast.Import):
+                    assert all("review_sheet" not in alias.name for alias in node.names), path
 
 
 def test_generated_sheets_and_artifacts_are_ignored_but_human_decisions_are_not() -> None:
@@ -312,13 +314,19 @@ def test_browser_missing_install_reports_setup_before_launch(
         test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path)
 
 
+@pytest.mark.parametrize("package", ["improvement_loop", "prompt_loop"])
 def test_import_scan_reports_loop_subpackage_import(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, package: str,
 ) -> None:
     """Loop subpackages must not escape the check that scorers avoid the sheet reader."""
     monkeypatch.setattr(f"{__name__}.ROOT", tmp_path)
-    module = tmp_path / "improvement_loop/nested/scorer.py"
+    statement = "from deploydesk.offline.review_sheet import load_review_decisions\n"
+    test_module = tmp_path / package / "tests" / "nested" / "scorer.py"
+    test_module.parent.mkdir(parents=True)
+    test_module.write_text(statement)
+    test_no_scoring_path_imports_sheet_or_accepts_decisions(tmp_path)
+    module = tmp_path / package / "nested" / "scorer.py"
     module.parent.mkdir(parents=True)
-    module.write_text("from deploydesk.offline.review_sheet import load_review_decisions\n")
+    module.write_text(statement)
     with pytest.raises(AssertionError, match="scorer.py"):
         test_no_scoring_path_imports_sheet_or_accepts_decisions(tmp_path)

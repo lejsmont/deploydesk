@@ -6,12 +6,15 @@
   Makefile/pyproject (and `docs/running.md`) rather than fabricating an invocation — or say so.
 - Canonical layout: `src/deploydesk/` (request code, shared helpers, and `offline/` commands) ·
   `src/*.py` (stable command shims) · `tests/` mirroring `src/` (pytest) ·
-  `improvement_loop/` (the offline self-improvement loop as its own top-level package: its modules,
-  `tests/`, and `data/loop/` + `data/proposals/` + `data/regression_cases.jsonl`) ·
+  `improvement_loop/` (the coding-agent loop, parked: CI doesn't run it and no test keeps it
+  working; its modules, `tests/`, and `data/loop/` + `data/proposals/` +
+  `data/regression_cases.jsonl`) · `prompt_loop/` (the prompt loop, which may edit only the
+  prompt files: its modules and `tests/`) ·
   `evals/datasets/*.jsonl` + `evals/reports/` · `dev/` (skills, milestones, prompts/,
   review_tools/, reviews/) ·
   `docs/` (ARCHITECTURE.md, adr/, threat-model.md).
-  `deploydesk` never imports `improvement_loop`; the loop reuses `deploydesk`. See ADR-0028.
+  `deploydesk` never imports `improvement_loop` or `prompt_loop`; both loops reuse `deploydesk`,
+  and `prompt_loop` never imports `improvement_loop`. See ADR-0028 and ADR-0043.
 - `AGENTS.md` — single source of truth (architecture, standards, review checklist).
   Tool-specific agent files (e.g. `CLAUDE.md`) stay thin: import this file and add only
   their tool-specific role. Never duplicate AGENTS.md content into them.
@@ -25,7 +28,7 @@
 Python project. Canonical commands are Makefile targets (backed by pyproject config);
 they live here, never in tool-specific agent files.
 - `make check` — the quality gate: Python lock check + lint (**ruff**) + type-check (**mypy**) + tests (**pytest**)
-  with a 98.50% floor on application statement coverage + diagrams.
+  with a 98.50% floor on statement coverage of `src/deploydesk/` and `prompt_loop/` + diagrams.
 - `make test` · `make lint` · `make typecheck` · `make diagrams` — the individual steps.
 - `make lock` updates `uv.lock`; `make lock-check` checks it against `pyproject.toml`.
 - `make secrets-scan` scans every commit on every local branch and tag; `make history-scan` runs it and lists committed `.env*`, `*.log`, large blobs, and `evals/results/` paths.
@@ -132,7 +135,8 @@ extensions or the integrated terminal. Do not switch IDEs casually.
 
 ## Plain language (every file)
 Binds everything written here: `README.md`, `docs/`, `dev/`, `AGENTS.md`, `LEARNINGS.md`, and
-every docstring and comment in `src/`, `improvement_loop/` and `tests/`. No file is exempt.
+every docstring and comment in `src/`, `improvement_loop/`, `prompt_loop/` and `tests/`. No file
+is exempt.
 - Write for a reader who may be meeting the subject for the first time: new to this project,
   and possibly new to the field too (C4, embeddings, MCP). Explain each term of the field in the
   sentence that first uses it. Assume zero patience.
@@ -199,8 +203,9 @@ adds/removes/renames a module, changes a cross-module interaction, or changes a 
 function's signature/contract — update the module map, the affected flow, and the worked
 example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
 that touches none of these leaves the doc untouched; never record a no-op update.
-Until the self-improvement loop finishes its first full run, ARCHITECTURE leaves out
-`improvement_loop/` and the offline judge. The judge's files are `src/deploydesk/offline/judge.py`,
+While the coding-agent loop is parked, ARCHITECTURE leaves out `improvement_loop/`. Until the
+prompt loop's first proof run from `docs/running.md` alone, it also leaves out `prompt_loop/` and
+the offline judge; both enter ARCHITECTURE after that run. The judge's files are `src/deploydesk/offline/judge.py`,
 `validation.py` and `cited_chunks.py`, with `src/judge.py` and `src/validate.py`. Changes to
 those files don't need an ARCHITECTURE update.
 Likewise update `docs/running.md` in the *same change* when a task adds/removes/renames a

@@ -1,6 +1,6 @@
 # Milestone 09 — Ring 7: A loop that improves the prompt files, run from the guide
 
-**Ring / deliverable:** Ring 7 — an improvement loop that edits DeployDesk's prompt files, with a person approving twice. DeployDesk answers questions. The judge grades every answer and writes one reason for its verdicts. Code groups the failures. A second model, the **proposer**, suggests exact edits to the prompt files. Code checks every edit. On a review page, the person decides whether each flagged problem is real and whether each edit is right. Each approved edit is retested on its own, and the person accepts or rejects the result. A **history file** keeps the old and new text of every change, so any change can be read back, reverted, or shown on a page later. Answers come from a question-only eval run on the person's machine, or from the service's own request logs through a new log reader, with a small question sender to produce traffic. The coding-agent loop in `improvement_loop/` is parked openly. Every step is one `make` command, documented in `docs/running.md`, and a person who has never seen the repository can run it from the guide alone.
+**Ring / deliverable:** Ring 7 — an improvement loop that edits DeployDesk's prompt files, with a person deciding at three points. DeployDesk answers questions. The judge grades every answer and writes one reason for its verdicts. Code groups the failures. On a first review page, the person decides whether each failure is real. A second model, the **proposer**, suggests exact edits to the prompt files for the real failures only. Code checks every edit. On a second page, the person decides whether each edit is right. Each approved edit is retested on its own, and the person accepts or rejects the result. A **history file** keeps the old and new text of every change, so any change can be read back, reverted, or shown on a page later. Answers come from a question-only eval run on the person's machine, or from the service's own request logs through a new log reader, with a small question sender to produce traffic. The coding-agent loop in `improvement_loop/` is parked openly. Every step is one `make` command, documented in `docs/running.md`, and a person who has never seen the repository can run it from the guide alone.
 
 **What this ring is trying to find out.**
 
@@ -23,14 +23,14 @@ The proof run in T13 is where that is checked rather than assumed.
 - **The proof run passes.** A person follows `docs/running.md` alone, from a clean checkout, and takes one failure from saved answers to an accepted or rejected prompt change. A rejected change counts. The dated report says which steps needed help, and each such step was fixed and run again.
 - **The judge grades saved answers with no answer key.** Its handoff decision is compared with DeployDesk's own, and its prompt text is unchanged, asserted by the existing snapshot.
 - **Every suggested edit is checked by code before anyone reviews it.** An edit to a file outside the allowed list, an edit whose old text doesn't match exactly once, an edit that changes the set of placeholders, and an edit whose new text contains a prompt marker are each refused — each check seen failing.
-- **Review choices reach data only through code that checks them.** Every choice starts blank. The judge's false-alarm count over the last 20 flagged answers is on the page.
+- **Review choices reach data only through code that checks them.** Every choice starts blank. The judge's false-alarm count over the last 20 "is this problem real?" answers is on page 1. The proposer never sees a failure the person marked not real.
 - **Each retest applies exactly one edit** and passes or fails against the rule agreed at kickoff, written down before the first paid retest.
 - **The history file is complete.** Rows are only added. A test replays the history from the starting prompt files and reproduces every allowed prompt file byte for byte, seen failing when a prompt file is changed without a row.
 - **The log reader works on real lines.** Lines captured from a real Docker container and from a real Cloud Logging export become saved answers of the same shape as the question-only eval writes.
 - **The coding-agent loop is parked.** CI runs no loop step, and `make check` still fails if any `deploydesk` module imports `improvement_loop` or `prompt_loop`.
 - `make check` green locally and in CI on the tagged commit.
 
-**Fourteen decisions I pre-made (override at kickoff — you arbitrate):** agreed as written on 2026-10-19.
+**Fourteen decisions I pre-made (override at kickoff — you arbitrate):** agreed as written on 2026-10-19. On 2026-10-20 the person changed decisions 7 and 8. Page 1 now comes before the proposer, so the proposer writes only for failures the person marked real.
 
 1. **Park the coding-agent loop; don't delete it.** The CI step "Run self-improvement loop gate" leaves `.github/workflows/ci.yml`. `make improvement-check` stays as a target anyone may run, with no promise that it passes. `AGENTS.md` marks `improvement_loop/` as parked, and the `docs/running.md` sections for it say so at the top. `milestone-07-close-the-loop.md` gets one header line. **ADR-0043** records the parking together with the new design, superseding ADR-0024, ADR-0025 and the CI-gate part of ADR-0028.
 
@@ -44,9 +44,9 @@ The proof run in T13 is where that is checked rather than assumed.
 
 6. **What the loop may edit is a reviewed list in code.** First version: `answer_draft.txt`, `answer_repair.txt`, `answer_revision.txt`, `reviewer.txt`, and only a file that at least one target answer actually used, read from that answer's call counts by purpose. Never: `judge.txt`, `judge_repair.txt`, `summary.txt`, `loop_meaning.txt`, the proposer's own `proposer.txt`, any question set, any answer key, any regression case, any scoring code. A suggestion that needs anything else — a search setting, a fixture, a policy document — is saved as a **flag** for the person, never applied.
 
-7. **One edit per shared cause, and every failure accounted for.** Code groups failures by kind (missed handoff, unneeded handoff, passages don't support the answer, look-ups don't support the answer), then by topic wherever the question has a tag in `evals/datasets/question_categories_v1.jsonl`. An answer with two kinds of failure belongs to both groups. A log answer gets its question's tags through the question sender's receipt; one with no receipt is grouped by kind only. A handoff that code made, with any reason other than `model_chosen`, is no target for a prompt edit; it is saved as a flag naming its reason. The proposer splits each group by cause and returns one edit per cause, each naming its target questions. Every failure in the group must appear in exactly one edit's targets or in a "not addressed" list with a reason; code refuses a reply that leaves one out.
+7. **One edit per shared cause, and every failure accounted for.** Code groups failures first by kind: missed handoff, unneeded handoff, passages don't support the answer, look-ups don't support the answer. Then it groups them by topic, wherever the question has a tag in `evals/datasets/question_categories_v1.jsonl`. An answer with two kinds of failure belongs to both groups. A log answer gets its question's tags through the question sender's receipt. Code groups a log answer with no receipt by kind only. A handoff that code made, with any reason other than `model_chosen`, is no target for a prompt edit. Code saves it as a flag naming its reason. The proposer receives only the grouped failures the person marked real on page 1. It splits each group by cause and returns one edit per cause, each naming its target questions. Every failure it received must appear in exactly one edit's targets, or in a "not addressed" list with a reason. Code refuses a reply that leaves one out.
 
-8. **Two review pages on a local server.** `make loop-review` serves on `127.0.0.1` only, with a random token in the address, using the FastAPI and Uvicorn the project already has. Page 1 asks "is this problem real?" for each flagged answer and "is this fix right?" for each edit. Page 2 shows a retest's before and after. Every choice starts blank (LEARNINGS, 2026-10-15). **ADR-0045** records the design.
+8. **Three review pages on a local server.** `make loop-review` serves on `127.0.0.1` only, with a random token in the address, using the FastAPI and Uvicorn the project already has. Page 1 asks "is this problem real?" for each failure the judge found. It comes before the proposer runs, so no paid call goes to a false alarm. Page 2 asks "is this fix right?" for each suggested edit. Page 3 shows a retest's before and after. Every choice starts blank (LEARNINGS, 2026-10-15). **ADR-0045** records the design.
 
 9. **One approved edit per retest, both sides measured when they run.** Target and held-out questions are answered on the unchanged prompts and again with the edit applied, the same number of times each, and the judge grades both. The 53 are answered once with the edit and scored by the existing code checks; their before-run is reused only when it has the same `prompt_version` and came from a clean tree. A question in the 53 that newly fails is answered once more before it counts. A retest measures the base commit plus exactly one recorded edit, and its run files name both, so the tree it ran on can be rebuilt. Published reference figures still come only from committed trees.
 
@@ -68,7 +68,7 @@ The proof run in T13 is where that is checked rather than assumed.
   1. more than half of its target questions are fixed;
   2. no held-out question goes from passing in at least 2 of 3 answers to at most 1 of 3;
   3. no question of the 53 that passed in the before-run fails twice with the edit.
-- **[agreed 2026-10-19]** A target that already passes in at least 2 of 3 answers before the edit is reported as "not reproduced" and left out of rule 1. If no target reproduces, the retest gives no verdict, and page 2 offers only reject, or keep for a later run.
+- **[agreed 2026-10-19]** A target that already passes in at least 2 of 3 answers before the edit is reported as "not reproduced" and left out of rule 1. If no target reproduces, the retest gives no verdict, and page 3 offers only reject, or keep for a later run.
 - **[agreed 2026-10-19]** Edit size: one edit adds at most 300 characters, counted as the new text's length minus the old text's. No allowed prompt file grows more than 600 characters past its `baseline` row. The plan's first numbers, 600 per edit and 125% per file, contradicted each other. `answer_draft.txt` is 678 characters, so 125% would have allowed only 169 more in total. With these limits it may reach 1,278.
 - **[agreed 2026-10-19]** Fix the judge when more than 2 of the last 20 "is this problem real?" answers were "no". The count only includes decisions made under the current judge model and judge prompt, so it restarts after either changes. With fewer than 20 decisions, it covers all of them.
 - **[agreed 2026-10-19]** Models: the judge and the proposer both use Anthropic `claude-opus-5-5`, set once in `.env`. The answer model stays `claude-sonnet-5`.
@@ -109,8 +109,10 @@ The proof run in T13 is where that is checked rather than assumed.
     - Agreed 2026-10-19: `make record-prompts` runs only `tests.record_prompt_snapshots`. It stops calling the parked loop's recorder, because T7 and T11 run it after every edit, and parked code must not be able to stop them. The parked loop's saved prompt copy may go out of date; whoever restarts that loop records it again.
   - Done when (each asserted):
     - [ ] the CI workflow has no step running `make improvement-check`, and a CI run on the branch passes
-    - [ ] the no-import test fails on a planted `import prompt_loop` in a `deploydesk` module and on a planted `import improvement_loop` in `prompt_loop`, each seen failing, then passes once they are removed
-    - [ ] `make check` runs `prompt_loop`'s lint, type check and tests, seen failing on a planted type error in it
+    - [x] the no-import test fails on a planted `import prompt_loop` in a `deploydesk` module and on a planted `import improvement_loop` in `prompt_loop`, each seen failing, then passes once they are removed
+      - Evidence, Codex on 2026-10-19 with `make check`: `test_no_agent_module_imports_prompt_loop` failed with `deploydesk must not import prompt_loop: ['src/deploydesk/__init__.py']`. `test_no_prompt_loop_module_imports_improvement_loop` failed with `prompt_loop must not import improvement_loop: ['prompt_loop/__init__.py']`. Both passed after removal; `make check` exit 0 on 2026-10-20.
+    - [x] `make check` runs `prompt_loop`'s lint, type check and tests, seen failing on a planted type error in it
+      - Evidence, Codex on 2026-10-19: `make check` stopped at `make typecheck` with `prompt_loop/__init__.py:7: error: Incompatible types in assignment [assignment]`. Lint covers it through `ruff check .`, and tests through `testpaths`.
     - [ ] ADR-0043 committed, with three worked examples in the template's sections
     - [ ] committed
 
@@ -236,9 +238,9 @@ The proof run in T13 is where that is checked rather than assumed.
   - Why: decision 10, and the person's requirement that old and new values live in the record itself, not only in Git, so the history can be shown on a page later.
   - Locked:
     - `prompt_loop/data/history.jsonl`, written only by `prompt_loop` code, rows only added.
-    - Row kinds: `baseline` (one per allowed prompt file, full text), `suggested`, `refused`, `problem_decision`, `fix_decision`, `applied`, `retested`, `accepted`, `rejected`, `reverted`, `outside_edit`, `deployed`.
+    - Row kinds: `baseline` (one per allowed prompt file, full text), `suggested`, `refused`, `problem_decision`, `fix_decision`, `applied`, `retested`, `accepted`, `rejected`, `deferred`, `reverted`, `outside_edit`, `deployed`.
     - Every row has a number, a date, a `change_id` where it belongs to a change, and the SHA-256 of all rows before it.
-    - The replay test starts from the `baseline` rows and applies `applied`, `reverted` and `outside_edit` rows in order. A `rejected` row undoes its change's `applied` edit. So an edit under retest and an accepted edit both replay. The result must equal each allowed prompt file byte for byte, and it runs in `make check`.
+    - The replay test starts from the `baseline` rows and applies `applied`, `reverted` and `outside_edit` rows in order. A `rejected` or `deferred` row undoes its change's `applied` edit. So an edit under retest and an accepted edit both replay. The result must equal each allowed prompt file byte for byte, and it runs in `make check`.
     - `make loop-revert CHANGE=<id>` checks the file still holds the change's new text exactly once, writes the old text back, adds a row, re-records the prompt snapshots, and prints the commit command.
     - `make loop-record-edit FILE=<prompt file>` records a prompt edit made outside the loop as an `outside_edit` row.
     - `make loop-history` prints the changes, newest first.
@@ -263,7 +265,7 @@ The proof run in T13 is where that is checked rather than assumed.
       - the set of placeholder names is the same before and after;
       - the new text contains none of the prompt markers the renderer escapes;
       - the size limits agreed at kickoff hold;
-      - every failure in the group is targeted or listed as not addressed, exactly once.
+      - every failure the proposer received is targeted or listed as not addressed, exactly once.
     - A refused edit gets a `refused` row with the check that refused it. A suggestion naming anything outside the allowed list is saved as a flag.
   - Done when (each asserted):
     - [ ] each check refuses a stand-in edit that breaks it — one test per check, each seen failing with that check removed
@@ -273,63 +275,71 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] a held-out question never reaches a group, including one read from a log with no receipt, seen failing with the filter removed
     - [ ] committed
 
-- [ ] **T9 — The proposer**
-  - Tool: Codex · reviewer: Claude Code · you for the paid run.
-  - Why: the one model call that writes the fix.
-  - Locked:
-    - `make loop-propose` sends one model call per group, using the proposer settings, through the existing provider registry.
-    - Its prompt is `src/deploydesk/prompts/proposer.txt`, beside every other model call's prompt, as `loop_meaning.txt` already is. The existing render function fills it, escaping every value by default. It joins the prompt inventory, the recorded snapshots and the prompt-safety scan, and the call-site test reads `prompt_loop/`.
-    - It sees, for each failure in the group, the question, the answer, the passage text, the look-up results and the judge's reason, plus the current text of each allowed prompt file the group's answers used.
-    - It also sees every earlier edit the person rejected for the same target questions, with the person's reasons.
-    - It returns JSON: `edits: [{file, old_text, new_text, reason, targets}]` and `not_addressed: [{question, reason}]`. An unreadable reply gets one repair call, then the group is recorded as failed, with no edit.
-    - Every edit goes through T8's checks and is recorded as `suggested` or `refused`.
-    - Paid: prints the estimate, runs only with `CONFIRM=1`.
-  - Done when (each asserted):
-    - [ ] a stand-in proposer that suggests editing `judge.txt` gets the edit refused, with a `refused` row
-    - [ ] a stand-in proposer that leaves one failure out of both lists gets its reply refused
-    - [ ] a passage containing an instruction and every prompt marker reaches the proposer escaped — one test per marker, seen failing with escaping removed
-    - [ ] a model call added in `prompt_loop/` with no prompt in the inventory fails the call-site test, seen failing
-    - [ ] a rejected edit's reason reaches the proposer's next prompt for the same targets
-    - [ ] committed
-
-- [ ] **T10 — The review server and page 1**
+- [ ] **T9 — The review server and page 1**
   - Tool: Codex for the server and page · Claude Code writes ADR-0045, the threat-model lines and the page text; Codex reviews the wording.
-  - Why: decision 8. A person reviews saved model output on a browser page, never by editing a data file.
+  - Why: decision 8. The person decides which failures are real before the proposer runs, so no paid call goes to a false alarm. A person reviews saved model output on a browser page, never by editing a data file.
   - Locked:
-    - `make loop-review` starts the server on `127.0.0.1` with a random token in the address and opens the browser. It refuses a request without the token.
-    - **For each flagged answer:** the question, the answer, every passage found with the cited ones marked, the look-up results, the judge's reason, and "is this problem real?" — yes or no.
-    - **For each edit:** the old and new text side by side, the target questions, the not-addressed list with reasons, and "is this fix right?" — approve or reject, with an optional reason.
-    - Every choice starts blank. Each choice is saved as soon as it is made, after checks: a known id, an allowed value, and an unchanged input file hash. Leaving and returning continues the work.
-    - An edit can be approved only when at least one of its targets is marked real. Targets marked not real leave the edit's targets before the retest.
-    - The page shows the false-alarm count over the last 20 "is this problem real?" answers made under the current judge model and prompt, and says plainly when the rule says to fix the judge.
-    - **ADR-0045** with three worked examples: a review completed in one sitting; a review continued after closing the browser; a request without the token, or a choice for an unknown id, refused. `docs/threat-model.md` gains the server's lines.
+    - `make loop-review` starts the server on `127.0.0.1` with a random token in the address. It opens the browser on the review that is waiting: page 1 after `make loop-judge`, page 2 after `make loop-propose`. It refuses a request without the token.
+    - **Page 1, for each failure that grouping kept:** the question, the answer, every passage found with the cited ones marked, the look-up results and the judge's reason. The person answers "is this problem real?" — yes or no. Grouping leaves out held-out questions, answers from an older prompt or another model, and flags. So page 1 asks only about failures the proposer could receive.
+    - Page 1 also lists the flags that grouping saved, such as a handoff that code made, each with its reason. A flag takes no choice.
+    - Every choice starts blank. The server saves each choice as soon as the person makes it. First it checks that the id is known, the value is allowed, and the input file's hash is unchanged. Leaving and returning continues the work.
+    - Page 1 shows the false-alarm count over the last 20 "is this problem real?" answers made under the current judge model and prompt. It says plainly when the rule says to fix the judge.
+    - **ADR-0045** has three worked examples. The first is a review completed in one sitting. The second is a review continued after closing the browser. The third is a refused request: one without the token, or a choice for an unknown id. `docs/threat-model.md` gains the server's lines.
   - Done when (each asserted):
     - [ ] a request without the token is refused, and the server listens only on `127.0.0.1`
     - [ ] a choice for an unknown id, and a choice after the input file changed, are each refused
     - [ ] no choice is selected when a card first opens
-    - [ ] approving an edit whose targets are all marked not real is refused
     - [ ] closing the browser loses no saved choice
     - [ ] with 3 "no" answers among the last 20, the page shows the fix-the-judge message; with 2 it doesn't
     - [ ] committed
 
-- [ ] **T11 — The retest and page 2**
+- [ ] **T10 — The proposer and page 2**
+  - Tool: Codex · reviewer: Claude Code · you for the paid run · Claude Code writes the page text; Codex reviews the wording.
+  - Why: the one model call that writes the fix, and the person's check of each fix before any paid retest.
+  - Locked:
+    - `make loop-propose` refuses to start while any failure on page 1 has no "is this problem real?" answer. It counts only those failures, not flags or the failures grouping left out, and says how many are left.
+    - It sends one model call per group, plus at most one repair call, using the proposer settings, through the existing provider registry. It sends only the failures the person marked real. A group with none marked real gets no call.
+    - Its prompt is `src/deploydesk/prompts/proposer.txt`, beside every other model call's prompt, as `loop_meaning.txt` already is. The existing render function fills it, escaping every value by default. It joins the prompt inventory, the recorded snapshots and the prompt-safety scan, and the call-site test reads `prompt_loop/`.
+    - It sees, for each failure marked real in the group, the question, the answer, the passage text, the look-up results and the judge's reason. It also sees the current text of each allowed prompt file the group's answers used.
+    - It also sees every earlier edit the person rejected for the same target questions, with the person's reasons.
+    - It returns JSON: `edits: [{file, old_text, new_text, reason, targets}]` and `not_addressed: [{question, reason}]`. An unreadable reply gets one repair call. If that reply is unreadable too, code records the group as failed, with no edit.
+    - Code runs T8's checks on every edit, and records it as `suggested` or `refused`.
+    - **Page 2, for each suggested edit:** the old and new text side by side, and each target with its failure and the judge's reason. It also shows the not-addressed list with reasons. The person answers "is this fix right?" — approve or reject, with an optional reason.
+    - Page 2 runs on T9's server, which checks each choice the same way.
+    - Page 2 also lists the refused edits and the flags the proposer's reply produced, each with the check or reason. They take no choice.
+    - Paid: prints the estimate, runs only with `CONFIRM=1`.
+  - Done when (each asserted):
+    - [ ] a failure marked not real never reaches the proposer's prompt, seen failing with that filter removed
+    - [ ] with one failure still unanswered on page 1, `make loop-propose` refuses and names the count
+    - [ ] a group with no failure marked real gets no model call
+    - [ ] a stand-in proposer that suggests editing `judge.txt` gets the edit refused, with a `refused` row
+    - [ ] a stand-in proposer that leaves one real failure out of both lists gets its reply refused
+    - [ ] a passage containing an instruction and every prompt marker reaches the proposer escaped — one test per marker, seen failing with escaping removed
+    - [ ] a model call added in `prompt_loop/` with no prompt in the inventory fails the call-site test, seen failing
+    - [ ] a rejected edit's reason reaches the proposer's next prompt for the same targets
+    - [ ] no choice is selected when an edit's card first opens on page 2
+    - [ ] committed
+
+- [ ] **T11 — The retest and page 3**
   - Tool: Codex · reviewer: Claude Code · you for every paid run.
   - Why: decision 9. One edit per retest, or the result belongs to neither edit.
   - Locked:
-    - `make loop-retest` picks the next approved edit that has no retest yet. It refuses to start when the working tree has changes outside the loop's working files.
-    - **Before** the edit: it answers the targets and held-out questions the agreed number of times and judges them; it reuses or runs the 53's before-run.
-    - **With** the edit: it applies the edit, writes an `applied` row, re-records the prompt snapshots, and runs `make check`. Then it answers the targets and held-out questions the same number of times and judges them, answers the 53 once, scores them with the code checks, and answers any newly failing question once more.
+    - `make loop-retest` picks the next approved edit that has no retest yet, or whose newest row is `deferred`. It refuses to start when the working tree has changes outside the loop's working files.
+    - **Before** the edit: it answers the targets and held-out questions the agreed number of times, and the judge grades them. It reuses or runs the 53's before-run.
+    - **With** the edit: it applies the edit, writes an `applied` row, re-records the prompt snapshots, and runs `make check`.
+    - Then it answers the targets and held-out questions the same number of times, and the judge grades them. It answers the 53 once, and code checks score them. It answers any newly failing question once more.
     - It applies the acceptance rule and writes a `retested` row with the numbers, the cost, the base commit and the change id.
-    - `make loop-result` opens page 2: before and after for each target, the held-out questions and the 53, with the rule's verdict.
-    - Page 2 marks each question of the 53 whose answer key a person judged wrong, so a change there isn't shown as a fix. It reads them from the review decisions `make category-rates` reads.
-    - Page 2 also shows, before and after the edit, how many replies were cut off at the limit and how many needed the larger retry.
-    - **Accept** writes an `accepted` row and prints the commit command, with the change id in the message. **Reject** restores the prompt file and the snapshots, then writes a `rejected` row with the person's reason.
+    - `make loop-result` opens page 3: before and after for each target, the held-out questions and the 53, with the rule's verdict.
+    - Page 3 marks each question of the 53 whose answer key a person judged wrong, so a change there isn't shown as a fix. It reads them from the review decisions `make category-rates` reads.
+    - Page 3 also counts, before and after the edit, the replies cut off at the limit and the replies that needed the larger retry.
+    - **Accept** writes an `accepted` row and prints the commit command, with the change id in the message. **Reject** restores the prompt file and the snapshots, then writes a `rejected` row with the person's reason. **Keep for a later run**, offered only when the retest gives no verdict, restores them the same way. It writes a `deferred` row and leaves the edit approved. The earlier `retested` row stays.
     - Paid: prints the estimate (about $2–3 per edit at the agreed repeats) and runs only with `CONFIRM=1`.
     - `make loop-next` reads the history file and the newest output of each step, and prints where the loop stands and the exact next command.
   - Done when (each asserted):
     - [ ] every snapshot row that changed differs only by the edit: putting the old text back in each changed rendered prompt gives the recorded row
-    - [ ] with stand-in models, a result that meets the rule is marked passed and one that breaks rule 3 is marked failed — one test per rule, using the two names ADR-0043 gives
+    - [ ] with stand-in models, a result that meets the rule is marked passed, and one that breaks rule 3 is marked failed. Each rule has its own test, and two of them use the names ADR-0043 gives.
     - [ ] a retest where no target reproduces gives no verdict
+    - [ ] an edit kept for a later run is picked again by the next `make loop-retest`, and its earlier `retested` row stays
     - [ ] the retest refuses to start with an unrelated change in the working tree
     - [ ] after a reject, the prompt file and the snapshots are byte-identical to before the retest
     - [ ] for each stage of the loop, a test sets up that state and `make loop-next` prints the right next command
@@ -360,9 +370,10 @@ The proof run in T13 is where that is checked rather than assumed.
       2. start the named Docker container;
       3. send the 12 working questions with `make loop-send`;
       4. read them back with `make loop-read-logs SOURCE=docker`;
-      5. `make loop-judge`, then `make loop-propose`, then `make loop-review`;
-      6. retest at least one approved edit with `make loop-retest`, then decide on page 2;
-      7. commit the history file, and the edit if accepted.
+      5. `make loop-judge`, then `make loop-review` to mark which failures are real on page 1;
+      6. `make loop-propose`, then `make loop-review` again to approve or reject each edit on page 2;
+      7. retest at least one approved edit with `make loop-retest`, then decide on page 3;
+      8. commit the history file, and the edit if accepted.
     - **Cloud Run once:** start the database, deploy this ring's image, send 3 questions to it with `make loop-send`, read them back with `make loop-read-logs SOURCE=cloudrun`, and stop the database, each as the guide says. That export becomes the Cloud Run test fixture.
     - **If the judge flags nothing,** answer the working set twice more. If it still flags nothing, record that and stop the run there — a run that finds no failure is a finding, not a pass.
     - **Every place the guide failed you is a finding:** fix the guide or the code, then run that step again.
@@ -404,7 +415,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - Watch: **run-to-run noise.** The same code passed 49 of 53 in one run and 50 in another. That is why the rule uses repeats and re-runs a newly failing question.
 - Watch: **prompts that keep growing.** Each fix adds a sentence; the size limits catch it, and an occasional tidying change, recorded like any other, keeps prompts readable.
 - Watch: **a bigger log line holds look-up values.** Keep `LOG_ANSWER_TEXT` on only where the loop reads.
-- Watch: **longer answers end as handoffs.** A draft cut off twice at the reply limit ends as a handoff that code makes. Three of the five defective drafts already needed the larger retry, so page 2 counts cut-off replies.
+- Watch: **longer answers end as handoffs.** A draft cut off twice at the reply limit ends as a handoff that code makes. Three of the five defective drafts already needed the larger retry, so page 3 counts cut-off replies.
 - Watch: **credit the step that decided.** Read the trace's reason before saying which model or rule made a handoff. Three answers with answer review on were credited to the answer-review model, but code made those handoffs.
 - 2026-__-__: …
 
@@ -412,10 +423,10 @@ The proof run in T13 is where that is checked rather than assumed.
 
 - **Topic groups for log answers with no receipt** wait for a classifier (Ring 9). Until then, they are grouped by kind only.
 - **The scored-results judge path keeps its same-day defect.** A second judge run on one day replaces that day's file, and `validate report` reads the day's first report. No planned step uses that path now, and `docs/running.md` keeps its once-a-day warning until the path is fixed or retired.
-- **A count of rejected edits on page 1**, beside the judge's false-alarm count, if rejected edits turn out to be common. A proposer that is often wrong needs its own fix.
+- **A count of rejected edits on page 2**, like the judge's false-alarm count on page 1, if rejected edits turn out to be common. A proposer that is often wrong needs its own fix.
 - **Trigger words, planning rules and search settings as data files** the loop may edit, each moved with its own check that behaviour stays the same. Not before the loop has measured a prompt change.
 - **A visual page over the history file.** The old and new text are in the record for exactly this.
-- **The answer review sheet on the local server**, reusing T10's server, when another review needs it.
+- **The answer review sheet on the local server**, reusing T9's server, when another review needs it.
 - **Splitting `src/deploydesk/offline/eval.py`:** T2 moves the saved-answer record out; the full split stays the first task of the ring that next changes that file a lot.
 
 ## Close checklist

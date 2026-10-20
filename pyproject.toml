@@ -54,11 +54,11 @@ markers = [
     "requires_database_url: preserve DATABASE_URL for live pgvector integration tests",
 ]
 pythonpath = ["src", "."]
-testpaths = ["tests"]
+testpaths = ["tests", "prompt_loop/tests"]
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests", "improvement_loop"]
+src = ["src", "tests", "improvement_loop", "prompt_loop"]
 target-version = "py312"
 
 [tool.ruff.lint]
@@ -66,7 +66,7 @@ ignore = ["E501"]
 select = ["B", "E", "F", "I", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["deploydesk", "improvement_loop"]
+known-first-party = ["deploydesk", "improvement_loop", "prompt_loop"]
 
 [tool.ruff.lint.per-file-ignores]
 # why: Vulture reads bare names as exemptions; Python never runs this file.
@@ -76,7 +76,7 @@ known-first-party = ["deploydesk", "improvement_loop"]
 check_untyped_defs = true
 disallow_incomplete_defs = true
 disallow_untyped_defs = true
-files = ["src", "improvement_loop"]
+files = ["src", "improvement_loop", "prompt_loop"]
 ignore_missing_imports = true
 mypy_path = ["src", "."]
 no_implicit_optional = true

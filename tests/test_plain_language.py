@@ -1,7 +1,7 @@
 """Check the plain-language rules in Markdown and Python prose, and the terms in reader documents.
 
 The category-word check reads the Markdown that `_checked_markdown()` returns, and the comments
-and docstrings in `src/`, `tests/` and `improvement_loop/`. The terms check reads the reader
+and docstrings in `src/`, `tests/`, `improvement_loop/` and `prompt_loop/`. The terms check reads the reader
 documents. Both read their lists from `AGENTS.md` § Plain language, which defines them.
 
 Markdown counts as prose, except fenced blocks, backticked spans and link targets. The terms
@@ -341,10 +341,10 @@ def _checked_markdown() -> Iterator[Path]:
     """Yield every Markdown file this check covers.
 
     Yields:
-        Repository-root docs plus everything under `docs/` and `dev/`, minus sealed records.
+        Repository-root docs and Markdown under `docs/`, `dev/`, and both loop packages, minus sealed records.
     """
 
-    owned = ("docs", "dev", "improvement_loop")
+    owned = ("docs", "dev", "improvement_loop", "prompt_loop")
     paths = [
         path
         for path in repo_markdown()
@@ -533,7 +533,7 @@ def test_every_file_names_the_concrete_thing() -> None:
     """Assert no comment, docstring, or Markdown line uses a word AGENTS.md rules out."""
 
     found: list[str] = []
-    for folder in ("src", "tests", "improvement_loop"):
+    for folder in ("src", "tests", "improvement_loop", "prompt_loop"):
         for path in sorted((PROJECT_ROOT / folder).rglob("*.py")):
             for line, prose in _python_prose(path):
                 found.extend(_offences(prose, line, path))
@@ -548,7 +548,7 @@ def test_python_prose_names_behavior_without_milestone_numbers() -> None:
     """Keep internal ring and task labels out of Python comments and docstrings."""
 
     found: list[str] = []
-    for folder in ("src", "tests", "improvement_loop"):
+    for folder in ("src", "tests", "improvement_loop", "prompt_loop"):
         for path in sorted((PROJECT_ROOT / folder).rglob("*.py")):
             for line, prose in _python_prose(path):
                 for offset, text in enumerate(prose.splitlines()):
