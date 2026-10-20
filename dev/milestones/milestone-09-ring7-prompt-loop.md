@@ -135,7 +135,7 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `make check` exit 0 locally on 2026-10-20, with 98.89% coverage and 24/24 diagrams; its tests include `tests/test_review_figures.py`. [CI run 39390608278](https://github.com/lejsmont/deploydesk/actions/runs/39390608278) on `ring7-t0a-correct-review-credit`, commit `a66bee1`: `check` and `secrets` both passed.
     - [x] committed — `a66bee1`, "T0a — Code, not answer review, made three handoffs in the review comparison"
 
-- [ ] **T1 — One command says which settings are missing**
+- [x] **T1 — One command says which settings are missing**
   - Tool: Codex · reviewer: Claude Code.
   - Why: the first easy-path property. Today the judge alone needs about ten exported settings.
   - Locked:
@@ -148,7 +148,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_check.py::test_missing_required_setting_names_it_and_exits_one` runs once for each of the 12 required settings: three models, three keys and six prices. Each run asserts the command's exit code 1 and the setting's name; `make` then reports `Error 1`. The three providers default to `anthropic`, so they aren't required. `make check` exit 0 on 2026-10-20.
     - [x] a complete `.env` passes, and the test proves no model client was created
       - Evidence: `test_complete_env_passes_without_a_model_client_or_network` replaces the model-client builders and socket connections with stubs that fail if called. It asserts exit code 0 and that no stub was called.
-    - [ ] committed
+    - [x] committed — `fb5b2c6`, "T1 — make loop-check says which settings are missing"
+      - Evidence: [CI run 39407156989](https://github.com/lejsmont/deploydesk/actions/runs/39407156989) on `ring7-t1-loop-check`, commit `fb5b2c6`: `check` and `secrets` both passed.
 
 - [ ] **T2 — One saved-answer record, with the prompt version**
   - Tool: Codex · reviewer: Claude Code.
