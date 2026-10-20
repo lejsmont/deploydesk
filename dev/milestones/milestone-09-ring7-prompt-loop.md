@@ -185,7 +185,7 @@ The proof run in T13 is where that is checked rather than assumed.
 
 ### Inputs
 
-- [ ] **T3 — The judge grades saved answers with no answer key**
+- [x] **T3 — The judge grades saved answers with no answer key**
   - Tool: Codex · reviewer: Claude Code.
   - Why: decision 4. The loop's answers have no answer key.
   - Locked:
@@ -211,7 +211,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_judge.py::test_review_cli_displays_each_verdict_and_refuses_wrong_hash`, and `test_repeated_answer_review_choices_round_trip_in_browser` in Chrome through Puppeteer.
     - [x] judge rows record the judge prompt's version, and each refusal ends in the line the guide quotes
       - Evidence: `prompt_loop/tests/test_judge.py::test_rows_record_judge_prompt_hash`, `test_judge_hash_tracks_each_file_without_changing_answer_hash`, `test_failed_verdicts_explain_retry_and_count`, `test_unexpected_error_keeps_traceback_and_completed_verdicts` and `test_make_judge_no_answers_prints_exact_refusal`. `make check` exit 0 on 2026-10-20.
-    - [ ] committed
+    - [x] committed — `53ab91c`, "T3 — The judge grades saved answers with no answer key"
+      - Evidence: [CI run 39473000271](https://github.com/lejsmont/deploydesk/actions/runs/39473000271) on `ring7-t3-loop-judge`, commit `53ab91c`: `check` and `secrets` both passed. It was the first CI run of the browser test for repeated answers.
 
 - [ ] **T2a — The judge grades `claude-sonnet-5-5` answers, then the held-out draw**
   - Tool: you, for the paid runs, the checks and the draw · Codex, for the exclusions file, its tests and the category count · Claude Code writes ADR-0045 and the report; Codex reviews them.
