@@ -116,8 +116,7 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence, Codex on 2026-10-19: `make check` stopped at `make typecheck` with `prompt_loop/__init__.py:7: error: Incompatible types in assignment [assignment]`. Lint covers it through `ruff check .`, and tests through `testpaths`.
     - [x] ADR-0043 committed, with three worked examples in the template's sections
       - Evidence: committed in `6473a5c`, with the three agreed examples and a fourth on the parked loop breaking. `tests/test_adr_structure.py` passed in that commit's CI run.
-    - [x] committed
-      - Evidence: `6473a5c` — "T0 — Park the coding-agent loop, and add the prompt_loop package".
+    - [x] committed — `6473a5c`, "T0 — Park the coding-agent loop, and add the prompt_loop package"
 
 - [ ] **T0a — Correct the record on three answers with answer review on**
   - Tool: Claude Code writes; Codex reviews the wording · no code and no paid run.
