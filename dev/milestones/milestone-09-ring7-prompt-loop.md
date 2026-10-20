@@ -118,7 +118,7 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: committed in `6473a5c`, with the three agreed examples and a fourth on the parked loop breaking. `tests/test_adr_structure.py` passed in that commit's CI run.
     - [x] committed — `6473a5c`, "T0 — Park the coding-agent loop, and add the prompt_loop package"
 
-- [ ] **T0a — Correct the record on three answers with answer review on**
+- [x] **T0a — Correct the record on three answers with answer review on**
   - Tool: Claude Code writes; Codex reviews the wording · no code and no paid run.
   - Why: a check on 2026-10-19 found that the final handoff in `fresh_01`, `fresh_04` and `fresh_14` came from code, not from either model. Each revision was cut off at the 700-token reply limit after the request's one larger retry was spent, and code turned it into a handoff. `evals/reports/2026-09-20-t12-reviewer-comparison.md`, lines 107–111, credits answer review with correcting `fresh_14`'s missed handoff, and says the other two kept unneeded handoffs.
   - Locked:
@@ -127,10 +127,13 @@ The proof run in T13 is where that is checked rather than assumed.
     - The entry adds what the check found: in 3 of the 5 defect cases checked, a revision was cut off and became a handoff. It doesn't change the decision to keep answer review off.
     - Every sentence in the README, the discovery brief, ARCHITECTURE, the threat model and `docs/running.md` that repeats the report's credit is corrected in the same change.
   - Done when (each asserted):
-    - [ ] the `LEARNINGS.md` entry committed, naming the report's lines and quoting the trace fields for each of the three answers
-    - [ ] each repeated sentence listed with its file and line and corrected, or the entry says none was found
-    - [ ] `make check` passes, including the figure check
-    - [ ] committed
+    - [x] the `LEARNINGS.md` entry committed, naming the report's lines and quoting the trace fields for each of the three answers — `a66bee1`
+      - Evidence: the entry "Code, not answer review, made three handoffs in the review comparison" names report lines 96, 107–108 and 110–111. Its table quotes `needs_escalation`, `reviews[0].verdict`, `final_decision`, `escalation_reason` and two `model_calls` fields for each of `fresh_01`, `fresh_04` and `fresh_14`.
+    - [x] each repeated sentence listed with its file and line and corrected, or the entry says none was found — `a66bee1`
+      - Evidence: the entry lists `docs/discovery-brief.md` lines 187–188, rewritten in the same commit. It says README lines 291–295 already describe the cut-off correctly, and that ARCHITECTURE, the threat model and `docs/running.md` repeat none of the credit.
+    - [x] `make check` passes, including the figure check
+      - Evidence: `make check` exit 0 locally on 2026-10-20, with 98.89% coverage and 24/24 diagrams; its tests include `tests/test_review_figures.py`. [CI run 39390608278](https://github.com/lejsmont/deploydesk/actions/runs/39390608278) on `ring7-t0a-correct-review-credit`, commit `a66bee1`: `check` and `secrets` both passed.
+    - [x] committed — `a66bee1`, "T0a — Code, not answer review, made three handoffs in the review comparison"
 
 - [ ] **T1 — One command says which settings are missing**
   - Tool: Codex · reviewer: Claude Code.
