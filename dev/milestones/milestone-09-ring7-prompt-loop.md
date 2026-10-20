@@ -152,7 +152,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `fb5b2c6`, "T1 — make loop-check says which settings are missing"
       - Evidence: [CI run 39407156989](https://github.com/lejsmont/deploydesk/actions/runs/39407156989) on `ring7-t1-loop-check`, commit `fb5b2c6`: `check` and `secrets` both passed.
 
-- [ ] **T2 — One saved-answer record, with the prompt version**
+- [x] **T2 — One saved-answer record, with the prompt version**
   - Tool: Codex · reviewer: Claude Code.
   - Why: decisions 3 and 5. The judge, the log reader and the grouping all read the same record.
   - Locked:
@@ -180,7 +180,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `test_fresh_run_saves_unscored_evidence_without_changing_comparison` asserts the configured provider and model on every new record. `tests/offline/test_eval.py::test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost` asserts them on `product_live` rows and `""` on the free runners' rows. `test_real_old_answer_keeps_evidence_and_defaults` reads the 2026-09-20 record with both `""`.
     - [x] every id in the exclusions file exists in `fresh_adjudication.jsonl`
       - Evidence: `test_exclusions_match_report_defects_and_name_existing_questions` asserts that, and that the file lists exactly the questions in the report's "defect in any reading" rows.
-    - [ ] committed
+    - [x] committed — `518320d`, "T2 — One saved-answer record, with the prompt version and the answer model"
+      - Evidence: [CI run 39440590614](https://github.com/lejsmont/deploydesk/actions/runs/39440590614) on `ring7-t2-saved-answer`, commit `518320d`: `check` and `secrets` both passed.
 
 - [ ] **T2a — Read `claude-sonnet-5-5` answers, then draw the held-out questions**
   - Tool: you, for the settings, the paid runs, the readings and the draw · Codex, for the exclusions file's format and its tests · Claude Code writes the report; Codex reviews it.
