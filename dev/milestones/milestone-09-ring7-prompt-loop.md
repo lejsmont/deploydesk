@@ -267,6 +267,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Locked:
     - Grouping reads the newest judge file and keeps only answers with the current `prompt_version` and answer model. It leaves out held-out questions, matched by question id and by a hash of the question's text. Then it groups by kind, then topic where a tag exists.
     - A handoff whose `escalation_reason` is anything other than `model_chosen` is saved as a flag with that reason, never grouped. A reply cut off twice (`answer_truncated`) is one of these.
+    - Which prompt files an answer used comes from its trace, because a call's purpose doesn't name its file. `answer_draft.txt` ran when `model_calls.draft.application_calls` is above 0. `answer_repair.txt` ran when `model_calls.repair.application_calls` exceeds `model_calls.repair.expanded_reply_calls`: the cut-off retry also counts as `repair`, but resends the earlier prompt. `reviewer.txt` ran when `model_calls.review.application_calls` is above 0. `answer_revision.txt` ran when any `trace.reviews[].verdict` is `revise`, since its call counts as `draft`.
     - The checks on each edit:
       - the file is in the allowed list, and at least one target answer used it;
       - the old text occurs exactly once in the current file;
