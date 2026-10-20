@@ -85,7 +85,7 @@ The proof run in T13 is where that is checked rather than assumed.
 
 ### Groundwork
 
-- [ ] **T0 — Park the coding-agent loop**
+- [x] **T0 — Park the coding-agent loop**
   - Tool: Codex for CI and tests · Claude Code writes the ADR, the `AGENTS.md` and `docs/running.md` lines, and the `LEARNINGS.md` entry; Codex reviews the wording · you approve the `AGENTS.md` change.
   - Why: decision 1. A parked package that still sits in CI either breaks the build or costs follow-through work on every change to the modules it imports.
   - Locked:
@@ -108,13 +108,16 @@ The proof run in T13 is where that is checked rather than assumed.
     - Agreed 2026-10-19: the package's tests live in `prompt_loop/tests/`, as `improvement_loop/tests/` do. The `testpaths` setting in `pyproject.toml` gains that folder, and the coverage floor leaves it out.
     - Agreed 2026-10-19: `make record-prompts` runs only `tests.record_prompt_snapshots`. It stops calling the parked loop's recorder, because T7 and T11 run it after every edit, and parked code must not be able to stop them. The parked loop's saved prompt copy may go out of date; whoever restarts that loop records it again.
   - Done when (each asserted):
-    - [ ] the CI workflow has no step running `make improvement-check`, and a CI run on the branch passes
+    - [x] the CI workflow has no step running `make improvement-check`, and a CI run on the branch passes
+      - Evidence: `tests/test_tooling.py::test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request` checks the step list. [CI run 39387259890](https://github.com/lejsmont/deploydesk/actions/runs/39387259890) on `ring7-t0-park-loop`, commit `6473a5c`: `check` and `secrets` both passed.
     - [x] the no-import test fails on a planted `import prompt_loop` in a `deploydesk` module and on a planted `import improvement_loop` in `prompt_loop`, each seen failing, then passes once they are removed
       - Evidence, Codex on 2026-10-19 with `make check`: `test_no_agent_module_imports_prompt_loop` failed with `deploydesk must not import prompt_loop: ['src/deploydesk/__init__.py']`. `test_no_prompt_loop_module_imports_improvement_loop` failed with `prompt_loop must not import improvement_loop: ['prompt_loop/__init__.py']`. Both passed after removal; `make check` exit 0 on 2026-10-20.
     - [x] `make check` runs `prompt_loop`'s lint, type check and tests, seen failing on a planted type error in it
       - Evidence, Codex on 2026-10-19: `make check` stopped at `make typecheck` with `prompt_loop/__init__.py:7: error: Incompatible types in assignment [assignment]`. Lint covers it through `ruff check .`, and tests through `testpaths`.
-    - [ ] ADR-0043 committed, with three worked examples in the template's sections
-    - [ ] committed
+    - [x] ADR-0043 committed, with three worked examples in the template's sections
+      - Evidence: committed in `6473a5c`, with the three agreed examples and a fourth on the parked loop breaking. `tests/test_adr_structure.py` passed in that commit's CI run.
+    - [x] committed
+      - Evidence: `6473a5c` — "T0 — Park the coding-agent loop, and add the prompt_loop package".
 
 - [ ] **T0a — Correct the record on three answers with answer review on**
   - Tool: Claude Code writes; Codex reviews the wording · no code and no paid run.
