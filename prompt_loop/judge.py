@@ -1,0 +1,147 @@
+"""Estimate judging costs, then grade the newest saved answers only after confirmation."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+from datetime import UTC, datetime
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from deploydesk.config import project_root_from
+from deploydesk.llm import build_llm_client
+from deploydesk.offline.judge import judge_configuration, judge_saved_answer
+from deploydesk.prompting import prompt_version
+from deploydesk.schema import SavedAnswer
+
+logger = logging.getLogger(__name__)
+DEFAULT_RESULTS_DIR = project_root_from(Path(__file__)) / "evals/results/loop"
+# why: The 53 verdicts in evals/reports/2026-08-25-judge.md used 164,611 input tokens.
+# Re-measure tokens per answer with the new judge model and changed prompts; round up here.
+ESTIMATED_INPUT_TOKENS = 3106
+# why: The same 2026-08-25 judge run used 24,262 output tokens for 53 verdicts.
+# Re-measure reply length and repair calls with the new judge model; round up here.
+ESTIMATED_OUTPUT_TOKENS = 458
+
+
+def _newest_file(directory: Path, suffix: str) -> Path:
+    paths = sorted(path for path in directory.glob(f"*-{suffix}.jsonl") if path.is_file())
+    if not paths:
+        raise ValueError(f"No {suffix} file in {directory}; run make loop-{'answer' if suffix == 'answers' else 'judge'} first.")
+    return paths[-1]
+
+
+def newest_judge_file(directory: Path = DEFAULT_RESULTS_DIR) -> Path:
+    """Return the judge file with the newest timestamp name for the next loop step.
+
+    Args:
+        directory: Folder containing timestamped loop files.
+
+    Returns:
+        The last judge path in filename order, independent of filesystem modification times.
+
+    Raises:
+        ValueError: If the folder contains no judge file.
+    """
+    return _newest_file(directory, "judge")
+
+
+def _load_answers(data: bytes) -> list[SavedAnswer]:
+    try:
+        answers = [SavedAnswer.model_validate_json(line) for line in data.decode("utf-8").splitlines() if line.strip()]
+    except (UnicodeDecodeError, ValidationError) as exc:
+        raise ValueError("Invalid saved answers; repair the newest answers file or run make loop-answer again.") from exc
+    if not answers or any(not answer.case_id.strip() or not answer.question.strip() for answer in answers):
+        raise ValueError("Empty saved answers or missing id/question; run make loop-answer again.")
+    return answers
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Estimate the newest answer file's judge cost and optionally save new verdicts.
+
+    Args:
+        argv: Command arguments; ``None`` reads the process arguments. No path is accepted.
+
+    Returns:
+        0 for an estimate or completed judging. 1 for a missing setting, unreadable answers,
+        or failed verdicts. A run without any completed verdict leaves no judge file.
+
+    Raises:
+        Exception: Unexpected errors retain their traceback and any completed verdicts.
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--confirm", default="")
+    args = parser.parse_args(argv)
+    try:
+        source = _newest_file(DEFAULT_RESULTS_DIR, "answers")
+    except ValueError:
+        print("No saved answers in evals/results/loop/. Run make loop-answer first.")
+        return 1
+    try:
+        data = source.read_bytes()
+        answers = _load_answers(data)
+    except (OSError, ValueError) as exc:
+        logger.info("loop_judge_answers_refused", extra={"error_type": type(exc).__name__})
+        print(f"Cannot read saved answers: {exc}. Run make loop-answer to save a new file.".replace("\n", " "))
+        return 1
+    try:
+        configuration = judge_configuration()
+    except ValueError as exc:
+        print(f"{exc}. Run make loop-check to see every missing setting.".replace("\n", " "))
+        return 1
+    cost = len(answers) * (
+        ESTIMATED_INPUT_TOKENS * configuration.input_usd_per_mtok
+        + ESTIMATED_OUTPUT_TOKENS * configuration.output_usd_per_mtok
+    ) / 1_000_000
+    print(f"Estimated judge cost: ${cost:.4f} for {len(answers)} answers; "
+          f"{configuration.provider}/{configuration.model}.", flush=True)
+    print(f"Estimate uses {ESTIMATED_INPUT_TOKENS} input and {ESTIMATED_OUTPUT_TOKENS} output tokens per answer; "
+          f"prices: ${configuration.input_usd_per_mtok:g} input and "
+          f"${configuration.output_usd_per_mtok:g} output per million tokens.", flush=True)
+    if args.confirm != "1":
+        print("No verdicts requested. Run with CONFIRM=1 to call the judge.")
+        return 0
+    digest = hashlib.sha256(data).hexdigest()
+    judge_prompt_version = prompt_version(file_names=("judge.txt", "judge_repair.txt"))
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H%M%S.%fZ")
+    path = DEFAULT_RESULTS_DIR / f"{timestamp}-judge.jsonl"
+    completed = 0
+    failed = 0
+    # why: Reserve the output before building a paid client; an identical name must never replace a run.
+    with path.open("x", encoding="utf-8") as stream:
+        try:
+            client = build_llm_client(configuration.settings)
+            for index, answer in enumerate(answers):
+                verdict = judge_saved_answer(answer, opaque_id=str(index), client=client)
+                row = verdict.model_dump(mode="json") | {
+                    "artifact_sha256": digest, "answer_index": index,
+                    "judge_provider": configuration.provider, "judge_model": configuration.model,
+                    "judge_prompt_version": judge_prompt_version,
+                }
+                stream.write(json.dumps(row) + "\n")
+                stream.flush()
+                completed += verdict.status == "completed"
+                failed += verdict.status == "failed"
+        except Exception as exc:
+            logger.error("loop_judge_failed", extra={"error_type": type(exc).__name__, "completed_cases": completed})
+            if completed:
+                print(f"Partial judge results: {path}, {completed} of {len(answers)} answers.", flush=True)
+            raise
+        finally:
+            if not completed:
+                path.unlink(missing_ok=True)
+    logger.info("loop_judge_saved", extra={"results_path": str(path), "completed_cases": completed,
+                                          "failed_cases": failed, "artifact_sha256": digest})
+    if completed and failed:
+        print(f"Judge results: {path}. {failed} of {len(answers)} answers have no verdict; "
+              "run make loop-judge CONFIRM=1 again.")
+    else:
+        print(f"Judge results: {path}" if completed else "No usable judge verdicts; check the judge settings with make loop-check.")
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

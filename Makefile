@@ -22,7 +22,7 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge
 
 loop-check:
 	@$(PYTHON) -m prompt_loop.check
@@ -30,6 +30,10 @@ loop-check:
 # why: Only CONFIRM=1 permits this human-run target to call a paid answer model.
 loop-answer:
 	@EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m prompt_loop.answer --set "$(SET)" --repeat "$(REPEAT)" --confirm "$(CONFIRM)"
+
+# why: Only CONFIRM=1 permits this human-run target to call a paid judge.
+loop-judge:
+	@$(PYTHON) -m prompt_loop.judge --confirm "$(CONFIRM)"
 
 loop-split:
 	@$(PYTHON) -m prompt_loop.split --seed "$(SEED)" --source evals/datasets/fresh_adjudication.jsonl

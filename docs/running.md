@@ -1436,6 +1436,64 @@ make loop-answer CONFIRM=1
   - A line starting with `No answers saved`: the first answer failed, so the command wrote no file.
     Run it again.
 
+### Grade the answers
+
+`make loop-judge` has the judge grade every answer in the newest answers file in
+`evals/results/loop/`. The judge is a second language model. It reads each answer with the
+passages and look-up results DeployDesk saved, and needs no answer key. It costs money. It prints
+its estimate first, and calls the judge only when you add `CONFIRM=1`.
+
+```bash
+# Print the cost of grading the newest answers file; calls no model
+make loop-judge
+# Grade it; calls the judge and costs money
+make loop-judge CONFIRM=1
+```
+
+- **Before you start:** answer a question set first, as above. `make loop-check` must show the
+  five judge settings as ready.
+- **Which file:** always the newest answers file, by the time in its name. Grade each run before
+  you answer another.
+- **What it costs:** the command prints the estimate, the tokens per answer it assumes, and the
+  judge's prices.
+- **What the judge decides for each answer:** whether the passages support it, whether the look-up
+  results support it, and whether a person was needed. Code compares the last one with DeployDesk's
+  own decision:
+  - the judge says a person was needed, but DeployDesk answered: a **missed handoff**;
+  - the judge says no person was needed, but DeployDesk handed off: an **unneeded handoff**.
+- **What the judge never sees:** the question's id. It sees only the answer's position in the file,
+  so an id can't hint at what the question tests.
+
+- **The estimate alone:** without `CONFIRM=1`, the command prints the estimate, then
+  `No verdicts requested. Run with CONFIRM=1 to call the judge.` Nothing has failed.
+- **Success:** the command exits 0. Its last line is `Judge results:` and the name of a new
+  `<time>-judge.jsonl` file in the same folder, with no count of missing verdicts. Each line of
+  the file holds a verdict, or a failure record when the judge gave no usable reply. Each line also
+  records the SHA-256 of the answers file, the judge model and the judge prompt's version.
+- **If it stops:**
+  - A line starting with `No saved answers`: run `make loop-answer CONFIRM=1` first.
+  - A line ending in `Run make loop-check to see every missing setting.`: fill in the judge
+    setting it names in `.env`.
+  - A line starting with `No usable judge verdicts`: no answer got a usable verdict, so the
+    command kept no file. Run `make loop-check`, and check the spelling of `JUDGE_MODEL`.
+  - A line that says how many answers have no verdict: the file keeps the verdicts that worked. Run
+    `make loop-judge CONFIRM=1` again. It grades the same answers file, and writes a new judge file.
+  - A line starting with `Partial judge results`, then an error: the run stopped early. Read the
+    error, fix its cause, and run the command again.
+
+To check the judge's verdicts yourself, build a review page from both files, as
+[test option 6](#test-option-6--review-saved-answers-offline) describes. Replace each example
+name with the full name the command printed: the answers file from the `Results:` line of
+`make loop-answer`, and the judge file from the `Judge results:` line.
+
+```bash
+# Build a review page that shows each answer beside the judge's verdict
+python3 -m src.review_sheet \
+  --results evals/results/loop/YYYY-MM-DDTHHMMSS.ffffffZ-loop_working-answers.jsonl \
+  --judge evals/results/loop/YYYY-MM-DDTHHMMSS.ffffffZ-judge.jsonl \
+  --output evals/results/loop/judge-review.html
+```
+
 ## The self-improvement loop
 
 **Parked:** CI no longer runs this loop's check, and no test keeps the loop working. Its check,
@@ -1791,8 +1849,11 @@ python3 -m src.review_sheet \
 ```
 
 Scored `-live.jsonl` files work too. Add `--judge evals/results/YYYY-MM-DD-judge.jsonl` to show
-the judge's saved reasoning for matching questions and runners. The judge's file records no hash
-of its source file, so matching those fields doesn't prove that it is the same run. Older files
+the judge's saved reasoning for matching questions and runners. That judge file records no hash
+of its source file, so matching those fields doesn't prove that it is the same run. A judge file
+from `make loop-judge` names the SHA-256 of the answers it graded. The sheet refuses one that
+doesn't match `--results`. An answers file from `make loop-answer` can hold several answers to one
+question. The sheet shows each answer, and keeps your decisions for each apart. Older files
 that lack tool values show that gap; the sheet never adds today's account records. The sheet shows
 the actions that the current application allows. It refuses to overwrite an existing file, so use
 another file name for a later sheet.
@@ -2266,6 +2327,7 @@ A quick reference for the main commands in this guide.
 | `make loop-check` | Lists the prompt loop's settings, and fails when a required one is missing. Calls no model. |
 | `make loop-split SEED=<number>` | Splits the new questions into the prompt loop's working and held-out sets, once. Refuses when they exist. Calls no model. |
 | `make loop-answer` | Prints the cost of answering `loop_working` 3 times. With `CONFIRM=1`, answers it with the paid answer model. `SET` and `REPEAT` change the set and the count. |
+| `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge grades each answer, and the command saves the verdicts. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |

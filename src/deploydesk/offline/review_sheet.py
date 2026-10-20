@@ -33,6 +33,8 @@ class ReviewDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     case_id: str = Field(min_length=1)
+    # why: Positions count from 0, as the judge file's answer_index does. Change both together.
+    answer_index: int | None = Field(default=None, ge=0)
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     claims_supported: ClaimSupport | None = None
     escalation_necessary: EscalationNecessity | None = None
@@ -53,6 +55,7 @@ def _rows(data: bytes, path: Path) -> list[dict[str, Any]]:
 
 def load_review_decisions(
     path: Path, *, artifact_sha256: str, case_ids: set[str],
+    answer_ids: set[tuple[str, int | None]] | None = None,
 ) -> list[ReviewDecision]:
     """Read exported decisions only for the supplied source file and case ids.
 
@@ -60,6 +63,7 @@ def load_review_decisions(
         path: Human-exported JSONL, independent of eval and judge labels.
         artifact_sha256: SHA-256 of the complete source file's bytes.
         case_ids: Cases present in that source file.
+        answer_ids: Optional case ids and file positions for repeated saved answers.
 
     Returns:
         Validated decisions in file order; an empty export returns an empty list.
@@ -69,7 +73,7 @@ def load_review_decisions(
         ValueError: If a record is malformed, repeats a case, or names another source.
     """
     decisions: list[ReviewDecision] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, int | None]] = set()
     for row in _rows(path.read_bytes(), path):
         try:
             decision = ReviewDecision.model_validate(row)
@@ -77,9 +81,11 @@ def load_review_decisions(
             raise ValueError(f"invalid review decision: {path}") from exc
         if decision.artifact_sha256 != artifact_sha256:
             raise ValueError(f"artifact SHA-256 mismatch: {path}")
-        if decision.case_id not in case_ids or decision.case_id in seen:
+        key = (decision.case_id, decision.answer_index)
+        if (decision.case_id not in case_ids or key in seen
+                or (answer_ids is not None and key not in answer_ids)):
             raise ValueError(f"unknown or duplicate decision case id: {decision.case_id}")
-        seen.add(decision.case_id)
+        seen.add(key)
         decisions.append(decision)
     return decisions
 
@@ -146,9 +152,9 @@ def write_review_sheet(
     """Write one self-contained HTML sheet from a saved labeled or question-only run.
 
     Args:
-        results_path: Source JSONL; one answer per case id, in navigation order.
+        results_path: Source JSONL in navigation order; saved answers may repeat a case id.
         output_path: New HTML file. Existing files are not overwritten.
-        judge_path: Optional stored judge JSONL, matched by case id and source runner.
+        judge_path: Optional judge JSONL, matched by case id and runner. Saved source hashes must match.
         decisions_path: Optional exported decisions, checked against the source hash.
 
     Returns:
@@ -157,34 +163,55 @@ def write_review_sheet(
     Raises:
         OSError: If an input cannot be read or the output cannot be created.
         ValueError: For invalid or empty evidence, repeated case ids, mismatched judge
-            runners or cases, or decisions from another source file.
+            runners or cases, or judge hashes or decisions from another source file.
     """
     source = results_path.read_bytes()
     sha256 = hashlib.sha256(source).hexdigest()
+    rows = _rows(source, results_path)
     try:
-        cases = [_case(row) for row in _rows(source, results_path)]
+        cases = [_case(row) for row in rows]
     except (ValidationError, KeyError, TypeError) as exc:
         raise ValueError(f"invalid review artifact: {results_path}") from exc
     by_id = {case["case_id"]: case for case in cases}
-    if not cases or len(by_id) != len(cases):
+    repeated = len(by_id) != len(cases)
+    if not cases or (repeated and not all("defect_class" in row for row in rows)):
         raise ValueError("review artifact is empty or repeats a case id")
+    if repeated:
+        # why: A question can have three saved answers. Its file position keeps review choices
+        # and judge verdicts attached to the answer the person actually read.
+        for index, case in enumerate(cases):
+            case["answer_index"] = index
     if judge_path is not None:
-        seen: set[str] = set()
+        seen: set[tuple[str, int | None]] = set()
         for row in _rows(judge_path.read_bytes(), judge_path):
+            if "artifact_sha256" in row and row["artifact_sha256"] != sha256:
+                raise ValueError(f"judge artifact SHA-256 mismatch: {judge_path}")
             try:
                 judge = JudgeCaseResult.model_validate(row)
             except ValidationError as exc:
                 raise ValueError(f"invalid judge artifact: {judge_path}") from exc
-            case = by_id.get(judge.case_id)
-            if case is None or judge.case_id in seen or judge.source_runner != case["runner"]:
+            answer_index = row.get("answer_index")
+            matched_case: dict[str, Any] | None
+            if answer_index is not None:
+                if type(answer_index) is not int or not 0 <= answer_index < len(cases):
+                    raise ValueError("judge answer index does not match the artifact")
+                matched_case = cases[answer_index]
+            else:
+                matched_case = None if repeated else by_id.get(judge.case_id)
+            key = (judge.case_id, answer_index if repeated else None)
+            if (matched_case is None or matched_case["case_id"] != judge.case_id or key in seen
+                    or judge.source_runner != matched_case["runner"]):
                 raise ValueError("judge case id or source runner does not match the artifact")
-            seen.add(judge.case_id)
-            case["judge"] = judge.model_dump(mode="json")
+            seen.add(key)
+            matched_case["judge"] = judge.model_dump(mode="json")
+            matched_case["judge_artifact_verified"] = "artifact_sha256" in row
     decisions = [] if decisions_path is None else load_review_decisions(
         decisions_path, artifact_sha256=sha256, case_ids=set(by_id),
+        answer_ids={(case["case_id"], case.get("answer_index")) for case in cases},
     )
     payload = {"artifact_sha256": sha256, "cases": cases,
-               "decisions": [decision.model_dump() for decision in decisions],
+               "decisions": [decision.model_dump(exclude={"answer_index"} if decision.answer_index is None else set())
+                             for decision in decisions],
                "read_tools": sorted(READ_ONLY_TOOL_ALLOWLIST),
                "approval_tools": sorted(WRITE_TOOL_ALLOWLIST)}
     # why: JSON inside a script element must not let saved text close that element.

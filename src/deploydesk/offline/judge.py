@@ -58,6 +58,7 @@ from deploydesk.schema import (
     JudgeCaseResult,
     JudgeFailureReason,
     JudgeValidationSummary,
+    SavedAnswer,
     escalation_direction,
     load_case_results,
 )
@@ -208,6 +209,55 @@ class _VerdictAttempt:
 
 class _CaseIdMismatchError(ValueError):
     """Signal that the judge returned a verdict for another stored case."""
+
+
+def judge_saved_answer(
+    saved: SavedAnswer, *, opaque_id: str, client: LLMClient,
+) -> JudgeCaseResult:
+    """Judge one saved answer against its saved passages and look-up results.
+
+    Args:
+        saved: Answer and evidence, without an answer key.
+        opaque_id: File position shown to the judge instead of the real question id.
+        client: Already configured judge client; its usage counts must be readable.
+
+    Returns:
+        A verdict with the real case id. Handoff errors compare DeployDesk with the judge.
+        Missing evidence or unusable replies return a failed record.
+
+    Raises:
+        Exception: Unexpected preparation errors pass through to the caller.
+    """
+    # why: The existing judge reads CaseResult, so a saved answer reuses its evidence checks and
+    # reply repair. DeployDesk's own handoff decision fills expects_escalation, so the judge's
+    # agreement check compares with it, never with an answer key.
+    source = CaseResult(
+        case_id=opaque_id, category=saved.defect_class, question=saved.question,
+        answer_text=saved.answer.text, answer_confidence=saved.answer.confidence,
+        runner=saved.runner, checks={}, passed=False, hallucinated=False,
+        expects_escalation=saved.answer.needs_escalation,
+        needs_escalation=saved.answer.needs_escalation, escalation_error="none",
+        retrieved_docs=sorted({hit.doc_id for step in saved.trace.retrieval_steps for hit in step.hits}),
+        retrieved_chunk_ids=saved.trace.retrieved_chunk_ids,
+        cited_docs=[citation.doc_id for citation in saved.answer.citations],
+        citations=saved.answer.citations,
+        tool_names=[call.name for call in saved.trace.tool_calls], trace=saved.trace,
+        usage=saved.usage, latency_ms=saved.latency_ms,
+    )
+    result = _judge_case(
+        source, chunks_by_id={}, fixtures_dir=DEFAULT_FIXTURES_DIR,
+        client=client, usage_reader=lambda: client.usage,
+        saved_tool_evidence=saved.tool_evidence,
+    )
+    result.case_id = saved.case_id
+    if result.judge_needs_escalation is not None:
+        # why: For saved answers, the judge supplies what should happen, not DeployDesk.
+        # The scored path still compares the judge with its answer key in the original order.
+        result.escalation_direction = escalation_direction(
+            expects_escalation=result.judge_needs_escalation,
+            needs_escalation=saved.answer.needs_escalation,
+        )
+    return result
 
 
 def run_judgments(
@@ -505,6 +555,7 @@ def _judge_case(
     fixtures_dir: Path,
     client: LLMClient,
     usage_reader: JudgeUsageReader,
+    saved_tool_evidence: Sequence[dict[str, Any]] | None = None,
 ) -> JudgeCaseResult:
     """Return one completed or failed judge record for a stored case result."""
 
@@ -543,7 +594,9 @@ def _judge_case(
             ),
         )
     try:
-        tool_evidence = resolve_tool_evidence(
+        # why: Even an empty saved list describes the original run. Today's fixtures belong
+        # only to the older scored-result path, whose records do not carry look-up results.
+        tool_evidence = saved_tool_evidence if saved_tool_evidence is not None else resolve_tool_evidence(
             source_result.trace.tool_calls,
             fixtures_dir=fixtures_dir,
         )

@@ -196,12 +196,21 @@ The proof run in T13 is where that is checked rather than assumed.
     - The id placed in the judge prompt is opaque.
     - Paid: prints the estimate, runs only with `CONFIRM=1`. It follows the rules `make loop-answer` settled: the estimate alone exits 0, and a refusal prints one line naming the fix.
     - The review page's `--judge` option reads the file `make loop-judge` writes. So a person can check the judge's failures on a page before page 1 exists.
+    - Each judge row records the judge model and `judge_prompt_version`, the same 12-character hash over `judge.txt` and `judge_repair.txt`. Page 1's false-alarm count restarts when either changes.
+    - A failed verdict and a missing answers file each end in one line that names the count or the fix. An unexpected error keeps its traceback; if a verdict was already saved, a line first names the partial file and its count.
   - Done when (each asserted):
-    - [ ] with a stand-in judge model, a saved answer where the judge says a person was needed and DeployDesk answered is recorded as a missed handoff, and the reverse as an unneeded handoff
-    - [ ] a test renders the judge prompt for a saved answer and finds no question id from any question set; it reads the ids as the existing literal-id check does
-    - [ ] a fixture file changed after the answer was saved doesn't change what the judge sees, seen failing with the saved-first rule removed
-    - [ ] two runs on one day leave two judge files, and the next step reads the newer one
-    - [ ] a review page built with `--judge` from a `make loop-judge` file shows the judge's verdict on each answer
+    - [x] with a stand-in judge model, a saved answer where the judge says a person was needed and DeployDesk answered is recorded as a missed handoff, and the reverse as an unneeded handoff
+      - Evidence: `prompt_loop/tests/test_judge.py::test_saved_handoffs_keep_real_ids_and_support_verdicts` asserts `missed` and `over` for the two cases, each under the answer's real question id.
+    - [x] a test renders the judge prompt for a saved answer and finds no question id from any question set; it reads the ids as the existing literal-id check does
+      - Evidence: `prompt_loop/tests/test_judge.py::test_saved_prompt_contains_no_question_set_id`.
+    - [x] a fixture file changed after the answer was saved doesn't change what the judge sees, seen failing with the saved-first rule removed
+      - Evidence: `prompt_loop/tests/test_judge.py::test_saved_evidence_survives_changed_fixtures` and `test_empty_saved_tools_never_fall_back_to_fixtures`. Codex reported the first failing with the rule removed.
+    - [x] two runs on one day leave two judge files, and the next step reads the newer one
+      - Evidence: `prompt_loop/tests/test_judge.py::test_two_runs_keep_both_files_and_select_newer_name` checks `newest_judge_file()`, which grouping will call.
+    - [x] a review page built with `--judge` from a `make loop-judge` file shows the judge's verdict on each answer
+      - Evidence: `prompt_loop/tests/test_judge.py::test_review_cli_displays_each_verdict_and_refuses_wrong_hash`, and `test_repeated_answer_review_choices_round_trip_in_browser` in Chrome through Puppeteer.
+    - [x] judge rows record the judge prompt's version, and each refusal ends in the line the guide quotes
+      - Evidence: `prompt_loop/tests/test_judge.py::test_rows_record_judge_prompt_hash`, `test_judge_hash_tracks_each_file_without_changing_answer_hash`, `test_failed_verdicts_explain_retry_and_count`, `test_unexpected_error_keeps_traceback_and_completed_verdicts` and `test_make_judge_no_answers_prints_exact_refusal`. `make check` exit 0 on 2026-10-20.
     - [ ] committed
 
 - [ ] **T2a — The judge grades `claude-sonnet-5-5` answers, then the held-out draw**
@@ -217,6 +226,8 @@ The proof run in T13 is where that is checked rather than assumed.
     - **ADR-0045**: the draw also leaves out every question the judge failed in any run, real or not, because rule 2 uses the judge's grades. It replaces ADR-0044's sentence about two full readings. Worked examples: a question the judge passes in all three runs can be drawn; a question the judge fails once, and the person calls it not real, is still left out; a list that misses a question the report names fails `make check`.
     - Before the draw, Codex changes the exclusions file to name both reports, and the tests to read every report it names. `test_split_draws_each_eligible_kind_after_exclusions` then counts the eligible questions and types from the file, not a fixed 11 and 6.
     - In the same change, `make category-rates` also searches `evals/results/loop/`, where `make loop-answer` writes. Today it searches only `evals/results/`, and stops with "missing run file" on a decision about a loop run.
+    - The category count also reads decisions that carry `answer_index`, which the review page writes for repeated answers. Today it requires exactly one saved answer per question.
+    - The answer estimate's tokens per answer come from the three `claude-sonnet-5-5` runs. After all three runs, recalculate them. The first run averaged 4,924 input and 939 output tokens per answer, rounded.
     - Then `make loop-split SEED=<n>`, once. If the exclusions leave fewer than 6 types, the draw refuses: agree the held-out count again before drawing.
   - Done when (each asserted):
     - [ ] a dated report in `evals/reports/` lists the judge's failures by question and run, the person's verdict on each, the count found not real, the cost of the three runs, and the decision to keep the 18 or not

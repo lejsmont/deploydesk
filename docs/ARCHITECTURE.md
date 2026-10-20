@@ -1175,13 +1175,15 @@ flowchart LR
 - **The page:** `offline/review_sheet.py` reads one saved run, scored or unscored, and hashes the
   file. It puts the questions, the saved policy text and the saved look-up values into
   `review_sheet.html`. If an older run lacks that text, the page shows it as missing; it doesn't
-  fill it in from today's records.
+  fill it in from today's records. An unscored run may hold several answers to one question. The
+  page then shows each answer, and each decision records the answer's position in the file.
 - **The person's decisions:** for each question, the person records whether the policy text
   supports the answer, whether a handoff was needed, and a note. The browser exports them to a
   JSONL file under `evals/adjudications/`. No scoring code reads that file. The
   [category counts](#counting-failures-per-question-category) read it to find defects.
 - **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
-  ids before they accept decisions.
+  ids before they accept decisions. A judge file that names a SHA-256 must name the run file's, or
+  Python refuses to build the page.
 - **Limit:** the page lists today's allowed tools, so it doesn't show which version produced an old
   run.
 - **How to run it:** [offline review steps](running.md#test-option-6--review-saved-answers-offline).

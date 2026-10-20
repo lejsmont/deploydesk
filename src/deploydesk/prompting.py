@@ -2,8 +2,8 @@
 
 The answerer, reviewer, judges, and summary writer call one renderer. Only named
 fields containing fixed syntax or previously escaped sections skip the escape.
-``prompt_version`` hashes the four answer prompt files. Two different values always mean
-different prompt text.
+``prompt_version`` hashes named prompt files, using the four answer prompt files by default.
+Two different values mean that a file name, its order, or its bytes changed.
 """
 
 from __future__ import annotations
@@ -22,15 +22,18 @@ ANSWER_PROMPT_FILES = (
 )
 
 
-def prompt_version(prompt_dir: Path | None = None) -> str:
-    """Return a 12-character hash of the four answer prompt files.
+def prompt_version(
+    prompt_dir: Path | None = None, *, file_names: Iterable[str] = ANSWER_PROMPT_FILES,
+) -> str:
+    """Return a 12-character hash of the named prompt files.
 
     Args:
-        prompt_dir: A folder holding copies of the four files, used by tests. By default the
+        prompt_dir: A folder holding copies of the named files, used by tests. By default the
             function reads the packaged prompt files.
+        file_names: File names in hash order; defaults to the four answer prompt files.
 
     Returns:
-        The first 12 hex characters of one SHA-256. For each file, in ``ANSWER_PROMPT_FILES``
+        The first 12 hex characters of one SHA-256. For each file, in ``file_names``
         order, it hashes the file name, a newline, the byte length, a newline, then the bytes.
 
     Raises:
@@ -39,7 +42,7 @@ def prompt_version(prompt_dir: Path | None = None) -> str:
 
     directory = prompt_dir if prompt_dir is not None else files("deploydesk.prompts")
     digest = hashlib.sha256()
-    for name in ANSWER_PROMPT_FILES:
+    for name in file_names:
         content = directory.joinpath(name).read_bytes()
         # why: The name and length mark where each file ends, so text moved from one file
         # to the next still changes the hash.

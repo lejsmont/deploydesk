@@ -111,7 +111,8 @@ const effectValues = ['helped', 'no_material_change', 'harmed', 'uncertain'];
 const normaliseDecision = row => ({...row,
   initial_claims_supported: row.initial_claims_supported ?? null,
   reviewer_effect: row.reviewer_effect ?? null});
-const decisions = new Map(data.decisions.map(row => [row.case_id, normaliseDecision(row)]));
+const decisionKey = row => JSON.stringify([row.case_id, row.answer_index ?? null]);
+const decisions = new Map(data.decisions.map(row => [decisionKey(row), normaliseDecision(row)]));
 let index = 0;
 let dirty = false;
 let downloadUrl = null;
@@ -137,7 +138,7 @@ function decisionComplete(c, row) {
 }
 function remember() {
   const c = data.cases[index];
-  const id = c.case_id;
+  const id = decisionKey(c);
   const initialClaims = wasReviewed(c) ? ($('initial-claims').value || null) : null;
   const reviewerEffect = wasReviewed(c) ? ($('reviewer-effect').value || null) : null;
   if (!initialClaims && !$('claims').value && !$('escalation').value &&
@@ -145,14 +146,16 @@ function remember() {
     decisions.delete(id);
     return;
   }
-  decisions.set(id, {case_id: id, artifact_sha256: data.artifact_sha256,
+  decisions.set(id, {case_id: c.case_id,
+    ...(c.answer_index === undefined ? {} : {answer_index: c.answer_index}),
+    artifact_sha256: data.artifact_sha256,
     claims_supported: $('claims').value || null,
     escalation_necessary: $('escalation').value || null,
     initial_claims_supported: initialClaims, reviewer_effect: reviewerEffect,
     note: $('note').value});
 }
 function updateProgress() {
-  const decided = data.cases.filter(c => decisionComplete(c, decisions.get(c.case_id))).length;
+  const decided = data.cases.filter(c => decisionComplete(c, decisions.get(decisionKey(c)))).length;
   $('case-title').textContent = `${index + 1} / ${data.cases.length} · ${data.cases[index].case_id} · ${decided}/${data.cases.length} decided`;
 }
 function render() {
@@ -216,8 +219,10 @@ function render() {
     text(finalAnswer, 'p', 'The revision was delivered after its second review failed.', 'warning');
   }
   section(right, 'Stored judge reasoning', c.judge ? pretty(c.judge) : 'No judge record supplied.');
-  if (c.judge) text(right, 'p', 'Judge records are matched by case and runner; their format does not prove they came from this exact run.', 'warning');
-  const row = decisions.get(c.case_id);
+  if (c.judge) text(right, 'p', c.judge_artifact_verified
+    ? 'The judge file names the SHA-256 of these saved answers.'
+    : 'Judge records are matched by case and runner; their format does not prove they came from this exact run.', 'warning');
+  const row = decisions.get(decisionKey(c));
   $('review-judgments').hidden = !wasReviewed(c);
   $('reviewer-effect-judgment').hidden = !wasReviewed(c);
   $('initial-claims').value = row?.initial_claims_supported || '';
@@ -241,8 +246,8 @@ function navigate(delta) {
 }
 function exportJsonl() {
   remember();
-  const rows = data.cases.flatMap(c => decisions.has(c.case_id) ? [decisions.get(c.case_id)] : []);
-  if (data.cases.some(c => decisions.has(c.case_id) && !decisionComplete(c, decisions.get(c.case_id)))) {
+  const rows = data.cases.flatMap(c => decisions.has(decisionKey(c)) ? [decisions.get(decisionKey(c))] : []);
+  if (data.cases.some(c => decisions.has(decisionKey(c)) && !decisionComplete(c, decisions.get(decisionKey(c))))) {
     throw new Error('Complete final support and handoff judgments. Reviewed cases also need initial support and reviewer effect. Uncertain is available.');
   }
   return rows.map(row => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
@@ -250,10 +255,10 @@ function exportJsonl() {
 function importJsonl(source) {
   const rows = source.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
   const seen = new Set();
-  const ids = new Set(data.cases.map(c => c.case_id));
+  const ids = new Set(data.cases.map(decisionKey));
   const requiredFields = ['artifact_sha256', 'case_id', 'claims_supported',
     'escalation_necessary', 'note'];
-  const allowedFields = new Set([...requiredFields, 'initial_claims_supported', 'reviewer_effect']);
+  const allowedFields = new Set([...requiredFields, 'initial_claims_supported', 'reviewer_effect', 'answer_index']);
   for (const row of rows) {
     if (row === null || Array.isArray(row) || typeof row !== 'object' ||
         requiredFields.some(field => !(field in row)) ||
@@ -261,18 +266,19 @@ function importJsonl(source) {
       throw new Error('Invalid review decision fields.');
     }
     if (row.artifact_sha256 !== data.artifact_sha256) throw new Error('Artifact SHA-256 mismatch. Decisions belong to another run.');
-    if (!ids.has(row.case_id) || seen.has(row.case_id)) throw new Error('Unknown or duplicate decision case id.');
+    const key = decisionKey(row);
+    if (!ids.has(key) || seen.has(key)) throw new Error('Unknown or duplicate decision case id.');
     if (!(row.claims_supported === null || claimValues.includes(row.claims_supported)) ||
         !(row.escalation_necessary === null || escalationValues.includes(row.escalation_necessary)) ||
         !(row.initial_claims_supported == null || claimValues.includes(row.initial_claims_supported)) ||
         !(row.reviewer_effect == null || effectValues.includes(row.reviewer_effect)) ||
         typeof row.note !== 'string') throw new Error('Invalid judgment or note.');
-    seen.add(row.case_id);
+    seen.add(key);
   }
   // Validate every row before replacing any decisions so a bad import cannot erase edits.
   if (dirty) throw new Error('Export your edits before importing decisions.');
   decisions.clear();
-  for (const row of rows) decisions.set(row.case_id, normaliseDecision(row));
+  for (const row of rows) decisions.set(decisionKey(row), normaliseDecision(row));
   render();
   $('status').textContent = `Imported ${rows.length} decisions.`;
 }
