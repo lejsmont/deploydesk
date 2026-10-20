@@ -20,7 +20,10 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check
+
+loop-check:
+	@$(PYTHON) -m prompt_loop.check
 
 category-import:
 	@$(PYTHON) -m src.categories import "$(CHOICES)"

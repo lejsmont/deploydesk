@@ -1328,6 +1328,36 @@ python3 -m src.validate report \
 
 [`LEARNINGS.md`](../LEARNINGS.md) records what each comparison found.
 
+## Improve the prompts
+
+The prompt loop is a new loop that may edit only DeployDesk's prompt files. A person decides at
+three points: whether each failure is real, whether each edit is right, and whether to keep each
+change. The loop is still being built, so this section covers only the steps that exist so far.
+[ADR-0043](adr/0043-park-coding-agent-loop-and-improve-prompts.md) explains its design.
+
+### Check your settings
+
+`make loop-check` lists every setting the prompt loop reads, and says whether each one is ready.
+It calls no model, sends nothing over the network, and costs nothing.
+
+```bash
+# List the prompt loop's settings, and say which ones are missing
+make loop-check
+```
+
+The command reads `.env` and your shell. When both set the same setting, the shell wins. The
+command never prints a key.
+
+- **Success:** the last line says `All required settings are set.`
+- **If it fails:** the last line says how many required settings are missing. Each of those lines
+  ends in `missing`, `missing or not a positive number`, or
+  `still the example value from .env.example`. Fill each one in `.env`, then run
+  `make loop-check` again. The [settings reference](#settings-reference) says what each setting
+  is for.
+
+Four lines never make the command fail: `docker`, `gcloud`, `LOOP_SERVICE_URL` and `API_KEY`.
+Only reading the service's logs and sending it questions need them.
+
 ## The self-improvement loop
 
 **Parked:** CI no longer runs this loop's check, and no test keeps the loop working. Its check,
@@ -1875,6 +1905,12 @@ from the environment. No secret ever belongs in the source code.
 | `JUDGE_EXTRA_PARAMS` | optional | JSON object added to the judge's request. It can't replace the model, the prompt or the output limit. |
 | `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, in dollars per million tokens |
 | `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, in dollars per million tokens |
+| `PROPOSER_PROVIDER` | optional; defaults to `anthropic` | Provider name for the proposer, the prompt loop's model that suggests edits to the prompt files |
+| `PROPOSER_MODEL` | the prompt loop's proposer step | Model id used with `PROPOSER_PROVIDER` |
+| `PROPOSER_API_KEY` | optional for `anthropic`; required for another proposer provider | API key sent only to the proposer's provider. When it is empty and the provider is `anthropic`, the proposer uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
+| `PROPOSER_INPUT_USD_PER_MTOK` | the prompt loop's proposer step | Current input price, in dollars per million tokens |
+| `PROPOSER_OUTPUT_USD_PER_MTOK` | the prompt loop's proposer step | Current output price, in dollars per million tokens |
+| `LOOP_SERVICE_URL` | the prompt loop sends questions to a running service | Address of that DeployDesk service. The service checks `API_KEY` on each question. |
 | `REVIEWER_MODEL` | optional; blank by default | Model id for answer review, after the code checks. When it is blank, checked drafts go out without a review call. |
 | `REVIEWER_PROVIDER` | optional; defaults to `anthropic` | Provider name for review calls |
 | `REVIEWER_API_KEY` | optional; required when `REVIEWER_MODEL` is set | Key sent only to the answer-review model. It never falls back to the answer model's key or the judge's key. |
@@ -2149,6 +2185,7 @@ A quick reference for the main commands in this guide.
 | `python3 -m improvement_loop.improve next` | Lists every open case, who must act, and the next command. |
 | `python3 -m improvement_loop.improve regression` | Runs the closed regression cases with the free stand-in answerer, which uses the answer key. Fails when any case fails. |
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
+| `make loop-check` | Lists the prompt loop's settings, and fails when a required one is missing. Calls no model. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |

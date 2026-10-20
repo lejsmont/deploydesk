@@ -144,8 +144,10 @@ The proof run in T13 is where that is checked rather than assumed.
     - Each line names the setting, says in plain words what it is for and which steps need it, and says whether it is set. The command exits with an error when a setting every step needs is missing.
     - The proposer settings follow the judge's naming (`PROPOSER_PROVIDER`, `PROPOSER_MODEL`, `PROPOSER_API_KEY`, `PROPOSER_INPUT_USD_PER_MTOK`, `PROPOSER_OUTPUT_USD_PER_MTOK`, …) and go into `.env.example`.
   - Done when (each asserted):
-    - [ ] removing any one required setting makes `make loop-check` name it and exit 1 — one test per setting
-    - [ ] a complete `.env` passes, and the test proves no model client was created
+    - [x] removing any one required setting makes `make loop-check` name it and exit 1 — one test per setting
+      - Evidence: `prompt_loop/tests/test_check.py::test_missing_required_setting_names_it_and_exits_one` runs once for each of the 12 required settings: three models, three keys and six prices. Each run asserts the command's exit code 1 and the setting's name; `make` then reports `Error 1`. The three providers default to `anthropic`, so they aren't required. `make check` exit 0 on 2026-10-20.
+    - [x] a complete `.env` passes, and the test proves no model client was created
+      - Evidence: `test_complete_env_passes_without_a_model_client_or_network` replaces the model-client builders and socket connections with stubs that fail if called. It asserts exit code 0 and that no stub was called.
     - [ ] committed
 
 - [ ] **T2 — One saved-answer record, with the prompt version**
