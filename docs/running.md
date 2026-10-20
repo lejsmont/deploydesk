@@ -1358,6 +1358,84 @@ command never prints a key.
 Four lines never make the command fail: `docker`, `gcloud`, `LOOP_SERVICE_URL` and `API_KEY`.
 Only reading the service's logs and sending it questions need them.
 
+### Draw the held-out questions
+
+`make loop-split` splits the 18 new questions in `evals/datasets/fresh_adjudication.jsonl` into two
+question sets. You run it once, and commit what it writes. It calls no model and costs nothing.
+
+```bash
+# Draw the held-out questions once, with any whole number as the seed
+make loop-split SEED=47
+```
+
+- **The held-out set:** 6 questions, each of a different kind, named by its `defect_class`. The
+  loop keeps them apart, to check that an edit doesn't break questions it wasn't aimed at.
+- **The working set:** the other 12 questions. The draw never picks a question listed in
+  `prompt_loop/data/held_out_exclusions.json`, so those stay here, where the loop can aim edits at
+  them. Each had a defect in an earlier reading, and that file names the report that found it.
+- **The seed:** the same seed and the same two input files give the same draw.
+
+- **Success:** the command prints `evals/datasets/loop_working.jsonl` and
+  `evals/datasets/loop_held_out.jsonl`. Beside each set it writes a `.meta.json` file. That file
+  records the seed, the two files the draw read, and the SHA-256 of each. Commit all four files:
+
+  ```bash
+  # Commit the two question sets and their records
+  git add evals/datasets/loop_working.jsonl evals/datasets/loop_working.meta.json \
+    evals/datasets/loop_held_out.jsonl evals/datasets/loop_held_out.meta.json
+  git commit -m "Draw the prompt loop's held-out questions"
+  ```
+
+- **If it fails:**
+  - `SEED is missing. Run make loop-split SEED=<number>.`: add a seed, as above.
+  - `refusing to replace evals/datasets/loop_working.jsonl`: a draw already exists, so use it. A
+    new draw would make earlier loop results incomparable.
+
+### Answer the questions
+
+`make loop-answer` sends each question in one question set to the answer model 3 times, and saves
+every answer. It costs money. It prints its estimate first, and calls the model only when you add
+`CONFIRM=1`.
+
+```bash
+# Print the cost of answering the working set 3 times; calls no model
+make loop-answer
+# Answer the working set 3 times; calls the answer model and costs money
+make loop-answer CONFIRM=1
+```
+
+- **Before you start:** draw the question sets once, as above. `make loop-check` must show the
+  five answer-model settings as ready: `LLM_PROVIDER`, `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` and the
+  two `LIVE_EVAL_..._USD_PER_MTOK` prices.
+- **Answer review stays off:** leave `REVIEWER_MODEL` blank. The loop measures answers with answer
+  review off, as the service is deployed.
+- **The options:** `SET` names a question set in `evals/datasets/`, without the folder or `.jsonl`.
+  The default is `loop_working`. `REPEAT` sets how many answers the command asks for per question;
+  the default is 3.
+- **What it costs:** the command prints the estimate, the tokens per answer it assumes, and the
+  prices it read. A price set in your shell wins over the one in `.env`. The tokens per answer are
+  averages from an earlier paid run.
+- **The search index:** the command loads the policy documents with the bge-small search model, as
+  `make eval-live` does. If that model isn't downloaded yet, the first run downloads it, about 65 MB.
+
+- **The estimate alone:** without `CONFIRM=1`, the command prints the estimate, then
+  `No answers requested. Run with CONFIRM=1 to call the answer model.` Nothing has failed.
+- **Success:** the last line starts with `Results:` and names one new file in
+  `evals/results/loop/`. Its name holds the time and the set, such as
+  `<time>-loop_working-answers.jsonl`. The file holds one line per answer: 36
+  for the working set. Each line keeps the answer, its passages, its look-ups and the prompt version.
+  Git ignores this folder.
+- **If it stops:**
+  - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
+    names in `.env`.
+  - A line starting with `Answer review is on`: blank `REVIEWER_MODEL` in `.env`.
+  - A line starting with `Question set not found`: check the spelling of `SET`, or draw the
+    question sets first.
+  - A line starting with `Incomplete results`: the file it names keeps the answers already paid
+    for. Run the command again for a complete file; the new run writes a new file.
+  - A line starting with `No answers saved`: the first answer failed, so the command wrote no file.
+    Run it again.
+
 ## The self-improvement loop
 
 **Parked:** CI no longer runs this loop's check, and no test keeps the loop working. Its check,
@@ -2186,6 +2264,8 @@ A quick reference for the main commands in this guide.
 | `python3 -m improvement_loop.improve regression` | Runs the closed regression cases with the free stand-in answerer, which uses the answer key. Fails when any case fails. |
 | `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
 | `make loop-check` | Lists the prompt loop's settings, and fails when a required one is missing. Calls no model. |
+| `make loop-split SEED=<number>` | Splits the new questions into the prompt loop's working and held-out sets, once. Refuses when they exist. Calls no model. |
+| `make loop-answer` | Prints the cost of answering `loop_working` 3 times. With `CONFIRM=1`, answers it with the paid answer model. `SET` and `REPEAT` change the set and the count. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |

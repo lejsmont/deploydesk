@@ -2688,3 +2688,35 @@ and `docs/running.md`:
 
 Lesson: before saying which step made a handoff, read the trace's `escalation_reason`. Comparing
 the first draft with the final answer shows what changed, not who changed it.
+
+## 2026-10-20 — The first paid loop command: one file per run, and an estimate that doesn't fail
+
+`make loop-answer` is the first prompt-loop command that costs money. The judge, the proposer and
+the retest will copy the rules its review settled:
+- One run writes one file that holds every repeat. The first version wrote one file per repeat.
+  The judge will read only the newest file, so it would have graded one repeat in three.
+- A run that saves no answer leaves no file, for the same reason.
+- Without `CONFIRM=1`, the command prints the estimate and exits 0. It first exited 1, so Make
+  printed `Error 1` after a run that did what was asked.
+- A refusal exits 1 and prints one line: what is missing, and the command that fixes it. Errors
+  the command doesn't expect still show their traceback, as they do in `src.eval`.
+- `SET` takes a question set's name, such as `loop_held_out`, not a path.
+
+Lesson: before choosing where a command writes, read how the next step will find it.
+
+## 2026-10-20 — The held-out exclusions missed a question, and the draw waits for Sonnet 5.5
+
+The kickoff agreed to keep every question with a defect in any reading out of the held-out draw.
+It then listed six. The report it cites counts seven: `fresh_06` had a missed handoff in the older
+reading, as the 2026-09-13 entry above records. Nothing checked the list against the report's
+total. A demo draw on a copy, with seed 48, held out `fresh_06`. The exclusions file now lists
+all seven.
+
+The person then moved the answer model to `claude-sonnet-5-5`
+([ADR-0044](docs/adr/0044-answer-with-sonnet-5-5.md)). Every defect found so far came from
+`claude-sonnet-5` answers. So the draw waits for two readings of the new model's answers, and
+leaves out a question with a defect under either model. Saved answers also didn't record which
+model wrote them, though grouping must skip answers from another model. Each saved answer and
+each scored `product_live` row now records its provider and model.
+
+Lesson: when a list restates a source's count, check it against that source's total.

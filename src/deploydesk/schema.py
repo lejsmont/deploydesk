@@ -11,7 +11,7 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Self, cast
+from typing import Any, Literal, Self, cast
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
@@ -359,6 +359,35 @@ class AnswerRun(BaseModel):
     trace: AnswerTrace
 
 
+class SavedAnswer(BaseModel):
+    """One saved answer with its evidence, and no answer key or score.
+
+    Passage text is in ``trace.retrieval_steps[].hits[].text``, and look-up results are in
+    ``tool_evidence``. ``prompt_version`` comes from ``prompting.prompt_version``; records
+    saved before it existed read as ``""``. ``source`` is ``"eval"`` for an eval run, and
+    ``"log"`` for an answer read back from a request log line. Older records read as
+    ``"eval"``. ``usage`` holds the provider's token counts, and ``latency_ms`` is wall-clock
+    time in milliseconds.
+
+    ``answer_provider`` and ``answer_model`` name the provider and the answer model that wrote
+    the answer, such as ``anthropic`` and ``claude-sonnet-5-5``. Older records read as ``""``.
+    """
+
+    case_id: str
+    defect_class: str
+    runner: Literal["product_live"] = "product_live"
+    question: str
+    answer: Answer
+    trace: AnswerTrace
+    tool_evidence: list[dict[str, Any]]
+    usage: LLMUsage
+    latency_ms: float
+    prompt_version: str = ""
+    source: Literal["eval", "log"] = "eval"
+    answer_provider: str = ""
+    answer_model: str = ""
+
+
 class WantedChunkRank(BaseModel):
     """Rank of one chunk the eval case says a retrieval should find.
 
@@ -405,6 +434,13 @@ class CaseResult(BaseModel):
         trace: Full execution trace returned by the answer path.
         usage: Provider token delta for this case, when available.
         latency_ms: Wall-clock time for the case.
+        prompt_version: ``prompting.prompt_version()`` when the run started; ``""`` in older
+            files.
+        worktree_state: ``"clean"`` or ``"modified"`` when the run started, as in the
+            report's run details. ``None`` when Git can't tell, and in older files.
+        answer_provider: The answer model's provider in a ``product_live`` row; ``""`` for
+            ``product_mock`` and ``baseline_extract``, and in older files.
+        answer_model: The answer model's name in a ``product_live`` row; ``""`` otherwise.
     """
 
     case_id: str
@@ -429,6 +465,10 @@ class CaseResult(BaseModel):
     trace: AnswerTrace
     usage: LLMUsage | None
     latency_ms: float
+    prompt_version: str = ""
+    worktree_state: str | None = None
+    answer_provider: str = ""
+    answer_model: str = ""
 
 
 class JudgeCaseResult(BaseModel):

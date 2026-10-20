@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from deploydesk.offline.eval import _load_adjudication_cases, load_cases
+from deploydesk.offline.eval import load_adjudication_cases, load_cases
 from deploydesk.offline.review_sheet import load_review_decisions, main, write_review_sheet
 from deploydesk.schema import load_case_results
 
@@ -256,7 +256,7 @@ def test_no_scoring_path_imports_sheet_or_accepts_decisions(tmp_path: Path) -> N
     artifact = _artifact(tmp_path)
     decisions = tmp_path / "human-review.jsonl"
     decisions.write_text(json.dumps(_decision(artifact)))
-    for loader in (load_cases, _load_adjudication_cases, load_case_results):
+    for loader in (load_cases, load_adjudication_cases, load_case_results):
         with pytest.raises(ValueError):
             loader(decisions)
     for package in ("src/deploydesk", "improvement_loop", "prompt_loop"):

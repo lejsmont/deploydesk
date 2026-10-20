@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Literal, TextIO
+from typing import Literal, TextIO
 from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -48,6 +48,7 @@ from deploydesk.ingest import (
 )
 from deploydesk.llm import LLMClient, LLMUsage, build_llm_client
 from deploydesk.offline.evidence import resolve_tool_evidence
+from deploydesk.prompting import prompt_version
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import (
@@ -63,6 +64,7 @@ from deploydesk.schema import (
     AnswerTrace,
     CaseResult,
     Proposal,
+    SavedAnswer,
     WantedChunkRank,
     escalation_direction,
     load_case_results,
@@ -284,6 +286,7 @@ class EvalRunDetails(BaseModel):
         wanted_chunk_count: Total wanted chunks across labeled eval cases.
         source_commit: Git commit checked out while the eval ran, when available.
         worktree_state: Whether source files matched that commit while the eval ran.
+        prompt_version: ``prompting.prompt_version()`` when the run started.
         vector_store: Store selected for the run.
         chroma_dir: Local Chroma directory passed to the eval runner.
         load_record: Completed load details, or ``None`` when unavailable.
@@ -297,6 +300,7 @@ class EvalRunDetails(BaseModel):
     wanted_chunk_count: int
     source_commit: str | None = None
     worktree_state: str | None = None
+    prompt_version: str = ""
     vector_store: str
     chroma_dir: Path
     load_record: IndexLoadRecord | None = None
@@ -312,26 +316,12 @@ class _AdjudicationCase(BaseModel):
     defect_class: str = Field(min_length=1)
 
 
-class _AdjudicationResult(BaseModel):
-    """Save the actual answer and evidence without assigning correctness scores."""
-
-    case_id: str
-    defect_class: str
-    runner: Literal["product_live"] = "product_live"
-    question: str
-    answer: Answer
-    trace: AnswerTrace
-    tool_evidence: list[dict[str, Any]]
-    usage: LLMUsage
-    latency_ms: float
-
-
 class _AdjudicationReport(BaseModel):
     """Separate unscored observations from the labeled evaluation reports."""
 
     dataset_path: Path
     run_details: EvalRunDetails
-    results: list[_AdjudicationResult]
+    results: list[SavedAnswer]
     provider: str
     model: str
     usage: LLMUsage
@@ -426,18 +416,22 @@ def _save_interrupted_run(
     return 1
 
 
-def _load_adjudication_cases(dataset_path: Path) -> list[_AdjudicationCase]:
-    """Load question-only rows for explicitly requested human adjudication.
+def load_adjudication_cases(dataset_path: Path) -> list[_AdjudicationCase]:
+    """Load a question set whose rows hold only ``id``, ``question`` and ``defect_class``.
+
+    ``--adjudicate`` and the prompt loop's commands read these question sets, which have no
+    answer key.
 
     Args:
-        dataset_path: JSONL file containing questions and authoring tags.
+        dataset_path: The JSONL question set.
 
     Returns:
-        Validated questions in file order; never selects a run mode.
+        The questions in file order. The loader skips blank lines.
 
     Raises:
         ValueError: If the file is empty, a row is invalid JSON, a row violates
             the question-only schema, or two rows have the same case id.
+        OSError: If the question-set file cannot be read.
     """
 
     rows: list[tuple[int, object]] = []
@@ -464,14 +458,33 @@ def _load_adjudication_cases(dataset_path: Path) -> list[_AdjudicationCase]:
     return cases
 
 
-def _run_adjudication(
+def run_adjudication(
     cases: Sequence[_AdjudicationCase],
     *,
     dataset_path: Path,
     chroma_dir: Path,
     load_corpus_before_run: bool,
 ) -> _AdjudicationReport:
-    """Use the product's paid answer path, retaining evidence for later human decisions."""
+    """Answer each question once with the paid answer model, and return the answers unscored.
+
+    The function returns each answer with its evidence; the caller saves them to a file.
+
+    Args:
+        cases: Questions to answer, in order. A repeated question gets its own answer.
+        dataset_path: The question set's path, recorded in the report.
+        chroma_dir: The local search index folder.
+        load_corpus_before_run: True loads the policy documents first. False checks that the
+            index already loaded matches today's search settings.
+
+    Returns:
+        The saved answers, the run details, the provider's token counts and the prices.
+
+    Raises:
+        ValueError: If model, price, or search settings are invalid or missing.
+        LoadedIndexConfigurationError: If the existing index does not match the search settings.
+        IncompleteEvalError: If answering fails; carries completed answers and the error type.
+        OSError: If loading the corpus or reading prompt files fails.
+    """
 
     configuration = _live_eval_configuration()
     logger.info(
@@ -487,7 +500,7 @@ def _run_adjudication(
         _validate_loaded_index_configuration(details)
     client = build_llm_client(configuration.settings)
     usage_reader = _live_usage_reader(client)
-    def produce_result(case: _AdjudicationCase) -> _AdjudicationResult:
+    def produce_result(case: _AdjudicationCase) -> SavedAnswer:
         """Retain one answer's evidence and usage after the product path completes."""
         started = perf_counter()
         before = usage_reader()
@@ -495,9 +508,12 @@ def _run_adjudication(
             case.question, client=client, chroma_dir=chroma_dir,
             proposal_store=_EvaluationProposalStore(),
         )
-        return _AdjudicationResult(
+        return SavedAnswer(
             case_id=case.id, defect_class=case.defect_class, question=case.question,
             answer=run.answer, trace=run.trace,
+            prompt_version=details.prompt_version,
+            answer_provider=configuration.provider,
+            answer_model=configuration.model,
             # why: Fixtures are static during an eval; save their joined values before later edits.
             tool_evidence=resolve_tool_evidence(run.trace.tool_calls, fixtures_dir=DEFAULT_FIXTURES_DIR),
             usage=_usage_delta(before, usage_reader()),
@@ -767,7 +783,17 @@ def run_evaluations(
                 usage_reader=read_usage,
             )
             return result.model_copy(
-                update={"wanted_chunk_ranks": wanted_chunk_ranks[case.id]},
+                update={"wanted_chunk_ranks": wanted_chunk_ranks[case.id],
+                        "prompt_version": run_details.prompt_version,
+                        "worktree_state": run_details.worktree_state,
+                        "answer_provider": (
+                            live_configuration.provider
+                            if runner_name == LIVE_RUNNER and live_configuration is not None else ""
+                        ),
+                        "answer_model": (
+                            live_configuration.model
+                            if runner_name == LIVE_RUNNER and live_configuration is not None else ""
+                        )},
             )
         try:
             results = _collect_case_results(cases, produce_result, retain_on_error=live_configuration is not None)
@@ -815,6 +841,7 @@ def _run_details(cases: Sequence[EvalCase], *, chroma_dir: Path) -> EvalRunDetai
         wanted_chunk_count=sum(len(case.expected_chunk_ids) for case in chunk_labeled_cases),
         source_commit=_source_commit(),
         worktree_state=_worktree_state(),
+        prompt_version=prompt_version(),
         vector_store=vector_store,
         chroma_dir=chroma_dir,
         load_record=(
@@ -1169,9 +1196,9 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
             parser.error("adjudication questions require --runner product_live; no label-backed mock")
         if not parsed.report:
             parser.error("--adjudicate requires --report to retain the answers")
-        adjudication_cases = _load_adjudication_cases(parsed.dataset)
+        adjudication_cases = load_adjudication_cases(parsed.dataset)
         try:
-            adjudication_report = _run_adjudication(
+            adjudication_report = run_adjudication(
                 adjudication_cases, dataset_path=parsed.dataset, chroma_dir=parsed.chroma_dir,
                 load_corpus_before_run=not parsed.use_loaded_index,
             )

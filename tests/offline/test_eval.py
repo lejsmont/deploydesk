@@ -702,9 +702,11 @@ def test_eval_refreshes_store_through_shared_ingestion_path(
     ]
 
 
+@pytest.mark.parametrize("runners", [(LIVE_RUNNER,), ("product_mock", LIVE_RUNNER, "baseline_extract")])
 def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    runners: tuple[str, ...],
 ) -> None:
     """Assert the billable runner grades in code and records the real token usage.
 
@@ -761,19 +763,25 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     ) -> CaseResult:
         """Record that product_live reaches the existing LLM client."""
 
-        assert runner == LIVE_RUNNER
+        assert runner in runners
         assert chroma_dir == tmp_path / "chroma"
         assert cases == [case, second_case]
-        assert isinstance(client, FakeLiveClient)
-        assert usage_reader is not None
-        usage_before = usage_reader()
-        client.record_usage()
+        usage = None
+        if runner == LIVE_RUNNER:
+            assert isinstance(client, FakeLiveClient)
+            assert usage_reader is not None
+            usage_before = usage_reader()
+            client.record_usage()
+            usage = eval_module._usage_delta(usage_before, usage_reader())
+        else:
+            assert client is None
+            assert usage_reader is None
         return _case_result(
             _case.id,
             expects_escalation=False,
             needs_escalation=False,
-            usage=eval_module._usage_delta(usage_before, usage_reader()),
-        )
+            usage=usage,
+        ).model_copy(update={"runner": runner})
 
     settings = LLMSettings(
         provider="openai",
@@ -808,29 +816,39 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
     report = run_evaluations(
         [case, second_case],
         chroma_dir=tmp_path / "chroma",
-        runners=[LIVE_RUNNER],
+        runners=runners,
     )
-    metrics = report.reports[0].metrics
+    live_report = next(item for item in report.reports if item.metrics.runner == LIVE_RUNNER)
+    metrics = live_report.metrics
     report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
         report_at=datetime(2026, 7, 24, tzinfo=UTC),
     )
     eval_module._write_report_at_path(report, report_path)
+    results_path = write_results(report, results_path=tmp_path / "results.jsonl")
+    rows = [json.loads(line) for line in results_path.read_text().splitlines()]
+    for row in rows:
+        if row["runner"] == LIVE_RUNNER:
+            assert row["answer_provider"] == settings.provider
+            assert row["answer_model"] == settings.model
+        else:
+            assert row["answer_provider"] == ""
+            assert row["answer_model"] == ""
 
     assert captured == {"settings": settings}
     assert metrics.runner == LIVE_RUNNER
     assert metrics.input_tokens == 2400
     assert metrics.output_tokens == 600
     assert metrics.cost_usd == 0.0072
-    assert [result.usage for result in report.reports[0].results] == [
+    assert [result.usage for result in live_report.results] == [
         LLMUsage(input_tokens=1200, output_tokens=300),
         LLMUsage(input_tokens=1200, output_tokens=300),
     ]
-    assert sum(result.usage.input_tokens for result in report.reports[0].results if result.usage) == (
+    assert sum(result.usage.input_tokens for result in live_report.results if result.usage) == (
         metrics.input_tokens
     )
-    assert sum(result.usage.output_tokens for result in report.reports[0].results if result.usage) == (
+    assert sum(result.usage.output_tokens for result in live_report.results if result.usage) == (
         metrics.output_tokens
     )
     assert report_path.name == "2026-07-24T000000.000000Z-live.md"

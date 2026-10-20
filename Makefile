@@ -3,6 +3,8 @@ TEST_COMMAND = $(PYTHON) -m pytest -q
 
 EVAL_DATASET ?= evals/datasets/ring1_cases.jsonl
 EVAL_ADJUDICATE ?= 0
+SET ?= loop_working
+REPEAT ?= 3
 CATEGORY_NEWEST_RUN ?= evals/results/2026-09-20T104227.193109Z-live.jsonl
 
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
@@ -20,10 +22,17 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split
 
 loop-check:
 	@$(PYTHON) -m prompt_loop.check
+
+# why: Only CONFIRM=1 permits this human-run target to call a paid answer model.
+loop-answer:
+	@EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m prompt_loop.answer --set "$(SET)" --repeat "$(REPEAT)" --confirm "$(CONFIRM)"
+
+loop-split:
+	@$(PYTHON) -m prompt_loop.split --seed "$(SEED)" --source evals/datasets/fresh_adjudication.jsonl
 
 category-import:
 	@$(PYTHON) -m src.categories import "$(CHOICES)"

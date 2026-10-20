@@ -16,6 +16,7 @@ from deploydesk.answer import answer_with_trace
 from deploydesk.config import LLMSettings
 from deploydesk.llm import LLMClient, LLMUsage
 from deploydesk.offline.eval import IncompleteEvalError
+from deploydesk.prompting import prompt_version
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import AnswerRun
 from deploydesk.tools import get_invoice, get_subscription
@@ -52,7 +53,7 @@ def test_fresh_questions_have_only_authoring_tags_and_cover_all_classes() -> Non
     assert not old_questions.intersection(row["question"] for row in rows)
     assert {row["defect_class"] for row in rows} == DEFECT_CLASSES
     assert min(Counter(row["defect_class"] for row in rows).values()) >= 2
-    cases = eval_module._load_adjudication_cases(DATASET)
+    cases = eval_module.load_adjudication_cases(DATASET)
     assert [case.id for case in cases] == [row["id"] for row in rows]
 
 
@@ -101,7 +102,7 @@ def test_adjudication_loader_rejects_gold_fields(tmp_path: Path, extra_field: st
     path.write_text(json.dumps({"id": "a", "question": "Why?", "defect_class": "false_premise",
                                 extra_field: False}))
     with pytest.raises(ValueError, match="invalid adjudication case.*:1"):
-        eval_module._load_adjudication_cases(path)
+        eval_module.load_adjudication_cases(path)
 
 
 @pytest.mark.parametrize("second_row", [
@@ -117,7 +118,7 @@ def test_adjudication_loader_rejects_duplicates_mixed_rows_and_blank_questions(
     path.write_text(json.dumps({"id": "a", "question": "Why?", "defect_class": "false_premise"})
                     + "\n" + json.dumps(second_row))
     with pytest.raises(ValueError, match="adjudication case.*:2"):
-        eval_module._load_adjudication_cases(path)
+        eval_module.load_adjudication_cases(path)
 
 
 @pytest.mark.parametrize("runners", [[], ["product_mock"], ["baseline_extract"],
@@ -170,6 +171,7 @@ def adjudication_runtime(monkeypatch: pytest.MonkeyPatch) -> _SpyClient:
         embedding_model="stand-in", embedding_mode="local", answer_window=8,
         candidate_fetch_count=8, chunk_labeled_case_count=0, wanted_chunk_count=0,
         source_commit=None, worktree_state="dirty", vector_store="chroma",
+        prompt_version=prompt_version(),
         chroma_dir=kwargs["chroma_dir"],
     ))
 
@@ -206,12 +208,15 @@ def test_fresh_run_saves_unscored_evidence_without_changing_comparison(
     assert DATASET.read_bytes() == input_before
     result_path, = results_dir.glob("*.jsonl")
     rows = [json.loads(line) for line in result_path.read_text().splitlines()]
-    cases = eval_module._load_adjudication_cases(DATASET)
+    cases = eval_module.load_adjudication_cases(DATASET)
     input_rows = [json.loads(line) for line in DATASET.read_text().splitlines()]
     assert [case.id for case in cases] == [row["id"] for row in input_rows]
     assert [row["case_id"] for row in rows] == [case.id for case in cases]
     assert all(set(row) == {"case_id", "defect_class", "runner", "question", "answer", "trace",
-                            "tool_evidence", "usage", "latency_ms"} for row in rows)
+                            "tool_evidence", "usage", "latency_ms", "prompt_version", "source",
+                            "answer_provider", "answer_model"} for row in rows)
+    assert all(len(row["prompt_version"]) == 12 and row["source"] == "eval" for row in rows)
+    assert all(row["answer_provider"] == "openai" and row["answer_model"] == "stand-in" for row in rows)
     assert all(row["trace"]["retrieval_steps"] for row in rows)
     assert any(call["data"].get("invoice_id") == "inv_aster_2026_07"
                for row in rows for call in row["tool_evidence"] if call["outcome"] == "ok")
@@ -268,7 +273,7 @@ def test_eval_rejects_output_overwriting_input_before_model_call(
     path = tmp_path / "questions.jsonl"
     path.write_bytes(DATASET.read_bytes() if adjudicate else eval_module.DEFAULT_DATASET_PATH.read_bytes())
     before = path.read_bytes()
-    monkeypatch.setattr(eval_module, "_run_adjudication", lambda *args, **kwargs: pytest.fail("ran"))
+    monkeypatch.setattr(eval_module, "run_adjudication", lambda *args, **kwargs: pytest.fail("ran"))
     monkeypatch.setattr(eval_module, "run_evaluations", lambda *args, **kwargs: pytest.fail("ran"))
     argv = ["--dataset", str(path), "--runner", "product_live", "--report", "--results-json", str(path)]
     if adjudicate:
@@ -296,7 +301,7 @@ def test_labeled_dataset_tag_does_not_change_run_mode(
         return eval_module.EvalReport(dataset_path=path, reports=[])
 
     monkeypatch.setattr(eval_module, "run_evaluations", labeled_run)
-    monkeypatch.setattr(eval_module, "_run_adjudication", lambda *args, **kwargs: pytest.fail("paid mode"))
+    monkeypatch.setattr(eval_module, "run_adjudication", lambda *args, **kwargs: pytest.fail("paid mode"))
     assert eval_module.main(["--dataset", str(path), "--runner", "product_mock"],
                              output=StringIO()) == 0
     assert [case.id for case in observed] == [row["id"] for row in rows]
@@ -306,7 +311,7 @@ def test_adjudication_without_report_stops_before_paid_work(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Every adjudication run must save its answers rather than print only accounting."""
-    monkeypatch.setattr(eval_module, "_run_adjudication", lambda *args, **kwargs: pytest.fail("paid"))
+    monkeypatch.setattr(eval_module, "run_adjudication", lambda *args, **kwargs: pytest.fail("paid"))
     with pytest.raises(SystemExit) as exc:
         eval_module.main(["--dataset", str(DATASET), "--runner", "product_live", "--adjudicate"])
     assert exc.value.code == 2
@@ -323,7 +328,7 @@ def test_adjudication_loader_rejects_empty_or_invalid_json(
     path = tmp_path / "questions.jsonl"
     path.write_text(content)
     with pytest.raises(ValueError, match=message):
-        eval_module._load_adjudication_cases(path)
+        eval_module.load_adjudication_cases(path)
 
 
 @pytest.mark.parametrize("adjudicate", [False, True])

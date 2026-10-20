@@ -1103,7 +1103,10 @@ flowchart TB
 5. **Save the answers:** with `--report`, the command writes the per-question JSONL file first, so a failed
    report can't lose paid answers. Each record keeps the question, the answer and its citations. It
    also keeps the exact retrieved text, the look-up trace, the check result, the handoff reason and
-   the token counts.
+   the token counts. Two more fields describe the run's start. `prompt_version` is a 12-character
+   hash of the four answer prompt files, so records with different values used different prompt
+   text. `worktree_state` says whether the files matched the Git commit. In files saved before
+   these fields existed, `prompt_version` reads as `""` and `worktree_state` as unknown.
 6. **Write the report:** a later report uses the earlier paired results to count rank movement and
    changed cases. The paired results are the JSONL file in the results folder that has the
    latest earlier report's name. That report is of the same kind, paid or free. The report also lists the run details: the question set, the search settings, the Git
@@ -1165,9 +1168,10 @@ flowchart LR
 
 - **New questions without an answer key:** `--adjudicate` answers questions tagged with
   `defect_class`, with the paid answer model, for a person to read. It needs `--report`, and scores
-  nothing. Its records hold the answer, the full trace, the token counts and the look-up values,
-  which `offline/evidence.py` joins in. They get their own report names, so they stay out of scored
-  comparisons.
+  nothing. Each record is a `SavedAnswer`, defined in `schema.py`. It holds the answer, the full
+  trace, the token counts and the look-up values, which `offline/evidence.py` joins in. It also
+  holds `prompt_version`, and `source`, which is `eval` for these runs. The runs get their own
+  report names, so they stay out of scored comparisons.
 - **The page:** `offline/review_sheet.py` reads one saved run, scored or unscored, and hashes the
   file. It puts the questions, the saved policy text and the saved look-up values into
   `review_sheet.html`. If an older run lacks that text, the page shows it as missing; it doesn't
@@ -1441,7 +1445,7 @@ lead to every other module outside `offline/`.
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. |
 | [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its three-look-up limit and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the baseline that extracts text. |
 | [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every passage and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It returns the critique with its token counts. See [answer review](#review-optional-answer-review). |
-| [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. |
+| [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes the four answer prompt files into the value that saved answers carry. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
 | [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. |
 | [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and review calls in one request, with their tokens and the calls that used a larger output limit. The graph passes it through drafting and repair. |
@@ -1521,6 +1525,7 @@ The diagrams show the structure. These records explain the choices behind it.
   [when answer review fails](adr/0035-deliver-checked-drafts-when-review-fails.md),
   [saved evidence](adr/0016-retrieved-set-judge.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
+  [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md),
   [provider registry](adr/0022-runtime-model-provider-registry.md), and
   [prompt files](adr/0038-packaged-prompts-and-default-escaping.md).
 - **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),

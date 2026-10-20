@@ -97,7 +97,7 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0023](0023-proposal-intent-and-case-views.md) | Keep a proposed fix apart from the applied change, with a short worksheet for the person. | ADR-0024, ADR-0041 |
 | [ADR-0024](0024-planner-prompt-and-plan-review.md) | Show the person the exact prompt that the implementer will get, before they approve it. | ADR-0043, in full |
 | [ADR-0025](0025-implementer-branch-and-return-check.md) | Keep the implementer's work uncommitted on a branch until a person reviews it. | ADR-0043, in full |
-| [ADR-0026](0026-answerer-and-judge-models.md) | Answer with Anthropic Sonnet 5, and judge with Anthropic Opus 5. | ADR-0043, the judge's model |
+| [ADR-0026](0026-answerer-and-judge-models.md) | Answer with Anthropic Sonnet 5, and judge with Anthropic Opus 5. | ADR-0043, the judge's model; ADR-0044, the answer model |
 | [ADR-0027](0027-separate-regression-and-comparison-sets.md) | Keep closed questions in their own file, apart from the before-and-after comparison. | ADR-0030, ADR-0042 |
 | [ADR-0028](0028-detach-self-improvement-loop.md) | Move the self-improvement loop into its own package. | ADR-0043, the loop's check in CI |
 | [ADR-0029](0029-optional-request-text-logging.md) | Let a setting add the question and answer text to request logs; it is off by default. | It has no Status line. Its commit date is 2026-09-06. |
@@ -114,7 +114,8 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0040](0040-local-mcp-proposals.md) | Offer search, account reads and ticket requests to a local MCP client, which can't approve them. | |
 | [ADR-0041](0041-remove-unused-patch-first-commands.md) | Remove loop commands that read records which were never saved. | |
 | [ADR-0042](0042-require-answer-support-to-close-paid-cases.md) | Close a paid improvement case only when the judge finds the answer supported. | |
-| [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | |
+| [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | ADR-0044, the answer model |
+| [ADR-0044](0044-answer-with-sonnet-5-5.md) | Answer with Anthropic Sonnet 5.5, and record the answer model in every saved answer. | |
 
 A new record starts from [the template](0000-adr-template.md) and follows
 [the writing guide](../../dev/skills/write-adr.md).

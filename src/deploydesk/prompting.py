@@ -2,14 +2,52 @@
 
 The answerer, reviewer, judges, and summary writer call one renderer. Only named
 fields containing fixed syntax or previously escaped sections skip the escape.
+``prompt_version`` hashes the four answer prompt files. Two different values always mean
+different prompt text.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from importlib.resources import files
+from pathlib import Path
+
+# why: A file added here changes every prompt_version, and the prompt loop will reuse this
+# list as the files it may edit. Both need a reviewed diff.
+ANSWER_PROMPT_FILES = (
+    "answer_draft.txt", "answer_repair.txt", "answer_revision.txt", "reviewer.txt",
+)
+
+
+def prompt_version(prompt_dir: Path | None = None) -> str:
+    """Return a 12-character hash of the four answer prompt files.
+
+    Args:
+        prompt_dir: A folder holding copies of the four files, used by tests. By default the
+            function reads the packaged prompt files.
+
+    Returns:
+        The first 12 hex characters of one SHA-256. For each file, in ``ANSWER_PROMPT_FILES``
+        order, it hashes the file name, a newline, the byte length, a newline, then the bytes.
+
+    Raises:
+        OSError: If a prompt file can't be read.
+    """
+
+    directory = prompt_dir if prompt_dir is not None else files("deploydesk.prompts")
+    digest = hashlib.sha256()
+    for name in ANSWER_PROMPT_FILES:
+        content = directory.joinpath(name).read_bytes()
+        # why: The name and length mark where each file ends, so text moved from one file
+        # to the next still changes the hash.
+        digest.update(f"{name}\n{len(content)}\n".encode())
+        digest.update(content)
+    # why: 12 hex characters are 48 bits. Among 1,000 prompt versions, the chance that two
+    # share a value is under 1 in 500 million. Recompute it before changing the length.
+    return digest.hexdigest()[:12]
 
 
 class PromptTemplateError(ValueError):
