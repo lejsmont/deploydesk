@@ -2720,3 +2720,17 @@ model wrote them, though grouping must skip answers from another model. Each sav
 each scored `product_live` row now records its provider and model.
 
 Lesson: when a list restates a source's count, check it against that source's total.
+
+## 2026-10-20 — The person checks only what the judge fails, so the judge comes before the draw
+
+The first plan for reading `claude-sonnet-5-5` answers had a person read all 18 answers twice, as
+the two earlier readings did. The person pointed out that the loop's design gives that work to the
+judge, and the person checks only the failures it finds. The earlier readings happened before the
+loop could judge saved answers. The plan copied them instead of building that judge first.
+
+Now the judge for saved answers comes before the draw. The judge grades three runs of the 18, and
+the person checks only the answers it fails. The draw also leaves out every question the judge
+fails in any run, because the judge grades the held-out questions in every retest. ADR-0045,
+written with the draw, records that rule.
+
+Lesson: before planning a step, check which part of the design already owns that work.

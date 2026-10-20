@@ -30,7 +30,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - **The coding-agent loop is parked.** CI runs no loop step, and `make check` still fails if any `deploydesk` module imports `improvement_loop` or `prompt_loop`.
 - `make check` green locally and in CI on the tagged commit.
 
-**Fourteen decisions I pre-made (override at kickoff — you arbitrate):** agreed as written on 2026-10-19. On 2026-10-20 the person changed decisions 7 and 8. Page 1 now comes before the proposer, so the proposer writes only for failures the person marked real. Later that day the person moved the answer model to `claude-sonnet-5-5` (ADR-0044). That adds "the same answer model" to decision 9's reuse rule, and moves the held-out draw to T2a.
+**Fourteen decisions I pre-made (override at kickoff — you arbitrate):** agreed as written on 2026-10-19. On 2026-10-20 the person changed decisions 7 and 8. Page 1 now comes before the proposer, so the proposer writes only for failures the person marked real. Later that day the person moved the answer model to `claude-sonnet-5-5` (ADR-0044). That adds "the same answer model" to decision 9's reuse rule, and moves the held-out draw to T2a, after T3. In T2a the person checks only the answers the judge fails (ADR-0045).
 
 1. **Park the coding-agent loop; don't delete it.** The CI step "Run self-improvement loop gate" leaves `.github/workflows/ci.yml`. `make improvement-check` stays as a target anyone may run, with no promise that it passes. `AGENTS.md` marks `improvement_loop/` as parked, and the `docs/running.md` sections for it say so at the top. `milestone-07-close-the-loop.md` gets one header line. **ADR-0043** records the parking together with the new design, superseding ADR-0024, ADR-0025 and the CI-gate part of ADR-0028.
 
@@ -46,13 +46,13 @@ The proof run in T13 is where that is checked rather than assumed.
 
 7. **One edit per shared cause, and every failure accounted for.** Code groups failures first by kind: missed handoff, unneeded handoff, passages don't support the answer, look-ups don't support the answer. Then it groups them by topic, wherever the question has a tag in `evals/datasets/question_categories_v1.jsonl`. An answer with two kinds of failure belongs to both groups. A log answer gets its question's tags through the question sender's receipt. Code groups a log answer with no receipt by kind only. A handoff that code made, with any reason other than `model_chosen`, is no target for a prompt edit. Code saves it as a flag naming its reason. The proposer receives only the grouped failures the person marked real on page 1. It splits each group by cause and returns one edit per cause, each naming its target questions. Every failure it received must appear in exactly one edit's targets, or in a "not addressed" list with a reason. Code refuses a reply that leaves one out.
 
-8. **Three review pages on a local server.** `make loop-review` serves on `127.0.0.1` only, with a random token in the address, using the FastAPI and Uvicorn the project already has. Page 1 asks "is this problem real?" for each failure the judge found. It comes before the proposer runs, so no paid call goes to a false alarm. Page 2 asks "is this fix right?" for each suggested edit. Page 3 shows a retest's before and after. Every choice starts blank (LEARNINGS, 2026-10-15). **ADR-0046** records the design.
+8. **Three review pages on a local server.** `make loop-review` serves on `127.0.0.1` only, with a random token in the address, using the FastAPI and Uvicorn the project already has. Page 1 asks "is this problem real?" for each failure the judge found. It comes before the proposer runs, so no paid call goes to a false alarm. Page 2 asks "is this fix right?" for each suggested edit. Page 3 shows a retest's before and after. Every choice starts blank (LEARNINGS, 2026-10-15). **ADR-0047** records the design.
 
 9. **One approved edit per retest, both sides measured when they run.** Target and held-out questions are answered on the unchanged prompts and again with the edit applied, the same number of times each, and the judge grades both. The 53 are answered once with the edit and scored by the existing code checks. Their before-run is reused only when it came from a clean tree, with the same `prompt_version` and answer model. A question in the 53 that newly fails is answered once more before it counts. A retest measures the base commit plus exactly one recorded edit, and its run files name both, so the tree it ran on can be rebuilt. Published reference figures still come only from committed trees.
 
 10. **The history file is the full record.** `prompt_loop/data/history.jsonl`, committed. Rows are only added; each row carries the SHA-256 of all rows before it, so an edited or deleted row fails a check without needing Git. The first rows hold the full starting text of each allowed prompt file. Each change keeps its exact old and new text, the reason, its target questions, both decisions with the person's reasons, the retest numbers before and after, and the models used. A `deployed` row names the commit and the Cloud Run revision that carry each accepted change. Rejected edits stay. A revert writes the old text back and adds its own row; a prompt edit made outside the loop is recorded with a row too.
 
-11. **The request log carries the evidence under the existing switch.** With `LOG_ANSWER_TEXT` on, `request_completed` also carries the final passages with their text, and the look-up results from the same fixture join the eval uses (`resolve_tool_evidence`). Every line, switch on or off, gains `request_id` and `prompt_version`; every `/query` response returns the same id in an `X-Request-Id` header. **ADR-0045** supersedes ADR-0029's field list. When the switch is on, this reverses two earlier choices. ADR-0029 kept tool arguments and retrieved evidence out of the line. The 2026-07-31 `LEARNINGS.md` entry kept customer identifiers out of the logs.
+11. **The request log carries the evidence under the existing switch.** With `LOG_ANSWER_TEXT` on, `request_completed` also carries the final passages with their text, and the look-up results from the same fixture join the eval uses (`resolve_tool_evidence`). Every line, switch on or off, gains `request_id` and `prompt_version`; every `/query` response returns the same id in an `X-Request-Id` header. **ADR-0046** supersedes ADR-0029's field list. When the switch is on, this reverses two earlier choices. ADR-0029 kept tool arguments and retrieved evidence out of the line. The 2026-07-31 `LEARNINGS.md` entry kept customer identifiers out of the logs.
 
 12. **Commands never commit, tag or deploy.** Every paid step prints its estimated cost and runs only with `CONFIRM=1`. The person runs it, commits, and deploys.
 
@@ -62,7 +62,7 @@ The proof run in T13 is where that is checked rather than assumed.
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:** all agreed on 2026-10-19, before any paid run.
 - **[agreed 2026-10-19]** Package name `prompt_loop/` and the `loop-` prefix for its `make` targets.
-- **[agreed 2026-10-19, corrected 2026-10-20]** Held-out questions: 6 of the 18 in `fresh_adjudication.jsonl`, drawn with a recorded seed, at most one per `defect_class`. The draw leaves out every question with a defect in any reading of the [2026-10-15 report](../../evals/reports/2026-10-15-question-categories.md). The report counts seven: `fresh_01`, `fresh_02`, `fresh_04`, `fresh_05`, `fresh_06`, `fresh_12` and `fresh_14`. The kickoff list named six and missed `fresh_06`, a missed handoff in the older reading. They stay in the working set, where the loop can target them. A question that failed before could also fail by chance in a retest, and break rule 2 for a good edit. The 11 questions left to draw from cover 6 of the 7 types, so each draw takes one of each. No `tool_policy_conflict` question is held out. `make loop-split` reads the ids from a committed data file that names the report; its code names no question id. The 12 questions not drawn are the working set. The proposer never sees a held-out question, and a test proves it. The draw happens once, in T2a, and is committed. It waits for two readings of `claude-sonnet-5-5` answers, whose defects join the file.
+- **[agreed 2026-10-19, corrected 2026-10-20]** Held-out questions: 6 of the 18 in `fresh_adjudication.jsonl`, drawn with a recorded seed, at most one per `defect_class`. The draw leaves out every question with a defect in any reading of the [2026-10-15 report](../../evals/reports/2026-10-15-question-categories.md). The report counts seven: `fresh_01`, `fresh_02`, `fresh_04`, `fresh_05`, `fresh_06`, `fresh_12` and `fresh_14`. The kickoff list named six and missed `fresh_06`, a missed handoff in the older reading. They stay in the working set, where the loop can target them. A question that failed before could also fail by chance in a retest, and break rule 2 for a good edit. The 11 questions left to draw from cover 6 of the 7 types, so each draw takes one of each. No `tool_policy_conflict` question is held out. `make loop-split` reads the ids from a committed data file that names the report; its code names no question id. The 12 questions not drawn are the working set. The proposer never sees a held-out question, and a test proves it. The draw happens once, in T2a, and is committed. It also leaves out every question the judge fails in any of three `claude-sonnet-5-5` runs, because the judge grades the held-out questions in every retest (ADR-0045).
 - **[agreed 2026-10-19]** Repeats: each target and held-out question is answered 3 times on the unchanged prompts and 3 times with the edit. A target counts as **fixed** when the judge passes it in at least 2 of 3 answers after and at most 1 of 3 before.
 - **[agreed 2026-10-19]** The acceptance rule. An edit passes only if all three hold:
   1. more than half of its target questions are fixed;
@@ -72,13 +72,13 @@ The proof run in T13 is where that is checked rather than assumed.
 - **[agreed 2026-10-19]** Edit size: one edit adds at most 300 characters, counted as the new text's length minus the old text's. No allowed prompt file grows more than 600 characters past its `baseline` row. The plan's first numbers, 600 per edit and 125% per file, contradicted each other. `answer_draft.txt` is 678 characters, so 125% would have allowed only 169 more in total. With these limits it may reach 1,278.
 - **[agreed 2026-10-19]** Fix the judge when more than 2 of the last 20 "is this problem real?" answers were "no". The count only includes decisions made under the current judge model and judge prompt, so it restarts after either changes. With fewer than 20 decisions, it covers all of them.
 - **[agreed 2026-10-19, changed 2026-10-20]** Models: the judge and the proposer both use Anthropic `claude-opus-5-5`, set once in `.env`. The answer model moves from `claude-sonnet-5` to `claude-sonnet-5-5` (ADR-0044).
-  - Every defect found so far came from `claude-sonnet-5` answers. T2a reads `claude-sonnet-5-5` answers before the draw, and the 53's before-run is measured again.
+  - Every defect found so far came from `claude-sonnet-5` answers. In T2a the judge grades `claude-sonnet-5-5` answers before the draw, and the 53's before-run is measured again.
   - The judge moves off `claude-opus-5`. So no earlier judge verdict compares with the loop's, and no person has checked this judge yet. The page-1 false-alarm count is that first check.
   - One model grades the answers and writes the fixes. Rule 3 guards against that, because code checks score the 53, not the judge.
   - `src/deploydesk/llm.py` sends only `model`, `max_tokens` and `messages`. Anthropic's notes for `claude-opus-5-5` reject none of these; T3's first paid call confirms it.
 - **[agreed 2026-10-19]** The size check: one log line carrying the 8 longest passages in the corpus stays under half of the per-entry limit Cloud Logging documents when T4 runs. T4 records the limit it read and the page it read it from. The other half leaves room for the fields Cloud Run adds and for longer documents later.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T2a, before T3–T6.** **T7 before T8–T11.** **T12 before T13**, because the proof run follows the guide. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
+> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T12 before T13**, because the proof run follows the guide. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
 
 ---
 
@@ -183,23 +183,6 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `518320d`, "T2 — One saved-answer record, with the prompt version and the answer model"
       - Evidence: [CI run 39440590614](https://github.com/lejsmont/deploydesk/actions/runs/39440590614) on `ring7-t2-saved-answer`, commit `518320d`: `check` and `secrets` both passed.
 
-- [ ] **T2a — Read `claude-sonnet-5-5` answers, then draw the held-out questions**
-  - Tool: you, for the settings, the paid runs, the readings and the draw · Codex, for the exclusions file's format and its tests · Claude Code writes the report; Codex reviews it.
-  - Why: every defect found so far came from `claude-sonnet-5`. The loop needs failures the new answer model makes, and the draw must not hold one out.
-  - Locked:
-    - Settings first. In `.env`, set `LLM_PROVIDER=anthropic` and `DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5`, with that model's two prices, and blank `REVIEWER_MODEL`. Then run `make loop-check`: its five answer-model lines must be ready.
-    - Two readings, as before the model change. Answer the 18 once with `make loop-answer SET=fresh_adjudication REPEAT=1 CONFIRM=1`, and do it twice.
-    - For each run, build its page with `python3 -m src.review_sheet --results <that run's file> --output <a new name for each run>`. A person reads each page and exports the decisions into `evals/adjudications/`, as `docs/running.md` test option 6 describes.
-    - Go on with these 18 only if at least two questions have a defect in both readings. Otherwise stop, and agree a harder question set before T3.
-    - The new report lists its defects in the same table format as the 2026-10-15 report, so a test can read it.
-    - Before the draw, Codex changes the exclusions file to name both reports, and the tests to read every report it names. The file then lists every question with a defect in either model's readings. `test_split_draws_each_eligible_kind_after_exclusions` then counts the eligible questions and types from the file, not a fixed 11 and 6.
-    - Then `make loop-split SEED=<n>`, once. If the exclusions leave fewer than 6 types, the draw refuses: agree the held-out count again before drawing.
-  - Done when (each asserted):
-    - [ ] a dated report in `evals/reports/` lists each defect by question and reading, the cost of both runs, and the decision to keep the 18 or not
-    - [ ] the exclusions file lists every question with a defect in any reading of either model
-    - [ ] the two question sets and their `.meta.json` files committed, with the seed recorded
-    - [ ] committed
-
 ### Inputs
 
 - [ ] **T3 — The judge grades saved answers with no answer key**
@@ -211,22 +194,45 @@ The proof run in T13 is where that is checked rather than assumed.
     - For each saved answer, the judge's handoff decision is compared with DeployDesk's `needs_escalation`; the two support verdicts are used as they are.
     - The judge reads saved look-up results first and falls back to the fixtures only for records without them.
     - The id placed in the judge prompt is opaque.
-    - Paid: prints the estimate, runs only with `CONFIRM=1`.
+    - Paid: prints the estimate, runs only with `CONFIRM=1`. It follows the rules `make loop-answer` settled: the estimate alone exits 0, and a refusal prints one line naming the fix.
+    - The review page's `--judge` option reads the file `make loop-judge` writes. So a person can check the judge's failures on a page before page 1 exists.
   - Done when (each asserted):
     - [ ] with a stand-in judge model, a saved answer where the judge says a person was needed and DeployDesk answered is recorded as a missed handoff, and the reverse as an unneeded handoff
     - [ ] a test renders the judge prompt for a saved answer and finds no question id from any question set; it reads the ids as the existing literal-id check does
     - [ ] a fixture file changed after the answer was saved doesn't change what the judge sees, seen failing with the saved-first rule removed
     - [ ] two runs on one day leave two judge files, and the next step reads the newer one
+    - [ ] a review page built with `--judge` from a `make loop-judge` file shows the judge's verdict on each answer
+    - [ ] committed
+
+- [ ] **T2a — The judge grades `claude-sonnet-5-5` answers, then the held-out draw**
+  - Tool: you, for the paid runs, the checks and the draw · Codex, for the exclusions file, its tests and the category count · Claude Code writes ADR-0045 and the report; Codex reviews them.
+  - Why: every defect found so far came from `claude-sonnet-5`. The loop needs failures the new answer model makes. The judge grades the held-out questions in every retest, so the draw must not hold out a question the judge fails.
+  - Locked:
+    - Settings first. In `.env`, set `LLM_PROVIDER=anthropic` and `DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5`, with that model's two prices, and blank `REVIEWER_MODEL`. Then run `make loop-check`: its five answer-model lines and five judge lines must be ready.
+    - Three runs. Each answers the 18 once with `make loop-answer SET=fresh_adjudication REPEAT=1 CONFIRM=1`, then `make loop-judge CONFIRM=1` grades it. One answer per question keeps each run readable on the existing review page.
+    - The first answer run may happen while T3 is built. It shows that `claude-sonnet-5-5` works with DeployDesk's request code. It stays the newest file until the judge grades it.
+    - For each run, build its page with `python3 -m src.review_sheet --results <that run's file> --judge <its judge file> --output <a new name for each run>`. The person checks only the answers the judge failed. They record both judgments for each, and export the decisions into `evals/adjudications/`, as `docs/running.md` test option 6 describes.
+    - Go on with these 18 only if at least two questions fail in at least 2 of the 3 runs, and the person confirms those failures are real. Otherwise stop, and agree a harder question set before T4.
+    - The new report lists the judge's failures per question and run, and the person's verdict on each, in the same table format as the 2026-10-15 report, so a test can read it.
+    - **ADR-0045**: the draw also leaves out every question the judge failed in any run, real or not, because rule 2 uses the judge's grades. It replaces ADR-0044's sentence about two full readings. Worked examples: a question the judge passes in all three runs can be drawn; a question the judge fails once, and the person calls it not real, is still left out; a list that misses a question the report names fails `make check`.
+    - Before the draw, Codex changes the exclusions file to name both reports, and the tests to read every report it names. `test_split_draws_each_eligible_kind_after_exclusions` then counts the eligible questions and types from the file, not a fixed 11 and 6.
+    - In the same change, `make category-rates` also searches `evals/results/loop/`, where `make loop-answer` writes. Today it searches only `evals/results/`, and stops with "missing run file" on a decision about a loop run.
+    - Then `make loop-split SEED=<n>`, once. If the exclusions leave fewer than 6 types, the draw refuses: agree the held-out count again before drawing.
+  - Done when (each asserted):
+    - [ ] a dated report in `evals/reports/` lists the judge's failures by question and run, the person's verdict on each, the count found not real, the cost of the three runs, and the decision to keep the 18 or not
+    - [ ] the exclusions file lists every question either report names
+    - [ ] ADR-0045 committed, and listed in `docs/adr/README.md`
+    - [ ] the two question sets and their `.meta.json` files committed, with the seed recorded
     - [ ] committed
 
 - [ ] **T4 — The request log carries the evidence**
-  - Tool: Codex · Claude Code writes ADR-0045 and the threat-model line; Codex reviews the wording.
+  - Tool: Codex · Claude Code writes ADR-0046 and the threat-model line; Codex reviews the wording.
   - Why: decision 11. Without the passage text and look-up results, the judge can't grade an answer read from a log.
   - Locked:
     - With `LOG_ANSWER_TEXT` on, `request_completed` adds `passages: [{chunk_id, doc_id, text}]` for the final retrieved set and `tool_evidence` from `resolve_tool_evidence`. With it off, neither appears.
     - Every line adds `request_id` (a random hex id per request) and `prompt_version`. The `/query` response adds the `X-Request-Id` header with the same value.
     - The existing test that compares the line's exact keys in both modes moves in the same commit.
-    - **ADR-0045**: what the line carries, why under the existing switch, what still never appears, and the two earlier choices it reverses when the switch is on (decision 11). Worked examples: a policy question with the switch on; an account question whose look-up values now appear; the switch off, where only the two new ids are added.
+    - **ADR-0046**: what the line carries, why under the existing switch, what still never appears, and the two earlier choices it reverses when the switch is on (decision 11). Worked examples: a policy question with the switch on; an account question whose look-up values now appear; the switch off, where only the two new ids are added.
     - `docs/threat-model.md` states that, with the switch on, the line now holds look-up values and customer and invoice ids, and where the switch is on.
     - `docs/running.md`'s step that finds a log line by its query hash uses `request_id` instead.
   - Done when (each asserted):
@@ -234,7 +240,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] with the switch off, the line holds no passage text and no look-up values, and gains only `request_id` and `prompt_version`
     - [ ] the response header and the log line carry the same `request_id`
     - [ ] a line with 8 passages stays under the size agreed at kickoff
-    - [ ] ADR-0045 and the threat-model line committed
+    - [ ] ADR-0046 and the threat-model line committed
     - [ ] committed
 
 - [ ] **T5 — The log reader**
@@ -314,7 +320,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] committed
 
 - [ ] **T9 — The review server and page 1**
-  - Tool: Codex for the server and page · Claude Code writes ADR-0046, the threat-model lines and the page text; Codex reviews the wording.
+  - Tool: Codex for the server and page · Claude Code writes ADR-0047, the threat-model lines and the page text; Codex reviews the wording.
   - Why: decision 8. The person decides which failures are real before the proposer runs, so no paid call goes to a false alarm. A person reviews saved model output on a browser page, never by editing a data file.
   - Locked:
     - `make loop-review` starts the server on `127.0.0.1` with a random token in the address. It opens the browser on the review that is waiting: page 1 after `make loop-judge`, page 2 after `make loop-propose`. It refuses a request without the token.
@@ -322,7 +328,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - Page 1 also lists the flags that grouping saved, such as a handoff that code made, each with its reason. A flag takes no choice.
     - Every choice starts blank. The server saves each choice as soon as the person makes it. First it checks that the id is known, the value is allowed, and the input file's hash is unchanged. Leaving and returning continues the work.
     - Page 1 shows the false-alarm count over the last 20 "is this problem real?" answers made under the current judge model and prompt. It says plainly when the rule says to fix the judge.
-    - **ADR-0046** has three worked examples. The first is a review completed in one sitting. The second is a review continued after closing the browser. The third is a refused request: one without the token, or a choice for an unknown id. `docs/threat-model.md` gains the server's lines.
+    - **ADR-0047** has three worked examples. The first is a review completed in one sitting. The second is a review continued after closing the browser. The third is a refused request: one without the token, or a choice for an unknown id. `docs/threat-model.md` gains the server's lines.
   - Done when (each asserted):
     - [ ] a request without the token is refused, and the server listens only on `127.0.0.1`
     - [ ] a choice for an unknown id, and a choice after the input file changed, are each refused
@@ -433,7 +439,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Done when (each asserted):
     - [ ] the deploy check done, the revision named, results in a dated note
     - [ ] `make check` green locally (command and result beside this box) and in CI on the tagged commit (run URL beside this box)
-    - [ ] ADRs 0043–0046 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
+    - [ ] ADRs 0043–0047 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
     - [ ] tagged `m9-ring7` (by you)
     - [ ] committed
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.
@@ -473,7 +479,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside this box
 - [ ] Every rendered prompt equals its snapshot, and every snapshot change belongs to a change in the history file
 - [ ] The replay test and the chain check green on the tagged commit
-- [ ] ADRs 0043–0046 committed and linked
+- [ ] ADRs 0043–0047 committed and linked
 - [ ] Durable lessons in `LEARNINGS.md`: what the proof run found in the guide, the first false-alarm count, what the retest rule did, and what parking the coding-agent loop changed
 - [ ] `docs/ARCHITECTURE.md` reflects what ran
 - [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
