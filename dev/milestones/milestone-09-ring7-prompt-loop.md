@@ -214,7 +214,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `53ab91c`, "T3 — The judge grades saved answers with no answer key"
       - Evidence: [CI run 39473000271](https://github.com/lejsmont/deploydesk/actions/runs/39473000271) on `ring7-t3-loop-judge`, commit `53ab91c`: `check` and `secrets` both passed. It was the first CI run of the browser test for repeated answers.
 
-- [ ] **T2a — The judge grades `claude-sonnet-5-5` answers, then the held-out draw**
+- [x] **T2a — The judge grades `claude-sonnet-5-5` answers, then the held-out draw**
   - Tool: you, for the paid runs, the checks and the draw. Codex changes the code and tests. Claude Code writes the report and ADR-0045; Codex reviews them.
   - Why: every defect found so far came from `claude-sonnet-5`. The loop needs failures the new answer model makes. The judge grades the held-out questions in every retest. So the draw must not hold out a question the judge fails.
   - Locked:
@@ -237,9 +237,12 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_split.py::test_exclusions_match_report_defects_and_name_existing_questions` reads both reports named in `held_out_exclusions.json`, and asserts their ids equal the file's seven.
     - [x] the review page marks each failed answer and moves between failures, tested in Python and in the browser; `make loop-judge` lists the failed answers
       - Evidence: `tests/offline/test_judge.py::test_judge_failure_kind_gives_wording`, `tests/offline/test_review_sheet.py::test_sheet_failure_markers_require_answers_hash`, and `prompt_loop/tests/test_judge.py::test_repeated_answer_review_choices_round_trip_in_browser` in Chrome. `test_make_stand_in_failure_summary_precedes_results` checks the line `make loop-judge` prints. `make check` exit 0 on 2026-10-21.
-    - [ ] ADR-0045 committed, and listed in `docs/adr/README.md`
-    - [ ] the two question sets and their `.meta.json` files committed, with the seed recorded
-    - [ ] committed
+    - [x] ADR-0045 committed, and listed in `docs/adr/README.md` — `0c45af6`
+      - Evidence: `docs/adr/0045-hold-out-only-questions-the-judge-passes.md`, and its row in `docs/adr/README.md`, are both in commit `0c45af6`.
+    - [x] the two question sets and their `.meta.json` files committed, with the seed recorded — `0c45af6`
+      - Evidence: seed 45. `loop_held_out.jsonl` holds `fresh_03`, `fresh_07`, `fresh_10`, `fresh_13`, `fresh_15` and `fresh_18`, one of each of 6 types. `loop_working.jsonl` holds the other 12, including the seven left out. Both `.meta.json` files record the seed, both input files and their SHA-256.
+    - [x] committed — `0c45af6`, "T2a — The judge grades Sonnet 5.5 answers, then the held-out draw"
+      - Evidence: [CI run 39569947105](https://github.com/lejsmont/deploydesk/actions/runs/39569947105) on `ring7-t2a-judge-and-draw`, commit `0c45af6`: `check` and `secrets` both passed.
 
 - [ ] **T4 — The request log carries the evidence**
   - Tool: Codex · Claude Code writes ADR-0046 and the threat-model line; Codex reviews the wording.
