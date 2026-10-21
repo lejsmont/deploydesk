@@ -29,7 +29,6 @@ from deploydesk.offline.cited_chunks import (
     evidence_chunks_by_id,
     render_retrieved_chunks,
 )
-from deploydesk.offline.evidence import resolve_tool_evidence
 from deploydesk.schema import (
     AuditValidationRecord,
     CaseResult,
@@ -40,7 +39,7 @@ from deploydesk.schema import (
     load_case_id_records,
     load_case_results,
 )
-from deploydesk.tools import DEFAULT_FIXTURES_DIR
+from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 logger = logging.getLogger(__name__)
 

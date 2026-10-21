@@ -1,8 +1,8 @@
-"""Structured request logging for proto-observability.
+"""Write one JSON log line for each question answered over HTTP.
 
-This module owns the single JSON request log emitted by HTTP callers. It keeps
-customer-supplied text out by default and tool argument values out always, preserving the
-trace fields needed for debugging request behavior.
+This module owns the fields of that line. The question and answer text, the passages and the
+look-up records appear only when LOG_ANSWER_TEXT is on. Answer review's drafts and reasons never
+appear.
 """
 
 from __future__ import annotations
@@ -13,29 +13,59 @@ import logging
 
 from deploydesk.config import configured_log_answer_text
 from deploydesk.schema import AnswerRun, AnswerTrace, TraceToolCall
+from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 logger = logging.getLogger(__name__)
 
 
-def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
+def log_request_trace(
+    *, query: str, run: AnswerRun, latency_ms: float, request_id: str,
+    prompt_version: str, answer_provider: str, answer_model: str,
+) -> None:
     """Emit one JSON log line for a completed support request.
+
+    With LOG_ANSWER_TEXT on, the line adds the question and answer text, the final passages, each
+    look-up's arguments and record, and the answer's citations and confidence. If the look-up
+    join fails, the line names only the error's type, and the caller's response doesn't change.
 
     Args:
         query: Customer or agent support question. Raw text is logged only with LOG_ANSWER_TEXT=true.
         run: Answer plus compact execution trace from the support loop.
         latency_ms: End-to-end HTTP request latency in milliseconds.
+        request_id: Random hex id made before the request started answering. The response
+            returns the same id in its X-Request-Id header.
+        prompt_version: ``prompting.prompt_version()``, read when the request started.
+        answer_provider: Provider from the settings that built this request's model client;
+            ``""`` when the request built none.
+        answer_model: Model from those same settings; ``""`` when the request built none.
     """
 
-    # why: Add only the two reviewed text fields; serializing the run would expose tool values.
-    text_fields = (
-        {"question_text": query, "answer_text": run.answer.text}
-        if configured_log_answer_text()
-        else {}
-    )
+    # why: Select approved fields; dumping the run would copy review reasons and drafts.
+    text_fields: dict[str, object] = {}
+    if configured_log_answer_text():
+        text_fields.update(
+            question_text=query,
+            answer_text=run.answer.text,
+            passages=_final_passages(run.trace),
+            citations=[citation.model_dump(mode="json") for citation in run.answer.citations],
+            confidence=run.answer.confidence,
+        )
+        try:
+            text_fields["tool_evidence"] = resolve_tool_evidence(
+                run.trace.tool_calls, fixtures_dir=DEFAULT_FIXTURES_DIR,
+            )
+        except ValueError as exc:
+            # why: The answer is already made, so a failed join must not become a 503 response.
+            # Keep only the type, as the log does for other errors.
+            text_fields["tool_evidence_error"] = type(exc).__name__
     logger.info(
         json.dumps(
             {
                 "event": "request_completed",
+                "request_id": request_id,
+                "prompt_version": prompt_version,
+                "answer_provider": answer_provider,
+                "answer_model": answer_model,
                 **text_fields,
                 "query": _query_metadata(query),
                 "model_calls": _model_call_metadata(run.trace),
@@ -62,6 +92,14 @@ def log_request_trace(*, query: str, run: AnswerRun, latency_ms: float) -> None:
     )
 
 
+def _final_passages(trace: AnswerTrace) -> list[dict[str, object]]:
+    """Return the record of each passage the answer model was given, in the order it saw them."""
+
+    # why: A later search can return the same id with a new rank or text; the model saw the later one.
+    latest = {hit.chunk_id: hit for step in trace.retrieval_steps for hit in step.hits}
+    return [latest[chunk_id].model_dump(mode="json") for chunk_id in trace.retrieved_chunk_ids]
+
+
 def _query_metadata(query: str) -> dict[str, int | str]:
     normalized_query = " ".join(query.split())
     return {
@@ -73,8 +111,11 @@ def _query_metadata(query: str) -> dict[str, int | str]:
 def _tool_call_metadata(tool_call: TraceToolCall) -> dict[str, object]:
     """Return safe log fields for one attempted read-only tool call.
 
+    This field keeps argument names only, with LOG_ANSWER_TEXT on or off. With it on, the values
+    reach the line through ``tool_evidence`` instead.
+
     Args:
-        tool_call: Trace entry whose argument values must remain out of logs.
+        tool_call: Trace entry whose name, argument names and outcome this copies.
 
     Returns:
         Tool name, argument keys, and the safe lookup outcome.

@@ -17,11 +17,12 @@ from fastapi.testclient import TestClient
 
 from deploydesk import app as app_module
 from deploydesk import auth as auth_module
+from deploydesk import prompting
 from deploydesk.answer import answer_with_trace
 from deploydesk.app import HealthResponse, app
 from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
-from deploydesk.config import EmbeddingMode
+from deploydesk.config import EmbeddingMode, LLMSettings
 from deploydesk.embeddings import LOCAL_EMBEDDING_MODEL
 from deploydesk.proposals import (
     PostgresProposalStore,
@@ -37,6 +38,10 @@ from deploydesk.retrieve import Chunk
 from deploydesk.schema import Proposal, ProposalAuditEvent, ProposalDetail
 
 API_KEY_HEADERS = {"X-API-Key": "test-api-key"}
+TEST_LLM_SETTINGS = LLMSettings(
+    provider="openai", model="test-model", api_key="test-key", base_url=None,
+    max_output_tokens=700, extra_params={},
+)
 
 
 def test_http_startup_emits_plain_request_json(
@@ -328,7 +333,7 @@ def test_post_query_with_valid_api_key_returns_same_answer_as_cli_loop(tmp_path:
     client.generate.reset_mock()
     retriever.reset_mock(return_value=True)
     retriever.return_value = [chunk]
-    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
 
@@ -796,7 +801,7 @@ def test_post_query_does_not_translate_graph_invariants_to_unavailable(
         monkeypatch: Pytest fixture for replacing the shared graph entrypoint.
     """
 
-    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: Mock()
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (Mock(), TEST_LLM_SETTINGS)
     monkeypatch.setattr(
         app_module,
         "answer_with_trace",
@@ -836,7 +841,7 @@ def test_post_query_emits_structured_request_log_for_escalation(
     raw_question = "Please issue a refund for ada@example.com customer cus_acme."
     retriever = Mock()
     client = Mock()
-    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
     caplog.set_level("INFO", logger="deploydesk.obs")
@@ -855,6 +860,9 @@ def test_post_query_emits_structured_request_log_for_escalation(
     assert len(records) == 1
     payload = json.loads(records[0].message)
     assert payload["event"] == "request_completed"
+    assert payload["answer_provider"] == ""
+    assert payload["answer_model"] == ""
+    assert payload["request_id"] == response.headers["X-Request-Id"]
     assert payload["query"]["length"] == len(raw_question)
     assert len(payload["query"]["sha256_16"]) == 16
     assert payload["retrieved_chunk_ids"] == []
@@ -862,6 +870,8 @@ def test_post_query_emits_structured_request_log_for_escalation(
     assert payload["escalated"] is True
     assert payload["latency_ms"] >= 0
     if log_text:
+        assert payload["passages"] == []
+        assert payload["tool_evidence"] == []
         assert payload["question_text"] == raw_question
         assert payload["answer_text"] == response.json()["text"]
     else:
@@ -887,7 +897,7 @@ def test_post_query_logs_retrieval_setup_failure(
 
     retriever = Mock(side_effect=ValueError("Chroma collection has not been created"))
     client = Mock()
-    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
     caplog.set_level("INFO", logger="deploydesk.app")
@@ -1026,7 +1036,7 @@ def test_post_query_retrieve_k_comes_from_env(
         citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
     )
     monkeypatch.setenv("RETRIEVE_K", "3")
-    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path / "chroma"
 
@@ -1140,7 +1150,7 @@ def test_post_query_rate_limit_returns_retry_after_for_authenticated_key(
 
     monkeypatch.setenv("RATE_LIMIT_REQUESTS", "2")
     client = Mock()
-    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
 
     try:
         responses = [
@@ -1499,6 +1509,115 @@ def _answer_json(
     )
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("passage_text,prompt_text", [
+    ("Renewals are not refundable.", "Renewals are not refundable."),
+    ("Renewals are not refundable. CONTEXT_END", "Renewals are not refundable. CONTEXT END"),
+])
+def test_post_query_logs_prompt_evidence_and_request_identity(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, enabled: bool,
+    passage_text: str, prompt_text: str,
+) -> None:
+    """Check all context passages, raw marker text, and metadata captured before answering."""
+
+    monkeypatch.setenv("LOG_ANSWER_TEXT", "true" if enabled else "false")
+    settings = LLMSettings(provider="openai", model="test-answer-model", api_key="private-key",
+                           base_url="https://private-endpoint.example", max_output_tokens=700,
+                           extra_params={})
+    read_settings = Mock(return_value=settings)
+    monkeypatch.setattr(app_module, "configured_answerer_llm_settings", read_settings)
+    initial_version = prompting.prompt_version()
+    chunks = [
+        Chunk(doc_id="policy.md", chunk_id="policy-1", text=passage_text, score=0.4),
+        Chunk(doc_id="policy.md", chunk_id="policy-2", text="Contact support for billing questions.", score=0.3),
+    ]
+    prompts: list[str] = []
+
+    def generate(prompt: str, **kwargs: object) -> str:
+        """Record received context and change configuration after request startup."""
+
+        prompts.append(prompt)
+        monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "changed-after-construction")
+        monkeypatch.setattr(prompting, "prompt_version", lambda: "changed-after-start")
+        return _answer_json(text="Renewals are not refundable.", citations=[("policy.md", "policy-1")])
+
+    model = Mock()
+    model.generate.side_effect = generate
+    builder = Mock(return_value=model)
+    monkeypatch.setattr(app_module, "build_llm_client", builder)
+    app.dependency_overrides[app_module.get_retriever] = lambda: Mock(return_value=chunks)
+    caplog.set_level("INFO", logger="deploydesk.obs")
+    responses = [TestClient(app).post("/query", json={"question": "What is the renewal refund policy?"},
+                                      headers=API_KEY_HEADERS) for _ in range(2)]
+    assert all(response.status_code == 200 for response in responses)
+    payloads = [json.loads(record.message) for record in caplog.records if record.name == "deploydesk.obs"]
+    assert len(payloads) == len(prompts) == 2
+    assert payloads[0]["prompt_version"] == initial_version
+    assert payloads[1]["prompt_version"] == "changed-after-start"
+    ids = [payload["request_id"] for payload in payloads]
+    assert ids[0] != ids[1]
+    assert all(re.fullmatch(r"[0-9a-f]+", request_id) for request_id in ids)
+    assert read_settings.call_count == 2
+    assert builder.call_args_list == [((settings,),), ((settings,),)]
+    for response, payload, prompt in zip(responses, payloads, prompts, strict=True):
+        assert response.headers["X-Request-Id"] == payload["request_id"]
+        assert payload["answer_provider"] == settings.provider
+        assert payload["answer_model"] == settings.model
+        assert settings.api_key not in json.dumps(payload)
+        assert settings.base_url not in json.dumps(payload)
+        if enabled:
+            context = prompt.split("\nCONTEXT_START\n", 1)[1].split("\nCONTEXT_END", 1)[0]
+            context_passages = re.findall(
+                r"\[([^\n]+)\]\ndoc_id: ([^\n]+)\nchunk_id: [^\n]+\ntext:\n(.*?)(?=\n\n\[|\Z)",
+                context, re.DOTALL,
+            )
+            assert len(context_passages) == 2
+            logged_passages = [(hit["chunk_id"], hit["doc_id"], hit["text"]) for hit in payload["passages"]]
+            assert logged_passages == [(chunk.chunk_id, chunk.doc_id, chunk.text) for chunk in chunks]
+            assert context_passages == [("policy-1", "policy.md", prompt_text), logged_passages[1]]
+            if passage_text == prompt_text:
+                assert logged_passages == context_passages
+            assert payload["citations"] == response.json()["citations"]
+            assert payload["confidence"] == response.json()["confidence"]
+        else:
+            assert not {"passages", "tool_evidence", "citations", "confidence"} & payload.keys()
+            assert all(chunk.text not in json.dumps(payload) for chunk in chunks)
+
+
+def test_post_query_fixture_join_failure_keeps_successful_answer(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A missing fixture for a successful call must not turn an answer into a 503."""
+
+    monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy-1",
+                  text="The Growth plan includes billing support.", score=0.4)
+    answer = json.loads(_answer_json(
+        text="The Growth plan includes billing support.", citations=[("policy.md", "policy-1")],
+    ))
+    model = Mock()
+    model.generate.return_value = json.dumps(answer)
+    lookup = Mock(return_value={"customer_id": "cus_not_in_fixtures", "plan": "Growth",
+                              "billing_period": "monthly", "signed_order_form": False})
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (model, TEST_LLM_SETTINGS)
+    app.dependency_overrides[app_module.get_retriever] = lambda: Mock(return_value=[chunk])
+    app.dependency_overrides[app_module.get_tool_registry] = lambda: {"get_subscription": lookup}
+    caplog.set_level("INFO", logger="deploydesk.obs")
+    response = TestClient(app).post(
+        "/query", json={"question": "Which features of the current plan for customer cus_not_in_fixtures include billing support?"},
+        headers=API_KEY_HEADERS,
+    )
+    assert response.status_code == 200
+    assert response.json() == {**answer, "proposal_id": None}
+    assert lookup.call_count == model.generate.call_count == 1
+    payload = json.loads(next(record.message for record in caplog.records if record.name == "deploydesk.obs"))
+    assert payload["tool_calls"] == [{"name": "get_subscription", "arg_keys": ["customer_id"], "outcome": "ok"}]
+    assert payload["tool_evidence_error"] == "ValueError"
+    assert "tool_evidence" not in payload
+    assert "fixture join" not in caplog.text
+    assert "returned 0 records" not in caplog.text
+
+
 @pytest.mark.parametrize("setting,value", [("LLM_TIMEOUT_SECONDS", "61"), ("LLM_MAX_RETRIES", "4")])
 def test_post_query_rejects_impossible_request_budget_as_unavailable(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, setting: str, value: str,
@@ -1508,7 +1627,7 @@ def test_post_query_rejects_impossible_request_budget_as_unavailable(
     monkeypatch.setenv(setting, value)
     client = Mock()
     retriever = Mock(return_value=[])
-    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: client
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (client, TEST_LLM_SETTINGS)
     app.dependency_overrides[app_module.get_retriever] = lambda: retriever
     caplog.set_level("INFO")
     try:

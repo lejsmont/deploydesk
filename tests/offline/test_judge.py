@@ -17,7 +17,6 @@ from pydantic import ValidationError
 import deploydesk.offline.judge as judge_module
 from deploydesk.config import LLMSettings
 from deploydesk.llm import LLMResponseError, LLMTruncationError, LLMUsage
-from deploydesk.offline.evidence import FIXTURE_SPECS
 from deploydesk.offline.judge import (
     JudgeCaseResult,
     JudgeConfiguration,
@@ -33,7 +32,7 @@ from deploydesk.schema import (
     JudgeValidationSummary,
     load_case_results,
 )
-from deploydesk.tools import READ_ONLY_TOOL_ALLOWLIST
+from deploydesk.tools import FIXTURE_SPECS, READ_ONLY_TOOL_ALLOWLIST
 
 SAMPLE_RESULTS_PATH = judge_module.DEFAULT_RESULTS_DIR / "sample-case-result.jsonl"
 
@@ -465,34 +464,6 @@ def test_fixture_specs_cover_every_read_only_tool() -> None:
     """Assert every tool allowed in the answer graph has an offline fixture join."""
 
     assert set(FIXTURE_SPECS) == READ_ONLY_TOOL_ALLOWLIST
-
-
-def test_live_tools_import_without_the_offline_evidence_helper() -> None:
-    """Assert importing request tools does not load the offline evidence helper."""
-
-    subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; import deploydesk.tools; "
-            "assert 'deploydesk.offline.evidence' not in sys.modules",
-        ],
-        check=True,
-    )
-
-
-def test_fixture_directory_has_one_public_owner() -> None:
-    """Assert offline evidence does not re-export the live fixture path."""
-
-    subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import deploydesk.offline.evidence as evidence; "
-            "assert not hasattr(evidence, 'DEFAULT_FIXTURES_DIR')",
-        ],
-        check=True,
-    )
 
 
 def test_judge_ignores_unretrieved_instruction_document(

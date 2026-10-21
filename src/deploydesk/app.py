@@ -14,15 +14,17 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from deploydesk import prompting
 from deploydesk.answer import Retriever, answer_with_trace, terminates_at_gate
 from deploydesk.auth import require_api_key
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.config import (
+    LLMSettings,
     VectorStoreName,
     configured_answerer_llm_settings,
     configured_database_url,
@@ -110,11 +112,11 @@ class ProposalDecisionRequest(BaseModel):
     )
 
 
-def get_llm_client() -> LLMClient:
+def get_llm_client() -> tuple[LLMClient, LLMSettings]:
     """Build the configured LLM client for HTTP requests.
 
     Returns:
-        Provider-backed LLM client configured through environment variables.
+        Provider-backed client and the exact settings used to build it.
 
     Raises:
         HTTPException: If the model or client dependency is not configured.
@@ -122,7 +124,8 @@ def get_llm_client() -> LLMClient:
 
     load_local_env()
     try:
-        return build_llm_client(configured_answerer_llm_settings())
+        settings = configured_answerer_llm_settings()
+        return build_llm_client(settings), settings
     except ValueError as exc:
         logger.info(
             "http_query_unavailable",
@@ -144,12 +147,13 @@ def get_llm_client() -> LLMClient:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-def get_llm_client_factory() -> Callable[[], LLMClient]:
+def get_llm_client_factory() -> Callable[[], tuple[LLMClient, LLMSettings]]:
     """Return deferred LLM construction for a request that actually needs generation.
 
     Returns:
         Callable that validates model configuration and builds the configured
         client only after the write and blank gates are known not to apply.
+        It returns the client with the settings used to build it.
     """
 
     return get_llm_client
@@ -218,7 +222,8 @@ def get_health_checker() -> Callable[[], HealthResponse]:
 @app.post("/query", response_model=Answer, dependencies=[Depends(require_api_key)])
 def post_query(
     request: QueryRequest,
-    client_factory: Annotated[Callable[[], LLMClient], Depends(get_llm_client_factory)],
+    response: Response,
+    client_factory: Annotated[Callable[[], tuple[LLMClient, LLMSettings]], Depends(get_llm_client_factory)],
     retriever: Annotated[Retriever, Depends(get_retriever)],
     tool_registry: Annotated[ToolRegistry, Depends(get_tool_registry)],
     proposal_store: Annotated[ProposalStore, Depends(get_proposal_store)],
@@ -229,8 +234,9 @@ def post_query(
 
     Args:
         request: Validated HTTP request body.
+        response: HTTP response receiving this request's X-Request-Id header.
         client_factory: Deferred LLM construction dependency for requests that
-            need model generation.
+            need model generation. Returns the client and its construction settings.
         retriever: Retrieval dependency.
         tool_registry: Read-only tool registry dependency.
         proposal_store: Deferred persisted-proposal dependency for write intent.
@@ -238,7 +244,8 @@ def post_query(
         k: Maximum number of retrieved chunks to include as context.
 
     Returns:
-        A schema-valid grounded answer, or one that stops and asks for a human.
+        A schema-valid grounded answer, or one that stops and asks for a human. Its
+        X-Request-Id header holds the same id as the request's log line.
 
     Raises:
         HTTPException: If configured retrieval or generation dependencies fail.
@@ -246,12 +253,14 @@ def post_query(
 
     try:
         started = time.perf_counter()
+        request_id = uuid4().hex
+        prompt_version = prompting.prompt_version()
         # why: Every gate-terminal request finishes before generation, so model configuration is unnecessary.
-        client = (
-            None
-            if terminates_at_gate(request.question)
-            else client_factory()
-        )
+        client = None
+        answer_provider = answer_model = ""
+        if not terminates_at_gate(request.question):
+            client, settings = client_factory()
+            answer_provider, answer_model = settings.provider, settings.model
         run = answer_with_trace(
             request.question,
             client=client,
@@ -265,7 +274,12 @@ def post_query(
             query=request.question,
             run=run,
             latency_ms=(time.perf_counter() - started) * 1000,
+            request_id=request_id,
+            prompt_version=prompt_version,
+            answer_provider=answer_provider,
+            answer_model=answer_model,
         )
+        response.headers["X-Request-Id"] = request_id
         return run.answer
     except (ProposalPersistenceError, ValueError) as exc:
         logger.info(

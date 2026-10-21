@@ -126,7 +126,7 @@ explain everything else it does.
 | **Search that knows which policy is current** | Search ranks the passages twice. The bge-small search model ranks them by meaning, so a passage can match even when it uses different words from the question. A second ranking counts the words a passage shares with the question, and gives more weight to words that few passages contain. DeployDesk then merges the two rankings by position. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced passage moves behind every passage that hasn't been replaced. The model sees the top eight by default, so a moved passage drops out whenever at least eight passages come before it. Each passage can also carry a one-line summary of what it covers, which keeps a short passage tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current passages. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
 | **A second opinion, measured before use** | An optional answer-review model can read each draft, and ask for a revision or more evidence. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question with known usage may rise at most 2.5 times. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires complete reports. Review stays off by default, because the one setup measured so far failed that rule. | [Answer review](#review-optional-answer-review) |
 | **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the real one. With `--report`, a run saves every answer with the exact passages, look-ups, token counts and timings, and writes a report. A person can then read the saved answers on a review page, without paying for them again. This repository holds the reports behind the published numbers. | [Evaluations](#running-evaluations) |
-| **An audit trail, private by default** | Each HTTP request's log line records the ids of the passages found, the look-ups and their outcomes, retries, the final decision and the time taken. The question and answer text stay out of the logs unless switched on. Ticket requests keep a history that the application can't edit. | [Logs](#returned-data-and-logs) |
+| **An audit trail, private by default** | Each answered HTTP question's log line records a request id, the ids of the passages found, and the look-ups and their outcomes. It also records retries, the final decision and the time taken. The question, the answer, the passage text and the account records stay out of the logs unless a setting turns them on. Ticket requests keep a history that the application can't edit. | [Logs](#returned-data-and-logs) |
 
 ## System context — C4 Level 1
 
@@ -718,11 +718,18 @@ decline. Leaving makes no model call and approves nothing.
 - **Evaluation records:** these keep the call counts and the exact retrieved text of each passage.
 - **`ProposalDetail`:** a ticket request and its history events in time order, read through the
   `/proposals/` route.
-- **Log line:** `obs.py` writes one JSON line for each HTTP request. It holds the trace's ids,
-  outcomes, counts and decisions, the time taken, and the question's length and a short hash. `obs.py`
-  adds the question and answer text only when `LOG_ANSWER_TEXT=true`. Look-up argument values
-  never reach the log; only their names do.
-- **Exact fields:** [schema.py](../src/deploydesk/schema.py) defines them; this page doesn't repeat
+- **Log line:** `obs.py` writes one JSON line for each `/query` request that returns an answer,
+  with status 200. It holds a random request id, which the response also returns in its
+  `X-Request-Id` header. A refused or failed request writes no such line. It holds the prompt version and
+  the answer model, and the trace's ids, outcomes, counts and decisions. It also holds the time
+  taken, and the question's length and a short hash.
+- **Text in the log line:** only with `LOG_ANSWER_TEXT=true`, `obs.py` adds the question and the
+  answer, with its citations and confidence. It adds the passages the answer model was given, with
+  their text. It adds each look-up's argument values and the account record, which `tools.py` finds
+  again when the request ends. Without the setting, the line holds only the look-up arguments'
+  names.
+- **Exact fields:** [schema.py](../src/deploydesk/schema.py) defines the returned answer and the
+  trace. [obs.py](../src/deploydesk/obs.py) picks the log line's fields. This page doesn't repeat
   them.
 
 ### Worked request 1: a policy answer over HTTP
@@ -1169,7 +1176,7 @@ flowchart LR
 - **New questions without an answer key:** `--adjudicate` answers questions tagged with
   `defect_class`, with the paid answer model, for a person to read. It needs `--report`, and scores
   nothing. Each record is a `SavedAnswer`, defined in `schema.py`. It holds the answer, the full
-  trace, the token counts and the look-up values, which `offline/evidence.py` joins in. It also
+  trace, the token counts and the look-up values, which `tools.py` joins in. It also
   holds `prompt_version`, and `source`, which is `eval` for these runs. The runs get their own
   report names, so they stay out of scored comparisons.
 - **The page:** `offline/review_sheet.py` reads one saved run, scored or unscored, and hashes the
@@ -1224,7 +1231,7 @@ sequenceDiagram
   participant Agent as answer.py in the eval process
   participant Model as configured paid provider
   participant Files as results and reports
-  Note over Eval,Files: schema.py defines saved records<br/>offline/evidence.py matches saved look-ups with account records<br/>offline/review_sheet.py later shows these files to a person
+  Note over Eval,Files: schema.py defines saved records<br/>tools.py matches saved look-ups with account records<br/>offline/review_sheet.py later shows these files to a person
   Developer->>Eval: select product_live and use-loaded-index
   Eval->>Store: check embedding settings against the saved load
   Store-->>Eval: matching load details
@@ -1442,7 +1449,7 @@ lead to every other module outside `offline/`.
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/__init__.py) | Marks the package. |
-| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
+| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. |
@@ -1460,12 +1467,12 @@ lead to every other module outside `offline/`.
 | [`embeddings.py`](../src/deploydesk/embeddings.py) | The two search models: the hash search model and the bge-small search model, each with a fixed vector length. |
 | [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into passages, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. |
 | [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record, its lines and their text hashes. It uses no language model. |
-| [`tools.py`](../src/deploydesk/tools.py) | Runs the two read-only look-ups, checks their record dates, and names each read failure. It also holds the ticket function, which only an approval can run. |
+| [`tools.py`](../src/deploydesk/tools.py) | Runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
 | [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. |
 | [`audit.py`](../src/deploydesk/audit.py) | Creates the history table, and adds one row per event. No code path updates or deletes a row. |
 | [`governance.py`](../src/deploydesk/governance.py) | The setup command that creates the ticket request and history tables in PostgreSQL. |
 | [`mcp_server.py`](../src/deploydesk/mcp_server.py) | Runs the local stdio MCP server. It offers search and the two reads, and saves ticket requests through `proposals.py`. It offers no approval. |
-| [`obs.py`](../src/deploydesk/obs.py) | It writes the HTTP request line and owns the approved fields for it and the answer-graph trace line. It adds the question and answer text only when configured, and never copies look-up argument values. |
+| [`obs.py`](../src/deploydesk/obs.py) | It writes the HTTP request line and owns the approved fields for it and the answer-graph trace line. Only when configured, it adds the question and answer text, the passages and the look-up records. Otherwise it never copies look-up argument values. |
 | [`schema.py`](../src/deploydesk/schema.py) | The typed shapes for answers, citations, traces, look-up results, saved evaluation records, and ticket requests. It also holds the shared loader of question ids, and the rule that names a missed or unneeded handoff. |
 
 ### Offline commands: `src/deploydesk/offline/`
@@ -1474,7 +1481,6 @@ lead to every other module outside `offline/`.
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
 | [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key, including closed regression questions when asked. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the baseline. |
-| [`evidence.py`](../src/deploydesk/offline/evidence.py) | Matches saved successful look-ups against a given folder of account records, without running a tool. |
 | [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | After a person confirms, it asks the configured model for one line per passage. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. See [counting failures per question category](#counting-failures-per-question-category). |
@@ -1511,7 +1517,8 @@ The diagrams show the structure. These records explain the choices behind it.
   and [cut-off replies and repair allowances](adr/0032-cut-off-replies-and-repair-allowances.md).
   The second changes how the trace counts model calls: it keeps six counts each for drafts,
   repairs and reviews.
-- **Request logs:** [optional question and answer text](adr/0029-optional-request-text-logging.md).
+- **Request logs:** [optional question and answer text](adr/0029-optional-request-text-logging.md),
+  and [the evidence in the log line](adr/0046-request-log-carries-the-evidence.md).
 - **Ticket requests:** [ticket request and approval flow](adr/0010-write-path-governance.md),
   [separate table setup](adr/0012-governance-schema-migration.md), and
   [ticket requests from a local MCP client](adr/0040-local-mcp-proposals.md).

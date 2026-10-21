@@ -476,7 +476,6 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/chunk_summary_file.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/offline/eval.py",
-        "../src/deploydesk/offline/evidence.py",
         "../src/deploydesk/embeddings.py",
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",

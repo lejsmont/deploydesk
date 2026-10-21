@@ -221,11 +221,14 @@ something, because that needs the database from option 2b.
 
 To read questions and answers in the logs, with made-up data only, set `LOG_ANSWER_TEXT=true` in
 `.env` before you start the server. Then each completed `/query` request logs its full question
-and answer. On Cloud Run, Cloud Logging keeps that text. Keep this setting off for real customer
-data. The logs never copy the values passed to tools from the trace. But a customer id written
-in a question or an answer is part of that text. To stop recording text, restart with
-`LOG_ANSWER_TEXT=false`. The terminal program's printed answer and trace don't depend on this
-setting.
+and answer, and the passages the answer model was given. It also logs each look-up's customer or
+invoice id, and the matching account record, which DeployDesk reads again when the request ends.
+On Cloud Run, Cloud Logging keeps all of it. Keep this
+setting off for real customer data. To stop recording text, restart with `LOG_ANSWER_TEXT=false`.
+The terminal program's printed answer and trace don't depend on this setting.
+
+With the setting on or off, each log line holds a random request id. The response returns the same
+id in its `X-Request-Id` header, so you can find the line for one answer.
 
 ### 2b. With Postgres (the same setup the cloud version uses)
 
@@ -517,8 +520,9 @@ What each flag does:
   application can go on after the timeout.
 - `--add-cloudsql-instances`: connects the service to the database.
 - `--set-env-vars`: the settings that aren't secret. They include the bge-small search model, and
-  `LOG_ANSWER_TEXT=true`, so that made-up questions and answers reach Cloud Logging for later
-  review. This suits made-up traffic only: remove it before the service sees real customer data.
+  `LOG_ANSWER_TEXT=true`, so that made-up questions, answers, passages and account records reach
+  Cloud Logging for later review. This suits made-up traffic only: remove it before the service
+  sees real customer data.
 - `--set-secrets`: reads the database URL and both keys from Secret Manager. So no secret appears
   in the command or in the repository.
 - `--no-allow-unauthenticated`: keeps the service private. The `X-API-Key` check and the rate
@@ -566,14 +570,19 @@ QUERY_API_KEY="$(gcloud secrets versions access latest --secret deploydesk-api-k
 # Check that the service is running
 curl --fail --header "$AUTHORIZATION" "$SERVICE_URL/health"
 
-# Ask a question
-curl --fail --request POST \
+# Ask a question: print the answer, and keep its request id from the X-Request-Id header
+REQUEST_ID="$(curl --fail --silent --show-error --output /dev/stderr \
+  --write-out '%header{x-request-id}' --request POST \
   --header "$AUTHORIZATION" \
   --header "X-API-Key: $QUERY_API_KEY" \
   --header 'content-type: application/json' \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}' \
-  "$SERVICE_URL/query"
+  "$SERVICE_URL/query")"
+# Show the request id, a 32-character hex value
+echo "$REQUEST_ID"
 ```
+
+Reading one response header this way needs curl 7.84 or later. Run `curl --version` to check.
 
 If the health check fails with `503`, run `curl --header "$AUTHORIZATION" "$SERVICE_URL/health"`
 without `--fail`, to read the reason. If the reason mentions "embedding mode", the passages in the
@@ -585,8 +594,10 @@ Three more checks make no model call:
 # A request without the API key is refused: expect 401
 curl --include --request POST --header "$AUTHORIZATION" --header 'content-type: application/json' \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}' "$SERVICE_URL/query"
-# A minute after the question above, find its log line, with the question and answer text
-gcloud logging read 'resource.type="cloud_run_revision" resource.labels.service_name="deploydesk" jsonPayload.event="request_completed" jsonPayload.query.sha256_16="0306dda37459e719"' \
+# Wait a minute, so that the log line arrives and the question above leaves the request budget
+sleep 60
+# Find the question's log line by its request id
+gcloud logging read "jsonPayload.event=\"request_completed\" jsonPayload.request_id=\"$REQUEST_ID\"" \
   --project deploydesk --freshness=1h --limit=1
 # Use up the budget of 30 requests a minute with blank questions, which make no model call: expect 30 lines of 200
 for n in {1..30}; do curl --silent --output /dev/null --write-out "$n %{http_code}\n" \
@@ -597,9 +608,10 @@ curl --include --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QU
   --header 'content-type: application/json' --data '{"question":" "}' "$SERVICE_URL/query"
 ```
 
-`0306dda37459e719` is the start of that question's SHA-256 hash. The log keeps it, so you can find
-a question's log line even when the question text is not logged. The question above also used
-one request of the budget, so the budget check runs after the minute that the log read waits.
+The log line holds the same request id as the response, with the setting on or off. With
+`LOG_ANSWER_TEXT=true`, as deployed above, it also holds the question, the answer and the passages.
+The wait also matters for the budget. The question above used one of the 30 requests a minute.
+After the wait, it no longer counts, so all 30 blank questions fit.
 
 **Step 4.** Stop the database when you're done, so that it bills only for its storage:
 
@@ -2036,7 +2048,7 @@ from the environment. No secret ever belongs in the source code.
 | `EMBEDDING_MODEL_CACHE` | optional | Folder for the downloaded search model; defaults to `.fastembed` |
 | `IMPROVEMENT_LOOP_DIR` | optional | For the parked self-improvement loop only. Scratch `loop` folder, outside this repository, for `improvement_loop.improve`. The default is `improvement_loop/data/loop`. |
 | `RETRIEVE_K` | optional | How many chunks DeployDesk reads for each question; defaults to `8`. Changing it changes the evidence that the answer model sees, so it changes the results. |
-| `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` adds the full `question_text` and `answer_text` to HTTP request logs; capital letters and spaces around it don't matter. Other values keep text out. Keep it off for real customer data. The log never copies the values passed to tools from the trace. |
+| `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` adds text to HTTP request logs: the full `question_text` and `answer_text`, the `passages` with their text, and the answer's `citations` and `confidence`. It also adds `tool_evidence`: each look-up's argument values, and the matching account record, read again when the request ends. Capital letters and spaces around `true` don't matter. Other values keep all of this out. Keep it off for real customer data. |
 | `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key in each window; defaults to `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
 | `CATEGORY_NEWEST_RUN` | optional; used by `make category-rates` | The saved run behind the newest-run column. The Makefile names the default, a run with answer review off. |

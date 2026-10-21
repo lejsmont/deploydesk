@@ -47,7 +47,6 @@ from deploydesk.ingest import (
     read_index_load_record,
 )
 from deploydesk.llm import LLMClient, LLMUsage, build_llm_client
-from deploydesk.offline.evidence import resolve_tool_evidence
 from deploydesk.prompting import prompt_version
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
@@ -69,7 +68,7 @@ from deploydesk.schema import (
     escalation_direction,
     load_case_results,
 )
-from deploydesk.tools import DEFAULT_FIXTURES_DIR
+from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 logger = logging.getLogger(__name__)
 

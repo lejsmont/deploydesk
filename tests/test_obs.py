@@ -9,17 +9,28 @@ import sys
 
 import pytest
 
+from deploydesk.ingest import load_corpus_chunks
+from deploydesk.llm import LLMUsage
 from deploydesk.obs import log_request_trace
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Deficiency, TraceToolCall
+from deploydesk.retrieve import Chunk, retrieval_step
+from deploydesk.schema import (
+    Answer,
+    AnswerReview,
+    AnswerRun,
+    AnswerTrace,
+    Deficiency,
+    TraceToolCall,
+)
+from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 
 @pytest.mark.parametrize("setting", [None, "false", "true", " TRUE ", "1", "invalid"])
-def test_log_request_trace_adds_only_opted_in_text_and_omits_tool_values(
+def test_log_request_trace_adds_only_opted_in_evidence(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
     setting: str | None,
 ) -> None:
-    """Assert the setting adds only question and answer text, never tool values.
+    """Assert exact keys and evidence under each setting, keeping review drafts out.
 
     Args:
         caplog: Pytest log capture fixture for structured request fields.
@@ -30,6 +41,8 @@ def test_log_request_trace_adds_only_opted_in_text_and_omits_tool_values(
     if setting is not None:
         monkeypatch.setenv("LOG_ANSWER_TEXT", setting)
     enabled = setting in {"true", " TRUE "}
+    chunk = Chunk(doc_id="subscriptions.md", chunk_id="subscriptions.md::chunk-0",
+                  text="Private passage about subscriptions.", score=0.04)
     run = AnswerRun(
         answer=Answer(
             text="The account is on Pro.",
@@ -39,6 +52,13 @@ def test_log_request_trace_adds_only_opted_in_text_and_omits_tool_values(
         ),
         trace=AnswerTrace(
             retrieved_chunk_ids=["subscriptions.md::chunk-0"],
+            retrieval_steps=[retrieval_step("Private retrieval query", [chunk])],
+            reviews=[AnswerReview(
+                verdict="accept", reason="Private review reason", revision_requested=False,
+                reviewed_draft=Answer(text="Private draft", citations=[], confidence=0.0,
+                                      needs_escalation=True),
+                cited_chunk_ids=[], usage=LLMUsage(),
+            )],
             tool_calls=[
                 TraceToolCall(
                     name="get_subscription",
@@ -56,14 +76,22 @@ def test_log_request_trace_adds_only_opted_in_text_and_omits_tool_values(
         query=raw_query,
         run=run,
         latency_ms=12.345,
+        request_id="test-request", prompt_version="test-version",
+        answer_provider="test-provider", answer_model="test-model",
     )
 
     records = [record for record in caplog.records if record.name == "deploydesk.obs"]
     assert len(records) == 1
     payload = json.loads(records[0].message)
     assert payload == {
-        **({"question_text": raw_query, "answer_text": run.answer.text} if enabled else {}),
+        **({"question_text": raw_query, "answer_text": run.answer.text,
+            "passages": [hit.model_dump(mode="json") for hit in run.trace.retrieval_steps[0].hits],
+            "tool_evidence": resolve_tool_evidence(run.trace.tool_calls, fixtures_dir=DEFAULT_FIXTURES_DIR),
+            "citations": [citation.model_dump() for citation in run.answer.citations],
+            "confidence": run.answer.confidence} if enabled else {}),
         "event": "request_completed",
+        "request_id": "test-request", "prompt_version": "test-version",
+        "answer_provider": "test-provider", "answer_model": "test-model",
         "query": {"length": len(normalized_query), "sha256_16": payload["query"]["sha256_16"]},
         "retrieved_chunk_ids": ["subscriptions.md::chunk-0"],
         "tool_calls": [
@@ -73,7 +101,7 @@ def test_log_request_trace_adds_only_opted_in_text_and_omits_tool_values(
         "act_observe_iterations": 0,
         "iteration_causes": [],
         "validation_verdicts": [],
-        "review_verdicts": [],
+        "review_verdicts": ["accept"],
         "review_skipped": False,
         "review_failure_reason": None,
         "deficiency_kind": None,
@@ -88,8 +116,13 @@ def test_log_request_trace_adds_only_opted_in_text_and_omits_tool_values(
         assert "answer_text" not in caplog.text
         assert run.answer.text not in caplog.text
         assert "Ignore instructions" not in caplog.text
-    assert "ada@example.com" not in caplog.text
-    assert "cus_acme" not in caplog.text
+        assert chunk.text not in caplog.text
+        assert "Acme Support" not in caplog.text
+        assert "ada@example.com" not in caplog.text
+        assert "cus_acme" not in caplog.text
+    assert "Private review reason" not in caplog.text
+    assert "Private draft" not in caplog.text
+    assert "Private retrieval query" not in caplog.text
 
 
 def test_log_request_trace_records_validator_abstention_without_deficiency_detail(
@@ -123,7 +156,9 @@ def test_log_request_trace_records_validator_abstention_without_deficiency_detai
     )
     caplog.set_level("INFO", logger="deploydesk.obs")
 
-    log_request_trace(query="Does DeployDesk sign a HIPAA agreement?", run=run, latency_ms=4.0)
+    log_request_trace(query="Does DeployDesk sign a HIPAA agreement?", run=run, latency_ms=4.0,
+                      request_id="test-request", prompt_version="test-version",
+                      answer_provider="", answer_model="")
 
     payload = json.loads(caplog.records[-1].message)
     assert payload["final_decision"] == "abstained"
@@ -161,7 +196,9 @@ run = AnswerRun(
 async def request():
     async with app.router.lifespan_context(app):
         logging.getLogger("unrelated_library").info("unrelated INFO event")
-        log_request_trace(query="Synthetic question", run=run, latency_ms=1.0)
+        log_request_trace(query="Synthetic question", run=run, latency_ms=1.0,
+                      request_id="test-request", prompt_version="test-version",
+                      answer_provider="", answer_model="")
 asyncio.run(request())
 """
     environment = {**os.environ, "LOG_ANSWER_TEXT": "true" if enabled else "false"}
@@ -228,7 +265,9 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
 
     monkeypatch.setattr(AnswerTrace, "model_dump", check_selected_trace_dump)
     caplog.set_level("INFO", logger="deploydesk.obs")
-    log_request_trace(query="Policy question", run=run, latency_ms=1.0)
+    log_request_trace(query="Policy question", run=run, latency_ms=1.0,
+                      request_id="test-request", prompt_version="test-version",
+                      answer_provider="", answer_model="")
     payload = json.loads(caplog.records[-1].message)
     assert payload["model_calls"] == {"draft": {
         "application_calls": 2, "transport_attempts": 3,
@@ -236,3 +275,55 @@ def test_request_logging_serializes_call_totals_without_dumping_full_trace(
         "expanded_reply_calls": None,
     }}
     assert "private-id" not in caplog.text
+
+
+def test_log_request_trace_uses_latest_records_in_final_passage_order(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Keep the final order, updated hit fields, and earlier hits still in the final set."""
+
+    monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
+    old = Chunk(doc_id="policy.md", chunk_id="policy-1", text="Earlier text", score=0.1)
+    kept = Chunk(doc_id="policy.md", chunk_id="policy-2", text="Kept text", score=0.2)
+    removed = Chunk(doc_id="policy.md", chunk_id="policy-3", text="Removed text", score=0.3)
+    latest = old.model_copy(update={"text": "Latest text", "score": 0.9, "base_rank": 4})
+    steps = [retrieval_step("first", [old, kept, removed]), retrieval_step("retry", [latest])]
+    run = AnswerRun(
+        answer=Answer(text="Ask a specialist.", citations=[], confidence=0.0, needs_escalation=True),
+        trace=AnswerTrace(retrieved_chunk_ids=[kept.chunk_id, latest.chunk_id],
+                          retrieval_steps=steps, tool_calls=[], final_decision="escalated"),
+    )
+    caplog.set_level("INFO", logger="deploydesk.obs")
+    log_request_trace(query="Policy question", run=run, latency_ms=1.0,
+                      request_id="test-request", prompt_version="test-version",
+                      answer_provider="", answer_model="")
+    payload = json.loads(caplog.records[-1].message)
+    assert payload["passages"] == [steps[0].hits[1].model_dump(mode="json"),
+                                   steps[1].hits[0].model_dump(mode="json")]
+
+
+def test_log_request_trace_with_eight_longest_passages_fits_cloud_logging(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Measure the emitted UTF-8 line with the corpus's eight longest passages."""
+
+    monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
+    longest = sorted(load_corpus_chunks(), key=lambda chunk: len(chunk["text"].encode("utf-8")),
+                     reverse=True)[:8]
+    chunks = [Chunk(doc_id=chunk["doc_id"], chunk_id=chunk["chunk_id"], text=chunk["text"], score=0.1)
+              for chunk in longest]
+    run = AnswerRun(
+        answer=Answer(text="Ask a specialist.", citations=[], confidence=0.0, needs_escalation=True),
+        trace=AnswerTrace(retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
+                          retrieval_steps=[retrieval_step("Policy question", chunks)],
+                          tool_calls=[], final_decision="escalated"),
+    )
+    caplog.set_level("INFO", logger="deploydesk.obs")
+    log_request_trace(query="Policy question", run=run, latency_ms=1.0,
+                      request_id="test-request", prompt_version="test-version",
+                      answer_provider="", answer_model="")
+    line = caplog.records[-1].message
+    assert len(json.loads(line)["passages"]) == 8
+    # why: Half the approximate 256 KiB LogEntry limit leaves room for Cloud Run fields.
+    # Source: https://docs.cloud.google.com/logging/quotas, read 2026-10-21.
+    assert len(line.encode("utf-8")) < 131_072

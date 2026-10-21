@@ -48,7 +48,6 @@ from deploydesk.offline.cited_chunks import (
     render_retrieved_chunks,
     unresolved_citations,
 )
-from deploydesk.offline.evidence import resolve_tool_evidence
 from deploydesk.prompting import JUDGE_PROMPT_MARKERS, TrustedPromptText, render_prompt
 from deploydesk.schema import (
     AuditValidationRecord,
@@ -62,7 +61,7 @@ from deploydesk.schema import (
     escalation_direction,
     load_case_results,
 )
-from deploydesk.tools import DEFAULT_FIXTURES_DIR
+from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 logger = logging.getLogger(__name__)
 

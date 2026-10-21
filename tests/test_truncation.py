@@ -151,7 +151,9 @@ def test_graph_two_cut_off_replies_keep_handoff_reason_in_saved_case_and_logs(
     assert run.trace.model_calls["repair"].expanded_reply_calls == 1
     assert run.trace.validation_verdicts == []
     caplog.set_level("INFO", logger="deploydesk.obs")
-    log_request_trace(query="What is the policy?", run=run, latency_ms=1.0)
+    log_request_trace(query="What is the policy?", run=run, latency_ms=1.0,
+                      request_id="test-request", prompt_version="test-version",
+                      answer_provider="", answer_model="")
     log = json.loads(caplog.records[-1].message)
     assert log["escalation_reason"] == "answer_truncated"
     assert log["model_calls"]["repair"]["expanded_reply_calls"] == 1

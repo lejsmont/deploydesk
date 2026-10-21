@@ -434,7 +434,9 @@ def test_reviewer_setup_failure_returns_checked_answer_with_skip_in_trace_and_lo
     answerer = ScriptedClient([_draft()])
     run = answer_with_trace("When is payment due?", client=answerer, retriever=_retrieve)
     with caplog.at_level(logging.INFO, logger="deploydesk.obs"):
-        log_request_trace(query="When is payment due?", run=run, latency_ms=1)
+        log_request_trace(query="When is payment due?", run=run, latency_ms=1,
+                          request_id="test-request", prompt_version="test-version",
+                          answer_provider="", answer_model="")
 
     assert run.trace.final_decision == "answered"
     assert run.trace.review_skipped is True
@@ -498,7 +500,9 @@ def test_failed_review_keeps_checked_answer_and_names_skip(
             retriever=_retrieve,
         )
     with caplog.at_level(logging.INFO, logger="deploydesk.obs"):
-        log_request_trace(query="When is payment due?", run=run, latency_ms=1)
+        log_request_trace(query="When is payment due?", run=run, latency_ms=1,
+                          request_id="test-request", prompt_version="test-version",
+                          answer_provider="", answer_model="")
 
     expected_verdicts = ["revise"] if second_look else []
     assert run.answer.text == (revised if second_look else "Payment is due in ten days.")
@@ -633,7 +637,9 @@ def test_reviewer_deadline_skip_is_counted_separately_from_reviewer_failure(
         retriever=_retrieve,
     )
     with caplog.at_level(logging.INFO, logger="deploydesk.obs"):
-        log_request_trace(query="When is payment due?", run=run, latency_ms=1)
+        log_request_trace(query="When is payment due?", run=run, latency_ms=1,
+                          request_id="test-request", prompt_version="test-version",
+                          answer_provider="", answer_model="")
 
     assert run.trace.final_decision == "answered"
     assert run.answer.text == ("Checked revision." if second_look else "Payment is due in ten days.")

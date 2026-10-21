@@ -2751,3 +2751,20 @@ judge fails stays out of the held-out set.
 
 Lesson: a check that decides whether to keep going needs its rule agreed before the runs. Here the
 person agreed on at least two questions failing in 2 of 3 runs before paying for the runs.
+
+## 2026-10-21 — The log line needed fields that a later task added to saved answers
+
+T4's list of new log fields was written before T2 gave each saved answer the answer model's name.
+The log reader will build a saved answer from one log line. A saved answer needs the answer's
+citations and confidence, and each passage's rank and score, and the loop groups answers by answer
+model. The old list had none of these. A check of the judge's reader against the planned line found
+the gap before Codex started. So T4 also logs the answer model on every line, and the rest with
+`LOG_ANSWER_TEXT=true`. [ADR-0046](docs/adr/0046-request-log-carries-the-evidence.md) records
+what the line holds.
+
+The new look-up join also showed a trap. The `/query` handler turns any `ValueError` into a 503
+response. So a join that fails while the line is written would have turned a finished, paid answer
+into an error. The line now names the error's type instead, and the response doesn't change.
+
+Lesson: when a task writes data for a later reader, check its fields against what that reader
+builds today. The current code decides, not an older plan.

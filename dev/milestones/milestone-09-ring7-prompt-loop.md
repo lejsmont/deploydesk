@@ -30,7 +30,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - **The coding-agent loop is parked.** CI runs no loop step, and `make check` still fails if any `deploydesk` module imports `improvement_loop` or `prompt_loop`.
 - `make check` green locally and in CI on the tagged commit.
 
-**Fourteen decisions I pre-made (override at kickoff — you arbitrate):** agreed as written on 2026-10-19. On 2026-10-20 the person changed decisions 7 and 8. Page 1 now comes before the proposer, so the proposer writes only for failures the person marked real. Later that day the person moved the answer model to `claude-sonnet-5-5` (ADR-0044). That adds "the same answer model" to decision 9's reuse rule, and moves the held-out draw to T2a, after T3. In T2a the person checks only the answers the judge fails (ADR-0045).
+**Fourteen decisions I pre-made (override at kickoff — you arbitrate):** agreed as written on 2026-10-19. On 2026-10-20 the person changed decisions 7 and 8. Page 1 now comes before the proposer, so the proposer writes only for failures the person marked real. Later that day the person moved the answer model to `claude-sonnet-5-5` (ADR-0044). That adds "the same answer model" to decision 9's reuse rule, and moves the held-out draw to T2a, after T3. In T2a the person checks only the answers the judge fails (ADR-0045). On 2026-10-21, T4 added to decision 11's fields. Every line also names the answer model, and the switch also adds the answer's citations and confidence.
 
 1. **Park the coding-agent loop; don't delete it.** The CI step "Run self-improvement loop gate" leaves `.github/workflows/ci.yml`. `make improvement-check` stays as a target anyone may run, with no promise that it passes. `AGENTS.md` marks `improvement_loop/` as parked, and the `docs/running.md` sections for it say so at the top. `milestone-07-close-the-loop.md` gets one header line. **ADR-0043** records the parking together with the new design, superseding ADR-0024, ADR-0025 and the CI-gate part of ADR-0028.
 
@@ -247,18 +247,31 @@ The proof run in T13 is where that is checked rather than assumed.
 - [ ] **T4 — The request log carries the evidence**
   - Tool: Codex · Claude Code writes ADR-0046 and the threat-model line; Codex reviews the wording.
   - Why: decision 11. Without the passage text and look-up results, the judge can't grade an answer read from a log.
+  - Added 2026-10-21: T2 gave saved answers the answer model's name after this list was written. The log reader builds a saved answer from one line. That answer needs its citations and confidence, and the loop groups answers by answer model (decision 5). So the line carries those too.
   - Locked:
-    - With `LOG_ANSWER_TEXT` on, `request_completed` adds `passages: [{chunk_id, doc_id, text}]` for the final retrieved set and `tool_evidence` from `resolve_tool_evidence`. With it off, neither appears.
+    - With `LOG_ANSWER_TEXT` on, `request_completed` adds four fields:
+      - `passages`: each passage of the final retrieved set, as the trace records it, with its `chunk_id`, `doc_id` and `text`.
+      - `tool_evidence`, from `resolve_tool_evidence`.
+      - The answer's `citations` and `confidence`.
+    - With the switch off, none of the four appear.
     - Every line adds `request_id` (a random hex id per request) and `prompt_version`. The `/query` response adds the `X-Request-Id` header with the same value.
+    - Every line adds `answer_provider` and `answer_model`, from the settings that built the request's model client. Both are `""` when the request built no client.
+    - If the look-up join fails, the response doesn't change. The line leaves out `tool_evidence` and names the error's type in `tool_evidence_error`.
     - The existing test that compares the line's exact keys in both modes moves in the same commit.
-    - **ADR-0046**: what the line carries, why under the existing switch, what still never appears, and the two earlier choices it reverses when the switch is on (decision 11). Worked examples: a policy question with the switch on; an account question whose look-up values now appear; the switch off, where only the two new ids are added.
+    - **ADR-0046**: what the line carries, why under the existing switch, and what still never appears. It names the two earlier choices it reverses when the switch is on (decision 11). Worked examples: a policy question with the switch on; an account question whose look-up values now appear; the switch off.
     - `docs/threat-model.md` states that, with the switch on, the line now holds look-up values and customer and invoice ids, and where the switch is on.
     - `docs/running.md`'s step that finds a log line by its query hash uses `request_id` instead.
   - Done when (each asserted):
-    - [ ] with the switch on, a logged line's `passages` text equals the text the answer model was given, for each passage
-    - [ ] with the switch off, the line holds no passage text and no look-up values, and gains only `request_id` and `prompt_version`
-    - [ ] the response header and the log line carry the same `request_id`
-    - [ ] a line with 8 passages stays under the size agreed at kickoff
+    - [x] with the switch on, each logged passage's text equals its text in the answer model's prompt. The one difference: the prompt escapes its own markers, such as `CONTEXT_END`.
+      - Evidence: `tests/test_app.py::test_post_query_logs_prompt_evidence_and_request_identity` reads the context block of the prompt the stand-in answer model received. It checks every passage there, including one that holds `CONTEXT_END`. Codex reported it failing before the change.
+    - [x] with the switch off, the line holds no passage text and no look-up values, and gains only `request_id`, `prompt_version`, `answer_provider` and `answer_model`
+      - Evidence: `tests/test_obs.py::test_log_request_trace_adds_only_opted_in_evidence` compares the whole line for four settings that leave the switch off, and for two that turn it on.
+    - [x] a look-up join that fails leaves the response unchanged, and the line names the error's type
+      - Evidence: `tests/test_app.py::test_post_query_fixture_join_failure_keeps_successful_answer`: status 200 with the answer, no `tool_evidence`, and `tool_evidence_error` set to `ValueError`.
+    - [x] the response header and the log line carry the same `request_id`
+      - Evidence: `tests/test_app.py::test_post_query_logs_prompt_evidence_and_request_identity`, which also checks that two requests get different ids, and `test_post_query_emits_structured_request_log_for_escalation`.
+    - [x] a line with 8 passages stays under the size agreed at kickoff
+      - Evidence: `tests/test_obs.py::test_log_request_trace_with_eight_longest_passages_fits_cloud_logging` keeps the line under 131,072 bytes. That is half of the approximate 256 KiB per entry on https://docs.cloud.google.com/logging/quotas, read 2026-10-21. The line measured about 10 KB. `make check` exit 0 on 2026-10-21, coverage 98.87%.
     - [ ] ADR-0046 and the threat-model line committed
     - [ ] committed
 

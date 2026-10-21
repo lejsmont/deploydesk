@@ -100,7 +100,7 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0026](0026-answerer-and-judge-models.md) | Answer with Anthropic Sonnet 5, and judge with Anthropic Opus 5. | ADR-0043, the judge's model; ADR-0044, the answer model |
 | [ADR-0027](0027-separate-regression-and-comparison-sets.md) | Keep closed questions in their own file, apart from the before-and-after comparison. | ADR-0030, ADR-0042 |
 | [ADR-0028](0028-detach-self-improvement-loop.md) | Move the self-improvement loop into its own package. | ADR-0043, the loop's check in CI |
-| [ADR-0029](0029-optional-request-text-logging.md) | Let a setting add the question and answer text to request logs; it is off by default. | It has no Status line. Its commit date is 2026-09-06. |
+| [ADR-0029](0029-optional-request-text-logging.md) | Let a setting add the question and answer text to request logs; it is off by default. | ADR-0046, what the log line holds with the setting on. ADR-0029 has no Status line. Its commit date is 2026-09-06. |
 | [ADR-0030](0030-fixed-comparison-dataset.md) | Use a fixed copy of the question set for before-and-after comparisons. | |
 | [ADR-0031](0031-request-time-limits-and-model-call-counts.md) | Check the time left before each model call, and count the model calls and their tokens. | ADR-0032 |
 | [ADR-0032](0032-cut-off-replies-and-repair-allowances.md) | Give a cut-off answer one retry with a larger output limit, inside its existing repair. The summary writer retries the same way; the judge keeps its ordinary limit. | |
@@ -117,6 +117,7 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | ADR-0044, the answer model |
 | [ADR-0044](0044-answer-with-sonnet-5-5.md) | Answer with Anthropic Sonnet 5.5, and record the answer model in every saved answer. | ADR-0045, the reading before the draw |
 | [ADR-0045](0045-hold-out-only-questions-the-judge-passes.md) | Hold out only questions the judge passes, and have a person check only the answers it fails. | |
+| [ADR-0046](0046-request-log-carries-the-evidence.md) | With the text setting on, log the passages, look-up records, citations and confidence too. Give every log line a request id, the prompt version and the answer model. | |
 
 A new record starts from [the template](0000-adr-template.md) and follows
 [the writing guide](../../dev/skills/write-adr.md).
