@@ -244,7 +244,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `0c45af6`, "T2a — The judge grades Sonnet 5.5 answers, then the held-out draw"
       - Evidence: [CI run 39569947105](https://github.com/lejsmont/deploydesk/actions/runs/39569947105) on `ring7-t2a-judge-and-draw`, commit `0c45af6`: `check` and `secrets` both passed.
 
-- [ ] **T4 — The request log carries the evidence**
+- [x] **T4 — The request log carries the evidence**
   - Tool: Codex · Claude Code writes ADR-0046 and the threat-model line; Codex reviews the wording.
   - Why: decision 11. Without the passage text and look-up results, the judge can't grade an answer read from a log.
   - Added 2026-10-21: T2 gave saved answers the answer model's name after this list was written. The log reader builds a saved answer from one line. That answer needs its citations and confidence, and the loop groups answers by answer model (decision 5). So the line carries those too.
@@ -272,8 +272,9 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `tests/test_app.py::test_post_query_logs_prompt_evidence_and_request_identity`, which also checks that two requests get different ids, and `test_post_query_emits_structured_request_log_for_escalation`.
     - [x] a line with 8 passages stays under the size agreed at kickoff
       - Evidence: `tests/test_obs.py::test_log_request_trace_with_eight_longest_passages_fits_cloud_logging` keeps the line under 131,072 bytes. That is half of the approximate 256 KiB per entry on https://docs.cloud.google.com/logging/quotas, read 2026-10-21. The line measured about 10 KB. `make check` exit 0 on 2026-10-21, coverage 98.87%.
-    - [ ] ADR-0046 and the threat-model line committed
-    - [ ] committed
+    - [x] ADR-0046 and the threat-model line committed — `1269a1f`
+    - [x] committed — `1269a1f`, "T4 — The request log carries the evidence"
+      - Evidence: [CI run 39601940525](https://github.com/lejsmont/deploydesk/actions/runs/39601940525) on `ring7-t4-request-log-evidence`, commit `1269a1f`: `check` and `secrets` both passed. A second run for the same push, [39601935042](https://github.com/lejsmont/deploydesk/actions/runs/39601935042), passed both too.
 
 - [ ] **T5 — The log reader**
   - Tool: Codex · reviewer: Claude Code · you capture the real log lines.
