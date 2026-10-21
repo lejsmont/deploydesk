@@ -101,6 +101,8 @@ class _Judgment(BaseModel):
     # why: Only the fields the counts use; reusing the review page's model would tie these counts to its checks.
     case_id: str
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    # why: Positions start at zero, matching the review page's saved answer_index.
+    answer_index: StrictInt | None = Field(default=None, ge=0)
     claims_supported: Literal["supported", "unsupported", "uncertain"] | None = None
     escalation_necessary: Literal["necessary", "unnecessary", "uncertain"] | None = None
     initial_claims_supported: Literal["supported", "unsupported", "uncertain"] | None = None
@@ -299,7 +301,8 @@ def import_choices(
 
 def _saved_runs(results_dir: Path) -> list[_SavedRun]:
     saved: list[_SavedRun] = []
-    for path in sorted(results_dir.glob("*.jsonl")):
+    paths = [*results_dir.glob("*.jsonl"), *(results_dir / "loop").glob("*.jsonl")]
+    for path in sorted(paths, key=lambda path: path.name):
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         try:
@@ -359,23 +362,31 @@ def _readings(
     known = expected_handoff.keys() | fresh_ids
     readings: dict[Path, Reading] = {}
     key_wrong: set[str] = set()
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, int]] = set()
     for path in sorted(adjudications_dir.glob("*.jsonl")):
         for raw in _json_rows(path.read_bytes(), path):
             decision = _Judgment.model_validate(raw)
             case_id = decision.case_id
             if case_id not in known:
                 raise ValueError(f"{path}: {case_id}: unknown question id")
-            identity = (decision.artifact_sha256, case_id)
-            if identity in seen:
-                raise ValueError(f"{path}: {case_id}: repeated judgment for the same run")
-            seen.add(identity)
             run = by_hash.get(decision.artifact_sha256)
             if run is None:
                 raise ValueError(f"{path}: {case_id}: missing run file for SHA-256 {decision.artifact_sha256}")
-            matches = [row for row in run.rows if row.case_id == case_id]
-            if run.problem or len(matches) != 1:
+            if run.problem:
                 raise ValueError(f"{run.path}: {case_id}: judgment needs exactly one saved answer")
+            answer_index = decision.answer_index
+            if answer_index is None:
+                matches = [index for index, row in enumerate(run.rows) if row.case_id == case_id]
+                if len(matches) != 1:
+                    raise ValueError(f"{run.path}: {case_id}: judgment needs exactly one saved answer")
+                answer_index = matches[0]
+            if answer_index >= len(run.rows) or run.rows[answer_index].case_id != case_id:
+                raise ValueError(f"{run.path}: {case_id}: judgment answer index does not match saved answer")
+            # why: An indexed grade and an older unindexed grade may name the same unique answer.
+            identity = (decision.artifact_sha256, answer_index)
+            if identity in seen:
+                raise ValueError(f"{path}: {case_id}: repeated judgment for the same run")
+            seen.add(identity)
             if case_id in expected_handoff:
                 if (decision.claims_supported == "supported"
                         and decision.escalation_necessary == "necessary"
@@ -385,7 +396,7 @@ def _readings(
             reading = readings.setdefault(run.path, Reading(run.path))
             # why: Claim support and handoff must describe the same saved draft.
             claims = decision.initial_claims_supported or decision.claims_supported
-            handoff = _handoff(matches[0], decision, run.path)
+            handoff = _handoff(run.rows[answer_index], decision, run.path)
             if claims == "unsupported":
                 reading.unsupported.add(case_id)
             if claims == "supported":
@@ -407,7 +418,7 @@ def category_report(
     """Read local evidence and return question counts without writing any files.
 
     Raise ValueError for invalid tags, missing judgment sources, or an unusable
-    newest run. Counts exclude answer-key mistakes from both failure columns.
+    newest run. Positions can select repeated saved answers. Counts exclude answer-key mistakes from both failure columns.
     """
     categories = load_categories(datasets_dir / "categories_v1.json")
     tags = _checked_tags(_json_rows(tags_path.read_bytes(), tags_path), categories,

@@ -115,7 +115,8 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0041](0041-remove-unused-patch-first-commands.md) | Remove loop commands that read records which were never saved. | |
 | [ADR-0042](0042-require-answer-support-to-close-paid-cases.md) | Close a paid improvement case only when the judge finds the answer supported. | |
 | [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | ADR-0044, the answer model |
-| [ADR-0044](0044-answer-with-sonnet-5-5.md) | Answer with Anthropic Sonnet 5.5, and record the answer model in every saved answer. | |
+| [ADR-0044](0044-answer-with-sonnet-5-5.md) | Answer with Anthropic Sonnet 5.5, and record the answer model in every saved answer. | ADR-0045, the reading before the draw |
+| [ADR-0045](0045-hold-out-only-questions-the-judge-passes.md) | Hold out only questions the judge passes, and have a person check only the answers it fails. | |
 
 A new record starts from [the template](0000-adr-template.md) and follows
 [the writing guide](../../dev/skills/write-adr.md).

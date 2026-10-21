@@ -1183,7 +1183,8 @@ flowchart LR
   [category counts](#counting-failures-per-question-category) read it to find defects.
 - **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
   ids before they accept decisions. A judge file that names a SHA-256 must name the run file's, or
-  Python refuses to build the page.
+  Python refuses to build the page. With such a file, the page also marks each answer the judge
+  failed, and can jump from one failed answer to the next.
 - **Limit:** the page lists today's allowed tools, so it doesn't show which version produced an old
   run.
 - **How to run it:** [offline review steps](running.md#test-option-6--review-saved-answers-offline).
@@ -1528,6 +1529,7 @@ The diagrams show the structure. These records explain the choices behind it.
   [saved evidence](adr/0016-retrieved-set-judge.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md),
+  [held-out questions the judge passes](adr/0045-hold-out-only-questions-the-judge-passes.md),
   [provider registry](adr/0022-runtime-model-provider-registry.md), and
   [prompt files](adr/0038-packaged-prompts-and-default-escaping.md).
 - **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),

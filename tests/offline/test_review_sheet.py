@@ -236,6 +236,21 @@ def test_sheet_joins_stored_judge_reason_and_rejects_wrong_runner(tmp_path: Path
         write_review_sheet(SAMPLE, output_path=tmp_path / "bad.html", judge_path=path)
 
 
+@pytest.mark.parametrize("verified", [False, True])
+def test_sheet_failure_markers_require_answers_hash(tmp_path: Path, verified: bool) -> None:
+    """Older judge handoff comparisons describe the answer key, so they get no failure marker."""
+    row = {"case_id": "sample-renewal-refund", "source_runner": "product_mock",
+           "status": "completed", "checks": {}, "reason": "Saved verdict",
+           "escalation_direction": "over"}
+    if verified:
+        row["artifact_sha256"] = hashlib.sha256(SAMPLE.read_bytes()).hexdigest()
+    path = tmp_path / "judge.jsonl"
+    path.write_text(json.dumps(row))
+    sheet = write_review_sheet(SAMPLE, output_path=tmp_path / "sheet.html", judge_path=path)
+    case = _payload(sheet)["cases"][0]
+    assert case.get("judge_failure_kinds") == (["unneeded handoff"] if verified else None)
+
+
 def test_sheet_command_preserves_existing_files(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Generating a sheet cannot overwrite evidence or an earlier sheet."""
     path = tmp_path / "sheet.html"

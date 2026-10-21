@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 
 const requireSkill = createRequire(new URL('../../dev/skills/mermaid-c4/package.json', import.meta.url));
 const puppeteer = requireSkill('puppeteer');
-const [sheet, exported] = process.argv.slice(2);
+const [sheet, exported, navigationSheet] = process.argv.slice(2);
 const options = {args: ['--no-sandbox', '--disable-setuid-sandbox']};
 if (process.env.CHROME_PATH) options.executablePath = process.env.CHROME_PATH;
 const browser = await puppeteer.launch(options);
@@ -40,6 +40,30 @@ try {
   await page.evaluate(() => navigate(1));
   assert.equal(await page.$eval('#claims', el => el.value), 'supported');
   assert.equal(await page.$eval('#escalation', el => el.value), 'unnecessary');
+  const navigation = await browser.newPage();
+  await navigation.setOfflineMode(true);
+  await navigation.goto(pathToFileURL(navigationSheet).href);
+  assert.equal(await navigation.$eval('#judge-failure-count', el => el.textContent), 'The judge failed 2 of 18 answers.');
+  assert.equal(await navigation.$eval('#judge-result', el => el.textContent), 'The judge failed this answer: unneeded handoff.');
+  assert.equal(await navigation.$eval('#previous-failure', el => el.textContent), '← Previous failure');
+  assert.equal(await navigation.$eval('#next-failure', el => el.textContent), 'Next failure →');
+  assert.equal(await navigation.$eval('#previous-failure', el => el.disabled), true);
+  await navigation.click('#next');
+  assert.equal(await navigation.$eval('#judge-result', el => el.textContent), 'The judge gave no usable verdict on this answer.');
+  await navigation.click('#next');
+  assert.equal(await navigation.$eval('#judge-result', el => el.textContent), 'The judge passed this answer.');
+  await navigation.click('#next-failure');
+  assert.match(await navigation.$eval('#case-title', el => el.textContent), /^14 \/ 18 · fresh_14/);
+  assert.equal(await navigation.$eval('#judge-result', el => el.textContent),
+    "The judge failed this answer: unneeded handoff; passages don't support it; look-up results don't support it.");
+  assert.equal(await navigation.$eval('#next-failure', el => el.disabled), true);
+  await navigation.click('#previous-failure');
+  assert.match(await navigation.$eval('#case-title', el => el.textContent), /^1 \/ 18 · fresh_01/);
+  await navigation.click('#next-failure');
+  await navigation.click('#next');
+  assert.equal(await navigation.$eval('#next-failure', el => el.disabled), true);
+  await navigation.click('#previous-failure');
+  assert.match(await navigation.$eval('#case-title', el => el.textContent), /^14 \/ 18 · fresh_14/);
 } finally {
   await browser.close();
 }

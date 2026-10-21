@@ -2734,3 +2734,20 @@ fails in any run, because the judge grades the held-out questions in every retes
 written with the draw, records that rule.
 
 Lesson: before planning a step, check which part of the design already owns that work.
+
+## 2026-10-21 — Sonnet 5.5 still hands off answered questions, so the loop keeps the 18
+
+Three runs of `claude-sonnet-5-5` on the 18 new questions gave the loop something to fix. The judge
+failed 7 of the 54 answers, all as unneeded handoffs on refund questions. `fresh_14` failed in all
+three runs, `fresh_01` in two, and `fresh_02` and `fresh_04` in one each. A person checked all seven and
+found each one real. In every case DeployDesk answered the question in full, and still marked it
+for a handoff. [The record](evals/reports/2026-10-21-sonnet-5-5-judge-check.md) has the counts.
+
+That was the judge's first check against a person: no false alarm in 7. It says nothing about the
+judge's misses, because the person read only what the judge failed. All four questions were
+already left out of the held-out draw, so the draw's list doesn't change.
+[ADR-0045](docs/adr/0045-hold-out-only-questions-the-judge-passes.md) records why any question the
+judge fails stays out of the held-out set.
+
+Lesson: a check that decides whether to keep going needs its rule agreed before the runs. Here the
+person agreed on at least two questions failing in 2 of 3 runs before paying for the runs.

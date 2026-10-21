@@ -35,7 +35,8 @@ def test_unconfirmed_answer_prints_estimate_without_model(
     monkeypatch.setattr(answer, "run_adjudication", run)
     assert answer.main(["--set", "fresh_adjudication", "--repeat", "3"]) == 0
     output = capsys.readouterr().out
-    assert "Estimated answer cost: $1.5155" in output
+    assert "Estimated answer cost: $1.4635" in output
+    assert "4669 input and 873 output tokens per answer" in output
     assert "18 questions x 3 repeats" in output
     assert "test-answer-model" in output
     assert "CONFIRM=1" in output
@@ -156,7 +157,7 @@ def test_make_unconfirmed_answer_prints_estimate_with_no_client(
         check=False, timeout=30,
     )
     assert result.returncode == 0
-    assert "Estimated answer cost: $1.5155 for 18 questions x 3 repeats" in result.stdout
+    assert "Estimated answer cost: $1.4635 for 18 questions x 3 repeats" in result.stdout
     assert "No answers requested." in result.stdout
     assert "Traceback" not in result.stderr
     assert "Error" not in result.stderr

@@ -324,7 +324,8 @@ def test_make_judge_unconfirmed_estimate_uses_no_model(runtime: SimpleNamespace,
         capture_output=True, text=True, check=False, timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert "Estimated judge cost: $0.0540 for 2 answers; anthropic/test-judge." in result.stdout
+    assert "Estimated judge cost: $0.0726 for 2 answers; anthropic/test-judge." in result.stdout
+    assert "3906 input and 670 output tokens per answer" in result.stdout
     assert not list(tmp_path.glob("*-judge.jsonl"))
 
 
@@ -335,9 +336,25 @@ def test_repeated_answer_review_choices_round_trip_in_browser(runtime: SimpleNam
     judge_path = runtime.module.newest_judge_file(tmp_path)
     sheet = tmp_path / "repeated.html"
     assert review_main(["--results", str(runtime.path), "--judge", str(judge_path), "--output", str(sheet)]) == 0
+    answers = [runtime.saved.model_copy(update={"case_id": f"fresh_{index + 1:02}"}) for index in range(18)]
+    source = tmp_path / "navigation-answers.jsonl"
+    source.write_text("".join(answer.model_dump_json() + "\n" for answer in answers))
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    rows = [{"case_id": answer.case_id, "source_runner": answer.runner, "status": "completed",
+             "checks": {}, "reason": "Saved verdict", "escalation_direction": "over" if index in (0, 13) else "none",
+             "retrieved_text_supports_answer": "unsupported" if index == 13 else "supported",
+             "tool_supports_answer": "unsupported" if index == 13 else "not_applicable",
+             "artifact_sha256": digest, "answer_index": index}
+            for index, answer in enumerate(answers)]
+    navigation_judge = tmp_path / "navigation-judge.jsonl"
+    rows[1]["status"] = "failed"
+    navigation_judge.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    navigation_sheet = tmp_path / "navigation.html"
+    assert review_main(["--results", str(source), "--judge", str(navigation_judge),
+                        "--output", str(navigation_sheet)]) == 0
     exported = tmp_path / "choices.jsonl"
     result = subprocess.run(
-        ["node", str(Path(__file__).with_name("review_browser.mjs")), str(sheet), str(exported)],
+        ["node", str(Path(__file__).with_name("review_browser.mjs")), str(sheet), str(exported), str(navigation_sheet)],
         cwd=ROOT, capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -372,9 +389,11 @@ def test_failed_verdicts_explain_retry_and_count(
     assert runtime.module.main(["--confirm", "1"]) == 1
     path = runtime.module.newest_judge_file(runtime.path.parent)
     assert [row["status"] for row in _judge_rows(runtime)] == ["failed", "completed"]
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        f"Judge results: {path}. 1 of 2 answers have no verdict; run make loop-judge CONFIRM=1 again."
-    )
+    assert capsys.readouterr().out.splitlines()[-2:] == [
+        "The judge failed 1 of 2 answers: another_saved_question at position 2 "
+        "(passages don't support it).",
+        f"Judge results: {path}. 1 of 2 answers have no verdict; run make loop-judge CONFIRM=1 again.",
+    ]
 
 
 def test_all_verdicts_saved_prints_success_path(
@@ -384,6 +403,52 @@ def test_all_verdicts_saved_prints_success_path(
     assert runtime.module.main(["--confirm", "1"]) == 0
     path = runtime.module.newest_judge_file(runtime.path.parent)
     assert capsys.readouterr().out.splitlines()[-1] == f"Judge results: {path}"
+
+
+def test_no_failure_summary_precedes_success_path(
+    runtime: SimpleNamespace, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Keep the last success line while reporting that both answers passed."""
+    runtime.factory.return_value = Mock(generate=Mock(side_effect=[
+        json.dumps({"case_id": str(index), "needs_escalation": handoff,
+                    "retrieved_text_supports_answer": "supported", "tool_supports_answer": "not_applicable",
+                    "reason": "Saved evidence supports the answer."})
+        for index, handoff in enumerate([False, True])
+    ]), usage=LLMUsage())
+    assert runtime.module.main(["--confirm", "1"]) == 0
+    path = runtime.module.newest_judge_file(runtime.path.parent)
+    assert capsys.readouterr().out.splitlines()[-2:] == [
+        "The judge failed none of the 2 answers.", f"Judge results: {path}"]
+
+
+def test_make_stand_in_failure_summary_precedes_results(
+    runtime: SimpleNamespace, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Exercise Make with a stand-in client and temporary answers, with CONFIRM empty."""
+    launcher = tmp_path / "stand-in-python"
+    # why: Only this test launcher requests stand-in verdicts; Make never receives CONFIRM=1.
+    script = (
+        "from pathlib import Path; import prompt_loop.judge as j; "
+        "from prompt_loop.tests.test_judge import StandInJudge; "
+        "from deploydesk.config import LLMSettings; from deploydesk.offline.judge import JudgeConfiguration; "
+        f"j.DEFAULT_RESULTS_DIR=Path({str(tmp_path)!r}); "
+        "j.judge_configuration=lambda: JudgeConfiguration(LLMSettings('anthropic','test-judge','stand-in',None,1024,{}),5,25); "
+        "j.build_llm_client=lambda _: StandInJudge([True,False]); "
+        "raise SystemExit(j.main(['--confirm','1']))"
+    )
+    launcher.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(script)} \"$@\"\n")
+    launcher.chmod(0o700)
+    result = _make("loop-judge", f"PYTHON={launcher}")
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[-2] == (
+        f"The judge failed 2 of 2 answers: {runtime.saved.case_id} at position 1 "
+        "(missed handoff; passages don't support it), another_saved_question at position 2 "
+        "(unneeded handoff; passages don't support it)."
+    )
+    assert lines[-1] == f"Judge results: {runtime.module.newest_judge_file(tmp_path)}"
+    with capsys.disabled():
+        print("Stand-in Make run:\n" + "\n".join(lines[-2:]))
 
 
 def test_rows_record_judge_prompt_hash(runtime: SimpleNamespace) -> None:

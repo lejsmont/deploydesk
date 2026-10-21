@@ -66,6 +66,26 @@ from deploydesk.tools import DEFAULT_FIXTURES_DIR
 
 logger = logging.getLogger(__name__)
 
+
+def judge_failure_kinds(row: JudgeCaseResult) -> list[str]:
+    """Return the failure wording for a judge row, in display order.
+
+    Args:
+        row: Saved verdict whose handoff comparison is against DeployDesk's answer.
+
+    Returns:
+        One phrase per failed check. Passed answers and failed judge calls return an empty list.
+    """
+    if row.status == "failed":
+        return []
+    return [wording for failed, wording in (
+        (row.escalation_direction == "missed", "missed handoff"),
+        (row.escalation_direction == "over", "unneeded handoff"),
+        (row.retrieved_text_supports_answer == "unsupported", "passages don't support it"),
+        (row.tool_supports_answer == "unsupported", "look-up results don't support it"),
+    ) if failed]
+
+
 PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_REPORT_DIR = PROJECT_ROOT / "evals" / "reports"
 DEFAULT_RESULTS_DIR = PROJECT_ROOT / "evals" / "results"

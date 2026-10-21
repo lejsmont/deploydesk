@@ -232,31 +232,49 @@ def test_exclusions_match_report_defects_and_name_existing_questions() -> None:
     known_ids = {row["id"] for row in questions}
     excluded = set(exclusions["ids"])
     assert excluded <= known_ids
+    assert exclusions["sources"] == [
+        {"report": "evals/reports/2026-10-15-question-categories.md", "column": "defect in any reading"},
+        {"report": "evals/reports/2026-10-21-sonnet-5-5-judge-check.md", "column": "judge failure in any run"},
+    ]
     report_ids = set()
-    for line in (ROOT / exclusions["source"]).read_text().splitlines():
-        cells = [cell.strip() for cell in line.split("|")]
-        if len(cells) == 5 and cells[2].startswith("defect in any reading"):
-            report_ids.update(re.findall(r"`([^`]+)`", cells[3]))
-    assert report_ids
+    for source in exclusions["sources"]:
+        source_ids = set()
+        for line in (ROOT / source["report"]).read_text().splitlines():
+            cells = [cell.strip() for cell in line.split("|")]
+            if len(cells) == 5 and cells[2].startswith(source["column"]):
+                source_ids.update(re.findall(r"`([^`]+)`", cells[3]))
+        assert source_ids, source["report"]
+        report_ids.update(source_ids)
     assert excluded == report_ids
 
 
 @pytest.mark.parametrize("seed", [0, 19, 47])
-def test_split_draws_each_eligible_kind_after_exclusions(tmp_path: Path, seed: int) -> None:
-    """All eleven eligible questions cover six kinds, so each draw keeps one of every kind."""
+@pytest.mark.parametrize("extra_exclusion", [False, True])
+def test_split_draws_each_eligible_kind_after_exclusions(tmp_path: Path, seed: int, extra_exclusion: bool) -> None:
+    """Count eligible questions and kinds from the files, including an additional excluded question."""
 
     split = importlib.import_module("prompt_loop.split")
     source = tmp_path / "fresh_adjudication.jsonl"
     shutil.copyfile(ROOT / "evals/datasets/fresh_adjudication.jsonl", source)
     exclusions_path = ROOT / "prompt_loop/data/held_out_exclusions.json"
+    if extra_exclusion:
+        data = json.loads(exclusions_path.read_text())
+        rows = [json.loads(line) for line in source.read_text().splitlines()]
+        eligible_rows = [row for row in rows if row["id"] not in data["ids"]]
+        extra = next(row for row in eligible_rows
+                     if sum(other["defect_class"] == row["defect_class"] for other in eligible_rows) > 1)
+        data["ids"].append(extra["id"])
+        exclusions_path = tmp_path / "exclusions.json"
+        exclusions_path.write_text(json.dumps(data))
     excluded = set(json.loads(exclusions_path.read_text())["ids"])
     eligible = [json.loads(line) for line in source.read_text().splitlines()
                 if json.loads(line)["id"] not in excluded]
-    assert len(eligible) == 11
     kinds = {row["defect_class"] for row in eligible}
-    assert len(kinds) == 6
-    _, held_out = split.split_questions(source, exclusions_path, seed=seed)
+    working, held_out = split.split_questions(source, exclusions_path, seed=seed)
     drawn = [json.loads(line) for line in held_out.read_text().splitlines()]
+    remaining = [json.loads(line) for line in working.read_text().splitlines()
+                 if json.loads(line)["id"] not in excluded]
+    assert len(remaining) + len(drawn) == len(eligible)
     assert len(drawn) == len(kinds)
     assert {row["defect_class"] for row in drawn} == kinds
     assert not excluded.intersection(row["id"] for row in drawn)

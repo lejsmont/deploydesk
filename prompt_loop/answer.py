@@ -30,11 +30,14 @@ from deploydesk.offline.eval import (
 
 logger = logging.getLogger(__name__)
 DEFAULT_RESULTS_DIR = PROJECT_ROOT / "evals/results/loop"
-# why: The 18 answers in evals/results/2026-09-20T105008.314967Z-adjudication-live.jsonl used
-# 84,779 input and 16,710 output tokens; these are the averages per answer, rounded up.
-# Re-measure them from a newer run once prompt edits change how long answers are.
-ESTIMATED_INPUT_TOKENS = 4710
-ESTIMATED_OUTPUT_TOKENS = 929
+# why: The averages of the 54 answers in these three files, rounded up. Git ignores the files;
+# evals/reports/2026-10-21-sonnet-5-5-judge-check.md records the runs:
+# evals/results/loop/2026-10-20T155839.699570Z-fresh_adjudication-answers.jsonl
+# evals/results/loop/2026-10-20T185258.900753Z-fresh_adjudication-answers.jsonl
+# evals/results/loop/2026-10-20T185946.621209Z-fresh_adjudication-answers.jsonl
+# Re-measure after changes to the answer model or prompt files.
+ESTIMATED_INPUT_TOKENS = 4669
+ESTIMATED_OUTPUT_TOKENS = 873
 
 
 def main(argv: list[str] | None = None) -> int:

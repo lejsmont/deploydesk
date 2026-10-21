@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from deploydesk.offline.judge import judge_failure_kinds
 from deploydesk.schema import Answer, AnswerTrace, CaseResult, JudgeCaseResult
 from deploydesk.tools import READ_ONLY_TOOL_ALLOWLIST, WRITE_TOOL_ALLOWLIST
 
@@ -205,6 +206,9 @@ def write_review_sheet(
             seen.add(key)
             matched_case["judge"] = judge.model_dump(mode="json")
             matched_case["judge_artifact_verified"] = "artifact_sha256" in row
+            # why: Older rows compare the judge with an answer key, not with DeployDesk's handoff.
+            if matched_case["judge_artifact_verified"]:
+                matched_case["judge_failure_kinds"] = judge_failure_kinds(judge)
     decisions = [] if decisions_path is None else load_review_decisions(
         decisions_path, artifact_sha256=sha256, case_ids=set(by_id),
         answer_ids={(case["case_id"], case.get("answer_index")) for case in cases},

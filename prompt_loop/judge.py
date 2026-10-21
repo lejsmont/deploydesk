@@ -13,18 +13,20 @@ from pydantic import ValidationError
 
 from deploydesk.config import project_root_from
 from deploydesk.llm import build_llm_client
-from deploydesk.offline.judge import judge_configuration, judge_saved_answer
+from deploydesk.offline.judge import judge_configuration, judge_failure_kinds, judge_saved_answer
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import SavedAnswer
 
 logger = logging.getLogger(__name__)
 DEFAULT_RESULTS_DIR = project_root_from(Path(__file__)) / "evals/results/loop"
-# why: The 53 verdicts in evals/reports/2026-08-25-judge.md used 164,611 input tokens.
-# Re-measure tokens per answer with the new judge model and changed prompts; round up here.
-ESTIMATED_INPUT_TOKENS = 3106
-# why: The same 2026-08-25 judge run used 24,262 output tokens for 53 verdicts.
-# Re-measure reply length and repair calls with the new judge model; round up here.
-ESTIMATED_OUTPUT_TOKENS = 458
+# why: The averages of the 54 verdicts in these three files, rounded up. Git ignores the files;
+# evals/reports/2026-10-21-sonnet-5-5-judge-check.md records the runs:
+# evals/results/loop/2026-10-20T183747.792242Z-judge.jsonl
+# evals/results/loop/2026-10-20T185509.322475Z-judge.jsonl
+# evals/results/loop/2026-10-20T190208.288598Z-judge.jsonl
+# Re-measure after changes to the judge model or prompt files.
+ESTIMATED_INPUT_TOKENS = 3906
+ESTIMATED_OUTPUT_TOKENS = 670
 
 
 def _newest_file(directory: Path, suffix: str) -> Path:
@@ -110,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     path = DEFAULT_RESULTS_DIR / f"{timestamp}-judge.jsonl"
     completed = 0
     failed = 0
+    failures: list[str] = []
     # why: Reserve the output before building a paid client; an identical name must never replace a run.
     with path.open("x", encoding="utf-8") as stream:
         try:
@@ -125,6 +128,9 @@ def main(argv: list[str] | None = None) -> int:
                 stream.flush()
                 completed += verdict.status == "completed"
                 failed += verdict.status == "failed"
+                kinds = judge_failure_kinds(verdict)
+                if kinds:
+                    failures.append(f"{answer.case_id} at position {index + 1} ({'; '.join(kinds)})")
         except Exception as exc:
             logger.error("loop_judge_failed", extra={"error_type": type(exc).__name__, "completed_cases": completed})
             if completed:
@@ -135,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
                 path.unlink(missing_ok=True)
     logger.info("loop_judge_saved", extra={"results_path": str(path), "completed_cases": completed,
                                           "failed_cases": failed, "artifact_sha256": digest})
+    print(f"The judge failed {len(failures)} of {len(answers)} answers: {', '.join(failures)}."
+          if failures else f"The judge failed none of the {len(answers)} answers.")
     if completed and failed:
         print(f"Judge results: {path}. {failed} of {len(answers)} answers have no verdict; "
               "run make loop-judge CONFIRM=1 again.")

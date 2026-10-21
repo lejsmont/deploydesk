@@ -215,24 +215,28 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: [CI run 39473000271](https://github.com/lejsmont/deploydesk/actions/runs/39473000271) on `ring7-t3-loop-judge`, commit `53ab91c`: `check` and `secrets` both passed. It was the first CI run of the browser test for repeated answers.
 
 - [ ] **T2a — The judge grades `claude-sonnet-5-5` answers, then the held-out draw**
-  - Tool: you, for the paid runs, the checks and the draw · Codex, for the exclusions file, its tests and the category count · Claude Code writes ADR-0045 and the report; Codex reviews them.
-  - Why: every defect found so far came from `claude-sonnet-5`. The loop needs failures the new answer model makes. The judge grades the held-out questions in every retest, so the draw must not hold out a question the judge fails.
+  - Tool: you, for the paid runs, the checks and the draw. Codex changes the code and tests. Claude Code writes the report and ADR-0045; Codex reviews them.
+  - Why: every defect found so far came from `claude-sonnet-5`. The loop needs failures the new answer model makes. The judge grades the held-out questions in every retest. So the draw must not hold out a question the judge fails.
   - Locked:
-    - Settings first. In `.env`, set `LLM_PROVIDER=anthropic` and `DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5`, with that model's two prices, and blank `REVIEWER_MODEL`. Then run `make loop-check`: its five answer-model lines and five judge lines must be ready.
-    - Three runs. Each answers the 18 once with `make loop-answer SET=fresh_adjudication REPEAT=1 CONFIRM=1`, then `make loop-judge CONFIRM=1` grades it. One answer per question keeps each run readable on the existing review page.
-    - The first answer run may happen while T3 is built. It shows that `claude-sonnet-5-5` works with DeployDesk's request code. It stays the newest file until the judge grades it.
-    - For each run, build its page with `python3 -m src.review_sheet --results <that run's file> --judge <its judge file> --output <a new name for each run>`. The person checks only the answers the judge failed. They record both judgments for each, and export the decisions into `evals/adjudications/`, as `docs/running.md` test option 6 describes.
-    - Go on with these 18 only if at least two questions fail in at least 2 of the 3 runs, and the person confirms those failures are real. Otherwise stop, and agree a harder question set before T4.
-    - The new report lists the judge's failures per question and run, and the person's verdict on each, in the same table format as the 2026-10-15 report, so a test can read it.
-    - **ADR-0045**: the draw also leaves out every question the judge failed in any run, real or not, because rule 2 uses the judge's grades. It replaces ADR-0044's sentence about two full readings. Worked examples: a question the judge passes in all three runs can be drawn; a question the judge fails once, and the person calls it not real, is still left out; a list that misses a question the report names fails `make check`.
-    - Before the draw, Codex changes the exclusions file to name both reports, and the tests to read every report it names. `test_split_draws_each_eligible_kind_after_exclusions` then counts the eligible questions and types from the file, not a fixed 11 and 6.
-    - In the same change, `make category-rates` also searches `evals/results/loop/`, where `make loop-answer` writes. Today it searches only `evals/results/`, and stops with "missing run file" on a decision about a loop run.
-    - The category count also reads decisions that carry `answer_index`, which the review page writes for repeated answers. Today it requires exactly one saved answer per question.
-    - The answer estimate's tokens per answer come from the three `claude-sonnet-5-5` runs. After all three runs, recalculate them. The first run averaged 4,924 input and 939 output tokens per answer, rounded.
-    - Then `make loop-split SEED=<n>`, once. If the exclusions leave fewer than 6 types, the draw refuses: agree the held-out count again before drawing.
+    - Settings first. In `.env`, set `LLM_PROVIDER=anthropic` and `DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5`, with that model's two prices. Blank `REVIEWER_MODEL`. Then run `make loop-check`: its five answer-model lines and five judge lines must be ready.
+    - Three runs. Each answers the 18 once with `make loop-answer SET=fresh_adjudication REPEAT=1 CONFIRM=1`. Then `make loop-judge CONFIRM=1` grades it. One answer per question keeps each run readable on the existing review page.
+    - For each run, build its page with `python3 -m src.review_sheet --results <that run's file> --judge <its judge file> --output <a new name for each run>`. The person checks only the answers the judge failed, and records both judgments for each. They export the decisions into `evals/adjudications/`, as `docs/running.md` test option 6 describes.
+    - The review page reads the saved judge file, so it marks earlier runs without calling a model. It marks each answer the judge failed, and names the kind of failure. Previous failure and Next failure move between them. An answer with no usable verdict shows as not graded.
+    - `make loop-judge` also lists the answers it just failed, before its last line.
+    - Continue only if at least two questions each fail in at least 2 of the 3 runs. The person must confirm those failures are real. Otherwise stop, and agree a harder question set before T4.
+    - The new report lists the judge's failures by question and run, with the person's verdict on each. Its table matches the 2026-10-15 report's format, so a test can read it.
+    - **ADR-0045**: the draw also leaves out every question the judge failed in any run, real or not, because rule 2 uses the judge's grades. It replaces ADR-0044's sentence about two full readings.
+    - The exclusions file names both reports, and a test reads every report it names. `test_split_draws_each_eligible_kind_after_exclusions` counts the eligible questions and types from the file.
+    - `make category-rates` searches both `evals/results/` and `evals/results/loop/`. It uses `answer_index` to find a repeated answer.
+    - The two estimates use the three-run averages, rounded up: 4,669 input and 873 output tokens per answer, and 3,906 input and 670 output tokens per verdict. The [2026-10-21 report](../../evals/reports/2026-10-21-sonnet-5-5-judge-check.md) lists the source files.
+    - Then the person runs `make loop-split SEED=<n>`, once. If the exclusions leave fewer than 6 types, the draw refuses. Agree the held-out count again before drawing.
   - Done when (each asserted):
-    - [ ] a dated report in `evals/reports/` lists the judge's failures by question and run, the person's verdict on each, the count found not real, the cost of the three runs, and the decision to keep the 18 or not
-    - [ ] the exclusions file lists every question either report names
+    - [x] a dated report in `evals/reports/` lists the judge's failures by question and run, the person's verdict on each, the count found not real, the cost of the three runs, and the decision to keep the 18 or not
+      - Evidence: [the 2026-10-21 report](../../evals/reports/2026-10-21-sonnet-5-5-judge-check.md). The judge failed 7 of 54 answers; the person found all 7 real. The runs cost $2.93. The decision is to keep the 18, because `fresh_14` failed in 3 of 3 runs and `fresh_01` in 2 of 3. Codex checked every figure against the saved files.
+    - [x] the exclusions file lists every question either report names
+      - Evidence: `prompt_loop/tests/test_split.py::test_exclusions_match_report_defects_and_name_existing_questions` reads both reports named in `held_out_exclusions.json`, and asserts their ids equal the file's seven.
+    - [x] the review page marks each failed answer and moves between failures, tested in Python and in the browser; `make loop-judge` lists the failed answers
+      - Evidence: `tests/offline/test_judge.py::test_judge_failure_kind_gives_wording`, `tests/offline/test_review_sheet.py::test_sheet_failure_markers_require_answers_hash`, and `prompt_loop/tests/test_judge.py::test_repeated_answer_review_choices_round_trip_in_browser` in Chrome. `test_make_stand_in_failure_summary_precedes_results` checks the line `make loop-judge` prints. `make check` exit 0 on 2026-10-21.
     - [ ] ADR-0045 committed, and listed in `docs/adr/README.md`
     - [ ] the two question sets and their `.meta.json` files committed, with the seed recorded
     - [ ] committed

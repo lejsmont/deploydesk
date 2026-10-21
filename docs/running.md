@@ -1470,6 +1470,9 @@ make loop-judge CONFIRM=1
   `<time>-judge.jsonl` file in the same folder, with no count of missing verdicts. Each line of
   the file holds a verdict, or a failure record when the judge gave no usable reply. Each line also
   records the SHA-256 of the answers file, the judge model and the judge prompt's version.
+- **Which answers failed:** the line just before the last one starts with `The judge failed`. It
+  names each answer the judge failed, its position in the file, and the kind of failure, such as
+  `unneeded handoff`.
 - **If it stops:**
   - A line starting with `No saved answers`: run `make loop-answer CONFIRM=1` first.
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the judge
@@ -1493,6 +1496,11 @@ python3 -m src.review_sheet \
   --judge evals/results/loop/YYYY-MM-DDTHHMMSS.ffffffZ-judge.jsonl \
   --output evals/results/loop/judge-review.html
 ```
+
+The page counts the answers the judge failed, beside the navigation. Each answer shows whether the
+judge failed or passed it, and why. **Next failure** and **Previous failure** jump between the
+failed answers, so you can check only those. When the judge gave no usable verdict, the answer
+shows `The judge gave no usable verdict on this answer.` The count and the two buttons skip it.
 
 ## The self-improvement loop
 
@@ -1852,7 +1860,8 @@ Scored `-live.jsonl` files work too. Add `--judge evals/results/YYYY-MM-DD-judge
 the judge's saved reasoning for matching questions and runners. That judge file records no hash
 of its source file, so matching those fields doesn't prove that it is the same run. A judge file
 from `make loop-judge` names the SHA-256 of the answers it graded. The sheet refuses one that
-doesn't match `--results`. An answers file from `make loop-answer` can hold several answers to one
+doesn't match `--results`. For such a file, the sheet also marks each answer the judge failed, and
+its Next failure and Previous failure buttons jump between them. An answers file from `make loop-answer` can hold several answers to one
 question. The sheet shows each answer, and keeps your decisions for each apart. Older files
 that lack tool values show that gap; the sheet never adds today's account records. The sheet shows
 the actions that the current application allows. It refuses to overwrite an existing file, so use

@@ -38,6 +38,40 @@ from deploydesk.tools import READ_ONLY_TOOL_ALLOWLIST
 SAMPLE_RESULTS_PATH = judge_module.DEFAULT_RESULTS_DIR / "sample-case-result.jsonl"
 
 
+@pytest.mark.parametrize(("change", "wording"), [
+    ({"escalation_direction": "missed"}, "missed handoff"),
+    ({"escalation_direction": "over"}, "unneeded handoff"),
+    ({"retrieved_text_supports_answer": "unsupported"}, "passages don't support it"),
+    ({"tool_supports_answer": "unsupported"}, "look-up results don't support it"),
+])
+def test_judge_failure_kind_gives_wording(change: dict, wording: str) -> None:
+    """Name each failure using the wording shown on the review page."""
+    row = JudgeCaseResult(case_id="question", source_runner="product_live", status="completed",
+                          checks={}, reason="Saved verdict", escalation_direction="none",
+                          retrieved_text_supports_answer="supported", tool_supports_answer="supported")
+    assert judge_module.judge_failure_kinds(row.model_copy(update=change)) == [wording]
+
+
+@pytest.mark.parametrize("support", ["supported", "not_applicable", None])
+def test_judge_passed_row_gives_no_failure_kinds(support: str | None) -> None:
+    """Missing or inapplicable evidence checks do not become unsupported evidence."""
+    row = JudgeCaseResult.model_validate({"case_id": "question", "source_runner": "product_live",
+        "status": "completed", "checks": {}, "reason": "Saved verdict", "escalation_direction": "none",
+        "retrieved_text_supports_answer": support, "tool_supports_answer": support})
+    assert judge_module.judge_failure_kinds(row) == []
+
+
+@pytest.mark.parametrize("stale_checks", [False, True])
+def test_judge_failed_verdict_is_not_an_answer_failure(stale_checks: bool) -> None:
+    """A failed judge call cannot grade an answer, even with leftover check fields."""
+    row = JudgeCaseResult(case_id="question", source_runner="product_live", status="failed",
+                          checks={}, reason="No verdict")
+    if stale_checks:
+        row.escalation_direction = "over"
+        row.retrieved_text_supports_answer = "unsupported"
+    assert judge_module.judge_failure_kinds(row) == []
+
+
 def test_judge_third_same_day_report_preserves_prior_reports(tmp_path: Path) -> None:
     """Advance the duplicate number when two reports already use the same date."""
 

@@ -418,6 +418,58 @@ def test_report_hash_pairing_ignores_judgment_filename(evidence: _Files) -> None
         _report(evidence)
 
 
+def test_report_finds_readings_in_loop_folder(evidence: _Files) -> None:
+    """A saved loop answer can supply a person's grades through its source hash."""
+    loop = evidence.results / "loop"
+    loop.mkdir()
+    source = evidence.results / "10-fresh.jsonl"
+    nested = source.rename(loop / source.name)
+    report = _report(evidence)
+    assert report.readings[0].path == nested
+    assert report.readings[0].defects == {"new-0", "new-1"}
+
+
+def test_report_indexed_readings_count_each_questions_defects(evidence: _Files) -> None:
+    """Positions select different answers to one question; counts still count questions once."""
+    run = _write(evidence.results / "30-repeats.jsonl", [
+        _run_row("new-0", handoff=False), _run_row("new-0", handoff=True),
+        _run_row("new-1", handoff=True),
+    ], jsonl=True)
+    _write(evidence.judgments / "repeats.jsonl", [
+        _decision(run, "new-0", "supported", "necessary", answer_index=0),
+        _decision(run, "new-0", "supported", "necessary", answer_index=1),
+        _decision(run, "new-1", "unsupported", "unnecessary", answer_index=2),
+    ], jsonl=True)
+    reading = _report(evidence).readings[-1]
+    assert reading.path == run
+    assert reading.wrong_handoff == {"new-0", "new-1"}
+    assert reading.correct_handoff == {"new-0"}
+    assert reading.unsupported == {"new-1"}
+    assert reading.defects == {"new-0", "new-1"}
+
+
+@pytest.mark.parametrize("index", [-1, True, "0", 1, 4])
+def test_report_refuses_wrong_answer_index(evidence: _Files, index: object) -> None:
+    """A decision's position must be a valid integer pointing to its own question."""
+    path = evidence.judgments / "a-new.jsonl"
+    rows = _rows(path)
+    rows[0]["answer_index"] = index
+    _write(path, rows, jsonl=True)
+    with pytest.raises(ValueError):
+        _report(evidence)
+
+
+def test_report_refuses_duplicate_indexed_decisions(evidence: _Files) -> None:
+    """Two grades cannot name the same answer position in one saved run."""
+    path = evidence.judgments / "a-new.jsonl"
+    rows = _rows(path)
+    rows[0]["answer_index"] = 0
+    rows.append(rows[0])
+    _write(path, rows, jsonl=True)
+    with pytest.raises(ValueError, match="repeated judgment for the same run"):
+        _report(evidence)
+
+
 @pytest.mark.parametrize("newest", ["missing.jsonl", "10-fresh.jsonl"])
 def test_report_refuses_missing_or_incomplete_newest_run(evidence: _Files, newest: str) -> None:
     """An explicit newest run must qualify for the live comparison counts."""

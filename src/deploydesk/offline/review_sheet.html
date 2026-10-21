@@ -30,6 +30,7 @@ pre, .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 12px;
 .answer-card { border-left: 4px solid #2378cf; }
 .review-card { border-left: 4px solid #8b5e00; background: #fffaf0; }
 .same-answer { padding: 10px; border-radius: 5px; background: #eef2f6; }
+#judge-result { font-weight: 600; }
 #right-pane { display: flex; flex-direction: column; overflow: hidden; }
 #answer-evidence { overflow: auto; flex: 1; min-height: 0; }
 #judgments { border-top: 1px solid #ccd5e0; padding-top: 10px; flex: none;
@@ -50,6 +51,11 @@ footer { padding: 8px 18px; font-size: 13px; } #status { margin-left: 8px; }
     <button id="previous" aria-label="Previous case">← Previous</button>
     <h1 id="case-title"></h1>
     <button id="next" aria-label="Next case">Next →</button>
+    <div id="judge-navigation" class="toolbar" hidden>
+      <button id="previous-failure">← Previous failure</button>
+      <button id="next-failure">Next failure →</button>
+      <span id="judge-failure-count"></span>
+    </div>
     <button id="import">Import decisions</button>
     <button id="export">Export decisions</button>
     <input id="import-file" type="file" accept=".jsonl,application/json" hidden>
@@ -113,6 +119,7 @@ const normaliseDecision = row => ({...row,
   reviewer_effect: row.reviewer_effect ?? null});
 const decisionKey = row => JSON.stringify([row.case_id, row.answer_index ?? null]);
 const decisions = new Map(data.decisions.map(row => [decisionKey(row), normaliseDecision(row)]));
+const failureIndices = data.cases.flatMap((c, i) => c.judge_failure_kinds?.length ? [i] : []);
 let index = 0;
 let dirty = false;
 let downloadUrl = null;
@@ -164,6 +171,10 @@ function render() {
   $('source').textContent = `Artifact SHA-256: ${data.artifact_sha256} · ${c.runner} · ${c.tag}`;
   $('previous').disabled = index === 0;
   $('next').disabled = index === data.cases.length - 1;
+  $('judge-navigation').hidden = !data.cases.some(c => c.judge_failure_kinds !== undefined);
+  $('judge-failure-count').textContent = `The judge failed ${failureIndices.length} of ${data.cases.length} answers.`;
+  $('previous-failure').disabled = !failureIndices.some(i => i < index);
+  $('next-failure').disabled = !failureIndices.some(i => i > index);
   for (const id of ['question-tools', 'chunks', 'answer-evidence']) $(id).replaceChildren();
   const left = $('question-tools');
   section(left, 'Question', c.question);
@@ -205,6 +216,13 @@ function render() {
       : 'No reviewer call was recorded.');
   }
   const finalAnswer = text(right, 'article', '', 'answer-card');
+  if (c.judge_failure_kinds !== undefined) {
+    const kinds = c.judge_failure_kinds;
+    const noVerdict = c.judge.status === 'failed';
+    text(finalAnswer, 'p', noVerdict ? 'The judge gave no usable verdict on this answer.' : kinds.length
+      ? `The judge failed this answer: ${kinds.join('; ')}.`
+      : 'The judge passed this answer.', kinds.length || noVerdict ? 'warning' : '').id = 'judge-result';
+  }
   if (c.initial_equals_final) {
     section(finalAnswer, 'Final delivered answer',
       'Same as the initial answerer draft; the reviewer requested no revision.', 'same-answer');
@@ -243,6 +261,12 @@ function navigate(delta) {
   remember();
   index = Math.max(0, Math.min(data.cases.length - 1, index + delta));
   render();
+}
+function navigateFailure(direction) {
+  const target = direction > 0
+    ? failureIndices.find(i => i > index)
+    : failureIndices.findLast(i => i < index);
+  if (target !== undefined) navigate(target - index);
 }
 function exportJsonl() {
   remember();
@@ -284,6 +308,8 @@ function importJsonl(source) {
 }
 $('previous').addEventListener('click', () => navigate(-1));
 $('next').addEventListener('click', () => navigate(1));
+$('previous-failure').addEventListener('click', () => navigateFailure(-1));
+$('next-failure').addEventListener('click', () => navigateFailure(1));
 document.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
