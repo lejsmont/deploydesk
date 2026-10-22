@@ -402,9 +402,13 @@ search model.
 **Step 3.** Run it:
 
 ```bash
-# Start the container with your settings, on port 8080
-docker run --env-file .env -p 8080:8080 deploydesk
+# Start the container with your settings, on port 8080, and name it deploydesk
+docker run --name deploydesk --env-file .env -p 8080:8080 deploydesk
 ```
+
+The name lets other commands find this container, such as `make loop-read-logs`, which reads its
+logs. If Docker says the name is already in use, an earlier container still has it. Remove that
+one with `docker rm --force deploydesk`, then run the command again.
 
 **Step 4.** Check it from another terminal:
 
@@ -1448,6 +1452,99 @@ make loop-answer CONFIRM=1
   - A line starting with `No answers saved`: the first answer failed, so the command wrote no file.
     Run it again.
 
+### Read answers from the service's logs
+
+`make loop-read-logs` turns the service's own log lines into saved answers, the same records that
+`make loop-answer` writes. `make loop-judge` then grades them like any other answers. The command
+calls no model and costs nothing. It only reads the logs.
+
+The service must run with `LOG_ANSWER_TEXT=true`, so each log line holds the question, the answer,
+the passages and the look-up records. Answer review must be off. The command skips and counts
+every other request line. It ignores the server's other messages, such as its startup lines.
+
+From a local Docker container, after you build the image as in option 3:
+
+```bash
+# Start DeployDesk in Docker, named deploydesk, with the text setting on and answer review off
+docker run -d --name deploydesk --env-file .env -e LOG_ANSWER_TEXT=true -e REVIEWER_MODEL= \
+  -e EMBEDDINGS=local -e VECTOR_STORE=chroma -p 8080:8080 deploydesk
+# Wait until the server answers its health check
+until curl --silent --fail http://localhost:8080/health > /dev/null; do sleep 2; done
+# Ask it a question, with your API_KEY value in the header; this calls the answer model
+curl --fail --request POST http://localhost:8080/query --header 'content-type: application/json' \
+  --header 'X-API-Key: replace-with-your-http-api-key' \
+  --data '{"question":"What plan is customer cus_acme on?"}'
+# Turn the container's request log lines into saved answers
+make loop-read-logs SOURCE=docker
+```
+
+Each `-e` flag sets one setting for this container only, so your `.env` stays as it is. The last
+two pick the search index built into the image.
+
+From Cloud Run:
+
+```bash
+# Read the deployed service's request log lines from today, in UTC, into saved answers
+make loop-read-logs SOURCE=cloudrun SINCE="$(date -u +%Y-%m-%d)"
+```
+
+**This path is untested.** No test has run it against real Cloud Logging. The prompt loop's first
+proof run will try it on a real export. It runs `gcloud logging read`, so `gcloud` must be signed
+in to an account that can read the service's logs. It changes nothing in Google Cloud.
+
+- **The options:**
+  - `SOURCE`: `docker` or `cloudrun`. You must set it.
+  - `CONTAINER`: the Docker container's name. The default is `deploydesk`.
+  - `PROJECT` and `SERVICE`: the Google Cloud project and the Cloud Run service. Both default to
+    `deploydesk`, this repository's own names.
+  - `SINCE`: a date, written `YYYY-MM-DD`, in UTC, the world's reference time. The command reads
+    the lines written from the start of that day on. Cloud Run needs it; for Docker it's optional.
+- **Success:** the command prints three lines, such as:
+
+  ```text
+  Answers saved: 1.
+  Results: <your copy of the repository>/evals/results/loop/<time>-log-docker-answers.jsonl
+  Skipped lines: without evidence 0, failed look-up join 0, answer review on 0, blank question 0, unreadable 0. Repeated request ids dropped: 0.
+  ```
+
+  The new file is now the newest answers file, so `make loop-judge` grades it next. Git ignores
+  this folder.
+- **What a saved answer holds:**
+  - Its id is `log-` followed by the request id.
+  - Its question type is `unlabeled`, because a log line doesn't say which question set a question
+    came from.
+  - It keeps the answer, the passages, the look-up records, the prompt version and the answer
+    model. An answer from Cloud Run also names the service revision that wrote it, when the log
+    entry names one.
+  - No log line holds the search words, so the saved answer leaves them empty.
+- **Why a line is skipped:**
+  - `without evidence`: the line lacks a field the saved answer needs. Examples are the question,
+    the passages, the look-ups, the request id and the answer model. The text setting was off, or
+    an older version of the service wrote the line.
+  - `failed look-up join`: the service couldn't find a look-up's record again when it wrote the
+    line.
+  - `answer review on`: the line records a review verdict, a review call, or a review that was
+    skipped. The loop measures answers with answer review off.
+  - `blank question`: the question was empty. The service hands it off before any model call, so
+    there is nothing to grade.
+  - `unreadable`: the line is cut off, or a field has the wrong type or an impossible value, such
+    as a confidence above 1.
+  - If a request id appears twice, the command keeps the first line, and counts the other as
+    repeated.
+- **If it stops:** the last line says why.
+  - `Set SOURCE=docker or SOURCE=cloudrun for make loop-read-logs.`: add `SOURCE`, as above.
+  - A line starting with `Set` and naming `CONTAINER`, `PROJECT`, `SERVICE` or `SINCE`: fix
+    that setting.
+  - A line starting with `No request lines in these logs yet`: ask the service a question first.
+  - A line starting with `Set LOG_ANSWER_TEXT=true on the service`: start the container again with
+    `-e LOG_ANSWER_TEXT=true`, ask again, and read again. Lines written with the setting off can't
+    become saved answers.
+  - `No answer could be saved; the skipped lines above say why.`: read the `Skipped lines` count.
+  - A line starting with `docker failed:` or `gcloud failed:` quotes the tool's own error. Check
+    the container's name with `docker ps -a`. For Cloud Run, check that you are signed in, with
+    `gcloud auth login`, and check `PROJECT` and `SERVICE`.
+  - A line starting with `Install`: install the tool it names.
+
 ### Grade the answers
 
 `make loop-judge` has the judge grade every answer in the newest answers file in
@@ -2348,6 +2445,7 @@ A quick reference for the main commands in this guide.
 | `make loop-check` | Lists the prompt loop's settings, and fails when a required one is missing. Calls no model. |
 | `make loop-split SEED=<number>` | Splits the new questions into the prompt loop's working and held-out sets, once. Refuses when they exist. Calls no model. |
 | `make loop-answer` | Prints the cost of answering `loop_working` 3 times. With `CONFIRM=1`, answers it with the paid answer model. `SET` and `REPEAT` change the set and the count. |
+| `make loop-read-logs SOURCE=docker` | Turns the request log lines of the Docker container `deploydesk` into saved answers. `SOURCE=cloudrun SINCE=<date>` reads Cloud Run instead, a path no test has run against real Cloud Logging yet. Calls no model. |
 | `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge grades each answer, and the command saves the verdicts. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |

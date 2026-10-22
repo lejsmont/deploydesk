@@ -2768,3 +2768,20 @@ into an error. The line now names the error's type instead, and the response doe
 
 Lesson: when a task writes data for a later reader, check its fields against what that reader
 builds today. The current code decides, not an older plan.
+
+## 2026-10-22 — Capture real log lines first, and skip an edge case where it enters
+
+The person captured log lines from a real container before Codex wrote the log reader. The capture
+showed something no plan mentioned. Every captured request line carries a `review` entry in
+`model_calls`, even with answer review off. So the entry alone doesn't show that review ran. The
+reader checks for a review call above zero, a review verdict, or a skipped review.
+
+The capture also held a blank question. Codex's first version saved it as an answer. To do that,
+it loosened the no-question check in three shared places: the judge, the loop judge's file reader
+and the review page. The reader now skips the line instead, and counts it. The gate hands a blank
+question off before any model call, so no prompt edit can change it. Judging it would cost a paid
+verdict, with nothing to grade.
+
+Lesson: when an edge case fails a shared check, first ask whether it belongs in the pipeline at
+all. Skipping it where it enters keeps the shared checks strict.
+

@@ -285,10 +285,19 @@ The proof run in T13 is where that is checked rather than assumed.
     - Both write saved answers under `evals/results/loop/`, with `source: log`, id `log-<request_id>`, and duplicates by `request_id` dropped.
     - Lines without evidence — switch off, or written before T4 — are skipped and counted, never half-read.
     - The guide's Docker entry starts the container with a name.
+  - Added 2026-10-21, after T4:
+    - Four more kinds of line are skipped and counted, each by name. They are a failed look-up join (`tool_evidence_error`), answer review on, a blank question, and a line that doesn't parse. The loop measures answers with answer review off, as `make loop-answer` does. A line can't carry answer review's drafts, so the reader can't rebuild them. A blank question has nothing to grade: the gate hands it off before any model call, and the judge refuses an answer with no question.
+    - A log answer's `defect_class` is `unlabeled`. The question sender's receipts (T6) give a sent question its real one. A question nobody wrote keeps `unlabeled`. The review page refuses a saved answer with an empty one.
+    - The saved answer leaves out what no log line holds: the search query, answer review's drafts, and a decline's detail. Its trace holds one search step with the final passages, or none when there were no passages.
+    - `SavedAnswer` gains `service_revision`, the Cloud Run revision name, or `""`.
+    - Defaults follow the guide's own names: `CONTAINER=deploydesk`, and `PROJECT=deploydesk SERVICE=deploydesk` for Cloud Run. `SINCE` must be a date.
+    - The file is named `<time>-log-<source>-answers.jsonl`, so `make loop-judge` reads it next. A read that saves no answer writes no file, and exits 1 with one line naming the fix.
   - Done when (each asserted):
     - [ ] lines captured from a real Docker container running this ring's image become valid saved answers, and the capture is committed as a test fixture — synthetic data only
-    - [ ] a line without evidence is counted as skipped, and the count is printed
-    - [ ] the Cloud Run path is proven only in T13, on a real export; until then the guide says it is untested
+    - [x] a line without evidence, captured from the same container image with the switch off, is counted as skipped, and the count is printed
+      - Evidence: `prompt_loop/tests/test_read_logs.py::test_text_off_capture_counts_missing_evidence` reads `docker_logs_2026_10_21_text_off.txt` alone and with the text-on capture. Alone, the capture prints the count and the message naming `LOG_ANSWER_TEXT=true`, and writes no file. With the text-on capture, the read saves three answers and counts the line as skipped.
+    - [x] the Cloud Run path is proven only in T13, on a real export; until then the guide says it is untested
+      - Evidence: `docs/running.md`, "Read answers from the service's logs", says "This path is untested" above its options. No test reaches real Cloud Logging. `prompt_loop/tests/test_read_logs.py::test_cloudrun_command_filter_and_revision` checks only the command and the parsing, with a stand-in for `gcloud`.
     - [ ] committed
 
 - [ ] **T6 — The question sender**

@@ -26,7 +26,8 @@ def test_real_old_answer_keeps_evidence_and_defaults() -> None:
     assert answer.source == "eval"
     assert answer.answer_provider == ""
     assert answer.answer_model == ""
-    expected = original | {"prompt_version": "", "source": "eval", "answer_provider": "", "answer_model": ""}
+    assert answer.service_revision == ""
+    expected = original | {"prompt_version": "", "source": "eval", "answer_provider": "", "answer_model": "", "service_revision": ""}
     assert answer.model_dump(mode="json") == expected
     assert answer.tool_evidence
     assert any(hit.text for step in answer.trace.retrieval_steps for hit in step.hits)

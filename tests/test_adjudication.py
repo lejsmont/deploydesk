@@ -214,7 +214,7 @@ def test_fresh_run_saves_unscored_evidence_without_changing_comparison(
     assert [row["case_id"] for row in rows] == [case.id for case in cases]
     assert all(set(row) == {"case_id", "defect_class", "runner", "question", "answer", "trace",
                             "tool_evidence", "usage", "latency_ms", "prompt_version", "source",
-                            "answer_provider", "answer_model"} for row in rows)
+                            "answer_provider", "answer_model", "service_revision"} for row in rows)
     assert all(len(row["prompt_version"]) == 12 and row["source"] == "eval" for row in rows)
     assert all(row["answer_provider"] == "openai" and row["answer_model"] == "stand-in" for row in rows)
     assert all(row["trace"]["retrieval_steps"] for row in rows)

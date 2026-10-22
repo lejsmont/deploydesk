@@ -371,6 +371,7 @@ class SavedAnswer(BaseModel):
 
     ``answer_provider`` and ``answer_model`` name the provider and the answer model that wrote
     the answer, such as ``anthropic`` and ``claude-sonnet-5-5``. Older records read as ``""``.
+    ``service_revision`` names the Cloud Run revision; Docker and older records read as ``""``.
     """
 
     case_id: str
@@ -386,6 +387,7 @@ class SavedAnswer(BaseModel):
     source: Literal["eval", "log"] = "eval"
     answer_provider: str = ""
     answer_model: str = ""
+    service_revision: str = ""
 
 
 class WantedChunkRank(BaseModel):

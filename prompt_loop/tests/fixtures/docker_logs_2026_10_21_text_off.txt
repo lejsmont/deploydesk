@@ -1,0 +1,7 @@
+INFO:     Started server process [7]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8080 (Press CTRL+C to quit)
+INFO:     192.168.65.1:40752 - "GET /health HTTP/1.1" 200 OK
+INFO:     192.168.65.1:40753 - "POST /query HTTP/1.1" 200 OK
+{"act_observe_iterations":0,"answer_model":"","answer_provider":"","deficiency_kind":null,"escalated":true,"escalation_reason":"gate","event":"request_completed","final_decision":"escalated","iteration_causes":[],"latency_ms":19.71,"model_calls":{"draft":{"application_calls":0,"expanded_reply_calls":0,"input_tokens":0,"output_tokens":0,"transport_attempts":0,"unknown_usage_calls":0},"repair":{"application_calls":0,"expanded_reply_calls":0,"input_tokens":0,"output_tokens":0,"transport_attempts":0,"unknown_usage_calls":0},"review":{"application_calls":0,"expanded_reply_calls":0,"input_tokens":0,"output_tokens":0,"transport_attempts":0,"unknown_usage_calls":0}},"prompt_version":"cac57924d08b","query":{"length":0,"sha256_16":"e3b0c44298fc1c14"},"request_id":"b0264b1880ae468fbc96ee6f5184c4ee","retrieved_chunk_ids":[],"review_failure_reason":null,"review_skipped":false,"review_verdicts":[],"tool_calls":[],"validation_verdicts":[]}
