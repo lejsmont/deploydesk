@@ -50,9 +50,3 @@ def configured_proposer_output_cost_per_mtok() -> float:
     """Return the output price in USD per million tokens; raise ValueError unless finite and positive."""
 
     return _configured_positive_float("PROPOSER_OUTPUT_USD_PER_MTOK")
-
-
-def configured_loop_service_url() -> str | None:
-    """Return the question sender's service address, or None when it is blank."""
-
-    return _configured_optional_text("LOOP_SERVICE_URL")

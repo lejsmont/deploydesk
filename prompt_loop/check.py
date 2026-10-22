@@ -21,7 +21,6 @@ from deploydesk.config import (
     load_local_env,
 )
 from prompt_loop.settings import (
-    configured_loop_service_url,
     configured_proposer_api_key,
     configured_proposer_input_cost_per_mtok,
     configured_proposer_model,
@@ -86,7 +85,6 @@ def main() -> int:
 
     _report("docker", "found" if shutil.which("docker") else "not found", "command to read Docker logs", "loop-read-logs SOURCE=docker")
     _report("gcloud", "found" if shutil.which("gcloud") else "not found", "command for Cloud Run logs and calls", "loop-read-logs SOURCE=cloudrun, loop-send to Cloud Run")
-    _report("LOOP_SERVICE_URL", _setting_status("LOOP_SERVICE_URL", configured_loop_service_url)[0], "service address for sending questions", "loop-send")
     _report("API_KEY", _setting_status("API_KEY", configured_api_key)[0], "key the service checks when receiving questions", "loop-send")
     if missing:
         subject = "1 required setting is" if missing == 1 else f"{missing} required settings are"

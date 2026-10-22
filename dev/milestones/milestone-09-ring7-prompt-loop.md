@@ -311,11 +311,21 @@ The proof run in T13 is where that is checked rather than assumed.
     - It writes a receipt per question (question id, HTTP status, `request_id`). The log reader then reports any receipt with no matching log line.
     - The log reader gives a log answer whose `request_id` matches a receipt that question's id, so its topic tags and held-out status are known. A log answer with no receipt keeps `log-<request_id>`.
     - Paid: prints the estimate, runs only with `CONFIRM=1`. It saves no answer and grades nothing.
+  - Added 2026-10-22:
+    - `make loop-send` takes `SOURCE=docker` or `SOURCE=cloudrun`, as `make loop-read-logs` does, instead of an address. Docker means `http://localhost:8080`, the port the guide's container uses. For Cloud Run, `gcloud run services describe` gives the address from `PROJECT`, `SERVICE` and `REGION`. Those default to the guide's own names. So `LOOP_SERVICE_URL` leaves `.env.example` and `make loop-check`.
+    - A confirmed run that writes at least one receipt keeps one receipts file, `evals/results/loop/<time>-<set>-receipts.jsonl`. A receipt holds the question's id and type, the set's name, the HTTP status, the request id and the number of tries.
+    - Some replies mean every later question would fail too, so the run stops at once. That is a 200 reply with no `X-Request-Id`, a refused API key (401), a refused identity token (403), or no connection. One line names the fix, and the receipts already written stay.
+    - The log reader matches receipts from every receipts file. It names the receipts with status 200 and no log line, from the newest file with the same `SOURCE`.
+    - The estimate alone exits 0. A confirmed run exits 0 only when every question got status 200.
   - Done when (each asserted):
-    - [ ] against the app run in-process with a stand-in answer model, every question gets a receipt with the `request_id` from the response header
-    - [ ] a budget refusal is retried after a wait, then recorded as refused once the retries run out — both asserted
-    - [ ] the log reader names a receipt that has no log line
-    - [ ] a log answer with a receipt carries its question's id, and one without keeps `log-<request_id>`
+    - [x] against the app run in-process with a stand-in answer model, every question gets a receipt with the `request_id` from the response header
+      - Evidence: `prompt_loop/tests/test_send.py::test_app_receipts_join_captured_logs_to_question_ids` sends through FastAPI's `TestClient`. Each receipt's request id equals its response's `X-Request-Id`, and the log reader turns the captured lines into answers with those question ids.
+    - [x] a budget refusal is retried after a wait, then recorded as refused once the retries run out — both asserted
+      - Evidence: `prompt_loop/tests/test_send.py::test_budget_waits_retries_and_continues` checks each wait against `Retry-After`. After 3 retries, the receipt says 429 with 4 tries, and the next question is still sent. `test_budget_retry_can_succeed` checks a retry that gets an answer.
+    - [x] the log reader names a receipt that has no log line
+      - Evidence: `prompt_loop/tests/test_read_logs.py::test_only_newest_successful_receipts_without_log_lines_are_named` and `test_missing_lines_use_newest_same_source_file_but_all_receipts_label_answers`, which ignores a newer file from the other `SOURCE`.
+    - [x] a log answer with a receipt carries its question's id, and one without keeps `log-<request_id>`
+      - Evidence: `prompt_loop/tests/test_read_logs.py::test_receipts_from_all_files_restore_ids_and_keep_unknown_logs`, with receipts from an older and a newer file.
     - [ ] committed
 
 ### The loop

@@ -38,7 +38,14 @@ NAME_PATTERNS = {
     "CONTAINER": r"[A-Za-z0-9][A-Za-z0-9_.-]+",
     "PROJECT": r"[a-z][a-z0-9-]{4,28}[a-z0-9]",
     "SERVICE": r"[a-z](?:[a-z0-9-]{0,47}[a-z0-9])?",
+    "REGION": r"[a-z]+-[a-z]+[1-9][0-9]*",
 }
+
+
+def validate_name(name: str, value: str) -> None:
+    """Check a Docker or Google Cloud name; raise ValueError with a setting fix if invalid."""
+    if re.fullmatch(NAME_PATTERNS[name], value) is None:
+        raise ValueError(f"Set {name} to a valid {'Docker container' if name == 'CONTAINER' else 'Google Cloud'} name.")
 
 
 def _command(args: argparse.Namespace) -> list[str]:
@@ -49,9 +56,8 @@ def _command(args: argparse.Namespace) -> list[str]:
     """
     if args.source not in ("docker", "cloudrun"):
         raise ValueError("Set SOURCE=docker or SOURCE=cloudrun for make loop-read-logs.")
-    for name, pattern in NAME_PATTERNS.items():
-        if re.fullmatch(pattern, getattr(args, name.lower())) is None:
-            raise ValueError(f"Set {name} to a valid {'Docker container' if name == 'CONTAINER' else 'Google Cloud'} name.")
+    for name in ("CONTAINER", "PROJECT", "SERVICE"):
+        validate_name(name, getattr(args, name.lower()))
     # why: SINCE is optional for Docker and required for Cloud Run. Check it before any command runs.
     if args.since or args.source == "cloudrun":
         if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", args.since) is None:
@@ -181,10 +187,12 @@ def _entries(text: str, source: str, counts: Counter[str]) -> list[tuple[Any, An
     return entries
 
 
-def _answers(text: str, source: str, counts: Counter[str]) -> list[SavedAnswer]:
-    """Return the saved answers in log order, adding each skipped line to ``counts`` by kind."""
+def _answers(
+    text: str, source: str, counts: Counter[str],
+    receipts: dict[str, dict[str, Any]], seen: set[str],
+) -> list[SavedAnswer]:
+    """Return answers with receipt labels; fill skip counts and ``seen`` with every logged request id."""
     answers: list[SavedAnswer] = []
-    seen: set[str] = set()
     for payload, revision in _entries(text, source, counts):
         if not isinstance(payload, dict) or payload.get("event") != "request_completed":
             continue
@@ -217,8 +225,43 @@ def _answers(text: str, source: str, counts: Counter[str]) -> list[SavedAnswer]:
                 or saved.trace.model_calls["review"].application_calls > 0):
             counts["answer review on"] += 1
             continue
+        if isinstance(request_id, str) and (receipt := receipts.get(request_id)):
+            saved.case_id = receipt["case_id"]
+            saved.defect_class = receipt["defect_class"]
         answers.append(saved)
     return answers
+
+
+def _receipts(source: str) -> tuple[dict[str, dict[str, Any]], Path | None, list[dict[str, Any]]]:
+    """Read all receipts and this source's newest rows; raise ValueError naming an unreadable file."""
+    receipts: dict[str, dict[str, Any]] = {}
+    newest = None
+    newest_rows: list[dict[str, Any]] = []
+    # why: UTC timestamps sort in run order; old receipts still identify answers in a later log read.
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("*-receipts.jsonl")):
+        rows: list[dict[str, Any]] = []
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                row = json.loads(line)
+                _require_fields(row, ("case_id", "defect_class", "set", "source", "status", "request_id", "tries"))
+                if (any(not isinstance(row[field], str) or not row[field].strip()
+                        for field in ("case_id", "defect_class", "set"))
+                        or row["source"] not in ("docker", "cloudrun")
+                        or not isinstance(row["request_id"], str)
+                        or type(row["status"]) is not int or not 100 <= row["status"] <= 599
+                        or type(row["tries"]) is not int or row["tries"] < 1
+                        or (row["status"] == 200 and not row["request_id"].strip())):
+                    raise ValueError("Invalid receipt fields")
+                rows.append(row)
+                if row["request_id"]:
+                    receipts[row["request_id"]] = row
+        except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
+            raise ValueError(f"Cannot read receipts file {path.name}; check its JSON lines and receipt fields.") from exc
+        # why: Only this source's newest send can be checked against this read; all files still label answers.
+        if matching_rows := [row for row in rows if row["source"] == source]:
+            newest = path
+            newest_rows = matching_rows
+    return receipts, newest, newest_rows
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -242,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
         if unknown:
             raise ValueError("Unknown options; set SOURCE, CONTAINER, PROJECT, SERVICE or SINCE for make loop-read-logs.")
         command = _command(args)
+        receipts, newest_receipts, newest_rows = _receipts(args.source)
     except (ValueError, argparse.ArgumentError) as exc:
         print(f"{exc}. Set SOURCE, CONTAINER, PROJECT, SERVICE and SINCE as make loop-read-logs settings."
               if isinstance(exc, argparse.ArgumentError) else str(exc))
@@ -261,7 +305,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{command[0]} failed: {first_line}; {fix}, then rerun make loop-read-logs.")
         return 1
     counts: Counter[str] = Counter()
-    answers = _answers(result.stdout, args.source, counts)
+    seen: set[str] = set()
+    answers = _answers(result.stdout, args.source, counts, receipts, seen)
     path = None
     if answers:
         DEFAULT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -278,6 +323,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Results: {path}")
     print("Skipped lines: " + ", ".join(f"{kind} {counts[kind]}" for kind in SKIP_KINDS)
           + f". Repeated request ids dropped: {counts['repeats']}.")
+    missing = [row["case_id"] for row in newest_rows
+               if row["status"] == 200 and row["request_id"] not in seen]
+    if missing:
+        assert newest_receipts is not None
+        print(f"Missing log lines: {len(missing)} from {newest_receipts.name}: {', '.join(missing)}.")
     if not answers:
         if not any(counts.values()):
             print("No request lines in these logs yet. Ask the service a question, then run make loop-read-logs again.")

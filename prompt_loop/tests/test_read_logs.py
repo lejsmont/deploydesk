@@ -491,3 +491,104 @@ def test_unknown_option_refuses_before_command(runtime: SimpleNamespace, capsys)
     )
     runtime.command.assert_not_called()
     assert not runtime.directory.exists()
+
+
+def _receipt_file(runtime, name, rows):
+    """Create one sender-format file beside the reader's output files."""
+    runtime.directory.mkdir(exist_ok=True)
+    path = runtime.directory / f"{name}-receipts.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    return path
+
+
+def _receipt(request_id, case_id="known", status=200, source="docker"):
+    """Give receipt tests the sender's complete record shape."""
+    return {"case_id": case_id, "defect_class": "refund", "set": "questions",
+            "source": source, "status": status, "request_id": request_id, "tries": 1}
+
+
+def test_receipts_from_all_files_restore_ids_and_keep_unknown_logs(runtime, capsys):
+    """Join old and new receipt files while keeping ids for traffic with no receipt."""
+    rows = _payloads()[:3]
+    _receipt_file(runtime, "2026-10-21", [_receipt(rows[0]["request_id"], "older")])
+    _receipt_file(runtime, "2026-10-22", [_receipt(rows[1]["request_id"], "newer")])
+    assert runtime.module.main(["--source", "docker"]) == 0
+    answers = _saved(runtime)
+    assert [(answer.case_id, answer.defect_class) for answer in answers] == [
+        ("older", "refund"), ("newer", "refund"), ("log-" + rows[2]["request_id"], "unlabeled")]
+    assert "Missing log lines" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_only_newest_successful_receipts_without_log_lines_are_named(runtime, capsys, missing):
+    """Report missing successful questions from the newest file after the skip counts."""
+    row = _payloads()[0]
+    _receipt_file(runtime, "2026-10-21", [_receipt("old-missing", "old")])
+    path = _receipt_file(runtime, "2026-10-22", [
+        _receipt("not-in-logs" if missing else row["request_id"], "wanted"),
+        _receipt("", "refused", 429), _receipt("", "unavailable", 503)])
+    assert runtime.module.main(["--source", "docker"]) == 0
+    output = capsys.readouterr().out
+    if missing:
+        line = output.splitlines()[-1]
+        assert "Missing log lines: 1" in line and path.name in line and "wanted" in line
+        assert "old-missing" not in line and "refused" not in line and "unavailable" not in line
+    else:
+        assert "Missing log lines" not in output
+
+
+@pytest.mark.parametrize("contents", ["{bad JSON", "[]\n", '{}\n',
+                                      '{"case_id": 1}\n'])
+def test_unreadable_receipts_stop_before_reading_logs(runtime, capsys, contents):
+    """Name a malformed receipts file in one line and save no answers."""
+    path = _receipt_file(runtime, "2026-10-22", [])
+    path.write_text(contents)
+    assert runtime.module.main(["--source", "docker"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and path.name in lines[0]
+    runtime.command.assert_not_called()
+    assert not list(runtime.directory.glob("*-answers.jsonl"))
+
+
+@pytest.mark.parametrize("field,value", [
+    ("case_id", ""), ("defect_class", 1), ("set", " "), ("source", "other"),
+    ("status", True), ("status", "200"), ("status", 99), ("status", 600),
+    ("request_id", None), ("request_id", " "), ("tries", True), ("tries", 0),
+])
+def test_invalid_receipt_fields_stop_before_reading_logs(runtime, capsys, field, value):
+    """Reject wrong receipt types and values rather than mislabeling saved answers."""
+    receipt = _receipt("request")
+    receipt[field] = value
+    path = _receipt_file(runtime, "2026-10-22", [receipt])
+    assert runtime.module.main(["--source", "docker"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and path.name in lines[0]
+    runtime.command.assert_not_called()
+    assert not list(runtime.directory.glob("*-answers.jsonl"))
+
+
+@pytest.mark.parametrize("source", ["docker", "cloudrun"])
+@pytest.mark.parametrize("matching_file", [False, True])
+def test_missing_lines_use_newest_same_source_file_but_all_receipts_label_answers(
+    runtime, capsys, source, matching_file,
+):
+    """Ignore other-source files for missing lines while using their receipts to label answers."""
+    other_source = "cloudrun" if source == "docker" else "docker"
+    row = _payloads()[0]
+    if matching_file:
+        _receipt_file(runtime, "2026-10-20", [_receipt("older-missing", "older", source=source)])
+        wanted = _receipt_file(runtime, "2026-10-21", [_receipt("wanted-missing", "wanted", source=source)])
+    other = _receipt_file(runtime, "2026-10-22", [
+        _receipt(row["request_id"], "other-labeled", source=other_source),
+        _receipt("other-missing", "other-question", source=other_source),
+    ])
+    runtime.command.return_value.stdout = (json.dumps(row) if source == "docker"
+                                           else json.dumps([{"jsonPayload": row}]))
+    assert runtime.module.main(["--source", source, "--since", "2026-10-21"]) == 0
+    assert [(answer.case_id, answer.defect_class) for answer in _saved(runtime)] == [("other-labeled", "refund")]
+    missing_lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Missing log lines:")]
+    if matching_file:
+        assert missing_lines == [f"Missing log lines: 1 from {wanted.name}: wanted."]
+    else:
+        assert missing_lines == []
+    assert all(other.name not in line for line in missing_lines)

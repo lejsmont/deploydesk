@@ -1371,8 +1371,8 @@ command never prints a key.
   `make loop-check` again. The [settings reference](#settings-reference) says what each setting
   is for.
 
-Four lines never make the command fail: `docker`, `gcloud`, `LOOP_SERVICE_URL` and `API_KEY`.
-Only reading the service's logs and sending it questions need them.
+Three lines never make the command fail: `docker`, `gcloud` and `API_KEY`. Only sending questions
+to the service and reading its logs need them.
 
 ### Draw the held-out questions
 
@@ -1452,6 +1452,95 @@ make loop-answer CONFIRM=1
   - A line starting with `No answers saved`: the first answer failed, so the command wrote no file.
     Run it again.
 
+### Send questions to the service
+
+`make loop-send` sends each question in a question set to the running service, one at a time, as
+a support agent would. The service answers each one and writes its log line. The command keeps a
+receipt for each question, so the next step knows which question each log line answers. It saves
+no answer and grades nothing. A question can call the service's answer model, so sending costs
+money.
+The command prints its estimate first, and sends only when you add `CONFIRM=1`.
+
+To a local Docker container, after you build the image as in option 3:
+
+```bash
+# Start DeployDesk in Docker, named deploydesk, with the text setting on and answer review off
+docker run -d --name deploydesk --env-file .env -e LOG_ANSWER_TEXT=true -e REVIEWER_MODEL= \
+  -e EMBEDDINGS=local -e VECTOR_STORE=chroma -p 8080:8080 deploydesk
+# Wait until the server answers its health check
+until curl --silent --fail http://localhost:8080/health > /dev/null; do sleep 2; done
+# Print the cost of sending the working set; sends nothing
+make loop-send SOURCE=docker
+# Send the working set's questions; this calls the service's answer model and costs money
+make loop-send SOURCE=docker CONFIRM=1
+```
+
+Each `-e` flag sets one setting for this container only, so your `.env` stays as it is. The last
+two pick the search index built into the image. The container and the command both read
+`API_KEY` from `.env`. If your shell also sets `API_KEY`, the command uses the shell's value, so
+check that it matches.
+
+To Cloud Run:
+
+```bash
+# Print the cost of sending the working set to the deployed service; sends nothing
+make loop-send SOURCE=cloudrun
+# Send the working set's questions; this calls the service's answer model and costs money
+make loop-send SOURCE=cloudrun CONFIRM=1
+```
+
+**This path is untested.** No test has sent questions to a real Cloud Run service. The prompt
+loop's first proof run will try it. The command asks `gcloud` for the service's address and for an
+identity token, as option 4 does. The deployed service reads its key from the secret
+`deploydesk-api-key`, so your `API_KEY` setting must hold the same value. A value set in your
+shell wins over the one in `.env`.
+
+- **Before you start:** `make loop-check` must show `API_KEY` and the two
+  `LIVE_EVAL_..._USD_PER_MTOK` prices as ready. The prices are for the estimate.
+- **The options:**
+  - `SOURCE`: `docker` or `cloudrun`. You must set it. `docker` sends to `http://localhost:8080`.
+  - `SET`: a question set in `evals/datasets/`, without the folder or `.jsonl`. The default is
+    `loop_working`.
+  - `PROJECT`, `SERVICE` and `REGION`: for Cloud Run only. They default to `deploydesk`,
+    `deploydesk` and `europe-central2`, this repository's own names.
+- **What it costs:** the estimate uses the same tokens per answer as `make loop-answer`, with the
+  prices from your settings. A price set in your shell wins over the one in `.env`. The service answers with its own answer model, so check that the prices are for
+  that model.
+- **The request budget:** the service accepts only so many questions a minute. When it refuses
+  one with status 429, the command waits as long as the service asks, then tries again. After 3
+  more tries, it records the question as refused and goes on to the next one.
+- **The estimate alone:** without `CONFIRM=1`, the command prints the estimate, then
+  `No questions sent. Run with CONFIRM=1 to send them.` Nothing has failed.
+- **Success:** the command prints the counts, then where the receipts are, such as:
+
+  ```text
+  Answered: 12. Refused by the request budget: 0. Other statuses: 0.
+  Receipts: <your copy of the repository>/evals/results/loop/<time>-loop_working-receipts.jsonl
+  ```
+
+  "Answered" counts every reply with status 200, handoffs included. Each receipt holds the
+  question's id and type, the set, `SOURCE`, the status, the request id and the number of tries.
+  Git ignores this folder. If any question got another status, the command exits with code 1.
+- **If it stops:** a line before the counts says why. The receipts for questions already sent
+  stay in the file.
+  - `Set SOURCE=docker or SOURCE=cloudrun for make loop-send.`: add `SOURCE`, as above.
+  - A line starting with `Cannot read question set`: check the spelling of `SET`.
+  - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
+    names in `.env`.
+  - A line starting with `Cannot reach`: the service isn't answering. For Docker, check that the
+    container runs, with `docker ps`.
+  - `API_KEY was refused; set it to the key the service uses.`: make your `API_KEY` setting match the
+    service's key.
+  - `Run gcloud auth login and check permission to invoke the service.`: Cloud Run refused your
+    identity token. Sign in again, and check that your account may call the service.
+  - A line starting with `The service returned no X-Request-Id`: the service runs code from before
+    request ids. Build the image again, or deploy again, from this repository.
+  - A line starting with `The service returned 429 without Retry-After`: something refused the
+    question without saying how long to wait. Wait a minute, then send again.
+  - A line starting with `gcloud failed` or `gcloud returned no usable service address`: check
+    `gcloud auth login`, `PROJECT`, `SERVICE` and `REGION`.
+  - A line starting with `Install gcloud`: install Google's `gcloud` command-line tool.
+
 ### Read answers from the service's logs
 
 `make loop-read-logs` turns the service's own log lines into saved answers, the same records that
@@ -1462,24 +1551,12 @@ The service must run with `LOG_ANSWER_TEXT=true`, so each log line holds the que
 the passages and the look-up records. Answer review must be off. The command skips and counts
 every other request line. It ignores the server's other messages, such as its startup lines.
 
-From a local Docker container, after you build the image as in option 3:
+From the Docker container you sent questions to, as above:
 
 ```bash
-# Start DeployDesk in Docker, named deploydesk, with the text setting on and answer review off
-docker run -d --name deploydesk --env-file .env -e LOG_ANSWER_TEXT=true -e REVIEWER_MODEL= \
-  -e EMBEDDINGS=local -e VECTOR_STORE=chroma -p 8080:8080 deploydesk
-# Wait until the server answers its health check
-until curl --silent --fail http://localhost:8080/health > /dev/null; do sleep 2; done
-# Ask it a question, with your API_KEY value in the header; this calls the answer model
-curl --fail --request POST http://localhost:8080/query --header 'content-type: application/json' \
-  --header 'X-API-Key: replace-with-your-http-api-key' \
-  --data '{"question":"What plan is customer cus_acme on?"}'
 # Turn the container's request log lines into saved answers
 make loop-read-logs SOURCE=docker
 ```
-
-Each `-e` flag sets one setting for this container only, so your `.env` stays as it is. The last
-two pick the search index built into the image.
 
 From Cloud Run:
 
@@ -1509,10 +1586,18 @@ in to an account that can read the service's logs. It changes nothing in Google 
 
   The new file is now the newest answers file, so `make loop-judge` grades it next. Git ignores
   this folder.
+
+  A fourth line, starting with `Missing log lines:`, can follow. For example:
+  `Missing log lines: 1 from <time>-loop_working-receipts.jsonl: fresh_07.` It names questions from
+  your newest send with the same `SOURCE`. Each got status 200, but its log line isn't in this
+  read. If you see it, check that you read the container you sent to, and that `SINCE` starts
+  before the send.
 - **What a saved answer holds:**
-  - Its id is `log-` followed by the request id.
-  - Its question type is `unlabeled`, because a log line doesn't say which question set a question
-    came from.
+  - When a receipt from `make loop-send` holds its request id, it takes that question's id and
+    type, such as `fresh_03`. The command looks in the receipts from every send, not only the
+    newest.
+  - Without a receipt, its id is `log-` followed by the request id, and its question type is
+    `unlabeled`. That happens when a person typed the question, for example.
   - It keeps the answer, the passages, the look-up records, the prompt version and the answer
     model. An answer from Cloud Run also names the service revision that wrote it, when the log
     entry names one.
@@ -1544,6 +1629,9 @@ in to an account that can read the service's logs. It changes nothing in Google 
     the container's name with `docker ps -a`. For Cloud Run, check that you are signed in, with
     `gcloud auth login`, and check `PROJECT` and `SERVICE`.
   - A line starting with `Install`: install the tool it names.
+  - A line starting with `Cannot read receipts file`: a receipts file in `evals/results/loop/` is
+    damaged. Check the JSON lines and receipt fields in the file it names, or move the file out
+    of the folder.
 
 ### Grade the answers
 
@@ -2167,7 +2255,6 @@ from the environment. No secret ever belongs in the source code.
 | `PROPOSER_API_KEY` | optional for `anthropic`; required for another proposer provider | API key sent only to the proposer's provider. When it is empty and the provider is `anthropic`, the proposer uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
 | `PROPOSER_INPUT_USD_PER_MTOK` | the prompt loop's proposer step | Current input price, in dollars per million tokens |
 | `PROPOSER_OUTPUT_USD_PER_MTOK` | the prompt loop's proposer step | Current output price, in dollars per million tokens |
-| `LOOP_SERVICE_URL` | the prompt loop sends questions to a running service | Address of that DeployDesk service. The service checks `API_KEY` on each question. |
 | `REVIEWER_MODEL` | optional; blank by default | Model id for answer review, after the code checks. When it is blank, checked drafts go out without a review call. |
 | `REVIEWER_PROVIDER` | optional; defaults to `anthropic` | Provider name for review calls |
 | `REVIEWER_API_KEY` | optional; required when `REVIEWER_MODEL` is set | Key sent only to the answer-review model. It never falls back to the answer model's key or the judge's key. |
@@ -2446,6 +2533,7 @@ A quick reference for the main commands in this guide.
 | `make loop-split SEED=<number>` | Splits the new questions into the prompt loop's working and held-out sets, once. Refuses when they exist. Calls no model. |
 | `make loop-answer` | Prints the cost of answering `loop_working` 3 times. With `CONFIRM=1`, answers it with the paid answer model. `SET` and `REPEAT` change the set and the count. |
 | `make loop-read-logs SOURCE=docker` | Turns the request log lines of the Docker container `deploydesk` into saved answers. `SOURCE=cloudrun SINCE=<date>` reads Cloud Run instead, a path no test has run against real Cloud Logging yet. Calls no model. |
+| `make loop-send SOURCE=docker` | Prints the cost of sending `loop_working` to the Docker container. With `CONFIRM=1`, sends each question and keeps a receipt. `SOURCE=cloudrun` sends to Cloud Run instead, a path no test has run against a real service yet. |
 | `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge grades each answer, and the command saves the verdicts. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |

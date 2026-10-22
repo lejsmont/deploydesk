@@ -119,14 +119,13 @@ def test_optional_settings_report_status_without_failing(
     _write_env(tmp_path, COMPLETE)
     monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}" if available else None)
     if available:
-        monkeypatch.setenv("LOOP_SERVICE_URL", "http://localhost:8080")
         monkeypatch.setenv("API_KEY", "synthetic-service-key")
 
     assert check.main() == 0
     output = capsys.readouterr().out
     status = "set" if available else "missing"
-    for name in ("LOOP_SERVICE_URL", "API_KEY"):
-        assert f"{name}: {status}" in output
+    assert f"API_KEY: {status}" in output
+    assert "LOOP_SERVICE_URL" not in output
     command_status = "found" if available else "not found"
     for name in ("docker", "gcloud"):
         assert f"{name}: {command_status}" in output

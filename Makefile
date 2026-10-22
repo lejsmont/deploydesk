@@ -22,7 +22,7 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-read-logs
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-read-logs loop-send
 
 loop-check:
 	@$(PYTHON) -m prompt_loop.check
@@ -35,6 +35,16 @@ loop-read-logs: export SERVICE := $(or $(SERVICE),deploydesk)
 loop-read-logs: export SINCE := $(SINCE)
 loop-read-logs:
 	@$(PYTHON) -m prompt_loop.read_logs
+
+# why: Export user settings so names never become part of the recipe's shell command.
+loop-send: export SOURCE := $(SOURCE)
+loop-send: export SET := $(SET)
+loop-send: export CONFIRM := $(CONFIRM)
+loop-send: export PROJECT := $(or $(PROJECT),deploydesk)
+loop-send: export SERVICE := $(or $(SERVICE),deploydesk)
+loop-send: export REGION := $(or $(REGION),europe-central2)
+loop-send:
+	@$(PYTHON) -m prompt_loop.send
 
 # why: Only CONFIRM=1 permits this human-run target to call a paid answer model.
 loop-answer:

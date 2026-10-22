@@ -2785,3 +2785,15 @@ verdict, with nothing to grade.
 Lesson: when an edge case fails a shared check, first ask whether it belongs in the pipeline at
 all. Skipping it where it enters keeps the shared checks strict.
 
+## 2026-10-22 — The question sender names the place, not the address
+
+The settings check added `LOOP_SERVICE_URL` early, to hold the address the planned question
+sender would post to. When the sender was built, the person asked why it needed an address at all. The service runs in
+one of two places: the local Docker container, or Cloud Run. `make loop-read-logs` already asks
+which one with `SOURCE=docker` or `SOURCE=cloudrun`. So `make loop-send` takes the same `SOURCE`.
+It sends to `http://localhost:8080` for Docker, and asks `gcloud` for the Cloud Run address.
+`LOOP_SERVICE_URL` left `.env.example` and `make loop-check`.
+
+Lesson: before a step reads a new setting, check whether the person already names the thing some
+other way. One name for one place keeps the commands the same from step to step.
+
