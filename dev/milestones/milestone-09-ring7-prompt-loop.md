@@ -276,7 +276,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `1269a1f`, "T4 — The request log carries the evidence"
       - Evidence: [CI run 39601940525](https://github.com/lejsmont/deploydesk/actions/runs/39601940525) on `ring7-t4-request-log-evidence`, commit `1269a1f`: `check` and `secrets` both passed. A second run for the same push, [39601935042](https://github.com/lejsmont/deploydesk/actions/runs/39601935042), passed both too.
 
-- [ ] **T5 — The log reader**
+- [x] **T5 — The log reader**
   - Tool: Codex · reviewer: Claude Code · you capture the real log lines.
   - Why: the loop should read what the deployed service actually receives, which only its logs record. Today that is the question sender's questions. Demo scenario runs have fixed inputs, so visitors add new questions only through a chat, if one is built later.
   - Locked:
@@ -293,12 +293,14 @@ The proof run in T13 is where that is checked rather than assumed.
     - Defaults follow the guide's own names: `CONTAINER=deploydesk`, and `PROJECT=deploydesk SERVICE=deploydesk` for Cloud Run. `SINCE` must be a date.
     - The file is named `<time>-log-<source>-answers.jsonl`, so `make loop-judge` reads it next. A read that saves no answer writes no file, and exits 1 with one line naming the fix.
   - Done when (each asserted):
-    - [ ] lines captured from a real Docker container running this ring's image become valid saved answers, and the capture is committed as a test fixture — synthetic data only
+    - [x] lines captured from a real Docker container running this ring's image become valid saved answers, and the capture is committed as a test fixture — synthetic data only — `25e199a`
+      - Evidence: `prompt_loop/tests/test_read_logs.py::test_text_on_capture_saves_every_logged_field` saves the 3 answered questions from `docker_logs_2026_10_21_text_on.txt` and counts its blank question as skipped. `test_captured_answers_reach_judge_and_review_page` loads them through `make loop-judge`'s reader, the judge with a stand-in model, and the review page. Claude Code read both captures before the commit: made-up data only, with no key, token or real address.
     - [x] a line without evidence, captured from the same container image with the switch off, is counted as skipped, and the count is printed
       - Evidence: `prompt_loop/tests/test_read_logs.py::test_text_off_capture_counts_missing_evidence` reads `docker_logs_2026_10_21_text_off.txt` alone and with the text-on capture. Alone, the capture prints the count and the message naming `LOG_ANSWER_TEXT=true`, and writes no file. With the text-on capture, the read saves three answers and counts the line as skipped.
     - [x] the Cloud Run path is proven only in T13, on a real export; until then the guide says it is untested
       - Evidence: `docs/running.md`, "Read answers from the service's logs", says "This path is untested" above its options. No test reaches real Cloud Logging. `prompt_loop/tests/test_read_logs.py::test_cloudrun_command_filter_and_revision` checks only the command and the parsing, with a stand-in for `gcloud`.
-    - [ ] committed
+    - [x] committed — `25e199a`, "T5 — The log reader"
+      - Evidence: [CI run 39782485477](https://github.com/lejsmont/deploydesk/actions/runs/39782485477) on `ring7-t5-log-reader`, commit `25e199a`: `check` and `secrets` both passed.
 
 - [ ] **T6 — The question sender**
   - Tool: Codex · reviewer: Claude Code.
