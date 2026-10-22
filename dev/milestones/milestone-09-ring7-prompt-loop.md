@@ -302,7 +302,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `25e199a`, "T5 — The log reader"
       - Evidence: [CI run 39782485477](https://github.com/lejsmont/deploydesk/actions/runs/39782485477) on `ring7-t5-log-reader`, commit `25e199a`: `check` and `secrets` both passed.
 
-- [ ] **T6 — The question sender**
+- [x] **T6 — The question sender**
   - Tool: Codex · reviewer: Claude Code.
   - Why: nothing else asks the service questions, so without it there would be no log lines to read.
   - Locked:
@@ -326,7 +326,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_read_logs.py::test_only_newest_successful_receipts_without_log_lines_are_named` and `test_missing_lines_use_newest_same_source_file_but_all_receipts_label_answers`, which ignores a newer file from the other `SOURCE`.
     - [x] a log answer with a receipt carries its question's id, and one without keeps `log-<request_id>`
       - Evidence: `prompt_loop/tests/test_read_logs.py::test_receipts_from_all_files_restore_ids_and_keep_unknown_logs`, with receipts from an older and a newer file.
-    - [ ] committed
+    - [x] committed — `2e67aab`, "T6 — The question sender"
+      - Evidence: [CI run 39812992120](https://github.com/lejsmont/deploydesk/actions/runs/39812992120) on `ring7-t6-question-sender`, commit `2e67aab`: `check` and `secrets` both passed.
 
 ### The loop
 
