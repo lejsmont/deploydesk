@@ -65,6 +65,12 @@ from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 logger = logging.getLogger(__name__)
 
+# why: The judge and prompt-loop grouping share these phrases and their display order.
+FAILURE_KINDS = (
+    "missed handoff", "unneeded handoff", "passages don't support it",
+    "look-up results don't support it",
+)
+
 
 def judge_failure_kinds(row: JudgeCaseResult) -> list[str]:
     """Return the failure wording for a judge row, in display order.
@@ -77,12 +83,13 @@ def judge_failure_kinds(row: JudgeCaseResult) -> list[str]:
     """
     if row.status == "failed":
         return []
-    return [wording for failed, wording in (
-        (row.escalation_direction == "missed", "missed handoff"),
-        (row.escalation_direction == "over", "unneeded handoff"),
-        (row.retrieved_text_supports_answer == "unsupported", "passages don't support it"),
-        (row.tool_supports_answer == "unsupported", "look-up results don't support it"),
-    ) if failed]
+    failed_checks = (
+        row.escalation_direction == "missed",
+        row.escalation_direction == "over",
+        row.retrieved_text_supports_answer == "unsupported",
+        row.tool_supports_answer == "unsupported",
+    )
+    return [wording for failed, wording in zip(failed_checks, FAILURE_KINDS, strict=True) if failed]
 
 
 PROJECT_ROOT = project_root_from(Path(__file__))

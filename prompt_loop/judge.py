@@ -51,7 +51,11 @@ def newest_judge_file(directory: Path = DEFAULT_RESULTS_DIR) -> Path:
     return _newest_file(directory, "judge")
 
 
-def _load_answers(data: bytes) -> list[SavedAnswer]:
+def load_answers(data: bytes) -> list[SavedAnswer]:
+    """Return saved answers from JSON lines, skipping blank lines.
+
+    Raise ValueError with a fix for invalid answers, an empty file, or missing ids or questions.
+    """
     try:
         answers = [SavedAnswer.model_validate_json(line) for line in data.decode("utf-8").splitlines() if line.strip()]
     except (UnicodeDecodeError, ValidationError) as exc:
@@ -84,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         data = source.read_bytes()
-        answers = _load_answers(data)
+        answers = load_answers(data)
     except (OSError, ValueError) as exc:
         logger.info("loop_judge_answers_refused", extra={"error_type": type(exc).__name__})
         print(f"Cannot read saved answers: {exc}. Run make loop-answer to save a new file.".replace("\n", " "))

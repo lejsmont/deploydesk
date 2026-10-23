@@ -30,8 +30,8 @@ from prompt_loop.settings import (
 
 # why: Adding a required setting changes which setups can run the loop and needs a reviewed edit.
 REQUIRED_SETTINGS = (
-    ("LLM_PROVIDER", configured_answerer_llm_provider, "provider for the answer model", "loop-answer, loop-retest"),
-    ("DEPLOYDESK_LLM_MODEL", configured_llm_model, "answer model name", "loop-answer, loop-retest"),
+    ("LLM_PROVIDER", configured_answerer_llm_provider, "provider for the answer model", "loop-answer, loop-group, loop-retest"),
+    ("DEPLOYDESK_LLM_MODEL", configured_llm_model, "answer model name", "loop-answer, loop-group, loop-retest"),
     ("LLM_API_KEY", lambda: configured_llm_api_key(provider=configured_answerer_llm_provider()), "key for the answer model", "loop-answer, loop-retest"),
     ("LIVE_EVAL_INPUT_USD_PER_MTOK", configured_live_eval_input_cost_per_mtok, "answer model price per million input tokens", "loop-answer, loop-retest"),
     ("LIVE_EVAL_OUTPUT_USD_PER_MTOK", configured_live_eval_output_cost_per_mtok, "answer model price per million output tokens", "loop-answer, loop-retest"),

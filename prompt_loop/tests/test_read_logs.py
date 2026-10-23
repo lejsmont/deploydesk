@@ -16,7 +16,7 @@ import pytest
 from deploydesk.offline.judge import judge_saved_answer
 from deploydesk.offline.review_sheet import _case
 from deploydesk.schema import SavedAnswer
-from prompt_loop.judge import _load_answers, _newest_file
+from prompt_loop.judge import _newest_file, load_answers
 from prompt_loop.tests._commands import _make
 from prompt_loop.tests.test_judge import StandInJudge
 
@@ -45,7 +45,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
 def _saved(runtime: SimpleNamespace) -> list[SavedAnswer]:
     """Use the judge's file selection and reader, including its input checks."""
-    return _load_answers(_newest_file(runtime.directory, "answers").read_bytes())
+    return load_answers(_newest_file(runtime.directory, "answers").read_bytes())
 
 
 def test_text_on_capture_saves_every_logged_field(runtime: SimpleNamespace, capsys) -> None:
@@ -389,7 +389,7 @@ def test_shared_consumers_still_refuse_blank_questions(source: str, consumer: st
     saved.question = " "
     if consumer == "reader":
         with pytest.raises(ValueError, match="missing id/question"):
-            _load_answers((saved.model_dump_json() + "\n").encode())
+            load_answers((saved.model_dump_json() + "\n").encode())
     elif consumer == "judge":
         client = Mock()
         verdict = judge_saved_answer(saved, opaque_id="0", client=client)

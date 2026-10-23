@@ -234,8 +234,9 @@ def test_answer_model_rows_name_only_local_steps(
     _write_env(tmp_path, COMPLETE)
 
     assert check.main() == 0
-    for line in capsys.readouterr().out.splitlines()[:5]:
-        assert "needed by loop-answer, loop-retest." in line
+    for index, line in enumerate(capsys.readouterr().out.splitlines()[:5]):
+        used_by = "loop-answer, loop-group, loop-retest" if index < 2 else "loop-answer, loop-retest"
+        assert f"needed by {used_by}." in line
 
 
 def test_example_copy_with_prices_still_requires_models_and_keys(

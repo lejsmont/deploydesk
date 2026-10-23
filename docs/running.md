@@ -1702,13 +1702,74 @@ judge failed or passed it, and why. **Next failure** and **Previous failure** ju
 failed answers, so you can check only those. When the judge gave no usable verdict, the answer
 shows `The judge gave no usable verdict on this answer.` The count and the two buttons skip it.
 
+### Group the failures
+
+`make loop-group` sorts the failures in the newest judge file into groups, ready for a person to
+review. It calls no model and costs nothing.
+
+```bash
+# Group the newest judge file's failures by kind and topic; calls no model
+make loop-group
+```
+
+- **Before you start:** grade an answers file with `make loop-judge CONFIRM=1`. `make loop-check`
+  must show `DEPLOYDESK_LLM_MODEL` as ready.
+- **Which answers:** the answers file that the newest judge file graded. The judge file names it by
+  its SHA-256, so an answers file changed since then isn't used.
+- **What it leaves out:** each answer counts once, under the first of these rules that applies.
+  - **Held out:** one of the 6 held-out questions, which the model that suggests edits must never
+    see. It matches by id, or by text that differs only in case and spacing. So a held-out
+    question sent without a receipt is still caught.
+  - **Older prompt:** the answer came from prompt files that differ from today's.
+  - **Other answer model:** the provider or model that wrote it differs from the current settings.
+    Those come from `.env`, or from your shell, which wins. A blank `LLM_PROVIDER` means `anthropic`.
+  - **Not judged:** the judge file has no row for it, as when a judge run stops early.
+  - **No verdict:** the judge gave no usable reply.
+  - **Passed:** the judge found nothing wrong.
+  - **Flag:** the judge failed it, but code made its handoff, not the answer model. So the loop
+    saves a flag for a person, never a target for a prompt edit. A reply cut off twice
+    (`answer_truncated`) is one example, and a decline is another. The flag keeps the reason.
+- **How it groups the rest:** every other answer is a failure. It goes in one group for each kind
+  of failure the judge found. The kinds are a missed handoff, an unneeded handoff, passages that
+  don't support the answer, and look-up results that don't support it.
+- **Topics:** within a kind, failures are split by the question's topic, such as `refunds`, from
+  `evals/datasets/question_categories_v1.jsonl`. An answer read from the service's logs without a
+  receipt has no topic, so it goes in a group by kind alone.
+- **Success:** the command exits 0. Its last line starts with `Groups file:` and gives the path of a
+  new `<time>-groups.json` file. That file sits beside the judge file, with the same time in its name.
+  Before that line come:
+  - one line per group, with its kind, its topic and the question of each failed answer. Each
+    failed answer counts, so a question answered 3 times can appear 3 times. For example:
+    `missed handoff / cancellation. Failed answers: 2 (fresh_08, fresh_08).`;
+  - `No failures to group.` when no failure is left after those rules;
+  - one line per flag, such as `Flag: fresh_09: answer_truncated`;
+  - one line starting with `Not grouped:`, with the count for each rule above.
+- **Running it again:** for the same judge file, it prints the saved groups after a line starting
+  with `These groups were saved earlier`, and rewrites nothing. A new judge file gets new groups.
+- **What the file holds:** the paths of both input files, each with its SHA-256, and the prompt
+  version. It also holds the answer model and judge model with their providers, each count, the
+  failures, the flags and the groups. It holds no held-out
+  question's id or text, only their count. Git ignores it, like everything in `evals/results/`.
+- **If it stops:** the line names the fix.
+  - A line starting with `No judge file`: grade the answers with `make loop-judge CONFIRM=1` first.
+  - A line starting with `The newest judge file can't be read`: run `make loop-judge CONFIRM=1`
+    again, to write a new judge file.
+  - A line starting with `No readable answers file matches`: the answers file that the judge graded
+    is gone or has changed. Run `make loop-judge CONFIRM=1` to grade the newest answers file.
+  - `Answer model settings are missing or invalid; run make loop-check.`: fill in the setting that
+    `make loop-check` marks as missing.
+  - A line starting with `Cannot read evals/datasets/`: restore the file it names from Git.
+  - A line starting with `Cannot read` and a groups file's name: move that file out of
+    `evals/results/loop/`, then run `make loop-group` again.
+
 ### The history of prompt changes
 
 `prompt_loop/data/history.jsonl` records every change to the four answer prompt files:
 `answer_draft.txt`, `answer_repair.txt`, `answer_revision.txt` and `reviewer.txt`. Each row is one
 JSON line. The first four rows hold each file's full text from the day the history started. Each
-later row records one step of a change. Three kinds of row also hold a file's old and new text:
-an applied edit, a hand edit and a revert. Rows are only ever added. Git keeps the
+later row records one step of a change. Five kinds of row also hold old and new text: a suggested
+edit, a refused edit, an applied edit, a hand edit and a revert. A hand edit's row holds the whole
+file, before and after. Rows are only ever added. Git keeps the
 file, so it travels with the prompt files.
 
 `make check` runs two checks on it:
@@ -2605,6 +2666,7 @@ A quick reference for the main commands in this guide.
 | `make loop-revert CHANGE=<id> REASON="<why>"` | Writes back the old text of an accepted change or a recorded hand edit, records it, and rewrites the prompt snapshots. |
 | `make loop-deployed REVISION=<name>` | Records your commit at `HEAD`, the Cloud Run revision name you give, and the changes accepted since the last deploy row. Refuses while a prompt file or the history file has uncommitted changes. |
 | `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge grades each answer, and the command saves the verdicts. |
+| `make loop-group` | Groups the failures in the newest judge file by kind and topic, and saves the groups beside it. Leaves out held-out questions, answers from older prompts or another answer model, and handoffs that code made. Calls no model. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |

@@ -263,6 +263,19 @@ def _checked_tags(
     return [tags[question.id] for question in questions]
 
 
+def question_tags(
+    tags_path: Path = DEFAULT_TAGS, *, datasets_dir: Path = DEFAULT_DATASETS,
+) -> dict[str, str]:
+    """Return question ids mapped to checked categories; raise ValueError for invalid tags.
+
+    Read the same category list and question sets as category_report. Storage errors pass through.
+    """
+    categories = load_categories(datasets_dir / "categories_v1.json")
+    tags = _checked_tags(_json_rows(tags_path.read_bytes(), tags_path), categories,
+                         datasets_dir, choices=False)
+    return {tag.id: tag.category for tag in tags}
+
+
 def import_choices(
     choices_path: Path, *, datasets_dir: Path = DEFAULT_DATASETS, output_path: Path = DEFAULT_TAGS,
 ) -> Path:

@@ -243,17 +243,25 @@ def test_missing_history_and_missing_final_newline_name_fix(copies: tuple) -> No
         history.check_chain(path)
 
 
+def _suggestion_fields() -> dict:
+    return dict(file="answer_draft.txt", old_text="You are", new_text="You remain",
+                reason="Clearer instruction.", targets=["q1"])
+
+
 def test_append_assigns_ids_and_accepts_future_kinds_without_extra_fields(copies: tuple) -> None:
     """Use the largest prior id, reuse a change's id, and keep later tasks' fields unspecified."""
     path, _, _ = copies
     kinds = ("suggested", "refused", "problem_decision", "fix_decision", "retested")
-    rows = [history.append_row(kind, history_path=path) for kind in kinds]
+    rows = [history.append_row(kind, history_path=path, **(
+        _suggestion_fields() if kind == "suggested" else
+        dict(_suggestion_fields(), check="unchanged", detail="Change the text.") if kind == "refused" else {}
+    )) for kind in kinds]
     assert [row.get("change_id") for row in rows] == [
         "change-0001", "change-0002", None, "change-0003", "change-0004",
     ]
     row = history.append_row("accepted", history_path=path, change_id="change-0001")
     assert row["change_id"] == "change-0001"
-    assert history.append_row("suggested", history_path=path)["change_id"] == "change-0005"
+    assert history.append_row("suggested", history_path=path, **_suggestion_fields())["change_id"] == "change-0005"
     before = path.read_bytes()
     with pytest.raises(history.HistoryError, match="override"):
         history.append_row("suggested", history_path=path, number=30)
@@ -277,7 +285,7 @@ def test_apply_refuses_an_id_with_an_edit_still_applied(copies: tuple) -> None:
 def test_apply_reuses_suggested_id_and_reapplies_deferred_edit(copies: tuple) -> None:
     """Keep one change id from suggestion through a later retest after deferral."""
     path, prompts, _ = copies
-    suggested = history.append_row("suggested", history_path=path)
+    suggested = history.append_row("suggested", history_path=path, **_suggestion_fields())
     for _ in range(2):
         applied = history.apply_edit("answer_draft.txt", "You are", "You remain",
                                      change_id=suggested["change_id"], history_path=path, prompt_dir=prompts)
@@ -293,6 +301,46 @@ def test_new_explicit_id_must_be_the_next_number(copies: tuple) -> None:
     before = path.read_bytes()
     with pytest.raises(history.HistoryError, match="change-0001"):
         history.append_row("suggested", history_path=path, change_id="change-0009")
+    assert path.read_bytes() == before
+
+
+def test_refused_file_keeps_unknown_name_but_applied_still_refuses_it(copies: tuple) -> None:
+    """Keep an unsafe suggestion's file name as evidence while refusing it for a real edit."""
+    path, _, _ = copies
+    fields = dict(_suggestion_fields(), file="../judge.txt")
+    row = history.append_row("refused", history_path=path, **fields,
+                             check="file_not_allowed", detail="Choose an answer prompt file.")
+    assert history.check_chain(path)[-1] == row
+    before = path.read_bytes()
+    with pytest.raises(history.HistoryError, match="Set FILE"):
+        history.append_row("applied", history_path=path, **fields)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("kind", ["suggested", "refused"])
+@pytest.mark.parametrize("missing", ["file", "old_text", "new_text", "reason", "targets", "check", "detail"])
+def test_suggestion_rows_require_all_fields(copies: tuple, kind: str, missing: str) -> None:
+    """Refuse incomplete suggested and refused rows before writing any bytes."""
+    if kind == "suggested" and missing in {"check", "detail"}:
+        return
+    path, _, _ = copies
+    fields = _suggestion_fields()
+    if kind == "refused":
+        fields.update(check="unchanged", detail="Change the text.")
+    del fields[missing]
+    before = path.read_bytes()
+    with pytest.raises(history.HistoryError, match=missing):
+        history.append_row(kind, history_path=path, **fields)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("targets", [None, "q1", [""], ["  "], [1]])
+def test_suggestion_targets_require_nonempty_text(copies: tuple, targets: object) -> None:
+    """Each target must be non-empty text inside a list."""
+    path, _, _ = copies
+    before = path.read_bytes()
+    with pytest.raises(history.HistoryError, match="targets"):
+        history.append_row("suggested", history_path=path, **dict(_suggestion_fields(), targets=targets))
     assert path.read_bytes() == before
 
 

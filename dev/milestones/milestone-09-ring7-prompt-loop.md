@@ -379,12 +379,40 @@ The proof run in T13 is where that is checked rather than assumed.
       - the size limits agreed at kickoff hold;
       - every failure the proposer received is targeted or listed as not addressed, exactly once.
     - A refused edit gets a `refused` row with the check that refused it. A suggestion naming anything outside the allowed list is saved as a flag.
+  - Added 2026-10-23:
+    - `make loop-group` runs the grouping. It calls no model and costs nothing.
+      - It writes `<time>-groups.json` beside the newest judge file, using that file's time. Pages 1 and 2 read this file, and the flags are saved in it.
+      - Run again for the same judge file, it prints the saved groups and rewrites nothing.
+    - The judge file names the answers file it graded by that file's SHA-256. Grouping reads the answers file in `evals/results/loop/` with that SHA-256, and refuses when none matches.
+    - A failure is one answer the judge failed. Its id is the answer's position in the answers file, the `answer_index` the judge file already saves. A question answered three times can give three failures.
+    - Each answer counts once, under the first rule that applies: held out, older prompt, other answer model, not judged, no verdict, passed, flag. Every other answer is grouped.
+    - A held-out question matches by its id, or by the SHA-256 of its text. Before hashing, each run of spaces and line breaks becomes one space, and case is ignored. The held-out questions come from `evals/datasets/loop_held_out.jsonl`.
+    - Only an answer the judge failed can become a flag. A handoff that code made and the judge passed needs nothing from the person.
+    - A decline is a handoff that code made too. When it has no `escalation_reason`, its flag's reason is `decline`.
+    - A group holds one kind of failure and one topic, or one kind alone when the question has no tag. The kinds use the judge's wording from `judge_failure_kinds`.
+    - The topic is the question's `category` in `question_categories_v1.jsonl`, read with the checks that `make category-rates` already applies. A log answer without a receipt keeps an id starting `log-`, so it has no tag.
+    - The placeholder check compares how many times each placeholder name appears, before and after, and refuses a broken `@{`. So an edit may move a placeholder, but may not copy or drop one.
+    - The marker check refuses an edit whose old text or new text holds a marker from any prompt. It also refuses an edit that changes any marker's count in the file. That catches old text that cuts a marker in half. So no edit can add, move or delete a marker. With the placeholder check, a placeholder between two markers stays between them.
+    - An edit whose new text equals its old text is refused, since its retest would measure nothing.
+    - The file size limit compares the file's length after the edit with its `baseline` row. A file already past the limit refuses every edit that leaves it past the limit.
+    - Comparing the history with the prompt files reads only the four allowed files, and the checks use that text. They never open the file an edit names, so `../judge.txt` is never read.
+    - Before checking, code compares the history with the prompt files. When they differ, it checks and records nothing until `make loop-record-edit` records the outside edit.
+    - Code records each checked edit: `suggested` when every check passes, or `refused` naming the first check that failed.
+    - A `refused` row keeps the file name as the edit gave it, even outside the allowed list. When that check refused it, the row is the saved flag that page 2 lists.
+    - The check that every failure is targeted or listed as not addressed takes one group's whole reply.
+      - Each question with a failure in the group appears exactly once, across every edit's targets and the not-addressed list.
+      - An edit with no target, or a target outside the group, also fails it. T10 decides what a refused reply records.
   - Done when (each asserted):
-    - [ ] each check refuses a stand-in edit that breaks it — one test per check, each seen failing with that check removed
-    - [ ] a stand-in edit to `judge.txt`, to a question set and to `src/deploydesk/answer.py` is each refused; the `judge.txt` case is `test_edit_to_judge_prompt_is_refused`, the name ADR-0043 gives
-    - [ ] an answer whose `prompt_version` is older is counted as skipped, not grouped
-    - [ ] an `answer_truncated` handoff is saved as a flag, not grouped
-    - [ ] a held-out question never reaches a group, including one read from a log with no receipt, seen failing with the filter removed
+    - [x] each check refuses a stand-in edit that breaks it — one test per check, each seen failing with that check removed
+      - Evidence: `prompt_loop/tests/test_edit_checks.py::test_each_edit_check_refuses_only_its_rule` has one case per check. Placeholders, markers and the file limit have their own tests, and `test_reply_refuses_missing_repeated_empty_and_unknown_targets` covers the reply check. Codex removed each check in turn, and each removal failed a test.
+    - [x] a stand-in edit to `judge.txt`, to a question set and to `src/deploydesk/answer.py` is each refused; the `judge.txt` case is `test_edit_to_judge_prompt_is_refused`, the name ADR-0043 gives
+      - Evidence: `prompt_loop/tests/test_edit_checks.py::test_edit_to_judge_prompt_is_refused`, and `test_other_disallowed_paths_are_recorded_without_reading_them` for the question set, `answer.py` and `../judge.txt`. Each gets a `refused` row, and no prompt file changes.
+    - [x] an answer whose `prompt_version` is older is counted as skipped, not grouped
+      - Evidence: `prompt_loop/tests/test_group.py::test_old_prompts_and_other_models_are_counted_without_grouping`, for an older and a blank `prompt_version`, and for another answer model.
+    - [x] an `answer_truncated` handoff is saved as a flag, not grouped
+      - Evidence: `prompt_loop/tests/test_group.py::test_failed_code_handoffs_become_flags`, for `answer_truncated` and for a decline.
+    - [x] a held-out question never reaches a group, including one read from a log with no receipt, seen failing with the filter removed
+      - Evidence: `prompt_loop/tests/test_group.py::test_held_out_never_reaches_file_or_summary`, by id and by a log answer's text. With the filter removed, both cases failed. `make check` exit 0 on 2026-10-23, coverage 99.01%.
     - [ ] committed
 
 - [ ] **T9 — The review server and page 1**

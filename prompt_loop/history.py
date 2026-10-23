@@ -36,6 +36,8 @@ KINDS = frozenset({
 CHANGE_KINDS = KINDS - {"baseline", "problem_decision", "deployed"}
 REQUIRED_TEXT = {
     "baseline": ("file", "text"),
+    "suggested": ("file", "old_text", "new_text", "reason"),
+    "refused": ("file", "old_text", "new_text", "reason", "check", "detail"),
     "applied": ("file", "old_text", "new_text"),
     "reverted": ("file", "old_text", "new_text", "reason"),
     "outside_edit": ("file", "old_text", "new_text", "reason"),
@@ -62,14 +64,20 @@ def _allowed_file(name: str) -> None:
 
 
 def _validate_row(row: Row, number: int) -> None:
-    """Check one row's kind, its required fields, its file name and its time; name the row if wrong."""
+    """Check one row's kind, required fields, targets, file name and time; name the row if wrong."""
     kind = row.get("kind")
     if not isinstance(kind, str) or kind not in KINDS:
         raise HistoryError(f"Fix row {number}: use a supported kind.")
     for key in REQUIRED_TEXT.get(kind, ()):
         if not isinstance(row.get(key), str):
             raise HistoryError(f"Fix row {number}: {key} must be text.")
-    if "file" in row:
+    if kind in {"suggested", "refused"} and (not isinstance(row.get("targets"), list) or any(
+        not isinstance(value, str) or not value.strip() for value in row["targets"]
+    )):
+        raise HistoryError(f"Fix row {number}: targets must list non-empty question ids.")
+    # why: A refused row keeps the file name the edit gave, even outside the list, so the person
+    # sees what was blocked. Replay checks a refused row but never applies its edit.
+    if "file" in row and kind != "refused":
         try:
             _allowed_file(row["file"])
         except HistoryError as exc:

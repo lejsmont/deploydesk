@@ -2815,3 +2815,18 @@ starts changing prompts itself.
 Each row's time is named `recorded_at`, not `date`, because it is when the row was written. For a
 hand edit, that can be later than the edit itself.
 
+
+## 2026-10-23 — A check on an edit's text can miss what the edit does to the file
+
+The edit checks refuse an edit whose old or new text holds a prompt marker, such as
+`QUESTION_START`. Codex found an edit that passes that test and still breaks a marker. In
+`reviewer.txt`, the old text `QUESTION_S` occurs once, and the new text is `QUESTION_X`. Neither
+piece holds the whole marker, but the file loses its `QUESTION_START`. Claude Code wrote the rule
+and missed this case, and so did the review of the rule.
+
+The check now also counts each marker in the whole file, before and after the edit, and refuses
+any change in a count. The text test still stops an edit that moves a marker without changing
+its count.
+
+Lesson: when a rule protects text in a file, check the file before and after the change, not only
+the pieces the change names. A piece can hold part of the protected text.
