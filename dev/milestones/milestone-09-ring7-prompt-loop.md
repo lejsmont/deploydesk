@@ -364,7 +364,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `007029d`, "T7 — The history file"
       - Evidence: [CI run 39942084403](https://github.com/lejsmont/deploydesk/actions/runs/39942084403) on `ring7-t7-history-file`, commit `007029d`: `check` and `secrets` both passed. It was the first CI run of the replay and chain checks on the committed history file.
 
-- [ ] **T8 — Group the failures and check every edit**
+- [x] **T8 — Group the failures and check every edit**
   - Tool: Codex · reviewer: Claude Code.
   - Why: decisions 6 and 7. Everything here is free and can be tested with stand-in edits before any model writes one.
   - Locked:
@@ -413,7 +413,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_group.py::test_failed_code_handoffs_become_flags`, for `answer_truncated` and for a decline.
     - [x] a held-out question never reaches a group, including one read from a log with no receipt, seen failing with the filter removed
       - Evidence: `prompt_loop/tests/test_group.py::test_held_out_never_reaches_file_or_summary`, by id and by a log answer's text. With the filter removed, both cases failed. `make check` exit 0 on 2026-10-23, coverage 99.01%.
-    - [ ] committed
+    - [x] committed — `a3fd7bf`, "T8 — Group the failures and check every edit", and `d3368bd`, "T8 — Check loop-group's own log line, not an empty stderr"
+      - Evidence: [CI run 39996585982](https://github.com/lejsmont/deploydesk/actions/runs/39996585982) on `ring7-t8-group-and-check`, commit `d3368bd`: `check` and `secrets` both passed. The first commit's [CI run 39973732193](https://github.com/lejsmont/deploydesk/actions/runs/39973732193) failed one test, which expected nothing on stderr; the second commit fixed that test.
 
 - [ ] **T9 — The review server and page 1**
   - Tool: Codex for the server and page · Claude Code writes ADR-0047, the threat-model lines and the page text; Codex reviews the wording.
