@@ -331,7 +331,7 @@ The proof run in T13 is where that is checked rather than assumed.
 
 ### The loop
 
-- [ ] **T7 — The history file**
+- [x] **T7 — The history file**
   - Tool: Codex · reviewer: Claude Code.
   - Why: decision 10, and the person's requirement that old and new values live in the record itself, not only in Git, so the history can be shown on a page later.
   - Locked:
@@ -361,7 +361,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_history.py::test_stand_in_applied_edit_passes_until_changed_by_hand` runs, on copies, the same checks that `make check` runs on the real files.
     - [x] `make loop-deployed` refuses with an uncommitted prompt change, seen failing
       - Evidence: `prompt_loop/tests/test_history.py::test_deployed_refuses_uncommitted_prompt_or_history`, for a prompt file and for the history file. `make check` exit 0 on 2026-10-23, coverage 98.96%.
-    - [ ] committed
+    - [x] committed — `007029d`, "T7 — The history file"
+      - Evidence: [CI run 39942084403](https://github.com/lejsmont/deploydesk/actions/runs/39942084403) on `ring7-t7-history-file`, commit `007029d`: `check` and `secrets` both passed. It was the first CI run of the replay and chain checks on the committed history file.
 
 - [ ] **T8 — Group the failures and check every edit**
   - Tool: Codex · reviewer: Claude Code.
