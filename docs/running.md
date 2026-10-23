@@ -828,6 +828,9 @@ make diagrams
 `make record-prompts` rewrites `tests/prompt_snapshots.jsonl` from the current prompt code. Run it
 only for a prompt change that you intend. Then read the file's diff, to see the exact change in
 the text. It no longer rewrites the parked loop's copy, `improvement_loop/tests/prompt_snapshots.jsonl`.
+A change to one of the four answer prompt files must also be recorded in the prompt history, or
+`make check` fails. Use `make loop-record-edit`, which rewrites the snapshots too. See
+[the history of prompt changes](#the-history-of-prompt-changes).
 After a reviewed change to the dependencies, run `make lock` to refresh `uv.lock`. Then run
 `make check`.
 
@@ -1699,6 +1702,69 @@ judge failed or passed it, and why. **Next failure** and **Previous failure** ju
 failed answers, so you can check only those. When the judge gave no usable verdict, the answer
 shows `The judge gave no usable verdict on this answer.` The count and the two buttons skip it.
 
+### The history of prompt changes
+
+`prompt_loop/data/history.jsonl` records every change to the four answer prompt files:
+`answer_draft.txt`, `answer_repair.txt`, `answer_revision.txt` and `reviewer.txt`. Each row is one
+JSON line. The first four rows hold each file's full text from the day the history started. Each
+later row records one step of a change. Three kinds of row also hold a file's old and new text:
+an applied edit, a hand edit and a revert. Rows are only ever added. Git keeps the
+file, so it travels with the prompt files.
+
+`make check` runs two checks on it:
+
+- **Replay:** it rebuilds each of the four files from the rows, and compares them with the files
+  in `src/deploydesk/prompts/`, byte for byte. A file changed without a row fails it.
+- **Row fingerprints:** each row holds the SHA-256 of the history file's bytes before it. That
+  fingerprint changes when any of those bytes change. So a changed or deleted row fails the check
+  at the next row. The last row has no next row, so a change to it, or deleting it, goes
+  unnoticed there. Replay catches it only when that row set or changed a prompt file's text.
+
+```bash
+# List the changes, newest first; changes nothing
+make loop-history
+# Record an edit you made by hand to an answer prompt file, with its reason
+make loop-record-edit FILE=answer_draft.txt REASON="Say that renewals are not refundable"
+# Undo an accepted change, or a recorded hand edit, with its reason
+make loop-revert CHANGE=change-0001 REASON="The change broke a held-out answer"
+# After a deploy, record your commit and the Cloud Run revision name you deployed
+make loop-deployed REVISION=deploydesk-00042-xyz
+```
+
+None of these calls a model or costs anything, and none commits. A command that adds a row prints
+the git commands that commit it.
+
+- **Hand edits:** if you edit one of the four files yourself, `make check` fails. Its message names
+  the file and the command to run. `make loop-record-edit` adds an `outside_edit` row, with the
+  file's full text before and after, and your reason. It also rewrites the prompt snapshots, as
+  `make record-prompts` does. Commit the prompt file, the history file and
+  `tests/prompt_snapshots.jsonl` together.
+- **Reverting:** `make loop-revert` works on an accepted change or a recorded hand edit. It refuses
+  a change that is still being retested. It checks that the file still holds the change's new
+  text exactly once. Then it writes the old text back, adds a `reverted` row, and rewrites the
+  prompt snapshots.
+- **Deploys:** run `make loop-deployed` after a deploy, with the revision name Cloud Run gave it.
+  To see that name, run
+  `gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.latestReadyRevisionName)'`.
+  The command refuses while a prompt file or the history file has changes that aren't committed.
+  It records your local commit at `HEAD`, and can't check that Cloud Run runs that commit. So run
+  it from the commit you deployed. The row names that commit, the revision, and the changes
+  accepted since the last such row.
+- **Dates:** each row's `recorded_at` is the time the row was written. For a hand edit, that is when
+  you recorded it, not when you made it.
+- **If it stops:** the line says why.
+  - A line such as `answer_draft.txt differs; run make loop-record-edit …`, from `make check`:
+    record your edit with the command the line gives.
+  - A line starting with `Set FILE`, `Set REASON` or `Set CHANGE`: add or fix that setting.
+  - `FILE is unchanged; edit the prompt before running make loop-record-edit.`: the file already
+    matches its history, so there is nothing to record.
+  - `Revert only an accepted change or an outside edit; finish its retest first.`: only an accepted
+    change or a recorded hand edit can be reverted. A change still being retested can't be, and
+    neither can one already rejected, deferred or reverted.
+  - `Commit prompt files and the history file, then run make loop-deployed again.`: commit first.
+  - A line naming a row number of the history file: the file fails a check at that row. Read
+    what the line says is wrong. If you didn't mean to change the file, restore it from Git.
+
 ## The self-improvement loop
 
 **Parked:** CI no longer runs this loop's check, and no test keeps the loop working. Its check,
@@ -2534,6 +2600,10 @@ A quick reference for the main commands in this guide.
 | `make loop-answer` | Prints the cost of answering `loop_working` 3 times. With `CONFIRM=1`, answers it with the paid answer model. `SET` and `REPEAT` change the set and the count. |
 | `make loop-read-logs SOURCE=docker` | Turns the request log lines of the Docker container `deploydesk` into saved answers. `SOURCE=cloudrun SINCE=<date>` reads Cloud Run instead, a path no test has run against real Cloud Logging yet. Calls no model. |
 | `make loop-send SOURCE=docker` | Prints the cost of sending `loop_working` to the Docker container. With `CONFIRM=1`, sends each question and keeps a receipt. `SOURCE=cloudrun` sends to Cloud Run instead, a path no test has run against a real service yet. |
+| `make loop-history` | Lists the changes to the four answer prompt files, newest first, from `prompt_loop/data/history.jsonl`. Changes nothing. |
+| `make loop-record-edit FILE=<file> REASON="<why>"` | Records a hand edit to one of the four answer prompt files in the history, and rewrites the prompt snapshots. |
+| `make loop-revert CHANGE=<id> REASON="<why>"` | Writes back the old text of an accepted change or a recorded hand edit, records it, and rewrites the prompt snapshots. |
+| `make loop-deployed REVISION=<name>` | Records your commit at `HEAD`, the Cloud Run revision name you give, and the changes accepted since the last deploy row. Refuses while a prompt file or the history file has uncommitted changes. |
 | `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge grades each answer, and the command saves the verdicts. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |

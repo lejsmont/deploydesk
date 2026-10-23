@@ -22,10 +22,28 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-read-logs loop-send
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed
 
 loop-check:
 	@$(PYTHON) -m prompt_loop.check
+
+# why: Export settings so prompt text, reasons, and revision names never enter shell recipes.
+loop-record-edit: export FILE := $(FILE)
+loop-record-edit loop-revert: export REASON := $(REASON)
+loop-revert: export CHANGE := $(CHANGE)
+loop-deployed: export REVISION := $(REVISION)
+
+loop-history:
+	@$(PYTHON) -m prompt_loop.history history
+
+loop-record-edit:
+	@$(PYTHON) -m prompt_loop.history record-edit
+
+loop-revert:
+	@$(PYTHON) -m prompt_loop.history revert
+
+loop-deployed:
+	@$(PYTHON) -m prompt_loop.history deployed
 
 # why: Export settings instead of placing user-supplied names or filters inside shell commands.
 loop-read-logs: export SOURCE := $(SOURCE)

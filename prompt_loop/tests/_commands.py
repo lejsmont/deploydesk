@@ -12,8 +12,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _make(target: str, *assignments: str) -> subprocess.CompletedProcess[str]:
-    """Run a Make command with blank model keys and confirmation disabled."""
+def _make(target: str, *assignments: str, module_args: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
+    """Run Make without model keys or confirmation; optional module arguments select test copies."""
 
     environment = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}{os.pathsep}{ROOT}",
                        DEPLOYDESK_LLM_MODEL="test-answer-model", LLM_PROVIDER="anthropic",
@@ -27,7 +27,7 @@ def _make(target: str, *assignments: str) -> subprocess.CompletedProcess[str]:
             "from pathlib import Path\n"
             "from deploydesk.config import load_local_env\n"
             "load_local_env.__defaults__ = (Path(__file__).parent / '.env',)\n"
-            "sys.argv = sys.argv[2:]\n"
+            f"sys.argv = sys.argv[2:] + {list(module_args)!r}\n"
             "runpy.run_module(sys.argv[0], run_name='__main__')\n"
         )
         return subprocess.run(

@@ -343,12 +343,24 @@ The proof run in T13 is where that is checked rather than assumed.
     - `make loop-record-edit FILE=<prompt file>` records a prompt edit made outside the loop as an `outside_edit` row.
     - `make loop-history` prints the changes, newest first.
     - `make loop-deployed REVISION=<name>` writes a `deployed` row with the commit hash at `HEAD`, the Cloud Run revision, and the changes accepted since the last `deployed` row. It refuses when a prompt file or the history file has uncommitted changes.
+  - Added 2026-10-22:
+    - The allowed files are `ANSWER_PROMPT_FILES` in `prompting.py`, the reviewed list whose comment already names the loop.
+    - The history starts once, with `python -m prompt_loop.history start`. It writes one `baseline` row per allowed file, and refuses if the file exists. T7's commit holds its output, so nobody runs it again.
+    - "The SHA-256 of all rows before it" means the SHA-256 of the history file's bytes before that row. So a changed byte in any row fails the check at the next row. The last row has no next row, so changing or deleting it fails nothing there. The replay test catches it only when that row set or changed a prompt file's text.
+    - `make loop-revert` reverts an accepted change or an outside edit, nothing else. It and `make loop-record-edit` both need `REASON="…"`, and both re-record the prompt snapshots.
+    - A replay step whose text isn't found exactly once fails, and names its row.
+    - The row's date is the time it was written, in a field named `recorded_at`. A command writes its row as it acts, so for loop steps that is when the step happened. An `outside_edit` row is written when the edit is recorded, and a `deployed` row after the deploy.
   - Done when (each asserted):
-    - [ ] the replay test fails when one character of `answer_draft.txt` is changed without a row, seen failing, and passes after `make loop-record-edit`
-    - [ ] the chain check fails when one byte of an earlier row is changed, seen failing
-    - [ ] a revert followed by replay gives back the file as it was before the change
-    - [ ] `make check` passes with a stand-in edit applied and its `applied` row written, and fails when that edit's text is then changed by hand
-    - [ ] `make loop-deployed` refuses with an uncommitted prompt change, seen failing
+    - [x] the replay test fails when one character of `answer_draft.txt` is changed without a row, seen failing, and passes after `make loop-record-edit`
+      - Evidence: `prompt_loop/tests/test_history.py::test_unrecorded_character_fails_then_record_edit_restores_replay`, on copies. In `make check`, `test_real_history_chain_and_replay_match_every_allowed_prompt` runs both checks on the real files in the working tree.
+    - [x] the chain check fails when one byte of an earlier row is changed, seen failing
+      - Evidence: `prompt_loop/tests/test_history.py::test_earlier_changed_byte_breaks_next_row_and_blocks_append`: the check names the next row, and no row can be added.
+    - [x] a revert followed by replay gives back the file as it was before the change
+      - Evidence: `prompt_loop/tests/test_history.py::test_accepted_edit_reverts_and_records_snapshots`, with the snapshot recorder replaced by a stand-in and its call checked.
+    - [x] `make check` passes with a stand-in edit applied and its `applied` row written, and fails when that edit's text is then changed by hand
+      - Evidence: `prompt_loop/tests/test_history.py::test_stand_in_applied_edit_passes_until_changed_by_hand` runs, on copies, the same checks that `make check` runs on the real files.
+    - [x] `make loop-deployed` refuses with an uncommitted prompt change, seen failing
+      - Evidence: `prompt_loop/tests/test_history.py::test_deployed_refuses_uncommitted_prompt_or_history`, for a prompt file and for the history file. `make check` exit 0 on 2026-10-23, coverage 98.96%.
     - [ ] committed
 
 - [ ] **T8 — Group the failures and check every edit**

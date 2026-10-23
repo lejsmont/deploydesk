@@ -2797,3 +2797,21 @@ It sends to `http://localhost:8080` for Docker, and asks `gcloud` for the Cloud 
 Lesson: before a step reads a new setting, check whether the person already names the thing some
 other way. One name for one place keeps the commands the same from step to step.
 
+## 2026-10-22 — The prompt history stays a file in Git, not a database table
+
+The person asked whether the prompt history belongs in PostgreSQL, beside the ticket requests'
+history table. It stays a file, `prompt_loop/data/history.jsonl`. A prompt edit and its row then
+land in the same commit, and `make check` replays the rows in CI, which has no database. The
+ticket history is different: the running service writes it while it works. A person writes the
+prompt history from their own machine, next to a commit of the prompt files.
+
+The file costs two things. Each row holds a fingerprint of the bytes before it, so a changed row
+fails the check at the next row. But the last row has no next row, so changing or deleting it goes
+unnoticed there. Replay catches that only when the row set or changed a prompt file's text. And
+two people adding rows at once would
+conflict in Git. Revisit this if several people run the loop at once, or if the running service
+starts changing prompts itself.
+
+Each row's time is named `recorded_at`, not `date`, because it is when the row was written. For a
+hand edit, that can be later than the edit itself.
+
