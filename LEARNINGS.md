@@ -2830,3 +2830,15 @@ its count.
 
 Lesson: when a rule protects text in a file, check the file before and after the change, not only
 the pieces the change names. A piece can hold part of the protected text.
+
+## 2026-10-23 — A command test checks the command's own lines, not an empty error stream
+
+The `make loop-group` test asserted that the command wrote nothing to stderr, as Claude Code's
+prompt asked. It passed on a Mac and failed in CI. The command imports Chroma, the library behind
+the local search index, which loads `onnxruntime`. On CI's Linux machine, `onnxruntime` prints a
+warning to stderr as it loads. No project code writes that line. The test
+meant to show that the command's own log line stays out of the terminal, so it now checks for
+that line alone.
+
+Lesson: a test of a command's output names the lines the command itself writes. Libraries may add
+warnings that differ from one machine to another.

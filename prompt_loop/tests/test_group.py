@@ -407,7 +407,8 @@ def test_make_group_uses_copies_without_model_calls(runtime: SimpleNamespace) ->
     saved = json.loads(runtime.output.read_text())
     assert saved["counts"]["grouped"] == 1
     assert f"Groups file: {runtime.output}" in result.stdout
-    assert result.stderr == ""
+    assert "loop_failures_grouped" not in result.stdout
+    assert "loop_failures_grouped" not in result.stderr
 
 
 @pytest.mark.parametrize("problem", ["unreadable", "invalid"])
