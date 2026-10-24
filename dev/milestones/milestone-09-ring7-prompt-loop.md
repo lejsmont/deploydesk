@@ -416,7 +416,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `a3fd7bf`, "T8 — Group the failures and check every edit", and `d3368bd`, "T8 — Check loop-group's own log line, not an empty stderr"
       - Evidence: [CI run 39996585982](https://github.com/lejsmont/deploydesk/actions/runs/39996585982) on `ring7-t8-group-and-check`, commit `d3368bd`: `check` and `secrets` both passed. The first commit's [CI run 39973732193](https://github.com/lejsmont/deploydesk/actions/runs/39973732193) failed one test, which expected nothing on stderr; the second commit fixed that test.
 
-- [ ] **T9 — The review server and page 1**
+- [x] **T9 — The review server and page 1**
   - Tool: Codex for the server and page · Claude Code writes ADR-0047, the threat-model lines and the page text; Codex reviews the wording.
   - Why: decision 8. The person decides which failures are real before the proposer runs, so no paid call goes to a false alarm. A person reviews saved model output on a browser page, never by editing a data file.
   - Locked:
@@ -454,7 +454,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_review.py::test_browser_saves_choice_after_close_and_return` runs Chrome against a real server: it chooses, waits for `Saved.`, closes the page and opens it again. `test_main_restart_changes_token_and_reports_saved_progress` restarts the server with a new token.
     - [x] with 3 "no" answers among the last 20, the page shows the fix-the-judge message; with 2 it doesn't
       - Evidence: `prompt_loop/tests/test_review.py::test_false_alarm_threshold_and_judge_identity`, which also leaves out another judge model and another judge prompt. `make check` exit 0 on 2026-10-24, coverage 99.04%.
-    - [ ] committed
+    - [x] committed — `b2c0ccf`, "T9 — The review server and page 1"
+      - Evidence: [CI run 40111611496](https://github.com/lejsmont/deploydesk/actions/runs/40111611496) on `ring7-t9-review-server`, commit `b2c0ccf`: `check` and `secrets` both passed. It was the first run of the Chrome test against a real review server on CI's Linux machine.
 
 - [ ] **T10 — The proposer and page 2**
   - Tool: Codex · reviewer: Claude Code · you for the paid run · Claude Code writes the page text; Codex reviews the wording.
