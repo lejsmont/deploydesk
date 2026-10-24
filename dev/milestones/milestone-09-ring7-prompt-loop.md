@@ -426,12 +426,34 @@ The proof run in T13 is where that is checked rather than assumed.
     - Every choice starts blank. The server saves each choice as soon as the person makes it. First it checks that the id is known, the value is allowed, and the input file's hash is unchanged. Leaving and returning continues the work.
     - Page 1 shows the false-alarm count over the last 20 "is this problem real?" answers made under the current judge model and prompt. It says plainly when the rule says to fix the judge.
     - **ADR-0047** has three worked examples. The first is a review completed in one sitting. The second is a review continued after closing the browser. The third is a refused request: one without the token, or a choice for an unknown id. `docs/threat-model.md` gains the server's lines.
+  - Added 2026-10-23:
+    - Each choice becomes a `problem_decision` row in the history file, saved the moment the person makes it.
+      - The row names the groups file and its SHA-256, the answer's position and question id, and the choice. It also copies the judge's provider, model and prompt version from the groups file.
+      - A changed choice adds a new row, and the newest row for that answer counts. A choice can switch between yes and no, but can't go back to blank.
+      - Why the history file: the false-alarm count needs answers from earlier judge runs, and Git ignores the folder that holds the groups files.
+    - When the server stops, it prints the git commands that commit the history file, if it saved a choice.
+    - When the newest judge file has no groups file yet, `make loop-review` runs the grouping first. So `make loop-group` is optional.
+    - Page 1 shows each failure once, even when it sits in two groups, with all its kinds and its topic.
+    - "The current judge model and prompt" means the judge's provider, model and prompt version saved in the groups file under review.
+    - The false-alarm count takes the newest choice for each answer that judge graded, across every groups file. It counts the "no" answers among the 20 most recent.
+    - The token is 32 random bytes, new each time the server starts. It sits in the address's path: `http://127.0.0.1:<port>/<token>/`.
+      - Every route sits under the token. Any other address gets `Not found.`, and the page's links and script never leave the server.
+      - The system picks a free port.
+    - Before it starts, the server checks that the answers file and the judge file still have the SHA-256 the groups file names.
+    - A choice sends the answer's position, yes or no, and the groups file's SHA-256 from when the page opened. Unless all three check out, the server saves nothing.
+    - The page escapes every value it shows, since a question, passage or answer can hold HTML. Its script and style come from the server. A header tells the browser to run no other script.
+    - T9 builds page 1 only. T10 adds page 2, and the rule for which page opens.
   - Done when (each asserted):
-    - [ ] a request without the token is refused, and the server listens only on `127.0.0.1`
-    - [ ] a choice for an unknown id, and a choice after the input file changed, are each refused
-    - [ ] no choice is selected when a card first opens
-    - [ ] closing the browser loses no saved choice
-    - [ ] with 3 "no" answers among the last 20, the page shows the fix-the-judge message; with 2 it doesn't
+    - [x] a request without the token is refused, and the server listens only on `127.0.0.1`
+      - Evidence: `prompt_loop/tests/test_review.py::test_routes_without_right_token_are_plain_404`, for no token, a wrong token, `/docs` and `/openapi.json`. `test_main_binds_loopback_prints_progress_and_stop_commands` connects to the running server and checks that its socket and host are `127.0.0.1`.
+    - [x] a choice for an unknown id, and a choice after the input file changed, are each refused
+      - Evidence: `prompt_loop/tests/test_review.py::test_choice_refusals_write_nothing` and `test_changed_groups_refuses_open_page_choice`. Neither refusal writes a history row.
+    - [x] no choice is selected when a card first opens
+      - Evidence: `prompt_loop/tests/test_review.py::test_fresh_page_has_blank_choices_and_all_evidence_once`, and the Chrome test below, which counts no checked choice on first opening.
+    - [x] closing the browser loses no saved choice
+      - Evidence: `prompt_loop/tests/test_review.py::test_browser_saves_choice_after_close_and_return` runs Chrome against a real server: it chooses, waits for `Saved.`, closes the page and opens it again. `test_main_restart_changes_token_and_reports_saved_progress` restarts the server with a new token.
+    - [x] with 3 "no" answers among the last 20, the page shows the fix-the-judge message; with 2 it doesn't
+      - Evidence: `prompt_loop/tests/test_review.py::test_false_alarm_threshold_and_judge_identity`, which also leaves out another judge model and another judge prompt. `make check` exit 0 on 2026-10-24, coverage 99.04%.
     - [ ] committed
 
 - [ ] **T10 — The proposer and page 2**

@@ -1705,7 +1705,9 @@ shows `The judge gave no usable verdict on this answer.` The count and the two b
 ### Group the failures
 
 `make loop-group` sorts the failures in the newest judge file into groups, ready for a person to
-review. It calls no model and costs nothing.
+review. It calls no model and costs nothing. `make loop-review`, the next step, groups the newest
+judge file itself when it has no groups yet. So you can skip this step, or run it to see the groups
+first.
 
 ```bash
 # Group the newest judge file's failures by kind and topic; calls no model
@@ -1762,12 +1764,67 @@ make loop-group
   - A line starting with `Cannot read` and a groups file's name: move that file out of
     `evals/results/loop/`, then run `make loop-group` again.
 
+### Mark which failures are real
+
+`make loop-review` starts a review page that only your own machine can reach. On it, you decide
+whether each failure the judge found is real. The model that suggests prompt edits will see only
+the failures you mark real. The command calls no model and costs nothing.
+
+```bash
+# Start the review page, and open it in your browser; calls no model
+make loop-review
+```
+
+- **Before you start:** grade an answers file with `make loop-judge CONFIRM=1`. If the newest judge
+  file has no groups yet, the command groups it first, and prints the groups.
+- **What it prints:** three lines, then it opens the address in your browser. If no browser opens,
+  copy the address into one.
+  - a line starting with `Review page:`, then the page's address;
+  - a line starting with `Failures answered on page 1:`, then a count;
+  - `Stop the server with Ctrl+C.`
+- **The address:** `http://127.0.0.1:<port>/<token>/`. The token is a random string, new each time
+  the command starts. So an address from an earlier run no longer works; use the one just printed.
+- **On the page:** one card for each failure. It shows the question, DeployDesk's answer, every
+  passage DeployDesk found, the look-up results and the judge's reason. A passage the answer cites
+  says `Cited in the answer`.
+  - Answer **Is this problem real?** with yes or no. A card with no saved choice starts blank, and
+    a saved choice shows selected.
+  - The page saves each choice the moment you click it, and the card shows `Saved.` Once it does,
+    you can close the tab. When you open the address again, your saved choices are still there.
+  - You can switch a choice between yes and no, but not clear it.
+  - **Flags** lists the failed answers whose handoff code made. They need a person, but take no
+    choice here.
+- **The judge check:** the page counts the "no" answers among your last 20, for this judge model and
+  judge prompt, across every judge run. When more than 2 of them are "no", the page says to fix the
+  judge. A person changes the judge's prompt or model; the loop never does. The count follows the
+  judge named in the groups file. So after a change to either, it starts again with the next judge
+  run.
+- **Where your choices go:** each choice adds a row to `prompt_loop/data/history.jsonl`. A changed
+  choice adds another row, and the newest one counts.
+- **Success:** every card has a choice, and the progress line includes `Every failure has an answer.`
+  Press Ctrl+C in the terminal. The command prints a line starting with `Saved choices:`, then the
+  git commands that commit the history file. Run them, so that the judge check keeps your answers. With nothing
+  saved, it prints `No choices saved.`
+- **If it stops before the page opens:**
+  - A line from grouping: see [Group the failures](#group-the-failures).
+  - A line starting with `The answers or judge file is missing`: grade the answers again with
+    `make loop-judge CONFIRM=1`, which writes a new judge file. Then run `make loop-review` again.
+    It groups the new judge file first.
+- **If a card says `Not saved:`**, the rest of the line says why:
+  - `This failure isn't in the groups file. Reload the page.`
+  - `The groups file changed after this page opened. Run make loop-review again.`
+  - `The history could not be saved. Check the terminal, then try again.`: the terminal shows the
+    error.
+  - A line starting with `the server isn't answering`: the server has stopped, or the tab is from
+    an earlier run. Run `make loop-review` again, and open the address it prints. The connection
+    may have failed after the server saved the choice, so check whether it shows selected.
+
 ### The history of prompt changes
 
 `prompt_loop/data/history.jsonl` records every change to the four answer prompt files:
 `answer_draft.txt`, `answer_repair.txt`, `answer_revision.txt` and `reviewer.txt`. Each row is one
 JSON line. The first four rows hold each file's full text from the day the history started. Each
-later row records one step of a change. Five kinds of row also hold old and new text: a suggested
+later row records one step of a change, or one choice on the review page. Five kinds of row also hold old and new text: a suggested
 edit, a refused edit, an applied edit, a hand edit and a revert. A hand edit's row holds the whole
 file, before and after. Rows are only ever added. Git keeps the
 file, so it travels with the prompt files.
@@ -2667,6 +2724,7 @@ A quick reference for the main commands in this guide.
 | `make loop-deployed REVISION=<name>` | Records your commit at `HEAD`, the Cloud Run revision name you give, and the changes accepted since the last deploy row. Refuses while a prompt file or the history file has uncommitted changes. |
 | `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge grades each answer, and the command saves the verdicts. |
 | `make loop-group` | Groups the failures in the newest judge file by kind and topic, and saves the groups beside it. Leaves out held-out questions, answers from older prompts or another answer model, and handoffs that code made. Calls no model. |
+| `make loop-review` | Starts page 1 on `127.0.0.1`, with a new token in its address, and opens it in your browser. Groups the newest judge file first if needed. Saves each choice about a failure in the history file. Calls no model. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |

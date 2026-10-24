@@ -154,6 +154,8 @@ is exempt.
 - **Short sentences, active voice.** A step gives one instruction in at most 20 words, with any
   condition first: "If the check fails, read the reason." Any other sentence has at most 25
   words. Say who acts: "the script loads the file", not "the file is loaded".
+- **A count comes after a label.** In a line a command prints, or on a page, write
+  "Answers saved: 3.", not "Saved 3 answers." Then a count of 1 reads correctly.
 - **One term for one thing.** Use the term from the table below every time, never a synonym.
   A comment or docstring may use the code's own name. A document puts the code name in
   backticks and explains it the first time.

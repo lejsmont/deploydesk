@@ -52,6 +52,13 @@ def test_real_history_chain_and_replay_match_every_allowed_prompt() -> None:
     }
 
 
+def test_display_path_names_checkout_files_and_keeps_outside_paths(tmp_path: Path) -> None:
+    """The public path helper shortens checkout paths and keeps supplied paths for outside copies."""
+    assert history.display_path(history.ROOT / "prompt_loop/data/history.jsonl") == "prompt_loop/data/history.jsonl"
+    outside = tmp_path / "history.jsonl"
+    assert history.display_path(outside) == str(outside)
+
+
 def test_start_records_order_canonical_bytes_time_and_empty_hash(copies: tuple) -> None:
     """Save each full prompt once, in reviewed order, with UTC timestamps and numbered hashes."""
     path, prompts, _ = copies
@@ -249,12 +256,15 @@ def _suggestion_fields() -> dict:
 
 
 def test_append_assigns_ids_and_accepts_future_kinds_without_extra_fields(copies: tuple) -> None:
-    """Use the largest prior id, reuse a change's id, and keep later tasks' fields unspecified."""
+    """Use the largest prior id, reuse a change's id, and check problem decisions without change ids."""
     path, _, _ = copies
     kinds = ("suggested", "refused", "problem_decision", "fix_decision", "retested")
     rows = [history.append_row(kind, history_path=path, **(
         _suggestion_fields() if kind == "suggested" else
-        dict(_suggestion_fields(), check="unchanged", detail="Change the text.") if kind == "refused" else {}
+        dict(_suggestion_fields(), check="unchanged", detail="Change the text.") if kind == "refused" else
+        dict(groups_file="groups.json", groups_sha256="hash", answer_index=0, question_id="q1",
+             real=True, judge_provider="anthropic", judge_model="judge", judge_prompt_version="v1")
+        if kind == "problem_decision" else {}
     )) for kind in kinds]
     assert [row.get("change_id") for row in rows] == [
         "change-0001", "change-0002", None, "change-0003", "change-0004",

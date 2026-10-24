@@ -38,6 +38,10 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | `coding-agent loop` | From ADR-0043 on, the self-improvement loop above, now parked: CI no longer runs its check | |
 | `prompt loop`, `prompt_loop` | From ADR-0043 on, the loop that may edit only DeployDesk's prompt files, with a person approving each edit | |
 | `proposer` | In the prompt loop, the model that suggests exact edits to the prompt files | |
+| `history file`, `history.jsonl` | In the prompt loop, the record of every prompt change and every review choice. Rows are only added. | |
+| `groups file` | In the prompt loop, the judge's failures sorted by kind and topic, saved beside the judge file | |
+| `flag` | In the prompt loop, an item for a person that no prompt edit can take on: a failed answer whose handoff code made, or a refused edit to a file the loop may not edit | |
+| `false alarm` | A failure the judge found that a person marks not real | |
 | `implementer` | In the loop, the coding model that writes the fix | |
 | `judge`, `offline judge`, `base judge`, `loop judge` | A language model that grades saved answers after a run, never during a request. The loop judge adds one check of a person's required sentence. | judge |
 | `hash embeddings`, `hash mode` | A search model that matches words, not meanings; free and fast, for tests | hash search model |
@@ -118,6 +122,7 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0044](0044-answer-with-sonnet-5-5.md) | Answer with Anthropic Sonnet 5.5, and record the answer model in every saved answer. | ADR-0045, the reading before the draw |
 | [ADR-0045](0045-hold-out-only-questions-the-judge-passes.md) | Hold out only questions the judge passes, and have a person check only the answers it fails. | |
 | [ADR-0046](0046-request-log-carries-the-evidence.md) | With the text setting on, log the passages, look-up records, citations and confidence too. Give every log line a request id, the prompt version and the answer model. | |
+| [ADR-0047](0047-review-on-a-local-page-and-save-choices-in-the-history.md) | Review the prompt loop's failures on a page served only to the person's own machine, and save each choice in the history file. | |
 
 A new record starts from [the template](0000-adr-template.md) and follows
 [the writing guide](../../dev/skills/write-adr.md).

@@ -250,7 +250,7 @@ def _build(judge_path: Path) -> GroupsFile:
         failures=failures, flags=flags, groups=_groups(failures, tags))
 
 
-def _summary(saved: GroupsFile, path: Path) -> None:
+def print_summary(saved: GroupsFile, path: Path) -> None:
     """Print one line per group and per flag, then the counts, then the groups file's path."""
     questions = {failure.answer_index: failure.question_id for failure in saved.failures}
     for group in saved.groups:
@@ -266,6 +266,27 @@ def _summary(saved: GroupsFile, path: Path) -> None:
     print(f"Groups file: {path}")
 
 
+def saved_groups(judge_path: Path) -> tuple[GroupsFile, Path, bool]:
+    """Read or create groups for a judge file; return the groups, path, and whether they already existed.
+
+    Raise GroupingError for unreadable groups or refused inputs. Unexpected storage errors keep their traceback.
+    """
+    path = judge_path.with_name(judge_path.name.removesuffix("-judge.jsonl") + "-groups.json")
+    existed = path.exists()
+    if existed:
+        try:
+            saved = GroupsFile.model_validate_json(path.read_bytes())
+        except (OSError, ValueError) as exc:
+            raise GroupingError(f"Cannot read {os.path.relpath(path, ROOT)}; "
+                                "move it out of evals/results/loop/, then run make loop-group again.") from exc
+    else:
+        saved = _build(judge_path)
+        with path.open("x", encoding="utf-8") as stream:
+            stream.write(saved.model_dump_json(indent=2) + "\n")
+        logger.info("loop_failures_grouped", extra={"counts": saved.counts, "groups_path": str(path)})
+    return saved, path, existed
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run ``make loop-group``: save the groups for the newest judge file, or print the saved ones.
 
@@ -279,20 +300,10 @@ def main(argv: list[str] | None = None) -> int:
             judge_path = newest_judge_file(DEFAULT_RESULTS_DIR)
         except ValueError as exc:
             raise GroupingError(str(exc)) from exc
-        path = judge_path.with_name(judge_path.name.removesuffix("-judge.jsonl") + "-groups.json")
-        if path.exists():
-            try:
-                saved = GroupsFile.model_validate_json(path.read_bytes())
-            except (OSError, ValueError) as exc:
-                raise GroupingError(f"Cannot read {os.path.relpath(path, ROOT)}; "
-                                    "move it out of evals/results/loop/, then run make loop-group again.") from exc
+        saved, path, existed = saved_groups(judge_path)
+        if existed:
             print("These groups were saved earlier for the newest judge file; nothing was rewritten.")
-        else:
-            saved = _build(judge_path)
-            with path.open("x", encoding="utf-8") as stream:
-                stream.write(saved.model_dump_json(indent=2) + "\n")
-            logger.info("loop_failures_grouped", extra={"counts": saved.counts, "groups_path": str(path)})
-        _summary(saved, path)
+        print_summary(saved, path)
     except GroupingError as exc:
         print(str(exc))
         return 1

@@ -42,6 +42,8 @@ REQUIRED_TEXT = {
     "reverted": ("file", "old_text", "new_text", "reason"),
     "outside_edit": ("file", "old_text", "new_text", "reason"),
     "deployed": ("commit", "revision"),
+    "problem_decision": ("groups_file", "groups_sha256", "question_id", "judge_provider",
+                         "judge_model", "judge_prompt_version"),
 }
 Row = dict[str, Any]
 
@@ -50,7 +52,7 @@ class HistoryError(ValueError):
     """An expected refusal with a message naming the file, row, or setting to fix."""
 
 
-def _display_path(path: Path) -> str:
+def display_path(path: Path) -> str:
     """Return a repository-relative path, or keep the supplied path for an outside copy."""
     try:
         return str(Path(os.path.abspath(path)).relative_to(ROOT))
@@ -71,6 +73,13 @@ def _validate_row(row: Row, number: int) -> None:
     for key in REQUIRED_TEXT.get(kind, ()):
         if not isinstance(row.get(key), str):
             raise HistoryError(f"Fix row {number}: {key} must be text.")
+    if kind == "problem_decision":
+        if type(row.get("answer_index")) is not int or row["answer_index"] < 0:
+            raise HistoryError(f"Fix row {number}: answer_index must be a non-negative integer.")
+        if type(row.get("real")) is not bool:
+            raise HistoryError(f"Fix row {number}: real must be true or false.")
+        if "change_id" in row:
+            raise HistoryError(f"Fix row {number}: problem_decision carries no change_id.")
     if kind in {"suggested", "refused"} and (not isinstance(row.get("targets"), list) or any(
         not isinstance(value, str) or not value.strip() for value in row["targets"]
     )):
@@ -118,7 +127,7 @@ def check_chain(history_path: Path = DEFAULT_HISTORY_PATH) -> list[Row]:
         if (not isinstance(row, dict) or type(row.get("number")) is not int
                 or row["number"] != number or row.get("previous_sha256") != digest.hexdigest()):
             raise HistoryError(
-                f"Row {number} doesn't match the rows before it; restore {_display_path(history_path)} from Git."
+                f"Row {number} doesn't match the rows before it; restore {display_path(history_path)} from Git."
             )
         if not line.endswith(b"\n"):
             raise HistoryError(f"Fix row {number}: restore its final newline from Git.")
@@ -457,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
     except (HistoryError, argparse.ArgumentError) as exc:
         print(str(exc))
         return 1
-    print(shlex.join(["git", "add", "--", *(_display_path(path) for path in commit_paths)]))
+    print(shlex.join(["git", "add", "--", *(display_path(path) for path in commit_paths)]))
     print(shlex.join(["git", "commit", "-m", message]))
     return 0
 

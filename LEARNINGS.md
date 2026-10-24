@@ -2842,3 +2842,15 @@ that line alone.
 
 Lesson: a test of a command's output names the lines the command itself writes. Libraries may add
 warnings that differ from one machine to another.
+
+## 2026-10-24 — A count in printed text comes after a label
+
+Three printed lines in this ring put a noun after a count, and each read wrongly for a count of 1.
+`make loop-read-logs` printed `Saved 1 answers.`, and `make loop-group` printed `1 failures`.
+`make loop-review` printed `Page 1: 0 of 1 failures answered.`, from Claude Code's own wording in
+a prompt. Review caught each one, and each cost a fix round.
+
+Each fix put the count after a label: `Answers saved: 1.` A test can't reliably tell which word
+after a number is a plural noun. So the person approved one rule in `AGENTS.md` § Plain language
+instead, which the writer reads before writing. Drop it at a pre-publication review if no printed
+line since this entry has needed it.

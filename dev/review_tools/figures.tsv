@@ -79,3 +79,6 @@ docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md	72	2 of 3	Decision: 
 docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md	76	2 of 3	Decision: retest rule agreed at kickoff, in dev/milestones/milestone-09-ring7-prompt-loop.md
 docs/adr/0043-park-coding-agent-loop-and-improve-prompts.md	76	1 of 3	Decision: retest rule agreed at kickoff, in dev/milestones/milestone-09-ring7-prompt-loop.md
 docs/adr/0045-hold-out-only-questions-the-judge-passes.md	32	1 of 3	Decision: retest rule agreed at kickoff, in dev/milestones/milestone-09-ring7-prompt-loop.md
+docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	51	0 of 4	Decision: worked example of a review with 4 failures, in ADR-0047
+docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	59	1 of 4	Decision: worked example of a review with 4 failures, in ADR-0047
+docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	75	2 of 4	Decision: worked example of a review with 4 failures, in ADR-0047

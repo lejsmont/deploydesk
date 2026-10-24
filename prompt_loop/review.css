@@ -1,0 +1,10 @@
+body { margin: 0; background: #f5f6f8; color: #182332; font: 17px/1.55 system-ui, sans-serif; }
+main { max-width: 960px; margin: auto; padding: 28px 24px 64px; }
+article, section { background: white; border: 1px solid #b7c3cf; border-radius: 8px; padding: 24px; margin: 24px 0; }
+h1, h2, h3 { line-height: 1.25; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: #f2f4f7; padding: 12px; }
+fieldset { border: 1px solid #66768a; padding: 16px; }
+legend { font-weight: 700; }
+label { display: block; padding: 8px; cursor: pointer; }
+input { margin-right: 10px; }
+.save-status { min-height: 1.55em; font-weight: 600; }

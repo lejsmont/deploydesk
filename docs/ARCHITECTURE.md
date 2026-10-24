@@ -1548,8 +1548,9 @@ The diagrams show the structure. These records explain the choices behind it.
   [separate question sets](adr/0027-separate-regression-and-comparison-sets.md),
   [answer support needed to close paid questions](adr/0042-require-answer-support-to-close-paid-cases.md),
   [fixed comparison set](adr/0030-fixed-comparison-dataset.md),
-  [separate package](adr/0028-detach-self-improvement-loop.md), and
-  [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md).
+  [separate package](adr/0028-detach-self-improvement-loop.md),
+  [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md), and
+  [the prompt loop's review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).
 
