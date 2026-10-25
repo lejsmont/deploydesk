@@ -9,25 +9,21 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import html
 import json
 import logging
-import secrets
 import shlex
-import socket
 import threading
-import webbrowser
 from pathlib import Path
-from typing import Any
 
-import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
-from starlette.exceptions import HTTPException
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from deploydesk.schema import JudgeCaseResult, SavedAnswer
-from prompt_loop import group, history
+from prompt_loop import group, history, review_server
 from prompt_loop.judge import DEFAULT_RESULTS_DIR, load_answers, newest_judge_file
+from prompt_loop.review_server import escape as _escape
+from prompt_loop.review_server import payload as _payload
+from prompt_loop.review_server import start_page as _start_page
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HISTORY_PATH = history.DEFAULT_HISTORY_PATH
@@ -37,19 +33,12 @@ FALSE_ALARM_WINDOW = 20
 FALSE_ALARM_LIMIT = 2
 SOURCE_CHANGED = "The answers or judge file is missing or has changed since grouping; run make loop-judge CONFIRM=1 again."
 GROUPS_CHANGED = "The groups file changed after this page opened. Run make loop-review again."
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 PAGE_ONE_LOCK = "Edits were already suggested from these answers, so the choices below can't change."
 CHOICE_LOCK = "Edits were already suggested from these answers, so this choice can't change."
 PROPOSALS_CHANGED = "The suggested edits changed after this page opened. Run make loop-review again."
 # why: The 2026-10-24 task agreed on short optional reasons. Revisit after reading the first review's reasons.
 MAX_FIX_REASON_CHARS = 2000
 logger = logging.getLogger(__name__)
-
-
-def _escape(value: object) -> str:
-    """Return text safe to place in the page's HTML, quotes included."""
-    return html.escape(str(value), quote=True)
 
 
 def _answers(groups_path: Path, saved: group.GroupsFile, digest: str, rows: list[history.Row]) -> dict[int, bool]:
@@ -193,25 +182,29 @@ def proposal_rows(path: Path) -> dict[str, history.Row]:
     return _latest_proposals(path.read_bytes()) if path.exists() else {}
 
 
-def _proposal_changes(proposals: dict[str, history.Row], rows: list[history.Row]) -> list[history.Row]:
+def proposal_changes(proposals: dict[str, history.Row], rows: list[history.Row]) -> list[history.Row]:
     """Return suggested and refused history rows named by the newest usable outcome of each group."""
     ids = {change_id for row in proposals.values() if row["status"] == "proposed" for change_id in row["change_ids"]}
     return sorted((row for row in rows if row["kind"] in {"suggested", "refused"}
                    and row["change_id"] in ids), key=lambda row: int(row["change_id"].split("-")[1]))
 
 
-def _start_page(title: str, prefix: str, attributes: str, has_proposals: bool) -> str:
-    """Return the common document head and navigation before either page's heading."""
-    second = (f' <a href="{prefix}edits">Page 2: is this fix right?</a>' if has_proposals else "")
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>{_escape(title)}</title><link rel="stylesheet" href="{prefix}review.css">'
-            f'<script src="{prefix}review.js" defer></script></head><body {attributes}><main>'
-            f'<nav><a href="{prefix}">Page 1: is this problem real?</a>{second}</nav><h1>{_escape(title)}</h1>')
+FIX_LOCK = "This edit has been retested, or is being retested, so its choice can't change here."
+
+
+def fix_locked(rows: list[history.Row], change_id: str) -> bool:
+    """Return True when page 2 must not change this edit's choice.
+
+    That holds from the edit's ``applied`` row onwards, until a ``deferred`` row. A page-2 choice
+    saved after that ``deferred`` row doesn't lock it again.
+    """
+    entries = [row for row in rows if row.get("change_id") == change_id and row["kind"] != "fix_decision"]
+    return bool(entries and entries[-1]["kind"] != "deferred"
+                and any(row["kind"] == "applied" for row in entries))
 
 
 def _fix_card(edit: history.Row, saved: group.GroupsFile, judges: dict[int, JudgeCaseResult],
-              sent: set[int], decision: history.Row | None) -> str:
+              sent: set[int], decision: history.Row | None, *, locked: bool = False) -> str:
     """Show a checked edit and its real target failures, with the latest decision and optional reason."""
     change_id = edit["change_id"]
     parts = [f'<article id="{_escape(change_id)}" data-change-id="{_escape(change_id)}">',
@@ -230,9 +223,11 @@ def _fix_card(edit: history.Row, saved: group.GroupsFile, judges: dict[int, Judg
     for value, label in ((True, "Approve: retest this edit"), (False, "Reject: don't use this edit")):
         checked = " checked" if decision is not None and decision["approved"] is value else ""
         parts.append(f'<label><input type="radio" name="{_escape(change_id)}" '
-                     f'value="{str(value).lower()}"{checked}>{_escape(label)}</label>')
+                     f'value="{str(value).lower()}"{checked}{" disabled" if locked else ""}>{_escape(label)}</label>')
+    if locked:
+        parts.append(f"<p>{_escape(FIX_LOCK)}</p>")
     reason = decision["reason"] if decision is not None else ""
-    parts.append(f'</fieldset><label>Reason (optional)<textarea maxlength="{MAX_FIX_REASON_CHARS}">'
+    parts.append(f'</fieldset><label>Reason (optional)<textarea maxlength="{MAX_FIX_REASON_CHARS}"{" disabled" if locked else ""}>'
                  f'{_escape(reason)}</textarea></label><p class="save-status" role="status"></p></article>')
     return "".join(parts)
 
@@ -243,7 +238,7 @@ def _edits_page(groups_path: Path, saved: group.GroupsFile,
     proposals = _latest_proposals(data)
     digest = hashlib.sha256(data).hexdigest()
     path = proposals_path(groups_path)
-    changes = _proposal_changes(proposals, rows)
+    changes = proposal_changes(proposals, rows)
     edits = [row for row in changes if row["kind"] == "suggested"]
     decisions = {row["change_id"]: row for row in rows if row["kind"] == "fix_decision"
                  # why: Retrying other groups appends proposals; this edit's saved decision still holds.
@@ -266,7 +261,8 @@ def _edits_page(groups_path: Path, saved: group.GroupsFile,
     for edit in edits:
         sent = {index for row in proposals.values() if row["status"] == "proposed"
                 and edit["change_id"] in row["change_ids"] for index in row["failures_sent"]}
-        parts.append(_fix_card(edit, saved, judges, sent, decisions.get(edit["change_id"])))
+        parts.append(_fix_card(edit, saved, judges, sent, decisions.get(edit["change_id"]),
+                               locked=fix_locked(rows, edit["change_id"])))
     not_addressed = [entry for row in proposals.values() if row["status"] == "proposed" for entry in row["not_addressed"]]
     if not_addressed:
         parts.append('<section><h2>Failures without an edit</h2>')
@@ -290,15 +286,6 @@ def _edits_page(groups_path: Path, saved: group.GroupsFile,
                      f'{_escape(row["detail"])}</p>' for row in failed)
         parts.append('</section>')
     return "".join(parts) + '</main></body></html>'
-
-
-async def _payload(request: Request) -> dict[str, Any]:
-    """Read a JSON object, treating malformed JSON and other shapes as an empty choice."""
-    try:
-        value = await request.json()
-    except ValueError:
-        value = None
-    return value if isinstance(value, dict) else {}
 
 
 def load_sources(saved: group.GroupsFile) -> tuple[list[SavedAnswer], dict[int, JudgeCaseResult]]:
@@ -337,27 +324,9 @@ def create_app(groups_path: Path, *, history_path: Path = DEFAULT_HISTORY_PATH, 
     failures = {failure.answer_index: failure for failure in saved.failures}
     prefix = f"/{token}/"
     lock = threading.Lock()
-    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
-    app.state.saved_choices = 0
+    app = review_server.create_app(token, assets=("review.js", "review.css"))
     proposals = proposals_path(groups_path)
     app.state.proposals_digest = hashlib.sha256(proposals.read_bytes()).hexdigest() if proposals.exists() else None
-
-    @app.middleware("http")
-    async def headers(request: Request, call_next: Any) -> Response:
-        """Hide routes outside the secret path and attach browser restrictions to every response."""
-        if not request.url.path.startswith(prefix):
-            response: Response = PlainTextResponse("Not found.", status_code=404)
-        else:
-            response = await call_next(request)
-        response.headers["Content-Security-Policy"] = CSP
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Cache-Control"] = "no-store"
-        return response
-
-    @app.exception_handler(HTTPException)
-    async def missing(request: Request, exc: HTTPException) -> Response:
-        """Give unknown paths the same short refusal as a missing token."""
-        return PlainTextResponse("Not found.", status_code=exc.status_code)
 
     @app.get(prefix, response_class=HTMLResponse)
     def page() -> HTMLResponse:
@@ -383,7 +352,7 @@ def create_app(groups_path: Path, *, history_path: Path = DEFAULT_HISTORY_PATH, 
     async def fix(request: Request) -> JSONResponse:
         """Check a fix decision against the displayed proposals bytes, then save its history row."""
         payload = await _payload(request)
-        with lock:
+        with lock, history.history_lock(history_path):
             path = proposals_path(groups_path)
             try:
                 proposals_data = path.read_bytes()
@@ -393,11 +362,13 @@ def create_app(groups_path: Path, *, history_path: Path = DEFAULT_HISTORY_PATH, 
             if payload.get("proposals_sha256") != current or current != app.state.proposals_digest:
                 return JSONResponse({"error": PROPOSALS_CHANGED}, status_code=400)
             rows = history.check_chain(history_path)
-            changes = _proposal_changes(_latest_proposals(proposals_data), rows)
+            changes = proposal_changes(_latest_proposals(proposals_data), rows)
             change_id = payload.get("change_id")
             if not isinstance(change_id, str) or change_id not in {
                     row["change_id"] for row in changes if row["kind"] == "suggested"}:
                 return JSONResponse({"error": "This edit isn't waiting for a decision. Reload the page."}, status_code=400)
+            if fix_locked(rows, change_id):
+                return JSONResponse({"error": FIX_LOCK}, status_code=400)
             if type(payload.get("approved")) is not bool:
                 return JSONResponse({"error": "Choose approve or reject."}, status_code=400)
             reason = payload.get("reason")
@@ -412,16 +383,6 @@ def create_app(groups_path: Path, *, history_path: Path = DEFAULT_HISTORY_PATH, 
                 return JSONResponse({"error": "The history could not be saved. Check the terminal, then try again."}, status_code=400)
             app.state.saved_choices += 1
         return JSONResponse({"saved": True})
-
-    @app.get(prefix + "review.js")
-    def script() -> Response:
-        """Return the server's script as a separate resource, with no inline JavaScript."""
-        return Response(Path(__file__).with_suffix(".js").read_text(), media_type="text/javascript")
-
-    @app.get(prefix + "review.css")
-    def style() -> Response:
-        """Return the server's stylesheet as a separate resource."""
-        return Response(Path(__file__).with_suffix(".css").read_text(), media_type="text/css")
 
     @app.post(prefix + "choice")
     async def choice(request: Request) -> JSONResponse:
@@ -478,39 +439,18 @@ def main(argv: list[str] | None = None) -> int:
         saved, path, existed = group.saved_groups(judge_path)
         if not existed:
             group.print_summary(saved, path)
-        token = secrets.token_urlsafe(32)
+        token = review_server.secrets.token_urlsafe(review_server.TOKEN_BYTES)
         app = create_app(path, history_path=args.history, token=token)
         answered = len(problem_answers(path, args.history))
     except (group.GroupingError, history.HistoryError) as exc:
         print(str(exc))
         return 1
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        # why: A warm browser can connect before Uvicorn starts; queue that connection instead of refusing it.
-        listener.listen()
-        port = listener.getsockname()[1]
-        page_two = proposals_path(path).exists()
-        address = f"http://127.0.0.1:{port}/{token}/" + ("edits" if page_two else "")
-        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port,
-                                              log_config=None, access_log=False))
-        print(f"Review page: {address}", flush=True)
-        print(f"Failures answered on page 1: {answered} of {len(saved.failures)}.", flush=True)
-        print("Stop the server with Ctrl+C.", flush=True)
-        try:
-            try:
-                webbrowser.open(address)
-            except (webbrowser.Error, OSError):
-                logger.info("loop_review_browser_not_opened")
-            server.run(sockets=[listener])
-        except KeyboardInterrupt:
-            pass
-    count = app.state.saved_choices
-    if count:
-        print(f"Saved choices: {count}.")
-        print(shlex.join(["git", "add", "--", history.display_path(args.history)]))
-        print(shlex.join(["git", "commit", "-m", f"Record {'edit decisions' if page_two else 'page 1 answers'} for {path.name}"]))
-    else:
-        print("No choices saved.")
+    page_two = proposals_path(path).exists()
+    review_server.serve(app, token, tail="edits" if page_two else "",
+                        lines=[f"Failures answered on page 1: {answered} of {len(saved.failures)}."])
+    commands = (shlex.join(["git", "add", "--", history.display_path(args.history)]) + "\n"
+                + shlex.join(["git", "commit", "-m", f"Record {'edit decisions' if page_two else 'page 1 answers'} for {path.name}"]))
+    review_server.print_summary(app, commands)
     return 0
 
 

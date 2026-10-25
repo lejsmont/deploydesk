@@ -1351,7 +1351,9 @@ python3 -m src.validate report \
 
 The prompt loop is a new loop that may edit only DeployDesk's prompt files. A person decides at
 three points: whether each failure is real, whether each edit is right, and whether to keep each
-change. The loop is still being built, so this section covers only the steps that exist so far.
+change. Each step below is one command. To collect answers, run `make loop-answer`, or send
+questions to the service and read its logs. Then follow the sections after those, in order. At any
+point, `make loop-next` prints where the loop stands and the next command.
 [ADR-0043](adr/0043-park-coding-agent-loop-and-improve-prompts.md) explains its design.
 
 ### Check your settings
@@ -1376,6 +1378,38 @@ command never prints a key.
 
 Three lines never make the command fail: `docker`, `gcloud` and `API_KEY`. Only sending questions
 to the service and reading its logs need them.
+
+### See the next step
+
+`make loop-next` reads the history file and the newest saved files. It prints where the loop stands
+and the command to run next. It calls no model, changes no file and costs nothing.
+
+```bash
+# Print where the prompt loop stands, and the next command; changes nothing
+make loop-next
+```
+
+- **What it prints:** two lines, for example:
+
+  ```text
+  Where the loop stands: change-0001 is approved and waiting for a retest.
+  Next: make loop-retest, to see the cost, then make loop-retest CONFIRM=1.
+  ```
+
+- **How it decides:** it checks these states in order, and reports the first that applies.
+  1. A prompt file differs from the history: record the edit with `make loop-record-edit`.
+  2. An edit is applied with no retest result: a retest is running, or one was killed.
+  3. A retest is waiting for your decision: `make loop-result`.
+  4. An approved edit is waiting: commit any changes, then `make loop-retest`.
+  5. The newest saved answers have no judge file: `make loop-judge`.
+  6. A failure has no answer on page 1: `make loop-review`.
+  7. A group with a real failure has no usable reply: `make loop-propose`.
+  8. A suggested edit has no decision on page 2: `make loop-review`.
+  9. Anything else, including no saved answers yet: `make loop-answer`.
+- **A step that costs money:** the line names the command without `CONFIRM=1` first, which prints
+  the cost, then with it.
+- **If it stops:** it prints why a file can't be read, such as a line starting with
+  `History is missing`, and exits 1.
 
 ### Draw the held-out questions
 
@@ -1911,20 +1945,168 @@ make loop-review
     blank.
   - **Reason (optional)** saves with your choice, and again when you leave the box. The proposer
     reads a rejected edit's reason the next time it sees the same questions.
-  - Only an approved edit can go on to a retest, which will cost money. The retest step isn't built
-    yet.
+  - Only an approved edit goes on to a retest, which costs money. See
+    [Retest an approved edit](#retest-an-approved-edit).
+  - Once a retest applies an edit, its choice here can't change. It can change again only after a
+    `deferred` row: page 3 kept the edit for a later run, or a retest stopped.
 - **Also on the page:** the failures the proposer left without an edit, with what it says they
   need. Then the edits that code refused, with the check, and the groups with no usable reply.
 - **Where your decisions go:** each one adds a `fix_decision` row to
   `prompt_loop/data/history.jsonl`. The newest one for an edit counts.
 - **Success:** press Ctrl+C in the terminal once every card has a decision. The progress line then
-  includes `Every edit has a decision.` Run the git commands the command prints.
+  includes `Every edit has a decision.` Run the git commands the command prints. The retest refuses
+  to start until they are committed.
 - **If a card says `Not saved:`**, the rest of the line says why:
   - `This edit isn't waiting for a decision. Reload the page.`
+  - `This edit has been retested, or is being retested, so its choice can't change here.`
   - `Keep the reason to 2,000 characters or fewer.`
   - `The suggested edits changed after this page opened. Run make loop-review again.`: another
     `make loop-propose` run added outcomes. Stop the server and start it again.
   - A line starting with `the server isn't answering`, as on page 1.
+
+### Retest an approved edit
+
+`make loop-retest` measures one approved edit. It answers the edit's target questions and the 6
+held-out questions before and after the edit, and the judge grades every answer. It also answers the
+53 questions in `evals/datasets/comparison_53.jsonl`, which code checks score against their answer
+keys. Then it applies the rule agreed at kickoff. It costs money. It prints its estimate first, and
+calls the models only when you add `CONFIRM=1`.
+
+```bash
+# Print the cost of retesting the next approved edit; calls no model
+make loop-retest
+# Retest that edit; calls the answer model and the judge, and costs money
+make loop-retest CONFIRM=1
+```
+
+- **Before you start:**
+  - Approve the edit on page 2, and commit the history file with the commands the server printed.
+    The retest refuses to start while `git status` shows any change. So the commit it starts from
+    holds the approved edit, and that commit and the change id rebuild what it measured.
+  - `make loop-check` must show the answer model's and the judge's settings as ready. Leave
+    `REVIEWER_MODEL` blank.
+- **Which edit:** the approved edit with the lowest change id, such as `change-0001`. An edit kept
+  for a later run is picked again.
+- **What it does, in order.** It prints one line as each step starts.
+  1. It answers each target and held-out question 3 times. The judge grades each answer.
+  2. It answers the 53 once, unless it can reuse a saved run of the 53.
+  3. It applies the edit to the prompt file, and adds an `applied` row to the history file.
+  4. It re-records the prompt snapshots, checks that only the edit changed them, and runs `make check`.
+  5. It answers each target and held-out question 3 more times, and the judge grades them.
+  6. It answers the 53 once with the edit.
+  7. It answers again each question of the 53 that passed before and fails now.
+  8. It applies the rule, and adds a `retested` row with the counts, the cost and the starting commit.
+- **A saved run of the 53:** the retest reuses the newest one whose answers all came from a clean
+  tree, with today's prompt files, answer provider and answer model. It looks in the runs of
+  `make eval-live` and in earlier retests.
+- **The rule:** the edit passes only if all three hold.
+  1. More than half of its targets that failed before are fixed.
+  2. No held-out question goes from passing to failing.
+  3. No question of the 53 that passed before fails twice with the edit.
+- **Passing and fixed:** a target or held-out question passes when the judge passes at least two of
+  its three answers. A question of the 53 passes when it passes its code checks. A target is fixed
+  when it failed before the edit and passes after it. A target that
+  passed before is "not reproduced", and rule 1 leaves it out. If no target reproduces, or the judge
+  leaves an answer ungraded, the retest gives no verdict.
+- **What it costs:** the estimate uses the per-answer figures that `make loop-answer` and
+  `make loop-judge` use. For an edit with 2 targets and no saved run of the 53, it counts 48
+  answers, 48 verdicts and 106 answers of the 53. Its line also gives the cost of answering one
+  question of the 53 again.
+- **Where the files go:** one new folder, `evals/results/loop/retests/<time>-<change id>/`. It holds
+  the answers, the judge's verdicts, each run of the 53, `make check`'s output and `summary.json`.
+  Git ignores it, and `make loop-judge` and `make loop-review` never read it.
+- **Success:** the command exits 0. Its last three lines are:
+  - the verdict: `Verdict: passed.`, `Verdict: failed.` or `No verdict.`;
+  - a line starting with `Retest files:`, then the folder;
+  - `Next: make loop-result, to decide on the edit.`
+
+  The edit stays in the prompt file until you decide on page 3.
+- **If a check fails with the edit applied:** when `make check` or the snapshot check fails, the
+  retest answers nothing more. It saves the verdict "failed", and page 3 offers only reject. The
+  loop may change only prompt files, so it can't make that edit pass.
+- **If it stops before any call:** the line says why.
+  - `No approved edit is waiting. Run make loop-next to see the next step.`
+  - `Commit the history file first, so the base commit holds this edit:`, then the git commands to
+    run.
+  - A line starting with `The working tree has changes`: commit or remove the files it lists.
+  - A line ending in `is waiting for your decision on page 3. Run make loop-result.`
+  - A line holding `is applied with no retest result`: see "If the process was killed", below.
+  - A line starting with `Answer review is on`: blank `REVIEWER_MODEL` in `.env`.
+  - A line naming a setting: fill it in `.env`. `make loop-check` lists every missing one.
+  - A line holding `check against today's files`: an edit accepted since then changed the file, so
+    this edit no longer fits. Reject it on page 2 with `make loop-review`.
+  - A line starting with `Target` and ending in `Reject the edit on page 2 with make loop-review.`:
+    the retest can ask again only a question from `evals/datasets/loop_working.jsonl`.
+- **If it stops during the run:** after an error or Ctrl+C, it prints a line starting with
+  `The retest stopped:`, with the reason. If it had applied the edit, it first restores the prompt
+  file and the snapshots, and adds a `deferred` row. The edit stays approved. Commit the history
+  file, and `make loop-retest CONFIRM=1` picks the edit again. The answers already paid for stay in
+  the folder.
+- **If the process was killed:** a retest killed after applying the edit can't undo it.
+  `make loop-retest` and `make loop-next` then print a line holding `is applied with no retest
+  result`, and a `git restore` command. If no retest is running, run that command. It returns the
+  prompt file, the snapshots and the history file to the commit the retest started from.
+
+### Keep or reject the edit
+
+`make loop-result` opens page 3 for the retest waiting for your decision. It shows what the edit
+changed, and you accept it, reject it, or keep it for a later run. It calls no model and costs
+nothing.
+
+```bash
+# Start page 3 for the retest waiting for a decision, and open it; calls no model
+make loop-result
+```
+
+- **What it prints:** a line starting with `Review page:`, then `Stop the server with Ctrl+C.` It
+  opens that address in your browser. The address works like page 1's, with a new token each time.
+- **On the page:**
+  - the verdict, and the edit's old and new text;
+  - each rule, with its count, such as how many targets the edit fixed;
+  - for each target and held-out question: its passes before and after, out of 3, and a word such
+    as `fixed` or `started failing`. Then each answer, with the judge's reason;
+  - for the 53: the passes before and after, and the run the retest used before the edit. Then
+    each question whose result changed, with both answers and the code checks that failed;
+  - `A person judged this answer key wrong.` beside a question of the 53 whose answer key a person
+    judged wrong, in `evals/adjudications/`. Rule 3 still counts that question;
+  - the cut-off replies, before and after. Some answers' first reply hit the 700-token limit and
+    got the larger retry. Others were cut off twice, and became a handoff;
+  - after a failed `make check`, the last 20 lines of its output;
+  - the cost of each part, and the total.
+- **The choices:** the verdict decides which ones the page offers.
+  - After `Verdict: passed.`: accept or reject.
+  - After `Verdict: failed.`: reject only.
+  - After `No verdict.`: reject, or keep it for a later run.
+
+  Pick one, add a reason if you like, and press **Save decision**. A decision is final.
+- **The reason:** optional, at most 2,000 characters. The proposer reads a reject reason the next
+  time it writes an edit for these targets. So don't quote a held-out question in it.
+- **What each choice does:**
+  - **Accept:** adds an `accepted` row. The edit stays in the prompt file. Commit the prompt file,
+    the snapshots and the history file.
+  - **Reject:** writes the old text back into the prompt file, and adds a `rejected` row with your
+    reason. Then it re-records the snapshots. Commit the history file.
+  - **Keep it for a later run:** restores the files the same way, and adds a `deferred` row. The
+    edit stays approved. Commit the history file, and the next `make loop-retest` picks it again.
+    You can still reject it on page 2.
+- **Success:** the page shows `Saved.`, or `Saved. The prompt file and the snapshots are back as
+  they were.`, then the git commands. Press Ctrl+C. The terminal prints `Saved choices: 1.` and the
+  same commands. Run them.
+- **After you accept:** answers saved before the edit came from older prompt files, so grouping
+  skips them. Start the next round with `make loop-answer`. To undo the change later, use
+  `make loop-revert`. After a deploy, record it with `make loop-deployed`.
+- **If it stops:** `No retest is waiting for a decision. Run make loop-next to see the next step.`
+- **If the page doesn't save**, a line below the button says why:
+  - `This retest isn't waiting for a decision. Reload the page.`
+  - `The retest's files changed after this page opened. Run make loop-result again.`
+  - `Choose one of the choices this page offers.`
+  - `Keep the reason to 2,000 characters or fewer.`
+  - A line starting with `The prompt file couldn't be restored`: every file is as it was before you
+    pressed the button. The terminal shows the error.
+  - A line starting with `The prompt file no longer matches the history`: someone changed the prompt
+    file after the retest. Undo that change, so the file holds the edit as retested, then accept
+    again.
+  - `The server could not be reached. Check the terminal, then try again.`
 
 ### The history of prompt changes
 
@@ -1935,6 +2117,10 @@ later row records one step of a change, or one choice on the review page. Five k
 edit, a refused edit, an applied edit, a hand edit and a revert. A hand edit's row holds the whole
 file, before and after. Rows are only ever added. Git keeps the
 file, so it travels with the prompt files.
+
+A retest adds an `applied` row when it applies the edit, then a `retested` row with its counts. Your
+decision on page 3 adds an `accepted`, `rejected` or `deferred` row. When the history replays, a
+`rejected` or `deferred` row undoes its `applied` edit.
 
 `make check` runs two checks on it:
 
@@ -2833,6 +3019,9 @@ A quick reference for the main commands in this guide.
 | `make loop-group` | Groups the failures in the newest judge file by kind and topic, and saves the groups beside it. Leaves out held-out questions, answers from older prompts or another answer model, and handoffs that code made. Calls no model. |
 | `make loop-review` | Starts the review pages on `127.0.0.1`, with a new token in the address, and opens one in your browser. Opens page 1, or page 2 once `make loop-propose` has recorded an outcome. Groups the newest judge file first if needed. Saves each choice in the history file. Calls no model. |
 | `make loop-propose` | Prints the cost of asking the proposer for prompt edits. With `CONFIRM=1`, sends each group with a failure marked real and no usable reply yet, and records each checked edit in the history file. |
+| `make loop-retest` | Prints the cost of retesting the next approved edit. With `CONFIRM=1`, answers its targets and the held-out questions before and after the edit, for the judge to grade, and answers the 53. Applies the rule, and records the result in the history file. Refuses while `git status` shows a change. |
+| `make loop-result` | Starts page 3 on `127.0.0.1`, for the retest waiting for a decision. Saves accept, reject or keep in the history file; reject and keep put the old text back. Calls no model. |
+| `make loop-next` | Prints where the prompt loop stands and the next command. Calls no model and changes nothing. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |

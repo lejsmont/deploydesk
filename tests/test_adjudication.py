@@ -164,7 +164,7 @@ def adjudication_runtime(monkeypatch: pytest.MonkeyPatch) -> _SpyClient:
                              base_url=None, max_output_tokens=1000, extra_params={}),
         input_usd_per_mtok=2, output_usd_per_mtok=3,
     )
-    monkeypatch.setattr(eval_module, "_live_eval_configuration", lambda: configuration)
+    monkeypatch.setattr(eval_module, "live_eval_configuration", lambda: configuration)
     monkeypatch.setattr(eval_module, "build_llm_client", lambda settings: spy)
     monkeypatch.setattr(eval_module, "ingest_corpus", lambda **kwargs: None)
     monkeypatch.setattr(eval_module, "_run_details", lambda cases, **kwargs: eval_module.EvalRunDetails(

@@ -343,3 +343,13 @@ def test_answer_missing_key_leaves_no_empty_result(
     assert "LLM_API_KEY" in capsys.readouterr().out
     ingest.assert_not_called()
     client.assert_not_called()
+
+
+def test_answer_writer_leaves_advice_to_main(answer_runtime, capsys) -> None:
+    """The reusable writer returns a configuration error without standalone command advice."""
+    runtime = answer_runtime
+    runtime.run.side_effect = ValueError("A required setting is missing")
+    path = runtime.module.DEFAULT_RESULTS_DIR / "retest-answers.jsonl"
+    path.parent.mkdir()
+    runtime.module.write_answers([], dataset_path=runtime.source, repeats=3, path=path)
+    assert capsys.readouterr().out == ""

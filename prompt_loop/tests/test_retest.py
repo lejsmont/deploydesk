@@ -1,0 +1,741 @@
+"""Check retests with saved copies and stand-in model calls."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from prompt_loop import retest
+
+
+def _grades(passes: int) -> list[dict[str, object]]:
+    return [{"case_id": "example", "source_runner": "product_live", "status": "completed", "checks": {}, "escalation_direction": "none",
+             "retrieved_text_supports_answer": "supported" if i < passes else "unsupported",
+             "tool_supports_answer": "not_applicable", "reason": "Evidence."}
+            for i in range(3)]
+
+
+def _measure(target_before: int = 0, target_after: int = 3, held_before: int = 3,
+             held_after: int = 3, retry: bool = True) -> dict:
+    before = {"target": _grades(target_before), "held": _grades(held_before)}
+    after = {"target": _grades(target_after), "held": _grades(held_after)}
+    return retest.evaluate_rules(["target"], ["held"], before, after,
+                                 {"comparison": True}, {"comparison": False}, {"comparison": retry})
+
+
+def test_rule_results_meeting_all_three_rules_pass() -> None:
+    """A repaired target and a successful retry meet all three rules."""
+    assert _measure()["verdict"] == "passed"
+
+
+def test_rule_results_reject_two_comparison_failures() -> None:
+    """Two failures of a previously passing comparison question break rule 3."""
+    result = _measure(retry=False)
+    assert result["verdict"] == "failed"
+    assert result["rules"] == {"1": True, "2": True, "3": False}
+
+
+def test_rule_one_requires_more_than_half_fixed() -> None:
+    """An unrepaired target breaks rule 1."""
+    assert _measure(target_after=1)["rules"]["1"] is False
+
+
+def test_rule_two_stops_a_new_held_out_failure() -> None:
+    """A held-out question that starts failing breaks rule 2."""
+    assert _measure(held_after=1)["rules"]["2"] is False
+
+
+def test_target_not_reproduced_is_left_out() -> None:
+    """Targets that passed before the edit do not count against rule 1."""
+    before = {"target": _grades(0), "already": _grades(3)}
+    after = {"target": _grades(3), "already": _grades(0)}
+    result = retest.evaluate_rules(["target", "already"], [], before, after, {}, {}, {})
+    assert result["verdict"] == "passed"
+    assert result["targets"]["already"]["status"] == "not reproduced: it passed before the edit"
+
+
+def test_no_reproduced_target_gives_no_verdict() -> None:
+    """No reproduced target means there is nothing to fix."""
+    assert _measure(target_before=2)["verdict"] is None
+
+
+def test_ungraded_answer_gives_no_verdict() -> None:
+    """A failed judge call cannot count as a failing answer."""
+    before = {"target": _grades(0)}
+    before["target"][0]["status"] = "failed"
+    result = retest.evaluate_rules(["target"], [], before, {"target": _grades(3)}, {}, {}, {})
+    assert result["verdict"] is None
+    assert result["ungraded"]
+
+
+def test_snapshot_check_reverses_only_the_exact_edit(tmp_path: Path) -> None:
+    """Changed rendered prompts must return to their recorded text after undoing the edit."""
+    before = (json.dumps({"case": "draft", "prompt": "prefix old suffix"}) + "\n").encode()
+    after = (json.dumps({"case": "draft", "prompt": "prefix new suffix"}) + "\n").encode()
+    retest.check_snapshots(before, after, "old", "new")
+    with pytest.raises(ValueError, match="snapshot"):
+        retest.check_snapshots(before, after.replace(b"prefix", b"broken"), "old", "new")
+
+
+@pytest.fixture
+def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Use copied checkout files and real writers with stand-in answer and judge calls."""
+    import shutil
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from deploydesk import prompting
+    from deploydesk.config import LLMSettings
+    from deploydesk.llm import LLMUsage
+    from deploydesk.offline import eval as evaluation
+    from deploydesk.offline.judge import JudgeConfiguration
+    from deploydesk.schema import JudgeCaseResult, SavedAnswer
+    from prompt_loop import answer, history, judge
+
+    root = tmp_path
+    prompts = root / "src/deploydesk/prompts"
+    shutil.copytree(history.DEFAULT_PROMPT_DIR, prompts)
+    history_path = root / "prompt_loop/data/history.jsonl"
+    rows = history.check_chain(history.DEFAULT_HISTORY_PATH)
+    # why: The quality gate also runs with an edit applied; fixture prompts always start from the recorded baseline.
+    for row in rows:
+        if row["kind"] == "baseline":
+            (prompts / row["file"]).write_text(row["text"])
+    history.start_history(history_path, prompts)
+    original = next(row for row in rows if row["kind"] == "suggested")
+    edit = history.append_row("suggested", history_path=history_path,
+                              **{key: original[key] for key in ("file", "old_text", "new_text", "reason", "targets")})
+    proposals = root / "evals/results/loop/run-proposals.jsonl"
+    proposals.parent.mkdir(parents=True)
+    groups = proposals.with_name("run-groups.json")
+    groups.write_text(json.dumps({"judge_file": "judge.jsonl", "judge_sha256": "sha", "answers_file": "answers.jsonl",
+                                  "answers_sha256": "sha", "prompt_version": "v", "answer_provider": "anthropic", "answer_model": "a",
+                                  "judge_provider": "anthropic", "judge_model": "j", "judge_prompt_version": "jv", "counts": {},
+                                  "groups": [], "flags": [], "failures": [
+                                      {"answer_index": index, "question_id": case_id, "kinds": ["unneeded handoff"],
+                                       "prompt_files": [edit["file"]]} for index, case_id in enumerate(edit["targets"])]}))
+    history.append_row("fix_decision", history_path=history_path, change_id=edit["change_id"], approved=True,
+                       reason="", proposals_file=str(proposals), proposals_sha256="sha")
+    datasets = root / "evals/datasets"
+    datasets.mkdir(parents=True)
+    for name in ("loop_working.jsonl", "loop_held_out.jsonl", "comparison_53.jsonl"):
+        shutil.copy(history.ROOT / "evals/datasets" / name, datasets / name)
+    (root / "tests").mkdir()
+    snapshots = root / "tests/prompt_snapshots.jsonl"
+    snapshots.write_text(json.dumps({"case": "draft", "prompt": (prompts / edit["file"]).read_text()}) + "\n")
+    original_bytes = snapshots.read_bytes()
+    saved = SavedAnswer.model_validate_json((Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
+    calls: list[str] = []
+    mode = {"gate": 0, "stop": False, "twice": False, "one_failure": False, "no_reproduce": False, "ungraded": False}
+
+    def adjudication(cases, **kwargs):
+        text = (prompts / edit["file"]).read_text()
+        calls.append(text)
+        if mode["stop"] and edit["new_text"] in text:
+            raise KeyboardInterrupt
+        records = [saved.model_copy(update={"case_id": case.id, "question": case.question,
+                                            "prompt_version": prompting.prompt_version(prompts),
+                                            "usage": LLMUsage(input_tokens=100, output_tokens=20)}) for case in cases]
+        return SimpleNamespace(results=records)
+
+    def verdict(saved_answer, *, opaque_id, client):
+        applied = edit["new_text"] in (prompts / edit["file"]).read_text()
+        passes = applied or saved_answer.case_id not in edit["targets"] or mode["no_reproduce"]
+        return JudgeCaseResult(case_id=saved_answer.case_id, source_runner="product_live", status="failed" if mode["ungraded"] else "completed",
+                               checks={}, escalation_direction="none", retrieved_text_supports_answer="supported" if passes else "unsupported",
+                               tool_supports_answer="not_applicable", reason="Evidence <script>example</script>", usage=LLMUsage(input_tokens=80, output_tokens=10))
+
+    comparison_calls: list[list[str]] = []
+
+    def evaluations(cases, **kwargs):
+        comparison_calls.append([case.id for case in cases])
+        applied = edit["new_text"] in (prompts / edit["file"]).read_text()
+        retry = len(cases) == 1
+        records = [{"case_id": case.id, "runner": "product_live", "question": case.question,
+                    "answer_text": "Answer <script>example</script>",
+                    "passed": not (applied and (mode["twice"] or mode["one_failure"]) and
+                                   case.id == comparison[0].id and (not retry or mode["twice"])),
+                    "worktree_state": "modified" if applied else "clean", "prompt_version": prompting.prompt_version(prompts),
+                    "answer_provider": "anthropic", "answer_model": "answer", "usage": {"input_tokens": 100, "output_tokens": 20},
+                    "trace": {"model_calls": {"draft": {"expanded_reply_calls": 0, "unknown_usage_calls": 0}}}}
+                   for case in cases]
+        return SimpleNamespace(records=records)
+
+    def write_results(report, *, results_path):
+        results_path.write_text("".join(json.dumps(row) + "\n" for row in report.records))
+
+    def record():
+        snapshots.write_text(json.dumps({"case": "draft", "prompt": (prompts / edit["file"]).read_text()}) + "\n")
+
+    config = JudgeConfiguration(LLMSettings("anthropic", "judge", "stand-in", None, 1024, {}), 5, 25)
+    live = evaluation.LiveEvalConfiguration(LLMSettings("anthropic", "answer", "stand-in", None, 700, {}), 2, 10)
+    monkeypatch.setattr(retest, "ROOT", root)
+    monkeypatch.setattr(retest, "git", lambda *args: "base-commit" if args[-1] == "HEAD" else "")
+    monkeypatch.setattr(retest, "load_local_env", lambda: None)
+    monkeypatch.setattr(evaluation, "live_eval_configuration", lambda: live)
+    monkeypatch.setattr(retest, "judge_configuration", lambda: config)
+    monkeypatch.setattr(answer, "run_adjudication", adjudication)
+    monkeypatch.setattr(judge, "build_llm_client", Mock(return_value=object()))
+    monkeypatch.setattr(judge, "judge_saved_answer", verdict)
+    monkeypatch.setattr(evaluation, "run_evaluations", evaluations)
+    monkeypatch.setattr(evaluation, "write_results", write_results)
+    monkeypatch.setattr(history, "record_snapshots", record)
+    real_run = retest.subprocess.run
+    def check(*, root, output_path, env):
+        output_path.write_text("Gate output for review.\n")
+        return mode["gate"]
+    gate = Mock(side_effect=check)
+    gate_original = retest.run_check
+    monkeypatch.setattr(retest, "run_check", gate)
+    monkeypatch.setenv("REVIEWER_MODEL", "")
+    comparison = evaluation.load_cases(datasets / "comparison_53.jsonl")
+    return SimpleNamespace(root=root, prompts=prompts, history=history_path, edit=edit, config=config,
+                           calls=calls, mode=mode, comparison_calls=comparison_calls, snapshots=snapshots,
+                           original_snapshots=original_bytes, gate=gate, gate_original=gate_original, factory=judge.build_llm_client, real_run=real_run)
+
+
+def test_runtime_measures_old_text_then_new_and_saves_required_fields(runtime) -> None:
+    """The real writers measure both prompt versions and keep all paid files under one retest folder."""
+    from prompt_loop import history
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert row["verdict"] == "passed"
+    assert all(runtime.edit["old_text"] in text for text in runtime.calls[:3])
+    assert all(runtime.edit["new_text"] in text for text in runtime.calls[3:])
+    assert len(runtime.calls) == 6
+    assert row["base_commit"] == "base-commit" and len(row["files"]) == 9
+    assert row["cost"]["total"] > 0
+    assert runtime.gate.call_count == 1
+    assert runtime.gate.call_args.kwargs["root"] == runtime.root
+    assert not list((runtime.root / "evals/results/loop").glob("*-answers.jsonl"))
+
+
+def test_failed_gate_records_failed_and_skips_after_models(runtime) -> None:
+    """A failed gate saves a failed retest and pays for no after-side answers."""
+    from prompt_loop import history
+    runtime.mode["gate"] = 1
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert row["kind"] == "retested" and row["verdict"] == "failed" and row["cause"] == "make check"
+    assert len(runtime.calls) == 3 and len(runtime.comparison_calls) == 1
+
+
+def test_ctrl_c_restores_copies_defers_with_reason_and_picks_edit_again(runtime) -> None:
+    """An interrupted after side restores bytes, saves its reason and leaves the edit ready to retry."""
+    from prompt_loop import history
+    before = (runtime.prompts / runtime.edit["file"]).read_bytes()
+    runtime.mode["stop"] = True
+    assert retest.main(["--confirm", "1"]) == 1
+    rows = history.check_chain(runtime.history)
+    assert rows[-1]["kind"] == "deferred" and rows[-1]["reason"] == "Ctrl+C"
+    assert (runtime.prompts / runtime.edit["file"]).read_bytes() == before
+    assert runtime.snapshots.read_bytes() == runtime.original_snapshots
+    assert retest.approved_edit(rows)["change_id"] == runtime.edit["change_id"]
+
+
+def test_estimate_for_change_0001_is_452_without_building_clients(runtime, capsys) -> None:
+    """Use the committed edit's target count, real held-out set and reused token estimates."""
+    assert retest.main([]) == 0
+    output = capsys.readouterr().out
+    assert "Estimated cost: about $4.52" in output
+    assert "Targets: 2. Held-out questions: 6. Answers for each, before and after the edit: 3." in output
+    runtime.factory.assert_not_called()
+    assert not runtime.calls
+    with capsys.disabled():
+        print(output)
+
+
+@pytest.mark.parametrize("mode", ["twice", "one_failure", "no_reproduce", "ungraded"])
+def test_runtime_verdict_paths(runtime, mode) -> None:
+    """The complete retest retries new comparison failures and handles no-verdict judge outcomes."""
+    from prompt_loop import history
+    runtime.mode[mode] = True
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert row["verdict"] == ({"twice": "failed", "one_failure": "passed"}.get(mode))
+    if mode in {"twice", "one_failure"}:
+        assert len(runtime.comparison_calls) == 3 and len(runtime.comparison_calls[-1]) == 1
+
+
+@pytest.mark.parametrize("refusal", ["untracked", "history", "review", "check", "target", "setting", "applied", "retested"])
+def test_refusal_precedes_estimate_and_client(runtime, refusal, monkeypatch, capsys) -> None:
+    """Every start refusal precedes both the estimate and client construction."""
+    from prompt_loop import edit_checks, history
+    if refusal in {"untracked", "history"}:
+        status = "?? loose.txt" if refusal == "untracked" else " M prompt_loop/data/history.jsonl"
+        monkeypatch.setattr(retest, "git", lambda *a: status)
+    if refusal == "review":
+        monkeypatch.setenv("REVIEWER_MODEL", "on")
+    if refusal == "setting":
+        monkeypatch.setattr(retest, "judge_configuration", Mock(side_effect=ValueError("JUDGE_MODEL is required")))
+    if refusal == "check":
+        monkeypatch.setattr(edit_checks, "check_edit", lambda *a, **kw: edit_checks.Refusal("old_text_not_once", "Old text moved."))
+    if refusal == "target":
+        path = runtime.root / "evals/datasets/loop_working.jsonl"
+        path.write_text("\n".join(line for line in path.read_text().splitlines() if runtime.edit["targets"][0] not in line) + "\n")
+    if refusal in {"applied", "retested"}:
+        history.apply_edit(runtime.edit["file"], runtime.edit["old_text"], runtime.edit["new_text"],
+                           change_id=runtime.edit["change_id"], history_path=runtime.history, prompt_dir=runtime.prompts)
+    if refusal == "retested":
+        # why: Use the ordinary runner to obtain a fully checked retested row, then test its refusal.
+        history.undo_edit(runtime.edit["change_id"], "deferred", history_path=runtime.history, prompt_dir=runtime.prompts)
+        assert retest.main(["--confirm", "1"]) == 0
+        runtime.factory.reset_mock()
+        runtime.calls.clear()
+        capsys.readouterr()
+    assert retest.main([]) == 1
+    output = capsys.readouterr().out
+    assert "Estimated cost" not in output
+    expected = {"untracked": "Commit or remove these first: loose.txt.", "history": "git commit -m 'Record approved prompt edit'",
+                "review": "Answer review is on", "setting": "JUDGE_MODEL is required", "check": "fails the old_text_not_once check",
+                "target": "isn't in evals/datasets/loop_working.jsonl", "applied": "git restore -- src/deploydesk/prompts/answer_draft.txt",
+                "retested": "is waiting for your decision on page 3. Run make loop-result."}
+    assert expected[refusal] in output
+    runtime.factory.assert_not_called()
+    assert not runtime.calls
+
+
+@pytest.mark.parametrize("mismatch", ["worktree_state", "prompt_version", "answer_provider", "answer_model", "runner", "passed", "missing", "duplicate", "invalid"])
+def test_comparison_reuse_requires_complete_clean_matching_run(runtime, mismatch) -> None:
+    """Only the newest complete comparison file with matching model and prompt bytes can be reused."""
+    from deploydesk.prompting import prompt_version
+    from prompt_loop import history
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    before_path = Path(row["folder"]) / "comparison-before.jsonl"
+    records = retest.read_rows(before_path)
+    ids = {record["case_id"] for record in records}
+    version = records[0]["prompt_version"]
+    root_result = runtime.root / "evals/results/2026-12-01-live.jsonl"
+    assert retest.reusable_comparison(runtime.root, ids, version, "anthropic", "answer") == before_path
+    root_result.write_bytes(before_path.read_bytes())
+    assert retest.reusable_comparison(runtime.root, ids, version, "anthropic", "answer") == root_result
+    if mismatch == "missing":
+        records.pop()
+    elif mismatch == "duplicate":
+        records[0]["case_id"] = records[1]["case_id"]
+    elif mismatch != "invalid":
+        records[0][mismatch] = "wrong"
+    root_result.write_text("bad JSON" if mismatch == "invalid" else "".join(json.dumps(record) + "\n" for record in records))
+    assert retest.reusable_comparison(runtime.root, ids, version, "anthropic", "answer") == before_path
+    assert prompt_version(runtime.prompts) != version
+
+
+def test_reused_before_run_skips_paid_before_comparison(runtime) -> None:
+    """An earlier retest's clean before-run is reused after a deferred edit, retaining its earlier row."""
+    from prompt_loop import history
+    assert retest.main(["--confirm", "1"]) == 0
+    previous = history.check_chain(runtime.history)[-1]
+    history.undo_edit(runtime.edit["change_id"], "deferred", reason="Try later.",
+                      history_path=runtime.history, prompt_dir=runtime.prompts)
+    runtime.snapshots.write_bytes(runtime.original_snapshots)
+    runtime.comparison_calls.clear()
+    assert retest.main(["--confirm", "1"]) == 0
+    rows = history.check_chain(runtime.history)
+    assert previous in rows and rows[-1]["comparison"]["reused"] is True
+    assert rows[-1]["cost"]["comparison_before"] == 0
+    assert len(runtime.comparison_calls) == 1
+
+
+def test_stopped_before_apply_keeps_paid_answers_without_changing_prompts(runtime, monkeypatch) -> None:
+    """A before-side failure preserves paid partial records and never applies the edit."""
+    from deploydesk.offline import eval as evaluation
+    from deploydesk.schema import SavedAnswer
+    from prompt_loop import answer, history
+    saved = SavedAnswer.model_validate_json((Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
+    original = runtime.history.read_bytes()
+    monkeypatch.setattr(answer, "run_adjudication", Mock(side_effect=evaluation.IncompleteEvalError([saved], "TimeoutError")))
+    assert retest.main(["--confirm", "1"]) == 1
+    assert runtime.history.read_bytes() == original
+    path, = (runtime.root / "evals/results/loop/retests").glob("*/before-answers.jsonl")
+    assert retest.read_rows(path)[0]["case_id"] == saved.case_id
+    assert history.check_replay(runtime.history, runtime.prompts)
+
+
+def test_snapshot_recorder_failure_defers_and_restores_bytes(runtime, monkeypatch) -> None:
+    """A failed recorder restores the applied prompt and snapshot copies before another retest."""
+    from prompt_loop import history
+    original = (runtime.prompts / runtime.edit["file"]).read_bytes()
+    monkeypatch.setattr(history, "record_snapshots", Mock(side_effect=OSError("Recorder failed")))
+    assert retest.main(["--confirm", "1"]) == 1
+    assert (runtime.prompts / runtime.edit["file"]).read_bytes() == original
+    assert runtime.snapshots.read_bytes() == runtime.original_snapshots
+    assert history.check_chain(runtime.history)[-1]["reason"] == "OSError"
+
+
+def test_snapshot_check_rejects_new_rows_and_allows_unchanged_rows() -> None:
+    """A recorder cannot add a row or alter metadata while recording only one prompt edit."""
+    old = b'{"case":"ordinary","prompt":"unchanged"}\n'
+    retest.check_snapshots(old, old, "old", "new")
+    with pytest.raises(ValueError, match="snapshot row count"):
+        retest.check_snapshots(old, old + old, "old", "new")
+
+
+def test_unknown_usage_and_cutoffs_stay_unknown() -> None:
+    """Unavailable model counters must not become zero dollars or zero first-reply cut-offs."""
+    assert retest._cost([{"usage": None}], 2, 10, answers=True) == "unknown"
+    assert retest._cost([], 2, 10, answers=False) == "unknown"
+    assert retest._cost([{"usage": {"input_tokens": 1, "output_tokens": 1},
+                          "trace": {"model_calls": {"draft": {"unknown_usage_calls": 1}}}}], 2, 10, answers=True) == "unknown"
+    assert retest._cutoffs([{"trace": {}}]) == {"first": "unknown", "twice": 0}
+    assert retest._cutoffs([{"trace": {"model_calls": {"repair": {"expanded_reply_calls": 1}},
+                                      "escalation_reason": "answer_truncated"}}]) == {"first": 1, "twice": 1}
+
+
+def test_make_retest_estimate_exports_confirmation_and_local_search(runtime, capsys) -> None:
+    """The actual Make target supplies local search settings and keeps confirmation blank for an estimate."""
+    from prompt_loop.tests._commands import _make
+    setup = ("import os\n"
+             "from pathlib import Path\n"
+             "import prompt_loop.retest as retest\n"
+             "from deploydesk.config import LLMSettings\n"
+             "from deploydesk.offline import eval as evaluation\n"
+             "from deploydesk.offline.judge import JudgeConfiguration\n"
+             f"retest.ROOT=Path({str(runtime.root)!r})\n"
+             "assert os.environ['EMBEDDINGS']=='local'\n"
+             "assert os.environ['VECTOR_STORE']=='chroma'\n"
+             "assert os.environ['CONFIRM']==''\n"
+             "retest.git=lambda *a: ''\n"
+             "evaluation.live_eval_configuration=lambda: evaluation.LiveEvalConfiguration(LLMSettings('anthropic','claude-sonnet-5-5','',None,700,{}),2,10)\n"
+             "retest.judge_configuration=lambda: JudgeConfiguration(LLMSettings('anthropic','claude-opus-5-5','',None,1024,{}),5,25)\n"
+             "retest.run_retest=lambda *a, **kw: (_ for _ in ()).throw(AssertionError('no paid call'))\n"
+             "runpy.run_module=lambda *a, **kw: sys.exit(retest.main(sys.argv[1:]))\n")
+    # why: The runtime's gate stub must not intercept this subprocess; the launcher itself refuses paid work.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(retest.subprocess, "run", runtime.real_run)
+        output = _make("loop-retest", setup_code=setup)
+    assert output.returncode == 0, output.stdout + output.stderr
+    assert "Estimated cost: about $4.52" in output.stdout
+    assert "Answer model: anthropic/claude-sonnet-5-5. Judge: anthropic/claude-opus-5-5." in output.stdout
+    with capsys.disabled():
+        print("make loop-retest on a copy:\n" + output.stdout)
+
+
+@pytest.mark.parametrize(("before_prompt", "after_prompt", "old", "new"), [
+    ("prefix remove suffix", "prefix  suffix", "remove", ""),
+    ("new: instruction old", "new: instruction new", "old", "new"),
+    ("question old; instruction old", "question old; instruction new", "old", "new"),
+])
+def test_snapshot_reversal_allows_deletion_and_unchanged_matching_text(before_prompt, after_prompt, old, new) -> None:
+    """Recording an edit may leave matching evidence text alone, and may delete the edited text."""
+    before = (json.dumps({"case": "draft", "prompt": before_prompt}) + "\n").encode()
+    after = (json.dumps({"case": "draft", "prompt": after_prompt}) + "\n").encode()
+    retest.check_snapshots(before, after, old, new)
+
+
+def test_reject_after_complete_retest_restores_exact_original_bytes(runtime) -> None:
+    """Rejecting a measured edit restores the actual before-run prompt and snapshots byte for byte."""
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from prompt_loop import history, result
+    prompt = runtime.prompts / runtime.edit["file"]
+    original = prompt.read_bytes(), runtime.snapshots.read_bytes()
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    folder = Path(row["folder"])
+    client = TestClient(result.create_app(row, history_path=runtime.history, root=runtime.root, token="token"))
+    response = client.post("/token/choice", json={"value": "reject", "reason": "Too broad.",
+                           "summary_sha256": hashlib.sha256((folder / "summary.json").read_bytes()).hexdigest()})
+    assert response.status_code == 200
+    assert (prompt.read_bytes(), runtime.snapshots.read_bytes()) == original
+    assert history.check_chain(runtime.history)[-1]["reason"] == "Too broad."
+
+
+def test_partial_comparison_run_keeps_paid_rows_and_restores_applied_edit(runtime, monkeypatch) -> None:
+    """An after-side scoring error retains completed paid rows and restores prompt and snapshot bytes."""
+    from deploydesk.offline import eval as evaluation
+    from deploydesk.schema import SavedAnswer
+    from prompt_loop import history
+    original = (runtime.prompts / runtime.edit["file"]).read_bytes()
+    actual = evaluation.run_evaluations
+    saved = SavedAnswer.model_validate_json((Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
+    def fail_after(cases, **kwargs):
+        if runtime.edit["new_text"] in (runtime.prompts / runtime.edit["file"]).read_text():
+            raise evaluation.IncompleteEvalError([saved], "TimeoutError")
+        return actual(cases, **kwargs)
+    monkeypatch.setattr(evaluation, "run_evaluations", fail_after)
+    assert retest.main(["--confirm", "1"]) == 1
+    path, = (runtime.root / "evals/results/loop/retests").glob("*/comparison-after.jsonl")
+    assert len(retest.read_rows(path)) == 1
+    assert history.check_chain(runtime.history)[-1]["kind"] == "deferred"
+    assert (runtime.prompts / runtime.edit["file"]).read_bytes() == original
+    assert runtime.snapshots.read_bytes() == runtime.original_snapshots
+
+
+def test_no_approved_edit_refuses_without_estimate_or_client(runtime, capsys) -> None:
+    """A later page-2 rejection removes an edit from the retest queue."""
+    from prompt_loop import history
+    history.append_row("fix_decision", history_path=runtime.history, change_id=runtime.edit["change_id"], approved=False,
+                       reason="Not useful.", proposals_file="proposals.jsonl", proposals_sha256="sha")
+    assert retest.main([]) == 1
+    assert capsys.readouterr().out == "No approved edit is waiting. Run make loop-next to see the next step.\n"
+    runtime.factory.assert_not_called()
+
+
+def test_answer_model_receives_rendered_old_then_new_prompt(runtime, monkeypatch) -> None:
+    """The product graph sends each side's actual template text to the stand-in answer model."""
+    from deploydesk import answer as product_answer
+    from deploydesk import prompting
+    from deploydesk.llm import LLMUsage
+    from deploydesk.offline import eval as evaluation
+    from deploydesk.retrieve import Chunk
+    from prompt_loop import answer
+
+    prompts: list[str] = []
+    class StandInAnswerModel:
+        """Record rendered prompts and report token counts without a provider connection."""
+        usage = LLMUsage()
+        def generate(self, prompt: str, **kwargs) -> str:
+            """Return a valid handoff after retaining the exact prompt text."""
+            prompts.append(prompt)
+            self.usage = LLMUsage(self.usage.input_tokens + 100, self.usage.output_tokens + 20)
+            return json.dumps({"text": "A billing specialist must answer.", "needs_escalation": True,
+                               "confidence": 0.9, "citations": []})
+    chunk = Chunk(doc_id="policy.md", chunk_id="policy.md::chunk-0", text="Billing policy supports this question.", score=1)
+    monkeypatch.setattr(prompting, "files", lambda _: runtime.prompts)
+    monkeypatch.setattr(answer, "run_adjudication", evaluation.run_adjudication)
+    monkeypatch.setattr(evaluation, "build_llm_client", lambda _: StandInAnswerModel())
+    monkeypatch.setattr(evaluation, "ingest_corpus", lambda **kw: None)
+    monkeypatch.setattr(evaluation, "_validate_loaded_index_configuration", lambda _: None)
+    monkeypatch.setattr(evaluation, "_run_details", lambda *a, **kw: evaluation.EvalRunDetails(
+        embedding_model="stand-in", embedding_mode="hash", answer_window=8, candidate_fetch_count=32,
+        chunk_labeled_case_count=0, wanted_chunk_count=0, vector_store="chroma", chroma_dir=runtime.root / "index",
+        prompt_version=prompting.prompt_version(runtime.prompts)))
+    monkeypatch.setattr(evaluation, "answer_with_trace", lambda question, **kw: product_answer.answer_with_trace(
+        question, **kw, retriever=lambda *a: [chunk]))
+    assert retest.main(["--confirm", "1"]) == 0
+    first_new = next(index for index, prompt in enumerate(prompts) if runtime.edit["new_text"] in prompt)
+    assert first_new > 0
+    assert all(runtime.edit["old_text"] in prompt for prompt in prompts[:first_new])
+    assert all(runtime.edit["new_text"] in prompt for prompt in prompts[first_new:])
+
+
+def test_snapshot_change_outside_edit_is_failed_retest(runtime, monkeypatch) -> None:
+    """An unrelated snapshot change produces a failed result and leaves the edit for page 3."""
+    from fastapi.testclient import TestClient
+
+    from prompt_loop import history, result
+    def record():
+        runtime.snapshots.write_text(json.dumps({"case": "draft", "prompt": "Unrelated change"}) + "\n")
+    monkeypatch.setattr(history, "record_snapshots", record)
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert row["kind"] == "retested" and row["verdict"] == "failed" and row["cause"] == "snapshot check"
+    assert len(runtime.calls) == 3 and len(runtime.comparison_calls) == 1
+    runtime.gate.assert_not_called()
+    client = TestClient(result.create_app(row, history_path=runtime.history, root=runtime.root, token="token"))
+    page = client.get("/token/").text
+    assert "Verdict: failed. A prompt snapshot changed beyond the edit, so the retest stopped before answering again." in page
+    assert 'value="reject"' in page and 'value="accept"' not in page and 'value="keep"' not in page
+
+
+def test_gate_environment_matches_shell_without_outer_make_settings(runtime, monkeypatch) -> None:
+    """The gate keeps shell values and removes loaded dotenv values and the outer Make settings."""
+    import os
+    monkeypatch.setenv("DOTENV_ONLY", "from local file")
+    monkeypatch.setenv("SHELL_ONLY", "keep me")
+    removed = {"DOTENV_ONLY", "CONFIRM", "EMBEDDINGS", "VECTOR_STORE", "MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
+    for name in removed - {"DOTENV_ONLY"}:
+        monkeypatch.setenv(name, "outer retest")
+    monkeypatch.setattr(retest, "load_local_env", lambda: {"DOTENV_ONLY"})
+    expected = {key: value for key, value in os.environ.items() if key not in removed}
+    assert retest.main(["--confirm", "1"]) == 0
+    actual = runtime.gate.call_args.kwargs.get("env")
+    assert actual is not None
+    assert set(actual) == set(expected)
+    assert all(actual[key] == value for key, value in expected.items())
+
+
+def test_deferred_reason_uses_only_error_type(runtime, monkeypatch, capsys) -> None:
+    """History keeps the error type, while the terminal can explain its message."""
+    from prompt_loop import history
+    monkeypatch.setattr(history, "record_snapshots", Mock(side_effect=OSError("message for the terminal")))
+    assert retest.main(["--confirm", "1"]) == 1
+    assert history.check_chain(runtime.history)[-1]["reason"] == "OSError"
+    assert "message for the terminal" in capsys.readouterr().out
+
+
+def test_recheck_needs_no_groups_file(runtime) -> None:
+    """The recorded edit carries everything the retest's second edit check needs."""
+    for path in (runtime.root / "evals/results/loop").glob("*-groups.json"):
+        path.unlink()
+    assert retest.main([]) == 0
+    runtime.factory.assert_not_called()
+
+
+@pytest.mark.parametrize("ungraded", [False, True])
+def test_retest_writers_print_no_standalone_retry_advice(runtime, capsys, ungraded) -> None:
+    """A retest must not tell the person to grade a different answer file with loop-judge."""
+    runtime.mode["ungraded"] = ungraded
+    assert retest.main(["--confirm", "1"]) == 0
+    output = capsys.readouterr().out
+    assert "run make loop-judge CONFIRM=1 again" not in output
+    assert "check the judge settings with make loop-check" not in output
+
+
+def test_retest_prints_requested_stage_lines_once(runtime, capsys) -> None:
+    """Progress describes the work in the person's terms and retains its order."""
+    runtime.mode["twice"] = True
+    assert retest.main(["--confirm", "1"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    expected = ["Before the edit: answering the targets and held-out questions.",
+                "Before the edit: the judge grades those answers.", "Before the edit: answering the 53.",
+                "Applying the edit.", "Recording the prompt snapshots, and checking that only the edit changed them.",
+                "Running make check with the edit applied.",
+                "After the edit: answering the targets and held-out questions.", "After the edit: the judge grades those answers.",
+                "After the edit: answering the 53.",
+                "After the edit: answering again the questions of the 53 that started failing."]
+    assert [line for line in lines if line in expected] == expected
+
+
+def test_failed_gate_saves_output_and_prints_one_verdict(runtime, capsys) -> None:
+    """A failed gate retains its terminal output and prints the failed verdict once."""
+    from prompt_loop import history
+    runtime.mode["gate"] = 1
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert (Path(row["folder"]) / "make-check.txt").is_file()
+    assert capsys.readouterr().out.count("Verdict: failed.") == 1
+
+
+def test_retest_loads_corpus_only_for_first_answer_run(runtime, monkeypatch) -> None:
+    """Repeated answers, the comparison questions and retries all reuse the first corpus load."""
+    from deploydesk.offline import eval as evaluation
+    from prompt_loop import answer
+    flags = []
+    original_answers, original_comparison = answer.run_adjudication, evaluation.run_evaluations
+    def answers(*args, **kwargs):
+        flags.append(kwargs.get("load_corpus_before_run", True))
+        return original_answers(*args, **kwargs)
+    def comparison(*args, **kwargs):
+        flags.append(kwargs.get("load_corpus_before_run", True))
+        return original_comparison(*args, **kwargs)
+    monkeypatch.setattr(answer, "run_adjudication", answers)
+    monkeypatch.setattr(evaluation, "run_evaluations", comparison)
+    runtime.mode["twice"] = True
+    assert retest.main(["--confirm", "1"]) == 0
+    assert flags == [True, False, False, False, False, False, False, False, False]
+
+
+@pytest.mark.parametrize("cutoff_in_53", [False, True])
+def test_comparison_cutoffs_exclude_second_answers(runtime, monkeypatch, cutoff_in_53) -> None:
+    """Before and after count the same 53 answers, while retry costs still count separately."""
+    from deploydesk.offline import eval as evaluation
+    from prompt_loop import history
+    original = evaluation.run_evaluations
+    def run(cases, **kwargs):
+        report = original(cases, **kwargs)
+        applied = runtime.edit["new_text"] in (runtime.prompts / runtime.edit["file"]).read_text()
+        if len(cases) == 1 or (applied and cutoff_in_53):
+            report.records[0]["trace"]["model_calls"]["draft"]["expanded_reply_calls"] = 1
+            report.records[0]["trace"]["escalation_reason"] = "answer_truncated"
+        return report
+    monkeypatch.setattr(evaluation, "run_evaluations", run)
+    runtime.mode["twice"] = True
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert row["cutoffs"]["comparison_before"] == {"first": 0, "twice": 0}
+    assert row["cutoffs"]["comparison_after"] == {"first": int(cutoff_in_53), "twice": int(cutoff_in_53)}
+    assert row["cost"]["comparison_retry"] > 0
+    retry = retest.read_rows(Path(row["folder"]) / "comparison-retry.jsonl")
+    assert retry[0]["trace"]["model_calls"]["draft"]["expanded_reply_calls"] == 1
+
+
+def test_shared_loop_names_are_public() -> None:
+    """Modules call named public functions and question records, without test-only re-exports."""
+    from deploydesk.offline import eval as evaluation
+    from prompt_loop import history, judge, review
+    assert hasattr(evaluation, "live_eval_configuration")
+    assert hasattr(evaluation, "AdjudicationCase")
+    assert hasattr(history, "history_lock")
+    assert hasattr(review, "proposal_changes")
+    assert hasattr(judge, "newest_file")
+    assert not any(hasattr(review, name) for name in ("webbrowser", "uvicorn", "secrets"))
+
+
+def test_edit_meeting_all_three_rules_passes(runtime) -> None:
+    """The full retest saves a passed result after measuring both sides with stand-in models."""
+    from prompt_loop import history
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert row["kind"] == "retested" and row["verdict"] == "passed"
+    assert row["rules"] == {"1": True, "2": True, "3": True}
+    assert len(runtime.calls) == 6 and len(runtime.comparison_calls) == 2
+
+
+def test_edit_failing_a_passing_question_twice_is_rejected(runtime) -> None:
+    """Rule 3 rejects an edit on page 3 and restores the before-run prompt and snapshot bytes."""
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from prompt_loop import history, result
+    prompt = runtime.prompts / runtime.edit["file"]
+    original = prompt.read_bytes(), runtime.snapshots.read_bytes()
+    runtime.mode["twice"] = True
+    assert retest.main(["--confirm", "1"]) == 0
+    row = history.check_chain(runtime.history)[-1]
+    assert row["verdict"] == "failed" and row["rules"] == {"1": True, "2": True, "3": False}
+    folder = Path(row["folder"])
+    client = TestClient(result.create_app(row, history_path=runtime.history, root=runtime.root, token="token"))
+    response = client.post("/token/choice", json={"value": "reject", "reason": "Rule 3 broke.",
+                           "summary_sha256": hashlib.sha256((folder / "summary.json").read_bytes()).hexdigest()})
+    assert response.status_code == 200
+    assert history.check_chain(runtime.history)[-1]["kind"] == "rejected"
+    assert (prompt.read_bytes(), runtime.snapshots.read_bytes()) == original
+
+
+def test_gate_streams_output_to_terminal_and_file(runtime, monkeypatch, capsys) -> None:
+    """The gate process receives the cleaned environment and saves the same output it displays."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    process = SimpleNamespace(stdout=iter(["first\n", "last\n"]), wait=Mock(return_value=1))
+    context = MagicMock()
+    context.__enter__.return_value = process
+    factory = Mock(return_value=context)
+    monkeypatch.setattr(retest.subprocess, "Popen", factory)
+    path = runtime.root / "gate.txt"
+    # why: The runtime replaces the gate; exercise the real implementation separately with a process stand-in.
+    real = runtime.gate_original
+    assert real(root=runtime.root, output_path=path, env={"SHELL_ONLY": "keep"}) == 1
+    assert factory.call_args.kwargs["env"] == {"SHELL_ONLY": "keep"}
+    assert path.read_text() == capsys.readouterr().out == "first\nlast\n"
+
+
+def test_edit_kept_for_later_is_picked_again_and_keeps_its_retested_row(runtime, capsys) -> None:
+    """Keeping an unreproduced edit restores its files and preserves its result while allowing another retest."""
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from prompt_loop import history, result
+    prompt = runtime.prompts / runtime.edit["file"]
+    original = prompt.read_bytes(), runtime.snapshots.read_bytes()
+    runtime.mode["no_reproduce"] = True
+    assert retest.main(["--confirm", "1"]) == 0
+    rows = history.check_chain(runtime.history)
+    retested = rows[-1]
+    assert retested["kind"] == "retested" and retested["verdict"] is None
+    assert retested["reproduced"] == 0 and not retested["ungraded"]
+    history_before_keep = runtime.history.read_bytes()
+    folder = Path(retested["folder"])
+    client = TestClient(result.create_app(retested, history_path=runtime.history, root=runtime.root, token="token"))
+    response = client.post("/token/choice", json={"value": "keep", "reason": "Try this edit later.",
+                           "summary_sha256": hashlib.sha256((folder / "summary.json").read_bytes()).hexdigest()})
+    assert response.status_code == 200
+    rows = history.check_chain(runtime.history)
+    assert rows[-1]["kind"] == "deferred" and rows[-1]["change_id"] == runtime.edit["change_id"]
+    assert [row for row in rows if row["kind"] == "retested"] == [retested]
+    assert runtime.history.read_bytes().startswith(history_before_keep)
+    assert (prompt.read_bytes(), runtime.snapshots.read_bytes()) == original
+    approved = retest.approved_edit(rows)
+    assert approved is not None
+    assert approved["change_id"] == runtime.edit["change_id"]
+    capsys.readouterr()
+    assert retest.main([]) == 0
+    assert "Edit to retest: change-0001, answer_draft.txt." in capsys.readouterr().out.splitlines()

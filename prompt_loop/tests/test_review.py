@@ -20,7 +20,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from deploydesk.schema import SavedAnswer
-from prompt_loop import group, history
+from prompt_loop import group, history, review_server
 from prompt_loop.tests._commands import ROOT, _make
 
 SOURCE_CHANGED = "The answers or judge file is missing or has changed since grouping; run make loop-judge CONFIRM=1 again."
@@ -273,8 +273,8 @@ def test_changed_source_refuses_before_serving(review_module, files: SimpleNames
     getattr(files, source).write_bytes(getattr(files, source).read_bytes() + b"\n")
     browser = Mock()
     runner = Mock()
-    monkeypatch.setattr(review_module.webbrowser, "open", browser)
-    monkeypatch.setattr(review_module.uvicorn, "Server", runner)
+    monkeypatch.setattr(review_server.webbrowser, "open", browser)
+    monkeypatch.setattr(review_server.uvicorn, "Server", runner)
     capsys.readouterr()
     assert review_module.main(["--results", str(files.directory), "--history", str(files.history_path)]) == 1
     assert capsys.readouterr().out.strip() == SOURCE_CHANGED
@@ -288,7 +288,7 @@ def test_main_binds_loopback_prints_progress_and_stop_commands(review_module, fi
     """Print the address first, use a new 32-byte token, and print Git commands only after a saved choice."""
     capsys.readouterr()
     tokens = []
-    real_token = review_module.secrets.token_urlsafe
+    real_token = review_server.secrets.token_urlsafe
 
     def token(size: int) -> str:
         assert size == 32
@@ -296,7 +296,7 @@ def test_main_binds_loopback_prints_progress_and_stop_commands(review_module, fi
         tokens.append(value)
         return value
 
-    monkeypatch.setattr(review_module.secrets, "token_urlsafe", token)
+    monkeypatch.setattr(review_server.secrets, "token_urlsafe", token)
     def open_browser(address: str) -> bool:
         port = int(address.split(":")[2].split("/")[0])
         with socket.create_connection(("127.0.0.1", port), timeout=1):
@@ -304,7 +304,7 @@ def test_main_binds_loopback_prints_progress_and_stop_commands(review_module, fi
         return False
 
     browser = Mock(side_effect=open_browser)
-    monkeypatch.setattr(review_module.webbrowser, "open", browser)
+    monkeypatch.setattr(review_server.webbrowser, "open", browser)
 
     def run(server, sockets) -> None:
         assert server.config.host == "127.0.0.1"
@@ -319,7 +319,7 @@ def test_main_binds_loopback_prints_progress_and_stop_commands(review_module, fi
             assert response.status_code == 200
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(review_module.uvicorn.Server, "run", run)
+    monkeypatch.setattr(review_server.uvicorn.Server, "run", run)
     assert review_module.main(["--results", str(files.directory), "--history", str(files.history_path)]) == 0
     output = capsys.readouterr().out.splitlines()
     if save:
@@ -335,8 +335,8 @@ def test_review_groups_before_serving_when_missing(review_module, files: SimpleN
     """Reuse grouping and print its summary before the three server lines."""
     files.groups_path.unlink()
     capsys.readouterr()
-    monkeypatch.setattr(review_module.webbrowser, "open", lambda _: True)
-    monkeypatch.setattr(review_module.uvicorn.Server, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(review_server.webbrowser, "open", lambda _: True)
+    monkeypatch.setattr(review_server.uvicorn.Server, "run", lambda *args, **kwargs: None)
     assert review_module.main(["--results", str(files.directory), "--history", str(files.history_path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert files.groups_path.exists()
@@ -487,11 +487,11 @@ def test_no_judge_names_next_command(review_module, files: SimpleNamespace, caps
 def test_browser_open_failure_keeps_printed_address(review_module, files: SimpleNamespace, error: str,
                                                    monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     """Browser failures leave the local server usable; Ctrl+C still prints the no-choices line."""
-    exception = {"browser": review_module.webbrowser.Error("No browser"),
+    exception = {"browser": review_server.webbrowser.Error("No browser"),
                  "os": OSError("Cannot launch"), "interrupt": KeyboardInterrupt()}[error]
-    monkeypatch.setattr(review_module.webbrowser, "open", Mock(side_effect=exception))
+    monkeypatch.setattr(review_server.webbrowser, "open", Mock(side_effect=exception))
     runner = Mock()
-    monkeypatch.setattr(review_module.uvicorn.Server, "run", runner)
+    monkeypatch.setattr(review_server.uvicorn.Server, "run", runner)
     capsys.readouterr()
     assert review_module.main(["--results", str(files.directory), "--history", str(files.history_path)]) == 0
     lines = capsys.readouterr().out.splitlines()
@@ -504,7 +504,7 @@ def test_main_restart_changes_token_and_reports_saved_progress(review_module, fi
                                                               monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     """Two actual starts produce distinct tokens and resume the first start's saved answer."""
     browser = Mock(return_value=True)
-    monkeypatch.setattr(review_module.webbrowser, "open", browser)
+    monkeypatch.setattr(review_server.webbrowser, "open", browser)
     tokens = []
 
     def run(server, sockets) -> None:
@@ -517,7 +517,7 @@ def test_main_restart_changes_token_and_reports_saved_progress(review_module, fi
                     groups_sha256=_fields(files)["groups_sha256"])).status_code == 200
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(review_module.uvicorn.Server, "run", run)
+    monkeypatch.setattr(review_server.uvicorn.Server, "run", run)
     capsys.readouterr()
     for _ in range(2):
         assert review_module.main(["--results", str(files.directory), "--history", str(files.history_path)]) == 0
@@ -766,4 +766,35 @@ def test_edit_cards_follow_numeric_change_order(review_module) -> None:
     """Change numbers stay in increasing order after ids grow beyond four digits."""
     rows = [dict(kind="suggested", change_id=f"change-{number}") for number in (10000, 9999)]
     proposals = {"group": dict(status="proposed", change_ids=[row["change_id"] for row in rows])}
-    assert [row["change_id"] for row in review_module._proposal_changes(proposals, rows)] == ["change-9999", "change-10000"]
+    assert [row["change_id"] for row in review_module.proposal_changes(proposals, rows)] == ["change-9999", "change-10000"]
+
+
+def test_page_two_locks_after_applied_and_unlocks_after_deferred(review_module, fix_files) -> None:
+    """An applied edit cannot change on page 2; deferring it makes the saved approval editable again."""
+    files = fix_files
+    client = _client(review_module, files)
+    assert _fix(client, files, approved=True).status_code == 200
+    edit = next(row for row in history.check_chain(files.history_path) if row["kind"] == "suggested")
+    history.append_row("applied", history_path=files.history_path,
+                       **{key: edit[key] for key in ("change_id", "file", "old_text", "new_text")})
+    before = files.history_path.read_bytes()
+    assert _fix(client, files).json() == {"error": review_module.FIX_LOCK}
+    page = client.get("/test-token/edits").text
+    assert review_module.FIX_LOCK.replace("'", "&#x27;") in page
+    assert 'value="true" checked disabled' in page
+    assert files.history_path.read_bytes() == before
+    history.append_row("deferred", history_path=files.history_path, change_id=files.change_id, reason="Try later.")
+    assert ' disabled' not in client.get("/test-token/edits").text
+    assert _fix(client, files).status_code == 200
+
+
+def test_deferred_choice_can_change_more_than_once(review_module, fix_files) -> None:
+    """After deferring, page 2 stays editable across later fix decisions until another application."""
+    files = fix_files
+    client = _client(review_module, files)
+    edit = next(row for row in history.check_chain(files.history_path) if row["kind"] == "suggested")
+    history.append_row("applied", history_path=files.history_path,
+                       **{key: edit[key] for key in ("change_id", "file", "old_text", "new_text")})
+    history.append_row("deferred", history_path=files.history_path, change_id=files.change_id, reason="Try later.")
+    assert _fix(client, files, approved=True).status_code == 200
+    assert _fix(client, files, approved=False).status_code == 200

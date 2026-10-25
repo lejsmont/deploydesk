@@ -305,7 +305,7 @@ class EvalRunDetails(BaseModel):
     load_record: IndexLoadRecord | None = None
 
 
-class _AdjudicationCase(BaseModel):
+class AdjudicationCase(BaseModel):
     """Question and authoring tag only; reject gold labels and other extra fields."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -415,7 +415,7 @@ def _save_interrupted_run(
     return 1
 
 
-def load_adjudication_cases(dataset_path: Path) -> list[_AdjudicationCase]:
+def load_adjudication_cases(dataset_path: Path) -> list[AdjudicationCase]:
     """Load a question set whose rows hold only ``id``, ``question`` and ``defect_class``.
 
     ``--adjudicate`` and the prompt loop's commands read these question sets, which have no
@@ -443,11 +443,11 @@ def load_adjudication_cases(dataset_path: Path) -> list[_AdjudicationCase]:
             raise ValueError(f"invalid adjudication JSON at {dataset_path}:{line_number}") from exc
     if not rows:
         raise ValueError(f"empty adjudication dataset at {dataset_path}")
-    cases: list[_AdjudicationCase] = []
+    cases: list[AdjudicationCase] = []
     seen_ids: set[str] = set()
     for line_number, row in rows:
         try:
-            case = _AdjudicationCase.model_validate(row)
+            case = AdjudicationCase.model_validate(row)
         except ValidationError as exc:
             raise ValueError(f"invalid adjudication case at {dataset_path}:{line_number}") from exc
         if case.id in seen_ids:
@@ -458,7 +458,7 @@ def load_adjudication_cases(dataset_path: Path) -> list[_AdjudicationCase]:
 
 
 def run_adjudication(
-    cases: Sequence[_AdjudicationCase],
+    cases: Sequence[AdjudicationCase],
     *,
     dataset_path: Path,
     chroma_dir: Path,
@@ -485,7 +485,7 @@ def run_adjudication(
         OSError: If loading the corpus or reading prompt files fails.
     """
 
-    configuration = _live_eval_configuration()
+    configuration = live_eval_configuration()
     logger.info(
         "adjudication_started",
         extra={"dataset": _display_path(dataset_path), "provider": configuration.provider,
@@ -499,7 +499,7 @@ def run_adjudication(
         _validate_loaded_index_configuration(details)
     client = build_llm_client(configuration.settings)
     usage_reader = _live_usage_reader(client)
-    def produce_result(case: _AdjudicationCase) -> SavedAnswer:
+    def produce_result(case: AdjudicationCase) -> SavedAnswer:
         """Retain one answer's evidence and usage after the product path completes."""
         started = perf_counter()
         before = usage_reader()
@@ -738,7 +738,7 @@ def run_evaluations(
     if unknown_runners:
         raise ValueError(f"unknown eval runner(s): {', '.join(unknown_runners)}")
 
-    live_configuration = _live_eval_configuration() if LIVE_RUNNER in runners else None
+    live_configuration = live_eval_configuration() if LIVE_RUNNER in runners else None
     if live_configuration is not None:
         logger.info(
             "live_eval_started",
@@ -2006,7 +2006,7 @@ def _live_usage_lines(metrics: Sequence[EvalMetrics]) -> list[str]:
     return lines
 
 
-def _live_eval_configuration() -> LiveEvalConfiguration:
+def live_eval_configuration() -> LiveEvalConfiguration:
     load_local_env()
     # why: Hash embeddings are a stand-in, not valid evidence for the live-model row.
     if configured_embedding_mode() != "local":

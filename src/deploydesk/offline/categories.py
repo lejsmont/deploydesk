@@ -366,15 +366,41 @@ def _handoff(row: _RunRow, decision: _Judgment, path: Path) -> bool:
     return row.needs_escalation
 
 
+def answer_keys_judged_wrong(
+    *, adjudications_dir: Path = DEFAULT_ADJUDICATIONS,
+    comparison_path: Path = DEFAULT_DATASETS / "comparison_53.jsonl",
+) -> set[str]:
+    """Return the questions of the 53 whose answer key a person judged wrong.
+
+    The key says DeployDesk should answer, but the person found the answer supported and a handoff
+    necessary. This reads only ``comparison_53.jsonl`` and the decision files, not the saved runs
+    Git ignores, so it works in a fresh checkout.
+
+    Raises:
+        ValueError: A question or decision row is invalid.
+    """
+    questions = [_Question.model_validate(row) for row in _json_rows(comparison_path.read_bytes(), comparison_path)]
+    comparison = {question.id: question for question in questions}
+    wrong: set[str] = set()
+    for path in sorted(adjudications_dir.glob("*.jsonl")):
+        for raw in _json_rows(path.read_bytes(), path):
+            decision = _Judgment.model_validate(raw)
+            question = comparison.get(decision.case_id)
+            if (question is not None and question.expects_escalation is False
+                    and decision.claims_supported == "supported"
+                    and decision.escalation_necessary == "necessary"):
+                wrong.add(decision.case_id)
+    return wrong
+
+
 def _readings(
     saved: list[_SavedRun], adjudications_dir: Path, comparison: list[_Question], fresh_ids: set[str],
-) -> tuple[list[Reading], set[str]]:
+) -> list[Reading]:
     # why: Identical copies share one hash, so judgments attach to the copy whose name sorts last.
     by_hash = {run.sha256: run for run in saved}
     expected_handoff = {question.id: question.expects_escalation for question in comparison}
     known = expected_handoff.keys() | fresh_ids
     readings: dict[Path, Reading] = {}
-    key_wrong: set[str] = set()
     seen: set[tuple[str, int]] = set()
     for path in sorted(adjudications_dir.glob("*.jsonl")):
         for raw in _json_rows(path.read_bytes(), path):
@@ -401,10 +427,6 @@ def _readings(
                 raise ValueError(f"{path}: {case_id}: repeated judgment for the same run")
             seen.add(identity)
             if case_id in expected_handoff:
-                if (decision.claims_supported == "supported"
-                        and decision.escalation_necessary == "necessary"
-                        and expected_handoff[case_id] is False):
-                    key_wrong.add(case_id)
                 continue
             reading = readings.setdefault(run.path, Reading(run.path))
             # why: Claim support and handoff must describe the same saved draft.
@@ -420,7 +442,7 @@ def _readings(
                     reading.correct_handoff.add(case_id)
                 else:
                     reading.wrong_handoff.add(case_id)
-    return sorted(readings.values(), key=lambda reading: reading.path.name), key_wrong
+    return sorted(readings.values(), key=lambda reading: reading.path.name)
 
 
 def category_report(
@@ -451,7 +473,9 @@ def category_report(
     newest = next((run for run in used if run.path.resolve() == newest_run.resolve()), None)
     if newest is None:
         raise ValueError(f"{newest_run}: newest run must be a complete product_live comparison run")
-    readings, key_wrong = _readings(saved, adjudications_dir, comparison, fresh_ids)
+    readings = _readings(saved, adjudications_dir, comparison, fresh_ids)
+    key_wrong = answer_keys_judged_wrong(adjudications_dir=adjudications_dir,
+                                         comparison_path=datasets_dir / "comparison_53.jsonl")
     failed_any = set().union(*(_failed(run) for run in used)) - key_wrong
     report = CategoryReport(categories, {tag.id: tag for tag in tags}, comparison_ids,
                             fresh_ids, failed_any, _failed(newest) - key_wrong,

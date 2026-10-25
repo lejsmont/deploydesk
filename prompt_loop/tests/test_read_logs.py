@@ -16,7 +16,7 @@ import pytest
 from deploydesk.offline.judge import judge_saved_answer
 from deploydesk.offline.review_sheet import _case
 from deploydesk.schema import SavedAnswer
-from prompt_loop.judge import _newest_file, load_answers
+from prompt_loop.judge import load_answers, newest_file
 from prompt_loop.tests._commands import _make
 from prompt_loop.tests.test_judge import StandInJudge
 
@@ -45,7 +45,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
 def _saved(runtime: SimpleNamespace) -> list[SavedAnswer]:
     """Use the judge's file selection and reader, including its input checks."""
-    return load_answers(_newest_file(runtime.directory, "answers").read_bytes())
+    return load_answers(newest_file(runtime.directory, "answers").read_bytes())
 
 
 def test_text_on_capture_saves_every_logged_field(runtime: SimpleNamespace, capsys) -> None:
@@ -81,7 +81,7 @@ def test_text_on_capture_saves_every_logged_field(runtime: SimpleNamespace, caps
             assert getattr(saved, field) == original[field]
     assert [answer.answer_model for answer in answers[:3]] == ["claude-sonnet-5-5"] * 3
     assert all(answer.question.strip() for answer in answers)
-    path = _newest_file(runtime.directory, "answers")
+    path = newest_file(runtime.directory, "answers")
     assert path.name.endswith("-log-docker-answers.jsonl")
     lines = capsys.readouterr().out.splitlines()
     assert lines == ["Answers saved: 3.", f"Results: {path}",
@@ -120,7 +120,7 @@ def test_text_off_capture_counts_missing_evidence(runtime: SimpleNamespace, caps
     if mixed:
         assert len(_saved(runtime)) == 3
         assert lines == [
-            "Answers saved: 3.", f"Results: {_newest_file(runtime.directory, 'answers')}",
+            "Answers saved: 3.", f"Results: {newest_file(runtime.directory, 'answers')}",
             "Skipped lines: without evidence 1, failed look-up join 0, answer review on 0, "
             "blank question 1, unreadable 0. Repeated request ids dropped: 0.",
         ]
@@ -248,7 +248,7 @@ def test_cloudrun_command_filter_and_revision(runtime: SimpleNamespace, revision
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False,
     )
     assert [answer.service_revision for answer in _saved(runtime)] == [revision or ""] * 3
-    assert _newest_file(runtime.directory, "answers").name.endswith("-log-cloudrun-answers.jsonl")
+    assert newest_file(runtime.directory, "answers").name.endswith("-log-cloudrun-answers.jsonl")
 
 
 @pytest.mark.parametrize("arguments,fix", [
@@ -477,7 +477,7 @@ def test_non_object_cloudrun_labels_keep_valid_neighbor(runtime: SimpleNamespace
     assert runtime.module.main(["--source", "cloudrun", "--since", "2026-10-21"]) == 0
     assert [saved.case_id for saved in _saved(runtime)] == ["log-" + second["request_id"]]
     assert capsys.readouterr().out.splitlines() == [
-        "Answers saved: 1.", f"Results: {_newest_file(runtime.directory, 'answers')}",
+        "Answers saved: 1.", f"Results: {newest_file(runtime.directory, 'answers')}",
         "Skipped lines: without evidence 0, failed look-up join 0, answer review on 0, "
         "blank question 0, unreadable 1. Repeated request ids dropped: 0.",
     ]

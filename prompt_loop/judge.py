@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -13,7 +14,12 @@ from pydantic import ValidationError
 
 from deploydesk.config import project_root_from
 from deploydesk.llm import build_llm_client
-from deploydesk.offline.judge import judge_configuration, judge_failure_kinds, judge_saved_answer
+from deploydesk.offline.judge import (
+    JudgeConfiguration,
+    judge_configuration,
+    judge_failure_kinds,
+    judge_saved_answer,
+)
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import SavedAnswer
 
@@ -29,7 +35,17 @@ ESTIMATED_INPUT_TOKENS = 3906
 ESTIMATED_OUTPUT_TOKENS = 670
 
 
-def _newest_file(directory: Path, suffix: str) -> Path:
+@dataclass(frozen=True)
+class JudgmentWriteResult:
+    """Counts and failure details from grading answers; the command prints its own advice."""
+
+    completed: int
+    failed: int
+    failures: list[str]
+
+
+def newest_file(directory: Path, suffix: str) -> Path:
+    """Return the newest timestamped file with this suffix; raise ValueError if none exists."""
     paths = sorted(path for path in directory.glob(f"*-{suffix}.jsonl") if path.is_file())
     if not paths:
         raise ValueError(f"No {suffix} file in {directory}; run make loop-{'answer' if suffix == 'answers' else 'judge'} first.")
@@ -48,7 +64,7 @@ def newest_judge_file(directory: Path = DEFAULT_RESULTS_DIR) -> Path:
     Raises:
         ValueError: If the folder contains no judge file.
     """
-    return _newest_file(directory, "judge")
+    return newest_file(directory, "judge")
 
 
 def load_answers(data: bytes) -> list[SavedAnswer]:
@@ -82,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--confirm", default="")
     args = parser.parse_args(argv)
     try:
-        source = _newest_file(DEFAULT_RESULTS_DIR, "answers")
+        source = newest_file(DEFAULT_RESULTS_DIR, "answers")
     except ValueError:
         print("No saved answers in evals/results/loop/. Run make loop-answer first.")
         return 1
@@ -110,10 +126,30 @@ def main(argv: list[str] | None = None) -> int:
     if args.confirm != "1":
         print("No verdicts requested. Run with CONFIRM=1 to call the judge.")
         return 0
-    digest = hashlib.sha256(data).hexdigest()
-    judge_prompt_version = prompt_version(file_names=("judge.txt", "judge_repair.txt"))
     timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H%M%S.%fZ")
     path = DEFAULT_RESULTS_DIR / f"{timestamp}-judge.jsonl"
+    result = write_judgments(source, path=path, configuration=configuration)
+    print(f"The judge failed {len(result.failures)} of {len(answers)} answers: {', '.join(result.failures)}."
+          if result.failures else f"The judge failed none of the {len(answers)} answers.")
+    if result.completed and result.failed:
+        print(f"Judge results: {path}. {result.failed} of {len(answers)} answers have no verdict; "
+              "run make loop-judge CONFIRM=1 again.")
+    else:
+        print(f"Judge results: {path}" if result.completed else "No usable judge verdicts; check the judge settings with make loop-check.")
+    return int(bool(result.failed))
+
+
+def write_judgments(source: Path, *, path: Path, configuration: JudgeConfiguration) -> JudgmentWriteResult:
+    """Grade every answer in ``source``, and save the verdicts in the new file ``path``.
+
+    Returns counts of completed and ungraded answers, and the failures for the command to print. After an error, the verdicts already
+    saved stay, and a file with none is removed. The caller creates the folder. Unexpected errors
+    keep their traceback.
+    """
+    data = source.read_bytes()
+    answers = load_answers(data)
+    digest = hashlib.sha256(data).hexdigest()
+    judge_prompt_version = prompt_version(file_names=("judge.txt", "judge_repair.txt"))
     completed = 0
     failed = 0
     failures: list[str] = []
@@ -145,14 +181,7 @@ def main(argv: list[str] | None = None) -> int:
                 path.unlink(missing_ok=True)
     logger.info("loop_judge_saved", extra={"results_path": str(path), "completed_cases": completed,
                                           "failed_cases": failed, "artifact_sha256": digest})
-    print(f"The judge failed {len(failures)} of {len(answers)} answers: {', '.join(failures)}."
-          if failures else f"The judge failed none of the {len(answers)} answers.")
-    if completed and failed:
-        print(f"Judge results: {path}. {failed} of {len(answers)} answers have no verdict; "
-              "run make loop-judge CONFIRM=1 again.")
-    else:
-        print(f"Judge results: {path}" if completed else "No usable judge verdicts; check the judge settings with make loop-check.")
-    return int(bool(failed))
+    return JudgmentWriteResult(completed, failed, failures)
 
 
 if __name__ == "__main__":

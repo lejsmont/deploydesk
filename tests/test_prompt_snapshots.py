@@ -60,6 +60,18 @@ CALL_SITES: dict[tuple[str, str, str], tuple[int, frozenset[str]]] = {
 }
 
 
+# why: Retests reuse these paid paths. A new caller must name the prompts it can send too.
+LOOP_CALL_SITES = {
+    ("prompt_loop/answer.py", "main", "write_answers"): frozenset({"answer.draft", "answer.repair"}),
+    ("prompt_loop/answer.py", "write_answers", "run_adjudication"): frozenset({"answer.draft", "answer.repair"}),
+    ("prompt_loop/judge.py", "main", "write_judgments"): frozenset({"judge", "judge.repair"}),
+    ("prompt_loop/judge.py", "write_judgments", "judge_saved_answer"): frozenset({"judge", "judge.repair"}),
+    ("prompt_loop/retest.py", "_graded", "answer.write_answers"): frozenset({"answer.draft", "answer.repair"}),
+    ("prompt_loop/retest.py", "_graded", "judge.write_judgments"): frozenset({"judge", "judge.repair"}),
+    ("prompt_loop/retest.py", "_scored", "evaluation.run_evaluations"): frozenset({"answer.draft", "answer.repair"}),
+}
+
+
 def _production_sources(root: Path) -> Iterator[tuple[Path, ast.Module]]:
     """Read production Python syntax from the agent and offline loop packages."""
 
@@ -235,3 +247,20 @@ def test_one_changed_prompt_character_fails_snapshot_check(monkeypatch: pytest.M
     monkeypatch.setattr(answer, "_build_prompt", changed_prompt)
     with pytest.raises(AssertionError):
         _assert_saved_prompts_match(serialized_prompt_cases())
+
+
+def test_loop_model_call_paths_have_recorded_builders() -> None:
+    """Include the retest's reused paid entry points in the prompt inventory."""
+    names = {"write_answers", "run_adjudication", "write_judgments", "judge_saved_answer", "run_evaluations"}
+    found = set()
+    for path, tree in _production_sources(ROOT):
+        if path.parts[0] != "prompt_loop":
+            continue
+        for function in ast.walk(tree):
+            if not isinstance(function, ast.FunctionDef):
+                continue
+            for call in ast.walk(function):
+                if isinstance(call, ast.Call) and ast.unparse(call.func).split(".")[-1] in names:
+                    found.add((str(path), function.name, ast.unparse(call.func)))
+    assert found == set(LOOP_CALL_SITES)
+    assert all(builders <= ALL_BUILDERS for builders in LOOP_CALL_SITES.values())

@@ -571,3 +571,22 @@ def test_reason_replacements_do_not_remap_inserted_ids() -> None:
     reply.edits[0].reason = "Compare q1 and q2."
     mapped = propose._map_reply(reply, {"q1": "question-q2", "q2": "second-question"})
     assert mapped.edits[0].reason == "Compare question-q2 and second-question."
+
+
+def test_retested_held_out_ids_never_reach_proposer_prompt(files, monkeypatch) -> None:
+    """The proposer ignores retest evidence and its held-out ids, while retaining a reject reason."""
+    row = history.append_row("suggested", history_path=files.history_path, file="answer_draft.txt",
+                             old_text="You are", new_text="You remain", reason="Earlier edit.", targets=[files.answers[0].case_id])
+    history.apply_edit(row["file"], row["old_text"], row["new_text"], change_id=row["change_id"],
+                       history_path=files.history_path, prompt_dir=files.prompts)
+    history.append_row("retested", history_path=files.history_path, change_id=row["change_id"], verdict="failed",
+                       rules={"1": True, "2": False, "3": True}, targets={}, held_out={"secret-held-out-id": {"before": 3, "after": 0}},
+                       comparison={}, cutoffs={}, files={}, cost={}, base_commit="base", folder="folder",
+                       answer_provider="anthropic", answer_model="answer", judge_provider="anthropic", judge_model="judge",
+                       prompt_version_before="before", prompt_version_after="after", judge_prompt_version="judge-v")
+    history.undo_edit(row["change_id"], "rejected", history_path=files.history_path,
+                      prompt_dir=files.prompts, reason="Please narrow the edit.")
+    result, client, _ = _run(files, monkeypatch, _reply())
+    assert result == 0
+    assert "Please narrow the edit." in client.prompts[0]
+    assert "secret-held-out-id" not in client.prompts[0]

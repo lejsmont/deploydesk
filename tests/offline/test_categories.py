@@ -681,3 +681,14 @@ def test_make_targets_quote_inputs_and_keep_report_stdout_clean() -> None:
     result = subprocess.run(["make", "--no-print-directory", "-n", "category-rates"],
                             cwd=ROOT, check=True, text=True, capture_output=True)
     assert f'-m src.categories rates --newest-run "{default_run}"' in result.stdout
+
+
+def test_answer_keys_judged_wrong_needs_no_saved_runs(evidence: _Files) -> None:
+    """Answer-key marks read the comparison questions and judgments even with an empty results folder."""
+    import shutil
+    before = categories.answer_keys_judged_wrong(adjudications_dir=evidence.judgments,
+                                                comparison_path=evidence.datasets / "comparison_53.jsonl")
+    shutil.rmtree(evidence.results)
+    evidence.results.mkdir()
+    assert categories.answer_keys_judged_wrong(adjudications_dir=evidence.judgments,
+                                               comparison_path=evidence.datasets / "comparison_53.jsonl") == before == {"policy"}

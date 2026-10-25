@@ -268,7 +268,11 @@ def test_append_assigns_ids_and_reuses_fix_decision_change(copies: tuple) -> Non
              real=True, judge_provider="anthropic", judge_model="judge", judge_prompt_version="v1")
         if kind == "problem_decision" else
         dict(change_id="change-0001", approved=False, reason="", proposals_file="proposals.jsonl",
-             proposals_sha256="hash") if kind == "fix_decision" else {}
+             proposals_sha256="hash") if kind == "fix_decision" else dict(
+            verdict=None, rules={}, targets={}, held_out={}, comparison={}, cutoffs={}, files={}, cost={},
+            base_commit="base", folder="folder", answer_provider="anthropic", answer_model="answer",
+            judge_provider="anthropic", judge_model="judge", prompt_version_before="before",
+            prompt_version_after="after", judge_prompt_version="judge-v")
     )) for kind in kinds]
     assert [row.get("change_id") for row in rows] == [
         "change-0001", "change-0002", None, "change-0001", "change-0003",
@@ -731,7 +735,7 @@ def test_child_lock_blocks_writer_until_release_and_preserves_chain(copies, writ
     source = (
         "import sys\nfrom pathlib import Path\nfrom prompt_loop import history\n"
         "path = Path(sys.argv[1])\n"
-        "with history._history_lock(path):\n"
+        "with history.history_lock(path):\n"
         "    print('holding lock', flush=True)\n"
         "    sys.stdin.readline()\n"
         "    history.append_row('deployed', history_path=path, commit='child', revision='child', change_ids=[])\n"
@@ -818,3 +822,30 @@ def test_display_path_normalizes_relative_spellings_for_saved_file_comparisons(t
     outside = tmp_path / "groups.json"
     monkeypatch.chdir(tmp_path)
     assert history.display_path(Path("./groups.json")) == history.display_path(outside) == str(outside)
+
+
+@pytest.mark.parametrize("kind", ["accepted", "rejected", "deferred"])
+def test_final_decision_reason_must_be_text(copies: tuple, kind: str) -> None:
+    """Final choices may omit a reason, but a supplied reason must contain text."""
+    path, _, _ = copies
+    before = path.read_bytes()
+    with pytest.raises(history.HistoryError, match="reason must be text"):
+        history.append_row(kind, history_path=path, reason=False)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("key", ["base_commit", "folder", "answer_provider", "answer_model", "judge_provider",
+                                  "judge_model", "prompt_version_before", "prompt_version_after", "judge_prompt_version",
+                                  "verdict", "rules", "targets", "held_out", "comparison", "cutoffs", "files", "cost"])
+def test_retested_row_requires_each_evidence_field(copies: tuple, key: str) -> None:
+    """A retest row cannot silently omit its models, counts, rule results, run identity or cost."""
+    path, _, _ = copies
+    fields = dict(verdict=None, rules={}, targets={}, held_out={}, comparison={}, cutoffs={}, files={}, cost={},
+                  base_commit="base", folder="folder", answer_provider="anthropic", answer_model="answer",
+                  judge_provider="anthropic", judge_model="judge", prompt_version_before="before",
+                  prompt_version_after="after", judge_prompt_version="judge-v")
+    del fields[key]
+    before = path.read_bytes()
+    with pytest.raises(history.HistoryError, match=key):
+        history.append_row("retested", history_path=path, **fields)
+    assert path.read_bytes() == before

@@ -588,13 +588,20 @@ The proof run in T13 is where that is checked rather than assumed.
       9. Anything else, including no saved answers: `make loop-answer`.
     - For a paid command, `make loop-next` names it without `CONFIRM=1` first, to print the cost, then with it.
   - Done when (each asserted):
-    - [ ] every snapshot row that changed differs only by the edit: putting the old text back in each changed rendered prompt gives the recorded row
-    - [ ] with stand-in models, a result that meets the rule is marked passed, and one that breaks rule 3 is marked failed. Each rule has its own test, and two of them use the names ADR-0043 gives.
-    - [ ] a retest where no target reproduces gives no verdict
-    - [ ] an edit kept for a later run is picked again by the next `make loop-retest`, and its earlier `retested` row stays
-    - [ ] the retest refuses to start with an unrelated change in the working tree
-    - [ ] after a reject, the prompt file and the snapshots are byte-identical to before the retest
-    - [ ] for each stage of the loop, a test sets up that state and `make loop-next` prints the right next command
+    - [x] every snapshot row that changed differs only by the edit: putting the old text back in each changed rendered prompt gives the recorded row
+      - Evidence: `prompt_loop/tests/test_retest.py::test_snapshot_check_reverses_only_the_exact_edit` and `test_snapshot_reversal_allows_deletion_and_unchanged_matching_text`. `test_snapshot_change_outside_edit_is_failed_retest` shows a row changed outside the edit giving the verdict "failed".
+    - [x] with stand-in models, a result that meets the rule is marked passed, and one that breaks rule 3 is marked failed. Each rule has its own test, and two of them use the names ADR-0043 gives.
+      - Evidence: `prompt_loop/tests/test_retest.py::test_edit_meeting_all_three_rules_passes` and `test_edit_failing_a_passing_question_twice_is_rejected` run the whole retest through `make loop-retest`'s code. The second goes on to reject on page 3. `test_rule_one_requires_more_than_half_fixed` and `test_rule_two_stops_a_new_held_out_failure` cover rules 1 and 2.
+    - [x] a retest where no target reproduces gives no verdict
+      - Evidence: `prompt_loop/tests/test_retest.py::test_no_reproduced_target_gives_no_verdict`, and `test_runtime_verdict_paths[no_reproduce]` through the whole retest.
+    - [x] an edit kept for a later run is picked again by the next `make loop-retest`, and its earlier `retested` row stays
+      - Evidence: `prompt_loop/tests/test_retest.py::test_edit_kept_for_later_is_picked_again_and_keeps_its_retested_row` runs a retest with no verdict, keeps the edit on page 3, then checks the `deferred` row, the unchanged `retested` row and the restored files. The next estimate names the same change. With deferred edits skipped, it failed.
+    - [x] the retest refuses to start with an unrelated change in the working tree
+      - Evidence: `prompt_loop/tests/test_retest.py::test_refusal_precedes_estimate_and_client[untracked]`, before the estimate and before any model client. The `[history]` case prints the commands that commit the history file instead.
+    - [x] after a reject, the prompt file and the snapshots are byte-identical to before the retest
+      - Evidence: `prompt_loop/tests/test_retest.py::test_reject_after_complete_retest_restores_exact_original_bytes` runs a whole retest, rejects on page 3, and compares the bytes.
+    - [x] for each stage of the loop, a test sets up that state and `make loop-next` prints the right next command
+      - Evidence: `prompt_loop/tests/test_next_step.py::test_next_step_state`, one case for each of the nine states, each checking that no file changed. `make check` exit 0 on 2026-10-25, coverage 99.13%.
     - [ ] committed
 
 ### Documents and proof

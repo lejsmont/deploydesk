@@ -504,3 +504,12 @@ def test_make_judge_no_answers_prints_exact_refusal(
     assert "Traceback" not in result.stderr
     with capsys.disabled():
         print("make loop-judge, empty answers folder:\n" + result.stdout, end="")
+
+
+def test_judge_writer_leaves_retry_advice_to_main(runtime, capsys) -> None:
+    """The reusable writer does not direct a retest to the standalone judge command."""
+    runtime.factory.return_value = StandInJudge([TimeoutError("unavailable"), True])
+    runtime.module.write_judgments(runtime.path, path=runtime.path.parent / "retest-judge.jsonl", configuration=runtime.module.judge_configuration())
+    output = capsys.readouterr().out
+    assert "run make loop-judge CONFIRM=1 again" not in output
+    assert "check the judge settings with make loop-check" not in output

@@ -36,7 +36,7 @@ _LOCKED_HISTORIES: set[Path] = set()
 
 
 @contextmanager
-def _history_lock(history_path: Path) -> Iterator[None]:
+def history_lock(history_path: Path) -> Iterator[None]:
     """Hold one history file's process lock, reusing it when the current thread calls again.
 
     The sibling lock file stays in place so waiting writers always lock the same file.
@@ -105,6 +105,18 @@ def _validate_row(row: Row, number: int) -> None:
     for key in REQUIRED_TEXT.get(kind, ()):
         if not isinstance(row.get(key), str):
             raise HistoryError(f"Fix row {number}: {key} must be text.")
+    if kind in {"accepted", "rejected", "deferred"} and "reason" in row and not isinstance(row["reason"], str):
+        raise HistoryError(f"Fix row {number}: reason must be text.")
+    if kind == "retested":
+        for key in ("base_commit", "folder", "answer_provider", "answer_model", "judge_provider",
+                    "judge_model", "prompt_version_before", "prompt_version_after", "judge_prompt_version"):
+            if not isinstance(row.get(key), str):
+                raise HistoryError(f"Fix row {number}: {key} must be text.")
+        if "verdict" not in row or row["verdict"] not in (None, "passed", "failed"):
+            raise HistoryError(f"Fix row {number}: verdict must be passed, failed or null.")
+        for key in ("rules", "targets", "held_out", "comparison", "cutoffs", "files", "cost"):
+            if not isinstance(row.get(key), dict):
+                raise HistoryError(f"Fix row {number}: {key} must be an object.")
     if kind == "fix_decision" and type(row.get("approved")) is not bool:
         raise HistoryError(f"Fix row {number}: approved must be true or false.")
     if kind == "fix_decision" and "change_id" not in row:
@@ -205,7 +217,7 @@ def append_row(kind: str, *, history_path: Path = DEFAULT_HISTORY_PATH, **fields
     Raise HistoryError for invalid fields or broken history. A failed append removes partial bytes.
     Callers may supply an existing change_id for later rows of that change.
     """
-    with _history_lock(history_path):
+    with history_lock(history_path):
         rows = check_chain(history_path)
         previous = history_path.read_bytes()
         row = _new_row(kind, fields, rows, previous)
@@ -228,7 +240,7 @@ def start_history(history_path: Path = DEFAULT_HISTORY_PATH, prompt_dir: Path = 
 
     Return the rows in ANSWER_PROMPT_FILES order. Remove an incomplete file after a failed write.
     """
-    with _history_lock(history_path):
+    with history_lock(history_path):
         if history_path.exists():
             raise HistoryError("History already exists; keep it and use make loop-record-edit for outside edits.")
         rows: list[Row] = []
@@ -316,7 +328,7 @@ def _write_edit(kind: str, fields: Row, history_path: Path, prompt_dir: Path, *,
     ``applied`` replaces the old text with the new; ``rejected``, ``deferred`` and ``reverted``
     replace the new text with the old.
     """
-    with _history_lock(history_path):
+    with history_lock(history_path):
         check_chain(history_path)
         file = prompt_dir / fields["file"]
         original = file.read_bytes()
@@ -326,7 +338,7 @@ def _write_edit(kind: str, fields: Row, history_path: Path, prompt_dir: Path, *,
         size = history_path.stat().st_size
         try:
             file.write_bytes(replacement)
-            row_fields = {"change_id": fields["change_id"]} if kind in {"rejected", "deferred"} else fields
+            row_fields = {key: fields[key] for key in ("change_id", "reason")} if kind in {"rejected", "deferred"} else fields
             row = append_row(kind, history_path=history_path, **row_fields)
             if snapshots:
                 record_snapshots()
@@ -344,7 +356,7 @@ def apply_edit(file: str, old_text: str, new_text: str, *, change_id: str | None
 
     Return the row, including its change_id. Raise HistoryError before editing an unknown file.
     """
-    with _history_lock(history_path):
+    with history_lock(history_path):
         _allowed_file(file)
         check_replay(history_path, prompt_dir)
         fields = dict(file=file, old_text=old_text, new_text=new_text)
@@ -367,13 +379,14 @@ def _change(rows: list[Row], change_id: str) -> tuple[Row, list[str]]:
     return edit, [row["kind"] for row in matching if row["number"] >= edit["number"]]
 
 
-def undo_edit(change_id: str, kind: str, *, history_path: Path = DEFAULT_HISTORY_PATH,
+def undo_edit(change_id: str, kind: str, *, reason: str = "", history_path: Path = DEFAULT_HISTORY_PATH,
               prompt_dir: Path = DEFAULT_PROMPT_DIR) -> Row:
-    """Undo an applied edit for rejected or deferred; return its row or raise HistoryError.
+    """Put the old text back for an edit under retest, and add a ``rejected`` or ``deferred`` row.
 
-    The prompt file returns to its earlier bytes if writing the history fails.
+    ``reason`` goes in the row. Returns the row. Raises HistoryError for any other kind, or for an
+    edit that isn't applied. If writing the row fails, the prompt file gets its earlier bytes back.
     """
-    with _history_lock(history_path):
+    with history_lock(history_path):
         if kind not in {"rejected", "deferred"}:
             raise HistoryError("Use rejected or deferred with undo_edit.")
         rows = check_chain(history_path)
@@ -382,7 +395,7 @@ def undo_edit(change_id: str, kind: str, *, history_path: Path = DEFAULT_HISTORY
             raise HistoryError("Undo only an applied change still under retest; use make loop-revert for an accepted change.")
         check_replay(history_path, prompt_dir)
         return _write_edit(kind, dict(change_id=change_id, file=edit["file"], old_text=edit["old_text"],
-                                      new_text=edit["new_text"]), history_path, prompt_dir)
+                                      new_text=edit["new_text"], reason=reason), history_path, prompt_dir)
 
 
 def record_snapshots() -> None:
@@ -398,7 +411,7 @@ def _reason(reason: str) -> None:
 
 def _record_edit(args: argparse.Namespace) -> None:
     """Add an outside_edit row from the replayed text to today's file, then rewrite the snapshots."""
-    with _history_lock(args.history):
+    with history_lock(args.history):
         _allowed_file(args.file)
         _reason(args.reason)
         texts = replay(args.history)
@@ -420,7 +433,7 @@ def _revert(args: argparse.Namespace) -> Row:
 
     Return the row so the command can name the prompt file in its printed commit commands.
     """
-    with _history_lock(args.history):
+    with history_lock(args.history):
         _reason(args.reason)
         edit, kinds = _change(check_chain(args.history), args.change)
         if (not ("accepted" in kinds or "outside_edit" in kinds)
@@ -438,7 +451,7 @@ def _git(*arguments: str) -> str:
 
 def _deployed(args: argparse.Namespace) -> None:
     """Add a deployed row for HEAD, refusing while a prompt file or the history file is uncommitted."""
-    with _history_lock(args.history):
+    with history_lock(args.history):
         if not args.revision.strip():
             raise HistoryError("Set REVISION to the deployed Cloud Run revision name.")
         rows = check_chain(args.history)
