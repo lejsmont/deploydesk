@@ -74,6 +74,11 @@ JUDGE_PROMPT_MARKERS = (
 SUMMARY_PROMPT_MARKERS = (
     "DOCUMENT_START", "DOCUMENT_END", "SELECTED_CHUNK_START", "SELECTED_CHUNK_END",
 )
+# why: Repairs trust the first prompt, so its data must escape the repair markers too.
+PROPOSER_PROMPT_MARKERS = (
+    "FAILURES_START", "FAILURES_END", "PROMPT_FILES_START", "PROMPT_FILES_END",
+    "REJECTED_EDITS_START", "REJECTED_EDITS_END", "PREVIOUS_REPLY_START", "PREVIOUS_REPLY_END",
+)
 PROMPT_MARKERS: dict[str, tuple[str, ...]] = {
     "answer_draft": ANSWER_PROMPT_MARKERS,
     "answer_revision": ANSWER_PROMPT_MARKERS,
@@ -83,6 +88,8 @@ PROMPT_MARKERS: dict[str, tuple[str, ...]] = {
     "judge_repair": JUDGE_PROMPT_MARKERS,
     "summary": SUMMARY_PROMPT_MARKERS,
     "loop_meaning": JUDGE_PROMPT_MARKERS,
+    "proposer": PROPOSER_PROMPT_MARKERS,
+    "proposer_repair": PROPOSER_PROMPT_MARKERS,
 }
 
 # why: These fields are assembled from fixed prompt syntax, already escaped data, or
@@ -105,6 +112,8 @@ TRUSTED_PROMPT_FIELDS = {
     "judge_repair": frozenset({"prompt", "failure_instruction"}),
     "summary": frozenset(),
     "loop_meaning": frozenset(),
+    "proposer": frozenset(),
+    "proposer_repair": frozenset({"prompt"}),
 }
 
 
@@ -135,6 +144,8 @@ PROMPT_FIELDS = {
     "judge_repair": frozenset({"prompt", "failure_instruction", "raw_response"}),
     "summary": frozenset({"document", "chunk"}),
     "loop_meaning": frozenset({"case_id", "question", "answer_text", "requirement"}),
+    "proposer": frozenset({"kind", "topic", "edit_limit", "failures", "prompt_files", "rejected_edits"}),
+    "proposer_repair": frozenset({"prompt", "raw_response"}),
 }
 # why: JSON braces in the instructions must stay literal while only @{field} changes.
 PLACEHOLDER = re.compile(r"@\{([^{}]*)\}")

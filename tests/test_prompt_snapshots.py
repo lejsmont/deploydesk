@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from deploydesk import answer
+from deploydesk import answer, prompting
 from deploydesk.offline import chunk_summaries, judge
 from tests import prompt_snapshot_cases
 from tests.prompt_snapshot_cases import serialized_prompt_cases
@@ -28,6 +28,8 @@ BUILDER_SOURCES = {
     "judge.repair": ("src/deploydesk/offline/judge.py", "_retry_prompt"),
     "summary": ("src/deploydesk/offline/chunk_summaries.py", "_summary_prompt"),
     "loop.meaning": ("improvement_loop/judge.py", "_meaning_prompt"),
+    "proposer": ("prompt_loop/propose.py", "_build_prompt"),
+    "proposer.repair": ("prompt_loop/propose.py", "_retry_prompt"),
 }
 ALL_BUILDERS = frozenset(BUILDER_SOURCES)
 AGENT_BUILDERS = ALL_BUILDERS - {"loop.meaning"}
@@ -43,6 +45,8 @@ CALL_SITES: dict[tuple[str, str, str], tuple[int, frozenset[str]]] = {
         (2, frozenset({"answer.draft", "answer.revision", "answer.repair"})),
     ("src/deploydesk/offline/chunk_summaries.py", "write_model_chunk_summaries", "client.generate"):
         (2, frozenset({"summary"})),
+    ("prompt_loop/propose.py", "_generate_reply", "client.generate"):
+        (1, frozenset({"proposer", "proposer.repair"})),
     ("src/deploydesk/offline/judge.py", "_generate_verdict", "client.generate"):
         (2, frozenset({"judge", "judge.repair"})),
     ("src/deploydesk/llm.py", "generate", "self._client.messages.create"):
@@ -59,7 +63,7 @@ CALL_SITES: dict[tuple[str, str, str], tuple[int, frozenset[str]]] = {
 def _production_sources(root: Path) -> Iterator[tuple[Path, ast.Module]]:
     """Read production Python syntax from the agent and offline loop packages."""
 
-    for package in (root / "src", root / "improvement_loop"):
+    for package in (root / "src", root / "improvement_loop", root / "prompt_loop"):
         if not package.exists():
             continue
         for path in package.rglob("*.py"):
@@ -119,10 +123,11 @@ def test_every_model_call_has_a_recorded_prompt_builder() -> None:
     }
 
 
-def test_new_model_call_is_found_by_inventory_scan(tmp_path: Path) -> None:
+@pytest.mark.parametrize("package", ["src", "prompt_loop"])
+def test_new_model_call_is_found_by_inventory_scan(tmp_path: Path, package: str) -> None:
     """Show that an added caller appears even when its prompt builder has another name."""
 
-    module = tmp_path / "src" / "example.py"
+    module = tmp_path / package / "example.py"
     module.parent.mkdir()
     module.write_text(
         "client.generate('at import')\n"
@@ -134,10 +139,10 @@ def test_new_model_call_is_found_by_inventory_scan(tmp_path: Path) -> None:
     )
 
     assert _model_call_sites(tmp_path) == Counter({
-        ("src/example.py", "<module>", "client.generate"): 1,
-        ("src/example.py", "send_new_request", "client.generate"): 1,
-        ("src/example.py", "send_new_request", "client.responses.create"): 1,
-        ("src/example.py", "send_new_request", "client.messages.stream"): 1,
+        (f"{package}/example.py", "<module>", "client.generate"): 1,
+        (f"{package}/example.py", "send_new_request", "client.generate"): 1,
+        (f"{package}/example.py", "send_new_request", "client.responses.create"): 1,
+        (f"{package}/example.py", "send_new_request", "client.messages.stream"): 1,
     })
 
 
@@ -176,6 +181,7 @@ def test_snapshots_cover_each_builder_marker_and_optional_section() -> None:
         answer.REVISION_BOUNDARY_MARKERS
         + judge.PROMPT_BOUNDARY_MARKERS
         + chunk_summaries.SUMMARY_PROMPT_MARKERS
+        + prompting.PROMPT_MARKERS["proposer_repair"]
     )
     for builder in AGENT_BUILDERS:
         assert f"{builder}/ordinary" in names

@@ -472,16 +472,41 @@ The proof run in T13 is where that is checked rather than assumed.
     - Page 2 runs on T9's server, which checks each choice the same way.
     - Page 2 also lists the refused edits and the flags the proposer's reply produced, each with the check or reason. They take no choice.
     - Paid: prints the estimate, runs only with `CONFIRM=1`.
+  - Added 2026-10-24:
+    - `make loop-propose` reads the groups file of the newest judge file, which `make loop-review` writes. So page 1 always comes first.
+    - The repair call has its own prompt, `proposer_repair.txt`, as the judge's does. Neither proposer file is an allowed file, so the loop can never edit them.
+    - The proposer sees each question as a label such as `q1`, not as its id, and code maps the labels back. The judge's numbered ids work the same way. Text inside the evidence goes as written.
+    - For each prompt file, the proposer also sees how many more characters the file may grow, counted from its `baseline` row.
+    - An earlier edit counts as rejected when its newest `fix_decision` says reject, or when it has a `rejected` row. The proposer sees it, with the person's reason, when one of its targets has a failure marked real in the group.
+    - A reply is unreadable when it was cut off, or when its JSON doesn't fit the agreed shape. Only an unreadable reply gets the repair call.
+    - A readable reply that fails the every-failure check is refused whole. None of its edits gets a row.
+    - Each group's outcome is one line in `<time>-proposals.jsonl`, beside the groups file.
+      - A group with a usable reply is never sent again for that groups file, even when code refused all its edits.
+      - Running the command again sends each group whose outcome is missing, unreadable or refused.
+    - Once the proposals file exists for a groups file, that file's page-1 choices can't change, even when every reply was unusable. So the record shows exactly what the proposer was given.
+    - The estimate counts about 4 characters per token for each prompt, and the full reply limit for each reply. It also says what one repair call per group would add. The token count is a rough guide, so the bill can differ.
+    - The proposer runs on Anthropic only, the provider agreed at kickoff. Another `PROPOSER_PROVIDER` gets a one-line refusal before any call.
+    - Page 2 saves each choice as a `fix_decision` row: the change id, approve or reject, and the reason. The reason may be blank, and holds at most 2,000 characters.
+    - `make loop-review` opens page 2 when the newest judge file's groups have a proposals file, and page 1 otherwise. Once page 2 exists, each page links to the other.
   - Done when (each asserted):
-    - [ ] a failure marked not real never reaches the proposer's prompt, seen failing with that filter removed
-    - [ ] with one failure still unanswered on page 1, `make loop-propose` refuses and names the count
-    - [ ] a group with no failure marked real gets no model call
-    - [ ] a stand-in proposer that suggests editing `judge.txt` gets the edit refused, with a `refused` row
-    - [ ] a stand-in proposer that leaves one real failure out of both lists gets its reply refused
-    - [ ] a passage containing an instruction and every prompt marker reaches the proposer escaped — one test per marker, seen failing with escaping removed
-    - [ ] a model call added in `prompt_loop/` with no prompt in the inventory fails the call-site test, seen failing
-    - [ ] a rejected edit's reason reaches the proposer's next prompt for the same targets
-    - [ ] no choice is selected when an edit's card first opens on page 2
+    - [x] a failure marked not real never reaches the proposer's prompt, seen failing with that filter removed
+      - Evidence: `prompt_loop/tests/test_propose.py::test_not_real_failure_never_reaches_prompt`. With the filter removed, the failure marked not real entered the prompt.
+    - [x] with one failure still unanswered on page 1, `make loop-propose` refuses and names the count
+      - Evidence: `prompt_loop/tests/test_propose.py::test_unanswered_failure_refuses_through_make`, through the real Make target, before any estimate or client.
+    - [x] a group with no failure marked real gets no model call
+      - Evidence: `prompt_loop/tests/test_propose.py::test_no_real_group_gets_no_call` and `test_only_real_groups_are_sent_and_skipped_count_is_printed`.
+    - [x] a stand-in proposer that suggests editing `judge.txt` gets the edit refused, with a `refused` row
+      - Evidence: `prompt_loop/tests/test_propose.py::test_judge_edit_is_refused_and_page_two_explains`: the row names `file_not_allowed`, and page 2 lists it with no choice.
+    - [x] a stand-in proposer that leaves one real failure out of both lists gets its reply refused
+      - Evidence: `prompt_loop/tests/test_propose.py::test_reply_must_account_for_each_real_question_once`, for a missing, a repeated and an unknown label. No history row is written.
+    - [x] a passage containing an instruction and every prompt marker reaches the proposer escaped — one test per marker, seen failing with escaping removed
+      - Evidence: `prompt_loop/tests/test_propose.py::test_passage_instruction_and_each_marker_are_escaped`, one case for each of the eight markers. `test_passage_repair_marker_is_escaped_before_trusted_prompt_reuse` covers the repair prompt. With escaping removed, every case failed.
+    - [x] a model call added in `prompt_loop/` with no prompt in the inventory fails the call-site test, seen failing
+      - Evidence: `tests/test_prompt_snapshots.py::test_new_model_call_is_found_by_inventory_scan[prompt_loop]`. It failed while the scan didn't read `prompt_loop/`.
+    - [x] a rejected edit's reason reaches the proposer's next prompt for the same targets
+      - Evidence: `prompt_loop/tests/test_propose.py::test_rejected_reasons_reach_only_matching_targets`, from a page-2 rejection and from a `rejected` row.
+    - [x] no choice is selected when an edit's card first opens on page 2
+      - Evidence: `prompt_loop/tests/test_review.py::test_page_two_starts_blank_and_escapes_all_edit_text`, and the Chrome test `test_browser_saves_fix_and_reason_after_close_and_return`. `make check` exit 0 on 2026-10-25, coverage 99.08%.
     - [ ] committed
 
 - [ ] **T11 — The retest and page 3**

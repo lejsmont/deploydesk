@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import os
 import re
 import socket
 import subprocess
@@ -88,7 +87,7 @@ def _sources(files: SimpleNamespace) -> None:
 
 
 def _fields(files: SimpleNamespace) -> dict:
-    return dict(groups_file=os.path.relpath(files.groups_path, ROOT),
+    return dict(groups_file=history.display_path(files.groups_path),
                 groups_sha256=hashlib.sha256(files.groups_path.read_bytes()).hexdigest(),
                 answer_index=0, question_id="q0", real=True, judge_provider="anthropic",
                 judge_model="test-judge", judge_prompt_version="v1")
@@ -167,7 +166,7 @@ def test_fresh_page_has_blank_choices_and_all_evidence_once(review_module, files
             "The model that suggests prompt edits sees only the failures you mark real. "
             "The page saves each choice as soon as you make it. "
             "Once the card shows &quot;Saved.&quot;, you can close this page and come back.") in html
-    assert f"Groups file: {os.path.relpath(files.groups_path, ROOT)}. Judge: anthropic/test-judge." in html
+    assert f"Groups file: {history.display_path(files.groups_path)}. Judge: anthropic/test-judge." in html
     assert ' checked' not in html and html.count('type="radio"') == 4
     assert html.index("q0 (answer 1)") < html.index("q0 (answer 2)")
     assert html.count("q0 (answer 1)") == 1
@@ -525,3 +524,246 @@ def test_main_restart_changes_token_and_reports_saved_progress(review_module, fi
     output = capsys.readouterr().out
     assert len(set(tokens)) == 2
     assert "Failures answered on page 1: 0 of 2." in output and "Failures answered on page 1: 1 of 2." in output
+
+
+@pytest.fixture
+def fix_files(files: SimpleNamespace) -> SimpleNamespace:
+    """Add a checked suggested edit and one usable group outcome, all in temporary copies."""
+    edit = history.append_row("suggested", history_path=files.history_path, file="answer_draft.txt",
+        old_text="Old <script>text</script>", new_text="New <b>text</b>", reason="Check <em>this</em>.", targets=["q0"])
+    files.change_id = edit["change_id"]
+    saved = group.GroupsFile.model_validate_json(files.groups_path.read_bytes())
+    row = dict(group_id=saved.groups[0].id, kind=saved.groups[0].kind, topic=saved.groups[0].topic,
+        status="proposed", detail="", labels={"q1": "q0"}, failures_sent=[0, 1],
+        change_ids=[edit["change_id"]], not_addressed=[], proposer_provider="anthropic",
+        proposer_model="test-proposer", proposer_prompt_version="proposer-v1",
+        groups_file=review_path(files.groups_path), groups_sha256=_fields(files)["groups_sha256"],
+        usage={"input_tokens": 100, "output_tokens": 20}, recorded_at="2026-10-24T00:00:00+00:00")
+    files.proposals_path = files.groups_path.with_name(files.groups_path.name.replace("-groups.json", "-proposals.jsonl"))
+    files.proposal = row
+    files.proposals_path.write_text(json.dumps(row) + "\n")
+    return files
+
+
+def review_path(path: Path) -> str:
+    """Return the relative path that review decisions save for a copied input file."""
+    return history.display_path(path)
+
+
+def _fix_fields(files: SimpleNamespace) -> dict:
+    return dict(change_id=files.change_id, approved=False, reason="It needs a narrower instruction.",
+                proposals_sha256=hashlib.sha256(files.proposals_path.read_bytes()).hexdigest())
+
+
+def _fix(client: TestClient, files: SimpleNamespace, **overrides: object):
+    payload = _fix_fields(files)
+    payload.update(overrides)
+    return client.post("/test-token/fix", json=payload)
+
+
+def test_page_two_starts_blank_and_escapes_all_edit_text(review_module, fix_files) -> None:
+    """The first card has no checked choice, two text columns, both real repeats and escaped model text."""
+    client = _client(review_module, fix_files)
+    page = client.get("/test-token/edits").text
+    assert '<title>Is this fix right?</title>' in page and '<h1>Is this fix right?</h1>' in page
+    assert ' checked>' not in page and page.count('type="radio"') == 2
+    assert "Decided: 0 of 1." in page
+    assert '<h3>Old text</h3><pre>Old &lt;script&gt;text&lt;/script&gt;</pre>' in page
+    assert '<h3>New text</h3><pre>New &lt;b&gt;text&lt;/b&gt;</pre>' in page
+    assert "Why the model suggests it: Check &lt;em&gt;this&lt;/em&gt;." in page
+    assert "q0 (answer 1): missed handoff; passages don&#x27;t support it." in page
+    assert "q0 (answer 2): missed handoff; passages don&#x27;t support it." in page
+    assert page.count("The judge&#x27;s reason: A person was needed.") == 2
+    assert "Model that suggested the edits: anthropic/test-proposer." in page
+    assert "Approve: retest this edit" in page and "Reject: don&#x27;t use this edit" in page
+    assert "Reason (optional)" in page and '<textarea maxlength="2000"></textarea>' in page
+    for route in ("/test-token/", "/test-token/edits"):
+        text = client.get(route).text
+        assert text.index("Page 1: is this problem real?") < text.index('<h1>')
+        assert 'href="/test-token/edits">Page 2: is this fix right?</a>' in text
+
+
+def test_page_two_save_and_reason_survive_reload(review_module, fix_files) -> None:
+    """A saved rejection and edited reason reappear after a fresh server token, with completed progress."""
+    client = _client(review_module, fix_files)
+    assert _fix(client, fix_files).json() == {"saved": True}
+    assert _fix(client, fix_files, reason="A revised <reason>.").status_code == 200
+    row = history.check_chain(fix_files.history_path)[-1]
+    assert row["kind"] == "fix_decision" and row["approved"] is False
+    assert row["proposals_file"] == review_path(fix_files.proposals_path)
+    assert row["proposals_sha256"] == _fix_fields(fix_files)["proposals_sha256"]
+    page = _client(review_module, fix_files, "another").get("/another/edits").text
+    assert 'value="false" checked' in page and page.count(' checked>') == 1
+    assert '<textarea maxlength="2000">A revised &lt;reason&gt;.</textarea>' in page
+    assert "Decided: 1 of 1. Every edit has a decision. Stop the server with Ctrl+C in its terminal." in page
+    assert _fix(client, fix_files, approved=True, reason="").status_code == 200
+    assert 'value="true" checked' in client.get("/test-token/edits").text
+
+
+@pytest.mark.parametrize(("fields", "line"), [
+    ({"change_id": "change-9999"}, "This edit isn't waiting for a decision. Reload the page."),
+    ({"change_id": ["change-0001"]}, "This edit isn't waiting for a decision. Reload the page."),
+    ({"approved": "false"}, "Choose approve or reject."),
+    ({"approved": 1}, "Choose approve or reject."),
+    ({"reason": "x" * 2001}, "Keep the reason to 2,000 characters or fewer."),
+    ({"reason": None}, "Keep the reason to 2,000 characters or fewer."),
+    ({"proposals_sha256": "stale"}, "The suggested edits changed after this page opened. Run make loop-review again."),
+])
+def test_page_two_refusals_write_nothing(review_module, fix_files, fields, line) -> None:
+    """Unknown edits, wrong types, long reasons and stale file hashes cannot add history bytes."""
+    client = _client(review_module, fix_files)
+    before = fix_files.history_path.read_bytes()
+    response = _fix(client, fix_files, **fields)
+    assert response.status_code == 400 and response.json() == {"error": line}
+    assert before == fix_files.history_path.read_bytes() and client.app.state.saved_choices == 0
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_changed_proposals_refuse_even_with_new_hash(review_module, fix_files, deleted) -> None:
+    """Changed or missing proposals refuse choices against the server's earlier evidence."""
+    client = _client(review_module, fix_files)
+    payload = _fix_fields(fix_files)
+    before = fix_files.history_path.read_bytes()
+    if deleted:
+        fix_files.proposals_path.unlink()
+    else:
+        fix_files.proposals_path.write_bytes(fix_files.proposals_path.read_bytes() + b"\n")
+        payload["proposals_sha256"] = hashlib.sha256(fix_files.proposals_path.read_bytes()).hexdigest()
+    response = client.post("/test-token/fix", json=payload)
+    assert response.status_code == 400 and response.json() == {"error": review_module.PROPOSALS_CHANGED}
+    assert fix_files.history_path.read_bytes() == before
+
+
+def test_page_one_locks_when_proposals_exist(review_module, fix_files) -> None:
+    """Both the page's radio buttons and the server prevent page-1 changes after any proposal outcome."""
+    client = _client(review_module, fix_files)
+    page = client.get("/test-token/").text
+    assert review_module.PAGE_ONE_LOCK.replace("'", "&#x27;") in page
+    assert page.count(' disabled') == 4
+    before = fix_files.history_path.read_bytes()
+    response = _choice(client, fix_files)
+    assert response.status_code == 400 and response.json() == {"error": review_module.CHOICE_LOCK}
+    assert fix_files.history_path.read_bytes() == before
+
+
+def test_make_review_opens_page_two_when_proposals_exist(review_module, fix_files) -> None:
+    """The actual Make recipe prints and opens /edits, using the same loopback server."""
+    setup = ("import uvicorn, webbrowser\n"
+             "webbrowser.open=lambda address: print('Opened: ' + address)\n"
+             "uvicorn.Server.run=lambda *a, **kw: None\n")
+    result = _make("loop-review", module_args=("--results", str(fix_files.directory), "--history", str(fix_files.history_path)),
+                   setup_code=setup)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert re.fullmatch(r"Review page: http://127\.0\.0\.1:\d+/[A-Za-z0-9_-]+/edits", lines[0])
+    assert "Opened: " + lines[0].removeprefix("Review page: ") in lines
+
+
+def test_page_two_lists_latest_failed_groups_and_not_addressed(review_module, fix_files) -> None:
+    """Latest outcomes hide superseded edits, show failures without edits and show groups to retry."""
+    row = dict(fix_files.proposal, group_id="other", status="unreadable", detail="No JSON <found>.", topic=None)
+    not_addressed = dict(fix_files.proposal, group_id="not-addressed", change_ids=[],
+                         not_addressed=[dict(question_id="question-without-edit", reason="Needs a policy <change>.")])
+    with fix_files.proposals_path.open("a") as stream:
+        stream.write(json.dumps(row) + "\n" + json.dumps(not_addressed) + "\n")
+        stream.write(json.dumps(dict(fix_files.proposal, status="refused", detail="Missing question.")) + "\n")
+    page = _client(review_module, fix_files).get("/test-token/edits").text
+    assert 'type="radio"' not in page
+    assert "Failures without an edit" in page and "question-without-edit: Needs a policy &lt;change&gt;." in page
+    assert "Groups with no usable reply" in page
+    assert "Run make loop-propose CONFIRM=1 to send these groups again." in page
+    assert "missed handoff / no topic: No JSON &lt;found&gt;." in page
+    assert "missed handoff / refunds: Missing question." in page
+
+
+def test_page_two_shows_only_real_failures_sent(review_module, fix_files) -> None:
+    """A repeated target answer marked not real stays out of the edit's evidence."""
+    fix_files.proposal["failures_sent"] = [1]
+    fix_files.proposals_path.write_text(json.dumps(fix_files.proposal) + "\n")
+    page = _client(review_module, fix_files).get("/test-token/edits").text
+    assert "q0 (answer 1)" not in page and "q0 (answer 2)" in page
+
+
+@pytest.mark.parametrize("field", ["change_id", "approved", "reason", "proposals_file", "proposals_sha256"])
+def test_history_fix_decision_requires_all_fields(fix_files, field) -> None:
+    """A fix decision cannot omit any required field, including its existing change id."""
+    fields = _fix_fields(fix_files) | {"proposals_file": review_path(fix_files.proposals_path)}
+    del fields[field]
+    before = fix_files.history_path.read_bytes()
+    with pytest.raises(history.HistoryError, match=field):
+        history.append_row("fix_decision", history_path=fix_files.history_path, **fields)
+    assert fix_files.history_path.read_bytes() == before
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("change_id", 1), ("change_id", []), ("approved", 1), ("approved", "false"), ("reason", False),
+    ("proposals_file", []), ("proposals_sha256", None),
+])
+def test_history_fix_decision_refuses_wrong_types(fix_files, field, value) -> None:
+    """History checks the strict boolean, change id and three text fields before writing anything."""
+    fields = _fix_fields(fix_files) | {"proposals_file": review_path(fix_files.proposals_path), field: value}
+    before = fix_files.history_path.read_bytes()
+    with pytest.raises(history.HistoryError, match=field):
+        history.append_row("fix_decision", history_path=fix_files.history_path, **fields)
+    assert fix_files.history_path.read_bytes() == before
+
+
+def test_browser_saves_fix_and_reason_after_close_and_return(review_module, fix_files) -> None:
+    """Chrome rejects an edit with a reason, sees Saved., closes, reopens and finds both saved values."""
+    app = review_module.create_app(fix_files.groups_path, history_path=fix_files.history_path, token="test-token")
+    with _live(app) as base:
+        result = subprocess.run(["node", str(Path(__file__).with_name("prompt_fix_review_browser.mjs")),
+                                 base + "/test-token/edits"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    row = history.check_chain(fix_files.history_path)[-1]
+    assert row["kind"] == "fix_decision" and row["approved"] is False
+    assert row["reason"] == "A revised reason after choosing."
+
+
+def test_fix_write_error_refuses_and_logs(review_module, fix_files, monkeypatch, caplog) -> None:
+    """A failed history append shows a retry message, reports no saved choice and logs the change id."""
+    client = _client(review_module, fix_files)
+    before = fix_files.history_path.read_bytes()
+    monkeypatch.setattr(history, "append_row", Mock(side_effect=OSError("Disk full")))
+    response = _fix(client, fix_files)
+    assert response.status_code == 400 and response.json() == {
+        "error": "The history could not be saved. Check the terminal, then try again."}
+    assert fix_files.history_path.read_bytes() == before and client.app.state.saved_choices == 0
+    assert any(record.message == "loop_review_fix_not_saved" and record.change_id == fix_files.change_id for record in caplog.records)
+
+
+def test_no_proposals_has_no_page_two_link_or_route(review_module, files) -> None:
+    """Before proposing, page 1 has its own link and /edits returns 404."""
+    client = _client(review_module, files)
+    page = client.get("/test-token/").text
+    assert "Page 1: is this problem real?" in page and "Page 2:" not in page
+    assert client.get("/test-token/edits").status_code == 404
+
+
+def test_running_page_one_can_open_new_proposals(review_module, fix_files) -> None:
+    """A server started on page 1 can show proposals created later, and then save their decisions."""
+    data = fix_files.proposals_path.read_bytes()
+    fix_files.proposals_path.unlink()
+    client = _client(review_module, fix_files)
+    fix_files.proposals_path.write_bytes(data)
+    assert client.get("/test-token/edits").status_code == 200
+    assert _fix(client, fix_files, reason="x" * 2000).status_code == 200
+
+
+def test_fix_decision_survives_appended_group_outcome(review_module, fix_files) -> None:
+    """Retrying another group changes the proposals hash without erasing an existing edit's decision."""
+    client = _client(review_module, fix_files)
+    assert _fix(client, fix_files).status_code == 200
+    with fix_files.proposals_path.open("a") as stream:
+        stream.write(json.dumps(dict(fix_files.proposal, group_id="retried", status="unreadable", detail="No reply.")) + "\n")
+    page = _client(review_module, fix_files).get("/test-token/edits").text
+    assert 'value="false" checked' in page
+    assert "It needs a narrower instruction." in page
+    assert "Decided: 1 of 1." in page
+
+
+def test_edit_cards_follow_numeric_change_order(review_module) -> None:
+    """Change numbers stay in increasing order after ids grow beyond four digits."""
+    rows = [dict(kind="suggested", change_id=f"change-{number}") for number in (10000, 9999)]
+    proposals = {"group": dict(status="proposed", change_ids=[row["change_id"] for row in rows])}
+    assert [row["change_id"] for row in review_module._proposal_changes(proposals, rows)] == ["change-9999", "change-10000"]

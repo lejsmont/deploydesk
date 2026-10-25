@@ -21,3 +21,6 @@ dev/skills/mermaid-c4/.chrome/
 .before/
 .after/
 .c4-renders/
+
+# why: Waiting prompt-history writers must keep using the same lock file.
+prompt_loop/data/*.jsonl.lock

@@ -2854,3 +2854,21 @@ Each fix put the count after a label: `Answers saved: 1.` A test can't reliably 
 after a number is a plural noun. So the person approved one rule in `AGENTS.md` § Plain language
 instead, which the writer reads before writing. Drop it at a pre-publication review if no printed
 line since this entry has needed it.
+
+## 2026-10-25 — Two gaps that review found in the proposer step
+
+**Two programs write the history file.** The review server saves page 1 and page 2 choices, and
+`make loop-propose` saves suggested edits. Each write read the file, then added a row after the
+last one. So two writes at once could each add a row after the same last row, and the second row
+would fail the chain check. Claude Code's review found it. Each write now holds an exclusive lock
+on `prompt_loop/data/history.jsonl.lock`, from its chain check to its last byte, rollback included.
+Git ignores the lock file.
+
+**A repair prompt's markers must be escaped in the first prompt too.** The proposer's repair
+prompt adds `PREVIOUS_REPLY_START` and `PREVIOUS_REPLY_END`, and carries the first prompt through
+as it was sent. The first prompt escaped only its own six markers. So a passage holding
+`PREVIOUS_REPLY_END` reached the repair prompt unchanged. Codex's wording review found it. Both
+proposer prompts now escape all eight markers, as the answer and judge repairs already did.
+
+Lesson: when one prompt is carried inside another, the first must escape the second's markers
+too.

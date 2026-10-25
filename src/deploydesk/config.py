@@ -114,7 +114,7 @@ class LLMSettings:
             reply cap for an OpenAI-format endpoint.
         extra_params: JSON-object values sent to the provider request, except fields
             that would replace the configured model, prompt, or reply cap.
-        role: Whether this client generates answers, judge verdicts, or answer reviews.
+        role: Whether this client writes answers, judge verdicts, answer reviews, or prompt edits.
 
     Assumes:
         The provider builder owns its request format; this value object does not
@@ -127,7 +127,7 @@ class LLMSettings:
     base_url: str | None
     max_output_tokens: int
     extra_params: Mapping[str, object]
-    role: Literal["answerer", "judge", "reviewer"] = "answerer"
+    role: Literal["answerer", "judge", "reviewer", "proposer"] = "answerer"
     output_token_parameter: str | None = None
 
 

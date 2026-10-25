@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import select
 import shlex
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
@@ -255,7 +257,7 @@ def _suggestion_fields() -> dict:
                 reason="Clearer instruction.", targets=["q1"])
 
 
-def test_append_assigns_ids_and_accepts_future_kinds_without_extra_fields(copies: tuple) -> None:
+def test_append_assigns_ids_and_reuses_fix_decision_change(copies: tuple) -> None:
     """Use the largest prior id, reuse a change's id, and check problem decisions without change ids."""
     path, _, _ = copies
     kinds = ("suggested", "refused", "problem_decision", "fix_decision", "retested")
@@ -264,14 +266,16 @@ def test_append_assigns_ids_and_accepts_future_kinds_without_extra_fields(copies
         dict(_suggestion_fields(), check="unchanged", detail="Change the text.") if kind == "refused" else
         dict(groups_file="groups.json", groups_sha256="hash", answer_index=0, question_id="q1",
              real=True, judge_provider="anthropic", judge_model="judge", judge_prompt_version="v1")
-        if kind == "problem_decision" else {}
+        if kind == "problem_decision" else
+        dict(change_id="change-0001", approved=False, reason="", proposals_file="proposals.jsonl",
+             proposals_sha256="hash") if kind == "fix_decision" else {}
     )) for kind in kinds]
     assert [row.get("change_id") for row in rows] == [
-        "change-0001", "change-0002", None, "change-0003", "change-0004",
+        "change-0001", "change-0002", None, "change-0001", "change-0003",
     ]
     row = history.append_row("accepted", history_path=path, change_id="change-0001")
     assert row["change_id"] == "change-0001"
-    assert history.append_row("suggested", history_path=path, **_suggestion_fields())["change_id"] == "change-0005"
+    assert history.append_row("suggested", history_path=path, **_suggestion_fields())["change_id"] == "change-0004"
     before = path.read_bytes()
     with pytest.raises(history.HistoryError, match="override"):
         history.append_row("suggested", history_path=path, number=30)
@@ -310,7 +314,7 @@ def test_new_explicit_id_must_be_the_next_number(copies: tuple) -> None:
     path, _, _ = copies
     before = path.read_bytes()
     with pytest.raises(history.HistoryError, match="change-0001"):
-        history.append_row("suggested", history_path=path, change_id="change-0009")
+        history.append_row("suggested", history_path=path, change_id="change-0009", **_suggestion_fields())
     assert path.read_bytes() == before
 
 
@@ -572,7 +576,7 @@ def test_write_commands_print_exact_paths_and_safe_messages(
     copies: tuple, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture,
     command: str, location: str,
 ) -> None:
-    """Print only the command's files, using repository paths or the supplied outside paths."""
+    """Print only the command's files, using repository paths or absolute paths for outside copies."""
     path, prompts, _ = copies
     root = path.parent if location == "inside" else path.parent / "repository"
     root.mkdir(exist_ok=True)
@@ -606,7 +610,7 @@ def test_write_commands_print_exact_paths_and_safe_messages(
     assert _command(path, prompts, *args) == 0
     lines = capsys.readouterr().out.splitlines()
     expected_paths = [
-        str(file.relative_to(root)) if file.is_absolute() and file.is_relative_to(root) else str(file)
+        str(file.resolve().relative_to(root)) if file.resolve().is_relative_to(root) else str(file.resolve())
         for file in files
     ]
     assert len(lines) == 2
@@ -669,3 +673,148 @@ def test_start_refuses_raced_file_and_removes_partial_write(copies: tuple, monke
         with pytest.raises(OSError, match="baseline write failed"):
             history.start_history(new, prompts)
         assert not new.exists()
+
+
+@contextmanager
+def _history_process(source: str, *args: object):
+    """Run a history writer on copies and kill it on any failed check, including a lock that never releases."""
+    with subprocess.Popen([sys.executable, "-c", source, *(str(arg) for arg in args)], cwd=history.ROOT,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as child:
+        try:
+            yield child
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=10)
+
+
+def _child_line(child) -> str:
+    """Wait for one child message, with a timeout so a broken nested lock cannot hang pytest."""
+    assert select.select([child.stdout], [], [], 10)[0], "History child did not reach its next step."
+    return child.stdout.readline()
+
+
+def _waiting_writer_source() -> str:
+    """Observe a real refused lock attempt; report a row built without waiting immediately instead of sleeping."""
+    return '''import fcntl
+import sys
+from pathlib import Path
+from prompt_loop import history
+original_flock, original_new_row = history.fcntl.flock, history._new_row
+def observed_flock(fd, operation):
+    if operation == fcntl.LOCK_EX:
+        try:
+            original_flock(fd, operation | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('waiting', flush=True)
+            original_flock(fd, operation)
+    else:
+        original_flock(fd, operation)
+def observed_row(*args, **kwargs):
+    print('building a row', flush=True)
+    return original_new_row(*args, **kwargs)
+history.fcntl.flock, history._new_row = observed_flock, observed_row
+path, prompts, writer = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+if writer == 'append':
+    history.append_row('deployed', history_path=path, commit='parent', revision='parent', change_ids=[])
+else:
+    history._write_edit('applied', dict(file='answer_draft.txt', old_text='You are', new_text='You remain'), path, prompts)
+print('completed', flush=True)
+'''
+
+
+@pytest.mark.parametrize("writer", ["append", "edit"])
+def test_child_lock_blocks_writer_until_release_and_preserves_chain(copies, writer) -> None:
+    """An append or prompt edit waits for a child's lock, then extends the child's row without breaking history."""
+    path, prompts, _ = copies
+    before_prompt = (prompts / "answer_draft.txt").read_bytes()
+    source = (
+        "import sys\nfrom pathlib import Path\nfrom prompt_loop import history\n"
+        "path = Path(sys.argv[1])\n"
+        "with history._history_lock(path):\n"
+        "    print('holding lock', flush=True)\n"
+        "    sys.stdin.readline()\n"
+        "    history.append_row('deployed', history_path=path, commit='child', revision='child', change_ids=[])\n"
+    )
+    with _history_process(source, path) as holder:
+        assert _child_line(holder) == "holding lock\n"
+        with _history_process(_waiting_writer_source(), path, prompts, writer) as pending:
+            assert _child_line(pending) == "waiting\n"
+            assert pending.poll() is None
+            assert (prompts / "answer_draft.txt").read_bytes() == before_prompt
+            stdout, stderr = holder.communicate("release\n", timeout=10)
+            assert holder.returncode == 0, stdout + stderr
+            stdout, stderr = pending.communicate(timeout=10)
+            assert pending.returncode == 0, stdout + stderr
+            assert "completed\n" in stdout
+    rows = history.check_chain(path)
+    assert rows[-2]["commit"] == "child"
+    assert rows[-1]["kind"] == ("deployed" if writer == "append" else "applied")
+    if writer == "append":
+        assert rows[-1]["commit"] == "parent"
+    history.check_replay(path, prompts)
+
+
+@pytest.mark.parametrize("outside", [False, True])
+@pytest.mark.parametrize("rollback", [False, True])
+def test_snapshot_span_keeps_other_writer_out_through_rollback(copies, outside, rollback) -> None:
+    """Snapshot recording holds the lock; a failed edit removes its own row before another writer can append."""
+    path, prompts, _ = copies
+    before_history = path.read_bytes()
+    before_prompt = (prompts / "answer_draft.txt").read_bytes()
+    source = '''import argparse
+import sys
+from pathlib import Path
+from prompt_loop import history
+path, prompts = Path(sys.argv[1]), Path(sys.argv[2])
+outside, rollback = sys.argv[3] == 'True', sys.argv[4] == 'True'
+def snapshots():
+    print('recording snapshots', flush=True)
+    sys.stdin.readline()
+    if rollback:
+        raise OSError('snapshot failure')
+history.record_snapshots = snapshots
+try:
+    if outside:
+        file = prompts / 'answer_draft.txt'
+        file.write_bytes(file.read_bytes() + b'Extra instruction.\\n')
+        history._record_edit(argparse.Namespace(history=path, prompts=prompts, file=file.name, reason='test'))
+    else:
+        history._write_edit('applied', dict(file='answer_draft.txt', old_text='You are', new_text='You remain'),
+                            path, prompts, snapshots=True)
+except OSError as exc:
+    assert rollback and str(exc) == 'snapshot failure'
+'''
+    with _history_process(source, path, prompts, outside, rollback) as holder:
+        assert _child_line(holder) == "recording snapshots\n"
+        with _history_process(_waiting_writer_source(), path, prompts, "append") as pending:
+            assert _child_line(pending) == "waiting\n"
+            assert pending.poll() is None
+            stdout, stderr = holder.communicate("finish snapshots\n", timeout=10)
+            assert holder.returncode == 0, stdout + stderr
+            stdout, stderr = pending.communicate(timeout=10)
+            assert pending.returncode == 0, stdout + stderr
+            assert "completed\n" in stdout
+    rows = history.check_chain(path)
+    assert rows[-1]["commit"] == "parent"
+    if rollback:
+        assert path.read_bytes().startswith(before_history)
+        assert len(rows) == len(ANSWER_PROMPT_FILES) + 1
+        if outside:
+            assert (prompts / "answer_draft.txt").read_bytes() == before_prompt + b"Extra instruction.\n"
+        else:
+            assert (prompts / "answer_draft.txt").read_bytes() == before_prompt
+    else:
+        assert rows[-2]["kind"] == ("outside_edit" if outside else "applied")
+    if not (outside and rollback):
+        history.check_replay(path, prompts)
+
+
+def test_display_path_normalizes_relative_spellings_for_saved_file_comparisons(tmp_path, monkeypatch) -> None:
+    """Absolute and relative names compare equally for both checkout files and outside test copies."""
+    inside = history.ROOT / "prompt_loop/data/history.jsonl"
+    monkeypatch.chdir(history.ROOT / "prompt_loop")
+    assert history.display_path(Path("data/../data/history.jsonl")) == history.display_path(inside)
+    outside = tmp_path / "groups.json"
+    monkeypatch.chdir(tmp_path)
+    assert history.display_path(Path("./groups.json")) == history.display_path(outside) == str(outside)

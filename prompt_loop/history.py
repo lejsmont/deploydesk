@@ -9,6 +9,7 @@ run. Library calls take paths to copies, and raise HistoryError for a refused op
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import logging
@@ -17,6 +18,9 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,15 +31,42 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HISTORY_PATH = ROOT / "prompt_loop/data/history.jsonl"
 DEFAULT_PROMPT_DIR = ROOT / "src/deploydesk/prompts"
 logger = logging.getLogger(__name__)
+_WRITE_LOCK = threading.RLock()
+_LOCKED_HISTORIES: set[Path] = set()
+
+
+@contextmanager
+def _history_lock(history_path: Path) -> Iterator[None]:
+    """Hold one history file's process lock, reusing it when the current thread calls again.
+
+    The sibling lock file stays in place so waiting writers always lock the same file.
+    A thread lock prevents two threads from sharing a process lock at the same time.
+    """
+    path = history_path.resolve()
+    with _WRITE_LOCK:
+        if path in _LOCKED_HISTORIES:
+            yield
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.with_name(path.name + ".lock").open("a+b") as stream:
+            # why: The review server and make loop-propose both write history; hold this through rollback too.
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+            _LOCKED_HISTORIES.add(path)
+            try:
+                yield
+            finally:
+                _LOCKED_HISTORIES.remove(path)
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 # why: Adding a kind changes what later commands can save and needs a reviewed edit.
 KINDS = frozenset({
     "baseline", "suggested", "refused", "problem_decision", "fix_decision", "applied",
     "retested", "accepted", "rejected", "deferred", "reverted", "outside_edit", "deployed",
 })
-CHANGE_KINDS = KINDS - {"baseline", "problem_decision", "deployed"}
+CHANGE_KINDS = KINDS - {"baseline", "problem_decision", "fix_decision", "deployed"}
 REQUIRED_TEXT = {
     "baseline": ("file", "text"),
+    "fix_decision": ("reason", "proposals_file", "proposals_sha256"),
     "suggested": ("file", "old_text", "new_text", "reason"),
     "refused": ("file", "old_text", "new_text", "reason", "check", "detail"),
     "applied": ("file", "old_text", "new_text"),
@@ -53,11 +84,12 @@ class HistoryError(ValueError):
 
 
 def display_path(path: Path) -> str:
-    """Return a repository-relative path, or keep the supplied path for an outside copy."""
+    """Return a checkout-relative path, or an absolute path for a copy outside the checkout."""
+    absolute = Path(os.path.abspath(path))
     try:
-        return str(Path(os.path.abspath(path)).relative_to(ROOT))
+        return str(absolute.relative_to(ROOT))
     except ValueError:
-        return str(path)
+        return str(absolute)
 
 
 def _allowed_file(name: str) -> None:
@@ -73,6 +105,10 @@ def _validate_row(row: Row, number: int) -> None:
     for key in REQUIRED_TEXT.get(kind, ()):
         if not isinstance(row.get(key), str):
             raise HistoryError(f"Fix row {number}: {key} must be text.")
+    if kind == "fix_decision" and type(row.get("approved")) is not bool:
+        raise HistoryError(f"Fix row {number}: approved must be true or false.")
+    if kind == "fix_decision" and "change_id" not in row:
+        raise HistoryError(f"Fix row {number}: change_id is required.")
     if kind == "problem_decision":
         if type(row.get("answer_index")) is not int or row["answer_index"] < 0:
             raise HistoryError(f"Fix row {number}: answer_index must be a non-negative integer.")
@@ -150,11 +186,11 @@ def _new_row(kind: str, fields: Row, rows: list[Row], previous: bytes) -> Row:
     next_id = f"change-{largest + 1:04d}"
     if kind in CHANGE_KINDS and "change_id" not in fields:
         fields = dict(fields, change_id=next_id)
-    if "change_id" in fields and fields["change_id"] not in ids and fields["change_id"] != next_id:
-        raise HistoryError(f"Use {next_id} for a new change, or an existing change id.")
     row = dict(fields, kind=kind, number=len(rows) + 1,
                recorded_at=datetime.now(UTC).isoformat(), previous_sha256=hashlib.sha256(previous).hexdigest())
     _validate_row(row, len(rows) + 1)
+    if "change_id" in fields and fields["change_id"] not in ids and fields["change_id"] != next_id:
+        raise HistoryError(f"Use {next_id} for a new change, or an existing change id.")
     return row
 
 
@@ -169,21 +205,22 @@ def append_row(kind: str, *, history_path: Path = DEFAULT_HISTORY_PATH, **fields
     Raise HistoryError for invalid fields or broken history. A failed append removes partial bytes.
     Callers may supply an existing change_id for later rows of that change.
     """
-    rows = check_chain(history_path)
-    previous = history_path.read_bytes()
-    row = _new_row(kind, fields, rows, previous)
-    try:
-        with history_path.open("ab") as stream:
-            stream.write(_row_bytes(row))
-            stream.flush()
-            os.fsync(stream.fileno())
-    except Exception:
-        # why: A full disk can leave part of a JSON row behind even when write raises.
-        _truncate(history_path, len(previous))
-        raise
-    logger.info("prompt_history_written", extra={"history_path": str(history_path),
-                                                "row_number": row["number"], "kind": kind})
-    return row
+    with _history_lock(history_path):
+        rows = check_chain(history_path)
+        previous = history_path.read_bytes()
+        row = _new_row(kind, fields, rows, previous)
+        try:
+            with history_path.open("ab") as stream:
+                stream.write(_row_bytes(row))
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            # why: A full disk can leave part of a JSON row behind even when write raises.
+            _truncate(history_path, len(previous))
+            raise
+        logger.info("prompt_history_written", extra={"history_path": str(history_path),
+                                                    "row_number": row["number"], "kind": kind})
+        return row
 
 
 def start_history(history_path: Path = DEFAULT_HISTORY_PATH, prompt_dir: Path = DEFAULT_PROMPT_DIR) -> list[Row]:
@@ -191,27 +228,28 @@ def start_history(history_path: Path = DEFAULT_HISTORY_PATH, prompt_dir: Path = 
 
     Return the rows in ANSWER_PROMPT_FILES order. Remove an incomplete file after a failed write.
     """
-    if history_path.exists():
-        raise HistoryError("History already exists; keep it and use make loop-record-edit for outside edits.")
-    rows: list[Row] = []
-    content = b""
-    for name in ANSWER_PROMPT_FILES:
-        row = _new_row("baseline", {"file": name, "text": (prompt_dir / name).read_bytes().decode("utf-8")}, rows, content)
-        content += _row_bytes(row)
-        rows.append(row)
-    history_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        stream = history_path.open("xb")
-    except FileExistsError as exc:
-        raise HistoryError("History already exists; keep it and use make loop-record-edit for outside edits.") from exc
-    try:
-        with stream:
-            stream.write(content)
-    except Exception:
-        history_path.unlink()
-        raise
-    logger.info("prompt_history_started", extra={"history_path": str(history_path), "row_count": len(rows)})
-    return rows
+    with _history_lock(history_path):
+        if history_path.exists():
+            raise HistoryError("History already exists; keep it and use make loop-record-edit for outside edits.")
+        rows: list[Row] = []
+        content = b""
+        for name in ANSWER_PROMPT_FILES:
+            row = _new_row("baseline", {"file": name, "text": (prompt_dir / name).read_bytes().decode("utf-8")}, rows, content)
+            content += _row_bytes(row)
+            rows.append(row)
+        history_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            stream = history_path.open("xb")
+        except FileExistsError as exc:
+            raise HistoryError("History already exists; keep it and use make loop-record-edit for outside edits.") from exc
+        try:
+            with stream:
+                stream.write(content)
+        except Exception:
+            history_path.unlink()
+            raise
+        logger.info("prompt_history_started", extra={"history_path": str(history_path), "row_count": len(rows)})
+        return rows
 
 
 def _replace(text: str, old: str, new: str, number: int) -> str:
@@ -278,25 +316,26 @@ def _write_edit(kind: str, fields: Row, history_path: Path, prompt_dir: Path, *,
     ``applied`` replaces the old text with the new; ``rejected``, ``deferred`` and ``reverted``
     replace the new text with the old.
     """
-    check_chain(history_path)
-    file = prompt_dir / fields["file"]
-    original = file.read_bytes()
-    replacement = _replace(original.decode("utf-8"), fields["new_text"] if kind != "applied" else fields["old_text"],
-                           fields["old_text"] if kind != "applied" else fields["new_text"],
-                           len(check_chain(history_path)) + 1).encode("utf-8")
-    size = history_path.stat().st_size
-    try:
-        file.write_bytes(replacement)
-        row_fields = {"change_id": fields["change_id"]} if kind in {"rejected", "deferred"} else fields
-        row = append_row(kind, history_path=history_path, **row_fields)
-        if snapshots:
-            record_snapshots()
-    except Exception:
-        # why: Prompt bytes and their row must both return to the earlier state after a failed write.
-        file.write_bytes(original)
-        _truncate(history_path, size)
-        raise
-    return row
+    with _history_lock(history_path):
+        check_chain(history_path)
+        file = prompt_dir / fields["file"]
+        original = file.read_bytes()
+        replacement = _replace(original.decode("utf-8"), fields["new_text"] if kind != "applied" else fields["old_text"],
+                               fields["old_text"] if kind != "applied" else fields["new_text"],
+                               len(check_chain(history_path)) + 1).encode("utf-8")
+        size = history_path.stat().st_size
+        try:
+            file.write_bytes(replacement)
+            row_fields = {"change_id": fields["change_id"]} if kind in {"rejected", "deferred"} else fields
+            row = append_row(kind, history_path=history_path, **row_fields)
+            if snapshots:
+                record_snapshots()
+        except Exception:
+            # why: Prompt bytes and their row must both return to the earlier state after a failed write.
+            file.write_bytes(original)
+            _truncate(history_path, size)
+            raise
+        return row
 
 
 def apply_edit(file: str, old_text: str, new_text: str, *, change_id: str | None = None,
@@ -305,16 +344,17 @@ def apply_edit(file: str, old_text: str, new_text: str, *, change_id: str | None
 
     Return the row, including its change_id. Raise HistoryError before editing an unknown file.
     """
-    _allowed_file(file)
-    check_replay(history_path, prompt_dir)
-    fields = dict(file=file, old_text=old_text, new_text=new_text)
-    if change_id is not None:
-        edits = [row for row in check_chain(history_path) if row.get("change_id") == change_id
-                 and row["kind"] in {"applied", "outside_edit", "rejected", "deferred", "reverted"}]
-        if edits and edits[-1]["kind"] in {"applied", "outside_edit"}:
-            raise HistoryError("This change already has an applied edit; use a new change id.")
-        fields["change_id"] = change_id
-    return _write_edit("applied", fields, history_path, prompt_dir)
+    with _history_lock(history_path):
+        _allowed_file(file)
+        check_replay(history_path, prompt_dir)
+        fields = dict(file=file, old_text=old_text, new_text=new_text)
+        if change_id is not None:
+            edits = [row for row in check_chain(history_path) if row.get("change_id") == change_id
+                     and row["kind"] in {"applied", "outside_edit", "rejected", "deferred", "reverted"}]
+            if edits and edits[-1]["kind"] in {"applied", "outside_edit"}:
+                raise HistoryError("This change already has an applied edit; use a new change id.")
+            fields["change_id"] = change_id
+        return _write_edit("applied", fields, history_path, prompt_dir)
 
 
 def _change(rows: list[Row], change_id: str) -> tuple[Row, list[str]]:
@@ -333,15 +373,16 @@ def undo_edit(change_id: str, kind: str, *, history_path: Path = DEFAULT_HISTORY
 
     The prompt file returns to its earlier bytes if writing the history fails.
     """
-    if kind not in {"rejected", "deferred"}:
-        raise HistoryError("Use rejected or deferred with undo_edit.")
-    rows = check_chain(history_path)
-    edit, kinds = _change(rows, change_id)
-    if edit["kind"] != "applied" or set(kinds) & {"accepted", "rejected", "deferred", "reverted"}:
-        raise HistoryError("Undo only an applied change still under retest; use make loop-revert for an accepted change.")
-    check_replay(history_path, prompt_dir)
-    return _write_edit(kind, dict(change_id=change_id, file=edit["file"], old_text=edit["old_text"],
-                                  new_text=edit["new_text"]), history_path, prompt_dir)
+    with _history_lock(history_path):
+        if kind not in {"rejected", "deferred"}:
+            raise HistoryError("Use rejected or deferred with undo_edit.")
+        rows = check_chain(history_path)
+        edit, kinds = _change(rows, change_id)
+        if edit["kind"] != "applied" or set(kinds) & {"accepted", "rejected", "deferred", "reverted"}:
+            raise HistoryError("Undo only an applied change still under retest; use make loop-revert for an accepted change.")
+        check_replay(history_path, prompt_dir)
+        return _write_edit(kind, dict(change_id=change_id, file=edit["file"], old_text=edit["old_text"],
+                                      new_text=edit["new_text"]), history_path, prompt_dir)
 
 
 def record_snapshots() -> None:
@@ -357,20 +398,21 @@ def _reason(reason: str) -> None:
 
 def _record_edit(args: argparse.Namespace) -> None:
     """Add an outside_edit row from the replayed text to today's file, then rewrite the snapshots."""
-    _allowed_file(args.file)
-    _reason(args.reason)
-    texts = replay(args.history)
-    old = texts[args.file]
-    new = (args.prompts / args.file).read_bytes().decode("utf-8")
-    if old == new:
-        raise HistoryError("FILE is unchanged; edit the prompt before running make loop-record-edit.")
-    size = args.history.stat().st_size
-    try:
-        append_row("outside_edit", history_path=args.history, file=args.file, old_text=old, new_text=new, reason=args.reason)
-        record_snapshots()
-    except Exception:
-        _truncate(args.history, size)
-        raise
+    with _history_lock(args.history):
+        _allowed_file(args.file)
+        _reason(args.reason)
+        texts = replay(args.history)
+        old = texts[args.file]
+        new = (args.prompts / args.file).read_bytes().decode("utf-8")
+        if old == new:
+            raise HistoryError("FILE is unchanged; edit the prompt before running make loop-record-edit.")
+        size = args.history.stat().st_size
+        try:
+            append_row("outside_edit", history_path=args.history, file=args.file, old_text=old, new_text=new, reason=args.reason)
+            record_snapshots()
+        except Exception:
+            _truncate(args.history, size)
+            raise
 
 
 def _revert(args: argparse.Namespace) -> Row:
@@ -378,15 +420,16 @@ def _revert(args: argparse.Namespace) -> Row:
 
     Return the row so the command can name the prompt file in its printed commit commands.
     """
-    _reason(args.reason)
-    edit, kinds = _change(check_chain(args.history), args.change)
-    if (not ("accepted" in kinds or "outside_edit" in kinds)
-            or set(kinds) & {"rejected", "deferred", "reverted"}):
-        raise HistoryError("Revert only an accepted change or an outside edit; finish its retest first.")
-    check_replay(args.history, args.prompts)
-    return _write_edit("reverted", dict(change_id=args.change, file=edit["file"], old_text=edit["old_text"],
-                                        new_text=edit["new_text"], reason=args.reason),
-                       args.history, args.prompts, snapshots=True)
+    with _history_lock(args.history):
+        _reason(args.reason)
+        edit, kinds = _change(check_chain(args.history), args.change)
+        if (not ("accepted" in kinds or "outside_edit" in kinds)
+                or set(kinds) & {"rejected", "deferred", "reverted"}):
+            raise HistoryError("Revert only an accepted change or an outside edit; finish its retest first.")
+        check_replay(args.history, args.prompts)
+        return _write_edit("reverted", dict(change_id=args.change, file=edit["file"], old_text=edit["old_text"],
+                                            new_text=edit["new_text"], reason=args.reason),
+                           args.history, args.prompts, snapshots=True)
 
 
 def _git(*arguments: str) -> str:
@@ -395,17 +438,18 @@ def _git(*arguments: str) -> str:
 
 def _deployed(args: argparse.Namespace) -> None:
     """Add a deployed row for HEAD, refusing while a prompt file or the history file is uncommitted."""
-    if not args.revision.strip():
-        raise HistoryError("Set REVISION to the deployed Cloud Run revision name.")
-    rows = check_chain(args.history)
-    paths = [str(args.prompts / name) for name in ANSWER_PROMPT_FILES] + [str(args.history)]
-    if _git("status", "--porcelain", "--untracked-files=all", "--", *paths):
-        raise HistoryError("Commit prompt files and the history file, then run make loop-deployed again.")
-    check_replay(args.history, args.prompts)
-    last = max((index for index, row in enumerate(rows) if row["kind"] == "deployed"), default=-1)
-    changes = list(dict.fromkeys(row["change_id"] for row in rows[last + 1:] if row["kind"] == "accepted"))
-    append_row("deployed", history_path=args.history, commit=_git("rev-parse", "HEAD"),
-               revision=args.revision, change_ids=changes)
+    with _history_lock(args.history):
+        if not args.revision.strip():
+            raise HistoryError("Set REVISION to the deployed Cloud Run revision name.")
+        rows = check_chain(args.history)
+        paths = [str(args.prompts / name) for name in ANSWER_PROMPT_FILES] + [str(args.history)]
+        if _git("status", "--porcelain", "--untracked-files=all", "--", *paths):
+            raise HistoryError("Commit prompt files and the history file, then run make loop-deployed again.")
+        check_replay(args.history, args.prompts)
+        last = max((index for index, row in enumerate(rows) if row["kind"] == "deployed"), default=-1)
+        changes = list(dict.fromkeys(row["change_id"] for row in rows[last + 1:] if row["kind"] == "accepted"))
+        append_row("deployed", history_path=args.history, commit=_git("rev-parse", "HEAD"),
+                   revision=args.revision, change_ids=changes)
 
 
 def _print_history(path: Path) -> None:
@@ -433,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
 
     Paths default to the checkout. Make exports settings; optional flags let tests use copies.
     Unexpected exceptions keep their traceback. Successful writes print Git commands without running them.
-    Printed paths use repository-relative names; outside copies keep their supplied paths.
+    Printed paths use repository-relative names; outside copies use absolute paths.
     """
     parser = argparse.ArgumentParser(description=__doc__, exit_on_error=False)
     parser.add_argument("command", choices=("start", "history", "record-edit", "revert", "deployed"))

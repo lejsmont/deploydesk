@@ -1,0 +1,7 @@
+@{prompt}
+
+Your previous reply could not be read as the JSON shape asked for above, or it was cut off. Return only that JSON, and keep it short enough to finish.
+Previous reply:
+PREVIOUS_REPLY_START
+@{raw_response}
+PREVIOUS_REPLY_END

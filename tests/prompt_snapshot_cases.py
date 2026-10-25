@@ -11,11 +11,12 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 from uuid import UUID
 
-from deploydesk import answer, reviewer
+from deploydesk import answer, prompting, reviewer
 from deploydesk.offline import chunk_summaries, judge
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, CaseResult, Citation
+from deploydesk.schema import Answer, CaseResult, Citation, JudgeCaseResult, SavedAnswer
 from deploydesk.tools import ToolResult
+from prompt_loop import group, propose
 
 
 def _answer_inputs(value: str) -> tuple[str, list[Chunk], list[ToolResult], Answer, str]:
@@ -96,6 +97,24 @@ def _two_judge_items(
     return source, chunks_by_id, tool_evidence
 
 
+def _proposer_inputs(value: str) -> tuple:
+    """Return a fixed real failure, current prompt file and rejected edit for proposer snapshots."""
+    item = group.Group(id="snapshot-group", kind="missed handoff", topic=value, failures=[0])
+    failure = group.Failure(answer_index=0, question_id="snapshot-id", kinds=["missed handoff"],
+                            prompt_files=["answer_draft.txt"])
+    saved = SavedAnswer.model_construct(question=value, answer=Answer(text=value, citations=[Citation(doc_id=value, chunk_id=value)],
+        confidence=1, needs_escalation=False), tool_evidence=[{"note": value}],
+        trace=SimpleNamespace(retrieval_steps=[SimpleNamespace(hits=[SimpleNamespace(
+            doc_id=value, chunk_id=value, rank=1, text=value)])]))
+    judges = {0: JudgeCaseResult.model_construct(judge_needs_escalation=True, reason=value)}
+    texts = {"answer_draft.txt": value}
+    rows = [dict(kind="baseline", file="answer_draft.txt", text=value),
+            dict(kind="suggested", change_id="change-0001", file="answer_draft.txt", old_text=value,
+                 new_text=value + " edit", targets=["snapshot-id"], reason=value),
+            dict(kind="fix_decision", change_id="change-0001", approved=False, reason=value)]
+    return item, [failure], [saved], judges, texts, rows, {"q1": "snapshot-id"}
+
+
 def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
     """Yield each builder's ordinary, marker, and absent-section prompt text."""
 
@@ -127,6 +146,10 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
     yield "judge/ordinary", judge_prompt
     yield "judge.repair/ordinary", judge._retry_prompt(judge_prompt, ordinary)
     yield "judge.repair/cut_off", judge._retry_prompt(judge_prompt, ordinary, reply_cut_off=True)
+    proposer_prompt = propose._build_prompt(*_proposer_inputs(ordinary))
+    yield "proposer/ordinary", proposer_prompt
+    yield "proposer.repair/ordinary", propose._retry_prompt(proposer_prompt, ordinary)
+    yield "proposer.repair/cut_off", propose._retry_prompt(proposer_prompt, "")
     yield "summary/ordinary", chunk_summaries._summary_prompt(document=ordinary, chunk=ordinary)
 
     question, chunks, tools, draft, critique = _two_answer_items(ordinary)
@@ -188,6 +211,7 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
         answer.REVISION_BOUNDARY_MARKERS
         + judge.PROMPT_BOUNDARY_MARKERS
         + chunk_summaries.SUMMARY_PROMPT_MARKERS
+        + prompting.PROMPT_MARKERS["proposer_repair"]
     ))
     for marker in markers:
         question, chunks, tools, draft, critique = _answer_inputs(marker)
@@ -195,6 +219,9 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
         base = answer._build_prompt(question, chunks, tools)
         revised = answer._build_revise_prompt(question, chunks, tools, draft, critique)
         judged = judge._build_prompt(source, chunks_by_id=chunks_by_id, tool_evidence=tool_evidence)
+        proposer_prompt = propose._build_prompt(*_proposer_inputs(marker))
+        yield f"proposer/marker_{marker}", proposer_prompt
+        yield f"proposer.repair/marker_{marker}", propose._retry_prompt(proposer_prompt, marker)
         yield f"answer.draft/marker_{marker}", base
         yield f"answer.revision/marker_{marker}", revised
         yield f"answer.repair/marker_{marker}", answer._retry_prompt(base, marker)

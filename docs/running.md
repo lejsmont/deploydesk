@@ -1794,6 +1794,9 @@ make loop-review
   - You can switch a choice between yes and no, but not clear it.
   - **Flags** lists the failed answers whose handoff code made. They need a person, but take no
     choice here.
+  - Once `make loop-propose` has recorded an outcome for any group of these failures, page 1's
+    choices can't change. The server refuses them. Reload an open page to see its buttons greyed
+    out.
 - **The judge check:** the page counts the "no" answers among your last 20, for this judge model and
   judge prompt, across every judge run. When more than 2 of them are "no", the page says to fix the
   judge. A person changes the judge's prompt or model; the loop never does. The count follows the
@@ -1818,6 +1821,110 @@ make loop-review
   - A line starting with `the server isn't answering`: the server has stopped, or the tab is from
     an earlier run. Run `make loop-review` again, and open the address it prints. The connection
     may have failed after the server saved the choice, so check whether it shows selected.
+
+### Ask for prompt edits
+
+`make loop-propose` sends the failures you marked real to the proposer, a second language model.
+It asks for exact edits to the answer prompt files. It costs money. It prints its estimate first,
+and calls the proposer only when you add `CONFIRM=1`.
+
+```bash
+# Print the cost of asking for edits; calls no model
+make loop-propose
+# Ask for edits; calls the proposer and costs money
+make loop-propose CONFIRM=1
+```
+
+- **Before you start:** answer every failure on page 1, as above. `make loop-check` must show the
+  five `PROPOSER_` settings as ready. The step works with Anthropic only, so leave
+  `PROPOSER_PROVIDER` blank or set it to `anthropic`.
+- **What it sends:** one call for each group with at least one failure you marked real. A failure
+  you marked "no" never reaches the proposer. A group with none marked real gets no call. Each call
+  holds:
+  - each real failure's question, DeployDesk's answer, the passages, the look-up results and the
+    judge's reason;
+  - the text of each answer prompt file those answers used, and how much more each file may grow;
+  - each earlier edit you rejected for the same questions, with your reason.
+- **How it names questions:** the proposer sees labels such as `q1`, not question ids, and code
+  turns the labels back into ids. Text in the evidence goes as written, so an id typed into your
+  own reason still reaches it.
+- **What it costs:** the estimate counts about 4 characters per token for each prompt, and the full
+  reply limit for each reply. A second figure adds one repair call for each group. The token count
+  is a rough guide, so the bill can differ.
+- **The checks on every edit:** before you see an edit, code refuses it when any of these holds:
+  - it names a file other than the four answer prompt files, or a file that no target's answer
+    used;
+  - its old text doesn't occur exactly once in the file, or its new text is the same;
+  - it adds, drops, copies or breaks a placeholder, a name in braces after an `@` sign;
+  - its old or new text holds a section marker such as `QUESTION_START`, or the file's count of a
+    marker changes;
+  - it is too long for the size limits agreed at kickoff.
+- **The check on the whole reply:** the reply must name every question exactly once. It names a
+  question in one edit's targets, or in its list of failures left without an edit. Otherwise code
+  refuses the whole reply.
+- **A reply it can't read:** a cut-off reply, or one that isn't the agreed JSON, gets one repair
+  call. If the repair can't be read either, the group gets no edit.
+- **Success:** the command exits 0 after its calls, and prints:
+  - one line per group, such as
+    `missed handoff / refunds. Edits suggested: 1. Edits refused: 0. Not addressed: 0.`;
+  - a line starting with `Proposals file:`;
+  - if it recorded an edit, the git commands that commit the history file;
+  - if it suggested an edit, `Next: review the edits with make loop-review.`
+- **Where the edits go:** when a reply passes the check on the whole reply, each of its edits adds
+  a `suggested` or `refused` row to `prompt_loop/data/history.jsonl`. Each group's outcome becomes one line of a
+  `<time>-proposals.jsonl` file beside the groups file.
+- **Running it again:** it sends each group with a failure marked real whose outcome is missing,
+  unreadable or refused. An interrupted run can leave a group with no outcome. A group with a
+  usable reply is never sent again, even when code refused all its edits. The estimate counts
+  only the groups it will send.
+- **If it stops before any call:**
+  - `No groups for the newest judge file; run make loop-review first.`
+  - A line starting with `Failures still without an answer on page 1:`: answer them on page 1.
+  - `The proposer step supports only PROPOSER_PROVIDER=anthropic; set it in .env, or leave it blank.`
+  - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
+    names in `.env`.
+  - A line naming a prompt file and `make loop-record-edit`: a prompt file differs from its
+    history. Record that edit first.
+  - `No failure is marked real, so no edit is needed.`: nothing to send. It exits 0.
+  - `Every group already has a usable reply. Review the edits with make loop-review.`: it exits 0.
+- **If a group fails:** its line ends in `No usable reply.`, or holds `Reply refused:` and the reason.
+  The command exits 1. Run `make loop-propose CONFIRM=1` again to send those groups again.
+
+### Decide on each edit
+
+`make loop-review` opens page 2, **Is this fix right?**, once `make loop-propose` has recorded an
+outcome for the newest judge file. On it, you approve or reject each edit. It calls no model and
+costs nothing.
+
+```bash
+# Start the review pages; opens page 2 once make loop-propose has recorded an outcome
+make loop-review
+```
+
+- **Which page opens:** page 2 once `make loop-propose` has recorded an outcome for the newest
+  judge file, and page 1 otherwise. Once page 2 exists, a link at the top of each page leads to the
+  other.
+- **On the page:** one card for each edit that passed the checks. It shows the file, the proposer's
+  reason, and the old and new text side by side. It also shows each failure the edit should fix,
+  with the judge's reason.
+  - Answer **Is this fix right?** with approve or reject. A card with no saved decision starts
+    blank.
+  - **Reason (optional)** saves with your choice, and again when you leave the box. The proposer
+    reads a rejected edit's reason the next time it sees the same questions.
+  - Only an approved edit can go on to a retest, which will cost money. The retest step isn't built
+    yet.
+- **Also on the page:** the failures the proposer left without an edit, with what it says they
+  need. Then the edits that code refused, with the check, and the groups with no usable reply.
+- **Where your decisions go:** each one adds a `fix_decision` row to
+  `prompt_loop/data/history.jsonl`. The newest one for an edit counts.
+- **Success:** press Ctrl+C in the terminal once every card has a decision. The progress line then
+  includes `Every edit has a decision.` Run the git commands the command prints.
+- **If a card says `Not saved:`**, the rest of the line says why:
+  - `This edit isn't waiting for a decision. Reload the page.`
+  - `Keep the reason to 2,000 characters or fewer.`
+  - `The suggested edits changed after this page opened. Run make loop-review again.`: another
+    `make loop-propose` run added outcomes. Stop the server and start it again.
+  - A line starting with `the server isn't answering`, as on page 1.
 
 ### The history of prompt changes
 
@@ -2434,9 +2541,9 @@ from the environment. No secret ever belongs in the source code.
 | `JUDGE_EXTRA_PARAMS` | optional | JSON object added to the judge's request. It can't replace the model, the prompt or the output limit. |
 | `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, in dollars per million tokens |
 | `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, in dollars per million tokens |
-| `PROPOSER_PROVIDER` | optional; defaults to `anthropic` | Provider name for the proposer, the prompt loop's model that suggests edits to the prompt files |
+| `PROPOSER_PROVIDER` | optional; defaults to `anthropic`, the only provider `make loop-propose` supports | Provider name for the proposer, the prompt loop's model that suggests edits to the prompt files |
 | `PROPOSER_MODEL` | the prompt loop's proposer step | Model id used with `PROPOSER_PROVIDER` |
-| `PROPOSER_API_KEY` | optional for `anthropic`; required for another proposer provider | API key sent only to the proposer's provider. When it is empty and the provider is `anthropic`, the proposer uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
+| `PROPOSER_API_KEY` | optional | API key sent only to the proposer's provider. When it is empty, the proposer uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
 | `PROPOSER_INPUT_USD_PER_MTOK` | the prompt loop's proposer step | Current input price, in dollars per million tokens |
 | `PROPOSER_OUTPUT_USD_PER_MTOK` | the prompt loop's proposer step | Current output price, in dollars per million tokens |
 | `REVIEWER_MODEL` | optional; blank by default | Model id for answer review, after the code checks. When it is blank, checked drafts go out without a review call. |
@@ -2724,7 +2831,8 @@ A quick reference for the main commands in this guide.
 | `make loop-deployed REVISION=<name>` | Records your commit at `HEAD`, the Cloud Run revision name you give, and the changes accepted since the last deploy row. Refuses while a prompt file or the history file has uncommitted changes. |
 | `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge grades each answer, and the command saves the verdicts. |
 | `make loop-group` | Groups the failures in the newest judge file by kind and topic, and saves the groups beside it. Leaves out held-out questions, answers from older prompts or another answer model, and handoffs that code made. Calls no model. |
-| `make loop-review` | Starts page 1 on `127.0.0.1`, with a new token in its address, and opens it in your browser. Groups the newest judge file first if needed. Saves each choice about a failure in the history file. Calls no model. |
+| `make loop-review` | Starts the review pages on `127.0.0.1`, with a new token in the address, and opens one in your browser. Opens page 1, or page 2 once `make loop-propose` has recorded an outcome. Groups the newest judge file first if needed. Saves each choice in the history file. Calls no model. |
+| `make loop-propose` | Prints the cost of asking the proposer for prompt edits. With `CONFIRM=1`, sends each group with a failure marked real and no usable reply yet, and records each checked edit in the history file. |
 | `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |

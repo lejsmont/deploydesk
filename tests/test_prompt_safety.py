@@ -15,6 +15,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # why: An exact inventory makes every new prompt builder update this safety review.
 PROMPT_BUILDERS = {
     ("improvement_loop/judge.py", "_meaning_prompt"),
+    ("prompt_loop/propose.py", "_build_prompt"),
+    ("prompt_loop/propose.py", "_retry_prompt"),
     ("src/deploydesk/answer.py", "_build_prompt"),
     ("src/deploydesk/answer.py", "_build_revise_prompt"),
     ("src/deploydesk/answer.py", "_retry_prompt"),
@@ -40,7 +42,7 @@ ESCAPE_HELPERS = {"_escape_prompt_boundaries", "escape_prompt_boundaries"}
 def _production_python_files() -> list[Path]:
     """Return Python modules that can build prompts for application model calls."""
 
-    roots = (PROJECT_ROOT / "src" / "deploydesk", PROJECT_ROOT / "improvement_loop")
+    roots = (PROJECT_ROOT / "src" / "deploydesk", PROJECT_ROOT / "improvement_loop", PROJECT_ROOT / "prompt_loop")
     return sorted(
         path
         for root in roots
@@ -263,6 +265,7 @@ def test_prompt_builders_escape_every_model_output_reference() -> None:
     assert builders == PROMPT_BUILDERS
     assert model_output_references == {
         ("improvement_loop/judge.py", "_meaning_prompt", "source_result.answer_text"),
+        ("prompt_loop/propose.py", "_retry_prompt", "raw_response"),
         ("src/deploydesk/answer.py", "_build_revise_prompt", "draft"),
         ("src/deploydesk/answer.py", "_build_revise_prompt", "critique"),
         ("src/deploydesk/answer.py", "_retry_prompt", "raw_response"),

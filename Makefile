@@ -22,7 +22,12 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-group loop-review loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed
+.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-group loop-propose loop-review loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed
+
+# why: Only CONFIRM=1 permits a paid proposer call. Export it for the command and its tests.
+loop-propose: export CONFIRM := $(CONFIRM)
+loop-propose:
+	@$(PYTHON) -m prompt_loop.propose --confirm "$(CONFIRM)"
 
 loop-review:
 	@$(PYTHON) -m prompt_loop.review
