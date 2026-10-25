@@ -531,6 +531,62 @@ The proof run in T13 is where that is checked rather than assumed.
     - **Accept** writes an `accepted` row and prints the commit command, with the change id in the message. **Reject** restores the prompt file and the snapshots, then writes a `rejected` row with the person's reason. **Keep for a later run**, offered only when the retest gives no verdict, restores them the same way. It writes a `deferred` row and leaves the edit approved. The earlier `retested` row stays.
     - Paid: prints the estimate (about $2–3 per edit at the agreed repeats) and runs only with `CONFIRM=1`.
     - `make loop-next` reads the history file and the newest output of each step, and prints where the loop stands and the exact next command.
+  - Added 2026-10-25:
+    - **Which edit.** `make loop-retest` takes the approved edit with the lowest change id. Approved means the edit's newest `fix_decision` says approve. An edit with an `accepted` or `rejected` row is never picked.
+    - **Refusals.** Before any paid call, it prints one line saying what to do, and stops, in these cases:
+      - `git status` shows any change, untracked files included. When only the history file changed, it prints the commands that commit it.
+      - An edit is applied and waiting for page 3, or a killed retest left one applied.
+      - Answer review is on, or a setting is missing.
+      - The edit fails T8's checks against today's files, for example after another edit was accepted. The line names the check, and says to reject the edit on page 2.
+      - A target isn't in `evals/datasets/loop_working.jsonl`, such as a log answer with no receipt. The retest can only ask a question again from a question set.
+    - Why a clean tree: the base commit must hold the edit's `suggested` row. Then the base commit and the change id rebuild the tree the retest ran on.
+    - **Its files.** Each retest saves everything in one new folder, `evals/results/loop/retests/<time>-<change id>/`. `make loop-judge`, `make loop-review` and `make category-rates` don't read that folder. So a retest's files never become the newest answers or judge file.
+    - **The 53's before-run.** The retest reuses the newest saved run of `comparison_53.jsonl` whose every row came from a clean tree, with today's `prompt_version`, answer provider and answer model.
+      - It searches the `make eval-live` runs in `evals/results/`, and earlier retests' before-runs.
+      - Without one, it answers the 53 once on the unchanged prompts.
+      - Page 3 names the run it used, and says whether it was reused.
+    - **Order.** First the targets and held-out questions, 3 answers each, graded by the judge. Then the 53, unless a run is reused. Then the edit is applied, with its `applied` row. Then the snapshots are re-recorded and checked, and `make check` runs. Then the after side.
+    - **The snapshot check.** For each snapshot row that changed, putting the old text back must give the row as it was. A failure here counts as a failed `make check`.
+    - **A failed `make check`.** The retest answers nothing more. It writes a `retested` row with the verdict "failed" and the cause, and page 3 offers only reject. The loop may change only prompt files, so it can't make that edit pass.
+    - **A retest that stops.** Before the edit is applied, nothing needs undoing, and the paid files stay in the folder. After it is applied, an error or Ctrl+C restores the prompt file and the snapshots. Then the retest writes a `deferred` row with the reason, so the next `make loop-retest` picks the edit again.
+    - **A killed retest.** A killed process restores nothing, and leaves an `applied` row with no later row. `make loop-next` and `make loop-retest` then print the `git restore` command for the prompt file, the snapshots and the history file. The tree was clean when the retest started, so that command returns it to the base commit.
+    - **A pass.** An answer passes when the judge completed its verdict and found no failure. If the judge leaves any target or held-out answer ungraded, the retest gives no verdict, and page 3 names those answers.
+    - **Rule 3.** A question of the 53 that passed before and fails with the edit is answered once more, with the edit. Rule 3 breaks when it fails again. Rule 3 counts every question of the 53, as agreed.
+    - **Answer keys judged wrong.** Page 3 marks those questions wherever they appear. One shared function finds them for page 3 and for `make category-rates`. It reads only `evals/adjudications/` and `comparison_53.jsonl`, not the saved runs Git ignores, so page 3 works in a fresh checkout.
+    - **The `retested` row** holds:
+      - the verdict, `passed`, `failed` or none, and each rule's result;
+      - each target's and held-out question's passes before and after;
+      - the 53's pass counts, and each question whose result changed;
+      - the cut-off counts on both sides;
+      - the base commit, and the folder with each file's SHA-256;
+      - the answer model and the judge, each with its provider, and both prompt versions;
+      - the cost.
+    - **The cost** comes from the token counts each model reported, at the prices in `.env`. A part whose count is unknown says "unknown", not $0.
+    - **The estimate** reuses the per-answer and per-verdict estimates of `make loop-answer` and `make loop-judge`.
+      - For `change-0001`, with 2 targets and 6 held-out questions, the targets and held-out questions cost about $2.61, and each run of the 53 about $0.96.
+      - With no before-run to reuse, that is about $4.52. Each question answered again adds about $0.02.
+      - The kickoff's $2–3 came before the move to the `claude-opus-5-5` judge and the `claude-sonnet-5-5` answer model.
+    - **Cut-off counts.** On each side, page 3 counts the answers whose first reply was cut off at 700 tokens and got the larger retry. It also counts the answers cut off twice, which end as an `answer_truncated` handoff. It shows them for the targets and held-out questions together, and for the 53.
+    - **Page 3.** `make loop-result` serves page 3 on the review server that ADR-0047 describes, with the same address rules and checks.
+      - It shows the edit's old and new text, and the verdict with each rule in words.
+      - For each target and held-out question, it shows the passes before and after, and each answer with the judge's reason.
+      - For the 53, it shows the pass counts, and each question whose result changed, with both answers.
+    - **The choices.** After "passed", page 3 offers accept or reject. After "failed", it offers only reject. With no verdict, it offers reject or keep for a later run. Every choice starts blank. Each takes an optional reason of at most 2,000 characters.
+    - **A choice is final.** The server saves it only while the change's newest row is its `retested` row, and the folder's summary file is unchanged. `make loop-revert` undoes an accepted change later.
+    - **A reason reaches the proposer.** A reject reason goes into the proposer's next prompt for the same targets. So the reason box asks the person not to quote a held-out question. The proposer's prompt reads no `retested` row, so no held-out id reaches it that way.
+    - **Commit commands.** After a choice, page 3 shows the git commands, and the server prints them again when it stops. Accept commits the prompt file, the snapshots and the history file, with the change id in the message. Reject and keep commit the history file only.
+    - **Page 2 locks** an edit's choice from its `applied` row onwards, unless its newest row is `deferred`. So the person can still reject, on page 2, an edit kept for a later run.
+    - **`make loop-next`** calls no model and writes nothing. It prints a line saying where the loop stands, then the next command. It takes the first state below that applies:
+      1. A prompt file differs from the history: `make loop-record-edit`.
+      2. An edit is applied with no later row: a retest is running, or else the `git restore` command.
+      3. A retest is waiting for a decision: `make loop-result`.
+      4. An approved edit is waiting: the commit commands if the tree isn't clean, then `make loop-retest`.
+      5. The newest saved answers have no judge file: `make loop-judge`.
+      6. A failure has no answer on page 1: `make loop-review`.
+      7. A group with a real failure has no usable reply: `make loop-propose`.
+      8. A suggested edit has no choice on page 2: `make loop-review`.
+      9. Anything else, including no saved answers: `make loop-answer`.
+    - For a paid command, `make loop-next` names it without `CONFIRM=1` first, to print the cost, then with it.
   - Done when (each asserted):
     - [ ] every snapshot row that changed differs only by the edit: putting the old text back in each changed rendered prompt gives the recorded row
     - [ ] with stand-in models, a result that meets the rule is marked passed, and one that breaks rule 3 is marked failed. Each rule has its own test, and two of them use the names ADR-0043 gives.
