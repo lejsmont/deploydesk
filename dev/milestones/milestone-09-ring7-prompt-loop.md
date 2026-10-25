@@ -457,7 +457,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `b2c0ccf`, "T9 — The review server and page 1"
       - Evidence: [CI run 40111611496](https://github.com/lejsmont/deploydesk/actions/runs/40111611496) on `ring7-t9-review-server`, commit `b2c0ccf`: `check` and `secrets` both passed. It was the first run of the Chrome test against a real review server on CI's Linux machine.
 
-- [ ] **T10 — The proposer and page 2**
+- [x] **T10 — The proposer and page 2**
   - Tool: Codex · reviewer: Claude Code · you for the paid run · Claude Code writes the page text; Codex reviews the wording.
   - Why: the one model call that writes the fix, and the person's check of each fix before any paid retest.
   - Locked:
@@ -513,7 +513,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_propose.py::test_rejected_reasons_reach_only_matching_targets`, from a page-2 rejection and from a `rejected` row.
     - [x] no choice is selected when an edit's card first opens on page 2
       - Evidence: `prompt_loop/tests/test_review.py::test_page_two_starts_blank_and_escapes_all_edit_text`, and the Chrome test `test_browser_saves_fix_and_reason_after_close_and_return`. `make check` exit 0 on 2026-10-25, coverage 99.08%.
-    - [ ] committed
+    - [x] committed — `9251090`, "T10 — The proposer and page 2", and `c38444c`, "T10 — Question ids in reasons, and the first paid run"
+      - Evidence: [CI run 40191197503](https://github.com/lejsmont/deploydesk/actions/runs/40191197503) on `9251090` and [CI run 40199600846](https://github.com/lejsmont/deploydesk/actions/runs/40199600846) on `c38444c`, both on `ring7-t10-proposer`: `check` and `secrets` passed in each. The second run was the first CI run of the replay and chain checks on the person's real loop rows.
 
 - [ ] **T11 — The retest and page 3**
   - Tool: Codex · reviewer: Claude Code · you for every paid run.
