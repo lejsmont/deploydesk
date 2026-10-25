@@ -484,10 +484,16 @@ The proof run in T13 is where that is checked rather than assumed.
       - A group with a usable reply is never sent again for that groups file, even when code refused all its edits.
       - Running the command again sends each group whose outcome is missing, unreadable or refused.
     - Once the proposals file exists for a groups file, that file's page-1 choices can't change, even when every reply was unusable. So the record shows exactly what the proposer was given.
-    - The estimate counts about 4 characters per token for each prompt, and the full reply limit for each reply. It also says what one repair call per group would add. The token count is a rough guide, so the bill can differ.
+    - The estimate counts about 3 characters per token for each prompt, and the full reply limit for each reply. It also says what one repair call per group would add. The token count is a rough guide, so the bill can differ.
     - The proposer runs on Anthropic only, the provider agreed at kickoff. Another `PROPOSER_PROVIDER` gets a one-line refusal before any call.
     - Page 2 saves each choice as a `fix_decision` row: the change id, approve or reject, and the reason. The reason may be blank, and holds at most 2,000 characters.
     - `make loop-review` opens page 2 when the newest judge file's groups have a proposals file, and page 1 otherwise. Once page 2 exists, each page links to the other.
+  - First paid run, 2026-10-25, with Anthropic `claude-opus-5-5`, on the judge file `2026-10-20T190208.288598Z-judge.jsonl`:
+    - Grouping kept 2 of its 18 answers, `fresh_02` and `fresh_14`, both unneeded handoffs on refunds. It held out 6, and 10 passed. The person marked both failures real.
+    - One call, with no repair: 9,119 input tokens and 885 output tokens, about $0.07. The estimate said about $0.14.
+    - The prompt, mostly JSON, ran about 3 characters per token, not the 4 the estimate assumed. So the estimate now counts 3.
+    - It suggested one edit, `change-0001`, adding 244 characters to `answer_draft.txt`. Code checked it, and the person approved it. T11 retests it.
+    - The reply's reason named questions by label, such as `q1`, which page 2 doesn't show. Code now writes question ids in reasons. The saved row keeps `q1`, since rows are never edited.
   - Done when (each asserted):
     - [x] a failure marked not real never reaches the proposer's prompt, seen failing with that filter removed
       - Evidence: `prompt_loop/tests/test_propose.py::test_not_real_failure_never_reaches_prompt`. With the filter removed, the failure marked not real entered the prompt.

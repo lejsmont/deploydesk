@@ -1848,7 +1848,7 @@ make loop-propose CONFIRM=1
 - **How it names questions:** the proposer sees labels such as `q1`, not question ids, and code
   turns the labels back into ids. Text in the evidence goes as written, so an id typed into your
   own reason still reaches it.
-- **What it costs:** the estimate counts about 4 characters per token for each prompt, and the full
+- **What it costs:** the estimate counts about 3 characters per token for each prompt, and the full
   reply limit for each reply. A second figure adds one repair call for each group. The token count
   is a rough guide, so the bill can differ.
 - **The checks on every edit:** before you see an edit, code refuses it when any of these holds:

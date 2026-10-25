@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 import shlex
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,8 +37,9 @@ from deploydesk.schema import JudgeCaseResult, SavedAnswer
 from prompt_loop import edit_checks, group, history, review, settings
 from prompt_loop.judge import DEFAULT_RESULTS_DIR, newest_judge_file
 
-# why: A common rule of thumb for English text. Re-measure it from the first paid run's input tokens.
-CHARS_PER_TOKEN = 4
+# why: One proposer call on 2026-10-25, anthropic claude-opus-5-5, used 9,119 input tokens. Its mostly
+# JSON prompt counted as about 6,880 at four characters per token. Re-measure after more calls.
+CHARS_PER_TOKEN = 3
 # why: Room for several short edits in JSON. Re-measure reply lengths and cut-off replies after the first
 # paid run.
 PROPOSER_MAX_OUTPUT_TOKENS = 4096
@@ -138,14 +140,21 @@ def _generate_reply(client: LLMClient, prompt: str) -> tuple[edit_checks.Propose
 
 
 def _map_reply(reply: edit_checks.ProposerReply, labels: dict[str, str]) -> edit_checks.ProposerReply:
-    """Return the reply with labels replaced by question ids; an unknown label matches no question."""
+    """Return question ids for target labels and known whole-word labels in reasons.
+
+    Unknown target labels fail the reply check. Unknown labels in reasons stay as written.
+    """
+    def reason(text: str) -> str:
+        # why: One substitution leaves inserted ids intact when they contain another label.
+        return re.sub(r"\b\w+\b", lambda match: labels.get(match[0], match[0]), text)
+
     def question(label: str) -> str:
         # why: A model returning an actual question id must not bypass the label-only contract.
         return labels[label] if label in labels else f"unknown label: {label}"
     return edit_checks.ProposerReply(
-        edits=[edit.model_copy(update={"targets": [question(label) for label in edit.targets]})
-               for edit in reply.edits],
-        not_addressed=[item.model_copy(update={"question": question(item.question)})
+        edits=[edit.model_copy(update={"targets": [question(label) for label in edit.targets],
+                                      "reason": reason(edit.reason)}) for edit in reply.edits],
+        not_addressed=[item.model_copy(update={"question": question(item.question), "reason": reason(item.reason)})
                        for item in reply.not_addressed],
     )
 
@@ -165,7 +174,7 @@ def _estimate(prompts: list[str], skipped: int, configuration: LLMSettings,
     print(f"Estimated cost: about ${math.ceil(cost * 10_000) / 10_000:.4f}, or "
           f"${math.ceil(repaired * 10_000) / 10_000:.4f} if every group needs its repair call; "
           f"{configuration.provider}/{configuration.model}.")
-    print(f"Estimate uses about 4 characters per token for each prompt, and the full reply limit of "
+    print(f"Estimate uses about {CHARS_PER_TOKEN} characters per token for each prompt, and the full reply limit of "
           f"{PROPOSER_MAX_OUTPUT_TOKENS} tokens for each reply; prices: ${input_price:g} input and "
           f"${output_price:g} output per million tokens.")
 

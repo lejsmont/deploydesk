@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from deploydesk import prompting
 from deploydesk.llm import LLMTruncationError, LLMUsage
-from prompt_loop import group, history, propose, review
+from prompt_loop import edit_checks, group, history, propose, review
 from prompt_loop.tests import test_review as review_tests
 from prompt_loop.tests._commands import _make
 from prompt_loop.tests.test_review import _record, _sources
@@ -328,12 +328,12 @@ def test_estimate_exact_lines_and_no_client_without_confirmation(files, monkeypa
     monkeypatch.setattr(propose, "_build_prompt", capture)
     capsys.readouterr()
     assert propose.main(_args(files, confirm=False)) == 0
-    cost = (len(prompts[0]) / 4 * 5 + 4096 * 25) / 1_000_000
-    repair = cost + ((len(prompts[0]) / 4 + 4096) * 5 + 4096 * 25) / 1_000_000
+    cost = (len(prompts[0]) / 3 * 5 + 4096 * 25) / 1_000_000
+    repair = cost + ((len(prompts[0]) / 3 + 4096) * 5 + 4096 * 25) / 1_000_000
     assert capsys.readouterr().out.splitlines() == [
         "Groups to send: 1. Groups with no failure marked real: 0.",
         f"Estimated cost: about ${math.ceil(cost * 10000) / 10000:.4f}, or ${math.ceil(repair * 10000) / 10000:.4f} if every group needs its repair call; anthropic/test-proposer.",
-        "Estimate uses about 4 characters per token for each prompt, and the full reply limit of 4096 tokens for each reply; prices: $5 input and $25 output per million tokens.",
+        "Estimate uses about 3 characters per token for each prompt, and the full reply limit of 4096 tokens for each reply; prices: $5 input and $25 output per million tokens.",
         "No edits requested. Run with CONFIRM=1 to call the model."]
     factory.assert_not_called()
     assert not files.proposals.exists()
@@ -521,3 +521,53 @@ def test_builder_includes_saved_evidence_and_only_used_files(files) -> None:
     assert _section(prompt, "PROMPT_FILES") == [dict(file="answer_draft.txt", characters_left=600,
                                                     text=texts["answer_draft.txt"])]
     assert _section(prompt, "REJECTED_EDITS") == []
+
+
+
+def test_saved_reasons_replace_q1_and_q10_as_whole_words(files, monkeypatch) -> None:
+    """Saved edit and not-addressed reasons use both question ids, without changing longer words or unknown labels."""
+    files.answers = [files.answers[0].model_copy(deep=True) for _ in range(10)]
+    files.judges = [dict(files.judges[0], answer_index=index, case_id=f"private-question-{index}")
+                    for index in range(10)]
+    for index, answer in enumerate(files.answers):
+        answer.case_id = f"private-question-{index}"
+    saved = files.saved
+    saved.failures = [saved.failures[0].model_copy(update=dict(answer_index=index, question_id=answer.case_id))
+                      for index, answer in enumerate(files.answers)]
+    saved.groups[0].failures = list(range(10))
+    saved.flags = []
+    _sources(files)
+    saved.answers_sha256 = hashlib.sha256(files.answers_path.read_bytes()).hexdigest()
+    saved.judge_sha256 = hashlib.sha256(files.judge_path.read_bytes()).hexdigest()
+    files.groups_path.write_text(saved.model_dump_json())
+    for index, answer in enumerate(files.answers):
+        _record(files, answer_index=index, question_id=answer.case_id)
+    reply = json.loads(_reply(targets=[f"q{index}" for index in range(1, 10)]))
+    reply["edits"][0]["reason"] = "Compare q1 and q10; keep q100, aq1 and q1_extra."
+    reply["not_addressed"] = [dict(question="q10", reason="This links (q10) to q1.")]
+    result, _, _ = _run(files, monkeypatch, json.dumps(reply))
+    assert result == 0
+    edit = history.check_chain(files.history_path)[-1]
+    assert edit["kind"] == "suggested"
+    assert edit["reason"] == "Compare private-question-0 and private-question-9; keep q100, aq1 and q1_extra."
+    assert _rows(files)[0]["not_addressed"] == [dict(question_id="private-question-9",
+        reason="This links (private-question-9) to private-question-0.")]
+
+
+def test_saved_reasons_keep_unknown_q9(files, monkeypatch) -> None:
+    """An unknown q9 stays in both saved reasons while known q1 becomes its question id."""
+    reply = json.loads(_reply(targets=["q1"]))
+    reply["edits"][0]["reason"] = "Compare q1 with q9."
+    reply["not_addressed"] = [dict(question="q2", reason="q9 needs different evidence than q1.")]
+    result, _, _ = _run(files, monkeypatch, json.dumps(reply))
+    assert result == 0
+    assert history.check_chain(files.history_path)[-1]["reason"] == "Compare private-question-0 with q9."
+    assert _rows(files)[0]["not_addressed"][0]["reason"] == "q9 needs different evidence than private-question-0."
+
+
+def test_reason_replacements_do_not_remap_inserted_ids() -> None:
+    """A question id containing another known label is inserted once, without replacing words inside that id."""
+    reply = edit_checks.ProposerReply.model_validate_json(_reply(targets=["q1", "q2"]))
+    reply.edits[0].reason = "Compare q1 and q2."
+    mapped = propose._map_reply(reply, {"q1": "question-q2", "q2": "second-question"})
+    assert mapped.edits[0].reason == "Compare question-q2 and second-question."
