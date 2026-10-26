@@ -223,7 +223,7 @@ def test_failed_gate_records_failed_and_skips_after_models(runtime) -> None:
     assert len(runtime.calls) == 3 and len(runtime.comparison_calls) == 1
 
 
-def test_ctrl_c_restores_copies_defers_with_reason_and_picks_edit_again(runtime) -> None:
+def test_ctrl_c_restores_copies_defers_with_reason_and_picks_edit_again(runtime, capsys) -> None:
     """An interrupted after side restores bytes, saves its reason and leaves the edit ready to retry."""
     from prompt_loop import history
     before = (runtime.prompts / runtime.edit["file"]).read_bytes()
@@ -234,6 +234,8 @@ def test_ctrl_c_restores_copies_defers_with_reason_and_picks_edit_again(runtime)
     assert (runtime.prompts / runtime.edit["file"]).read_bytes() == before
     assert runtime.snapshots.read_bytes() == runtime.original_snapshots
     assert retest.approved_edit(rows)["change_id"] == runtime.edit["change_id"]
+    assert ("The retest stopped: Ctrl+C. The prompt file and the snapshots are back as they were, "
+            "and a deferred row records the stop. Commit the history file, then run make loop-retest CONFIRM=1 to try again.") in capsys.readouterr().out.splitlines()
 
 
 def test_estimate_for_change_0001_is_452_without_building_clients(runtime, capsys) -> None:
@@ -340,19 +342,22 @@ def test_reused_before_run_skips_paid_before_comparison(runtime) -> None:
     assert len(runtime.comparison_calls) == 1
 
 
-def test_stopped_before_apply_keeps_paid_answers_without_changing_prompts(runtime, monkeypatch) -> None:
+def test_stopped_before_apply_keeps_paid_answers_without_changing_prompts(runtime, monkeypatch, capsys) -> None:
     """A before-side failure preserves paid partial records and never applies the edit."""
     from deploydesk.offline import eval as evaluation
     from deploydesk.schema import SavedAnswer
     from prompt_loop import answer, history
     saved = SavedAnswer.model_validate_json((Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
     original = runtime.history.read_bytes()
-    monkeypatch.setattr(answer, "run_adjudication", Mock(side_effect=evaluation.IncompleteEvalError([saved], "TimeoutError")))
+    error = evaluation.IncompleteEvalError([saved], "TimeoutError")
+    monkeypatch.setattr(answer, "run_adjudication", Mock(side_effect=error))
     assert retest.main(["--confirm", "1"]) == 1
     assert runtime.history.read_bytes() == original
     path, = (runtime.root / "evals/results/loop/retests").glob("*/before-answers.jsonl")
     assert retest.read_rows(path)[0]["case_id"] == saved.case_id
     assert history.check_replay(runtime.history, runtime.prompts)
+    assert (f"The retest stopped: IncompleteEvalError: {error}. No file that Git tracks changed. "
+            "Run make loop-retest CONFIRM=1 to try again.") in capsys.readouterr().out.splitlines()
 
 
 def test_snapshot_recorder_failure_defers_and_restores_bytes(runtime, monkeypatch) -> None:
@@ -690,21 +695,32 @@ def test_edit_failing_a_passing_question_twice_is_rejected(runtime) -> None:
     assert (prompt.read_bytes(), runtime.snapshots.read_bytes()) == original
 
 
-def test_gate_streams_output_to_terminal_and_file(runtime, monkeypatch, capsys) -> None:
-    """The gate process receives the cleaned environment and saves the same output it displays."""
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_gate_saves_output_and_prints_only_status_or_failure_tail(runtime, monkeypatch, capsys, exit_code) -> None:
+    """The gate keeps all output in its file and shows only a pass line or the last 20 failure lines."""
     from types import SimpleNamespace
     from unittest.mock import MagicMock
-    process = SimpleNamespace(stdout=iter(["first\n", "last\n"]), wait=Mock(return_value=1))
+    lines = [f"gate line {index}\n" for index in range(25)]
+    lines[-1] = lines[-1].rstrip("\n")
+    process = SimpleNamespace(stdout=iter(lines), wait=Mock(return_value=exit_code))
     context = MagicMock()
     context.__enter__.return_value = process
-    factory = Mock(return_value=context)
+    def popen(*args, **kwargs):
+        if kwargs["stdout"] != retest.subprocess.PIPE:
+            kwargs["stdout"].write("".join(lines))
+        return context
+    factory = Mock(side_effect=popen)
     monkeypatch.setattr(retest.subprocess, "Popen", factory)
-    path = runtime.root / "gate.txt"
-    # why: The runtime replaces the gate; exercise the real implementation separately with a process stand-in.
-    real = runtime.gate_original
-    assert real(root=runtime.root, output_path=path, env={"SHELL_ONLY": "keep"}) == 1
+    path = runtime.root / "make-check.txt"
+    assert runtime.gate_original(root=runtime.root, output_path=path, env={"SHELL_ONLY": "keep"}) == exit_code
     assert factory.call_args.kwargs["env"] == {"SHELL_ONLY": "keep"}
-    assert path.read_text() == capsys.readouterr().out == "first\nlast\n"
+    assert path.read_text() == "".join(lines)
+    output = capsys.readouterr().out
+    if exit_code:
+        assert output == ("make check failed with the edit applied, so the retest stopped. The last 20 lines of its output:\n"
+                          + "".join(line.rstrip("\n") + "\n" for line in lines[-20:]))
+    else:
+        assert output == f"make check passed. Its output is in {path}.\n"
 
 
 def test_edit_kept_for_later_is_picked_again_and_keeps_its_retested_row(runtime, capsys) -> None:

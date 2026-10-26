@@ -38,6 +38,9 @@ REPEATS = 3
 PASS_COUNT = 2
 # why: Prices in .env quote one million tokens; change only if that pricing unit changes.
 TOKENS_PER_MTOK = 1_000_000
+# why: The terminal and page 3 share the last 20 lines.
+# Re-measure how many lines explain a failed gate before changing this count.
+CHECK_OUTPUT_LINES = 20
 logger = logging.getLogger(__name__)
 
 
@@ -214,16 +217,21 @@ def _failures(edit: history.Row) -> list[group.Failure]:
 
 
 def run_check(*, root: Path, output_path: Path, env: dict[str, str]) -> int:
-    """Show and save make check's combined output; return its exit code using the supplied shell settings."""
+    """Save make check's output; print its path on success or the last 20 lines on failure.
+
+    Return the exit code using the supplied shell settings. The full output stays in output_path.
+    """
     with output_path.open("x", encoding="utf-8") as stream, subprocess.Popen(
-        ["make", "check"], cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        ["make", "check"], cwd=root, env=env, stdout=stream, stderr=subprocess.STDOUT, text=True,
     ) as process:
-        assert process.stdout is not None
-        for line in process.stdout:
-            stream.write(line)
-            stream.flush()
-            print(line, end="", flush=True)
-        return process.wait()
+        code = process.wait()
+    if code:
+        print("make check failed with the edit applied, so the retest stopped. The last 20 lines of its output:", flush=True)
+        for line in output_path.read_text().splitlines()[-CHECK_OUTPUT_LINES:]:
+            print(line, flush=True)
+    else:
+        print(f"make check passed. Its output is in {history.display_path(output_path)}.", flush=True)
+    return code
 
 
 def _scored(cases: Sequence[evaluation.EvalCase], source: Path, path: Path) -> None:
@@ -397,7 +405,12 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
             history.undo_edit(edit["change_id"], "deferred", reason=reason, history_path=history_path, prompt_dir=prompts)
             snapshots.write_bytes(snapshot_bytes)
         logger.warning("loop_retest_stopped", extra={"change_id": edit["change_id"], "reason": reason})
-        print(f"The retest stopped: {terminal_reason}. The prompt file and the snapshots are back as they were. Run make loop-retest CONFIRM=1 to try again.")
+        if applied:
+            print(f"The retest stopped: {terminal_reason}. The prompt file and the snapshots are back as they were, "
+                  "and a deferred row records the stop. Commit the history file, then run make loop-retest CONFIRM=1 to try again.")
+        else:
+            print(f"The retest stopped: {terminal_reason}. No file that Git tracks changed. "
+                  "Run make loop-retest CONFIRM=1 to try again.")
         raise RetestStopped from exc
     print(f'Verdict: {summary["verdict"]}.' if summary["verdict"] else "No verdict.")
     print(f"Retest files: {history.display_path(folder)}")

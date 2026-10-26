@@ -78,7 +78,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - `src/deploydesk/llm.py` sends only `model`, `max_tokens` and `messages`. Anthropic's notes for `claude-opus-5-5` reject none of these; T3's first paid call confirms it.
 - **[agreed 2026-10-19]** The size check: one log line carrying the 8 longest passages in the corpus stays under half of the per-entry limit Cloud Logging documents when T4 runs. T4 records the limit it read and the page it read it from. The other half leaves room for the fields Cloud Run adds and for longer documents later.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T12 before T13**, because the proof run follows the guide. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
+> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
 
 ---
 
@@ -587,6 +587,15 @@ The proof run in T13 is where that is checked rather than assumed.
       8. A suggested edit has no choice on page 2: `make loop-review`.
       9. Anything else, including no saved answers: `make loop-answer`.
     - For a paid command, `make loop-next` names it without `CONFIRM=1` first, to print the cost, then with it.
+  - First paid retest, 2026-10-25, of `change-0001`, with Anthropic `claude-sonnet-5-5` answering and `claude-opus-5-5` judging:
+    - The verdict was "failed", on rule 3. `fresh_14` went from 1 pass of 3 to 3 of 3, so it was fixed. `fresh_02` passed 3 of 3 before the edit, so it wasn't reproduced. All 6 held-out questions passed 3 of 3 on both sides.
+    - Four questions of the 53 started failing. Answered again, three passed. `tool_signed_order` failed again, so rule 3 broke.
+    - It cost $3.67, against an estimate of $4.52, and took 19 minutes, `make check` included. Its files are in `evals/results/loop/retests/2026-10-25T184346.547342Z-change-0001/`, which Git ignores.
+    - The person read the answers. `tool_signed_order`'s answer key expects a handoff, but the person had labeled it "no handoff needed" on 2026-08-01. So that break was a false alarm.
+    - By the same labels, the edit dropped needed handoffs on 4 other questions. Two of them looked like fixes, because their answer keys are wrong the other way. So the person rejected the edit on 2026-10-26, in `1d4e510`. T11a fixes the scoring.
+  - Added 2026-10-26, after the first paid retest:
+    - Page 3 also marks each question of the 53 where a person's label in `evals/labels/` disagrees with its answer key, in either direction. The mark says which way the person judged. `make category-rates` doesn't read these labels, so its counts don't change.
+    - During a retest, `make check`'s output goes only to `make-check.txt` in the retest folder. The terminal gets one line when it passes, or the last 20 lines when it fails.
   - Done when (each asserted):
     - [x] every snapshot row that changed differs only by the edit: putting the old text back in each changed rendered prompt gives the recorded row
       - Evidence: `prompt_loop/tests/test_retest.py::test_snapshot_check_reverses_only_the_exact_edit` and `test_snapshot_reversal_allows_deletion_and_unchanged_matching_text`. `test_snapshot_change_outside_edit_is_failed_retest` shows a row changed outside the edit giving the verdict "failed".
@@ -602,6 +611,31 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_retest.py::test_reject_after_complete_retest_restores_exact_original_bytes` runs a whole retest, rejects on page 3, and compares the bytes.
     - [x] for each stage of the loop, a test sets up that state and `make loop-next` prints the right next command
       - Evidence: `prompt_loop/tests/test_next_step.py::test_next_step_state`, one case for each of the nine states, each checking that no file changed. `make check` exit 0 on 2026-10-25, coverage 99.13%.
+    - [ ] committed
+
+- [ ] **T11a — Rule 3 scores a handoff against a person's judgment**
+  - Tool: Codex · reviewer: Claude Code · Claude Code writes ADR-0048 and the guide's changes; Codex reviews the wording.
+  - Why: the first paid retest broke rule 3 on `tool_signed_order`, whose answer key expects a handoff. The person had judged on 2026-08-01 that it needs none. The same retest hid two dropped handoffs that the person had judged needed, because those answer keys are wrong the other way. 8 of the 53 answer keys disagree with the person's labels. Agreed with the person on 2026-10-26.
+  - Locked:
+    - A person's handoff judgment for a question of the 53 comes from a label in `evals/labels/` (`needs_escalation`), or a review decision in `evals/adjudications/` (`escalation_necessary`). A person wrote both, and both are committed.
+    - In a retest, the handoff check of such a question is scored against the person's judgment, not its answer key. Every other code check, and every question without a judgment, is scored as before.
+    - This applies to the run before the edit, the run with it, and the answers given again. So "newly failing" and rule 3 both use it. A reused before-run is scored again from its saved answers.
+    - If a person's judgments disagree for one question, the retest refuses before any paid call. The line names the question and both files.
+    - The code names no question id. It reads every judgment from the two folders.
+    - `comparison_53.jsonl`, its answer keys, the labels and `make category-rates` don't change. The loop never writes a label.
+    - The `retested` row lists each question scored against a judgment, and names each judgment file with its SHA-256. Page 3 says, beside each such question, that a person's judgment scored its handoff, and which way.
+    - **ADR-0048** records this. For these questions only, it supersedes ADR-0043's statement that code checks score the 53 against their answer keys. Its worked examples:
+      - a question with no judgment, scored as before;
+      - `tool_signed_order`: the edit stops a handoff the person judged unneeded, and rule 3 holds;
+      - `tool_invoice_duplicate`: the edit stops, twice, a handoff the person judged needed, and rule 3 breaks;
+      - two disagreeing judgments for one question, refused.
+  - Done when (each asserted):
+    - [ ] a question a person judged "no handoff", whose answer key expects one, passes when the edit stops the handoff, and rule 3 holds
+    - [ ] a question a person judged "handoff", whose answer key expects none, breaks rule 3 when the edit stops the handoff twice
+    - [ ] a question with no person's judgment is scored against its answer key, as before
+    - [ ] two disagreeing judgments for one question refuse the retest before any estimate or model client
+    - [ ] the `retested` row names each question scored against a judgment, and each judgment file with its SHA-256
+    - [ ] ADR-0048 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
     - [ ] committed
 
 ### Documents and proof
@@ -654,7 +688,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Done when (each asserted):
     - [ ] the deploy check done, the revision named, results in a dated note
     - [ ] `make check` green locally (command and result beside this box) and in CI on the tagged commit (run URL beside this box)
-    - [ ] ADRs 0043–0047 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
+    - [ ] ADRs 0043–0048 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
     - [ ] tagged `m9-ring7` (by you)
     - [ ] committed
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.
@@ -694,7 +728,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside this box
 - [ ] Every rendered prompt equals its snapshot, and every snapshot change belongs to a change in the history file
 - [ ] The replay test and the chain check green on the tagged commit
-- [ ] ADRs 0043–0047 committed and linked
+- [ ] ADRs 0043–0048 committed and linked
 - [ ] Durable lessons in `LEARNINGS.md`: what the proof run found in the guide, the first false-alarm count, what the retest rule did, and what parking the coding-agent loop changed
 - [ ] `docs/ARCHITECTURE.md` reflects what ran
 - [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check

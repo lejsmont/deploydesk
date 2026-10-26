@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import subprocess
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_DATASETS = PROJECT_ROOT / "evals" / "datasets"
 DEFAULT_RESULTS = PROJECT_ROOT / "evals" / "results"
 DEFAULT_ADJUDICATIONS = PROJECT_ROOT / "evals" / "adjudications"
+DEFAULT_LABELS = PROJECT_ROOT / "evals" / "labels"
 DEFAULT_TAGS = DEFAULT_DATASETS / "question_categories_v1.jsonl"
 # why: Twelve characters match the judgment file names; before shortening, check local runs stay distinct.
 HASH_DISPLAY_LENGTH = 12
@@ -364,6 +366,48 @@ def _handoff(row: _RunRow, decision: _Judgment, path: Path) -> bool:
     if type(row.needs_escalation) is not bool:
         raise ValueError(f"{path}: {row.case_id}: missing saved handoff decision")
     return row.needs_escalation
+
+
+@dataclass(frozen=True)
+class HandoffJudgment:
+    """A person's handoff choice and the committed label file it came from."""
+
+    needs_escalation: bool
+    path: Path
+
+
+class _HandoffLabel(_Handoff):
+    # why: A label holds other grades too; this reader needs only its question and handoff choice.
+    # why: Each label must name a question; re-check the question-id rules before changing this minimum.
+    case_id: str = Field(min_length=1)
+
+
+def handoff_labels(*, labels_dir: Path = DEFAULT_LABELS) -> dict[str, list[HandoffJudgment]]:
+    """Return each question's handoff labels with their source paths, in filename order.
+
+    Read JSONL files from the current Git commit, ignoring uncommitted files and edits. Keep multiple
+    judgments for the same question, even when they disagree. A missing folder returns no labels.
+
+    Raises:
+        ValueError: A label has invalid JSON, a missing question id, or a handoff choice other than true or false.
+        OSError: Git cannot start.
+        subprocess.CalledProcessError: Git cannot read the committed files.
+    """
+    if not labels_dir.exists():
+        return {}
+    inventory = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "."],
+                               cwd=labels_dir, capture_output=True, check=True).stdout
+    judgments: dict[str, list[HandoffJudgment]] = {}
+    for name in sorted(os.fsdecode(item) for item in inventory.split(b"\0") if item):
+        if Path(name).suffix != ".jsonl":
+            continue
+        path = labels_dir / name
+        data = subprocess.run(["git", "show", f"HEAD:./{name}"], cwd=labels_dir,
+                              capture_output=True, check=True).stdout
+        for raw in _json_rows(data, path):
+            label = _HandoffLabel.model_validate(raw)
+            judgments.setdefault(label.case_id, []).append(HandoffJudgment(label.needs_escalation, path))
+    return judgments
 
 
 def answer_keys_judged_wrong(

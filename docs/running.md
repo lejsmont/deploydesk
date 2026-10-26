@@ -1992,6 +1992,7 @@ make loop-retest CONFIRM=1
   2. It answers the 53 once, unless it can reuse a saved run of the 53.
   3. It applies the edit to the prompt file, and adds an `applied` row to the history file.
   4. It re-records the prompt snapshots, checks that only the edit changed them, and runs `make check`.
+     `make check`'s output goes to `make-check.txt` in the retest folder, and one line says it passed.
   5. It answers each target and held-out question 3 more times, and the judge grades them.
   6. It answers the 53 once with the edit.
   7. It answers again each question of the 53 that passed before and fails now.
@@ -2023,7 +2024,8 @@ make loop-retest CONFIRM=1
   The edit stays in the prompt file until you decide on page 3.
 - **If a check fails with the edit applied:** when `make check` or the snapshot check fails, the
   retest answers nothing more. It saves the verdict "failed", and page 3 offers only reject. The
-  loop may change only prompt files, so it can't make that edit pass.
+  loop may change only prompt files, so it can't make that edit pass. For `make check`, the
+  terminal shows the last 20 lines of its output, and page 3 shows them again.
 - **If it stops before any call:** the line says why.
   - `No approved edit is waiting. Run make loop-next to see the next step.`
   - `Commit the history file first, so the base commit holds this edit:`, then the git commands to
@@ -2039,9 +2041,10 @@ make loop-retest CONFIRM=1
     the retest can ask again only a question from `evals/datasets/loop_working.jsonl`.
 - **If it stops during the run:** after an error or Ctrl+C, it prints a line starting with
   `The retest stopped:`, with the reason. If it had applied the edit, it first restores the prompt
-  file and the snapshots, and adds a `deferred` row. The edit stays approved. Commit the history
-  file, and `make loop-retest CONFIRM=1` picks the edit again. The answers already paid for stay in
-  the folder.
+  file and the snapshots, and adds a `deferred` row. The line then says to commit the history
+  file, and `make loop-retest CONFIRM=1` picks the edit again. If it stopped before applying the
+  edit, the line says `No file that Git tracks changed.` Either way, the answers already paid for
+  stay in the folder.
 - **If the process was killed:** a retest killed after applying the edit can't undo it.
   `make loop-retest` and `make loop-next` then print a line holding `is applied with no retest
   result`, and a `git restore` command. If no retest is running, run that command. It returns the
@@ -2067,8 +2070,10 @@ make loop-result
     as `fixed` or `started failing`. Then each answer, with the judge's reason;
   - for the 53: the passes before and after, and the run the retest used before the edit. Then
     each question whose result changed, with both answers and the code checks that failed;
-  - `A person judged this answer key wrong.` beside a question of the 53 whose answer key a person
-    judged wrong, in `evals/adjudications/`. Rule 3 still counts that question;
+  - a mark beside each question of the 53 where a person's judgment disagrees with its answer key:
+    `A person judged this answer key wrong: a handoff is needed.`, or `… no handoff is needed.`
+    The judgments come from `evals/labels/` and `evals/adjudications/`. Rule 3 still scores that
+    question against its answer key;
   - the cut-off replies, before and after. Some answers' first reply hit the 700-token limit and
     got the larger retry. Others were cut off twice, and became a handoff;
   - after a failed `make check`, the last 20 lines of its output;

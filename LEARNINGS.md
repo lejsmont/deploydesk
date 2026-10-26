@@ -2872,3 +2872,20 @@ proposer prompts now escape all eight markers, as the answer and judge repairs a
 
 Lesson: when one prompt is carried inside another, the first must escape the second's markers
 too.
+
+## 2026-10-26 — A rule that scores against answer keys must read the person's labels too
+
+The first paid retest of a prompt edit failed on rule 3, on `tool_signed_order`. Its answer key
+expects a handoff. But on 2026-08-01 the person had labeled that question "no handoff needed",
+and the edit did just that. The same retest showed two questions as fixed: `tool_invoice_duplicate`
+and `tool_invoice_tax_address`. The person had labeled both "handoff needed", and the edit had
+stopped handing them off. 8 of the 53 answer keys disagree with the person's labels.
+
+Claude Code built page 3's marks from the review decisions that `make category-rates` reads.
+Those catch only a key that says "answer" where a person found a handoff needed. They never read
+`evals/labels/`. The person found the gap by reading the answers. The fix is in code, not in a
+rule. Page 3 marks every disagreement. The next change scores each handoff against the person's
+judgment where one exists, and ADR-0048 will record it.
+
+Lesson: before a rule scores against an answer key, gather every judgment a person made about
+those keys, from every folder that holds one.

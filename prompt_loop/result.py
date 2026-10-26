@@ -18,14 +18,12 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from deploydesk.offline.categories import answer_keys_judged_wrong
+from deploydesk.offline.categories import answer_keys_judged_wrong, handoff_labels
 from prompt_loop import history, retest, review_server
 from prompt_loop.review_server import escape
 
 # why: Page 2 and page 3 agreed on 2,000 characters for reasons. Revisit after reading the first run's reasons.
 MAX_REASON_CHARS = 2000
-# why: The review requests the last 20 gate-output lines. Revisit after checking a failed gate's page.
-CHECK_OUTPUT_LINES = 20
 NOT_WAITING = "This retest isn't waiting for a decision. Reload the page."
 FILES_CHANGED = "The retest's files changed after this page opened. Run make loop-result again."
 logger = logging.getLogger(__name__)
@@ -119,8 +117,30 @@ def _cost_lines(summary: history.Row) -> str:
     return "<h2>Cost</h2>" + "".join(f"<p>{escape(line)}</p>" for line in lines)
 
 
+def _answer_key_marks(root: Path) -> dict[str, bool]:
+    """Combine the existing adjudication marks with label disagreements for the 53."""
+    comparison_path = root / "evals/datasets/comparison_53.jsonl"
+    marks = {case_id: True for case_id in answer_keys_judged_wrong(
+        adjudications_dir=root / "evals/adjudications", comparison_path=comparison_path)}
+    expected = {row["id"]: row.get("expects_escalation") for row in retest.read_rows(comparison_path)}
+    for case_id, judgments in handoff_labels(labels_dir=root / "evals/labels").items():
+        if expected.get(case_id) is None:
+            continue
+        for judgment in judgments:
+            if judgment.needs_escalation != expected[case_id]:
+                marks[case_id] = judgment.needs_escalation
+    return marks
+
+
+def _key_mark(case_id: str, marks: dict[str, bool]) -> str:
+    if case_id not in marks:
+        return ""
+    direction = "a handoff is needed." if marks[case_id] else "no handoff is needed."
+    return f"<p>A person judged this answer key wrong: {direction}</p>"
+
+
 def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], folder: Path,
-          digest: str, token: str, wrong: set[str]) -> str:
+          digest: str, token: str, wrong: dict[str, bool]) -> str:
     change_id = edit["change_id"]
     newest = retest.change_rows(rows)[change_id][-1]
     waiting = newest["kind"] == "retested"
@@ -139,8 +159,7 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         for case_id, count in summary[key].items():
             parts.append(f'<article><h3>{escape(case_id)}</h3><p>Passes before: {count["before"]} of 3. Passes after: {count["after"]} of 3.</p>'
                          f'<p>{escape(count["status"])}</p>')
-            if case_id in wrong:
-                parts.append('<p>A person judged this answer key wrong.</p>')
+            parts.append(_key_mark(case_id, wrong))
             parts.extend(_evidence(folder, side, case_id) for side in ("before", "after"))
             parts.append('</article>')
     comparison = summary["comparison"]
@@ -152,8 +171,7 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         if count["retry"] is not None:
             line += f' Passed when answered again: {"yes" if count["retry"] else "no"}.'
         parts.append(f'<article><h3>{escape(case_id)}</h3><p>{line}</p>')
-        if case_id in wrong:
-            parts.append('<p>A person judged this answer key wrong.</p>')
+        parts.append(_key_mark(case_id, wrong))
         parts.extend(_evidence(folder, side, case_id, comparison=True) for side in ("before", "after", "retry"))
         parts.append('</article>')
     for label, before_key, after_key in (("Targets and held-out questions", "before", "after"),
@@ -165,7 +183,7 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
     if summary.get("cause") == "make check":
         output_path = folder / "make-check.txt"
         if output_path.exists():
-            tail = "".join(output_path.read_text().splitlines(keepends=True)[-CHECK_OUTPUT_LINES:])
+            tail = "".join(output_path.read_text().splitlines(keepends=True)[-retest.CHECK_OUTPUT_LINES:])
             parts.append(f'<h2>{escape("The end of make check's output")}</h2><pre>{escape(tail)}</pre>')
     parts.append(_cost_lines(summary))
     if waiting:
@@ -210,8 +228,7 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
     summary = json.loads(data)
     rows = history.check_chain(history_path)
     edit = next(item for item in rows if item.get("change_id") == row["change_id"] and item["kind"] == "suggested")
-    wrong = answer_keys_judged_wrong(adjudications_dir=root / "evals/adjudications",
-                                     comparison_path=root / "evals/datasets/comparison_53.jsonl")
+    wrong = _answer_key_marks(root)
     app = review_server.create_app(token, assets=("result.js", "review.css"))
     app.state.folder, app.state.commands = str(folder), ""
     prefix = f"/{token}/"
