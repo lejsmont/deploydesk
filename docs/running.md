@@ -1294,8 +1294,9 @@ The command writes three files:
 - `evals/labels/judge-validation-YYYY-MM-DD.jsonl`, committed. It carries over the handoff labels
   for questions that stay, and has blank retrieved-text and tool labels for every selected
   question. New questions have a blank handoff label too. A person fills in the blanks after
-  reading the worksheet. The file holds no saved answer text, and nothing that says why a
-  question was chosen.
+  reading the worksheet. The file holds no saved answer text, and no reason for choosing a
+  question. `make loop-retest` reads its handoff labels for the 53 questions in
+  `comparison_53.jsonl`, as [Retest an approved edit](#retest-an-approved-edit) explains.
 - `evals/results/YYYY-MM-DD-label-worksheet.md`, not committed, because it holds the saved
   questions, the model-written answers and the cited policy text. It shows no earlier pass
   result, no handoff answer key, and no model review result.
@@ -1968,8 +1969,8 @@ make loop-review
 
 `make loop-retest` measures one approved edit. It answers the edit's target questions and the 6
 held-out questions before and after the edit, and the judge grades every answer. It also answers the
-53 questions in `evals/datasets/comparison_53.jsonl`, which code checks score against their answer
-keys. Then it applies the rule agreed at kickoff. It costs money. It prints its estimate first, and
+53 questions in `evals/datasets/comparison_53.jsonl`, and code checks score those answers. Then it
+applies the rule agreed at kickoff. It costs money. It prints its estimate first, and
 calls the models only when you add `CONFIRM=1`.
 
 ```bash
@@ -1996,7 +1997,8 @@ make loop-retest CONFIRM=1
   5. It answers each target and held-out question 3 more times, and the judge grades them.
   6. It answers the 53 once with the edit.
   7. It answers again each question of the 53 that passed before and fails now.
-  8. It applies the rule, and adds a `retested` row with the counts, the cost and the starting commit.
+  8. It applies the rule, and adds a `retested` row. The row holds the counts, the cost, the
+     starting commit and the judgments it used.
 - **A saved run of the 53:** the retest reuses the newest one whose answers all came from a clean
   tree, with today's prompt files, answer provider and answer model. It looks in the runs of
   `make eval-live` and in earlier retests.
@@ -2009,6 +2011,17 @@ make loop-retest CONFIRM=1
   when it failed before the edit and passes after it. A target that
   passed before is "not reproduced", and rule 1 leaves it out. If no target reproduces, or the judge
   leaves an answer ungraded, the retest gives no verdict.
+- **A person's judgment of a handoff:** one code check, `escalation_accuracy`, compares the
+  answer's handoff with the answer key. For a question of the 53 that a person judged, the retest
+  compares it with that judgment instead. For example, say a question's answer key expects a
+  handoff, but a person's label says none is needed. In a retest, an answer to it with no handoff
+  passes that check.
+  - A judgment is a label in `evals/labels/` whose `needs_escalation` is `true` or `false`.
+  - It can also be a review decision in `evals/adjudications/` whose `escalation_necessary` is
+    `necessary` or `unnecessary`.
+  - The retest scores this way both runs of the 53, the answers given again, and a reused run.
+  - `make eval-live` and `make category-rates` still score against the answer keys.
+    [ADR-0048](adr/0048-score-handoffs-against-a-persons-judgment.md) explains why.
 - **What it costs:** the estimate uses the per-answer figures that `make loop-answer` and
   `make loop-judge` use. For an edit with 2 targets and no saved run of the 53, it counts 48
   answers, 48 verdicts and 106 answers of the 53. Its line also gives the cost of answering one
@@ -2039,6 +2052,9 @@ make loop-retest CONFIRM=1
     this edit no longer fits. Reject it on page 2 with `make loop-review`.
   - A line starting with `Target` and ending in `Reject the edit on page 2 with make loop-review.`:
     the retest can ask again only a question from `evals/datasets/loop_working.jsonl`.
+  - A line starting with `A person's judgments disagree`: two judgments disagree on whether a
+    question needs a handoff. They can be in two files, or in one. The lines under it name each
+    judgment's file and what it says. Decide which is right, correct the wrong row, and commit it.
 - **If it stops during the run:** after an error or Ctrl+C, it prints a line starting with
   `The retest stopped:`, with the reason. If it had applied the edit, it first restores the prompt
   file and the snapshots, and adds a `deferred` row. The line then says to commit the history
@@ -2070,10 +2086,9 @@ make loop-result
     as `fixed` or `started failing`. Then each answer, with the judge's reason;
   - for the 53: the passes before and after, and the run the retest used before the edit. Then
     each question whose result changed, with both answers and the code checks that failed;
-  - a mark beside each question of the 53 where a person's judgment disagrees with its answer key:
-    `A person judged this answer key wrong: a handoff is needed.`, or `… no handoff is needed.`
-    The judgments come from `evals/labels/` and `evals/adjudications/`. Rule 3 still scores that
-    question against its answer key;
+  - a line beside each of those questions whose handoff a person's judgment scored, such as
+    `A person's judgment scored this handoff: no handoff is needed. The answer key says one is.`
+    When the two agree, the line ends `The answer key agrees.`;
   - the cut-off replies, before and after. Some answers' first reply hit the 700-token limit and
     got the larger retry. Others were cut off twice, and became a handoff;
   - after a failed `make check`, the last 20 lines of its output;
@@ -2123,7 +2138,9 @@ edit, a refused edit, an applied edit, a hand edit and a revert. A hand edit's r
 file, before and after. Rows are only ever added. Git keeps the
 file, so it travels with the prompt files.
 
-A retest adds an `applied` row when it applies the edit, then a `retested` row with its counts. Your
+A retest adds an `applied` row when it applies the edit, then a `retested` row with its counts. The
+`retested` row also lists each question of the 53 that a person judged. It names each file those
+judgments came from, with its SHA-256. Your
 decision on page 3 adds an `accepted`, `rejected` or `deferred` row. When the history replays, a
 `rejected` or `deferred` row undoes its `applied` edit.
 
@@ -2577,7 +2594,9 @@ mkdir -p evals/adjudications
 ```
 
 Commit the real decisions there. Leave the generated HTML and answer files under
-`evals/results/`. No scoring, judge or improvement command reads these decisions.
+`evals/results/`. `make eval-live`, the judge and the parked coding-agent loop never read these
+decisions. `make loop-retest` reads their handoff choices for the 53 questions in
+`comparison_53.jsonl`, as [Retest an approved edit](#retest-an-approved-edit) explains.
 [Test option 7](#test-option-7--count-failures-per-question-category) reads them to count defects
 per question category.
 

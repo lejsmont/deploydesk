@@ -11,7 +11,6 @@ import hashlib
 import json
 import logging
 import os
-import subprocess
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -370,43 +369,86 @@ def _handoff(row: _RunRow, decision: _Judgment, path: Path) -> bool:
 
 @dataclass(frozen=True)
 class HandoffJudgment:
-    """A person's handoff choice and the committed label file it came from."""
+    """A person's handoff choice and the file that supplied it."""
 
     needs_escalation: bool
     path: Path
 
 
-class _HandoffLabel(_Handoff):
-    # why: A label holds other grades too; this reader needs only its question and handoff choice.
-    # why: Each label must name a question; re-check the question-id rules before changing this minimum.
+class _HandoffLabel(BaseModel):
+    # why: Each judgment needs a question; reconsider this minimum if question ids change.
     case_id: str = Field(min_length=1)
+    needs_escalation: StrictBool | None = None
 
 
-def handoff_labels(*, labels_dir: Path = DEFAULT_LABELS) -> dict[str, list[HandoffJudgment]]:
-    """Return each question's handoff labels with their source paths, in filename order.
+class _HandoffDecision(BaseModel):
+    # why: Only the question and the handoff choice count here, so this reader ignores the other review fields.
+    # why: Each judgment needs a question; reconsider this minimum if question ids change.
+    case_id: str = Field(min_length=1)
+    escalation_necessary: Literal["necessary", "unnecessary", "uncertain"] | None = None
 
-    Read JSONL files from the current Git commit, ignoring uncommitted files and edits. Keep multiple
-    judgments for the same question, even when they disagree. A missing folder returns no labels.
+
+def _handoff_rows(path: Path) -> list[dict[str, Any]]:
+    name = _display_path(path)
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except OSError as exc:
+        raise ValueError(f"{name}: file can't be read.") from exc
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{name}: file isn't valid UTF-8 text.") from exc
+    rows: list[dict[str, Any]] = []
+    # why: People count lines and rows from one; blank lines count only toward the line number.
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{name}: line {line_number} isn't valid JSON.") from exc
+        if not isinstance(row, dict):
+            # why: The next non-blank row follows the rows already read, using the same numbering as validation below.
+            raise ValueError(f"{name}: row {len(rows) + 1} is invalid: use a JSON object.")
+        rows.append(row)
+    return rows
+
+
+def handoff_judgments(*, labels_dir: Path = DEFAULT_LABELS,
+                      adjudications_dir: Path = DEFAULT_ADJUDICATIONS) -> dict[str, list[HandoffJudgment]]:
+    """Return each question's handoff judgments, each with the file it came from.
+
+    Labels come first, then review decisions, each in file-name and row order. A blank label, or a
+    decision marked uncertain or missing its choice, gives no judgment. A missing folder gives none.
+    The reader keeps judgments that disagree; the caller decides what to do with them.
 
     Raises:
-        ValueError: A label has invalid JSON, a missing question id, or a handoff choice other than true or false.
-        OSError: Git cannot start.
-        subprocess.CalledProcessError: Git cannot read the committed files.
+        ValueError: The reader can't read or parse a file. The one-line message names the file, and
+            the line or row when there is one.
     """
-    if not labels_dir.exists():
-        return {}
-    inventory = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "."],
-                               cwd=labels_dir, capture_output=True, check=True).stdout
     judgments: dict[str, list[HandoffJudgment]] = {}
-    for name in sorted(os.fsdecode(item) for item in inventory.split(b"\0") if item):
-        if Path(name).suffix != ".jsonl":
-            continue
-        path = labels_dir / name
-        data = subprocess.run(["git", "show", f"HEAD:./{name}"], cwd=labels_dir,
-                              capture_output=True, check=True).stdout
-        for raw in _json_rows(data, path):
-            label = _HandoffLabel.model_validate(raw)
-            judgments.setdefault(label.case_id, []).append(HandoffJudgment(label.needs_escalation, path))
+    for folder, labels in ((labels_dir, True), (adjudications_dir, False)):
+        for path in sorted(folder.glob("*.jsonl")):
+            # why: People count the non-blank judgment rows from one.
+            for number, raw in enumerate(_handoff_rows(path), start=1):
+                try:
+                    if labels:
+                        label = _HandoffLabel.model_validate(raw)
+                        case_id, needed = label.case_id, label.needs_escalation
+                    else:
+                        decision = _HandoffDecision.model_validate(raw)
+                        case_id = decision.case_id
+                        needed = (decision.escalation_necessary == "necessary"
+                                  if decision.escalation_necessary in {"necessary", "unnecessary"} else None)
+                except ValidationError as exc:
+                    reasons = {
+                        "case_id": "case_id must be text and must name a question.",
+                        "needs_escalation": "needs_escalation must be true, false or blank.",
+                        "escalation_necessary": "escalation_necessary must be necessary, unnecessary, uncertain or blank.",
+                    }
+                    # why: Report only the first invalid field, so the refusal stays on one line.
+                    field = str(exc.errors()[0]["loc"][0])
+                    raise ValueError(f"{_display_path(path)}: row {number} is invalid: {reasons[field]}") from exc
+                if needed is not None:
+                    judgments.setdefault(case_id, []).append(HandoffJudgment(needed, path))
     return judgments
 
 

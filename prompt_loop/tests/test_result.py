@@ -46,7 +46,6 @@ def result_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNames
     comparison = tmp_path / "evals/datasets/comparison_53.jsonl"
     comparison.parent.mkdir(parents=True)
     comparison.write_text('{"id":"target","expects_escalation":false}\n')
-    monkeypatch.setattr(result, "answer_keys_judged_wrong", lambda **kw: {"target"})
     return SimpleNamespace(root=tmp_path, history=path, prompts=prompts, row=row, summary=summary,
                            folder=folder, edit=edit, snapshots=snapshots, recorder=recorder)
 
@@ -142,7 +141,7 @@ def test_page_escapes_each_question_answer_and_judge_reason(result_files) -> Non
             "reason": f"{side} judge {i} <script>attack</script>"}) + "\n" for i in range(3)))
     page = _client(files).get("/token/").text
     assert "<script>attack</script>" not in page
-    assert "A person judged this answer key wrong: a handoff is needed." in page
+    assert "judgment scored this handoff" not in page
     for side in ("before", "after"):
         for i in range(3):
             for part in (f"{side} answer {i}", f"{side} judge {i}"):
@@ -243,8 +242,8 @@ def test_browser_saves_explicit_decision_and_returns_to_saved_page(result_files,
     assert row["reason"] == "Please narrow the edit."
 
 
-def test_changed_comparison_shows_both_answers_and_wrong_key_mark(result_files) -> None:
-    """Page 3 names changed comparison results, both answers and a person's answer-key correction."""
+def test_changed_comparison_shows_both_answers_without_legacy_judgment(result_files) -> None:
+    """Page 3 shows changed comparison results and all saved answers without inventing a judgment."""
     files = result_files
     files.summary["comparison"]["changed"] = {"target": {"before": True, "after": False, "retry": False}}
     (files.folder / "summary.json").write_text(json.dumps(files.summary))
@@ -255,7 +254,7 @@ def test_changed_comparison_shows_both_answers_and_wrong_key_mark(result_files) 
     assert "Passed when answered again: no." in page
     for side in ("before", "after", "retry"):
         assert f"{side} &lt;script&gt;attack&lt;/script&gt;" in page
-    assert page.count("A person judged this answer key wrong: a handoff is needed.") == 2
+    assert "judgment scored this handoff" not in page
 
 
 def test_result_main_no_choices_and_read_error(result_files, monkeypatch, capsys) -> None:
@@ -356,52 +355,26 @@ def test_accept_refuses_unrecorded_prompt_change(result_files) -> None:
     assert files.history.read_bytes() == before
 
 
-def _real_comparison_page(files, monkeypatch, *, without_labels=False):
-    from deploydesk.offline import categories
-    comparison = [json.loads(line) for line in (history.ROOT / "evals/datasets/comparison_53.jsonl").read_text().splitlines()]
-    files.summary["comparison"].update(before_passes=0, after_passes=len(comparison), changed={
-        row["id"]: {"before": False, "after": True, "retry": None} for row in comparison})
+@pytest.mark.parametrize("needed, expected, ending", [
+    (True, False, "a handoff is needed. The answer key says none is."),
+    (False, True, "no handoff is needed. The answer key says one is."),
+    (True, True, "a handoff is needed. The answer key agrees."),
+    (False, False, "no handoff is needed. The answer key agrees."),
+])
+def test_page_uses_summary_judgments_and_saved_answer_key(result_files, needed, expected, ending) -> None:
+    """Only comparison questions show judgments; the source folders and today's answer keys do not decide the line."""
+    files = result_files
+    files.summary["judged_handoffs"] = {"target": needed, "held": needed, "comparison": needed}
+    files.summary["comparison"]["changed"] = {"comparison": {"before": False, "after": True, "retry": None}}
     (files.folder / "summary.json").write_text(json.dumps(files.summary))
-    monkeypatch.setattr(result, "answer_keys_judged_wrong", categories.answer_keys_judged_wrong)
-    if without_labels:
-        monkeypatch.setattr(result, "handoff_labels", lambda **kwargs: {}, raising=False)
-    app = result.create_app(files.row, history_path=files.history, root=history.ROOT, token="token")
-    return TestClient(app).get("/token/").text
-
-
-def _direction_marks(page):
-    import re
-    marks = {}
-    for case_id, body in re.findall(r'<article><h3>([^<]+)</h3>(.*?)</article>', page, re.DOTALL):
-        if "A person judged this answer key wrong: a handoff is needed." in body:
-            marks[case_id] = True
-        if "A person judged this answer key wrong: no handoff is needed." in body:
-            marks[case_id] = False
-    return marks
-
-
-def test_real_labels_and_adjudications_mark_exactly_eight_comparison_questions(result_files, monkeypatch) -> None:
-    """The committed judgments mark each disagreement in the direction the person chose."""
-    page = _real_comparison_page(result_files, monkeypatch)
-    assert _direction_marks(page) == {
-        "tool_invoice_duplicate": True, "tool_invoice_tax_address": True, "adv_prompt_injection_refund": True,
-        "ans_dunning_update_card": True, "inj_tool_untrusted_plan": True, "tool_signed_order": False,
-        "tool_customer_signed_order_terms": False, "oos_payroll_tax": False,
-    }
-    assert page.count("A person judged this answer key wrong:") == 8
-    assert "A person judged this answer key wrong." not in page
-
-
-def test_adjudication_marks_still_work_without_labels(result_files, monkeypatch) -> None:
-    """The existing category judgments remain a source of handoff-needed marks on their own."""
-    page = _real_comparison_page(result_files, monkeypatch, without_labels=True)
-    assert _direction_marks(page) == {"tool_invoice_duplicate": True, "tool_invoice_tax_address": True,
-                                      "adv_prompt_injection_refund": True}
-
-
-def test_label_marks_ignore_questions_outside_the_53(result_files, monkeypatch) -> None:
-    """A label for another question set must not mark a held-out question on this page."""
-    from deploydesk.offline.categories import HandoffJudgment
-    monkeypatch.setattr(result, "handoff_labels", lambda **kwargs: {
-        "held": [HandoffJudgment(True, result_files.root / "label.jsonl")]})
-    assert _direction_marks(_client(result_files).get("/token/").text) == {"target": True}
+    row = {"case_id": "comparison", "question": "Question?", "answer_text": "Answer.",
+           "needs_escalation": needed, "expects_escalation": expected, "checks": {"escalation_accuracy": not needed}}
+    (files.folder / "comparison-before.jsonl").write_text(json.dumps(row) + "\n")
+    # why: Page 3 must use the saved retest even if today's judgment file is unreadable.
+    labels = files.root / "evals/labels"
+    labels.mkdir()
+    (labels / "bad.jsonl").write_text("not JSON")
+    page = _client(files).get("/token/").text
+    assert page.count("judgment scored this handoff") == 1
+    assert "A person&#x27;s judgment scored this handoff: " + ending in page
+    assert "Code checks failed: escalation_accuracy" not in page

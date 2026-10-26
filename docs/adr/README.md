@@ -118,11 +118,12 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0040](0040-local-mcp-proposals.md) | Offer search, account reads and ticket requests to a local MCP client, which can't approve them. | |
 | [ADR-0041](0041-remove-unused-patch-first-commands.md) | Remove loop commands that read records which were never saved. | |
 | [ADR-0042](0042-require-answer-support-to-close-paid-cases.md) | Close a paid improvement case only when the judge finds the answer supported. | |
-| [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | ADR-0044, the answer model |
+| [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | ADR-0044, the answer model; ADR-0048, the handoff check of a question a person judged |
 | [ADR-0044](0044-answer-with-sonnet-5-5.md) | Answer with Anthropic Sonnet 5.5, and record the answer model in every saved answer. | ADR-0045, the reading before the draw |
 | [ADR-0045](0045-hold-out-only-questions-the-judge-passes.md) | Hold out only questions the judge passes, and have a person check only the answers it fails. | |
 | [ADR-0046](0046-request-log-carries-the-evidence.md) | With the text setting on, log the passages, look-up records, citations and confidence too. Give every log line a request id, the prompt version and the answer model. | |
 | [ADR-0047](0047-review-on-a-local-page-and-save-choices-in-the-history.md) | Review the prompt loop's failures on a page served only to the person's own machine, and save each choice in the history file. | |
+| [ADR-0048](0048-score-handoffs-against-a-persons-judgment.md) | In a retest, score the handoff of a question of the 53 against a person's judgment, where one exists. | |
 
 A new record starts from [the template](0000-adr-template.md) and follows
 [the writing guide](../../dev/skills/write-adr.md).

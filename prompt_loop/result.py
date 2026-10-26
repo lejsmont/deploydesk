@@ -18,7 +18,6 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from deploydesk.offline.categories import answer_keys_judged_wrong, handoff_labels
 from prompt_loop import history, retest, review_server
 from prompt_loop.review_server import escape
 
@@ -74,7 +73,8 @@ def _verdict(summary: history.Row) -> str:
     return "No verdict. No target failed in at least 2 of its 3 answers before the edit, so there was nothing to fix."
 
 
-def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False) -> str:
+def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False,
+              judgments: dict[str, bool] | None = None) -> str:
     path = folder / (f"comparison-{side}.jsonl" if comparison else f"{side}-answers.jsonl")
     if not path.exists():
         return ""
@@ -88,7 +88,8 @@ def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False
         text = row.get("answer_text", "") if comparison else row["answer"]["text"]
         parts.append(f'<h5>Question</h5><pre>{escape(row["question"])}</pre>'
                      f'<h5>Answer</h5><pre>{escape(text)}</pre>')
-        failed = [name for name, passed in row.get("checks", {}).items() if passed is False]
+        checks = retest.comparison_checks(row, judgments) if comparison and judgments else row.get("checks", {})
+        failed = [name for name, passed in checks.items() if passed is False]
         if comparison and failed:
             parts.append(f'<p>Code checks failed: {escape(", ".join(failed))}.</p>')
         if index in judges:
@@ -117,30 +118,21 @@ def _cost_lines(summary: history.Row) -> str:
     return "<h2>Cost</h2>" + "".join(f"<p>{escape(line)}</p>" for line in lines)
 
 
-def _answer_key_marks(root: Path) -> dict[str, bool]:
-    """Combine the existing adjudication marks with label disagreements for the 53."""
-    comparison_path = root / "evals/datasets/comparison_53.jsonl"
-    marks = {case_id: True for case_id in answer_keys_judged_wrong(
-        adjudications_dir=root / "evals/adjudications", comparison_path=comparison_path)}
-    expected = {row["id"]: row.get("expects_escalation") for row in retest.read_rows(comparison_path)}
-    for case_id, judgments in handoff_labels(labels_dir=root / "evals/labels").items():
-        if expected.get(case_id) is None:
-            continue
-        for judgment in judgments:
-            if judgment.needs_escalation != expected[case_id]:
-                marks[case_id] = judgment.needs_escalation
-    return marks
-
-
-def _key_mark(case_id: str, marks: dict[str, bool]) -> str:
-    if case_id not in marks:
+def _judgment_line(case_id: str, judgments: dict[str, bool], expected: dict[str, bool]) -> str:
+    if case_id not in judgments:
         return ""
-    direction = "a handoff is needed." if marks[case_id] else "no handoff is needed."
-    return f"<p>A person judged this answer key wrong: {direction}</p>"
+    needed = judgments[case_id]
+    direction = "a handoff is needed." if needed else "no handoff is needed."
+    agreement = ("The answer key agrees." if needed == expected[case_id] else
+                 "The answer key says none is." if needed else "The answer key says one is.")
+    return "<p>" + escape(f"A person's judgment scored this handoff: {direction} {agreement}") + "</p>"
 
 
 def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], folder: Path,
-          digest: str, token: str, wrong: dict[str, bool]) -> str:
+          digest: str, token: str) -> str:
+    judgments = summary.get("judged_handoffs", {})
+    before_path = folder / "comparison-before.jsonl"
+    expected = {row["case_id"]: row["expects_escalation"] for row in retest.read_rows(before_path)} if judgments else {}
     change_id = edit["change_id"]
     newest = retest.change_rows(rows)[change_id][-1]
     waiting = newest["kind"] == "retested"
@@ -159,7 +151,6 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         for case_id, count in summary[key].items():
             parts.append(f'<article><h3>{escape(case_id)}</h3><p>Passes before: {count["before"]} of 3. Passes after: {count["after"]} of 3.</p>'
                          f'<p>{escape(count["status"])}</p>')
-            parts.append(_key_mark(case_id, wrong))
             parts.extend(_evidence(folder, side, case_id) for side in ("before", "after"))
             parts.append('</article>')
     comparison = summary["comparison"]
@@ -171,8 +162,8 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         if count["retry"] is not None:
             line += f' Passed when answered again: {"yes" if count["retry"] else "no"}.'
         parts.append(f'<article><h3>{escape(case_id)}</h3><p>{line}</p>')
-        parts.append(_key_mark(case_id, wrong))
-        parts.extend(_evidence(folder, side, case_id, comparison=True) for side in ("before", "after", "retry"))
+        parts.append(_judgment_line(case_id, judgments, expected))
+        parts.extend(_evidence(folder, side, case_id, comparison=True, judgments=judgments) for side in ("before", "after", "retry"))
         parts.append('</article>')
     for label, before_key, after_key in (("Targets and held-out questions", "before", "after"),
                                          ("The 53", "comparison_before", "comparison_after")):
@@ -228,7 +219,6 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
     summary = json.loads(data)
     rows = history.check_chain(history_path)
     edit = next(item for item in rows if item.get("change_id") == row["change_id"] and item["kind"] == "suggested")
-    wrong = _answer_key_marks(root)
     app = review_server.create_app(token, assets=("result.js", "review.css"))
     app.state.folder, app.state.commands = str(folder), ""
     prefix = f"/{token}/"
@@ -236,7 +226,7 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
     @app.get(prefix)
     def page() -> HTMLResponse:
         """Return page 3 with every value escaped, and blank choices or the saved-decision message."""
-        return HTMLResponse(_page(summary, edit, history.check_chain(history_path), folder, digest, token, wrong))
+        return HTMLResponse(_page(summary, edit, history.check_chain(history_path), folder, digest, token))
 
     @app.post(prefix + "choice")
     async def choice(request: Request) -> JSONResponse:

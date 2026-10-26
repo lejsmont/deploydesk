@@ -630,12 +630,24 @@ The proof run in T13 is where that is checked rather than assumed.
       - `tool_signed_order`: the edit stops a handoff the person judged unneeded, and rule 3 holds;
       - `tool_invoice_duplicate`: the edit stops, twice, a handoff the person judged needed, and rule 3 breaks;
       - two disagreeing judgments for one question, refused.
+  - Added 2026-10-26, before the build:
+    - The retest uses judgments only for questions of the 53. A label with a blank `needs_escalation` gives none. So does a review decision marked `uncertain`, or with no `escalation_necessary`.
+    - The retest reads the label and decision files on disk. It already refuses any uncommitted change, so those are the committed files. The Git-reading label reader added in T11 goes, and one reader serves the retest.
+    - The saved runs of the 53 keep the scores the eval wrote. The retest scores them again, with the eval's own pass rule. A saved run reused as the before-run must hold each answer's code checks, its handoff and its answer key's handoff; otherwise the retest doesn't reuse it.
+    - The `retested` row gains two fields. `judged_handoffs` maps each question a person judged to `true` when it needs a handoff. `judgment_files` maps each file that gave one of those judgments to its SHA-256. The earlier `retested` row without them still passes the history checks.
+    - Page 3 reads `judged_handoffs` from `summary.json`, not from the folders, so it shows the judgments the retest used. Its line reads `A person's judgment scored this handoff: <a handoff is needed. | no handoff is needed.> <The answer key says none is. | The answer key says one is. | The answer key agrees.>`. The failed-checks line shows the handoff check as the retest scored it.
+    - The test names, fixed now so ADR-0048 can name them: `prompt_loop/tests/test_retest.py::test_question_without_judgment_is_scored_against_its_answer_key`, `test_judged_no_handoff_passes_when_edit_stops_handoff`, `test_judged_handoff_breaks_rule_three_when_edit_stops_it_twice`, `test_disagreeing_judgments_refuse_before_estimate_and_client` and `test_retested_row_names_judged_questions_and_judgment_files`.
   - Done when (each asserted):
-    - [ ] a question a person judged "no handoff", whose answer key expects one, passes when the edit stops the handoff, and rule 3 holds
-    - [ ] a question a person judged "handoff", whose answer key expects none, breaks rule 3 when the edit stops the handoff twice
-    - [ ] a question with no person's judgment is scored against its answer key, as before
-    - [ ] two disagreeing judgments for one question refuse the retest before any estimate or model client
-    - [ ] the `retested` row names each question scored against a judgment, and each judgment file with its SHA-256
+    - [x] a question a person judged "no handoff", whose answer key expects one, passes when the edit stops the handoff, and rule 3 holds
+      - Evidence: `prompt_loop/tests/test_retest.py::test_judged_no_handoff_passes_when_edit_stops_handoff`. `test_reused_before_run_is_scored_against_judgment` scores a reused before-run the same way. With the real judgment files, rescoring the first paid retest's saved answers turns `tool_signed_order` from failing to passing, as ADR-0048's example says.
+    - [x] a question a person judged "handoff", whose answer key expects none, breaks rule 3 when the edit stops the handoff twice
+      - Evidence: `prompt_loop/tests/test_retest.py::test_judged_handoff_breaks_rule_three_when_edit_stops_it_twice`, through page 3, which offers only reject. The same rescoring turns `tool_invoice_duplicate` and `tool_invoice_tax_address` from passing to failing.
+    - [x] a question with no person's judgment is scored against its answer key, as before
+      - Evidence: `prompt_loop/tests/test_retest.py::test_question_without_judgment_is_scored_against_its_answer_key`, with a blank label and an `uncertain` decision for that question. `tests/offline/test_eval.py::test_shared_pass_rule_keeps_checks_and_missed_handoff` covers the pass rule that the eval and the retest share.
+    - [x] two disagreeing judgments for one question refuse the retest before any estimate or model client
+      - Evidence: `prompt_loop/tests/test_retest.py::test_disagreeing_judgments_refuse_before_estimate_and_client` checks the exact lines. With the refusal removed, it failed. `test_invalid_judgment_file_refuses_before_estimate` covers a broken or unreadable file in each folder. The real files hold 26 judged questions of the 53, in 2 files, with no disagreement.
+    - [x] the `retested` row names each question scored against a judgment, and each judgment file with its SHA-256
+      - Evidence: `prompt_loop/tests/test_retest.py::test_retested_row_names_judged_questions_and_judgment_files`, also after a failed `make check` and a failed snapshot check. `test_history_accepts_old_retested_row_without_judgment_fields` and `test_history_rejects_invalid_judgment_fields` cover the history checks. `make check` exit 0 on 2026-10-26, coverage 99.14%.
     - [ ] ADR-0048 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
     - [ ] committed
 

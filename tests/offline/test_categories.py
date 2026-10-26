@@ -694,64 +694,69 @@ def test_answer_keys_judged_wrong_needs_no_saved_runs(evidence: _Files) -> None:
                                                comparison_path=evidence.datasets / "comparison_53.jsonl") == before == {"policy"}
 
 
-def test_handoff_labels_keep_real_judgments_and_source_files() -> None:
-    """The label reader retains each committed judgment and the file that supplied it."""
-    expected = {}
-    for path in sorted((ROOT / "evals/labels").glob("*.jsonl")):
-        for row in _rows(path):
-            expected.setdefault(row["case_id"], []).append((row["needs_escalation"], path))
-    actual = categories.handoff_labels()
-    assert {case_id: [(item.needs_escalation, item.path) for item in items]
-            for case_id, items in actual.items()} == expected
+def test_handoff_judgments_read_both_folders_and_keep_file_order(tmp_path) -> None:
+    """The disk reader keeps every choice and ignores blank labels and undecided reviews."""
+    labels, decisions = tmp_path / "labels", tmp_path / "decisions"
+    labels.mkdir()
+    decisions.mkdir()
+    first = labels / "a.jsonl"
+    last = labels / "z.jsonl"
+    decision = decisions / "a.jsonl"
+    first.write_text('{"case_id":"question","needs_escalation":true,"other":"allowed"}\n')
+    last.write_text('{"case_id":"question","needs_escalation":false}\n'
+                    '{"case_id":"blank","needs_escalation":null}\n')
+    decision.write_text('{"case_id":"question","escalation_necessary":"necessary"}\n'
+                        '{"case_id":"other","escalation_necessary":"unnecessary"}\n'
+                        '{"case_id":"uncertain","escalation_necessary":"uncertain"}\n'
+                        '{"case_id":"missing"}\n')
+    actual = categories.handoff_judgments(labels_dir=labels, adjudications_dir=decisions)
+    assert set(actual) == {"question", "other"}
+    assert [(item.needs_escalation, item.path) for item in actual["question"]] == [
+        (True, first), (False, last), (True, decision)]
+    assert [(item.needs_escalation, item.path) for item in actual["other"]] == [(False, decision)]
+    first.write_text('{"case_id":"question","needs_escalation":false}\n')
+    assert categories.handoff_judgments(labels_dir=labels, adjudications_dir=decisions)["question"][0].needs_escalation is False
 
 
-def test_handoff_labels_read_commit_contents_and_ignore_uncommitted_files(tmp_path, monkeypatch) -> None:
-    """A dirty working copy or extra JSONL file cannot replace a committed judgment."""
-    from types import SimpleNamespace
-    folder = tmp_path / "labels"
-    folder.mkdir()
-    (folder / "committed.jsonl").write_text('{"case_id":"question","needs_escalation":true}\n')
-    (folder / "uncommitted.jsonl").write_text('{"case_id":"extra","needs_escalation":true}\n')
-    calls = []
-    def git(arguments, **kwargs):
-        calls.append(arguments)
-        assert kwargs["cwd"] == folder
-        if arguments[1] == "ls-tree":
-            return SimpleNamespace(stdout=b"README.md\0committed.jsonl\0")
-        assert arguments == ["git", "show", "HEAD:./committed.jsonl"]
-        return SimpleNamespace(stdout=b'{"case_id":"question","needs_escalation":false}\n')
-    monkeypatch.setattr(categories.subprocess, "run", git, raising=False)
-    labels = categories.handoff_labels(labels_dir=folder)
-    assert set(labels) == {"question"}
-    assert [(item.needs_escalation, item.path) for item in labels["question"]] == [(False, folder / "committed.jsonl")]
-    assert len(calls) == 2
+@pytest.mark.parametrize("folder", ["labels", "decisions"])
+@pytest.mark.parametrize("data, reason", [
+    (b'not JSON', "line 1 isn't valid JSON."),
+    (b'\n{}\nnot JSON', "line 3 isn't valid JSON."),
+    (b'[]\n', "row 1 is invalid: use a JSON object."),
+    (b'{"case_id":"question","needs_escalation":"false","escalation_necessary":true}\n', None),
+    (b'{"case_id":"first"}\n\n{"case_id":"second"}\n'
+     b'{"case_id":"question","needs_escalation":"false","escalation_necessary":true}\n', "third"),
+    (b'{"needs_escalation":false}\n', "row 1 is invalid: case_id must be text and must name a question."),
+    (b'{"case_id":"","needs_escalation":false}\n', "row 1 is invalid: case_id must be text and must name a question."),
+    (b'\xff', "file isn't valid UTF-8 text."),
+])
+def test_handoff_judgments_refuse_invalid_rows_and_name_file(tmp_path, monkeypatch, folder, data, reason) -> None:
+    """Malformed judgments produce one short error with their relative path and row or line number."""
+    monkeypatch.setattr(categories, "PROJECT_ROOT", tmp_path)
+    path = tmp_path / folder / "bad.jsonl"
+    path.parent.mkdir()
+    path.write_bytes(data)
+    if reason is None or reason == "third":
+        row = 3 if reason == "third" else 1
+        detail = ("needs_escalation must be true, false or blank." if folder == "labels" else
+                  "escalation_necessary must be necessary, unnecessary, uncertain or blank.")
+        reason = f"row {row} is invalid: {detail}"
+    with pytest.raises(ValueError) as error:
+        categories.handoff_judgments(labels_dir=tmp_path / "labels", adjudications_dir=tmp_path / "decisions")
+    assert str(error.value) == f"{folder}/bad.jsonl: {reason}"
 
 
-def test_handoff_labels_preserve_disagreeing_judgments_for_later_scoring(tmp_path, monkeypatch) -> None:
-    """The reader keeps both files rather than silently deciding which person's judgment wins."""
-    from types import SimpleNamespace
-    def git(arguments, **kwargs):
-        if arguments[1] == "ls-tree":
-            return SimpleNamespace(stdout=b"second.jsonl\0first.jsonl\0")
-        needed = arguments[-1].endswith("first.jsonl")
-        return SimpleNamespace(stdout=(json.dumps({"case_id": "question", "needs_escalation": needed}) + "\n").encode())
-    monkeypatch.setattr(categories.subprocess, "run", git, raising=False)
-    labels = categories.handoff_labels(labels_dir=tmp_path)
-    assert [(item.needs_escalation, item.path) for item in labels["question"]] == [
-        (True, tmp_path / "first.jsonl"), (False, tmp_path / "second.jsonl")]
+def test_handoff_judgments_name_unreadable_file(tmp_path, monkeypatch) -> None:
+    """Read errors identify the judgment file without printing operating-system details."""
+    monkeypatch.setattr(categories, "PROJECT_ROOT", tmp_path)
+    path = tmp_path / "unreadable.jsonl"
+    path.touch()
+    monkeypatch.setattr(Path, "read_bytes", lambda _: (_ for _ in ()).throw(OSError("cannot read\nmore details")))
+    with pytest.raises(ValueError) as error:
+        categories.handoff_judgments(labels_dir=tmp_path, adjudications_dir=tmp_path / "missing")
+    assert str(error.value) == "unreadable.jsonl: file can't be read."
 
 
-@pytest.mark.parametrize("data", [b'not JSON', b'[]\n', b'{"case_id":"question","needs_escalation":"false"}\n',
-                                  b'{"needs_escalation":false}\n', b'{"case_id":"","needs_escalation":false}\n'])
-def test_handoff_labels_refuse_invalid_rows(tmp_path, monkeypatch, data) -> None:
-    """Invalid labels cannot turn a missing or textual choice into a person's handoff judgment."""
-    from types import SimpleNamespace
-    monkeypatch.setattr(categories.subprocess, "run", lambda arguments, **kwargs: SimpleNamespace(
-        stdout=b"labels.jsonl\0" if arguments[1] == "ls-tree" else data), raising=False)
-    with pytest.raises(ValueError):
-        categories.handoff_labels(labels_dir=tmp_path)
-
-
-def test_handoff_labels_allow_no_labels_folder(tmp_path) -> None:
-    """A checkout without labels contributes no judgments."""
-    assert categories.handoff_labels(labels_dir=tmp_path / "missing") == {}
+def test_handoff_judgments_allow_missing_folders(tmp_path) -> None:
+    """A checkout with neither source contributes no judgments."""
+    assert categories.handoff_judgments(labels_dir=tmp_path / "labels", adjudications_dir=tmp_path / "decisions") == {}

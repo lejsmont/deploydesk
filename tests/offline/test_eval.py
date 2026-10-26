@@ -2769,3 +2769,15 @@ def _case_result(
         usage=usage,
         latency_ms=1.0,
     )
+
+
+@pytest.mark.parametrize("failed_check", [None, *eval_module.CHECK_NAMES])
+@pytest.mark.parametrize("expected, needed", [(False, False), (False, True), (True, False), (True, True)])
+def test_shared_pass_rule_keeps_checks_and_missed_handoff(failed_check, expected, needed) -> None:
+    """The shared rule requires every check and separately rejects a missed required handoff."""
+    checks = {name: name != failed_check for name in eval_module.CHECK_NAMES}
+    original = checks.copy()
+    passed, hallucinated = eval_module.score_checks(checks, expects_escalation=expected, needs_escalation=needed)
+    assert passed is (failed_check is None and not (expected and not needed))
+    assert hallucinated is ((expected and not needed) or failed_check == "answer_groundedness")
+    assert checks == original

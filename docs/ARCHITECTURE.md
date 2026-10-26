@@ -1483,7 +1483,7 @@ lead to every other module outside `offline/`.
 | [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key, including closed regression questions when asked. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the baseline. |
 | [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | After a person confirms, it asks the configured model for one line per passage. It saves each call for a restart, and replaces the final file only when all succeed. |
-| [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. See [counting failures per question category](#counting-failures-per-question-category). |
+| [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. It reads each person's handoff judgments of a question too, from the label files and the decision files. See [counting failures per question category](#counting-failures-per-question-category). |
 
 ### Command files: `src/`
 
@@ -1549,8 +1549,9 @@ The diagrams show the structure. These records explain the choices behind it.
   [answer support needed to close paid questions](adr/0042-require-answer-support-to-close-paid-cases.md),
   [fixed comparison set](adr/0030-fixed-comparison-dataset.md),
   [separate package](adr/0028-detach-self-improvement-loop.md),
-  [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md), and
-  [the prompt loop's review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md).
+  [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md),
+  [the prompt loop's review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md), and
+  [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).
 

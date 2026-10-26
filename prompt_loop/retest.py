@@ -2,7 +2,9 @@
 
 ``make loop-retest`` prints the estimated cost, and calls the answer model and the judge only
 with ``CONFIRM=1``. It refuses first when the working tree has changes or another edit is applied.
-It also refuses when the edit no longer passes the edit checks. It saves each retest's questions,
+It also refuses when the edit no longer passes the edit checks, or when a person's judgments
+disagree on whether a question of the 53 needs a handoff. Where a person judged a question of the 53, its handoff check uses that
+judgment, not the answer key. It saves each retest's questions,
 answers, verdicts and scores in one new folder under ``evals/results/loop/retests/``. The answer,
 judge and grouping commands never read that folder. It ends with a ``retested`` row in the history
 file. If an error or Ctrl+C stops it after the edit is applied, it undoes the edit and adds a
@@ -26,6 +28,7 @@ from typing import Any
 
 from deploydesk.config import load_local_env
 from deploydesk.offline import eval as evaluation
+from deploydesk.offline.categories import handoff_judgments
 from deploydesk.offline.judge import JudgeConfiguration, judge_configuration, judge_failure_kinds
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import JudgeCaseResult
@@ -197,11 +200,50 @@ def reusable_comparison(root: Path, ids: set[str], version: str, provider: str, 
             if (len(rows) == len(ids) and {row["case_id"] for row in rows} == ids
                     and all(row.get("runner") == "product_live" and row.get("worktree_state") == "clean"
                             and row.get("prompt_version") == version and row.get("answer_provider") == provider
-                            and row.get("answer_model") == model and type(row.get("passed")) is bool for row in rows)):
+                            and row.get("answer_model") == model and type(row.get("passed")) is bool
+                            and type(row.get("needs_escalation")) is bool
+                            and type(row.get("expects_escalation")) is bool
+                            and isinstance(row.get("checks"), dict)
+                            and all(type(row["checks"].get(name)) is bool for name in evaluation.CHECK_NAMES)
+                            for row in rows)):
                 return path
         except (OSError, ValueError, KeyError, TypeError):
             continue
     return None
+
+
+def comparison_checks(row: dict[str, Any], judged_handoffs: dict[str, bool]) -> dict[str, bool]:
+    """Return saved code checks with the handoff check scored against a judgment, when present.
+
+    The saved row is unchanged. Questions without a judgment keep their saved checks.
+    """
+    checks = dict(row["checks"])
+    if row["case_id"] in judged_handoffs:
+        checks["escalation_accuracy"] = row["needs_escalation"] is judged_handoffs[row["case_id"]]
+    return checks
+
+
+def _comparison_scores(rows: list[dict[str, Any]], judgments: dict[str, bool]) -> dict[str, bool]:
+    return {row["case_id"]: evaluation.score_checks(
+        comparison_checks(row, judgments), needs_escalation=row["needs_escalation"],
+        expects_escalation=judgments.get(row["case_id"], row["expects_escalation"]),
+    )[0] for row in rows}
+
+
+def _judgments(root: Path, ids: set[str]) -> tuple[dict[str, bool], dict[str, str]]:
+    readings = handoff_judgments(labels_dir=root / "evals/labels", adjudications_dir=root / "evals/adjudications")
+    selected = {case_id: readings[case_id] for case_id in sorted(ids & readings.keys())}
+    conflicts = []
+    for case_id, entries in selected.items():
+        if len({entry.needs_escalation for entry in entries}) > 1:
+            conflicts.append(f"A person's judgments disagree on whether {case_id} needs a handoff, so the retest can't score it.")
+            conflicts.extend(f"{entry.path.relative_to(root)}: " +
+                             ("a handoff is needed." if entry.needs_escalation else "no handoff is needed.") for entry in entries)
+    if conflicts:
+        raise ValueError("\n".join([*conflicts, "Correct the wrong judgment and commit it, then run make loop-retest again."]))
+    files = sorted({entry.path for entries in selected.values() for entry in entries})
+    return ({case_id: entries[0].needs_escalation for case_id, entries in selected.items()},
+            {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files})
 
 
 def tree_changes(status: str) -> tuple[list[str], bool]:
@@ -289,14 +331,19 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
                cases: list[evaluation.AdjudicationCase], held_out: list[str],
                comparison: list[evaluation.EvalCase], reused: Path | None,
                configuration: JudgeConfiguration, provider: str, model: str,
-               input_price: float, output_price: float, gate_environment: dict[str, str]) -> Path:
+               input_price: float, output_price: float, gate_environment: dict[str, str],
+               judged_handoffs: dict[str, bool], judgment_files: dict[str, str]) -> Path:
     """Run one paid retest of ``edit``, and return its folder.
 
     First the retest answers the targets and held-out questions, and the judge grades them. Then it
     answers the 53, unless it reuses a saved run. Then it applies the edit, re-records and checks the
-    snapshots, and runs ``make check``. If both checks pass, it answers and grades the same questions
-    again, answers the 53, and answers again each question of the 53 that started failing. A failed
+    snapshots, and runs ``make check``. If both checks pass, it answers the targets and held-out
+    questions again, and the judge grades them. Then it answers the 53, and answers again each
+    question of the 53 that started failing. A failed
     snapshot check or ``make check`` skips that after side, and saves the verdict "failed".
+    ``judged_handoffs`` maps each question of the 53 that a person judged to whether it needs a
+    handoff. Its handoff check uses that value instead of the answer key. ``judgment_files`` maps
+    each file that gave one of those judgments to its SHA-256. Every finished retest saves both.
     ``gate_environment`` excludes values loaded from ``.env`` and the outer Make command's settings.
 
     Raises:
@@ -340,7 +387,7 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
             cause = "make check" if run_check(root=root, output_path=folder / "make-check.txt", env=gate_environment) else None
         after: dict[str, list[dict[str, Any]]] = {}
         before_rows = read_rows(before_path)
-        before_scores = {row["case_id"]: row["passed"] for row in before_rows}
+        before_scores = _comparison_scores(before_rows, judged_handoffs)
         after_rows: list[dict[str, Any]] = []
         retry_scores: dict[str, bool] = {}
         if cause:
@@ -352,21 +399,21 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
             after_path = folder / "comparison-after.jsonl"
             _scored(comparison, comparison_source, after_path)
             after_rows = read_rows(after_path)
-            after_scores = {row["case_id"]: row["passed"] for row in after_rows}
+            after_scores = _comparison_scores(after_rows, judged_handoffs)
             newly_failed = [case for case in comparison if before_scores[case.id] and not after_scores[case.id]]
             if newly_failed:
                 print("After the edit: answering again the questions of the 53 that started failing.", flush=True)
                 retry_path = folder / "comparison-retry.jsonl"
                 _scored(newly_failed, comparison_source, retry_path)
-                retry_scores = {row["case_id"]: row["passed"] for row in read_rows(retry_path)}
+                retry_scores = _comparison_scores(read_rows(retry_path), judged_handoffs)
             summary = evaluate_rules(edit["targets"], held_out, before, after,
                                      before_scores, after_scores, retry_scores)
         comparison_summary = {"before_passes": sum(before_scores.values()),
-                              "after_passes": sum(row["passed"] for row in after_rows) if after_rows else None,
+                              "after_passes": sum(after_scores.values()) if after_rows else None,
                               "before_run": history.display_path(reused or before_path), "reused": reused is not None,
-                              "changed": {row["case_id"]: {"before": before_scores[row["case_id"]], "after": row["passed"],
+                              "changed": {row["case_id"]: {"before": before_scores[row["case_id"]], "after": after_scores[row["case_id"]],
                                                           "retry": retry_scores.get(row["case_id"])}
-                                          for row in after_rows if before_scores[row["case_id"]] != row["passed"]}}
+                                          for row in after_rows if before_scores[row["case_id"]] != after_scores[row["case_id"]]}}
         costs: dict[str, float | str] = {}
         cutoffs: dict[str, Any] = {}
         for side in ("before", "after"):
@@ -388,6 +435,7 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
         costs["total"] = "unknown" if "unknown" in costs.values() else sum(value for value in costs.values() if isinstance(value, float))
         summary.update(change_id=edit["change_id"], base_commit=base, folder=history.display_path(folder),
                        comparison=comparison_summary, cutoffs=cutoffs, cost=costs,
+                       judged_handoffs=judged_handoffs, judgment_files=judgment_files,
                        answer_provider=provider, answer_model=model, judge_provider=configuration.provider,
                        judge_model=configuration.model, prompt_version_before=version,
                        prompt_version_after=prompt_version(prompts),
@@ -467,6 +515,7 @@ def main(argv: list[str] | None = None) -> int:
         held = evaluation.load_adjudication_cases(root / "evals/datasets/loop_held_out.jsonl")
         cases = [by_id[target] for target in edit["targets"]] + held
         comparison = evaluation.load_cases(root / "evals/datasets/comparison_53.jsonl")
+        judged_handoffs, judgment_files = _judgments(root, {case.id for case in comparison})
         reused = reusable_comparison(root, {case.id for case in comparison}, prompt_version(prompts), live.provider, live.model)
     except (ValueError, OSError) as exc:
         print(str(exc))
@@ -494,7 +543,8 @@ def main(argv: list[str] | None = None) -> int:
         run_retest(edit, root=root, history_path=history_path, prompts=prompts, cases=cases,
                    held_out=[case.id for case in held], comparison=comparison, reused=reused,
                    configuration=configuration, provider=live.provider, model=live.model,
-                   input_price=live.input_usd_per_mtok, output_price=live.output_usd_per_mtok, gate_environment=gate_environment)
+                   input_price=live.input_usd_per_mtok, output_price=live.output_usd_per_mtok, gate_environment=gate_environment,
+                   judged_handoffs=judged_handoffs, judgment_files=judgment_files)
     except RetestStopped:
         return 1
     return 0

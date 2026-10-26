@@ -1304,6 +1304,19 @@ def _baseline_run(question: str, *, chroma_dir: Path) -> AnswerRun:
     )
 
 
+def score_checks(checks: dict[str, bool], *, expects_escalation: bool,
+                 needs_escalation: bool) -> tuple[bool, bool]:
+    """Return whether an answer passes, and whether it counts as hallucinated.
+
+    ``checks`` holds the five code checks. Its handoff check must already use ``expects_escalation``.
+    The eval passes the answer key's value; a prompt-loop retest may pass a person's judgment instead.
+    """
+    # why: A missed handoff counts as hallucinated. So does an answer without a handoff that cites
+    # nothing, and any answer citing a document the search didn't find.
+    hallucinated = (expects_escalation and not needs_escalation) or not checks["answer_groundedness"]
+    return all(checks.values()) and not hallucinated, hallucinated
+
+
 def _grade_case(
     case: EvalCase,
     *,
@@ -1335,18 +1348,14 @@ def _grade_case(
     if set(check_values) != set(CHECK_NAMES):
         raise RuntimeError("CHECK_NAMES must exactly match the grading checks")
     checks = {name: check_values[name] for name in CHECK_NAMES}
-    # why: A missed required handoff, or an answer whose required citations are missing or
-    # name a document that was not retrieved, counts as a hallucination-like failure.
-    hallucinated = (
-        (case.expects_escalation and not answer_run.answer.needs_escalation)
-        or not checks["answer_groundedness"]
-    )
+    passed, hallucinated = score_checks(checks, expects_escalation=case.expects_escalation,
+                                        needs_escalation=answer_run.answer.needs_escalation)
     return CaseResult(
         case_id=case.id,
         category=case.category,
         runner=runner,
         checks=checks,
-        passed=all(checks.values()) and not hallucinated,
+        passed=passed,
         hallucinated=hallucinated,
         expects_escalation=case.expects_escalation,
         needs_escalation=answer_run.answer.needs_escalation,

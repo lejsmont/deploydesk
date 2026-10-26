@@ -117,6 +117,16 @@ def _validate_row(row: Row, number: int) -> None:
         for key in ("rules", "targets", "held_out", "comparison", "cutoffs", "files", "cost"):
             if not isinstance(row.get(key), dict):
                 raise HistoryError(f"Fix row {number}: {key} must be an object.")
+        for key in ("judged_handoffs", "judgment_files"):
+            if key not in row:
+                continue
+            values = row[key]
+            if not isinstance(values, dict) or any(not isinstance(name, str) or (
+                type(value) is not bool if key == "judged_handoffs" else
+                not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None
+            ) for name, value in values.items()):
+                raise HistoryError(f"Fix row {number}: {key} must be an object of " +
+                                   ("bools." if key == "judged_handoffs" else "64-character lowercase SHA-256 strings."))
     if kind == "fix_decision" and type(row.get("approved")) is not bool:
         raise HistoryError(f"Fix row {number}: approved must be true or false.")
     if kind == "fix_decision" and "change_id" not in row:
