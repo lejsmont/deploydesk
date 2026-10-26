@@ -516,7 +516,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `9251090`, "T10 — The proposer and page 2", and `c38444c`, "T10 — Question ids in reasons, and the first paid run"
       - Evidence: [CI run 40191197503](https://github.com/lejsmont/deploydesk/actions/runs/40191197503) on `9251090` and [CI run 40199600846](https://github.com/lejsmont/deploydesk/actions/runs/40199600846) on `c38444c`, both on `ring7-t10-proposer`: `check` and `secrets` passed in each. The second run was the first CI run of the replay and chain checks on the person's real loop rows.
 
-- [ ] **T11 — The retest and page 3**
+- [x] **T11 — The retest and page 3**
   - Tool: Codex · reviewer: Claude Code · you for every paid run.
   - Why: decision 9. One edit per retest, or the result belongs to neither edit.
   - Locked:
@@ -611,7 +611,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `prompt_loop/tests/test_retest.py::test_reject_after_complete_retest_restores_exact_original_bytes` runs a whole retest, rejects on page 3, and compares the bytes.
     - [x] for each stage of the loop, a test sets up that state and `make loop-next` prints the right next command
       - Evidence: `prompt_loop/tests/test_next_step.py::test_next_step_state`, one case for each of the nine states, each checking that no file changed. `make check` exit 0 on 2026-10-25, coverage 99.13%.
-    - [ ] committed
+    - [x] committed — `8fb55f3`, "T11 — The retest and page 3", `1d4e510`, "Reject change-0001", and `c9980ab`, "T11 — Mark each answer key a person judged wrong, and keep make check's output in a file"
+      - Evidence: [CI run 40222468911](https://github.com/lejsmont/deploydesk/actions/runs/40222468911) on `8fb55f3`, [CI run 40326927621](https://github.com/lejsmont/deploydesk/actions/runs/40326927621) on `1d4e510` and [CI run 40335186018](https://github.com/lejsmont/deploydesk/actions/runs/40335186018) on `c9980ab`, all on `ring7-t11-retest`: `check` and `secrets` passed in each. The second run was the first CI run of the replay and chain checks on real `applied`, `retested` and `rejected` rows.
 
 - [ ] **T11a — Rule 3 scores a handoff against a person's judgment**
   - Tool: Codex · reviewer: Claude Code · Claude Code writes ADR-0048 and the guide's changes; Codex reviews the wording.
