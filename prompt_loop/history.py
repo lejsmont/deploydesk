@@ -1,4 +1,4 @@
-"""Keep the history of the four answer prompt files, and rebuild them from it.
+"""Keep the history of DeployDesk's prompt files, and rebuild them from it.
 
 Each row of ``prompt_loop/data/history.jsonl`` holds the SHA-256 of the file's bytes before it, so
 a changed row fails the check at the next row. The last row has no next row to check it. Replaying the rows must give back each prompt file

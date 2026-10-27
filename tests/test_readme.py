@@ -231,16 +231,16 @@ def _uncommented_bash_commands(text: str) -> list[str]:
     in_bash = False
     previous = ""
     for line_number, line in enumerate(text.splitlines(), start=1):
-        if line == "```bash":
+        stripped = line.strip()
+        if stripped == "```bash":
             in_bash = True
             previous = ""
             continue
-        if in_bash and line == "```":
+        if in_bash and stripped == "```":
             in_bash = False
             continue
         if not in_bash:
             continue
-        stripped = line.strip()
         if stripped and not stripped.startswith("#") and not previous.rstrip().endswith("\\"):
             if not previous.lstrip().startswith("#"):
                 findings.append(f"line {line_number}: {stripped}")
@@ -841,8 +841,30 @@ def test_bash_blocks_label_each_command() -> None:
         assert not findings, f"{path.name}: " + ", ".join(findings)
 
 
-def test_bash_comment_guard_rejects_unlabeled_command() -> None:
+@pytest.mark.parametrize("indent", ["", "    "])
+def test_bash_comment_guard_rejects_unlabeled_command(indent: str) -> None:
     """Prove an unlabelled command fails while a continuation is exempt."""
 
     example = "```bash\n# Explain the first command\nfirst \\\n  argument\nsecond\n```\n"
+    example = "\n".join(indent + line for line in example.splitlines())
     assert _uncommented_bash_commands(example) == ["line 5: second"]
+
+
+def test_every_loop_target_has_a_guide_entry() -> None:
+    """Require a bash command in the prompt guide for each Makefile loop target."""
+
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    targets = {
+        target
+        for rule in re.finditer(r"^(loop-[\w-]+(?:[ \t]+loop-[\w-]+)*):([^\n]*)$", makefile, re.M)
+        if not rule[2].lstrip().startswith("export ")
+        for target in rule[1].split()
+    }
+    section = _section(RUNNING.read_text(encoding="utf-8"), "## Improve the prompts")
+    commands = {
+        command[1]
+        for block in re.finditer(r"(?ms)^[ \t]*```bash[ \t]*\n(.*?)^[ \t]*```[ \t]*$", section)
+        for command in re.finditer(r"(?m)^[ \t]*make (loop-[\w-]+)(?=\s|$)", block[1])
+    }
+    assert targets, "No loop targets found in the Makefile."
+    assert not targets - commands, "Missing guide commands: " + ", ".join(sorted(targets - commands))

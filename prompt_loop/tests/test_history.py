@@ -327,7 +327,7 @@ def test_refused_file_keeps_unknown_name_but_applied_still_refuses_it(copies: tu
     path, _, _ = copies
     fields = dict(_suggestion_fields(), file="../judge.txt")
     row = history.append_row("refused", history_path=path, **fields,
-                             check="file_not_allowed", detail="Choose an answer prompt file.")
+                             check="file_not_allowed", detail="Choose one of DeployDesk's prompt files.")
     assert history.check_chain(path)[-1] == row
     before = path.read_bytes()
     with pytest.raises(history.HistoryError, match="Set FILE"):

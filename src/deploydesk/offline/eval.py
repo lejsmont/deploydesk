@@ -651,7 +651,7 @@ class LabelBackedLLMClient:
         """Generate the same JSON answer every time for a given eval prompt.
 
         Args:
-            prompt: Fully assembled grounded-answer prompt.
+            prompt: The answer model's fully assembled prompt.
             max_output_tokens: Accepted for the client contract; this stand-in makes no paid call.
 
         Returns:

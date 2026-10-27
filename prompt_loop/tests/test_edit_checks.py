@@ -136,13 +136,14 @@ def _assert_disallowed_record(copies: tuple, name: str) -> None:
     before = {p.name: p.read_bytes() for p in prompts.iterdir()}
     row = checks.record_edit(_edit(file=name), failures, history_path=path, prompt_dir=prompts)
     assert row["kind"] == "refused" and row["check"] == "file_not_allowed"
+    assert row["detail"] == "Choose one of DeployDesk's prompt files."
     assert row["file"] == name
     assert {p.name: p.read_bytes() for p in prompts.iterdir()} == before
     assert history.check_chain(path)[-1] == row
 
 
 def test_edit_to_judge_prompt_is_refused(copies: tuple) -> None:
-    """Save the refusal while leaving judge.txt and all answer prompt copies unchanged."""
+    """Save the refusal while leaving judge.txt and every copy of DeployDesk's prompt files unchanged."""
     _assert_disallowed_record(copies, "judge.txt")
 
 

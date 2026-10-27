@@ -1,8 +1,8 @@
-"""Check each edit the proposer suggests, and record it in the history, before any person sees it.
+"""Check each edit the proposer model suggests, and record it in the history, before anyone sees it.
 
-An edit replaces one exact piece of old text in one answer prompt file. ``check_edit`` runs eight
-checks in a fixed order and names the first one that fails. ``check_reply`` checks that one group's
-reply accounts for every question in the group. ``record_edit`` saves the outcome as a
+An edit replaces one exact piece of old text in one of DeployDesk's prompt files. ``check_edit``
+runs eight checks in a fixed order and names the first one that fails. ``check_reply`` checks that
+one group's reply accounts for every question in the group. ``record_edit`` saves the outcome as a
 ``suggested`` or ``refused`` row. No function here changes a prompt file.
 """
 
@@ -99,7 +99,7 @@ def check_edit(
     """
     texts = history.check_replay(history_path, prompt_dir)
     if edit.file not in prompting.ANSWER_PROMPT_FILES:
-        return Refusal("file_not_allowed", "Choose one of the four answer prompt files.")
+        return Refusal("file_not_allowed", "Choose one of DeployDesk's prompt files.")
     if not any(f.question_id in edit.targets and edit.file in f.prompt_files for f in failures):
         return Refusal("file_not_used", "No target answer used this prompt file.")
     before = texts[edit.file]

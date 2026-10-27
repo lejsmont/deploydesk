@@ -158,7 +158,8 @@ is exempt.
   "Answers saved: 3.", not "Saved 3 answers." Then a count of 1 reads correctly.
 - **One term for one thing.** Use the term from the table below every time, never a synonym.
   A comment or docstring may use the code's own name. A document puts the code name in
-  backticks and explains it the first time.
+  backticks and explains it the first time. Use "answer" only for a reply to a question. Call
+  each language model by its term from the table, which ends in "model".
 - These two rules come from ASD-STE100, a standard for plain technical English. This repository
   uses only these two rules from it, so no file claims to follow the standard.
 - Ring and task numbers are internal. A reader has no idea what Ring 2 or T3c is.
@@ -185,13 +186,20 @@ is exempt.
 | question set | The questions DeployDesk is scored on, each with its answer key | dataset, eval set | `evals/datasets/`, `--dataset` |
 | question | One entry in a question set | | `case`, `case_id` |
 | answer key | What a good answer to one question must do: its documents, its handoff, its look-ups | expected answer | `expected_docs`, `expected_chunk_ids`, `expected_tool_names` |
-| judge | A language model that grades saved answers | grader | `judge` |
-| label | A person's own grade for one saved answer, used to check the judge | | |
+| judge model | The language model that grades saved answers | grader | `judge`, `JUDGE_MODEL` |
+| label | A person's own grade for one saved answer, used to check the judge model | | |
 | stand-in answer model | A stand-in for the answer model, with the correct answers built in | stand-in model, fake model | |
 | bge-small search model | A small open model that turns text into numbers, so that passages with a similar meaning can be found | real search model, local search model, local embedding model | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
 | hash search model | Turns each word into numbers with a hash function, so it matches words, not meanings; free and fast, for tests | stand-in search model | `EMBEDDINGS=hash`, `deploydesk-token-hash-v1` |
-| improvement plan | In the self-improvement loop, the reviewable fix for one failed question | | `plan`, `approve-plan`, `data/proposals/` |
-| code reviewer | In the self-improvement loop, the model that reviews a fix's code | | |
+| improvement plan | In the self-improvement loop, the reviewable fix for one failed question | | `plan`, `approve-plan`, `improvement_loop/data/proposals/` |
+| code-review model | In the self-improvement loop, the language model that reviews a fix's code | code reviewer | |
+| DeployDesk's prompt files | The 4 prompt files DeployDesk uses to answer a question: `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` for the answer model, and `reviewer.txt` for the answer-review model. The prompt loop may edit only these | answer prompt | `ANSWER_PROMPT_FILES` |
+| prompt loop | The loop that may edit only DeployDesk's prompt files, with a person deciding at three points | | `prompt_loop` |
+| saved answer | One answer DeployDesk gave, saved with its passages, look-ups, prompt version and answer model, for the judge model to grade | | `SavedAnswer`, `*-answers.jsonl` |
+| held-out question | One of the 6 questions kept out of the failures sent to the proposer model. A retest checks that an edit doesn't break them | | `loop_held_out.jsonl` |
+| proposer model | In the prompt loop, the language model that suggests edits to DeployDesk's prompt files | | `PROPOSER_MODEL`, `propose.py` |
+| suggested edit | One exact change the proposer model suggests: the file, the old and new text, and the questions it should fix | | the `suggested` row, `change_id` |
+| history file | `prompt_loop/data/history.jsonl`: every change to DeployDesk's prompt files, one row per step. Rows are only added | prompt history | `history.jsonl` |
 
 ## Definition of done (per task)
 Tests pass (unit + integration + regression for any fixed bug); `make check` clean;
@@ -207,9 +215,10 @@ example if it moved. (Its one-time creation is a milestone task, not this rule.)
 that touches none of these leaves the doc untouched; never record a no-op update.
 While the coding-agent loop is parked, ARCHITECTURE leaves out `improvement_loop/`. Until the
 prompt loop's first proof run from `docs/running.md` alone, it also leaves out `prompt_loop/` and
-the offline judge; both enter ARCHITECTURE after that run. The judge's files are `src/deploydesk/offline/judge.py`,
-`validation.py` and `cited_chunks.py`, with `src/judge.py` and `src/validate.py`. Changes to
-those files don't need an ARCHITECTURE update.
+the grading code. Both enter ARCHITECTURE after that run. The grading code grades saved answers
+with the judge model, and checks those grades against people's labels. It is
+`src/deploydesk/offline/judge.py`, `validation.py` and `cited_chunks.py`, with `src/judge.py`
+and `src/validate.py`. Changes to those files don't need an ARCHITECTURE update.
 Likewise update `docs/running.md` in the *same change* when a task adds/removes/renames a
 command, adds/changes an env var, or changes how the system is run or tested — update the
 affected option's steps end to end, not just the new flag. If the change touches the README's

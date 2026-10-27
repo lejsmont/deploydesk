@@ -149,7 +149,7 @@ class ToolCall(BaseModel):
 
 
 class ToolResult(BaseModel):
-    """Read-only tool output included in the grounded answer prompt.
+    """Read-only tool output included in the answer model's prompt.
 
     Attributes:
         name: Tool that produced the result.

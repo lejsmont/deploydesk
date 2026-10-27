@@ -2889,3 +2889,24 @@ judgment where one exists, and ADR-0048 will record it.
 
 Lesson: before a rule scores against an answer key, gather every judgment a person made about
 those keys, from every folder that holds one.
+
+## 2026-10-27 — Check guide commands inside list items
+
+The command-comment test skipped bash fences indented inside a list item. Its regression test
+now checks both fence styles and keeps continued command lines exempt.
+
+The guide also needs an example command for each Makefile loop target. The new test reads
+the rule names instead of keeping another list. A planted target proved that a missing command
+fails the test.
+
+## 2026-10-27 — A term asked for once needs a rule, not only a table row
+
+On 2026-10-08 the person asked that a language model always be named "answer model" or similar,
+because "answer" alone means a reply. That request became two rows in the `AGENTS.md` terms table,
+and no general rule. So the new terms still said "answer prompt files" in 32 places. `AGENTS.md`
+now says that "answer" means only a reply, and that each model's term ends in "model". "answer
+prompt" is in the "Don't write" column, so `tests/test_plain_language.py` catches it.
+
+Renaming by search and replace also made "judge model file", which reads as a file holding the
+model. The guide now says "verdicts file". Lesson: after a mechanical rename, read each new phrase
+it made, not only the sentences around it.

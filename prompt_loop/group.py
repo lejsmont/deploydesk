@@ -37,7 +37,7 @@ class GroupingError(ValueError):
 
 
 class Failure(BaseModel):
-    """One answer the judge failed, with the answer prompt files it used.
+    """One answer the judge model failed, with the prompt files it used.
 
     ``answer_index`` is the answer's position in the answers file, and serves as its id.
     """
@@ -109,7 +109,7 @@ def _question_hash(question: str) -> str:
 
 
 def _prompt_files(answer: SavedAnswer) -> list[str]:
-    """Return the answer prompt files an answer used, read from its trace's call counts.
+    """Return which of DeployDesk's prompt files an answer used, read from its trace's call counts.
 
     A cut-off retry counts as a repair call but resends the earlier prompt. So only repair calls
     beyond those retries mean ``answer_repair.txt`` ran. A revision call counts as a draft call,

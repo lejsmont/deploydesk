@@ -2,7 +2,7 @@
 
 The answerer, reviewer, judges, and summary writer call one renderer. Only named
 fields containing fixed syntax or previously escaped sections skip the escape.
-``prompt_version`` hashes named prompt files, using the four answer prompt files by default.
+``prompt_version`` hashes named prompt files, using DeployDesk's prompt files by default.
 Two different values mean that a file name, its order, or its bytes changed.
 """
 
@@ -30,7 +30,7 @@ def prompt_version(
     Args:
         prompt_dir: A folder holding copies of the named files, used by tests. By default the
             function reads the packaged prompt files.
-        file_names: File names in hash order; defaults to the four answer prompt files.
+        file_names: File names in hash order; defaults to DeployDesk's prompt files.
 
     Returns:
         The first 12 hex characters of one SHA-256. For each file, in ``file_names``

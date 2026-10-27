@@ -662,10 +662,25 @@ The proof run in T13 is where that is checked rather than assumed.
     - `docs/running.md`'s "Improve the prompts" section is built entry by entry in T1–T11. Here it is read through in order and completed. It gains an opening that says what the loop does and what a pass costs, and the order of the steps. Any entry still missing its command, cost, what success looks like, or what to do if it fails is finished. Docker and Cloud Run sources each have their own entry.
     - The `AGENTS.md` terms table gains: saved answer, proposer, suggested edit, held-out question, prompt loop, history file.
     - ARCHITECTURE is not changed here; it waits for the proof run (T14).
+  - Added 2026-10-26, before the build:
+    - "Collect answers" becomes one entry with three ways: a, the answer model called directly; b, a Docker container; c, Cloud Run. Each way has all its own steps. The send and log-reading steps for one source sit together, with the failures that source can print.
+    - The Docker container starts with `--rm`, and the entry ends by stopping it, so a later pass can start one with the same name.
+    - Option 4's deploy command, and the two setup examples, name `claude-sonnet-5-5`. ADR-0044 said the next deploy must change the model, and T13 deploys from the guide. Otherwise grouping would skip the Cloud Run answers.
+    - The guide's command-comment test also reads bash blocks indented inside a list. One `git commit` line there had no `#` line.
+    - `AGENTS.md` retires "prompt history" for the history file. No reader document used another synonym of the six new terms.
+  - Added 2026-10-27, after the person read the new terms:
+    - `AGENTS.md` gains a rule: "answer" means only a reply to a question, and each language model is called by its term, which ends in "model". The person asked for "answer model" and "answer-review model" on 2026-10-08. No rule said so, and "answer prompt files" got into the new terms.
+    - The four files the loop may edit become "DeployDesk's prompt files". The old name read as files of answers, and one of the four, `reviewer.txt`, belongs to the answer-review model. "answer prompt" joins the "Don't write" column, so the terms test catches it in the reader documents.
+    - "judge", "proposer" and "code reviewer" become "judge model", "proposer model" and "code-review model". The guide, the threat model, `AGENTS.md`, ARCHITECTURE and the docstrings use the new terms. The ARCHITECTURE change is wording only. Committed ADRs, finished task records and older `LEARNINGS.md` entries keep the old words, because nobody rewrites them.
+    - The guide calls the file of judge model verdicts the "verdicts file", and explains it where it first appears. "judge model file" read as a file that holds the model.
+    - Codex changes the one printed message that says "answer prompt files", in `prompt_loop/edit_checks.py`. Other printed text and the prompt files keep their words.
   - Done when (each asserted):
-    - [ ] every `loop-` target in the Makefile has a guide entry, checked by a test
-    - [ ] every command in the section has a `#` line saying what it does, as the existing guide test requires
-    - [ ] `make check` passes, including the terms-table and link checks
+    - [x] every `loop-` target in the Makefile has a guide entry, checked by a test
+      - Evidence: `tests/test_readme.py::test_every_loop_target_has_a_guide_entry` reads the 16 `loop-` rule names from the Makefile. With a planted rule it failed with `Missing guide commands: loop-planted-guide-gap`.
+    - [x] every command in the section has a `#` line saying what it does, as the existing guide test requires
+      - Evidence: `tests/test_readme.py::test_bash_blocks_label_each_command` passes for `README.md` and `docs/running.md`. The indented case of `test_bash_comment_guard_rejects_unlabeled_command` failed before the test read indented blocks.
+    - [x] `make check` passes, including the terms-table and link checks
+      - Evidence: `make check` exit 0 on 2026-10-27, after the wording fixes: coverage 99.14%, diagrams 24/24. It runs `tests/test_plain_language.py` and the heading-link checks in `tests/test_readme.py`.
     - [ ] committed
 
 - [ ] **T13 — The proof run (you)**
@@ -683,7 +698,7 @@ The proof run in T13 is where that is checked rather than assumed.
       7. retest at least one approved edit with `make loop-retest`, then decide on page 3;
       8. commit the history file, and the edit if accepted.
     - **Cloud Run once:** start the database, deploy this ring's image, send 3 questions to it with `make loop-send`, read them back with `make loop-read-logs SOURCE=cloudrun`, and stop the database, each as the guide says. That export becomes the Cloud Run test fixture.
-    - **If the judge flags nothing,** answer the working set twice more. If it still flags nothing, record that and stop the run there — a run that finds no failure is a finding, not a pass.
+    - **If the judge model flags nothing,** answer the working set twice more. If it still flags nothing, record that and stop the run there — a run that finds no failure is a finding, not a pass.
     - **Every place the guide failed you is a finding:** fix the guide or the code, then run that step again.
   - Done when (each asserted):
     - [ ] one failure went from saved answers to an accepted or rejected change, shown by its rows in the history file
@@ -695,7 +710,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Tool: you for the deploy and the tag · Claude Code writes the ARCHITECTURE changes, the deploy note and the `LEARNINGS.md` entries; Codex reviews them.
   - Steps:
     - Start the database and deploy the final image, then run `make loop-deployed` with its revision. Check readiness, a missing key rejected, the request budget still refusing, and one logged line carrying `request_id`, `prompt_version`, passage text and look-up results, with the same `request_id` in the response header. Stop the database afterwards.
-    - ARCHITECTURE describes the prompt loop and the judge as they ran in T13 — not as designed — and the module map gains `prompt_loop/`. `AGENTS.md`'s exclusion sentence then names only `improvement_loop/`.
+    - ARCHITECTURE describes the prompt loop and the grading code as they ran in T13 — not as designed — and the module map gains `prompt_loop/`. `AGENTS.md`'s exclusion sentence then names only `improvement_loop/`.
     - README: whether it gains a short section linking the T13 report is decided by you at close; the README carries no dates, and each figure links its report.
     ```bash
     git tag -a m9-ring7 -m "Ring 7: prompt loop, log reader, coding-agent loop parked"

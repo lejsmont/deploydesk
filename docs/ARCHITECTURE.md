@@ -55,9 +55,10 @@ Commands, installation steps and settings live in [the running guide](running.md
 behind each design choice live in the [decision records](#decision-records-and-further-reading).
 
 This page leaves out the self-improvement loop, which is parked, and the prompt loop, which is
-still being built. It also leaves out the offline judge. The prompt loop and the judge join this
-page after a newcomer has run the prompt loop once from the running guide alone.
-[The running guide](running.md) explains how to run the parked loop and the judge.
+still being built. It also leaves out the judge model, which grades saved answers offline. The
+prompt loop and the judge model join this page after a newcomer has run the prompt loop once from
+the running guide alone.
+[The running guide](running.md) explains how to run the parked loop and the judge model.
 
 ### Words and code names
 
@@ -937,7 +938,7 @@ sequenceDiagram
   act_retrieve->>observe: store the passage
   observe->>plan: one look-up used
   plan->>generate: draft from the passage
-  generate->>LLM: answer prompt
+  generate->>LLM: the draft prompt
   LLM-->>generate: first cited draft
   generate->>validate: check the format and citation ids
   validate->>review: checked draft
@@ -1111,9 +1112,10 @@ flowchart TB
    report can't lose paid answers. Each record keeps the question, the answer and its citations. It
    also keeps the exact retrieved text, the look-up trace, the check result, the handoff reason and
    the token counts. Two more fields describe the run's start. `prompt_version` is a 12-character
-   hash of the four answer prompt files, so records with different values used different prompt
-   text. `worktree_state` says whether the files matched the Git commit. In files saved before
-   these fields existed, `prompt_version` reads as `""` and `worktree_state` as unknown.
+   hash of DeployDesk's prompt files. These are the four files that instruct the answer model and the
+   answer-review model. Records with different values used different prompt text. `worktree_state`
+   says whether the files matched the Git commit. In files saved before these fields existed,
+   `prompt_version` reads as `""` and `worktree_state` as unknown.
 6. **Write the report:** a later report uses the earlier paired results to count rank movement and
    changed cases. The paired results are the JSONL file in the results folder that has the
    latest earlier report's name. That report is of the same kind, paid or free. The report also lists the run details: the question set, the search settings, the Git
@@ -1189,9 +1191,9 @@ flowchart LR
   JSONL file under `evals/adjudications/`. No scoring code reads that file. The
   [category counts](#counting-failures-per-question-category) read it to find defects.
 - **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
-  ids before they accept decisions. A judge file that names a SHA-256 must name the run file's, or
-  Python refuses to build the page. With such a file, the page also marks each answer the judge
-  failed, and can jump from one failed answer to the next.
+  ids before they accept decisions. If a file of judge model verdicts names a SHA-256, it must be
+  the run file's, or Python refuses to build the page. With such a file, the page also marks each answer the
+  judge model failed, and can jump from one failed answer to the next.
 - **Limit:** the page lists today's allowed tools, so it doesn't show which version produced an old
   run.
 - **How to run it:** [offline review steps](running.md#test-option-6--review-saved-answers-offline).
@@ -1455,7 +1457,7 @@ lead to every other module outside `offline/`.
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. |
 | [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its three-look-up limit and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the baseline that extracts text. |
 | [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every passage and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It returns the critique with its token counts. See [answer review](#review-optional-answer-review). |
-| [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes the four answer prompt files into the value that saved answers carry. |
+| [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
 | [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. |
 | [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and review calls in one request, with their tokens and the calls that used a larger output limit. The graph passes it through drafting and repair. |
@@ -1529,14 +1531,14 @@ The diagrams show the structure. These records explain the choices behind it.
   [combining rankings](adr/0018-retrieval-rank-fusion.md),
   [summary lines](adr/0019-chunk-summary-retrieval.md), and
   [PostgreSQL load records](adr/0020-postgresql-summary-load-record.md).
-- **Model checks:** [offline judge](adr/0015-offline-llm-judge.md),
+- **Model checks:** [offline judge model](adr/0015-offline-llm-judge.md),
   [answer review in its own module, and its critique limit](adr/0033-standalone-reviewer-and-critique-cap.md),
   [answer review's routes and call limits](adr/0034-review-after-code-checks.md),
   [when answer review fails](adr/0035-deliver-checked-drafts-when-review-fails.md),
   [saved evidence](adr/0016-retrieved-set-judge.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md),
-  [held-out questions the judge passes](adr/0045-hold-out-only-questions-the-judge-passes.md),
+  [held-out questions the judge model passes](adr/0045-hold-out-only-questions-the-judge-passes.md),
   [provider registry](adr/0022-runtime-model-provider-registry.md), and
   [prompt files](adr/0038-packaged-prompts-and-default-escaping.md).
 - **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),
