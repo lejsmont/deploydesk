@@ -655,7 +655,7 @@ The proof run in T13 is where that is checked rather than assumed.
 
 ### Documents and proof
 
-- [ ] **T12 — The guide, and the terms**
+- [x] **T12 — The guide, and the terms**
   - Tool: Claude Code writes, following `dev/skills/write-readme.md`; Codex reviews the wording · you approve the `AGENTS.md` terms.
   - Why: decision 14. The proof run follows the guide and nothing else.
   - Locked:
@@ -681,7 +681,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `tests/test_readme.py::test_bash_blocks_label_each_command` passes for `README.md` and `docs/running.md`. The indented case of `test_bash_comment_guard_rejects_unlabeled_command` failed before the test read indented blocks.
     - [x] `make check` passes, including the terms-table and link checks
       - Evidence: `make check` exit 0 on 2026-10-27, after the wording fixes: coverage 99.14%, diagrams 24/24. It runs `tests/test_plain_language.py` and the heading-link checks in `tests/test_readme.py`.
-    - [ ] committed
+    - [x] committed — `f3f45ac`, "T12 — The guide, and the terms"
+      - Evidence: [CI run 40489695297](https://github.com/lejsmont/deploydesk/actions/runs/40489695297) on `ring7-t12-guide`, commit `f3f45ac`: `check` and `secrets` both passed.
 
 - [ ] **T13 — The proof run (you)**
   - Tool: you, with `docs/running.md` only — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.
