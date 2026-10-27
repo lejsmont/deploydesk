@@ -335,7 +335,7 @@ def test_adjudication_loader_rejects_empty_or_invalid_json(
 def test_make_live_selects_adjudication_only_when_explicitly_enabled(adjudicate: bool) -> None:
     """Inspect Make's command without calling any paid model API."""
     result = subprocess.run(
-        ["make", "--dry-run", "eval-live", f"EVAL_ADJUDICATE={int(adjudicate)}",
+        ["make", "--no-print-directory", "--dry-run", "eval-live", f"EVAL_ADJUDICATE={int(adjudicate)}",
          f"EVAL_DATASET={DATASET}"], cwd=ROOT, capture_output=True, text=True, check=True,
     )
     assert ("--adjudicate" in result.stdout) is adjudicate

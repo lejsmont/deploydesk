@@ -2952,3 +2952,14 @@ unexplained.
 
 Lesson: when the same kind of mistake recurs with a new word, write the general rule, and
 delete the word-by-word ones.
+
+## 2026-10-27 — A test that runs make passes --no-print-directory
+
+The reader test's Makefile test passed locally and failed on CI. Inside `make test`, the newer
+make on CI printed directory lines around the inner command's output. GNU Make 3.81 on the Mac
+didn't. The repository's other tests already passed `--no-print-directory`, but the new test
+didn't, and neither review noticed. `tests/test_tooling.py` now fails on any make command in a
+test that leaves the flag out.
+
+Lesson: when the repository already has a pattern for a call, a test that reads the files keeps
+every new call on it.

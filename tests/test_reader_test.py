@@ -344,7 +344,7 @@ def test_reader_make_target_rejects_shell_text_without_running_it(tmp_path):
 
     sentinel = tmp_path / "injected"
     result = subprocess.run(
-        ["make", "reader-test", f"TEST=x; touch {sentinel}", "CONFIRM="],
+        ["make", "--no-print-directory", "reader-test", f"TEST=x; touch {sentinel}", "CONFIRM="],
         cwd=PROJECT_ROOT, capture_output=True, text=True,
         env={key: value for key, value in os.environ.items() if key != "CONFIRM"},
     )
@@ -363,7 +363,7 @@ def test_reader_make_target_exports_inputs_to_the_module(tmp_path):
     )
     executable.chmod(0o755)
     result = subprocess.run(
-        ["make", "reader-test", f"PYTHON={executable}", "TEST=plain-name", "CONFIRM=0"],
+        ["make", "--no-print-directory", "reader-test", f"PYTHON={executable}", "TEST=plain-name", "CONFIRM=0"],
         cwd=PROJECT_ROOT, capture_output=True, text=True,
         env={key: value for key, value in os.environ.items() if key not in {"TEST", "CONFIRM"}},
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
@@ -10,6 +11,30 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RUNNING = PROJECT_ROOT / "docs/running.md"
+
+
+def test_make_subprocess_commands_disable_directory_messages() -> None:
+    """Require ``--no-print-directory`` in every make command that a test runs.
+
+    When one make runs inside another, the newer make on CI prints directory lines around the
+    output. GNU Make 3.81 on a Mac doesn't, so an exact output check passed locally and failed on CI.
+    """
+
+    missing = []
+    for directory in (PROJECT_ROOT / "tests", PROJECT_ROOT / "prompt_loop" / "tests"):
+        for path in sorted(directory.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            # why: Inspect argument lists even when a test saves one before passing it to subprocess.
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.List | ast.Tuple) or not node.elts:
+                    continue
+                first = node.elts[0]
+                if not isinstance(first, ast.Constant) or first.value != "make":
+                    continue
+                if not any(isinstance(arg, ast.Constant) and arg.value == "--no-print-directory"
+                           for arg in node.elts):
+                    missing.append(f"{path.relative_to(PROJECT_ROOT)}:{node.lineno}")
+    assert not missing, "Make commands need --no-print-directory:\n" + "\n".join(missing)
 
 
 def test_pyproject_configures_dev_quality_tools() -> None:
@@ -260,7 +285,7 @@ def test_eval_live_selects_default_or_requested_dataset() -> None:
         if dataset is not None:
             selected_environment["EVAL_DATASET"] = dataset
         command = subprocess.run(
-            ["make", "-n", "eval-live"],
+            ["make", "--no-print-directory", "-n", "eval-live"],
             cwd=PROJECT_ROOT,
             env=selected_environment,
             capture_output=True,
