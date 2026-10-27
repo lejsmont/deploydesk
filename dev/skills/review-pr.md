@@ -4,7 +4,8 @@
 1. Get the change: read `git diff --staged` or the named changed files.
 2. Apply the **Review checklist in AGENTS.md** — single source of truth; do not duplicate it here.
    Check the diff against what the approved plan said it would do.
-3. Output findings only, grouped **blocker / should-fix / nit**, each with file:line + a one-line fix.
+   For text a person reads, first answer the three questions in `write-for-readers.md` §6.
+3. After any answers from step 2, output findings only, grouped **blocker / should-fix / nit**, each with file:line + a one-line fix.
 4. Scope check — two distinct blockers:
    - **Scope creep** — the diff does *more* than the milestone task asks (unrelated changes,
      extra features). Blocker.

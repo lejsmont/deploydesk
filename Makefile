@@ -145,7 +145,7 @@ lint:
 typecheck:
 	$(PYTHON) -m mypy src
 	$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'
-	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py
+	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
@@ -180,6 +180,13 @@ history-scan:
 # why: Dead-code and similar-code reports need a person's decision, so this stays outside check.
 review-scan:
 	$(PYTHON) -m dev.review_tools.scan
+
+.PHONY: reader-test
+# why: Export names instead of inserting user text into a shell command.
+reader-test: export TEST := $(TEST)
+reader-test: export CONFIRM := $(CONFIRM)
+reader-test:
+	@$(PYTHON) -m dev.review_tools.reader_test
 
 # why: ADR-0043 parks the self-improvement loop: CI runs neither target, and no test keeps them
 # passing. `check` runs no code from it. Run this to check the loop and its closed-case regression.

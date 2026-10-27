@@ -49,7 +49,7 @@ GENERATED_CASE_VIEW = PROJECT_ROOT / "improvement_loop" / "data" / "loop" / "cas
 ITALIC_SPAN = re.compile(r"(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)")
 ADR_NUMBER = re.compile(r"^(\d{4})-")
 LEARNINGS_ENTRY_HEADING = re.compile(r"^## (?P<date>\d{4}-\d{2}-\d{2})(?:\s.*)?$")
-# why: AGENTS.md § Plain language requires comments and docstrings to describe the behavior, not an internal milestone label.
+# why: The reader in dev/skills/write-for-readers.md doesn't know ring or task numbers, so comments name the behavior.
 INTERNAL_MILESTONE_LABEL = re.compile(r"\bRing \d+\b|\bT\d+[a-z]?\b")
 
 

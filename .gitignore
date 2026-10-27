@@ -13,6 +13,7 @@ evals/results/*
 !evals/results/sample-case-result.jsonl
 data/chunk-summaries.jsonl.partial
 notes/
+dev/reader-tests/
 improvement_loop/data/loop/briefs/
 dev/skills/mermaid-c4/node_modules/
 .chrome/

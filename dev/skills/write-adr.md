@@ -1,7 +1,8 @@
 # Skill: write-adr  (maintainer = implementer; enforced by reviewer)
 
-Write `docs/adr/NNNN-title.md` for a stranger who will never open the code and cannot ask you
-a question. Load when a task makes a choice a skeptical senior engineer would question.
+Write `docs/adr/NNNN-title.md` for the reader that `write-for-readers.md` describes, who will
+never open the code and cannot ask you a question. Load when a task makes a choice a skeptical
+senior engineer would question.
 
 ## What the record owns (and what it does not)
 - **Owns:** why this choice and not the obvious one, what it costs, and what would make us
@@ -12,9 +13,8 @@ a question. Load when a task makes a choice a skeptical senior engineer would qu
   Before it is committed it is a draft like any other file, and review comments apply.
 
 ## Rules for the prose
-1. **One fact per sentence.** Two facts joined by a semicolon are two sentences.
-2. **Meaning before arithmetic.** Say what the rule protects, then give the formula.
-3. **Headings name the thing, not the workflow.** "What the deadline does not promise", not
+1. **Meaning before arithmetic.** Say what the rule protects, then give the formula.
+2. **Headings name the thing, not the workflow.** "What the deadline does not promise", not
    "Timing limitation requiring human review".
 
 ## Worked examples (required section)
@@ -42,8 +42,10 @@ where no run has produced one, say which field is set or which count moves inste
 
 ## Structure (in this order)
 1. Title, then Status / Date / Ring.
-2. **Context** - the problem and what made it awkward. 2-5 sentences, no code names.
-3. **Decision** - what we chose, active voice, one paragraph.
+2. **Context** - the problem and what made it awkward. Introduce each code name as
+   `write-for-readers.md` §3 says.
+3. **Decision** - the rule in one sentence, active voice. Then, as labelled parts or lists: what
+   stays the same, edge cases and safeguards, and what it records.
 4. **Worked examples** - three or more, as above.
 5. **Alternatives considered** - one bullet each, with why it loses here.
 6. **Consequences** - what it buys, what it costs, and the event that would replace it.
@@ -52,8 +54,8 @@ where no run has produced one, say which field is set or which count moves inste
 and checks every ADR written after the rule arrived. The template is where they are defined.
 
 ## Plain language
-- Follow **AGENTS.md § Plain language**: every writing rule and the terms table live there and
-  bind this file too. Do not restate them here. The rules above add to them, for ADRs only.
+- Follow `write-for-readers.md`, including its reader test, and the terms table in `AGENTS.md`.
+  Do not restate them here. The rules above add to them, for ADRs only.
 - An ADR earns extra care: people read it to decide whether to trust the system, months after
   everyone who built it stopped thinking about it.
 
@@ -62,11 +64,9 @@ and checks every ADR written after the rule arrived. The template is where they 
 2. Write the three worked examples next, each a scene the system really runs, checked against a
    test that already passes. Examples written before the prose keep the prose honest.
 3. Write Context, Alternatives and Consequences around them.
-4. List every term the ADR uses for a part of this system - adapter, recorder, label, trace -
-   and point at the sentence that defines it; a term with no defining sentence is a defect.
-   A term from the word list in [docs/adr/README.md](../../docs/adr/README.md) may link that
-   list instead.
-   Then reread it out loud; any sentence you have to restart gets rewritten, not defended.
+4. List every term the ADR uses for a part of this system, such as adapter, recorder, label or
+   trace. Point at the sentence in the ADR that defines each one. A term with no defining
+   sentence in the ADR is a defect.
 5. Add the ADR to the list in `docs/adr/README.md`, and explain any new term in its word list.
    Link it from `docs/ARCHITECTURE.md`, and commit it in the same change as the code.
 6. Before you hand the change over, run `make review-scan`. While Git shows the ADR as new, the

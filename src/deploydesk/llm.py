@@ -122,6 +122,7 @@ class AnthropicLLMClient:
         max_output_tokens: Reply limit sent to the provider.
         extra_params: Additional JSON request values sent in the SDK request body.
         timeouts: Optional shared network limits; otherwise read from the environment.
+        require_finished_reply: Reject replies unless the provider reports a completed turn.
 
     Raises:
         RuntimeError: If the required anthropic package is unavailable.
@@ -140,6 +141,7 @@ class AnthropicLLMClient:
         base_url: str | None = None,
         extra_params: Mapping[str, object] | None = None,
         timeouts: LLMTimeoutSettings | None = None,
+        require_finished_reply: bool = False,
     ) -> None:
         configured_extra_params = _configured_extra_params(
             extra_params,
@@ -171,6 +173,7 @@ class AnthropicLLMClient:
         self._input_tokens = 0
         self._output_tokens = 0
         self._usage_error: str | None = None
+        self._require_finished_reply = require_finished_reply
 
     @property
     def max_output_tokens(self) -> int:
@@ -214,7 +217,8 @@ class AnthropicLLMClient:
         Raises:
             LLMTruncationError: The provider stopped at its reply limit, even with text.
             RuntimeError: If the provider call fails, returns no readable text, or
-                omits valid input/output token usage.
+                omits valid input/output token usage. Also raised for an unfinished turn
+                when require_finished_reply is enabled.
         """
 
         if self._usage_error is not None:
@@ -231,6 +235,9 @@ class AnthropicLLMClient:
         stop_reason = _safe_provider_label(getattr(response, "stop_reason", None))
         if stop_reason == "max_tokens":
             raise LLMTruncationError(f"Anthropic reply was cut off (stop_reason: {stop_reason})")
+        # why: A reader test must not save a refusal or an unfinished turn as a completed reply.
+        if self._require_finished_reply and stop_reason != "end_turn":
+            raise LLMResponseError(f"Anthropic reply did not finish (stop_reason: {stop_reason})")
         response_content = getattr(response, "content", ())
         content = response_content if isinstance(response_content, list | tuple) else ()
         text_blocks: list[str] = []

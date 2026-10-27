@@ -136,36 +136,21 @@ extensions or the integrated terminal. Do not switch IDEs casually.
 ## Plain language (every file)
 Binds everything written here: `README.md`, `docs/`, `dev/`, `AGENTS.md`, `LEARNINGS.md`, and
 every docstring and comment in `src/`, `improvement_loop/`, `prompt_loop/` and `tests/`. No file
-is exempt.
-- Write for a reader who may be meeting the subject for the first time: new to this project,
-  and possibly new to the field too (C4, embeddings, MCP). Explain each term of the field in the
-  sentence that first uses it. Assume zero patience.
-- **Show it, then explain it.** Where a worked example, a before-and-after, or a diagram gets the
-  idea across faster than prose, lead with it. Give every command in a code block a `#` line
-  saying what it does.
-- **Name the concrete thing.** Every sentence gives the count, the file, the behavior, or the
-  failure — never the category word standing in for it: *bounded, idempotent, fail closed, seam,
-  boundary, surface, provenance, deterministic, discriminating, attributable, governed,
-  immutable, predicate, entailment, typed abstention, replace-on-ingest, append-only*. Say "at most three
-  look-ups", "safe to run twice", "stops instead of guessing", "the history can't be edited
-  afterwards".
-- **Claim only what was checked.** Say what the check covered: "the README test does not run
-  it", not "nothing runs it"; "these three actions", not "every action".
-- **Short sentences, active voice.** A step gives one instruction in at most 20 words, with any
-  condition first: "If the check fails, read the reason." Any other sentence has at most 25
-  words. Say who acts: "the script loads the file", not "the file is loaded".
+is exempt. The rules for writing for a reader live in `dev/skills/write-for-readers.md`; this
+section keeps the word list, the terms table and the rule for printed counts. Where an older
+wording rule in another file conflicts with the skill, the skill wins, except over the terms table.
+- **Name the concrete thing, never the category word standing in for it:** *bounded, idempotent,
+  fail closed, seam, boundary, surface, provenance, deterministic, discriminating, attributable,
+  governed, immutable, predicate, entailment, typed abstention, replace-on-ingest, append-only*.
+  Say "at most three look-ups", "safe to run twice", "stops instead of guessing", "the history
+  can't be edited afterwards".
 - **A count comes after a label.** In a line a command prints, or on a page, write
   "Answers saved: 3.", not "Saved 3 answers." Then a count of 1 reads correctly.
-- **One term for one thing.** Use the term from the table below every time, never a synonym.
-  A comment or docstring may use the code's own name. A document puts the code name in
-  backticks and explains it the first time. Use "answer" only for a reply to a question. Call
-  each language model by its term from the table, which ends in "model".
-- These two rules come from ASD-STE100, a standard for plain technical English. This repository
-  uses only these two rules from it, so no file claims to follow the standard.
-- Ring and task numbers are internal. A reader has no idea what Ring 2 or T3c is.
-  Say what changed.
-- Test every sentence: could you say it out loud to a new hire without them asking a follow-up?
-  If not, rewrite it. Shorter and plainer always wins.
+- **One term for one thing.** Use the term from the table below every time, in full, never a
+  synonym. A shortened term is a synonym: "edit" for "prompt edit", "judge" for "judge model".
+  To a reader, the short word already means something else. A comment or docstring may use the
+  code's own name. A document puts the code name in backticks and explains it the first time.
+  Use "answer" only for a reply to a question.
 - `tests/test_plain_language.py` enforces this and reads the italic list above, so that list is
   the only place the words are defined. Wording written before this rule is sealed rather than
   exempt, because it lives in records nobody may rewrite: ADRs 0001-0012, `LEARNINGS.md` from
@@ -197,8 +182,10 @@ is exempt.
 | prompt loop | The loop that may edit only DeployDesk's prompt files, with a person deciding at three points | | `prompt_loop` |
 | saved answer | One answer DeployDesk gave, saved with its passages, look-ups, prompt version and answer model, for the judge model to grade | | `SavedAnswer`, `*-answers.jsonl` |
 | held-out question | One of the 6 questions kept out of the failures sent to the proposer model. A retest checks that an edit doesn't break them | | `loop_held_out.jsonl` |
-| proposer model | In the prompt loop, the language model that suggests edits to DeployDesk's prompt files | | `PROPOSER_MODEL`, `propose.py` |
-| suggested edit | One exact change the proposer model suggests: the file, the old and new text, and the questions it should fix | | the `suggested` row, `change_id` |
+| frozen 53 eval questions | The 53 questions in `comparison_53.jsonl`, a copy of the question set that never changes. A retest answers them without and with a prompt edit, and code checks score the answers against their answer keys. Older records and page 3 call them "the 53" | | `comparison_53.jsonl` |
+| proposer model | In the prompt loop, the language model that suggests prompt edits | | `PROPOSER_MODEL`, `propose.py` |
+| prompt edit | One exact change to one of DeployDesk's prompt files: the file, the old and new text, and the target questions it should fix. The proposer model suggests it. A person approves it, then keeps or rejects it after its retest | | the `suggested` row, `change_id` |
+| target question | A question that a prompt edit aims to fix | | `targets` |
 | history file | `prompt_loop/data/history.jsonl`: every change to DeployDesk's prompt files, one row per step. Rows are only added | prompt history | `history.jsonl` |
 
 ## Definition of done (per task)
@@ -251,7 +238,7 @@ Output findings as **blocker / should-fix / nit**.
 - **Correctness & scope** — solves the milestone task, and *only* that task; no scope creep. Edge/failure paths handled (empty input, timeouts, tool/LLM errors).
 - **Tests** — new/changed logic has tests that assert real behavior, not just "it runs"; any fixed bug has a regression test.
 - **Simplicity (Pragmatic / Clean Code)** — smallest change that works; no premature abstraction or dead code; names say what things are; functions do one thing; DRY.
-- **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments, and any wording § Plain language rules out.
+- **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments, and any wording that § Plain language or `dev/skills/write-for-readers.md` rules out.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt injection considered.
 - **Operations** — errors handled and logged (structured); config via env vars; reproducible run; `make check` green. Deploy/publish or billable-resource commands are *prepared and locally verified, not executed* by the implementer — flag any diff that runs one as a blocker.
 - **Standards & conventions** — matches the AGENTS.md stack/conventions; advances the relevant convention item (eval, metric, or doc) where applicable.
@@ -271,6 +258,7 @@ Output findings as **blocker / should-fix / nit**.
 - Security audit → follow `dev/skills/security-audit.md`
 - Evaluations → follow `dev/skills/eval-runner.md`
 - Architecture → follow `dev/skills/update-architecture.md`
+- Anything a person reads, including comments and docstrings → follow `dev/skills/write-for-readers.md`
 - Decision records → follow `dev/skills/write-adr.md`
 - README and `docs/running.md` → follow `dev/skills/write-readme.md`
 - Mermaid diagrams → follow `dev/skills/mermaid-c4/SKILL.md`

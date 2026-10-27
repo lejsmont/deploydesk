@@ -2910,3 +2910,45 @@ prompt" is in the "Don't write" column, so `tests/test_plain_language.py` catche
 Renaming by search and replace also made "judge model file", which reads as a file holding the
 model. The guide now says "verdicts file". Lesson: after a mechanical rename, read each new phrase
 it made, not only the sentences around it.
+
+## 2026-10-27 — A reading test needs a completed turn, even when a reply contains text
+
+The reading-test command loads its prompt from the working writing skill and reads only its two
+named input files. Its estimate creates no client. The existing Anthropic client already rejected
+cut-off replies, but it could return text from a paused turn or a refusal. A new optional check
+requires a completed turn for this command, after recording the billed tokens. Other callers keep
+their behavior.
+
+Removing the older cutoff check did not initially fail the reading-test tests: the new check
+still refused the reply. A direct test now checks the distinct cutoff error and retained usage,
+with and without the new option. Both cases fail when the older check is removed. Removing an
+explicit Makefile export did preserve behavior, because Make already exports command-line values.
+That test correctly stayed green.
+
+Lesson: test a refusal's distinct error when callers rely on it. A second refusal can otherwise
+hide the missing check. A test should still pass when removing code leaves behavior unchanged.
+
+## 2026-10-27 — Writing rules live in one skill, and terms are written in full
+
+ADRs and the guide passed every writing check and were still hard to read. The rules for writing
+for a reader were spread across `AGENTS.md` and five skills, and some contradicted each other.
+They now live in `dev/skills/write-for-readers.md`. Other files point to it. `AGENTS.md` keeps the
+banned-word list, the terms table and the rule for printed counts, because tests read them there.
+
+The skill adds what the old rules lacked:
+
+- a named reader;
+- notes the writer fills in before writing sentences;
+- a paid reader test, `make reader-test`, which a person runs.
+
+The plan for this change missed one existing check. `tests/test_planner_guidance.py` fails a
+skill file that names a coding assistant or a vendor, and the draft cited one.
+
+The person also caught "edit" written for "prompt edit". It was the third shortened term, after
+"answer" and "judge". A rule for each word kept missing the next word. `AGENTS.md` now says to
+write each term in full, and counts a shortened term as a synonym. No test can catch "the edit",
+because "edit" is also a verb. The reader test can: it asks for every term the passage left
+unexplained.
+
+Lesson: when the same kind of mistake recurs with a new word, write the general rule, and
+delete the word-by-word ones.

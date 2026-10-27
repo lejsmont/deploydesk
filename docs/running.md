@@ -747,6 +747,7 @@ Again, pick the option you need. Each one lists its own steps, and links any ste
 | [5. Try it by hand](#test-option-5--try-it-by-hand) | A running server, tried by you | Only the model calls |
 | [6. Review saved answers offline](#test-option-6--review-saved-answers-offline) | Each answer next to its evidence, with two judgments that you record | No |
 | [7. Count failures per question category](#test-option-7--count-failures-per-question-category) | Which kinds of question fail, from saved runs and your recorded judgments | No |
+| [8. Check that a newcomer can follow a document](#test-option-8--check-that-a-newcomer-can-follow-a-document) | Whether a passage explains itself to a reader who has never seen the repository | **Yes** |
 
 ---
 
@@ -2941,6 +2942,64 @@ DeployDesk sends when answer review is off.
 
 ---
 
+## Test option 8 — Check that a newcomer can follow a document
+
+Text in this repository has been correct and still hard to read. This option gives one passage,
+such as an ADR section, to a smaller language model that has never seen the repository. Its
+answers show whether the passage explains itself. Section 5 of
+[the writing skill](../dev/skills/write-for-readers.md) says when to run it.
+
+**This option costs money: one model call each time you add `CONFIRM=1`.**
+
+**You need:** Python 3.12 or newer with this project's libraries, from step 1 of
+[test option 1](#test-option-1--the-standard-check). You also need an Anthropic API key and the
+model's current prices. You don't need Docker or a database.
+
+**Step 1.** Add these settings to `.env`:
+
+- `READER_TEST_API_KEY`, or `ANTHROPIC_API_KEY`;
+- `READER_TEST_INPUT_USD_PER_MTOK` and `READER_TEST_OUTPUT_USD_PER_MTOK`, the model's current
+  prices in dollars per million tokens.
+
+The command uses `claude-haiku-5-5` unless `READER_TEST_MODEL` names another model.
+
+**Step 2.** Make a folder under `dev/reader-tests/`, which Git ignores. Put two files in it:
+
+- `passage.md`: the passage to test, and nothing else;
+- `questions.md`: 3 to 5 questions that a reader must be able to answer from the passage.
+
+Keep the correct answers in `answers.md` in the same folder. The command never reads that file,
+so the model never sees it.
+
+**Step 3.** Print the cost, then run the test:
+
+```bash
+# Print the cost of testing the passage in dev/reader-tests/adr-0045/; calls no model
+make reader-test TEST=adr-0045
+# Send the passage and the questions to the model, and save its reply; costs money
+make reader-test TEST=adr-0045 CONFIRM=1
+```
+
+`TEST` is the folder's name, not its path.
+
+- **The estimate:** without `CONFIRM=1`, the command prints the estimated cost, how it estimated
+  it, and the prices. Its last line is `No call was made. Run with CONFIRM=1 to call the model.`
+- **Success:** with `CONFIRM=1`, the command prints the model, the date, the token counts and the
+  cost, each after its label. The line starting with `Reply:` names the saved `reply.md`. A later
+  run replaces that file, and says so.
+- **Reading the reply:** the model explains the passage in its own words. It quotes each sentence
+  it read twice and each term it couldn't work out. Then it answers the questions. Compare its
+  answers with `answers.md`. A wrong answer, or "not stated", means the passage needs fixing.
+- **If it stops:** the last line says why.
+  - `TEST must be a plain folder name with no slash and no '..'.`: give the folder's name only.
+  - A line naming a folder or a file: create the file, fill it, or remove a `<passage>` or
+    `<questions>` tag from it.
+  - A line naming a setting: add it to `.env`, as in step 1.
+  - `Reader test provider error:` and an error name: the call failed, or the reply was cut off or
+    didn't finish. The command saved nothing. Run it again later.
+
+---
+
 # Settings reference
 
 Copy `.env.example` to `.env`, and fill in the placeholders. DeployDesk reads everything below
@@ -2990,6 +3049,10 @@ from the environment. No secret ever belongs in the source code.
 | `PROPOSER_API_KEY` | optional | API key sent only to the proposer model's provider. When it is empty, the proposer model uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
 | `PROPOSER_INPUT_USD_PER_MTOK` | running `make loop-propose` | Current input price, in dollars per million tokens |
 | `PROPOSER_OUTPUT_USD_PER_MTOK` | running `make loop-propose` | Current output price, in dollars per million tokens |
+| `READER_TEST_MODEL` | optional; defaults to `claude-haiku-5-5` | The model that `make reader-test` sends a passage to |
+| `READER_TEST_API_KEY` | optional | API key for `make reader-test`. When it is empty, the command uses `ANTHROPIC_API_KEY`. |
+| `READER_TEST_INPUT_USD_PER_MTOK` | running `make reader-test` | Current input price, in dollars per million tokens |
+| `READER_TEST_OUTPUT_USD_PER_MTOK` | running `make reader-test` | Current output price, in dollars per million tokens |
 | `REVIEWER_MODEL` | optional; blank by default | Model id for answer review, after the code checks. When it is blank, checked drafts go out without a review call. |
 | `REVIEWER_PROVIDER` | optional; defaults to `anthropic` | Provider name for review calls |
 | `REVIEWER_API_KEY` | optional; required when `REVIEWER_MODEL` is set | Key sent only to the answer-review model. It never falls back to the answer model's key or the judge model's key. |
@@ -3284,6 +3347,7 @@ A quick reference for the main commands in this guide.
 | `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
 | `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |
 | `make review-scan` | Prints unused code, similar code, unrun code lines, sentences over 25 words, and likely passives. A person decides which suggestions need changes. |
+| `make reader-test TEST=<folder>` | Prints the cost of sending `passage.md` and `questions.md` from `dev/reader-tests/<folder>/` to a small model. With `CONFIRM=1`, sends them and saves the reply as `reply.md`. Costs money only with `CONFIRM=1`. |
 | `make record-prompts` | Rewrites `tests/prompt_snapshots.jsonl`, the saved prompt text, for review, after a prompt change that you intend. |
 | `make diagrams` | Checks the Mermaid diagrams in tracked Markdown and `.mmd` files. |
 | `make improvement-check` | Parked: CI no longer runs it, and no test keeps it passing. The self-improvement loop's own check: lint, type checks, one run of the loop's tests with at least 99% source coverage, and the closed regression cases |

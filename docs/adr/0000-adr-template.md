@@ -11,11 +11,12 @@
 
 ## Context
 <The problem and the forces at play: constraints, requirements, what makes this choice
-non-obvious. 2–5 sentences. Write it so a stranger with no repo access understands the
+non-obvious. Write it so a stranger with no repo access understands the
 situation without reading code.>
 
 ## Decision
-<What we chose, stated plainly and actively — "We use X." One short paragraph.>
+<The rule in one sentence, stated plainly and actively — "We use X." Then, as labelled parts or
+lists: what stays the same, edge cases and safeguards, and what it records.>
 
 ## Worked examples
 <At least three: the ordinary case, the case that made the choice hard, and the case where the

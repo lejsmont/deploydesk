@@ -19,9 +19,10 @@ The procedure uses the repository's own commands and works without DeployDesk pa
    against the code and the script output.
 4. After the documents stop changing, review one document at a time. Recheck
    relative links and figures. Run every command the README and `docs/running.md` give,
-   in order, from a clean checkout, and record the output. Ask a reader without repository access what the
-   product does, how to run it where relevant, and which sentence or term needed
-   a second reading. Save each reader's answer outside the folder that any reader reads. Have a reader describe each diagram, then compare the
+   in order, from a clean checkout, and record the output. Run the reader test in
+   `write-for-readers.md` §5 on each document. Its questions ask what the product does. For a
+   document that covers running it, they also ask how. The person who decides to publish is one
+   of the readers. No reader may see the correct answers or another reader's answer. Have a reader describe each diagram, then compare the
    description with the text and the diagram's source.
 5. Write a dated review record. Give each finding one line with severity, file
    and line, claim, decision, and reason. Link numeric claims to saved reports;

@@ -66,10 +66,8 @@ only affected sections; do not turn a small code change into a whole-document re
 
 ## Writing and ownership
 
-- Follow AGENTS.md § Plain language: it sets the reader, and when to lead with an example
-  or a diagram.
-- Prefer bullets for features and explanations, tables for comparisons and decisions, and
-  a numbered list for an ordered walkthrough. Avoid long paragraphs and nested lists.
+- Follow `write-for-readers.md`: it sets the reader, when to show an example or a diagram, and
+  when to use a list. Use tables for comparisons and decisions. Avoid nested lists.
 - Under each C4 diagram, explain what it shows and what it deliberately leaves out.
   Name ambiguous choices, especially whether something is a separate process or code
   inside one. For example, embedded Chroma is not a running database server, and an
