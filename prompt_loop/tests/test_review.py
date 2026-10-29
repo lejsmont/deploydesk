@@ -23,10 +23,10 @@ from deploydesk.schema import SavedAnswer
 from prompt_loop import group, history, review_server
 from prompt_loop.tests._commands import ROOT, _make
 
-SOURCE_CHANGED = "The answers or judge file is missing or has changed since grouping; run make loop-judge CONFIRM=1 again."
+SOURCE_CHANGED = "The answers or verdicts file is missing or has changed since grouping; run make loop-judge CONFIRM=1 again."
 GROUPS_CHANGED = "The groups file changed after this page opened. Run make loop-review again."
 FIX_JUDGE = ('More than 2 of the last 20 answers are "no", so the rule says to fix the '
-             "judge before you trust its failures. A person changes the judge's prompt or model; the loop never does.")
+             "judge model before you trust its failures. A person changes the judge model or its prompt; the loop never does.")
 
 
 @pytest.fixture
@@ -162,24 +162,24 @@ def test_fresh_page_has_blank_choices_and_all_evidence_once(review_module, files
     assert group.main([]) == 0
     html = _client(review_module, files).get("/test-token/").text
     assert '<title>Is this problem real?</title>' in html and '<h1>Is this problem real?</h1>' in html
-    assert ("The judge failed each answer below. Read the evidence, then choose yes or no. "
-            "The model that suggests prompt edits sees only the failures you mark real. "
+    assert ("The judge model failed each answer below. Read the evidence, then choose yes or no. "
+            "The proposer model suggests prompt edits and sees only the failures you mark real. "
             "The page saves each choice as soon as you make it. "
             "Once the card shows &quot;Saved.&quot;, you can close this page and come back.") in html
-    assert f"Groups file: {history.display_path(files.groups_path)}. Judge: anthropic/test-judge." in html
+    assert f"Groups file: {history.display_path(files.groups_path)}. Judge model: anthropic/test-judge." in html
     assert ' checked' not in html and html.count('type="radio"') == 4
     assert html.index("q0 (answer 1)") < html.index("q0 (answer 2)")
     assert html.count("q0 (answer 1)") == 1
-    assert "What the judge found: missed handoff; passages don&#x27;t support it." in html
+    assert "What the judge model found: missed handoff; passages don&#x27;t support it." in html
     assert "Topic: refunds" in html and "Answered: 0 of 2." in html
     for text in ("Question", "DeployDesk&#x27;s answer", "DeployDesk handed off: no.",
-                 "The judge says a person was needed: yes.", "The judge&#x27;s reason",
+                 "The judge model says a person was needed: yes.", "The judge model&#x27;s reason",
                  "Passages found", "policy · c1 · rank 1", "Cited in the answer", "Refund passage.",
                  "Look-up results", "invoice_lookup", '&quot;id&quot;: &quot;i1&quot;', '"paid"',
-                 "No passages were found.", "No look-ups ran.", "Judge check", "Flags",
-                 "No answers yet for this judge model and judge prompt.",
+                 "No passages were found.", "No look-ups ran.", "Judge model check", "Flags",
+                 "No answers yet for this judge model and its prompt.",
                  "Code made these handoffs, not the answer model, so they need a person, not a prompt edit. They take no choice.",
-                 "flag (answer 3): answer_truncated. What the judge found: unneeded handoff; passages don&#x27;t support it."):
+                 "flag (answer 3): answer_truncated. What the judge model found: unneeded handoff; passages don&#x27;t support it."):
         assert text.replace('"paid"', '&quot;paid&quot;') in html
 
 
@@ -220,10 +220,10 @@ def test_false_alarm_threshold_and_judge_identity(review_module, files: SimpleNa
     for identity in ({"judge_provider": "other"}, {"judge_model": "other"}, {"judge_prompt_version": "other"}):
         _record(files, answer_index=30, real=False, **identity)
     html = _client(review_module, files).get("/test-token/").text
-    assert f'&quot;No&quot; answers: {count} of the last 20 for this judge model and judge prompt.' in html
+    assert f'&quot;No&quot; answers: {count} of the last 20 for this judge model and its prompt.' in html
     assert (FIX_JUDGE.replace('"', '&quot;').replace("'", "&#x27;") in html) == warn
     if not warn:
-        assert 'The rule says to fix the judge when more than 2 of the last 20 answers are &quot;no&quot;.' in html
+        assert 'The rule says to fix the judge model when more than 2 of the last 20 answers are &quot;no&quot;.' in html
 
 
 def test_false_alarm_uses_latest_choice_once_and_twenty_most_recent(review_module, files: SimpleNamespace) -> None:
@@ -480,7 +480,7 @@ def test_no_judge_names_next_command(review_module, files: SimpleNamespace, caps
     files.judge_path.unlink()
     capsys.readouterr()
     assert review_module.main(["--results", str(files.directory), "--history", str(files.history_path)]) == 1
-    assert capsys.readouterr().out == f"No judge file in {files.directory}; run make loop-judge first.\n"
+    assert capsys.readouterr().out == f"No verdicts file in {files.directory}; run make loop-judge first.\n"
 
 
 @pytest.mark.parametrize("error", ["browser", "os", "interrupt"])
@@ -565,22 +565,23 @@ def test_page_two_starts_blank_and_escapes_all_edit_text(review_module, fix_file
     """The first card has no checked choice, two text columns, both real repeats and escaped model text."""
     client = _client(review_module, fix_files)
     page = client.get("/test-token/edits").text
-    assert '<title>Is this fix right?</title>' in page and '<h1>Is this fix right?</h1>' in page
+    assert '<title>Is this prompt edit right?</title>' in page and '<h1>Is this prompt edit right?</h1>' in page
+    assert '<fieldset><legend>Is this prompt edit right?</legend>' in page
     assert ' checked>' not in page and page.count('type="radio"') == 2
     assert "Decided: 0 of 1." in page
     assert '<h3>Old text</h3><pre>Old &lt;script&gt;text&lt;/script&gt;</pre>' in page
     assert '<h3>New text</h3><pre>New &lt;b&gt;text&lt;/b&gt;</pre>' in page
-    assert "Why the model suggests it: Check &lt;em&gt;this&lt;/em&gt;." in page
+    assert "Why the proposer model suggests it: Check &lt;em&gt;this&lt;/em&gt;." in page
     assert "q0 (answer 1): missed handoff; passages don&#x27;t support it." in page
     assert "q0 (answer 2): missed handoff; passages don&#x27;t support it." in page
-    assert page.count("The judge&#x27;s reason: A person was needed.") == 2
-    assert "Model that suggested the edits: anthropic/test-proposer." in page
-    assert "Approve: retest this edit" in page and "Reject: don&#x27;t use this edit" in page
+    assert page.count("The judge model&#x27;s reason: A person was needed.") == 2
+    assert "Proposer model: anthropic/test-proposer." in page
+    assert "Approve: retest this prompt edit" in page and "Reject: don&#x27;t use this prompt edit" in page
     assert "Reason (optional)" in page and '<textarea maxlength="2000"></textarea>' in page
     for route in ("/test-token/", "/test-token/edits"):
         text = client.get(route).text
         assert text.index("Page 1: is this problem real?") < text.index('<h1>')
-        assert 'href="/test-token/edits">Page 2: is this fix right?</a>' in text
+        assert 'href="/test-token/edits">Page 2: is this prompt edit right?</a>' in text
 
 
 def test_page_two_save_and_reason_survive_reload(review_module, fix_files) -> None:
@@ -595,19 +596,19 @@ def test_page_two_save_and_reason_survive_reload(review_module, fix_files) -> No
     page = _client(review_module, fix_files, "another").get("/another/edits").text
     assert 'value="false" checked' in page and page.count(' checked>') == 1
     assert '<textarea maxlength="2000">A revised &lt;reason&gt;.</textarea>' in page
-    assert "Decided: 1 of 1. Every edit has a decision. Stop the server with Ctrl+C in its terminal." in page
+    assert "Decided: 1 of 1. Every prompt edit has a decision. Stop the server with Ctrl+C in its terminal." in page
     assert _fix(client, fix_files, approved=True, reason="").status_code == 200
     assert 'value="true" checked' in client.get("/test-token/edits").text
 
 
 @pytest.mark.parametrize(("fields", "line"), [
-    ({"change_id": "change-9999"}, "This edit isn't waiting for a decision. Reload the page."),
-    ({"change_id": ["change-0001"]}, "This edit isn't waiting for a decision. Reload the page."),
+    ({"change_id": "change-9999"}, "This prompt edit isn't waiting for a decision. Reload the page."),
+    ({"change_id": ["change-0001"]}, "This prompt edit isn't waiting for a decision. Reload the page."),
     ({"approved": "false"}, "Choose approve or reject."),
     ({"approved": 1}, "Choose approve or reject."),
     ({"reason": "x" * 2001}, "Keep the reason to 2,000 characters or fewer."),
     ({"reason": None}, "Keep the reason to 2,000 characters or fewer."),
-    ({"proposals_sha256": "stale"}, "The suggested edits changed after this page opened. Run make loop-review again."),
+    ({"proposals_sha256": "stale"}, "The suggested prompt edits changed after this page opened. Run make loop-review again."),
 ])
 def test_page_two_refusals_write_nothing(review_module, fix_files, fields, line) -> None:
     """Unknown edits, wrong types, long reasons and stale file hashes cannot add history bytes."""
@@ -669,7 +670,7 @@ def test_page_two_lists_latest_failed_groups_and_not_addressed(review_module, fi
         stream.write(json.dumps(dict(fix_files.proposal, status="refused", detail="Missing question.")) + "\n")
     page = _client(review_module, fix_files).get("/test-token/edits").text
     assert 'type="radio"' not in page
-    assert "Failures without an edit" in page and "question-without-edit: Needs a policy &lt;change&gt;." in page
+    assert "Failures without a prompt edit" in page and "question-without-edit: Needs a policy &lt;change&gt;." in page
     assert "Groups with no usable reply" in page
     assert "Run make loop-propose CONFIRM=1 to send these groups again." in page
     assert "missed handoff / no topic: No JSON &lt;found&gt;." in page

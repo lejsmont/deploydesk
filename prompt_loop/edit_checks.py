@@ -101,7 +101,7 @@ def check_edit(
     if edit.file not in prompting.ANSWER_PROMPT_FILES:
         return Refusal("file_not_allowed", "Choose one of DeployDesk's prompt files.")
     if not any(f.question_id in edit.targets and edit.file in f.prompt_files for f in failures):
-        return Refusal("file_not_used", "No target answer used this prompt file.")
+        return Refusal("file_not_used", "No answer to a target question used this prompt file.")
     before = texts[edit.file]
     if before.count(edit.old_text) != 1:
         return Refusal("old_text_not_once", "The old text must occur exactly once in the current file.")
@@ -118,7 +118,7 @@ def check_edit(
                    for marker in markers for text in (edit.old_text, edit.new_text))):
         return Refusal("prompt_marker", "Leave every prompt marker as it is.")
     if len(edit.new_text) - len(edit.old_text) > MAX_EDIT_GROWTH:
-        return Refusal("edit_too_long", "One edit may add at most 300 characters.")
+        return Refusal("edit_too_long", "One prompt edit may add at most 300 characters.")
     baseline = next(row["text"] for row in history.check_chain(history_path)
                     if row["kind"] == "baseline" and row["file"] == edit.file)
     if len(after) - len(baseline) > MAX_FILE_GROWTH:
@@ -148,7 +148,7 @@ def check_reply(reply: ProposerReply, failures: Sequence[Failure]) -> Refusal | 
         if wrong:
             details.append("Account for each of these questions exactly once: " + ", ".join(wrong) + ".")
         if empty:
-            details.append("Every edit needs at least one target.")
+            details.append("Every prompt edit needs at least one target question.")
         return Refusal("failures_not_covered", " ".join(details).replace("\n", " ").replace("\r", " "))
     return None
 

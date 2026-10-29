@@ -347,7 +347,7 @@ def test_suggestion_rows_require_all_fields(copies: tuple, kind: str, missing: s
         fields.update(check="unchanged", detail="Change the text.")
     del fields[missing]
     before = path.read_bytes()
-    with pytest.raises(history.HistoryError, match=missing):
+    with pytest.raises(history.HistoryError, match="target questions" if missing == "targets" else missing):
         history.append_row(kind, history_path=path, **fields)
     assert path.read_bytes() == before
 
@@ -357,7 +357,7 @@ def test_suggestion_targets_require_nonempty_text(copies: tuple, targets: object
     """Each target must be non-empty text inside a list."""
     path, _, _ = copies
     before = path.read_bytes()
-    with pytest.raises(history.HistoryError, match="targets"):
+    with pytest.raises(history.HistoryError, match="target questions"):
         history.append_row("suggested", history_path=path, **dict(_suggestion_fields(), targets=targets))
     assert path.read_bytes() == before
 

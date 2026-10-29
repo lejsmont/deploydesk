@@ -130,7 +130,7 @@ def _generate_reply(client: LLMClient, prompt: str) -> tuple[edit_checks.Propose
         except LLMTruncationError:
             pass
         except Exception as exc:
-            return None, f"Proposer client error: {type(exc).__name__}."
+            return None, f"Proposer model client error: {type(exc).__name__}."
         try:
             return edit_checks.ProposerReply.model_validate_json(extract_json_object(raw_response)), ""
         except ValueError:
@@ -197,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         judge_path = newest_judge_file(args.results)
         groups_path = judge_path.with_name(judge_path.name.removesuffix("-judge.jsonl") + "-groups.json")
         if not groups_path.exists():
-            raise ValueError("No groups for the newest judge file; run make loop-review first.")
+            raise ValueError("No groups for the newest verdicts file; run make loop-review first.")
         data = groups_path.read_bytes()
         saved = group.GroupsFile.model_validate_json(data)
         answers, judges = review.load_sources(saved)
@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         load_local_env()
         provider = settings.configured_proposer_provider()
         if provider != "anthropic":
-            raise ValueError("The proposer step supports only PROPOSER_PROVIDER=anthropic; "
+            raise ValueError("make loop-propose supports only PROPOSER_PROVIDER=anthropic; "
                              "set it in .env, or leave it blank.")
         try:
             configuration = LLMSettings(provider=provider, model=settings.configured_proposer_model(),
@@ -226,11 +226,11 @@ def main(argv: list[str] | None = None) -> int:
         real = {failure.answer_index: failure for failure in saved.failures if choices[failure.answer_index]}
         real_groups = [item for item in saved.groups if any(index in real for index in item.failures)]
         if not real_groups:
-            print("No failure is marked real, so no edit is needed.")
+            print("No failure is marked real, so no prompt edit is needed.")
             return 0
         pending = [item for item in real_groups if previous.get(item.id, {}).get("status") != "proposed"]
         if not pending:
-            print("Every group already has a usable reply. Review the edits with make loop-review.")
+            print("Every group already has a usable reply. Review the prompt edits with make loop-review.")
             return 0
         prepared = []
         for item in pending:
@@ -243,14 +243,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     _estimate([entry[3] for entry in prepared], len(saved.groups) - len(real_groups), configuration, input_price, output_price)
     if args.confirm != "1":
-        print("No edits requested. Run with CONFIRM=1 to call the model.")
+        print("No prompt edits requested. Run with CONFIRM=1 to call the proposer model.")
         return 0
     client = None
     client_error = ""
     try:
         client = build_llm_client(configuration)
     except Exception as exc:
-        client_error = f"Proposer client error: {type(exc).__name__}."
+        client_error = f"Proposer model client error: {type(exc).__name__}."
     failed = wrote = suggested = False
     version = prompt_version(file_names=PROPOSER_FILES)
     for item, failures, labels, prompt in prepared:
@@ -264,9 +264,9 @@ def main(argv: list[str] | None = None) -> int:
                 usage = dict(input_tokens=after.input_tokens - before.input_tokens,
                              output_tokens=after.output_tokens - before.output_tokens)
                 if any(count is not None and count < 0 for count in usage.values()):
-                    raise RuntimeError("Proposer usage counters moved backwards.")
+                    raise RuntimeError("Proposer model usage counters moved backwards.")
             except Exception as exc:
-                reply, detail = None, f"Proposer client error: {type(exc).__name__}."
+                reply, detail = None, f"Proposer model client error: {type(exc).__name__}."
                 # why: A provider may omit usage after billing a call; zero would claim the call was free.
                 usage = dict(input_tokens=None, output_tokens=None)
         status = "unreadable"
@@ -299,16 +299,16 @@ def main(argv: list[str] | None = None) -> int:
         elif status == "refused":
             print(f"{prefix} Reply refused: {detail}")
         else:
-            print(f"{prefix} Edits suggested: {count}. Edits refused: {len(changes) - count}. Not addressed: {len(not_addressed)}.")
+            print(f"{prefix} Prompt edits suggested: {count}. Prompt edits refused: {len(changes) - count}. Not addressed: {len(not_addressed)}.")
         failed |= status != "proposed"
         wrote |= bool(changes)
         suggested |= count > 0
     print(f"Proposals file: {path}")
     if wrote:
         print(shlex.join(["git", "add", "--", history.display_path(args.history)]))
-        print(shlex.join(["git", "commit", "-m", f"Record suggested edits for {groups_path.name}"]))
+        print(shlex.join(["git", "commit", "-m", f"Record suggested prompt edits for {groups_path.name}"]))
     if suggested:
-        print("Next: review the edits with make loop-review.")
+        print("Next: review the prompt edits with make loop-review.")
     return int(failed)
 
 

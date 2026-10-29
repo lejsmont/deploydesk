@@ -48,7 +48,7 @@ def newest_file(directory: Path, suffix: str) -> Path:
     """Return the newest timestamped file with this suffix; raise ValueError if none exists."""
     paths = sorted(path for path in directory.glob(f"*-{suffix}.jsonl") if path.is_file())
     if not paths:
-        raise ValueError(f"No {suffix} file in {directory}; run make loop-{'answer' if suffix == 'answers' else 'judge'} first.")
+        raise ValueError(f"No {'verdicts' if suffix == 'judge' else suffix} file in {directory}; run make loop-{'answer' if suffix == 'answers' else 'judge'} first.")
     return paths[-1]
 
 
@@ -118,24 +118,24 @@ def main(argv: list[str] | None = None) -> int:
         ESTIMATED_INPUT_TOKENS * configuration.input_usd_per_mtok
         + ESTIMATED_OUTPUT_TOKENS * configuration.output_usd_per_mtok
     ) / 1_000_000
-    print(f"Estimated judge cost: ${cost:.4f} for {len(answers)} answers; "
-          f"{configuration.provider}/{configuration.model}.", flush=True)
+    print(f"Estimated judge model cost: ${cost:.4f}. Answers to grade: {len(answers)}. "
+          f"Judge model: {configuration.provider}/{configuration.model}.", flush=True)
     print(f"Estimate uses {ESTIMATED_INPUT_TOKENS} input and {ESTIMATED_OUTPUT_TOKENS} output tokens per answer; "
           f"prices: ${configuration.input_usd_per_mtok:g} input and "
           f"${configuration.output_usd_per_mtok:g} output per million tokens.", flush=True)
     if args.confirm != "1":
-        print("No verdicts requested. Run with CONFIRM=1 to call the judge.")
+        print("No verdicts requested. Run with CONFIRM=1 to call the judge model.")
         return 0
     timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H%M%S.%fZ")
     path = DEFAULT_RESULTS_DIR / f"{timestamp}-judge.jsonl"
     result = write_judgments(source, path=path, configuration=configuration)
-    print(f"The judge failed {len(result.failures)} of {len(answers)} answers: {', '.join(result.failures)}."
-          if result.failures else f"The judge failed none of the {len(answers)} answers.")
+    print(f"Answers failed by the judge model: {len(result.failures)} of {len(answers)}. Failures: {', '.join(result.failures)}."
+          if result.failures else f"Answers failed by the judge model: 0 of {len(answers)}.")
     if result.completed and result.failed:
-        print(f"Judge results: {path}. {result.failed} of {len(answers)} answers have no verdict; "
+        print(f"Judge model results: {path}. Answers with no verdict: {result.failed} of {len(answers)}; "
               "run make loop-judge CONFIRM=1 again.")
     else:
-        print(f"Judge results: {path}" if result.completed else "No usable judge verdicts; check the judge settings with make loop-check.")
+        print(f"Judge model results: {path}" if result.completed else "No usable judge model verdicts; check the judge model settings with make loop-check.")
     return int(bool(result.failed))
 
 
@@ -174,7 +174,7 @@ def write_judgments(source: Path, *, path: Path, configuration: JudgeConfigurati
         except Exception as exc:
             logger.error("loop_judge_failed", extra={"error_type": type(exc).__name__, "completed_cases": completed})
             if completed:
-                print(f"Partial judge results: {path}, {completed} of {len(answers)} answers.", flush=True)
+                print(f"Partial judge model results: {path}. Answers graded: {completed} of {len(answers)}.", flush=True)
             raise
         finally:
             if not completed:

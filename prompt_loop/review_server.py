@@ -45,7 +45,7 @@ def start_page(title: str, prefix: str, attributes: str, has_proposals: bool, *,
 
     ``navigation`` adds the links between pages 1 and 2; ``script`` names the page's script file.
     """
-    second = (f' <a href="{prefix}edits">Page 2: is this fix right?</a>' if has_proposals else "")
+    second = (f' <a href="{prefix}edits">Page 2: is this prompt edit right?</a>' if has_proposals else "")
     nav = f'<nav><a href="{prefix}">Page 1: is this problem real?</a>{second}</nav>' if navigation else ""
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'

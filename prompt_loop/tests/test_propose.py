@@ -135,7 +135,7 @@ def test_no_real_group_gets_no_call(files, monkeypatch, capsys) -> None:
     result, client, factory = _run(files, monkeypatch)
     assert result == 0 and not client.prompts
     factory.assert_not_called()
-    assert capsys.readouterr().out == "No failure is marked real, so no edit is needed.\n"
+    assert capsys.readouterr().out == "No failure is marked real, so no prompt edit is needed.\n"
     assert not files.proposals.exists()
 
 
@@ -147,10 +147,10 @@ def test_judge_edit_is_refused_and_page_two_explains(files, monkeypatch) -> None
     assert row["kind"] == "refused" and row["check"] == "file_not_allowed"
     page = TestClient(review.create_app(files.groups_path, history_path=files.history_path,
                                        token="test")).get("/test/edits").text
-    assert "Refused edits" in page and "Check: file_not_allowed." in page
-    assert "This edit names a file the loop may not edit, so it needs a person." in page
+    assert "Refused prompt edits" in page and "Check: file_not_allowed." in page
+    assert "This prompt edit names a file the loop may not edit, so it needs a person." in page
     assert 'type="radio"' not in page
-    assert "No edit passed the checks, so there is nothing to decide here." in page
+    assert "No prompt edit passed the checks, so there is nothing to decide here." in page
 
 
 @pytest.mark.parametrize("targets", [["q1"], ["q1", "q2", "private-question-0"], ["q1", "q1", "q2"]])
@@ -257,9 +257,9 @@ def test_labels_map_back_and_rows_keep_evidence_and_usage(files, monkeypatch, ca
     assert config.role == "proposer" and config.max_output_tokens == 4096
     assert config.base_url is None and config.extra_params == {} and config.api_key == "synthetic-key"
     output = capsys.readouterr().out
-    assert "Edits suggested: 1. Edits refused: 0. Not addressed: 0." in output
-    assert f"Record suggested edits for {files.groups_path.name}" in output
-    assert output.endswith("Next: review the edits with make loop-review.\n")
+    assert "Prompt edits suggested: 1. Prompt edits refused: 0. Not addressed: 0." in output
+    assert f"Record suggested prompt edits for {files.groups_path.name}" in output
+    assert output.endswith("Next: review the prompt edits with make loop-review.\n")
     assert _section(client.prompts[0], "PROMPT_FILES")[0]["characters_left"] == 600
 
 
@@ -288,7 +288,7 @@ def test_client_error_is_unreadable_without_error_text(files, monkeypatch, repai
     result, client, _ = _run(files, monkeypatch, *replies)
     assert result == 1 and len(client.prompts) == 1 + repair
     assert _rows(files)[0]["status"] == "unreadable"
-    assert _rows(files)[0]["detail"] == "Proposer client error: TimeoutError."
+    assert _rows(files)[0]["detail"] == "Proposer model client error: TimeoutError."
     assert "secret failure detail" not in files.proposals.read_text()
     assert files.history_path.read_bytes() == before
 
@@ -310,7 +310,7 @@ def test_second_run_sends_only_unreadable_or_refused_groups(files, monkeypatch, 
     result, client, factory = _run(files, monkeypatch)
     assert result == 0 and not client.prompts
     factory.assert_not_called()
-    assert capsys.readouterr().out == "Every group already has a usable reply. Review the edits with make loop-review.\n"
+    assert capsys.readouterr().out == "Every group already has a usable reply. Review the prompt edits with make loop-review.\n"
 
 
 def test_estimate_exact_lines_and_no_client_without_confirmation(files, monkeypatch, capsys) -> None:
@@ -334,7 +334,7 @@ def test_estimate_exact_lines_and_no_client_without_confirmation(files, monkeypa
         "Groups to send: 1. Groups with no failure marked real: 0.",
         f"Estimated cost: about ${math.ceil(cost * 10000) / 10000:.4f}, or ${math.ceil(repair * 10000) / 10000:.4f} if every group needs its repair call; anthropic/test-proposer.",
         "Estimate uses about 3 characters per token for each prompt, and the full reply limit of 4096 tokens for each reply; prices: $5 input and $25 output per million tokens.",
-        "No edits requested. Run with CONFIRM=1 to call the model."]
+        "No prompt edits requested. Run with CONFIRM=1 to call the proposer model."]
     factory.assert_not_called()
     assert not files.proposals.exists()
 
@@ -346,7 +346,7 @@ def test_other_provider_refuses_before_client(files, monkeypatch, capsys) -> Non
     result, _, factory = _run(files, monkeypatch)
     assert result == 1
     factory.assert_not_called()
-    assert capsys.readouterr().out == ("The proposer step supports only PROPOSER_PROVIDER=anthropic; "
+    assert capsys.readouterr().out == ("make loop-propose supports only PROPOSER_PROVIDER=anthropic; "
                                       "set it in .env, or leave it blank.\n")
 
 
@@ -381,7 +381,7 @@ def test_missing_or_changed_inputs_refuse_before_estimate(files, monkeypatch, ca
     output = capsys.readouterr().out
     assert len(output.splitlines()) == 1 and "Estimated" not in output
     if problem == "groups":
-        assert output == "No groups for the newest judge file; run make loop-review first.\n"
+        assert output == "No groups for the newest verdicts file; run make loop-review first.\n"
         assert not files.groups_path.exists()
     elif problem == "history":
         assert output.startswith("answer_draft.txt differs;")
@@ -430,7 +430,7 @@ def test_only_real_groups_are_sent_and_skipped_count_is_printed(files, monkeypat
     assert result == 0 and len(client.prompts) == 1
     output = capsys.readouterr().out
     assert output.startswith("Groups to send: 1. Groups with no failure marked real: 1.\n")
-    assert "missed handoff / no topic. Edits suggested: 1." in output
+    assert "missed handoff / no topic. Prompt edits suggested: 1." in output
     assert "Topic: none" in client.prompts[0]
     assert _rows(files)[0]["group_id"] != "false-alarm"
 
@@ -443,7 +443,7 @@ def test_client_construction_error_records_unreadable(files, monkeypatch) -> Non
     assert propose.main(_args(files)) == 1
     factory.assert_called_once()
     row = _rows(files)[0]
-    assert row["status"] == "unreadable" and row["detail"] == "Proposer client error: RuntimeError."
+    assert row["status"] == "unreadable" and row["detail"] == "Proposer model client error: RuntimeError."
     assert row["usage"] == {"input_tokens": 0, "output_tokens": 0}
     assert files.history_path.read_bytes() == before
 
@@ -490,7 +490,7 @@ def test_usage_error_makes_group_unreadable_before_history_write(files, monkeypa
     before = files.history_path.read_bytes()
     assert propose.main(_args(files)) == 1
     row = _rows(files)[0]
-    assert row["status"] == "unreadable" and row["detail"] == "Proposer client error: RuntimeError."
+    assert row["status"] == "unreadable" and row["detail"] == "Proposer model client error: RuntimeError."
     assert row["usage"] == {"input_tokens": None, "output_tokens": None}
     assert files.history_path.read_bytes() == before
     assert len(client.prompts) == (0 if broken == "before" else 1)

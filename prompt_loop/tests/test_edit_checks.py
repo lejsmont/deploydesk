@@ -210,7 +210,7 @@ def test_empty_edit_refused_even_when_questions_otherwise_covered(copies: tuple)
     reply = checks.ProposerReply(edits=[_edit(targets=[])], not_addressed=[
         checks.NotAddressed(question="q1", reason="Needs other evidence.")])
     assert checks.check_reply(reply, copies[2]) == checks.Refusal(
-        "failures_not_covered", "Every edit needs at least one target.")
+        "failures_not_covered", "Every prompt edit needs at least one target question.")
 
 
 @pytest.mark.parametrize("empty", [False, True])
@@ -221,7 +221,7 @@ def test_reply_detail_names_only_wrong_questions(copies: tuple, empty: bool) -> 
     reply = checks.ProposerReply(edits=edits, not_addressed=[])
     detail = "Account for each of these questions exactly once: q2."
     if empty:
-        detail += " Every edit needs at least one target."
+        detail += " Every prompt edit needs at least one target question."
     assert checks.check_reply(reply, failures) == checks.Refusal("failures_not_covered", detail)
 
 

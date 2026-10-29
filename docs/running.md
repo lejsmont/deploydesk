@@ -1937,30 +1937,30 @@ make loop-judge CONFIRM=1
   so an id can't hint at what the question tests.
 
 - **The estimate alone:** without `CONFIRM=1`, the command prints the estimate, then
-  `No verdicts requested. Run with CONFIRM=1 to call the judge.` Nothing has failed.
-- **Success:** the command exits 0. Its last line is `Judge results:` and the name of a new
+  `No verdicts requested. Run with CONFIRM=1 to call the judge model.` Nothing has failed.
+- **Success:** the command exits 0. Its last line is `Judge model results:` and the name of a new
   `<time>-judge.jsonl` file in the same folder, with no count of missing verdicts. Each line of
   the file holds a verdict, or a failure record when the judge model gave no usable reply. Each line also
   records the SHA-256 of the answers file, the judge model, and the version of its prompt.
-- **Which answers failed:** the line just before the last one starts with `The judge failed`. It
-  names each answer the judge model failed, its position in the file, and the kind of failure, such as
-  `unneeded handoff`.
+- **Which answers failed:** the line just before the last one starts with
+  `Answers failed by the judge model:`. It names each answer the judge model failed, its position in
+  the file, and the kind of failure, such as `unneeded handoff`.
 - **If it stops:**
   - A line starting with `No saved answers`: [collect answers](#collect-answers) first.
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the judge model
     setting it names in `.env`.
-  - A line starting with `No usable judge verdicts`: no answer got a usable verdict, so the
+  - A line starting with `No usable judge model verdicts`: no answer got a usable verdict, so the
     command kept no file. Run `make loop-check`, and check the spelling of `JUDGE_MODEL`.
   - A line that says how many answers have no verdict: the file keeps the verdicts that worked. Run
     `make loop-judge CONFIRM=1` again. It grades the same answers file, and writes a new verdicts file.
-  - A line starting with `Partial judge results`, then an error: the run stopped early. Read the
+  - A line starting with `Partial judge model results`, then an error: the run stopped early. Read the
     error, fix its cause, and run the command again.
 
 **Optional: check every verdict yourself.** Page 1, in the next steps, shows each failure with the
 judge model's reason. To see the passed answers too, build a review page from both files. Follow
 [test option 6](#test-option-6--review-saved-answers-offline). Replace each example
 name with the full name a command printed. The answers file is on the `Results:` line of
-`make loop-answer` or `make loop-read-logs`. The verdicts file is on the `Judge results:` line.
+`make loop-answer` or `make loop-read-logs`. The verdicts file is on the `Judge model results:` line.
 
 ```bash
 # Build a review page that shows each answer beside the judge model's verdict
@@ -2027,8 +2027,8 @@ make loop-group
   failures, the flags and the groups. It holds no held-out
   question's id or text, only their count. Git ignores it, like everything in `evals/results/`.
 - **If it stops:** the line names the fix.
-  - A line starting with `No judge file`: grade the answers with `make loop-judge CONFIRM=1` first.
-  - A line starting with `The newest judge file can't be read`: run `make loop-judge CONFIRM=1`
+  - A line starting with `No verdicts file`: grade the answers with `make loop-judge CONFIRM=1` first.
+  - A line starting with `The newest verdicts file can't be read`: run `make loop-judge CONFIRM=1`
     again, to write a new verdicts file.
   - A line starting with `No readable answers file matches`: the answers file that the judge model graded
     is gone or has changed. Run `make loop-judge CONFIRM=1` to grade the newest answers file.
@@ -2084,7 +2084,7 @@ make loop-review
   saved, it prints `No choices saved.`
 - **If it stops before the page opens:**
   - A line from grouping: see [Group the failures](#group-the-failures).
-  - A line starting with `The answers or judge file is missing`: grade the answers again with
+  - A line starting with `The answers or verdicts file is missing`: grade the answers again with
     `make loop-judge CONFIRM=1`. It writes a new verdicts file. Then run `make loop-review`
     again. It groups the new verdicts file first.
 - **If a card says `Not saved:`**, the rest of the line says why:
@@ -2142,10 +2142,10 @@ make loop-propose CONFIRM=1
   call. If the repair can't be read either, the group gets no prompt edit.
 - **Success:** the command exits 0 after its calls, and prints:
   - one line per group, such as
-    `missed handoff / refunds. Edits suggested: 1. Edits refused: 0. Not addressed: 0.`;
+    `missed handoff / refunds. Prompt edits suggested: 1. Prompt edits refused: 0. Not addressed: 0.`;
   - a line starting with `Proposals file:`;
   - if it recorded a prompt edit, the git commands that commit the history file;
-  - if it suggested a prompt edit, `Next: review the edits with make loop-review.`
+  - if it suggested a prompt edit, `Next: review the prompt edits with make loop-review.`
 - **Where the prompt edits go:** when a reply passes the check on the whole reply, each of its
   prompt edits adds
   a `suggested` or `refused` row to `prompt_loop/data/history.jsonl`. Each group's outcome becomes one line of a
@@ -2155,21 +2155,21 @@ make loop-propose CONFIRM=1
   usable reply is never sent again, even when code refused all its prompt edits. The estimate counts
   only the groups it will send.
 - **If it stops before any call:**
-  - `No groups for the newest judge file; run make loop-review first.`
+  - `No groups for the newest verdicts file; run make loop-review first.`
   - A line starting with `Failures still without an answer on page 1:`: answer them on page 1.
-  - `The proposer step supports only PROPOSER_PROVIDER=anthropic; set it in .env, or leave it blank.`
+  - `make loop-propose supports only PROPOSER_PROVIDER=anthropic; set it in .env, or leave it blank.`
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
     names in `.env`.
   - A line naming a prompt file and `make loop-record-edit`: a prompt file differs from its
     history. Record that change first.
-  - `No failure is marked real, so no edit is needed.`: nothing to send. It exits 0.
-  - `Every group already has a usable reply. Review the edits with make loop-review.`: it exits 0.
+  - `No failure is marked real, so no prompt edit is needed.`: nothing to send. It exits 0.
+  - `Every group already has a usable reply. Review the prompt edits with make loop-review.`: it exits 0.
 - **If a group fails:** its line ends in `No usable reply.`, or holds `Reply refused:` and the reason.
   The command exits 1. Run `make loop-propose CONFIRM=1` again to send those groups again.
 
 ### Decide on each prompt edit
 
-`make loop-review` opens page 2, **Is this fix right?**, once `make loop-propose` has recorded an
+`make loop-review` opens page 2, **Is this prompt edit right?**, once `make loop-propose` has recorded an
 outcome for the newest verdicts file. On it, you approve or reject each prompt edit. It calls no model and
 costs nothing.
 
@@ -2185,7 +2185,7 @@ make loop-review
   proposer model's reason, and the old and new text side by side. It also shows each failure the
   prompt edit should fix,
   with the judge model's reason.
-  - Answer **Is this fix right?** with approve or reject. A card with no saved decision starts
+  - Answer **Is this prompt edit right?** with approve or reject. A card with no saved decision starts
     blank.
   - **Reason (optional)** saves with your choice, and again when you leave the box. The proposer model
     reads a rejected prompt edit's reason the next time it sees the same questions.
@@ -2199,13 +2199,13 @@ make loop-review
 - **Where your decisions go:** each one adds a `fix_decision` row to
   `prompt_loop/data/history.jsonl`. The newest one for a prompt edit counts.
 - **Success:** press Ctrl+C in the terminal once every card has a decision. The progress line then
-  includes `Every edit has a decision.` Run the git commands the command prints. The retest refuses
+  includes `Every prompt edit has a decision.` Run the git commands the command prints. The retest refuses
   to start until they are committed.
 - **If a card says `Not saved:`**, the rest of the line says why:
-  - `This edit isn't waiting for a decision. Reload the page.`
-  - `This edit has been retested, or is being retested, so its choice can't change here.`
+  - `This prompt edit isn't waiting for a decision. Reload the page.`
+  - `This prompt edit has been retested, or is being retested, so its choice can't change here.`
   - `Keep the reason to 2,000 characters or fewer.`
-  - `The suggested edits changed after this page opened. Run make loop-review again.`: another
+  - `The suggested prompt edits changed after this page opened. Run make loop-review again.`: another
     `make loop-propose` run added outcomes. Stop the server and start it again.
   - A line starting with `the server isn't answering`, as on page 1.
 
@@ -2321,7 +2321,7 @@ make loop-retest CONFIRM=1
 - **Success:** the command exits 0. Its last three lines are:
   - the verdict: `Verdict: passed.`, `Verdict: failed.` or `No verdict.`;
   - a line starting with `Retest files:`, then the folder;
-  - `Next: make loop-result, to decide on the edit.`
+  - `Next: make loop-result, to decide on the prompt edit.`
 
   The prompt edit stays in the prompt file until you decide on page 3.
 - **If a check fails with the prompt edit applied:** when `make check` or the snapshot check fails, the
@@ -2329,8 +2329,8 @@ make loop-retest CONFIRM=1
   loop may change only prompt files, so it can't make that prompt edit pass. For `make check`, the
   terminal shows the last 20 lines of its output, and page 3 shows them again.
 - **If it stops before any call:** the line says why.
-  - `No approved edit is waiting. Run make loop-next to see the next step.`
-  - `Commit the history file first, so the base commit holds this edit:`, then the git commands to
+  - `No approved prompt edit is waiting. Run make loop-next to see the next step.`
+  - `Commit the history file first, so the base commit holds this prompt edit:`, then the git commands to
     run.
   - A line starting with `The working tree has changes`: commit or remove the files it lists.
   - A line ending in `is waiting for your decision on page 3. Run make loop-result.`
@@ -2339,7 +2339,8 @@ make loop-retest CONFIRM=1
   - A line naming a setting: fill it in `.env`. `make loop-check` lists every missing one.
   - A line holding `check against today's files`: a prompt edit accepted since then changed the
     file, so this prompt edit no longer fits. Reject it on page 2 with `make loop-review`.
-  - A line starting with `Target` and ending in `Reject the edit on page 2 with make loop-review.`:
+  - A line starting with `Target question` and ending in
+    `Reject the prompt edit on page 2 with make loop-review.`:
     the retest can ask again only a question from `evals/datasets/loop_working.jsonl`.
   - A line starting with `A person's judgments disagree`: two judgments disagree on whether a
     question needs a handoff. They can be in two files, or in one. The lines under it name each
@@ -2371,16 +2372,19 @@ make loop-result
 - **On the page:**
   - the verdict, and the prompt edit's old and new text;
   - each rule, with its count, such as how many target questions the prompt edit fixed;
-  - for each target and held-out question: its passes before and after, out of 3, and a word such
-    as `fixed` or `started failing`. Then each answer, with the judge model's reason;
-  - for the frozen 53 eval questions: the page calls them "the 53". It shows their passes without
-    and with the prompt edit, and the run the retest used without it. Then it shows each question
-    whose result changed, with both answers and the code checks that failed;
+  - under the headings **Target questions**, **Held-out questions** and
+    **The frozen 53 eval questions**, a line that says what those questions are for. It also says
+    whether the judge model grades their answers or code checks score them;
+  - for each target and held-out question: its passes without and with the prompt edit, out of 3,
+    and a word such as `fixed` or `started failing`. Then each answer, with the judge model's reason;
+  - for the frozen 53 eval questions: their passes without and with the prompt edit, and the run the
+    retest used without it. Then each question whose result changed, with both answers and the code
+    checks that failed;
   - a line beside each of those questions whose handoff a person's judgment scored, such as
     `A person's judgment scored this handoff: no handoff is needed. The answer key says one is.`
     When the two agree, the line ends `The answer key agrees.`;
-  - the cut-off replies, before and after. Some answers' first reply hit the 700-token limit and
-    got the larger retry. Others were cut off twice, and became a handoff;
+  - the cut-off replies, without and with the prompt edit. Some answers' first reply hit the
+    700-token limit and got the larger retry. Others were cut off twice, and became a handoff;
   - after a failed `make check`, the last 20 lines of its output;
   - the cost of each part, and the total.
 - **The choices:** the verdict decides which ones the page offers.
@@ -2491,7 +2495,7 @@ the git commands that commit it.
   - A line starting with `Set FILE`, `Set REASON` or `Set CHANGE`: add or fix that setting.
   - `FILE is unchanged; edit the prompt before running make loop-record-edit.`: the file already
     matches its history, so there is nothing to record.
-  - `Revert only an accepted change or an outside edit; finish its retest first.`: only an accepted
+  - `Revert only an accepted change or a hand edit; finish its retest first.`: only an accepted
     change or a recorded hand edit can be reverted. A change still being retested can't be, and
     neither can one already rejected, deferred or reverted.
   - `Commit prompt files and the history file, then run make loop-deployed again.`: commit first.

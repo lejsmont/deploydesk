@@ -165,7 +165,7 @@ def test_unconfirmed_estimate_never_builds_client(runtime: SimpleNamespace, caps
     """Print judge prices and stop before any provider client exists."""
     assert runtime.module.main([]) == 0
     output = capsys.readouterr().out
-    assert "Estimated judge cost:" in output and "2 answers" in output
+    assert "Estimated judge model cost:" in output and "Answers to grade: 2" in output
     assert "$5 input and $25 output" in output and "CONFIRM=1" in output
     runtime.factory.assert_not_called()
     assert not list(runtime.path.parent.glob("*-judge.jsonl"))
@@ -249,9 +249,9 @@ def test_unexpected_error_keeps_traceback_and_completed_verdicts(
     assert len(paths) == int(after_first)
     if after_first:
         assert len(paths[0].read_text().splitlines()) == 1
-        assert capsys.readouterr().out.splitlines()[-1] == f"Partial judge results: {paths[0]}, 1 of 2 answers."
+        assert capsys.readouterr().out.splitlines()[-1] == f"Partial judge model results: {paths[0]}. Answers graded: 1 of 2."
     else:
-        assert "Partial judge results:" not in capsys.readouterr().out
+        assert "Partial judge model results:" not in capsys.readouterr().out
 
 
 def test_failed_replies_leave_no_verdict_file(runtime: SimpleNamespace) -> None:
@@ -324,7 +324,7 @@ def test_make_judge_unconfirmed_estimate_uses_no_model(runtime: SimpleNamespace,
         capture_output=True, text=True, check=False, timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert "Estimated judge cost: $0.0726 for 2 answers; anthropic/test-judge." in result.stdout
+    assert "Estimated judge model cost: $0.0726. Answers to grade: 2. Judge model: anthropic/test-judge." in result.stdout
     assert "3906 input and 670 output tokens per answer" in result.stdout
     assert not list(tmp_path.glob("*-judge.jsonl"))
 
@@ -390,9 +390,9 @@ def test_failed_verdicts_explain_retry_and_count(
     path = runtime.module.newest_judge_file(runtime.path.parent)
     assert [row["status"] for row in _judge_rows(runtime)] == ["failed", "completed"]
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        "The judge failed 1 of 2 answers: another_saved_question at position 2 "
+        "Answers failed by the judge model: 1 of 2. Failures: another_saved_question at position 2 "
         "(passages don't support it).",
-        f"Judge results: {path}. 1 of 2 answers have no verdict; run make loop-judge CONFIRM=1 again.",
+        f"Judge model results: {path}. Answers with no verdict: 1 of 2; run make loop-judge CONFIRM=1 again.",
     ]
 
 
@@ -402,7 +402,7 @@ def test_all_verdicts_saved_prints_success_path(
     """A complete run retains the short success line and zero exit status."""
     assert runtime.module.main(["--confirm", "1"]) == 0
     path = runtime.module.newest_judge_file(runtime.path.parent)
-    assert capsys.readouterr().out.splitlines()[-1] == f"Judge results: {path}"
+    assert capsys.readouterr().out.splitlines()[-1] == f"Judge model results: {path}"
 
 
 def test_no_failure_summary_precedes_success_path(
@@ -418,7 +418,7 @@ def test_no_failure_summary_precedes_success_path(
     assert runtime.module.main(["--confirm", "1"]) == 0
     path = runtime.module.newest_judge_file(runtime.path.parent)
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        "The judge failed none of the 2 answers.", f"Judge results: {path}"]
+        "Answers failed by the judge model: 0 of 2.", f"Judge model results: {path}"]
 
 
 def test_make_stand_in_failure_summary_precedes_results(
@@ -442,11 +442,11 @@ def test_make_stand_in_failure_summary_precedes_results(
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     assert lines[-2] == (
-        f"The judge failed 2 of 2 answers: {runtime.saved.case_id} at position 1 "
+        f"Answers failed by the judge model: 2 of 2. Failures: {runtime.saved.case_id} at position 1 "
         "(missed handoff; passages don't support it), another_saved_question at position 2 "
         "(unneeded handoff; passages don't support it)."
     )
-    assert lines[-1] == f"Judge results: {runtime.module.newest_judge_file(tmp_path)}"
+    assert lines[-1] == f"Judge model results: {runtime.module.newest_judge_file(tmp_path)}"
     with capsys.disabled():
         print("Stand-in Make run:\n" + "\n".join(lines[-2:]))
 
@@ -512,4 +512,4 @@ def test_judge_writer_leaves_retry_advice_to_main(runtime, capsys) -> None:
     runtime.module.write_judgments(runtime.path, path=runtime.path.parent / "retest-judge.jsonl", configuration=runtime.module.judge_configuration())
     output = capsys.readouterr().out
     assert "run make loop-judge CONFIRM=1 again" not in output
-    assert "check the judge settings with make loop-check" not in output
+    assert "check the judge model settings with make loop-check" not in output

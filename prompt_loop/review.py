@@ -31,11 +31,11 @@ DEFAULT_HISTORY_PATH = history.DEFAULT_HISTORY_PATH
 FALSE_ALARM_WINDOW = 20
 # why: The 2026-10-19 kickoff agreed to fix the judge above 2 "no" answers. A new limit needs a new agreement.
 FALSE_ALARM_LIMIT = 2
-SOURCE_CHANGED = "The answers or judge file is missing or has changed since grouping; run make loop-judge CONFIRM=1 again."
+SOURCE_CHANGED = "The answers or verdicts file is missing or has changed since grouping; run make loop-judge CONFIRM=1 again."
 GROUPS_CHANGED = "The groups file changed after this page opened. Run make loop-review again."
-PAGE_ONE_LOCK = "Edits were already suggested from these answers, so the choices below can't change."
-CHOICE_LOCK = "Edits were already suggested from these answers, so this choice can't change."
-PROPOSALS_CHANGED = "The suggested edits changed after this page opened. Run make loop-review again."
+PAGE_ONE_LOCK = "Prompt edits were already suggested from these answers, so the choices below can't change."
+CHOICE_LOCK = "Prompt edits were already suggested from these answers, so this choice can't change."
+PROPOSALS_CHANGED = "The suggested prompt edits changed after this page opened. Run make loop-review again."
 # why: The 2026-10-24 task agreed on short optional reasons. Revisit after reading the first review's reasons.
 MAX_FIX_REASON_CHARS = 2000
 logger = logging.getLogger(__name__)
@@ -83,13 +83,13 @@ def _judge_check(saved: group.GroupsFile, rows: list[history.Row]) -> str:
     # why: Replacing a dictionary value keeps its old position; row numbers put changed choices last.
     recent = sorted(newest.values(), key=lambda row: row["number"])[-FALSE_ALARM_WINDOW:]
     count = sum(row["real"] is False for row in recent)
-    line = (f'"No" answers: {count} of the last {len(recent)} for this judge model and judge prompt.'
-            if recent else "No answers yet for this judge model and judge prompt.")
+    line = (f'"No" answers: {count} of the last {len(recent)} for this judge model and its prompt.'
+            if recent else "No answers yet for this judge model and its prompt.")
     rule = ('More than 2 of the last 20 answers are "no", so the rule says to fix the '
-            "judge before you trust its failures. A person changes the judge's prompt or model; the loop never does."
+            "judge model before you trust its failures. A person changes the judge model or its prompt; the loop never does."
             if count > FALSE_ALARM_LIMIT else
-            'The rule says to fix the judge when more than 2 of the last 20 answers are "no".')
-    return f"<h2>Judge check</h2><p>{_escape(line)}</p><p>{_escape(rule)}</p>"
+            'The rule says to fix the judge model when more than 2 of the last 20 answers are "no".')
+    return f"<h2>Judge model check</h2><p>{_escape(line)}</p><p>{_escape(rule)}</p>"
 
 
 def _progress(answered: int, total: int) -> str:
@@ -109,13 +109,13 @@ def _card(failure: group.Failure, saved: group.GroupsFile, answer: SavedAnswer,
     topics = list(dict.fromkeys(item.topic for item in saved.groups if index in item.failures and item.topic))
     parts = [f'<article id="failure-{index}" data-answer-index="{index}">',
              f"<h2>{_escape(failure.question_id)} (answer {index + 1})</h2>",
-             f"<p>What the judge found: {_escape('; '.join(failure.kinds))}.</p>",
+             f"<p>What the judge model found: {_escape('; '.join(failure.kinds))}.</p>",
              f"<p>Topic: {_escape('; '.join(topics) if topics else 'none')}</p>",
              f"<h3>Question</h3><pre>{_escape(answer.question)}</pre>",
              f"<h3>DeployDesk&#x27;s answer</h3><pre>{_escape(answer.answer.text)}</pre>",
              f"<p>DeployDesk handed off: {'yes' if answer.answer.needs_escalation else 'no'}.</p>",
-             f"<p>The judge says a person was needed: {'yes' if judge.judge_needs_escalation else 'no'}.</p>",
-             f"<h3>The judge&#x27;s reason</h3><pre>{_escape(judge.reason)}</pre>", "<h3>Passages found</h3>"]
+             f"<p>The judge model says a person was needed: {'yes' if judge.judge_needs_escalation else 'no'}.</p>",
+             f"<h3>The judge model&#x27;s reason</h3><pre>{_escape(judge.reason)}</pre>", "<h3>Passages found</h3>"]
     cited = {(citation.doc_id, citation.chunk_id) for citation in answer.answer.citations}
     hits = [hit for step in answer.trace.retrieval_steps for hit in step.hits]
     for hit in hits:
@@ -144,11 +144,11 @@ def _page(groups_path: Path, saved: group.GroupsFile, digest: str, answers: list
     """Return page 1's HTML: the intro, progress, judge check, one card per failure, then flags."""
     choices = _answers(groups_path, saved, digest, rows)
     parts = [_start_page("Is this problem real?", prefix, f'data-groups-sha256="{digest}"', locked),
-             '<p>The judge failed each answer below. Read the evidence, then choose yes or no. '
-             'The model that suggests prompt edits sees only the failures you mark real. '
+             '<p>The judge model failed each answer below. Read the evidence, then choose yes or no. '
+             'The proposer model suggests prompt edits and sees only the failures you mark real. '
              'The page saves each choice as soon as you make it. '
              'Once the card shows &quot;Saved.&quot;, you can close this page and come back.</p>',
-             f'<p>Groups file: {_escape(history.display_path(groups_path))}. Judge: '
+             f'<p>Groups file: {_escape(history.display_path(groups_path))}. Judge model: '
              f'{_escape(saved.judge_provider)}/{_escape(saved.judge_model)}.</p>',
              f'<p id="progress">{_progress(len(choices), len(saved.failures))}</p>',
              f'<section id="judge-check">{_judge_check(saved, rows)}</section>']
@@ -162,7 +162,7 @@ def _page(groups_path: Path, saved: group.GroupsFile, digest: str, answers: list
                      'so they need a person, not a prompt edit. They take no choice.</p>')
         for flag in saved.flags:
             parts.append(f'<p>{_escape(flag.question_id)} (answer {flag.answer_index + 1}): '
-                         f'{_escape(flag.reason)}. What the judge found: {_escape("; ".join(flag.kinds))}.</p>')
+                         f'{_escape(flag.reason)}. What the judge model found: {_escape("; ".join(flag.kinds))}.</p>')
         parts.append('</section>')
     return "".join(parts) + "</main></body></html>"
 
@@ -189,7 +189,7 @@ def proposal_changes(proposals: dict[str, history.Row], rows: list[history.Row])
                    and row["change_id"] in ids), key=lambda row: int(row["change_id"].split("-")[1]))
 
 
-FIX_LOCK = "This edit has been retested, or is being retested, so its choice can't change here."
+FIX_LOCK = "This prompt edit has been retested, or is being retested, so its choice can't change here."
 
 
 def fix_locked(rows: list[history.Row], change_id: str) -> bool:
@@ -209,7 +209,7 @@ def _fix_card(edit: history.Row, saved: group.GroupsFile, judges: dict[int, Judg
     change_id = edit["change_id"]
     parts = [f'<article id="{_escape(change_id)}" data-change-id="{_escape(change_id)}">',
              f'<h2>{_escape(change_id)}: {_escape(edit["file"])}</h2>',
-             f'<p>Why the model suggests it: {_escape(edit["reason"])}</p>',
+             f'<p>Why the proposer model suggests it: {_escape(edit["reason"])}</p>',
              '<div class="text-columns">']
     for heading, field in (("Old text", "old_text"), ("New text", "new_text")):
         parts.append(f'<div><h3>{heading}</h3><pre>{_escape(edit[field])}</pre></div>')
@@ -217,10 +217,10 @@ def _fix_card(edit: history.Row, saved: group.GroupsFile, judges: dict[int, Judg
     for failure in sorted(saved.failures, key=lambda entry: entry.answer_index):
         if failure.question_id in edit["targets"] and failure.answer_index in sent:
             parts.append(f'<p>{_escape(failure.question_id)} (answer {failure.answer_index + 1}): '
-                         f'{_escape("; ".join(failure.kinds))}. The judge&#x27;s reason: '
+                         f'{_escape("; ".join(failure.kinds))}. The judge model&#x27;s reason: '
                          f'{_escape(judges[failure.answer_index].reason)}</p>')
-    parts.append('<fieldset><legend>Is this fix right?</legend>')
-    for value, label in ((True, "Approve: retest this edit"), (False, "Reject: don't use this edit")):
+    parts.append('<fieldset><legend>Is this prompt edit right?</legend>')
+    for value, label in ((True, "Approve: retest this prompt edit"), (False, "Reject: don't use this prompt edit")):
         checked = " checked" if decision is not None and decision["approved"] is value else ""
         parts.append(f'<label><input type="radio" name="{_escape(change_id)}" '
                      f'value="{str(value).lower()}"{checked}{" disabled" if locked else ""}>{_escape(label)}</label>')
@@ -246,17 +246,17 @@ def _edits_page(groups_path: Path, saved: group.GroupsFile,
     count = sum(edit["change_id"] in decisions for edit in edits)
     progress = f"Decided: {count} of {len(edits)}."
     if not edits:
-        progress = "No edit passed the checks, so there is nothing to decide here."
+        progress = "No prompt edit passed the checks, so there is nothing to decide here."
     elif count == len(edits):
-        progress += " Every edit has a decision. Stop the server with Ctrl+C in its terminal."
+        progress += " Every prompt edit has a decision. Stop the server with Ctrl+C in its terminal."
     models = list(dict.fromkeys(f'{row["proposer_provider"]}/{row["proposer_model"]}' for row in proposals.values()))
-    parts = [_start_page("Is this fix right?", prefix, f'data-proposals-sha256="{digest}"', True),
-             '<p>The model that suggests prompt edits wrote each edit below, and code checked it. '
+    parts = [_start_page("Is this prompt edit right?", prefix, f'data-proposals-sha256="{digest}"', True),
+             '<p>The proposer model suggests prompt edits. It suggested each prompt edit below, and code checked it. '
              'Read the old and new text and the failures it should fix, then approve or reject it. '
-             'Only an approved edit goes on to a retest, which costs money. '
+             'Only an approved prompt edit goes on to a retest, which costs money. '
              'The page saves each choice as soon as you make it. '
              'Once the card shows &quot;Saved.&quot;, you can close this page and come back.</p>',
-             f'<p>Groups file: {_escape(history.display_path(groups_path))}. Model that suggested the edits: '
+             f'<p>Groups file: {_escape(history.display_path(groups_path))}. Proposer model: '
              f'{_escape(", ".join(models))}.</p><p id="progress">{progress}</p>']
     for edit in edits:
         sent = {index for row in proposals.values() if row["status"] == "proposed"
@@ -265,17 +265,17 @@ def _edits_page(groups_path: Path, saved: group.GroupsFile,
                                locked=fix_locked(rows, edit["change_id"])))
     not_addressed = [entry for row in proposals.values() if row["status"] == "proposed" for entry in row["not_addressed"]]
     if not_addressed:
-        parts.append('<section><h2>Failures without an edit</h2>')
+        parts.append('<section><h2>Failures without a prompt edit</h2>')
         parts.extend(f'<p>{_escape(entry["question_id"])}: {_escape(entry["reason"])}</p>' for entry in not_addressed)
         parts.append('</section>')
     refused = [row for row in changes if row["kind"] == "refused"]
     if refused:
-        parts.append('<section><h2>Refused edits</h2><p>Code refused these edits before review, so they take no choice.</p>')
+        parts.append('<section><h2>Refused prompt edits</h2><p>Code refused these prompt edits before review, so they take no choice.</p>')
         for edit in refused:
             parts.append(f'<p>{_escape(edit["change_id"])}: {_escape(edit["file"])}. '
                          f'Check: {_escape(edit["check"])}. {_escape(edit["detail"])}')
             if edit["check"] == "file_not_allowed":
-                parts.append(' This edit names a file the loop may not edit, so it needs a person.')
+                parts.append(' This prompt edit names a file the loop may not edit, so it needs a person.')
             parts.append('</p>')
         parts.append('</section>')
     failed = [row for row in proposals.values() if row["status"] in {"unreadable", "refused"}]
@@ -366,7 +366,7 @@ def create_app(groups_path: Path, *, history_path: Path = DEFAULT_HISTORY_PATH, 
             change_id = payload.get("change_id")
             if not isinstance(change_id, str) or change_id not in {
                     row["change_id"] for row in changes if row["kind"] == "suggested"}:
-                return JSONResponse({"error": "This edit isn't waiting for a decision. Reload the page."}, status_code=400)
+                return JSONResponse({"error": "This prompt edit isn't waiting for a decision. Reload the page."}, status_code=400)
             if fix_locked(rows, change_id):
                 return JSONResponse({"error": FIX_LOCK}, status_code=400)
             if type(payload.get("approved")) is not bool:
@@ -449,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     review_server.serve(app, token, tail="edits" if page_two else "",
                         lines=[f"Failures answered on page 1: {answered} of {len(saved.failures)}."])
     commands = (shlex.join(["git", "add", "--", history.display_path(args.history)]) + "\n"
-                + shlex.join(["git", "commit", "-m", f"Record {'edit decisions' if page_two else 'page 1 answers'} for {path.name}"]))
+                + shlex.join(["git", "commit", "-m", f"Record {'prompt edit decisions' if page_two else 'page 1 answers'} for {path.name}"]))
     review_server.print_summary(app, commands)
     return 0
 

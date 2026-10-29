@@ -69,7 +69,25 @@ def test_result_starts_blank_and_escapes_old_and_new_text(result_files) -> None:
     assert "Retest of change-0001" in page
     assert ' checked' not in page
     assert "old &lt;script&gt;" in page and "new &lt;script&gt;" in page
-    assert "Verdict: passed. The edit met all three rules." in page
+    assert "Verdict: passed. The prompt edit met all three rules." in page
+
+
+def test_page_explains_the_three_question_groups(result_files) -> None:
+    """Each group heading introduces what its questions check and who grades the answers."""
+    from html import unescape
+
+    page = unescape(_client(result_files).get("/token/").text)
+    for heading, explanation in (
+        ("Target questions", "The questions this prompt edit aims to fix. The judge model grades each answer."),
+        ("Held-out questions", "The proposer model never sees these questions. The judge model grades each answer, so it can see a statement the passages don't support."),
+        ("The frozen 53 eval questions", "Code checks score each answer, with no model. They can catch a changed handoff, citation or look-up that the judge model misses."),
+    ):
+        assert f"<h2>{heading}</h2><p>{explanation}</p>" in page
+    assert (
+        "Rule 3: no frozen 53 eval question may go from passing to failing. "
+        "If one fails with the prompt edit, the retest answers it once more, and it breaks this rule only if that answer fails too. "
+        f"Questions that failed twice: {len(result_files.summary['failed_twice'])}."
+    ) in page
 
 
 @pytest.mark.parametrize(("verdict", "choices"), [("passed", {"accept", "reject"}),
@@ -147,7 +165,7 @@ def test_page_escapes_each_question_answer_and_judge_reason(result_files) -> Non
             for part in (f"{side} answer {i}", f"{side} judge {i}"):
                 assert f"{part} &lt;script&gt;attack&lt;/script&gt;" in page
         assert f"{side} question &lt;script&gt;attack&lt;/script&gt;" in page
-    assert "Passes before: 0 of 3. Passes after: 3 of 3." in page
+    assert "Passes without the prompt edit: 0 of 3. Passes with the prompt edit: 3 of 3." in page
 
 
 @pytest.mark.parametrize("reason", [None, 1, "x" * 2001])
@@ -177,7 +195,7 @@ def test_failed_gate_page_explains_stop_and_offers_only_reject(result_files) -> 
     files.summary.update(cause="make check", verdict="failed", rules={}, targets={}, held_out={})
     (files.folder / "summary.json").write_text(json.dumps(files.summary))
     page = _client(files).get("/token/").text
-    assert "Verdict: failed. make check failed with the edit applied, so the retest stopped before answering again." in page
+    assert "Verdict: failed. make check failed with the prompt edit applied, so the retest stopped before answering again." in page
     assert 'value="reject"' in page and 'value="accept"' not in page and 'value="keep"' not in page
 
 
@@ -188,8 +206,8 @@ def test_no_verdict_page_explains_why(result_files, ungraded) -> None:
     files.summary.update(verdict=None, ungraded=ungraded)
     (files.folder / "summary.json").write_text(json.dumps(files.summary))
     page = _client(files).get("/token/").text
-    assert ("The judge couldn&#x27;t grade these answers: before: held, answer 1." if ungraded
-            else "No target failed in at least 2 of its 3 answers before the edit, so there was nothing to fix.") in page
+    assert ("The judge model couldn&#x27;t grade these answers: before: held, answer 1." if ungraded
+            else "No target question failed in at least 2 of its 3 answers without the prompt edit, so there was nothing to fix.") in page
 
 
 def test_missing_summary_refuses_choice(result_files) -> None:
@@ -215,7 +233,7 @@ def test_main_prints_summary_and_accept_commit_commands(result_files, monkeypatc
     monkeypatch.setattr(review_server, "serve", serve)
     assert result.main(["--root", str(files.root)]) == 0
     output = capsys.readouterr().out
-    assert "Saved choices: 1." in output and "git commit -m 'Accept change-0001, an edit to answer_draft.txt'" in output
+    assert "Saved choices: 1." in output and "git commit -m 'Accept change-0001, a prompt edit to answer_draft.txt'" in output
     assert "tests/prompt_snapshots.jsonl" in output
     assert result.main(["--root", str(files.root)]) == 1
     assert capsys.readouterr().out == "No retest is waiting for a decision. Run make loop-next to see the next step.\n"
@@ -251,7 +269,7 @@ def test_changed_comparison_shows_both_answers_without_legacy_judgment(result_fi
         (files.folder / f"comparison-{side}.jsonl").write_text(json.dumps({"case_id": "target", "question": "Question <script>attack</script>",
                                                                         "answer_text": f"{side} <script>attack</script>"}) + "\n")
     page = _client(files).get("/token/").text
-    assert "Passed when answered again: no." in page
+    assert "Passed when answered once more: no." in page
     for side in ("before", "after", "retry"):
         assert f"{side} &lt;script&gt;attack&lt;/script&gt;" in page
     assert "judgment scored this handoff" not in page
@@ -277,9 +295,9 @@ def test_skipped_after_side_has_plain_counts_and_no_empty_headings(result_files,
     (files.folder / "make-check.txt").write_text("".join(f"gate line {i}\n" for i in range(25)))
     (files.folder / "summary.json").write_text(json.dumps(files.summary))
     page = _client(files).get("/token/").text
-    assert "Passes before the edit: 53 of 53. Passes after: not measured." in page
-    assert "After: not measured." in page
-    assert "<h2>Targets</h2>" not in page and "<h2>Held-out questions</h2>" not in page
+    assert "Passes without the prompt edit: 53 of 53. Passes with the prompt edit: not measured." in page
+    assert "With the prompt edit: not measured." in page
+    assert "<h2>Target questions</h2>" not in page and "<h2>Held-out questions</h2>" not in page
     assert "None" not in page
     if cause == "make check":
         assert "The end of make check&#x27;s output" in page
@@ -298,10 +316,10 @@ def test_comparison_text_uses_yes_no_and_names_failed_checks(result_files, retry
     if retry is None:
         (files.folder / "comparison-retry.jsonl").unlink()
     page = _client(files).get("/token/").text
-    assert "Passed before the edit: yes. Passed after: no." in page
+    assert "Passed without the prompt edit: yes. Passed with the prompt edit: no." in page
     assert "Code checks failed: grounded." in page
-    assert ("Passed when answered again: no." in page) == (retry is False)
-    assert ("Answered again with the edit" in page) == (retry is False)
+    assert ("Passed when answered once more: no." in page) == (retry is False)
+    assert ("Answered once more with the prompt edit" in page) == (retry is False)
     assert not any(value in page for value in ("True", "False", "None"))
 
 
@@ -326,14 +344,14 @@ def test_cost_is_plain_lines_with_unknown_parts(result_files, unknown) -> None:
     page = _client(files).get("/token/").text
     assert ("Cost of this retest: unknown, because a model didn&#x27;t report its token counts." if unknown
             else "Cost of this retest: $0.875.") in page
-    for text in ("Answers before the edit: $0.125.", "Judge before the edit: $0.125.", "The 53 before the edit: $0, reused.",
-                 "Answers after the edit: $0.125.", "The 53 after the edit: $0.125.", "The 53 answered again: $0.125."):
+    for text in ("Answers without the prompt edit: $0.125.", "Judge model grading, without the prompt edit: $0.125.", "The frozen 53 eval questions without the prompt edit: $0, reused.",
+                 "Answers with the prompt edit: $0.125.", "The frozen 53 eval questions with the prompt edit: $0.125.", "The frozen 53 eval questions answered once more: $0.125."):
         assert text in page
-    assert ("Judge after the edit: unknown." if unknown else "Judge after the edit: $0.125.") in page
+    assert ("Judge model grading, with the prompt edit: unknown." if unknown else "Judge model grading, with the prompt edit: $0.125.") in page
     assert '&quot;total&quot;' not in page
 
 
-@pytest.mark.parametrize(("value", "message"), [("accept", "Accept change-0001, an edit to answer_draft.txt"),
+@pytest.mark.parametrize(("value", "message"), [("accept", "Accept change-0001, a prompt edit to answer_draft.txt"),
                                                  ("reject", "Reject change-0001"), ("keep", "Keep change-0001 for a later retest")])
 def test_commit_message_names_the_decision(value, message) -> None:
     """Commit messages distinguish an accepted prompt edit from a rejected or deferred retest."""
@@ -350,7 +368,7 @@ def test_accept_refuses_unrecorded_prompt_change(result_files) -> None:
     assert response.status_code == 400
     assert response.json()["error"] == (
         "The prompt file no longer matches the history, so nothing was saved: "
-        'answer_draft.txt differs; run make loop-record-edit FILE=answer_draft.txt REASON="explain the edit".'
+        'answer_draft.txt differs; run make loop-record-edit FILE=answer_draft.txt REASON="explain the hand edit".'
     )
     assert files.history.read_bytes() == before
 

@@ -141,12 +141,12 @@ def _read_sources(judge_path: Path) -> tuple[bytes, list[_JudgeRow], Path, bytes
         data = judge_path.read_bytes()
         rows = [_JudgeRow.model_validate_json(line) for line in data.splitlines() if line.strip()]
         if not rows or len({row.artifact_sha256 for row in rows}) != 1:
-            raise ValueError("Judge rows need one answers-file SHA-256")
+            raise ValueError("Verdict rows need one answers-file SHA-256")
         metadata = {(r.judge_provider, r.judge_model, r.judge_prompt_version) for r in rows}
         if len(metadata) != 1:
-            raise ValueError("Judge rows disagree on the judge settings")
+            raise ValueError("Verdict rows disagree on the judge model settings")
     except (OSError, ValueError) as exc:
-        raise GroupingError("The newest judge file can't be read, or doesn't match its answers file; "
+        raise GroupingError("The newest verdicts file can't be read, or doesn't match its answers file; "
                             "run make loop-judge CONFIRM=1 again.") from exc
     try:
         for path in sorted(judge_path.parent.glob("*-answers.jsonl")):
@@ -155,18 +155,18 @@ def _read_sources(judge_path: Path) -> tuple[bytes, list[_JudgeRow], Path, bytes
                 answers = load_answers(answers_data)
                 break
         else:
-            raise ValueError("No answers file matches the judge's SHA-256")
+            raise ValueError("No answers file matches the verdicts file's SHA-256")
     except (OSError, ValueError) as exc:
-        raise GroupingError("No readable answers file matches the newest judge file; "
+        raise GroupingError("No readable answers file matches the newest verdicts file; "
                             "run make loop-judge CONFIRM=1 to grade the newest answers.") from exc
     seen: set[int] = set()
     for row in rows:
         index = row.answer_index
         if index >= len(answers) or index in seen:
-            raise GroupingError("The newest judge file can't be read, or doesn't match its answers file; "
+            raise GroupingError("The newest verdicts file can't be read, or doesn't match its answers file; "
                                 "run make loop-judge CONFIRM=1 again.")
         if row.case_id != answers[index].case_id:
-            raise GroupingError("The newest judge file can't be read, or doesn't match its answers file; "
+            raise GroupingError("The newest verdicts file can't be read, or doesn't match its answers file; "
                                 "run make loop-judge CONFIRM=1 again.")
         seen.add(index)
     return data, rows, path, answers_data, answers
@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
             raise GroupingError(str(exc)) from exc
         saved, path, existed = saved_groups(judge_path)
         if existed:
-            print("These groups were saved earlier for the newest judge file; nothing was rewritten.")
+            print("These groups were saved earlier for the newest verdicts file; nothing was rewritten.")
         print_summary(saved, path)
     except GroupingError as exc:
         print(str(exc))

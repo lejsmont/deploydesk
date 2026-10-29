@@ -113,7 +113,7 @@ def commit_history_commands() -> str:
 
     The base commit must hold the edit's ``suggested`` row, so the retest's tree can be rebuilt.
     """
-    return ('Commit the history file first, so the base commit holds this edit:\n'
+    return ('Commit the history file first, so the base commit holds this prompt edit:\n'
             'git add -- prompt_loop/data/history.jsonl\n'
             "git commit -m 'Record approved prompt edit'")
 
@@ -144,7 +144,7 @@ def evaluate_rules(targets: list[str], held_out: list[str], before: dict[str, li
               for case_id in targets + held_out}
     for case_id, count in counts.items():
         was, now = count["before"] >= PASS_COUNT, count["after"] >= PASS_COUNT
-        count["status"] = ("not reproduced: it passed before the edit" if was else
+        count["status"] = ("not reproduced: it passed without the prompt edit" if was else
                            "fixed" if now else "not fixed") if case_id in targets else (
                                "started failing" if was and not now else "still passing" if now else "still failing")
     reproduced = [case_id for case_id in targets if counts[case_id]["before"] < PASS_COUNT]
@@ -178,7 +178,7 @@ def check_snapshots(before: bytes, after: bytes, old_text: str, new_text: str) -
         pattern = replacement.join(re.escape(part) for part in old["prompt"].split(old_text))
         if (dict(new, prompt=old["prompt"]) != old
                 or re.fullmatch(pattern, new["prompt"]) is None):
-            raise ValueError(f'The snapshot {old["case"]} changed outside the edit.')
+            raise ValueError(f'The snapshot {old["case"]} changed outside the prompt edit.')
 
 
 def read_rows(path: Path) -> list[dict[str, Any]]:
@@ -273,7 +273,7 @@ def run_check(*, root: Path, output_path: Path, env: dict[str, str]) -> int:
     ) as process:
         code = process.wait()
     if code:
-        print("make check failed with the edit applied, so the retest stopped. The last 20 lines of its output:", flush=True)
+        print("make check failed with the prompt edit applied, so the retest stopped. The last 20 lines of its output:", flush=True)
         for line in output_path.read_text().splitlines()[-CHECK_OUTPUT_LINES:]:
             print(line, flush=True)
     else:
@@ -294,13 +294,13 @@ def _scored(cases: Sequence[evaluation.EvalCase], source: Path, path: Path) -> N
 
 def _graded(cases: Sequence[evaluation.AdjudicationCase], source: Path, folder: Path,
             side: str, configuration: JudgeConfiguration) -> dict[str, list[dict[str, Any]]]:
-    print(f"{side.capitalize()} the edit: answering the targets and held-out questions.", flush=True)
+    print(f"{'Without' if side == 'before' else 'With'} the prompt edit: answering the target questions and held-out questions.", flush=True)
     answers_path, judge_path = folder / f"{side}-answers.jsonl", folder / f"{side}-judge.jsonl"
     written = answer.write_answers(cases, dataset_path=source, repeats=REPEATS, path=answers_path,
                                     load_corpus_before_run=side == "before")
     if written.error is not None:
         raise written.error
-    print(f"{side.capitalize()} the edit: the judge grades those answers.", flush=True)
+    print(f"{'Without' if side == 'before' else 'With'} the prompt edit: the judge model grades those answers.", flush=True)
     judge.write_judgments(answers_path, path=judge_path, configuration=configuration)
     answers = read_rows(answers_path)
     grades = {row["answer_index"]: row for row in read_rows(judge_path)} if judge_path.exists() else {}
@@ -371,16 +371,16 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
         comparison_source = root / "evals/datasets/comparison_53.jsonl"
         before_path = folder / "comparison-before.jsonl"
         if reused:
-            print("Before the edit: reusing the saved run of the 53.", flush=True)
+            print("Without the prompt edit: reusing the saved run of the frozen 53 eval questions.", flush=True)
             before_path.write_bytes(reused.read_bytes())
         else:
-            print("Before the edit: answering the 53.", flush=True)
+            print("Without the prompt edit: answering the frozen 53 eval questions.", flush=True)
             _scored(comparison, comparison_source, before_path)
-        print("Applying the edit.", flush=True)
+        print("Applying the prompt edit.", flush=True)
         history.apply_edit(edit["file"], edit["old_text"], edit["new_text"], change_id=edit["change_id"],
                            history_path=history_path, prompt_dir=prompts)
         applied = True
-        print("Recording the prompt snapshots, and checking that only the edit changed them.", flush=True)
+        print("Recording the prompt snapshots, and checking that only the prompt edit changed them.", flush=True)
         history.record_snapshots()
         cause: str | None = None
         try:
@@ -388,7 +388,7 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
         except ValueError:
             cause = "snapshot check"
         else:
-            print("Running make check with the edit applied.", flush=True)
+            print("Running make check with the prompt edit applied.", flush=True)
             cause = "make check" if run_check(root=root, output_path=folder / "make-check.txt", env=gate_environment) else None
         after: dict[str, list[dict[str, Any]]] = {}
         before_rows = read_rows(before_path)
@@ -400,14 +400,14 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
                                        "targets": {}, "held_out": {}}
         else:
             after = _graded(cases, source, folder, "after", configuration)
-            print("After the edit: answering the 53.", flush=True)
+            print("With the prompt edit: answering the frozen 53 eval questions.", flush=True)
             after_path = folder / "comparison-after.jsonl"
             _scored(comparison, comparison_source, after_path)
             after_rows = read_rows(after_path)
             after_scores = _comparison_scores(after_rows, judged_handoffs)
             newly_failed = [case for case in comparison if before_scores[case.id] and not after_scores[case.id]]
             if newly_failed:
-                print("After the edit: answering again the questions of the 53 that started failing.", flush=True)
+                print("With the prompt edit: a second answer for each frozen 53 eval question that started failing.", flush=True)
                 retry_path = folder / "comparison-retry.jsonl"
                 _scored(newly_failed, comparison_source, retry_path)
                 retry_scores = _comparison_scores(read_rows(retry_path), judged_handoffs)
@@ -467,7 +467,7 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
         raise RetestStopped from exc
     print(f'Verdict: {summary["verdict"]}.' if summary["verdict"] else "No verdict.")
     print(f"Retest files: {history.display_path(folder)}")
-    print("Next: make loop-result, to decide on the edit.")
+    print("Next: make loop-result, to decide on the prompt edit.")
     logger.info("loop_retested", extra={"change_id": edit["change_id"], "verdict": summary["verdict"], "folder": str(folder)})
     return folder
 
@@ -507,7 +507,7 @@ def main(argv: list[str] | None = None) -> int:
         configuration = judge_configuration()
         edit = approved_edit(rows)
         if edit is None:
-            raise ValueError("No approved edit is waiting. Run make loop-next to see the next step.")
+            raise ValueError("No approved prompt edit is waiting. Run make loop-next to see the next step.")
         suggested = edit_checks.SuggestedEdit.model_validate({key: edit[key] for key in edit_checks.SuggestedEdit.model_fields})
         refusal = edit_checks.check_edit(suggested, _failures(edit), history_path=history_path, prompt_dir=prompts)
         if refusal:
@@ -516,7 +516,7 @@ def main(argv: list[str] | None = None) -> int:
         by_id = {case.id: case for case in working}
         for target in edit["targets"]:
             if target not in by_id:
-                raise ValueError(f"Target {target} isn't in evals/datasets/loop_working.jsonl, so the retest can't ask it again. Reject the edit on page 2 with make loop-review.")
+                raise ValueError(f"Target question {target} isn't in evals/datasets/loop_working.jsonl, so the retest can't ask it again. Reject the prompt edit on page 2 with make loop-review.")
         held = evaluation.load_adjudication_cases(root / "evals/datasets/loop_held_out.jsonl")
         cases = [by_id[target] for target in edit["targets"]] + held
         comparison = evaluation.load_cases(root / "evals/datasets/comparison_53.jsonl")
@@ -533,11 +533,11 @@ def main(argv: list[str] | None = None) -> int:
     # both sides too, unless it reuses a saved before-run.
     sides = 2
     estimate = len(cases) * REPEATS * sides * (unit_answer + unit_judge) + len(comparison) * (1 if reused else sides) * unit_answer
-    print(f'Edit to retest: {edit["change_id"]}, {edit["file"]}.')
-    print(f"Targets: {len(edit['targets'])}. Held-out questions: {len(held)}. Answers for each, before and after the edit: {REPEATS}.")
-    print(f"Run of the 53 before the edit: reused {history.display_path(reused)}." if reused else
-          "Run of the 53 before the edit: none saved for these prompts and this answer model, so the retest answers them.")
-    print(f"Estimated cost: about ${estimate:.2f}; each question of the 53 answered again adds about ${unit_answer:.2f}. Answer model: {live.provider}/{live.model}. Judge: {configuration.provider}/{configuration.model}.")
+    print(f'Prompt edit to retest: {edit["change_id"]}, {edit["file"]}.')
+    print(f"Target questions: {len(edit['targets'])}. Held-out questions: {len(held)}. Answers for each, without and with the prompt edit: {REPEATS}.")
+    print(f"Run of the frozen 53 eval questions without the prompt edit: reused {history.display_path(reused)}." if reused else
+          "Run of the frozen 53 eval questions without the prompt edit: none saved for these prompts and this answer model, so the retest answers them.")
+    print(f"Estimated cost: about ${estimate:.2f}; each frozen 53 eval question answered once more adds about ${unit_answer:.2f}. Answer model: {live.provider}/{live.model}. Judge model: {configuration.provider}/{configuration.model}.")
     if args.confirm != "1":
         print("No answers requested. Run make loop-retest CONFIRM=1 to start the retest.")
         return 0

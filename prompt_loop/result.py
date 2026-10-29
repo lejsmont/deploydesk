@@ -33,8 +33,8 @@ def choices(summary: history.Row) -> dict[str, str]:
 
     Accept needs the verdict "passed". Keep for a later run needs no verdict. Reject is always offered.
     """
-    offered = {"accept": "Accept the edit"} if summary["verdict"] == "passed" else {}
-    offered["reject"] = "Reject the edit"
+    offered = {"accept": "Accept the prompt edit"} if summary["verdict"] == "passed" else {}
+    offered["reject"] = "Reject the prompt edit"
     if summary["verdict"] is None:
         offered["keep"] = "Keep it for a later run"
     return offered
@@ -50,18 +50,18 @@ def commit_commands(change_id: str, file: str, value: str) -> str:
     paths.append("prompt_loop/data/history.jsonl")
     return (shlex.join(["git", "add", "--", *paths]) + "\n"
             + shlex.join(["git", "commit", "-m", {
-                "accept": f"Accept {change_id}, an edit to {file}",
+                "accept": f"Accept {change_id}, a prompt edit to {file}",
                 "reject": f"Reject {change_id}", "keep": f"Keep {change_id} for a later retest",
             }[value]]))
 
 
 def _verdict(summary: history.Row) -> str:
     if summary.get("cause") == "snapshot check":
-        return "Verdict: failed. A prompt snapshot changed beyond the edit, so the retest stopped before answering again."
+        return "Verdict: failed. A prompt snapshot changed beyond the prompt edit, so the retest stopped before answering again."
     if summary.get("cause") == "make check":
-        return "Verdict: failed. make check failed with the edit applied, so the retest stopped before answering again."
+        return "Verdict: failed. make check failed with the prompt edit applied, so the retest stopped before answering again."
     if summary["verdict"] == "passed":
-        return "Verdict: passed. The edit met all three rules."
+        return "Verdict: passed. The prompt edit met all three rules."
     if summary["verdict"] == "failed":
         broken = [number for number, passed in summary["rules"].items() if not passed]
         if len(broken) == 1:
@@ -69,8 +69,8 @@ def _verdict(summary: history.Row) -> str:
         names = ", ".join(broken[:-1]) + " and " + broken[-1]
         return f"Verdict: failed. Rules {names} broke."
     if summary.get("ungraded"):
-        return "No verdict. The judge couldn't grade these answers: " + ", ".join(summary["ungraded"]) + "."
-    return "No verdict. No target failed in at least 2 of its 3 answers before the edit, so there was nothing to fix."
+        return "No verdict. The judge model couldn't grade these answers: " + ", ".join(summary["ungraded"]) + "."
+    return "No verdict. No target question failed in at least 2 of its 3 answers without the prompt edit, so there was nothing to fix."
 
 
 def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False,
@@ -80,7 +80,8 @@ def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False
         return ""
     judge_path = folder / f"{side}-judge.jsonl"
     judges = {row["answer_index"]: row for row in retest.read_rows(judge_path)} if judge_path.exists() and not comparison else {}
-    heading = "Answered again with the edit" if side == "retry" else f"{side.capitalize()} the edit"
+    heading = ("Answered once more with the prompt edit" if side == "retry"
+               else f"{'Without' if side == 'before' else 'With'} the prompt edit")
     parts = [f"<h4>{heading}</h4>"]
     for index, row in enumerate(retest.read_rows(path)):
         if row["case_id"] != case_id:
@@ -93,7 +94,7 @@ def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False
         if comparison and failed:
             parts.append(f'<p>Code checks failed: {escape(", ".join(failed))}.</p>')
         if index in judges:
-            parts.append(f'<h5>The judge&#x27;s reason</h5><pre>{escape(judges[index]["reason"])}</pre>')
+            parts.append(f'<h5>The judge model&#x27;s reason</h5><pre>{escape(judges[index]["reason"])}</pre>')
     return "".join(parts)
 
 
@@ -109,10 +110,10 @@ def _cost_lines(summary: history.Row) -> str:
     total = ("Cost of this retest: unknown, because a model didn't report its token counts."
              if cost["total"] == "unknown" else f'Cost of this retest: {_money(cost["total"])}.')
     lines = [total]
-    for key, label in (("before_answers", "Answers before the edit"), ("before_judge", "Judge before the edit"),
-                       ("comparison_before", "The 53 before the edit"), ("after_answers", "Answers after the edit"),
-                       ("after_judge", "Judge after the edit"), ("comparison_after", "The 53 after the edit"),
-                       ("comparison_retry", "The 53 answered again")):
+    for key, label in (("before_answers", "Answers without the prompt edit"), ("before_judge", "Judge model grading, without the prompt edit"),
+                       ("comparison_before", "The frozen 53 eval questions without the prompt edit"), ("after_answers", "Answers with the prompt edit"),
+                       ("after_judge", "Judge model grading, with the prompt edit"), ("comparison_after", "The frozen 53 eval questions with the prompt edit"),
+                       ("comparison_retry", "The frozen 53 eval questions answered once more")):
         value = "$0, reused" if key == "comparison_before" and summary["comparison"]["reused"] else _money(cost.get(key, "unknown"))
         lines.append(f"{label}: {value}.")
     return "<h2>Cost</h2>" + "".join(f"<p>{escape(line)}</p>" for line in lines)
@@ -142,35 +143,39 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
     for title, key in (("Old text", "old_text"), ("New text", "new_text")):
         parts.append(f"<h2>{title}</h2><pre>{escape(edit[key])}</pre>")
     if not summary.get("cause"):
-        parts.extend([f'<p>Rule 1: more than half the targets that failed before must be fixed. Targets fixed: {summary["fixed"]} of {summary["reproduced"]}.</p>',
+        parts.extend([f'<p>Rule 1: more than half the target questions that failed without the prompt edit must be fixed. Target questions fixed: {summary["fixed"]} of {summary["reproduced"]}.</p>',
                       f'<p>Rule 2: no held-out question may go from passing to failing. Held-out questions that started failing: {len(summary["started_failing"])}.</p>',
-                      f'<p>Rule 3: no question of the 53 that passed before may fail twice with the edit. Questions that failed twice: {len(summary["failed_twice"])}.</p>'])
-    for label, key in (("Targets", "targets"), ("Held-out questions", "held_out")):
+                      f'<p>Rule 3: no frozen 53 eval question may go from passing to failing. If one fails with the prompt edit, the retest answers it once more, and it breaks this rule only if that answer fails too. Questions that failed twice: {len(summary["failed_twice"])}.</p>'])
+    for label, key, explanation in (
+        ("Target questions", "targets", "The questions this prompt edit aims to fix. The judge model grades each answer."),
+        ("Held-out questions", "held_out", "The proposer model never sees these questions. The judge model grades each answer, so it can see a statement the passages don't support."),
+    ):
         if summary[key]:
-            parts.append(f"<h2>{label}</h2>")
+            parts.append(f"<h2>{label}</h2><p>{explanation}</p>")
         for case_id, count in summary[key].items():
-            parts.append(f'<article><h3>{escape(case_id)}</h3><p>Passes before: {count["before"]} of 3. Passes after: {count["after"]} of 3.</p>'
+            parts.append(f'<article><h3>{escape(case_id)}</h3><p>Passes without the prompt edit: {count["before"]} of 3. Passes with the prompt edit: {count["after"]} of 3.</p>'
                          f'<p>{escape(count["status"])}</p>')
             parts.extend(_evidence(folder, side, case_id) for side in ("before", "after"))
             parts.append('</article>')
     comparison = summary["comparison"]
     after_passes = ("not measured" if comparison["after_passes"] is None else f'{comparison["after_passes"]} of 53')
-    parts.append(f'<h2>The 53</h2><p>Passes before the edit: {comparison["before_passes"]} of 53. Passes after: {after_passes}.</p>'
-                 f'<p>Run before the edit: {escape(comparison["before_run"])}. Reused: {"yes" if comparison["reused"] else "no"}.</p>')
+    parts.append('<h2>The frozen 53 eval questions</h2><p>Code checks score each answer, with no model. They can catch a changed handoff, citation or look-up that the judge model misses.</p>'
+                 f'<p>Passes without the prompt edit: {comparison["before_passes"]} of 53. Passes with the prompt edit: {after_passes}.</p>'
+                 f'<p>Run without the prompt edit: {escape(comparison["before_run"])}. Reused: {"yes" if comparison["reused"] else "no"}.</p>')
     for case_id, count in comparison["changed"].items():
-        line = f'Passed before the edit: {"yes" if count["before"] else "no"}. Passed after: {"yes" if count["after"] else "no"}.'
+        line = f'Passed without the prompt edit: {"yes" if count["before"] else "no"}. Passed with the prompt edit: {"yes" if count["after"] else "no"}.'
         if count["retry"] is not None:
-            line += f' Passed when answered again: {"yes" if count["retry"] else "no"}.'
+            line += f' Passed when answered once more: {"yes" if count["retry"] else "no"}.'
         parts.append(f'<article><h3>{escape(case_id)}</h3><p>{line}</p>')
         parts.append(_judgment_line(case_id, judgments, expected))
         parts.extend(_evidence(folder, side, case_id, comparison=True, judgments=judgments) for side in ("before", "after", "retry"))
         parts.append('</article>')
-    for label, before_key, after_key in (("Targets and held-out questions", "before", "after"),
-                                         ("The 53", "comparison_before", "comparison_after")):
+    for label, before_key, after_key in (("Target questions and held-out questions", "before", "after"),
+                                         ("The frozen 53 eval questions", "comparison_before", "comparison_after")):
         before = summary["cutoffs"][before_key]
         after = {"first": "not measured", "twice": "not measured"} if summary.get("cause") else summary["cutoffs"][after_key]
-        parts.append(f'<h3>{label}: cut-off replies</h3><p>Answers whose first reply was cut off, before the edit: {before["first"]}. After: {after["first"]}.</p>'
-                     f'<p>Answers cut off twice, before the edit: {before["twice"]}. After: {after["twice"]}.</p>')
+        parts.append(f'<h3>{label}: cut-off replies</h3><p>Answers whose first reply was cut off, without the prompt edit: {before["first"]}. With the prompt edit: {after["first"]}.</p>'
+                     f'<p>Answers cut off twice, without the prompt edit: {before["twice"]}. With the prompt edit: {after["twice"]}.</p>')
     if summary.get("cause") == "make check":
         output_path = folder / "make-check.txt"
         if output_path.exists():
@@ -178,10 +183,10 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
             parts.append(f'<h2>{escape("The end of make check's output")}</h2><pre>{escape(tail)}</pre>')
     parts.append(_cost_lines(summary))
     if waiting:
-        parts.append('<fieldset><legend>Decide on this edit</legend>')
+        parts.append('<fieldset><legend>Decide on this prompt edit</legend>')
         for value, label in choices(summary).items():
             parts.append(f'<label><input type="radio" name="decision" value="{value}">{label}</label>')
-        parts.append(f'</fieldset><label>Reason (optional). The proposer reads a reject reason the next time it writes an edit for these targets, so don\'t quote a held-out question.<textarea maxlength="{MAX_REASON_CHARS}"></textarea></label>'
+        parts.append(f'</fieldset><label>Reason (optional). The proposer model reads a reject reason the next time it writes a prompt edit for these target questions. Don\'t quote a held-out question.<textarea maxlength="{MAX_REASON_CHARS}"></textarea></label>'
                      '<button id="save" type="button">Save decision</button><p id="status" role="status"></p><pre id="commands"></pre>')
     else:
         parts.append('<p>A decision is already saved for this retest.</p>')

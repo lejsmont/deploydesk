@@ -279,7 +279,7 @@ def test_second_run_prints_saved_summary_and_preserves_bytes(
     caplog.clear()
     assert group.main([]) == 0
     assert capsys.readouterr().out == (
-        "These groups were saved earlier for the newest judge file; nothing was rewritten.\n" + first)
+        "These groups were saved earlier for the newest verdicts file; nothing was rewritten.\n" + first)
     assert runtime.output.read_bytes() == before
     assert not caplog.records
 
@@ -348,9 +348,9 @@ def test_refusals_name_fix_on_one_line(
     assert group.main([]) == 1
     lines = capsys.readouterr().out.splitlines()
     if problem == "no_judge":
-        expected = f"No judge file in {runtime.directory}; run make loop-judge first."
+        expected = f"No verdicts file in {runtime.directory}; run make loop-judge first."
     elif problem in {"no_answers", "hash_mismatch", "unreadable_answers", "invalid_answers"}:
-        expected = ("No readable answers file matches the newest judge file; "
+        expected = ("No readable answers file matches the newest verdicts file; "
                     "run make loop-judge CONFIRM=1 to grade the newest answers.")
     elif problem in {"provider_error", "missing_model"}:
         expected = "Answer model settings are missing or invalid; run make loop-check."
@@ -359,7 +359,7 @@ def test_refusals_name_fix_on_one_line(
     elif problem == "invalid_tags":
         expected = "Cannot read evals/datasets/question_categories_v1.jsonl; restore it from Git."
     else:
-        expected = ("The newest judge file can't be read, or doesn't match its answers file; "
+        expected = ("The newest verdicts file can't be read, or doesn't match its answers file; "
                     "run make loop-judge CONFIRM=1 again.")
     assert lines == [expected]
     assert not runtime.output.exists()

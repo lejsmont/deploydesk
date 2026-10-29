@@ -49,12 +49,12 @@ def test_rule_two_stops_a_new_held_out_failure() -> None:
 
 
 def test_target_not_reproduced_is_left_out() -> None:
-    """Targets that passed before the edit do not count against rule 1."""
+    """Target questions that passed without the prompt edit don't count against rule 1."""
     before = {"target": _grades(0), "already": _grades(3)}
     after = {"target": _grades(3), "already": _grades(0)}
     result = retest.evaluate_rules(["target", "already"], [], before, after, {}, {}, {})
     assert result["verdict"] == "passed"
-    assert result["targets"]["already"]["status"] == "not reproduced: it passed before the edit"
+    assert result["targets"]["already"]["status"] == "not reproduced: it passed without the prompt edit"
 
 
 def test_no_reproduced_target_gives_no_verdict() -> None:
@@ -247,7 +247,7 @@ def test_estimate_for_change_0001_is_452_without_building_clients(runtime, capsy
     assert retest.main([]) == 0
     output = capsys.readouterr().out
     assert "Estimated cost: about $4.52" in output
-    assert "Targets: 2. Held-out questions: 6. Answers for each, before and after the edit: 3." in output
+    assert "Target questions: 2. Held-out questions: 6. Answers for each, without and with the prompt edit: 3." in output
     runtime.factory.assert_not_called()
     assert not runtime.calls
     with capsys.disabled():
@@ -426,7 +426,7 @@ def test_make_retest_estimate_exports_confirmation_and_local_search(runtime, cap
         output = _make("loop-retest", setup_code=setup)
     assert output.returncode == 0, output.stdout + output.stderr
     assert "Estimated cost: about $4.52" in output.stdout
-    assert "Answer model: anthropic/claude-sonnet-5-5. Judge: anthropic/claude-opus-5-5." in output.stdout
+    assert "Answer model: anthropic/claude-sonnet-5-5. Judge model: anthropic/claude-opus-5-5." in output.stdout
     with capsys.disabled():
         print("make loop-retest on a copy:\n" + output.stdout)
 
@@ -490,7 +490,7 @@ def test_no_approved_edit_refuses_without_estimate_or_client(runtime, capsys) ->
     history.append_row("fix_decision", history_path=runtime.history, change_id=runtime.edit["change_id"], approved=False,
                        reason="Not useful.", proposals_file="proposals.jsonl", proposals_sha256="sha")
     assert retest.main([]) == 1
-    assert capsys.readouterr().out == "No approved edit is waiting. Run make loop-next to see the next step.\n"
+    assert capsys.readouterr().out == "No approved prompt edit is waiting. Run make loop-next to see the next step.\n"
     runtime.factory.assert_not_called()
 
 
@@ -547,7 +547,7 @@ def test_snapshot_change_outside_edit_is_failed_retest(runtime, monkeypatch) -> 
     runtime.gate.assert_not_called()
     client = TestClient(result.create_app(row, history_path=runtime.history, root=runtime.root, token="token"))
     page = client.get("/token/").text
-    assert "Verdict: failed. A prompt snapshot changed beyond the edit, so the retest stopped before answering again." in page
+    assert "Verdict: failed. A prompt snapshot changed beyond the prompt edit, so the retest stopped before answering again." in page
     assert 'value="reject"' in page and 'value="accept"' not in page and 'value="keep"' not in page
 
 
@@ -592,7 +592,7 @@ def test_retest_writers_print_no_standalone_retry_advice(runtime, capsys, ungrad
     assert retest.main(["--confirm", "1"]) == 0
     output = capsys.readouterr().out
     assert "run make loop-judge CONFIRM=1 again" not in output
-    assert "check the judge settings with make loop-check" not in output
+    assert "check the judge model settings with make loop-check" not in output
 
 
 def test_retest_prints_requested_stage_lines_once(runtime, capsys) -> None:
@@ -600,13 +600,13 @@ def test_retest_prints_requested_stage_lines_once(runtime, capsys) -> None:
     runtime.mode["twice"] = True
     assert retest.main(["--confirm", "1"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    expected = ["Before the edit: answering the targets and held-out questions.",
-                "Before the edit: the judge grades those answers.", "Before the edit: answering the 53.",
-                "Applying the edit.", "Recording the prompt snapshots, and checking that only the edit changed them.",
-                "Running make check with the edit applied.",
-                "After the edit: answering the targets and held-out questions.", "After the edit: the judge grades those answers.",
-                "After the edit: answering the 53.",
-                "After the edit: answering again the questions of the 53 that started failing."]
+    expected = ["Without the prompt edit: answering the target questions and held-out questions.",
+                "Without the prompt edit: the judge model grades those answers.", "Without the prompt edit: answering the frozen 53 eval questions.",
+                "Applying the prompt edit.", "Recording the prompt snapshots, and checking that only the prompt edit changed them.",
+                "Running make check with the prompt edit applied.",
+                "With the prompt edit: answering the target questions and held-out questions.", "With the prompt edit: the judge model grades those answers.",
+                "With the prompt edit: answering the frozen 53 eval questions.",
+                "With the prompt edit: a second answer for each frozen 53 eval question that started failing."]
     assert [line for line in lines if line in expected] == expected
 
 
@@ -729,7 +729,7 @@ def test_gate_saves_output_and_prints_only_status_or_failure_tail(runtime, monke
     assert path.read_text() == "".join(lines)
     output = capsys.readouterr().out
     if exit_code:
-        assert output == ("make check failed with the edit applied, so the retest stopped. The last 20 lines of its output:\n"
+        assert output == ("make check failed with the prompt edit applied, so the retest stopped. The last 20 lines of its output:\n"
                           + "".join(line.rstrip("\n") + "\n" for line in lines[-20:]))
     else:
         assert output == f"make check passed. Its output is in {path}.\n"
@@ -766,7 +766,7 @@ def test_edit_kept_for_later_is_picked_again_and_keeps_its_retested_row(runtime,
     assert approved["change_id"] == runtime.edit["change_id"]
     capsys.readouterr()
     assert retest.main([]) == 0
-    assert "Edit to retest: change-0001, answer_draft.txt." in capsys.readouterr().out.splitlines()
+    assert "Prompt edit to retest: change-0001, answer_draft.txt." in capsys.readouterr().out.splitlines()
 
 
 def _judgment_file(runtime, folder, name, rows):

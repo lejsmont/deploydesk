@@ -83,7 +83,7 @@ def test_next_step_state(next_files, state: int, command: str) -> None:
     before = {path: path.read_bytes() for path in files.root.rglob("*") if path.is_file()}
     description, actual = next_step.next_step(files.root)
     expected = {1: "differs from the history", 2: "applied with no retest result", 3: "waiting for your decision on page 3",
-                4: "approved and waiting for a retest", 5: "have no judge file", 6: "need review on page 1",
+                4: "approved and waiting for a retest", 5: "have no verdicts file", 6: "need review on page 1",
                 7: "has no usable reply", 8: "has no choice on page 2", 9: "No saved answers"}
     assert expected[state] in description
     assert command in actual
@@ -105,7 +105,7 @@ def test_approved_dirty_tree_names_commit_then_retest(next_files, monkeypatch) -
 def test_next_main_prints_only_two_lines_and_read_error(next_files, capsys) -> None:
     """The command's ordinary output contains only state and next command; read errors name the file."""
     assert next_step.main(["--root", str(next_files.root)]) == 0
-    assert capsys.readouterr().out == ("Where the loop stands: A suggested edit has no choice on page 2.\n"
+    assert capsys.readouterr().out == ("Where the loop stands: A suggested prompt edit has no choice on page 2.\n"
                                         "Next: make loop-review\n")
     next_files.history.unlink()
     assert next_step.main(["--root", str(next_files.root)]) == 1
@@ -136,7 +136,7 @@ def test_first_differing_file_gets_record_command(next_files) -> None:
     (files.prompts / "answer_repair.txt").write_text("outside edit")
     (files.prompts / "reviewer.txt").write_text("another outside edit")
     _, command = next_step.next_step(files.root)
-    assert command == 'make loop-record-edit FILE=answer_repair.txt REASON="explain the edit"'
+    assert command == 'make loop-record-edit FILE=answer_repair.txt REASON="explain the hand edit"'
 
 
 def test_applied_restore_command_is_conditional(next_files) -> None:

@@ -31,7 +31,7 @@ def next_step(root: Path) -> tuple[str, str]:
     rows = history.check_chain(path)
     for name, text in history.replay(path).items():
         if (prompts / name).read_bytes() != text.encode():
-            return "A prompt file differs from the history", f'make loop-record-edit FILE={name} REASON="explain the edit"'
+            return "A prompt file differs from the history", f'make loop-record-edit FILE={name} REASON="explain the hand edit"'
     applied = retest.waiting_change(rows, "applied")
     if applied:
         return f'{applied["change_id"]} is applied with no retest result; a retest may be running', "if no retest is running, " + retest.restore_command(applied)
@@ -57,7 +57,7 @@ def next_step(root: Path) -> tuple[str, str]:
     matching = [file for file in sorted(results.glob("*-judge.jsonl"))
                 if any(row.get("artifact_sha256") == digest for row in retest.read_rows(file))]
     if not matching:
-        return "The newest saved answers have no judge file", _paid("loop-judge")
+        return "The newest saved answers have no verdicts file", _paid("loop-judge")
     judge_path = matching[-1]
     groups_path = judge_path.with_name(judge_path.name.removesuffix("-judge.jsonl") + "-groups.json")
     if not groups_path.exists():
@@ -74,7 +74,7 @@ def next_step(root: Path) -> tuple[str, str]:
     decisions = {row["change_id"] for row in rows if row["kind"] == "fix_decision"}
     if any(row["kind"] == "suggested" and row["change_id"] not in decisions
            for row in review.proposal_changes(proposals, rows)):
-        return "A suggested edit has no choice on page 2", "make loop-review"
+        return "A suggested prompt edit has no choice on page 2", "make loop-review"
     return "The saved answers have no further step waiting", _paid("loop-answer")
 
 

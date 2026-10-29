@@ -272,7 +272,7 @@ def test_proposer_prices_explain_which_model_they_price(
     assert check.main() == 0
     assert (
         f"PROPOSER_{direction.upper()}_USD_PER_MTOK: set — "
-        f"price per million {direction} tokens for the model that suggests prompt edits; needed by loop-propose."
+        f"price per million {direction} tokens for the proposer model; needed by loop-propose."
     ) in capsys.readouterr().out
 
 

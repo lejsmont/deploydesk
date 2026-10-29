@@ -141,7 +141,7 @@ def _validate_row(row: Row, number: int) -> None:
     if kind in {"suggested", "refused"} and (not isinstance(row.get("targets"), list) or any(
         not isinstance(value, str) or not value.strip() for value in row["targets"]
     )):
-        raise HistoryError(f"Fix row {number}: targets must list non-empty question ids.")
+        raise HistoryError(f"Fix row {number}: list target questions as non-empty question ids.")
     # why: A refused row keeps the file name the edit gave, even outside the list, so the person
     # sees what was blocked. Replay checks a refused row but never applies its edit.
     if "file" in row and kind != "refused":
@@ -252,7 +252,7 @@ def start_history(history_path: Path = DEFAULT_HISTORY_PATH, prompt_dir: Path = 
     """
     with history_lock(history_path):
         if history_path.exists():
-            raise HistoryError("History already exists; keep it and use make loop-record-edit for outside edits.")
+            raise HistoryError("History already exists; keep it and use make loop-record-edit for hand edits.")
         rows: list[Row] = []
         content = b""
         for name in ANSWER_PROMPT_FILES:
@@ -263,7 +263,7 @@ def start_history(history_path: Path = DEFAULT_HISTORY_PATH, prompt_dir: Path = 
         try:
             stream = history_path.open("xb")
         except FileExistsError as exc:
-            raise HistoryError("History already exists; keep it and use make loop-record-edit for outside edits.") from exc
+            raise HistoryError("History already exists; keep it and use make loop-record-edit for hand edits.") from exc
         try:
             with stream:
                 stream.write(content)
@@ -298,7 +298,7 @@ def replay(history_path: Path = DEFAULT_HISTORY_PATH) -> dict[str, str]:
             edit = row
             if kind in {"rejected", "deferred", "reverted"}:
                 if row["change_id"] not in applied:
-                    raise HistoryError(f"Fix row {number}: no applied edit remains for this change.")
+                    raise HistoryError(f"Fix row {number}: no applied prompt edit or hand edit remains for this change.")
                 edit = applied.pop(row["change_id"])
                 if kind == "reverted" and any(row[key] != edit[key] for key in ("file", "old_text", "new_text")):
                     raise HistoryError(f"Fix row {number}: revert text must match its change.")
@@ -315,7 +315,7 @@ def replay(history_path: Path = DEFAULT_HISTORY_PATH) -> dict[str, str]:
                 texts[name] = _replace(texts[name], edit["old_text"], edit["new_text"], number)
             if kind in {"applied", "outside_edit"}:
                 if row["change_id"] in applied:
-                    raise HistoryError(f"Fix row {number}: this change already has an applied edit.")
+                    raise HistoryError(f"Fix row {number}: this change already has an applied prompt edit or hand edit.")
                 applied[row["change_id"]] = row
     missing = set(ANSWER_PROMPT_FILES) - texts.keys()
     if missing:
@@ -328,7 +328,7 @@ def check_replay(history_path: Path = DEFAULT_HISTORY_PATH, prompt_dir: Path = D
     texts = replay(history_path)
     for name, text in texts.items():
         if (prompt_dir / name).read_bytes() != text.encode("utf-8"):
-            raise HistoryError(f"{name} differs; run make loop-record-edit FILE={name} REASON=\"explain the edit\".")
+            raise HistoryError(f"{name} differs; run make loop-record-edit FILE={name} REASON=\"explain the hand edit\".")
     return texts
 
 
@@ -374,7 +374,7 @@ def apply_edit(file: str, old_text: str, new_text: str, *, change_id: str | None
             edits = [row for row in check_chain(history_path) if row.get("change_id") == change_id
                      and row["kind"] in {"applied", "outside_edit", "rejected", "deferred", "reverted"}]
             if edits and edits[-1]["kind"] in {"applied", "outside_edit"}:
-                raise HistoryError("This change already has an applied edit; use a new change id.")
+                raise HistoryError("This change already has an applied prompt edit or hand edit; use a new change id.")
             fields["change_id"] = change_id
         return _write_edit("applied", fields, history_path, prompt_dir)
 
@@ -383,7 +383,7 @@ def _change(rows: list[Row], change_id: str) -> tuple[Row, list[str]]:
     matching = [row for row in rows if row.get("change_id") == change_id]
     edits = [row for row in matching if row["kind"] in {"applied", "outside_edit"}]
     if not edits:
-        raise HistoryError("Set CHANGE to an accepted change or an outside edit from make loop-history.")
+        raise HistoryError("Set CHANGE to an accepted change or a hand edit from make loop-history.")
     edit = edits[-1]
     # why: A deferred edit may be retested later; only decisions after its latest application decide its current state.
     return edit, [row["kind"] for row in matching if row["number"] >= edit["number"]]
@@ -448,7 +448,7 @@ def _revert(args: argparse.Namespace) -> Row:
         edit, kinds = _change(check_chain(args.history), args.change)
         if (not ("accepted" in kinds or "outside_edit" in kinds)
                 or set(kinds) & {"rejected", "deferred", "reverted"}):
-            raise HistoryError("Revert only an accepted change or an outside edit; finish its retest first.")
+            raise HistoryError("Revert only an accepted change or a hand edit; finish its retest first.")
         check_replay(args.history, args.prompts)
         return _write_edit("reverted", dict(change_id=args.change, file=edit["file"], old_text=edit["old_text"],
                                             new_text=edit["new_text"], reason=args.reason),
