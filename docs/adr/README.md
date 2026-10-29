@@ -22,7 +22,8 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | `operator`, `approver`, `actor` | For ticket decisions: the person who approves or rejects a ticket request. In deployment records: the person who loads, deploys or restores the service. | billing specialist, for ticket decisions |
 | `answerer` | The language model that drafts each answer | answer model |
 | `reviewer`, `reviewer model` | In answer review: the second language model, which reads a checked draft. In the loop's records: the person, or the code reviewer, who reviews a fix. | answer-review model, for answer review |
-| `eval`, `eval set`, `dataset`, `comparison set` | The questions DeployDesk is scored on. A `frozen` set never changes. | question set |
+| `eval`, `eval set`, `dataset` | The questions DeployDesk is scored on. A `frozen` set never changes. | question set |
+| `comparison set`, `the 53`, `comparison_53.jsonl` | The 53 questions in `evals/datasets/comparison_53.jsonl`, a copy of the question set that never changes. A retest answers them without and with a prompt edit. Code checks score those answers against their answer keys, with no model. | frozen 53 eval questions |
 | `case` | One entry in a question set | question |
 | `gold chunk`, `expected` fields, answer-key `labels` | What a good answer to one question must do or cite | answer key |
 | human `label` | A person's grade of one saved answer, used to check the judge | label |
@@ -36,14 +37,17 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | `planner` | In ADRs 0002 to 0011, the step that chooses the next search or look-up. From ADR-0021 on, the model in the self-improvement loop that writes a plan for a fix. | |
 | `the loop`, `improvement case` | The self-improvement loop: commands that turn a failed question into a reviewed, measured fix | |
 | `coding-agent loop` | From ADR-0043 on, the self-improvement loop above, now parked: CI no longer runs its check | |
-| `prompt loop`, `prompt_loop` | From ADR-0043 on, the loop that may edit only DeployDesk's prompt files, with a person approving each edit | |
-| `proposer` | In the prompt loop, the model that suggests exact edits to the prompt files | |
+| `prompt loop`, `prompt_loop` | From ADR-0043 on, the loop that may edit only DeployDesk's prompt files, with a person approving each prompt edit | |
+| `proposer` | In the prompt loop, the model that suggests prompt edits | proposer model |
+| `edit`, `suggested edit` | In the prompt loop, one exact change to one of DeployDesk's prompt files. A person approves it, then keeps or rejects it after its retest. | prompt edit |
+| `target`, `targets` | In the prompt loop, a question that a prompt edit aims to fix | target question |
+| `held-out question`, `held-out set` | In the prompt loop, one of 6 questions the proposer model never sees. A retest answers them without and with a prompt edit, and the judge model grades those answers. | |
 | `history file`, `history.jsonl` | In the prompt loop, the record of every prompt change and every review choice. Rows are only added. | |
 | `groups file` | In the prompt loop, the judge's failures sorted by kind and topic, saved beside the judge file | |
-| `flag` | In the prompt loop, an item for a person that no prompt edit can take on: a failed answer whose handoff code made, or a refused edit to a file the loop may not edit | |
+| `flag` | In the prompt loop, an item for a person that no prompt edit can fix. It is a failed answer whose handoff code made, not the answer model. Or it is a refused prompt edit to a file the loop may not edit. | |
 | `false alarm` | A failure the judge found that a person marks not real | |
 | `implementer` | In the loop, the coding model that writes the fix | |
-| `judge`, `offline judge`, `base judge`, `loop judge` | A language model that grades saved answers after a run, never during a request. The loop judge adds one check of a person's required sentence. | judge |
+| `judge`, `offline judge`, `base judge`, `loop judge` | A language model that grades saved answers after a run, never during a request. The loop judge adds one check of a person's required sentence. | judge model |
 | `hash embeddings`, `hash mode` | A search model that matches words, not meanings; free and fast, for tests | hash search model |
 | `local embeddings`, `local model` | A small open model that finds passages with a similar meaning | bge-small search model |
 | `FastEmbed`, `ONNX` | FastEmbed is the library that runs the bge-small search model; ONNX is the file format of that model | |
@@ -118,12 +122,12 @@ each word's meaning, and today's term where it changed. Today's terms come from 
 | [ADR-0040](0040-local-mcp-proposals.md) | Offer search, account reads and ticket requests to a local MCP client, which can't approve them. | |
 | [ADR-0041](0041-remove-unused-patch-first-commands.md) | Remove loop commands that read records which were never saved. | |
 | [ADR-0042](0042-require-answer-support-to-close-paid-cases.md) | Close a paid improvement case only when the judge finds the answer supported. | |
-| [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each edit. | ADR-0044, the answer model; ADR-0048, the handoff check of a question a person judged |
+| [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person approving each prompt edit. | ADR-0044, the answer model; ADR-0048, the handoff check of a question a person judged |
 | [ADR-0044](0044-answer-with-sonnet-5-5.md) | Answer with Anthropic Sonnet 5.5, and record the answer model in every saved answer. | ADR-0045, the reading before the draw |
 | [ADR-0045](0045-hold-out-only-questions-the-judge-passes.md) | Hold out only questions the judge passes, and have a person check only the answers it fails. | |
 | [ADR-0046](0046-request-log-carries-the-evidence.md) | With the text setting on, log the passages, look-up records, citations and confidence too. Give every log line a request id, the prompt version and the answer model. | |
 | [ADR-0047](0047-review-on-a-local-page-and-save-choices-in-the-history.md) | Review the prompt loop's failures on a page served only to the person's own machine, and save each choice in the history file. | |
-| [ADR-0048](0048-score-handoffs-against-a-persons-judgment.md) | In a retest, score the handoff of a question of the 53 against a person's judgment, where one exists. | |
+| [ADR-0048](0048-score-handoffs-against-a-persons-judgment.md) | In a retest, score the handoff of a frozen 53 eval question against a person's judgment, where one exists. | |
 
 A new record starts from [the template](0000-adr-template.md) and follows
 [the writing guide](../../dev/skills/write-adr.md).

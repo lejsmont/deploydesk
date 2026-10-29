@@ -2963,3 +2963,23 @@ test that leaves the flag out.
 
 Lesson: when the repository already has a pattern for a call, a test that reads the files keeps
 every new call on it.
+
+## 2026-10-28 — The guide said what the retest checks, but not why
+
+The person asked why the retest needs the frozen 53 eval questions when the 6 held-out questions
+already catch breakage. The guide's retest section didn't say. A reader test confirmed it:
+`claude-haiku-5-5`, reading only that section, answered 1 of 5 questions. It couldn't say what a
+prompt edit changes, why the retest checks both groups, or who writes the frozen 53 answers.
+
+The rewrite says what each group catches. The judge model grades the held-out answers, so it can
+see a statement the passages don't support. Code checks score the frozen 53 eval questions with no
+model. That matters because one model has been both the judge model and the proposer model. After
+the rewrite, the same reader answered 5 of 5, in two runs. The second run still flagged three
+sentences, and those were rewritten.
+
+Every description of the prompt loop now names both groups and what each catches: the guide's
+opening, "Draw the held-out questions", the retest section, the `retest.py` docstring and the ADR
+word list. The milestone's closing task adds the same to ARCHITECTURE.
+
+Lesson: a section that lists what a step checks also says why each check is there. Without the
+why, a reader can't tell a needed check from a duplicate.

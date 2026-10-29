@@ -712,6 +712,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Steps:
     - Start the database and deploy the final image, then run `make loop-deployed` with its revision. Check readiness, a missing key rejected, the request budget still refusing, and one logged line carrying `request_id`, `prompt_version`, passage text and look-up results, with the same `request_id` in the response header. Stop the database afterwards.
     - ARCHITECTURE describes the prompt loop and the grading code as they ran in T13 — not as designed — and the module map gains `prompt_loop/`. `AGENTS.md`'s exclusion sentence then names only `improvement_loop/`.
+    - ARCHITECTURE's retest flow names the three question groups and what each one catches. The judge model grades the target questions and the 6 held-out questions, so it can see a statement the passages don't support. Code checks score the frozen 53 eval questions with no model. So they can catch a changed handoff, citation or look-up that the judge model misses. It links `docs/running.md`'s "Why two groups besides the target questions" instead of repeating it.
     - README: whether it gains a short section linking the T13 report is decided by you at close; the README carries no dates, and each figure links its report.
     ```bash
     git tag -a m9-ring7 -m "Ring 7: prompt loop, log reader, coding-agent loop parked"
@@ -720,6 +721,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] the deploy check done, the revision named, results in a dated note
     - [ ] `make check` green locally (command and result beside this box) and in CI on the tagged commit (run URL beside this box)
     - [ ] ADRs 0043–0048 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
+    - [ ] ARCHITECTURE's retest flow names the target, held-out and frozen 53 eval question groups, and what each one catches
     - [ ] tagged `m9-ring7` (by you)
     - [ ] committed
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.

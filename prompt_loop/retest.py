@@ -1,10 +1,15 @@
 """Retest one approved prompt edit: answer before and after it, then apply the agreed rule.
 
+The judge model grades the target and held-out questions, so it can see a statement that the
+passages don't support. Code checks score the frozen 53 eval questions in ``comparison_53.jsonl``,
+with no model. One model has been both the judge model and the proposer model. So a mistake in its
+prompt edit can pass its own grading, and the code checks can still catch a changed decision.
+
 ``make loop-retest`` prints the estimated cost, and calls the answer model and the judge only
 with ``CONFIRM=1``. It refuses first when the working tree has changes or another edit is applied.
 It also refuses when the edit no longer passes the edit checks, or when a person's judgments
-disagree on whether a question of the 53 needs a handoff. Where a person judged a question of the 53, its handoff check uses that
-judgment, not the answer key. It saves each retest's questions,
+disagree on whether a frozen 53 eval question needs a handoff. Where a person judged such a
+question, its handoff check uses that judgment, not the answer key. It saves each retest's questions,
 answers, verdicts and scores in one new folder under ``evals/results/loop/retests/``. The answer,
 judge and grouping commands never read that folder. It ends with a ``retested`` row in the history
 file. If an error or Ctrl+C stops it after the edit is applied, it undoes the edit and adds a
