@@ -37,6 +37,7 @@ def test_check_selects_only_named_exemptions_and_propagates_diagram_status(
         "README.md",
         "docs/ARCHITECTURE.md",
         "docs/nested/design.md",
+        "docs/adr/0049-process.md",
         "dev/skills/mermaid-c4/tests/fixtures/bad-new.mmd",
         "dev/skills/mermaid-c4/examples/good.mmd",
     }

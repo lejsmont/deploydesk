@@ -64,7 +64,7 @@ a pattern, a deliberate non-obvious tradeoff — add a short ADR in `docs/adr/`
 (NNNN-title.md). Bar: would a skeptical senior engineer raise an eyebrow? If there was no
 real alternative, skip it. Nobody rewrites a committed ADR — when a decision changes, add a
 new ADR that supersedes the old one (don't edit the original). Follow
-`dev/skills/write-adr.md` for the sections, the worked examples, and how to write them. Keep
+`dev/skills/write-adr.md` for the sections, the worked example, and how to write them. Keep
 the *why* here, not in ARCHITECTURE.md (owns structure) or LEARNINGS.md (private working
 log); link to the ADR from both.
 
@@ -247,9 +247,10 @@ Output findings as **blocker / should-fix / nit**.
   affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a
   function's docstring contract → nit (DRY: link, don't duplicate).
 - **Architecture Decision Records** — task makes a questionable architectural choice but no ADR
-  added → should-fix. An ADR whose worked examples do not cover the ordinary case, the hard
-  case, and the case the rule stops → should-fix. An ADR whose worked examples name a part of
-  the system the ADR never defines → should-fix.
+  added → should-fix. From ADR-0049 on, and for earlier ADRs with a "Before and after" section:
+  a worked example that isn't the flow the decision exists for → should-fix;
+  a missing before-and-after pair when the decision changes how a process runs → should-fix.
+  An ADR whose worked example names a part of the system the ADR never defines → should-fix.
 
 ## Skills (load on demand)
 - Tests → follow `dev/skills/write-tests.md`

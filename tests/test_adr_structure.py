@@ -1,8 +1,8 @@
-"""Check that new ADRs carry the template's sections and walk a reader through real cases.
+"""Check ADR sections, process diagrams, and numbered scenes.
 
 The section names live in `docs/adr/0000-adr-template.md`, so that file is the only place they
-are defined and the two can never drift apart. Earlier records keep the shape they were written
-with, because AGENTS.md says nobody rewrites a committed ADR.
+are defined for new records. Earlier records keep their original checks unless they include
+a before-and-after section, because AGENTS.md says nobody rewrites a committed ADR.
 """
 
 from __future__ import annotations
@@ -18,34 +18,63 @@ TEMPLATE = ADR_DIR / "0000-adr-template.md"
 ADR_NAME = re.compile(r"^(\d{4})-")
 NUMBERED_STEP = re.compile(r"^\s*\d+\. \S")
 WORKED_EXAMPLES = "Worked examples"
+BEFORE_AND_AFTER = "Before and after"
+WORKED_EXAMPLE = "Worked example"
+# why: ADRs 0031–0048 keep the sections required when they were written; the template now differs.
+LEGACY_SECTIONS = ["Context", "Decision", WORKED_EXAMPLES, "Alternatives considered", "Consequences"]
 # why: ADRs 0001-0030 were written before worked examples were required, and AGENTS.md forbids
 # rewriting a committed decision record. Raise this only alongside a new rule, never to excuse one.
 EXAMPLES_REQUIRED_FROM = 31
-# why: One example shows the rule running; three make the reader compare the cases it separates.
-# Lower this if a later decision has fewer real cases, rather than exempting files one at a time.
+# why: ADR-0049 starts the one-case format; earlier records can adopt it through an explicit section.
+NEW_FORMAT_FROM = 49
+# why: The earlier rule requires the ordinary case, the hard case, and the case the rule stops.
 MIN_WORKED_EXAMPLES = 3
 # why: Fewer steps than this restates the decision instead of walking through it.
 MIN_STEPS_PER_EXAMPLE = 3
+# why: The new rule limits a scene to eight steps so it remains one flow a reader can follow.
+MAX_STEPS_PER_EXAMPLE = 8
 
 
-def _prose_lines(text: str) -> list[str]:
-    """Return the lines outside fenced code blocks.
+def _markdown_blocks(text: str) -> list[tuple[str | None, str]]:
+    """Split Markdown into prose and fenced blocks, retaining their original lines.
 
     Args:
         text: Markdown source.
 
     Returns:
-        Every line that is not a fence and not inside one.
+        Pairs of language and text; None marks prose, and an empty language marks plain code.
     """
+    blocks: list[tuple[str | None, str]] = []
     lines: list[str] = []
-    in_fence = False
+    fence: str | None = None
+    language: str | None = None
     for line in text.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence is None and marker:
+            blocks.append((None, "\n".join(lines)))
+            lines = [line]
+            fence, language = marker.groups()
+            language = language.strip()
+        else:
             lines.append(line)
-    return lines
+            if fence and re.fullmatch(rf" {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}\s*", line):
+                blocks.append((language, "\n".join(lines)))
+                lines = []
+                fence = language = None
+    blocks.append((language, "\n".join(lines)))
+    return blocks
+
+
+def _prose_lines(text: str) -> list[str]:
+    """Return prose lines from Markdown, excluding fences and their contents."""
+    return [line for language, body in _markdown_blocks(text) if language is None
+            for line in body.splitlines()]
+
+
+def _mermaid_blocks(text: str) -> list[str]:
+    """Return Mermaid source from fenced blocks, excluding quoted fences inside other code."""
+    return ["\n".join(body.splitlines()[1:-1])
+            for language, body in _markdown_blocks(text) if language == "mermaid"]
 
 
 def _headings(text: str, level: int) -> list[str]:
@@ -78,12 +107,17 @@ def _section(text: str, title: str) -> str:
     """
     body: list[str] = []
     collecting = False
-    for line in _prose_lines(text):
-        if line.startswith("## "):
-            collecting = line[3:].strip() == title
+    for language, block in _markdown_blocks(text):
+        if language is not None:
+            if collecting:
+                body.append(block)
             continue
-        if collecting:
-            body.append(line)
+        for line in block.splitlines():
+            if line.startswith("## "):
+                collecting = line[3:].strip() == title
+                continue
+            if collecting:
+                body.append(line)
     return "\n".join(body)
 
 
@@ -131,15 +165,87 @@ def _required_sections() -> list[str]:
     return _headings(TEMPLATE.read_text(encoding="utf-8"), 2)
 
 
+def _uses_new_format(number: int, text: str) -> bool:
+    """Select the new format by ADR number or an explicit before-and-after section."""
+    return number >= NEW_FORMAT_FROM or BEFORE_AND_AFTER in _headings(text, 2)
+
+
 def _checked_adrs() -> list[Path]:
-    """Return the ADR files this rule applies to, newest rule first, template excluded."""
+    """Return records covered by either format, excluding the template and older untouched ADRs."""
 
     checked = []
     for path in sorted(ADR_DIR.glob("[0-9]*.md")):
         number = ADR_NAME.match(path.name)
-        if number and int(number.group(1)) >= EXAMPLES_REQUIRED_FROM:
+        if number and int(number.group(1)) > 0 and (
+            int(number.group(1)) >= EXAMPLES_REQUIRED_FROM
+            or _uses_new_format(int(number.group(1)), path.read_text(encoding="utf-8"))
+        ):
             checked.append(path)
     return checked
+
+
+def _header_errors(text: str) -> list[str]:
+    """Require Status and Date before the sections, with no Ring line in that header."""
+    header = "\n".join(_prose_lines(text)).split("\n## ", 1)[0]
+    errors = [f"header needs {name}" for name in ("Status", "Date")
+              if not re.search(rf"(?m)^\s*(?:-\s+)?(?:\*\*)?{name}:(?:\*\*)?\s*\S", header)]
+    if re.search(r"(?mi)^\s*(?:-\s+)?(?:\*\*)?Ring:(?:\*\*)?", header):
+        errors.append("header has a Ring line")
+    return errors
+
+
+def _before_after_errors(text: str) -> list[str]:
+    """Require a pair of process diagrams or one explanation of why the steps stay the same."""
+    diagrams = _mermaid_blocks(text)
+    prose = [line.strip() for line in _prose_lines(text)]
+    paragraphs = re.split(r"\n\s*\n", "\n".join(prose).strip())
+    if len(diagrams) == 2 and not any(line.startswith("No diagram:") for line in prose):
+        return []
+    if not diagrams and len(paragraphs) == 1 and re.match(r"^No diagram:\s*\S", paragraphs[0]):
+        return []
+    return ["Before and after needs exactly two Mermaid blocks or one No diagram: explanation"]
+
+
+def _worked_example_errors(text: str) -> list[str]:
+    """Require one named scene, three to eight steps, one sequence diagram, and its test."""
+    errors = []
+    cases = _headings(text, 3)
+    if len(cases) != 1:
+        errors.append("Worked example needs exactly one ### case")
+    steps = _steps_per_example(text)
+    for case, count in steps.items():
+        if not MIN_STEPS_PER_EXAMPLE <= count <= MAX_STEPS_PER_EXAMPLE:
+            errors.append(f"'{case}' needs 3 to 8 numbered steps")
+    diagrams = _mermaid_blocks(text)
+    if len(diagrams) != 1 or not re.search(r"(?m)^\s*sequenceDiagram\s*$", diagrams[0]):
+        errors.append("Worked example needs exactly one Mermaid sequence diagram")
+    prose = _prose_lines(text)
+    test_lines = [index for index, line in enumerate(prose) if re.match(r"^Test:\s*\S", line)]
+    step_lines = [index for index, line in enumerate(prose) if NUMBERED_STEP.match(line)]
+    case_lines = [index for index, line in enumerate(prose) if line.startswith("### ")]
+    if not test_lines or not step_lines or not case_lines or not any(
+        index > max(step_lines[-1], case_lines[-1]) for index in test_lines
+    ):
+        errors.append("Worked example needs a Test: line after its numbered scene")
+    return errors
+
+
+def _adr_errors(number: int, text: str) -> list[str]:
+    """Check one record using the new format or the preserved earlier format."""
+    new_format = _uses_new_format(number, text)
+    required = _required_sections() if new_format else LEGACY_SECTIONS
+    missing = _missing_section(_headings(text, 2), required)
+    errors = [f"missing or out of order: {missing}"] if missing else []
+    if new_format:
+        return (errors + _header_errors(text)
+                + _before_after_errors(_section(text, BEFORE_AND_AFTER))
+                + _worked_example_errors(_section(text, WORKED_EXAMPLE)))
+    examples = _steps_per_example(_section(text, WORKED_EXAMPLES))
+    if len(examples) < MIN_WORKED_EXAMPLES:
+        errors.append(f"needs at least {MIN_WORKED_EXAMPLES} worked examples")
+    errors.extend(f"'{case}' needs at least {MIN_STEPS_PER_EXAMPLE} numbered steps"
+                  for case, count in examples.items() if count < MIN_STEPS_PER_EXAMPLE)
+    return errors
 
 
 @pytest.mark.parametrize(
@@ -182,39 +288,194 @@ def test_section_check_requires_template_order_and_allows_extras(
     assert _missing_section(headings, ["Context", "Decision", "Worked examples"]) == expected
 
 
-def test_template_still_requires_worked_examples() -> None:
-    """Check that a reworded template cannot quietly switch this gate off."""
-
-    assert WORKED_EXAMPLES in _required_sections(), (
-        f"{TEMPLATE.name} no longer has a '{WORKED_EXAMPLES}' section for this test to require"
-    )
-    assert _checked_adrs(), f"no ADR is numbered {EXAMPLES_REQUIRED_FROM} or higher to check"
-
-
-def test_new_adrs_use_the_template_sections_in_order() -> None:
-    """Check that every ADR written after this rule keeps the template's sections."""
-
-    required = _required_sections()
-    failures = [
-        f"{path.name}: missing or out of order: {missing}"
-        for path in _checked_adrs()
-        if (missing := _missing_section(_headings(path.read_text(encoding="utf-8"), 2), required))
+def test_template_keeps_new_sections_and_header_without_requiring_a_new_adr() -> None:
+    """Keep the template checks active even before ADR-0049 exists."""
+    assert _required_sections() == [
+        "Context", "Decision", BEFORE_AND_AFTER, WORKED_EXAMPLE,
+        "Alternatives considered", "Consequences",
     ]
-    assert not failures, "\n".join(failures)
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert not _header_errors(template)
+    assert not _mermaid_blocks(template), "template diagrams must stay prose placeholders"
 
 
-def test_new_adrs_walk_through_at_least_three_cases() -> None:
-    """Check that each new ADR shows its rule running, not only stating it."""
+@pytest.mark.parametrize(
+    ("number", "text", "expected"),
+    [
+        (30, "## Worked examples", False),
+        (31, "## Worked examples", False),
+        (48, "## Worked examples", False),
+        (49, "## Context", True),
+        (50, "## Context", True),
+        (1, "## Before and after", True),
+        (48, "## Before and after", True),
+        (48, "```text\n## Before and after\n```", False),
+    ],
+)
+def test_format_selection_uses_number_or_real_section(number: int, text: str, expected: bool) -> None:
+    """Use the new checks for later numbers and earlier records that adopt the new section."""
+    assert _uses_new_format(number, text) is expected
 
-    failures: list[str] = []
-    for path in _checked_adrs():
-        examples = _section(path.read_text(encoding="utf-8"), WORKED_EXAMPLES)
-        steps = _steps_per_example(examples)
-        if len(steps) < MIN_WORKED_EXAMPLES:
-            failures.append(f"{path.name}: {len(steps)} worked examples, needs {MIN_WORKED_EXAMPLES}")
-        failures.extend(
-            f"{path.name}: '{case}' has {count} numbered steps, needs {MIN_STEPS_PER_EXAMPLE}"
-            for case, count in steps.items()
-            if count < MIN_STEPS_PER_EXAMPLE
-        )
+
+def test_record_selection_includes_earlier_adopters_and_excludes_template(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Discover records by content as well as number, even with no ADR numbered 49 yet."""
+    texts = {
+        "0000-adr-template.md": "## Before and after",
+        "0001-unchanged.md": "## Context",
+        "0002-adopted.md": "## Before and after",
+        "0030-unchanged.md": "## Context",
+        "0031-original.md": "## Worked examples",
+        "0048-original.md": "## Worked examples",
+    }
+    for name, text in texts.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    monkeypatch.setattr("tests.test_adr_structure.ADR_DIR", tmp_path)
+    assert [path.name for path in _checked_adrs()] == [
+        "0002-adopted.md", "0031-original.md", "0048-original.md",
+    ]
+    (tmp_path / "0049-new.md").write_text("## Context", encoding="utf-8")
+    assert _checked_adrs()[-1].name == "0049-new.md"
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("- **Status:** Accepted\n- **Date:** 2026-10-30", []),
+        ("Status: Accepted\nDate: 2026-10-30", []),
+        ("- **Date:** 2026-10-30", ["header needs Status"]),
+        ("- **Status:** Accepted", ["header needs Date"]),
+        ("Status: Accepted\nDate: 2026-10-30\nRing: 7", ["header has a Ring line"]),
+        ("Status: Accepted\nDate: 2026-10-30\n- **Ring:** 7", ["header has a Ring line"]),
+        ("Status: Accepted\nDate: 2026-10-30\n## Context\nRing: historic", []),
+        ("## Context\nStatus: Accepted\nDate: 2026-10-30", ["header needs Status", "header needs Date"]),
+    ],
+)
+def test_new_header_checks_status_date_and_ring(header: str, expected: list[str]) -> None:
+    """Require the new metadata in the header without treating prose as metadata."""
+    assert _header_errors("# ADR\n" + header) == expected
+
+
+@pytest.mark.parametrize(
+    ("body", "valid"),
+    [
+        ("```mermaid\nflowchart LR\n```\n```mermaid\nflowchart LR\n```\nThe writer now saves the choice.", True),
+        ("~~~mermaid\nflowchart LR\n~~~\n~~~mermaid\nflowchart LR\n~~~", True),
+        ("No diagram: Only the name changes; the steps stay the same.", True),
+        ("No diagram: Only the name changes;\nthe steps stay the same.", True),
+        ("", False),
+        ("No diagram:", False),
+        ("The steps stay the same.", False),
+        ("No diagram: The name changes.\n\nAnother line.", False),
+        ("```mermaid\nflowchart LR\n```", False),
+        ("```mermaid\nflowchart LR\n```\n" * 3, False),
+        ("No diagram: The name changes.\n```mermaid\nflowchart LR\n```", False),
+        ("No diagram: The name changes.\n```mermaid\nflowchart LR\n```\n" * 2, False),
+        ("```text\nNo diagram: Hidden in code.\n```", False),
+        ("````text\n```mermaid\nflowchart LR\n```\n````", False),
+    ],
+)
+def test_before_after_requires_pair_or_explanation(body: str, valid: bool) -> None:
+    """Reject incomplete pairs and missing explanations, while counting only Mermaid fences."""
+    assert (not _before_after_errors(body)) is valid
+
+
+def _scene(step_count: int = 6) -> str:
+    """Build a stand-in scene so tests can change one required part at a time."""
+    steps = "\n".join(f"{index}. The writer saves the choice." for index in range(1, step_count + 1))
+    return (
+        "### A writer saves a choice\nThis case shows why the record exists.\n"
+        "```mermaid\nsequenceDiagram\nparticipant Writer\n"
+        "Writer->>Writer: Save the choice\n```\n"
+        f"{steps}\nTest: `tests/test_record.py::test_save`\n"
+    )
+
+
+@pytest.mark.parametrize("step_count", [3, 6, 8])
+def test_worked_example_accepts_allowed_step_counts(step_count: int) -> None:
+    """Accept the shortest, usual, and longest allowed scenes."""
+    assert not _worked_example_errors(_scene(step_count))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("### A writer saves a choice", "A writer saves a choice", "exactly one ### case"),
+        ("### A writer saves a choice", "### A choice\n### A choice", "exactly one ### case"),
+        ("### A writer saves a choice", "### A choice\n### Another choice", "exactly one ### case"),
+        ("sequenceDiagram", "flowchart LR", "exactly one Mermaid sequence diagram"),
+        ("```mermaid", "```text", "exactly one Mermaid sequence diagram"),
+        ("```mermaid\n", "```mermaid\nsequenceDiagram\n```\n```mermaid\n", "exactly one Mermaid sequence diagram"),
+        ("Test: `tests/test_record.py::test_save`", "Test:", "Test: line"),
+        ("Test: `tests/test_record.py::test_save`", "Tests: other", "Test: line"),
+        ("Test: `tests/test_record.py::test_save`", "```\nTest: hidden\n```", "Test: line"),
+    ],
+)
+def test_worked_example_reports_each_missing_part(old: str, new: str, expected: str) -> None:
+    """Changing one required part of a valid scene must report that part."""
+    errors = _worked_example_errors(_scene().replace(old, new))
+    assert any(expected in error for error in errors), errors
+
+
+@pytest.mark.parametrize("step_count", [0, 2, 9])
+def test_worked_example_rejects_outside_step_counts(step_count: int) -> None:
+    """Reject a missing scene or a scene outside the allowed range."""
+    assert any("3 to 8" in error for error in _worked_example_errors(_scene(step_count)))
+
+
+def test_worked_example_test_line_follows_scene() -> None:
+    """A test named before the scene does not satisfy the final Test: line."""
+    body = "Test: `tests/test_record.py::test_save`\n" + _scene().split("Test:")[0]
+    assert any("Test: line" in error for error in _worked_example_errors(body))
+
+
+def test_section_keeps_diagrams_and_ignores_headings_inside_code() -> None:
+    """Keep a section's code for diagram checks without treating code headings as real sections."""
+    text = "## Before and after\n```mermaid\n## Not a heading\n```\n## Decision\nOther prose"
+    assert _section(text, BEFORE_AND_AFTER) == "```mermaid\n## Not a heading\n```"
+    assert _headings(text, 2) == [BEFORE_AND_AFTER, "Decision"]
+
+
+@pytest.mark.parametrize("number", [1, 31, 48, 49, 50])
+def test_new_format_checks_complete_record_and_section_order(number: int) -> None:
+    """Apply all new checks to later records and earlier records with the new section."""
+    bodies = {BEFORE_AND_AFTER: "No diagram: Only the name changes.", WORKED_EXAMPLE: _scene()}
+    text = "# ADR\nStatus: Accepted\nDate: 2026-10-30\n" + "\n".join(
+        f"## {section}\n{bodies.get(section, 'Prose.')}" for section in _required_sections()
+    )
+    assert not _adr_errors(number, text)
+    for section in _required_sections():
+        if number < NEW_FORMAT_FROM and section == BEFORE_AND_AFTER:
+            # why: Removing the opt-in section from an earlier record selects its original checks.
+            continue
+        assert any("missing or out of order" in error
+                   for error in _adr_errors(number, text.replace(f"## {section}\n", "")))
+    reversed_text = text.replace("## Context\nProse.\n## Decision", "## Decision\nProse.\n## Context")
+    assert any("missing or out of order" in error for error in _adr_errors(number, reversed_text))
+    assert any("Ring line" in error for error in _adr_errors(number, text.replace("# ADR", "# ADR\nRing: 7")))
+    assert any("two Mermaid" in error for error in _adr_errors(number, text.replace("No diagram:", "Missing:")))
+    assert any("sequence diagram" in error for error in _adr_errors(number, text.replace("sequenceDiagram", "flowchart LR")))
+
+
+@pytest.mark.parametrize("number", [31, 48])
+def test_earlier_format_keeps_its_sections_and_three_scenes(number: int) -> None:
+    """Keep old records independent of the changed template, including their original header."""
+    examples = "\n".join(f"### Case {index}\n1. Start\n2. Save\n3. Show" for index in range(3))
+    text = "# ADR\nRing: 7\n" + "\n".join(
+        f"## {section}\n{examples if section == WORKED_EXAMPLES else 'Prose.'}"
+        for section in LEGACY_SECTIONS
+    )
+    assert not _adr_errors(number, text)
+    assert "needs at least 3 worked examples" in _adr_errors(number, text.replace("### Case 2", "Case 2"))
+    assert any("numbered steps" in error for error in _adr_errors(number, text.replace("3. Show", "Show")))
+    for section in LEGACY_SECTIONS:
+        assert any("missing or out of order" in error
+                   for error in _adr_errors(number, text.replace(f"## {section}\n", "")))
+
+
+def test_adrs_follow_their_required_format() -> None:
+    """Report file names and missing requirements across both generations of ADRs."""
+    failures = [f"{path.name}: {error}" for path in _checked_adrs()
+                for error in _adr_errors(int(path.name[:4]), path.read_text(encoding="utf-8"))]
     assert not failures, "\n".join(failures)

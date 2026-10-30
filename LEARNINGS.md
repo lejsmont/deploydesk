@@ -2983,3 +2983,18 @@ word list. The milestone's closing task adds the same to ARCHITECTURE.
 
 Lesson: a section that lists what a step checks also says why each check is there. Without the
 why, a reader can't tell a needed check from a duplicate.
+
+## 2026-10-30 — Keep older ADR checks when the template changes
+
+From ADR-0049 on, records show the process before and after a decision, then one worked example
+with its own sequence diagram. Earlier records can use this format by including a
+"Before and after" section. ADRs 0031–0048 otherwise keep their original sections and three
+worked examples.
+
+The section check used to read only the current template. Changing it would have applied the
+new format to committed records. The test now keeps the earlier section list in a constant and
+selects the format by number or section. A separate template check runs even before ADR-0049
+exists. The diagram-target test also names an ADR path to check that Make selects it.
+
+Lesson: when a template changes, test its new requirements before anyone uses it, and keep the
+checks that still apply to older records.

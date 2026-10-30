@@ -7,7 +7,6 @@
 
 - **Status:** Accepted | Superseded by ADR-XXXX | Deprecated
 - **Date:** YYYY-MM-DD
-- **Ring:** <ring where decided>
 
 ## Context
 <The problem and the forces at play: constraints, requirements, what makes this choice
@@ -16,29 +15,40 @@ situation without reading code.>
 
 ## Decision
 <The rule in one sentence, stated plainly and actively — "We use X." Then, as labelled parts or
-lists: what stays the same, edge cases and safeguards, and what it records.>
+lists: what stays the same, edge cases and safeguards, and what it records.
+Other cases, including the one that made the choice hard and the one the rule stops,
+get one line each under edge cases, with their test.>
 
-## Worked examples
-<At least three: the ordinary case, the case that made the choice hard, and the case where the
-rule stops something. Numbers come from a test that passes. `dev/skills/write-adr.md` says how
-to write them; `tests/test_adr_structure.py` checks that they are here.>
+## Before and after
+<If the decision changes steps, their order, who does them, or what gets stored or shown,
+insert two Mermaid diagrams: the process before the decision, then after it.
+Draw the same process, with the same names and direction, in both diagrams.
+Give changed parts the focus class in both; everything else keeps its usual class.
+Follow dev/skills/mermaid-c4/SKILL.md for every diagram.
+After the pair, write one plain sentence saying what changed.
+If no process changes, replace this placeholder with one line starting "No diagram:" that
+explains why the steps stay the same.>
 
-### <The ordinary case, named in plain words>
-1. <What starts, and the state it starts in - a clock reading, a count, a setting.>
-2. <What happens next, and what changed.>
-3. <What the reader could observe: the answer, the logged record, the exit code.>
-Test: `tests/<file>.py::<test name>`
+## Worked example
+<Show exactly one case: the flow the decision exists for.
+Use the scene rules in dev/skills/write-adr.md; numbers come from a test that passes.>
 
-### <The case that made this choice hard>
-1. <The step where the obvious option would have gone wrong.>
-2. <What this decision does instead.>
-3. <What the reader could observe.>
-Test: `tests/<file>.py::<test name>`
+### <The flow the decision exists for, named in plain words>
+<One sentence saying why this is the case to show.>
 
-### <The case where the rule stops something>
-1. <The input or setting that trips it.>
-2. <What the rule refuses, and when.>
-3. <What the reader sees instead of the ordinary result.>
+<Insert one Mermaid sequence diagram, separate from the before-and-after pair.
+Its participants and messages use the same names as the numbered steps below.
+Follow dev/skills/mermaid-c4/SKILL.md.>
+
+<Write 3 to 8 numbered steps, about six.>
+
+1. <Who starts the flow, and the state it starts in: a clock reading, a count, a setting.>
+2. <Who acts next, and what changes.>
+3. <What that action stores or shows.>
+4. <Who reads that result, and what they do with it.>
+5. <What changes before the flow ends.>
+6. <What the reader could observe: the answer, the logged record, the exit code.>
+
 Test: `tests/<file>.py::<test name>`
 
 ## Alternatives considered
