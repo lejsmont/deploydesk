@@ -213,7 +213,7 @@ curl --fail --request POST http://localhost:8000/query \
 ```
 
 If the health check fails with `503`, run `curl http://localhost:8000/health` without `--fail`,
-to read the reason. If the reason mentions "embedding mode", the index came from a load with the
+to read the reason. If the reason mentions "embedding dimension mismatch", the index came from a load with the
 other search mode (`EMBEDDINGS`). Load the documents again, with the value that the server uses.
 
 This option can answer questions. It can't handle a question that asks DeployDesk to *change*
@@ -424,10 +424,10 @@ curl --fail --request POST http://localhost:8080/query \
 ```
 
 If the health check fails with `503`, run `curl http://localhost:8080/health` without `--fail`,
-to read the reason. If the reason mentions "embedding mode", check that `.env` sets
+to read the reason. If the reason mentions "embedding dimension mismatch", check that `.env` sets
 `EMBEDDINGS=local`. The image's built-in index uses the bge-small search model, so the container must
-use it too. Then start the container again. For the Postgres variant below, load the documents
-into Postgres again with `EMBEDDINGS=local`.
+use it too. Then start the container again. For the Postgres variant below, if the reason mentions
+"embedding mode", load the documents into Postgres again with `EMBEDDINGS=local`.
 
 ### Using Docker with Postgres instead
 
