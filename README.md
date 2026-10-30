@@ -3,18 +3,24 @@
 A company that sells software by subscription gets the same billing questions every day.
 *Can I get a refund?* *What happens to my bill if I remove five users?* *Why was I charged
 twice?* The company's support agents answer these questions. For each one, a support agent finds
-the right policy and looks up the customer's account. Then they answer without promising something that the policy
-does not allow.
+the right policy and looks up the customer's account. Then they answer without promising
+anything that the policy doesn't allow.
 
-This costs the support team in two ways. Every question takes someone's time, even when the
-policy already answers it. And a wrong answer costs more than a slow one. If DeployDesk promises a
-refund against the policy, the company must pay it anyway, or take it back from an unhappy customer.
+This costs the support team in two ways:
 
-DeployDesk is an AI agent for that support team. It is a program that uses a language model, the
-kind of AI behind chat assistants, to write its answers. A support agent gives DeployDesk a
-customer's question. DeployDesk then works through the six steps below, but it does step 6
-first: it checks whether the question asks it to change something. Step 4 is optional and off by
-default.
+- Every question takes someone's time, even when a policy already answers it.
+- A wrong answer costs more than a slow one. If an answer promises a refund that the policy
+  doesn't allow, the company must pay it anyway, or take it back from an unhappy customer.
+
+DeployDesk is a program that helps that support team answer billing questions. It uses a language
+model, the kind of AI behind chat assistants, to write its answers. Two people work with it:
+
+- A **support agent** gives DeployDesk a customer's question, and gets back an answer.
+- A **billing specialist** answers the questions that DeployDesk hands off. To **hand off** a
+  question, DeployDesk says that a billing specialist must answer it, and why. The billing
+  specialist also decides on each ticket request, described in step 1.
+
+DeployDesk works through the six steps below, in order. Step 5 is optional and off by default.
 
 ```mermaid
 ---
@@ -26,14 +32,14 @@ flowchart LR
 
   support(["<b>Support agent</b><br><i>[Person]</i><br>Asks a customer's<br>billing question."])
   subgraph desk ["DeployDesk"]
-    propose["<b>6. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
-    lookup["<b>1. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
-    draft["<b>2. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
-    check["<b>3. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited passage was found."]
-    review["<b>4. Review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
-    handoff["<b>5. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
+    propose["<b>1. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
+    lookup["<b>2. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
+    draft["<b>3. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
+    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited passage was found."]
+    review["<b>5. Answer review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
+    handoff["<b>6. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
   end
-  provider[["<b>Model provider</b><br><i>[External system]</i><br>Writes drafts and, if<br>switched on, reviews them."]]
+  provider[["<b>Model provider</b><br><i>[External system]</i><br>Writes drafts and, with<br>answer review on,<br>reads them."]]
   reply(["<b>Cited answer</b><br><i>[Back to the support agent]</i>"])
   specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Answers handed-off questions.<br>Approves or rejects<br>ticket requests."])
   ticket[("<b>Ticket</b><br><i>[Created on approval]</i>")]
@@ -45,8 +51,8 @@ flowchart LR
   draft -- "Draft answer" --> check
   check -- "Checked answer" --> review
   check -- "Needs a person" --> handoff
-  review -- "Asks for a review" --> provider
-  review -- "Accepted, or<br>review off" --> reply
+  review -- "Asks for an<br>answer review" --> provider
+  review -- "Accepted, or<br>answer review off" --> reply
   handoff -- "Question<br>and reason" --> specialist
   propose -- "Ticket request" --> specialist
   specialist -- "Approves" --> ticket
@@ -64,44 +70,63 @@ flowchart LR
   style desk fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-1. **Look up.** DeployDesk searches the policy documents. If the question gives a customer's id
-   and asks about the account, it can also read that subscription. If it gives an invoice's id
-   and asks about the invoice, it can read that invoice. Both account tools can only read.
-2. **Draft.** A language model writes an answer from the question and what DeployDesk found.
-   The answer names its sources, unless it hands the question to a person (step 5).
-3. **Check.** Code checks the draft's format, and that every source it cites is one that
-   DeployDesk found. It doesn't check whether the cited wording supports each claim. If evidence
-   is missing, DeployDesk looks again, or declines to answer.
-4. **Review (optional).** If answer review is on, a second language model reads the
-   checked answer before it goes out. It can accept the answer, ask for one revision, or ask for
-   more evidence. After a second request, DeployDesk declines instead of revising again. If DeployDesk
-   can't reach that model, or can't use its reply, the checked answer goes out without review.
-   It is off by default; [What the numbers taught me](#what-the-numbers-taught-me) explains why.
-5. **Hand off.** Some questions need a person: they are outside billing, need legal or tax
-   advice, or an account look-up failed. Then DeployDesk says that a billing specialist must
-   answer, and why. The answer model decides most handoffs, and it sometimes misses one.
-6. **Propose.** Before step 1, DeployDesk checks the question's wording for a request for a
-   change, such as "please issue a refund". If it recognizes one, it saves a ticket request and
-   hands off, with no search or model call. It changes nothing itself.
+1. **Propose.** DeployDesk first checks the question's wording for a request to change
+   something, such as "please issue a refund". If it recognizes one, it saves a **ticket
+   request**: a request to create a ticket, kept until a billing specialist approves or rejects
+   it. Then it hands off the question and stops. It makes no search and no model call, and it
+   changes nothing itself. Most other questions go on to step 2. A few stop here, and DeployDesk hands
+   them off: a blank question, for example, or a request for a tool it doesn't
+   have.
+2. **Look up.** DeployDesk searches the policy documents. If the question gives a customer's id
+   and asks about the account, DeployDesk can also read that customer's subscription. If the
+   question gives an invoice's id and asks about the invoice, DeployDesk can read that invoice.
+   Both of these account tools can only read.
+3. **Draft.** The **answer model**, a language model, writes an answer from the question and
+   what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
+4. **Check.** Code checks the draft's format. It also checks that every source the draft cites
+   is one that DeployDesk found. It doesn't check whether the cited wording supports each claim.
+   If evidence is missing, DeployDesk searches again. When its limits allow no more tries, it
+   **declines** instead: it says that it found no evidence to answer from.
+5. **Answer review (optional).** If **answer review** is on, a second language model, the
+   **answer-review model**, reads the checked answer before it goes out. That model can accept
+   the answer, ask for one revision, or ask for more evidence.
+   - The answer-review model reads a question's answer at most
+     twice. If it doesn't accept the second one, DeployDesk declines instead of
+     revising again.
+   - If DeployDesk can't reach the answer-review model, or can't use its reply, the checked answer
+     goes out without answer review.
+   - Answer review is off by default. [What the numbers taught me](#what-the-numbers-taught-me)
+     explains why.
+6. **Hand off.** Some questions need a person. They are outside billing, or need legal or tax
+   advice, or an account look-up failed. For these, DeployDesk hands off the question and says
+   why. The answer model decides most handoffs, and it sometimes misses one.
 
-The diagram leaves out a second search and a decline;
+The diagram leaves out the second search and the decline.
 [How DeployDesk decides what to do](#how-deploydesk-decides-what-to-do) shows them.
 
-DeployDesk never changes anything without a person. The only action it can take is to create a
-ticket, and only after a billing specialist approves the ticket request. The application saves
-every ticket request, approval and rejection in a history. The application has no way to change
-or delete that history.
+DeployDesk never changes anything without a person:
+
+- The only action it can take is to create a ticket.
+- It creates a ticket only after a billing specialist approves the ticket request.
+- The application saves every ticket request, approval and rejection in a history. The
+  application has no way to change or delete that history.
 
 The company, its policies and its customers are all made up. No real customer data is in this
-repository. To see how the parts fit together, start with the
+repository.
+
+To see how the parts fit together, start with the
 [system diagram](docs/ARCHITECTURE.md#system-context--c4-level-1). If you don't write code,
 [DeployDesk in brief](docs/discovery-brief.md) covers the problem, the limits, the cost and a
 rollout plan, with no code.
 
 ## Try it in three commands
 
-**You need:** Python 3.12 or newer, and Git. For these three commands, you don't need an API key,
-Docker (a tool that packages and runs programs) or a database, and nothing costs money.
+These commands install DeployDesk, load its policy documents, and ask it one question.
+DeployDesk answers that question without a language model, so the commands need no key and cost
+nothing.
+
+**You need:** Python 3.12 or newer, and Git. You don't need an API key, a database, or Docker (a
+tool that packages and runs programs).
 
 First, get the code and make a Python environment for it:
 
@@ -123,6 +148,14 @@ python3 -m src.ingest
 python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
 ```
 
+Command 2 builds the search index. The index holds the policy documents, split into short parts
+called **chunks**, so that DeployDesk can search them. A search returns chunks, not whole
+documents.
+
+Command 3 uses `--baseline`, which answers with the **offline fallback**. The offline fallback
+copies sentences from the chunks it finds, with no language model. It is not how DeployDesk
+normally answers.
+
 The last command prints this:
 
 ```text
@@ -137,18 +170,25 @@ Citations:
 Trace: retrieved=[refunds-policy.md::chunk-0, cancellation.md::chunk-0, cancellation.md::chunk-2, customer-escalation-note.md::chunk-1, refunds-policy.md::chunk-2, plans-and-pricing.md::chunk-1, cancellation.md::chunk-1, customer-escalation-note.md::chunk-0] tools=[none] iterations=0 decision=answered deficiency=none confidence=0.60
 ```
 
-- The paragraph is the answer.
-- **Citations** name the documents that the answer came from, and the chunk of each. A chunk is
-  one part of a document. The search returns chunks, not whole documents.
-- **Trace** shows what DeployDesk did. The search returned eight chunks. DeployDesk used no
-  account tool, because the question is about the policy, not about one customer. Its decision
-  was `answered`, so it did not hand off the question.
-- `iterations` counts the searches and look-ups that the answer steps ran; the offline answer
-  skips those steps, so it shows 0. `deficiency` names missing evidence when DeployDesk declines.
-  `confidence` is a score from 0 to 1, not a measured probability. Here it comes mostly from how
-  many of the question's words the best chunk shares.
-- The search index holds the policy documents, split into chunks, so that DeployDesk can search
-  them.
+Here is what each part means:
+
+- **The two `INFO` lines** are log messages. The first says the search finished, and the second
+  says the offline fallback finished its answer.
+- **The paragraph** is the answer.
+- **Citations** name the documents that the answer came from, and the chunk of each. Each line
+  gives the document's name, then `#`, then the chunk's id.
+- **Trace** shows what DeployDesk did:
+  - `retrieved` lists the eight chunks that the search returned.
+  - `tools=[none]` means DeployDesk read no account. The question is about the policy, not about
+    one customer.
+  - `iterations` counts the searches and account look-ups that the answer steps ran. The offline
+    fallback skips those steps and runs one search of its own, so it shows 0.
+  - `decision=answered` means DeployDesk answered, and didn't hand off the question.
+  - `deficiency` names what was missing when DeployDesk declines: evidence for
+    the answer, evidence for one part of it, or time before the request's
+    deadline. Here it is `none`.
+  - `confidence` is a score from 0 to 1, not a measured probability. Here it comes mostly from how
+    many of the question's words the best chunk shares.
 
 ## Use it from Claude Code or another AI tool
 
