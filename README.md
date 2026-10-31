@@ -192,33 +192,43 @@ Here is what each part means:
 
 ## Use it from Claude Code or another AI tool
 
-DeployDesk can also run as an MCP server. MCP, the Model Context Protocol, is a standard way for
-AI tools to use other programs. Another AI tool on your machine, such as Claude Code or Codex,
-can then use DeployDesk's four tools:
+If you already work in an AI tool such as Claude Code or Codex, it can use DeployDesk's tools
+directly. It does this through MCP, the Model Context Protocol: a standard way for AI tools to use
+other programs. DeployDesk runs as an **MCP server**, a program that offers tools through MCP. The
+AI tool starts the server on your machine, and the server opens no network port.
 
-- `document_search` searches the policy documents.
+The server offers four tools:
+
+- `document_search` returns the chunks of policy text that best match a question, at most four.
 - `get_subscription` and `get_invoice` read the made-up account records.
 - `ticket_create` saves a ticket request.
 
-Nothing that goes through MCP can approve a ticket request or run an action. That still needs a
-billing specialist.
+The server doesn't answer questions. The AI tool writes its own answer, with its own language
+model. DeployDesk doesn't check that answer. It also doesn't decide whether the question needs a
+billing specialist, as it does when it answers a question itself. The server makes no
+language-model call, so it needs no API key.
 
-With Claude Code, run these after the three commands above:
+None of the four tools can approve a ticket request, so nothing that comes through MCP creates a
+ticket. A billing specialist still approves or rejects each ticket request.
+
+You need Claude Code, and the three commands above. Command 1 already installed the MCP library.
+From the `deploydesk` folder, run:
 
 ```bash
-# Install DeployDesk again, now with the MCP library
-python3 -m pip install -e ".[dev,mcp]"
 # Add DeployDesk's MCP server to Claude Code, for this folder only
 claude mcp add deploydesk -- "$PWD/.venv/bin/python" -m deploydesk.mcp_server
 # Check that Claude Code can start it; its line should end with "Connected"
 claude mcp list
 ```
 
-Then start `claude` in this folder. Ask it, for example: *Use the deploydesk tools to find the
-refund window for an annual subscription renewal.* Without a database, `ticket_create` reports
-that ticket requests are unavailable; the other three tools work.
+Then start `claude` in the same folder, and ask, for example: *Use the deploydesk tools to find
+the refund window for an annual subscription renewal.*
+
+Without a database, `ticket_create` fails with the error `proposals_unavailable`. The other three
+tools still work.
 [Option 5 of the running guide](docs/running.md#option-5--connect-a-local-mcp-client) adds the
-database, and covers Codex and other MCP clients.
+database, and covers Codex and other MCP clients. To remove the server from Claude Code, run
+`claude mcp remove deploydesk -s local`.
 
 ## How well it works
 
