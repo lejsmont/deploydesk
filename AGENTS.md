@@ -173,7 +173,7 @@ wording rule in another file conflicts with the skill, the skill wins, except ov
 | answer key | What a good answer to one question must do: its documents, its handoff, its look-ups | expected answer | `expected_docs`, `expected_chunk_ids`, `expected_tool_names` |
 | judge model | The language model that grades saved answers | grader | `judge`, `JUDGE_MODEL` |
 | label | A person's own grade for one saved answer, used to check the judge model | | |
-| stand-in answer model | A stand-in for the answer model, with the correct answers built in | stand-in model, fake model | |
+| stand-in answer model | A test replacement for the answer model, with replies chosen in advance. A test may use a wrong reply to check how DeployDesk handles it. | stand-in model, fake model | |
 | bge-small search model | A small open model that turns text into numbers, so that passages with a similar meaning can be found | real search model, local search model, local embedding model | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
 | hash search model | Turns each word into numbers with a hash function, so it matches words, not meanings; free and fast, for tests | stand-in search model | `EMBEDDINGS=hash`, `deploydesk-token-hash-v1` |
 | improvement plan | In the self-improvement loop, the reviewable fix for one failed question | | `plan`, `approve-plan`, `improvement_loop/data/proposals/` |

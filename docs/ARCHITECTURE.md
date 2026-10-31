@@ -76,7 +76,7 @@ it.
 | question set | The questions DeployDesk is scored on, each with its answer key | `evals/datasets/`, `--dataset` |
 | question | One entry in a question set | `case`, `case_id` |
 | answer key | What a good answer to one question must do | `expected_docs`, `expected_chunk_ids`, `expected_tool_names`, `expects_escalation` |
-| stand-in answer model | A stand-in for the answer model, with the correct answers built in | the `product_mock` runner |
+| stand-in answer model | A test replacement for the answer model, with replies chosen in advance. A test may use a wrong reply to check how DeployDesk handles it. | the `product_mock` runner, and test clients in `tests/` |
 | bge-small search model | The search model that finds passages with a similar meaning | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
 | hash search model | A fast search model that matches words, not meanings, for tests | `EMBEDDINGS=hash` |
 
@@ -840,10 +840,20 @@ sequenceDiagram
 
 ### Worked request 3: a retry still finds no evidence
 
-This is the smaller, two-search case from the Python regression test in
-[tests/test_answer.py](../tests/test_answer.py). The caller passes `max_steps=2`,
-`max_parse_attempts=1`, an empty search, and the stand-in answer model. It is not a terminal
-option.
+This example shows what DeployDesk does when the policy documents don't cover a question. The
+`validate` step sends a draft with no evidence back for one more search. When that search also
+finds nothing, DeployDesk declines. It never returns the answer model's unsupported text.
+
+The example is a Python regression test,
+`test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absent` in
+[tests/test_answer.py](../tests/test_answer.py). You can't choose its settings from the terminal
+or over HTTP. The test makes a smaller case than the defaults:
+
+- `max_steps=2`: at most 2 searches and account look-ups for the question, instead of 3.
+- `max_parse_attempts=1`: no repair call for a reply that code can't read.
+- A test double replaces the search. It always returns an empty list of passages.
+- A stand-in answer model replaces the answer model. It always returns the same draft: a handoff with no
+  citations, whose text is "DeployDesk signs HIPAA business associate agreements."
 
 ```mermaid
 ---
@@ -861,8 +871,8 @@ sequenceDiagram
     participant validate
     participant abstain
   end
-  participant Retrieve as retrieve.py
-  participant LLM as llm.py LLMClient
+  participant Retrieve as search test double
+  participant LLM as stand-in answer model
 
   Developer->>Caller: a question the documents do not cover
   Caller->>gate: question and model client
@@ -891,13 +901,23 @@ sequenceDiagram
   Caller-->>Developer: a decline, and a trace you can read
 ```
 
-- **Question:** “Does DeployDesk sign HIPAA business associate agreements?”
-- **First attempt:** the stand-in answer model drafts an answer, although no passage was found.
-  Validation records the missing evidence, and sends the graph back to search.
-- **Second attempt:** the search still finds nothing, and both allowed searches are used. The
-  graph declines, instead of returning the stand-in's text.
-- **Why the test matters:** it checks a real failure outcome, without paying for a model and
-  without depending on how the documents happen to rank.
+- **Question:** “Does DeployDesk sign HIPAA business associate agreements?” No policy document
+  covers it.
+- **First attempt:** the search returns no passages. The stand-in answer model still writes
+  a draft. `validate` records that evidence is missing. One search is left, so `validate` sends
+  the question back to `plan` and drops the draft.
+- **Second attempt:** the search again returns no passages. DeployDesk has now used both allowed
+  searches, so `validate` sends the question to `abstain`, which declines.
+- **What the caller gets:** a decline that points the question to a billing specialist. It has no
+  citations, and it doesn't mention HIPAA. Its text is
+  `I do not have the retrieved policy evidence required to answer this safely. This needs escalation to a human billing specialist.`
+- **What the trace records:** `final_decision` is `abstained`, the code name for a decline.
+- **Why it declined:** the trace's `deficiency` names the gap as `missing_evidence`.
+- **Work done:** 2 searches and 2 calls to the stand-in answer model.
+- **Why each search ran:** the trace's `iteration_causes` lists `planner_fetch` for the first
+  search. It lists `validator_rejection` for the retry, which `validate` caused.
+- **Why the test matters:** it checks a real failure outcome without paying for a model. It also
+  doesn't depend on how the documents happen to rank.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → plan → act_retrieve → observe → plan → generate → validate → abstain → END`.
 
 ### Worked request 4: answer review rejects the draft twice

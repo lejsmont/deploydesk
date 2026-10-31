@@ -24,8 +24,8 @@ docs/ARCHITECTURE.md	768	1 of 3	Decision: worked example of the configured three
 docs/ARCHITECTURE.md	780	40 days	Decision: synthetic renewal question used in the worked request
 docs/ARCHITECTURE.md	816	1 of 3	Decision: worked example of the configured three-action limit
 docs/ARCHITECTURE.md	821	2 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	874	1 of 2	Decision: worked two-search test uses max_steps=2
-docs/ARCHITECTURE.md	884	2 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	884	1 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	894	2 of 2	Decision: worked two-search test uses max_steps=2
 docs/discovery-brief.md	160	50 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	169	12 of 18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
 docs/discovery-brief.md	199	48 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
