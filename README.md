@@ -599,17 +599,26 @@ names the risks that are still open, and the ones that don't apply.
 
 ## Running, testing and settings
 
-[docs/running.md](docs/running.md) has everything you need to run, test or configure
-DeployDesk. Each option lists its own steps, and links any step it shares with another. Pick
-one and follow it from the top.
+[docs/running.md](docs/running.md) has the steps to run and test DeployDesk. Each option lists
+its own steps, and links any step it shares with another. Pick one and follow it from the top.
 
 - [How to run it](docs/running.md#how-to-run-it): five ways. They are a terminal, a local web
   API, Docker, a private service on Google Cloud Run, and the local MCP server described above.
-- [How to test it](docs/running.md#how-to-test-it): six ways, from the free standard check to
-  scoring DeployDesk with a paid model.
+- [How to test it](docs/running.md#how-to-test-it): eight ways, from the free standard check to
+  scoring DeployDesk with a paid model. They also include reviewing saved answers yourself. The
+  guide's table says which ways cost money.
+
+[docs/reference.md](docs/reference.md) explains the settings, the commands and the scores:
+
 - [Settings reference](docs/reference.md#settings-reference): every setting that DeployDesk reads
   from its environment.
-- [What the commands do](docs/reference.md#what-the-commands-do): every command, in one table.
+- [What the commands do](docs/reference.md#what-the-commands-do): the main commands, in one table.
+- [Reading the scores](docs/reference.md#reading-the-scores): what each scored run can tell you,
+  and how to measure the deployed service yourself.
+
+[Using the prompt loop](docs/prompt-loop.md) has the steps for the prompt loop. It improves
+DeployDesk's answers by editing only DeployDesk's prompt files: the instructions for the answer
+model and the answer-review model. A person decides at three points.
 
 ## Read more
 
