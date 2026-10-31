@@ -537,23 +537,33 @@ a setting can't do any of them.
 
 A rollout would start with drafts that nobody sends to customers. Support agents would then
 see DeployDesk's drafts only for allowed kinds of questions. A kind is a group of similar
-questions, such as plan and pricing questions. The company sets a bar in advance, and allows a
-kind once DeployDesk's drafts for it meet that bar. For every other kind, support agents answer as they do today.
+questions, such as plan and pricing questions. For every other kind, support agents answer as
+they do today.
+
+The company allows a kind once DeployDesk's drafts for it meet a bar that it sets in advance. The
+bar says how many failures a sample of drafts may contain: missed handoffs, claims without
+support, and unneeded handoffs.
 
 1. **Shadow.** No kind is allowed yet. Support agents answer every question as today.
    DeployDesk also drafts answers that nobody sends. A billing specialist compares a sample of
    the drafts with the answers that support agents sent.
-2. **Start with what passed.** The company allows the kinds whose drafts met the bar. For those, the
-   support agent gets DeployDesk's draft, checks it, and sends it.
+2. **Start with what passed.** The company allows the kinds whose drafts met the bar. For those,
+   the support agent gets DeployDesk's draft, checks it, and sends it. A question that needs a
+   person still goes to a billing specialist.
 3. **Fix what missed.** For each kind that missed the bar, a developer and a billing specialist
    find the cause and fix it. The failed questions join the question set, and the developer
    scores the whole set to check that nothing else broke.
-4. **Widen.** DeployDesk drafts answers again for a kind fixed in step 3, and nobody sends them. When a
-   sample meets the bar, the company allows the kind. An allowed kind that falls below the bar goes back
-   to step 3.
+4. **Widen.** DeployDesk drafts answers again for a kind fixed in step 3, and nobody sends them.
+   When a sample meets the bar, the company allows the kind. An allowed kind that falls below the
+   bar goes back to step 3.
 
-DeployDesk can't limit its drafts by kind yet: it needs one new setting that lists the allowed
-kinds.
+DeployDesk can't limit its drafts by kind yet. Each question in the question set has a kind, but
+a person chose it, to count failures per kind afterwards. Nothing in DeployDesk decides the kind
+of a new question as it arrives. So a rollout needs two additions:
+
+- a step that decides each new question's kind;
+- a setting that lists the allowed kinds.
+
 [DeployDesk in brief](docs/discovery-brief.md#how-a-rollout-would-go) has the full plan, with
 what to prepare first and an example.
 
