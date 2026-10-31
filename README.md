@@ -511,21 +511,27 @@ DeployDesk works on made-up data today. To serve real customers, I'd improve fou
 a setting can't do any of them.
 
 - **Give each person their own sign-in.** Every caller of the protected web addresses, the HTTP
-  endpoints, sends the same `X-API-Key`, so DeployDesk can't tell who asked. On an approval, the billing specialist's
-  name is whatever the caller types. I'd add sign-in through the company's own sign-in service, its identity provider. I'd
-  record the signed-in person on every approval.
-- **Share the call budget across running copies.** Each key gets a budget of calls per time
-  window. Each running copy of the service keeps its own count in memory, so the budget holds
-  only while one copy runs. With Cloud Run's `--max-instances` above 1, a caller gets one
-  budget per copy. I'd keep the count in a store that every copy shares.
-- **Stop work when the time limit runs out.** DeployDesk checks its time limit before each model
-  call. It doesn't stop a model call, a retry or an account look-up that is already running. I'd
-  stop the running work when time is up, and hand the question off.
-- **Measure protection against prompt injection.** Prompt injection is text in a question or a
-  document that tries to give DeployDesk new instructions. The 53 questions include such
-  attempts, but one scored run is too few to call DeployDesk protected. DeployDesk's first step
-  spots hostile wording only from a fixed list, and one question in the set got past it. I'd build
-  a large set of injection attempts, each worded differently, and measure DeployDesk against it.
+  endpoints, sends the same key in the `X-API-Key` header. So DeployDesk can't tell who asked. On
+  an approval or a rejection, the billing specialist's name is whatever the caller types. I'd add
+  sign-in through the company's own sign-in service, its identity provider. I'd record the
+  signed-in person on every approval and rejection.
+- **Share the call budget across running copies.** All callers share one key, so they also share
+  one budget of calls per time window. Each running copy of the service keeps its own count in
+  memory, so the budget holds only while one copy runs. The documented Cloud Run deployment runs
+  one copy, with `--max-instances 1`. With more copies, callers would get one budget per copy.
+  I'd keep the count in a store that every copy shares.
+- **Stop work when the time limit runs out.** Before each model call, DeployDesk checks that the
+  time left for the request covers the call. It doesn't check the time before a search or an
+  account look-up. It also can't stop a model call that has already started. I'd stop the
+  running work when time is up, and decline, pointing the support agent to a billing specialist.
+- **Measure protection against prompt injection.** Prompt injection is text that tries to give
+  DeployDesk new instructions. Six of the 53 questions try it: in the question itself, in a
+  policy document, or in an account record. Six questions are too few to call DeployDesk
+  protected.
+  - DeployDesk's first step recognizes a request for a change only from a fixed list of wordings.
+    One question in the set got past it, and the answer model then handed it off on its own.
+  - I'd build a large set of injection attempts, each worded differently, and measure DeployDesk
+    against it.
 
 ## How a rollout would go
 
