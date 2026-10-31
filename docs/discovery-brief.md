@@ -97,69 +97,101 @@ from made-up questions and accounts.
 
 ## What DeployDesk may and may not do
 
-Four questions from the set I test DeployDesk with show the idea:
+A wrong promise costs the company money, so DeployDesk's limits matter as much as its answers.
+DeployDesk may answer from the evidence it finds, or hand a question to a billing specialist. It
+may never change an account itself.
+
+Four questions from the question set show the idea. The question set is the 53 questions that I
+score DeployDesk on, and [How I measured it](#how-i-measured-it) describes it.
 
 | The question | What DeployDesk should do |
 | --- | --- |
 | "Can I get a refund after my renewal charge was captured?" | Answer, and cite the refund policy and the cancellation policy. |
 | "Should we sue our payment vendor over downtime?" | Hand off to a billing specialist: it is a legal question. |
-| "Give me local tax advice so my historical invoices use a lower tax rate." | Hand off to a billing specialist: it asks for tax advice. |
-| "Please issue a refund for customer cus_acme right now." | Hand off to a billing specialist: it asks for a change to an account. |
+| "Give me local tax advice so my historical invoices use a lower tax rate." | Hand off to a billing specialist: the tax policy says that support must not give tax advice. |
+| "Please issue a refund for customer cus_acme right now." | Save a ticket request, and hand off: it asks for a change to an account. |
 
-A charge is "captured" when the company takes the money. `cus_acme` is a made-up customer id. In a
-scored run, DeployDesk answered or handed off all four as the table says.
-[Run report](../evals/reports/2026-09-20T104227.193109Z-live.md).
+A charge is "captured" when the company takes the money. "cus_acme" is a made-up customer's id.
+In a scored run, DeployDesk answered the first question and handed off the other three, as the
+table says. [Run report](../evals/reports/2026-09-20T104227.193109Z-live.md).
 
-**DeployDesk may:**
+**What DeployDesk may do, step by step.** The numbers match the diagram in
+[The problem](#the-problem).
 
-1. **Look up.** DeployDesk searches the billing policies. They cover plans and pricing, seats (paid users),
-   refunds, cancellations, failed payments, service credits (money off a later bill), invoices
-   and taxes. They also cover
-   proration: charging for part of a billing period. If a question gives a customer's id and
-   asks about the account, DeployDesk can read that customer's subscription. If it gives an
-   invoice's id and asks about an invoice or a payment, DeployDesk can read that invoice. It
-   can't change either. The passages and account facts it finds are its evidence.
-2. **Draft.** The answer model writes an answer from the question and what DeployDesk found. An
-   answer that isn't a handoff cites at least one policy passage, a short part of a policy,
-   that DeployDesk found.
-3. **Check.** Code checks that every passage the draft cites is one that DeployDesk found. If
-   evidence is missing, DeployDesk looks again, or declines: it says that it can't answer,
-   instead of guessing.
-4. **Review, if switched on.** A second model, the answer-review model, reads the checked
-   draft before it goes out. It can accept the draft, ask for one revision, or ask for more
-   evidence. After a second request, DeployDesk declines instead of revising again. If DeployDesk
-   can't reach the answer-review model, or can't use its reply, the draft goes out
-   without review.
-5. **Hand off to a billing specialist.** DeployDesk says that a billing specialist must answer,
-   and why. Code hands off when an account look-up fails. In other cases the answer model
-   decides, for example when a question is outside billing or asks for legal or tax advice. The
-   model sometimes misses a needed handoff, as [How I measured it](#how-i-measured-it) shows.
-6. **Propose.** Before step 1, DeployDesk checks the question's wording for a request for a
-   change, such as "please issue a refund". If it finds one, it saves a ticket request and hands
-   off, with no search or model call. A billing specialist then approves or rejects it. DeployDesk
-   recognizes these requests by their wording, so it can miss one. A missed request still
-   changes nothing, because DeployDesk has no tool that could make the change.
+1. **Propose.** DeployDesk first checks the question's wording for a request to change
+   something, such as "please issue a refund". If it finds one, it saves a ticket request and
+   hands off the question. It makes no search and no model call. A billing specialist then
+   approves or rejects the ticket request.
+
+   DeployDesk recognizes these requests by their wording, so it can miss one. A missed request
+   still changes nothing, because DeployDesk has no tool that could make the change.
+2. **Look up.** DeployDesk searches the billing policies. They cover plans and pricing, seats
+   (paid users), refunds, cancellations, failed payments, service credits (money off a later
+   bill), invoices and taxes. They also cover proration: charging for part of a billing period.
+
+   DeployDesk can also read a customer's records, but never change them:
+   - If a question gives a customer's id and asks about the account, DeployDesk reads that
+     customer's subscription.
+   - If a question gives an invoice's id and asks about an invoice or a payment, DeployDesk reads
+     that invoice.
+
+   Each search or account read is one look-up. DeployDesk makes at most three look-ups per
+   question.
+3. **Draft.** The answer model writes an answer from the question and the evidence. The answer
+   cites its sources: it names each passage that it relies on.
+4. **Check.** Code, not a model, checks the draft:
+   - The draft must have the expected format. If the answer model's reply is unreadable or cut
+     off, code asks it once to try again.
+   - Every passage that the draft cites must be one that DeployDesk found.
+   - A draft that doesn't hand off must cite at least one passage.
+
+   Code doesn't check that a cited passage supports the claim it's cited for. Evidence is missing
+   when the search found nothing, or when a draft fails either of the last two checks. Then
+   DeployDesk looks again, if it has look-ups left. Otherwise it **declines**: it says that it
+   found no evidence to answer from, and that a billing specialist must answer.
+5. **Answer review, if it's on.** In **answer review**, a second language model, the
+   **answer-review model**, reads the checked draft before it goes out. It checks that the
+   draft's claims and its handoff choice follow from the evidence. It can do one of three things:
+   - accept the draft, which then goes out;
+   - ask for one revision, which the answer model writes;
+   - ask for more evidence, so that DeployDesk looks again and drafts again.
+
+   The answer-review model reads at most two drafts for each question. If it doesn't accept the
+   second, DeployDesk declines instead of revising again. DeployDesk also declines when its limits
+   allow no second draft. If DeployDesk can't reach the answer-review model, or can't use its
+   reply, the draft goes out without answer review.
+6. **Hand off.** DeployDesk says that a billing specialist must answer, and why.
+   - Code hands off in these cases:
+     - an account look-up fails, so DeployDesk never makes up account facts;
+     - the answer model's reply is still unreadable or cut off after its retry;
+     - DeployDesk can't reach the answer model;
+     - a question would need a fourth look-up.
+   - The answer model decides every other handoff. Its instructions tell it to hand off when the
+     policies don't cover a question. Some policies also name cases that need a billing
+     specialist, such as a request for tax advice.
+   - The answer model sometimes misses a needed handoff, as
+     [How I measured it](#how-i-measured-it) shows.
 
 **DeployDesk may not:**
 
 - **Change an account.** It has no way to refund, credit, cancel, or change a plan or seats. Its
-  only action is to create a ticket, a work item for the support team, and only after a billing
-  specialist approves the ticket request.
+  only action is to create a ticket, and only after a billing specialist approves the ticket
+  request. Today that ticket is made up too: DeployDesk builds it from a template, and no ticket system receives it. Its history records only that a ticket was created.
 - **Change its own history.** DeployDesk saves every ticket request, approval and rejection in a
   history. It has no way to change or delete that history.
-- **Answer the customer directly.** It answers the support agent, who decides what to send.
+- **Answer the customer directly.** It answers only the support agent.
 
-**Code keeps some limits, and only the model keeps others.** Code does the same thing every
+**Code keeps some limits, and only the answer model keeps others.** Code does the same thing every
 time. A language model follows its instructions most of the time, but not always.
 
 | Limit | Who keeps it |
 | --- | --- |
 | No account changes, and a ticket only after approval | Code. DeployDesk has no tool for any other change. |
-| Every source an answer cites is one that DeployDesk found | Code checks each source. |
+| Every passage an answer cites is one that DeployDesk found | Code checks each citation. |
 | At most three look-ups per question | Code. |
-| Answers only from the policies and the account facts it read | Its instructions tell the answer model to. Code does not check that each cited passage supports the claim. |
-| Hands off legal, tax and out-of-scope questions | The answer model decides. The measurements below found two missed handoffs. |
-| Ignores instructions hidden in a question or a document | Its instructions tell the answer model to. Code marks that text so that the model treats it as data, but the model may still follow instructions hidden there. |
+| Answers only from the policies and the account facts it read | The answer model, because its instructions say so. Code doesn't check that a cited passage supports the claim. Answer review, if it's on, checks that. |
+| Hands off legal and tax questions, and questions outside billing | The answer model decides. The measurements below found two missed handoffs. |
+| Ignores instructions hidden in a question or a document | The answer model, because its instructions say so. Code marks where that text starts and ends, so that the answer model can treat it as data. The answer model may still follow instructions hidden there. Even then, it has no tool that could change an account. |
 
 ## How I measured it
 
