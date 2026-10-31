@@ -281,28 +281,44 @@ models may also do better. Each change needs its own measurement, and I haven't 
 
 ## What it costs
 
-- **The model costs under a cent per question.** Over the 53 questions of the question set, the
-  model cost was $0.0086 per question. Anthropic's Claude Sonnet 5 answered.
-  [Answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md).
-- **In one cloud test, half the requests for one question took under about three and a half
-  seconds.** I sent one billing question 21 times to DeployDesk on Google Cloud Run, a
-  Google service that runs programs. Anthropic's Claude Sonnet 5 answered. The median time, the
-  middle value, was 3.582 s. Like the earlier measurement, this one leaves out the first request, so a
-  reader can compare the two medians.
-  The model cost was $0.009203 per request. Other questions may take longer or cost more.
+These figures cover model fees and time per question. In every run, Anthropic's Claude Sonnet 5
+was the answer model.
+
+- **On the question set, the model cost under a cent per question.** Over its 53 questions, the
+  model cost was $0.0086 per question. The 18 new questions cost more, though still under two
+  cents each. [Answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md).
+- **In one cloud test, the median time for a question was about three and a half seconds.** I
+  sent one billing question 21 times to DeployDesk on Google Cloud Run, a Google service that
+  runs programs. Answer review was off.
+  - The median time of the last 20 requests was 3.582 s: half were faster, and half slower. I
+    left out the first, to match an earlier cloud test.
+  - The first request after a new deployment took 12.800 s, because DeployDesk first loads the
+    model it uses to search the policies.
+  - The model cost was $0.009203 per request.
+  - Other questions may take longer or cost more.
+
   [Deployment report](../evals/reports/2026-09-19-deployed.md).
 - **A recognized request for a change costs nothing in model fees.** DeployDesk saves the
   ticket request without a model call.
 - **Answer review costs more.** With Anthropic's Claude Opus 5 as the answer-review model, the
-  model cost rose from $0.0086 to $0.063 per question. The median time rose from 3.3 s to
-  16.0 s. A rule I set before these runs keeps answer review off by default.
+  model cost on the question set rose from $0.0086 to $0.063 per question. The median time rose
+  from 3.3 s to 16.0 s.
   [Answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md).
+- **So answer review stays off by default.** Before these runs, I set conditions for turning
+  answer review on by default. It met only one: it removed no needed handoff. It failed the
+  others:
+  - fewer questions in the question set passed;
+  - it fully corrected one of five defects, not at least half;
+  - the median time rose about five times, not at most two;
+  - the cost per question rose about seven times on the question set, not at most two and a
+    half.
 
 I did not measure these costs:
 
-- the cloud service, and the database that holds the passages and ticket requests;
+- Google Cloud's charges for running the service, and for the database that holds the passages
+  and ticket requests;
 - the time of the people who read answers during a rollout;
-- the work to connect DeployDesk to a company's own policies and billing system.
+- the work to connect DeployDesk to a company's own policies, billing system and ticket system.
 
 ## How a rollout would go
 
