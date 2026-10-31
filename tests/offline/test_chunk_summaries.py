@@ -38,7 +38,7 @@ from tests.retrievable_text import assert_no_editorial_metadata
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 EVAL_CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
-RUNNING = PROJECT_ROOT / "docs/running.md"
+REFERENCE = PROJECT_ROOT / "docs/reference.md"
 SUMMARY_ADR = PROJECT_ROOT / "docs" / "adr" / "0019-chunk-summary-retrieval.md"
 T4B_MILESTONE = PROJECT_ROOT / "dev" / "milestones" / "milestone-05-ring4-self-improvement-loop.md"
 
@@ -693,7 +693,7 @@ def test_checked_in_summary_source_matches_adr_and_running_guide() -> None:
 
     source = load_chunk_summary_file(DEFAULT_CHUNK_SUMMARIES_PATH).source
     adr = SUMMARY_ADR.read_text(encoding="utf-8")
-    running = RUNNING.read_text(encoding="utf-8")
+    running = REFERENCE.read_text(encoding="utf-8")
 
     assert (source.written_by, source.model, source.written_on) == (
         "model",

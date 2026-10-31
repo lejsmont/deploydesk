@@ -685,10 +685,10 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: [CI run 40489695297](https://github.com/lejsmont/deploydesk/actions/runs/40489695297) on `ring7-t12-guide`, commit `f3f45ac`: `check` and `secrets` both passed.
 
 - [ ] **T13 — The proof run (you)**
-  - Tool: you, with `docs/running.md` only — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.
+  - Tool: you, with the guide only: `docs/prompt-loop.md`, and the sections of `docs/running.md` and `docs/reference.md` that it links to — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.
   - Why: the question this ring is trying to answer.
   - Locked:
-    - Start from a clean checkout of the commit after T12.
+    - Start from a clean checkout of `master` after the docs rollout has rewritten `docs/running.md`, `docs/prompt-loop.md` and `docs/reference.md`.
     - Run the steps in order:
       1. `make loop-check`;
       2. start the named Docker container;
@@ -712,7 +712,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Steps:
     - Start the database and deploy the final image, then run `make loop-deployed` with its revision. Check readiness, a missing key rejected, the request budget still refusing, and one logged line carrying `request_id`, `prompt_version`, passage text and look-up results, with the same `request_id` in the response header. Stop the database afterwards.
     - ARCHITECTURE describes the prompt loop and the grading code as they ran in T13 — not as designed — and the module map gains `prompt_loop/`. `AGENTS.md`'s exclusion sentence then names only `improvement_loop/`.
-    - ARCHITECTURE's retest flow names the three question groups and what each one catches. The judge model grades the target questions and the 6 held-out questions, so it can see a statement the passages don't support. Code checks score the frozen 53 eval questions with no model. So they can catch a changed handoff, citation or look-up that the judge model misses. It links `docs/running.md`'s "Why two groups besides the target questions" instead of repeating it.
+    - ARCHITECTURE's retest flow names the three question groups and what each one catches. The judge model grades the target questions and the 6 held-out questions, so it can see a statement the passages don't support. Code checks score the frozen 53 eval questions with no model. So they can catch a changed handoff, citation or look-up that the judge model misses. It links `docs/prompt-loop.md`'s "Why two groups besides the target questions" instead of repeating it.
     - README: whether it gains a short section linking the T13 report is decided by you at close; the README carries no dates, and each figure links its report.
     ```bash
     git tag -a m9-ring7 -m "Ring 7: prompt loop, log reader, coding-agent loop parked"

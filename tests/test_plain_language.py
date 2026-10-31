@@ -134,6 +134,7 @@ def _assert_no_retired_terms(text: str, source: Path) -> None:
 
 @pytest.mark.parametrize("relative", [
     "README.md", "docs/running.md", "docs/ARCHITECTURE.md", "docs/threat-model.md",
+    "docs/prompt-loop.md", "docs/reference.md", "docs/improvement-loop.md",
     "docs/discovery-brief.md", "docs/walkthrough.md",
 ])
 def test_reader_documents_use_the_terms_table(relative: str) -> None:

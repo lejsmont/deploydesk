@@ -523,9 +523,9 @@ one and follow it from the top.
   API, Docker, a private service on Google Cloud Run, and the local MCP server described above.
 - [How to test it](docs/running.md#how-to-test-it): six ways, from the free standard check to
   scoring DeployDesk with a paid model.
-- [Settings reference](docs/running.md#settings-reference): every setting that DeployDesk reads
+- [Settings reference](docs/reference.md#settings-reference): every setting that DeployDesk reads
   from its environment.
-- [What the commands do](docs/running.md#what-the-commands-do): every command, in one table.
+- [What the commands do](docs/reference.md#what-the-commands-do): every command, in one table.
 
 ## Read more
 

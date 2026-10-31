@@ -33,7 +33,7 @@ Terms used here:
   with no choice.
 - **False alarm:** a failure the person marks not real, so the judge was wrong.
 - **History file:** `prompt_loop/data/history.jsonl`, the record of every prompt change, one JSON
-  row per line. Rows are only ever added. [`docs/running.md`](../running.md#the-history-of-prompt-changes)
+  row per line. Rows are only ever added. [`docs/running.md`](../prompt-loop.md#the-history-of-prompt-changes)
   describes it.
 - **Token:** 32 random bytes, written as 43 letters, digits, `-` and `_`. The server makes a new one
   each time it starts.

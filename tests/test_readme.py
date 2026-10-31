@@ -18,6 +18,9 @@ from tests.documentation_text import MARKDOWN_LINK, REFERENCE_LINK, collapse_whi
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 README = PROJECT_ROOT / "README.md"
 RUNNING = PROJECT_ROOT / "docs/running.md"
+PROMPT_LOOP = PROJECT_ROOT / "docs/prompt-loop.md"
+REFERENCE = PROJECT_ROOT / "docs/reference.md"
+IMPROVEMENT_LOOP = PROJECT_ROOT / "docs/improvement-loop.md"
 CASES = PROJECT_ROOT / "evals/datasets/ring1_cases.jsonl"
 _PERCENTAGE_PATTERN = re.compile(r"\b\d+(?:\.\d+)?%")
 _LOOP_COVERAGE_FLOOR_PATTERN = re.compile(
@@ -248,19 +251,21 @@ def _uncommented_bash_commands(text: str) -> list[str]:
     return findings
 
 
-def test_running_keeps_run_test_and_settings_sections_in_order() -> None:
-    """Keep run, test and settings in that order, with a "You need" line in each option."""
+def test_guides_keep_run_test_and_reference_sections_in_order() -> None:
+    """Keep run before test, settings before commands and scores, and each option's needs."""
 
     text = RUNNING.read_text(encoding="utf-8")
     assert text.index("# How to run it") < text.index("# How to test it")
-    assert text.index("# How to test it") < text.index("# Settings reference")
     assert text.count("**You need:**") >= 8
+    reference = REFERENCE.read_text(encoding="utf-8")
+    assert reference.index("# Settings reference") < reference.index("# What the commands do")
+    assert reference.index("# What the commands do") < reference.index("# Reading the scores")
 
 
 def test_running_explains_what_each_scored_runner_proves() -> None:
     """Keep the stand-in run distinct from real-model answer quality."""
 
-    text = RUNNING.read_text(encoding="utf-8")
+    text = REFERENCE.read_text(encoding="utf-8")
     section = _section(text, "## What each scored run can tell you")
     for runner in ("product_mock", "product_live", "baseline_extract"):
         assert f"**`{runner}`**" in section
@@ -284,7 +289,7 @@ def test_readme_explains_action_limits_and_decline() -> None:
 def test_running_documents_cli_and_summary_commands() -> None:
     """Keep the guide's commands, and the facts that let a reader check the summary file."""
 
-    text = RUNNING.read_text(encoding="utf-8")
+    text = RUNNING.read_text(encoding="utf-8") + REFERENCE.read_text(encoding="utf-8")
     for command in (
         "python3 -m src.eval --runner product_mock",
         "python3 -m src.eval --report",
@@ -327,7 +332,8 @@ def test_running_documents_cli_and_summary_commands() -> None:
 def test_running_documents_judge_and_improvement_commands() -> None:
     """Keep the saved-result grading and human review commands discoverable."""
 
-    text = RUNNING.read_text(encoding="utf-8")
+    text = "\n".join(path.read_text(encoding="utf-8")
+                     for path in (RUNNING, REFERENCE, IMPROVEMENT_LOOP))
     for value in (
         "make eval-live",
         "LIVE_EVAL_INPUT_USD_PER_MTOK",
@@ -358,7 +364,7 @@ def test_running_documents_judge_and_improvement_commands() -> None:
 def test_running_says_scan_needs_one_runner_result() -> None:
     """Distinguish the worksheet input from a multi-runner diagnosis file."""
 
-    text = RUNNING.read_text(encoding="utf-8")
+    text = RUNNING.read_text(encoding="utf-8") + IMPROVEMENT_LOOP.read_text(encoding="utf-8")
     scan = text.split("Make a review worksheet", 1)[1].split(
         "python3 -m improvement_loop.improve decide", 1
     )[0]
@@ -384,7 +390,7 @@ def test_running_says_scan_needs_one_runner_result() -> None:
 def test_running_lists_runtime_model_settings_and_optional_defaults() -> None:
     """Keep the settings table for both model callers and the loop."""
 
-    text = RUNNING.read_text(encoding="utf-8")
+    text = REFERENCE.read_text(encoding="utf-8")
     for name in (
         "LLM_PROVIDER", "LLM_BASE_URL", "LLM_MAX_OUTPUT_TOKENS",
         "LLM_OUTPUT_TOKEN_PARAMETER", "LLM_EXTRA_PARAMS", "JUDGE_PROVIDER",
@@ -394,10 +400,11 @@ def test_running_lists_runtime_model_settings_and_optional_defaults() -> None:
         assert f"| `{name}` | optional" in text
 
 
-def test_running_carries_no_result_from_a_particular_run() -> None:
+@pytest.mark.parametrize("path", [RUNNING, PROMPT_LOOP, REFERENCE, IMPROVEMENT_LOOP])
+def test_running_carries_no_result_from_a_particular_run(path: Path) -> None:
     """Keep measurements in reports and the README results section."""
 
-    _assert_no_run_results(RUNNING.read_text(encoding="utf-8"), readme=False)
+    _assert_no_run_results(path.read_text(encoding="utf-8"), readme=False)
 
 
 def test_readme_keeps_results_in_how_well_it_works() -> None:
@@ -524,7 +531,7 @@ def test_running_documents_live_eval_size_and_dependencies() -> None:
 def test_running_documents_search_modes_and_model_download() -> None:
     """Preserve the hash default and the local model's load behavior."""
 
-    text = RUNNING.read_text(encoding="utf-8")
+    text = REFERENCE.read_text(encoding="utf-8")
     section = _section(text, "## The two search modes")
     for fact in (
         "**`hash`** (default)", "EMBEDDINGS=local python3 -m src.ingest",
@@ -568,7 +575,7 @@ def test_running_documents_pgvector_test_model_and_report() -> None:
 def test_running_summary_load_has_local_postgres_route() -> None:
     """Connect summary loading to the local database setup."""
 
-    section = _section(RUNNING.read_text(encoding="utf-8"), "## Using one-line chunk summaries")
+    section = _section(REFERENCE.read_text(encoding="utf-8"), "## Using one-line chunk summaries")
     assert "#2b-with-postgres-the-same-setup-the-cloud-version-uses" in section
     assert "postgresql://deploydesk:deploydesk@localhost:5432/deploydesk" in section
 
@@ -610,7 +617,9 @@ def test_running_documents_cloud_sql_load_and_measurement() -> None:
         assert fact in cloud
     assert "<password>" not in cloud
     assert "postgresql://deploydesk:deploydesk@localhost" not in cloud
-    scores = collapse_whitespace(_section(text, "## Measuring the deployed service yourself"))
+    scores = collapse_whitespace(_section(
+        REFERENCE.read_text(encoding="utf-8"), "## Measuring the deployed service yourself"
+    ))
     assert "curl --write-out '%{time_total}'" in scores
     assert "Throw the first result away" in scores
     assert "make test-pgvector" in scores
@@ -834,9 +843,9 @@ def test_heading_link_check_loads_target_outside_source_inventory(tmp_path: Path
 
 
 def test_bash_blocks_label_each_command() -> None:
-    """Apply the plain-language command comment rule to both reader guides."""
+    """Apply the plain-language command comment rule to the README and all four guides."""
 
-    for path in (README, RUNNING):
+    for path in (README, RUNNING, PROMPT_LOOP, REFERENCE, IMPROVEMENT_LOOP):
         findings = _uncommented_bash_commands(path.read_text(encoding="utf-8"))
         assert not findings, f"{path.name}: " + ", ".join(findings)
 
@@ -860,7 +869,7 @@ def test_every_loop_target_has_a_guide_entry() -> None:
         if not rule[2].lstrip().startswith("export ")
         for target in rule[1].split()
     }
-    section = _section(RUNNING.read_text(encoding="utf-8"), "## Improve the prompts")
+    section = _section(PROMPT_LOOP.read_text(encoding="utf-8"), "## Improve the prompts")
     commands = {
         command[1]
         for block in re.finditer(r"(?ms)^[ \t]*```bash[ \t]*\n(.*?)^[ \t]*```[ \t]*$", section)

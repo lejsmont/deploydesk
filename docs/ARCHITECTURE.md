@@ -1276,7 +1276,7 @@ sequenceDiagram
   paying for the answers again. Its browser export names the run file's hash and the question
   id. Replaying decisions against a changed run stops before applying any of them.
 - **How to run it:** [evaluation options](running.md#test-option-4--quality-scores-with-a-real-model)
-  and [comparisons of a loaded index](running.md#using-one-line-chunk-summaries).
+  and [comparisons of a loaded index](reference.md#using-one-line-chunk-summaries).
 
 ## Preparing data and starting the service
 
@@ -1371,7 +1371,7 @@ sequenceDiagram
 - **Then:** loading checks the hashes, and fills either store with the bge-small search model.
 - **Finally:** evaluation uses `--use-loaded-index` to measure those exact passages, and saves the
   ranks. A plain comparison load turns the summaries off, as documented.
-- **Commands:** [the summary workflow](running.md#using-one-line-chunk-summaries).
+- **Commands:** [the summary workflow](reference.md#using-one-line-chunk-summaries).
 
 ### Database setup and image startup
 

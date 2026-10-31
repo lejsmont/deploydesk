@@ -1,18 +1,20 @@
 # Skill: write-readme  (maintainer = the writer of reader-facing text; enforced by reviewer)
 
-Two files serve a reader who has never seen this repo: `README.md` says what DeployDesk is for
-and how well it works, and `docs/running.md` says how to run and test it. Load this skill when a
+The README and four guides serve a reader who has never seen this repo. This skill covers
+`README.md`, `docs/running.md`, `docs/prompt-loop.md`, `docs/reference.md` and
+`docs/improvement-loop.md`. Load this skill when a
 change adds or changes a command, an env var, a way to run or test the system, or a published
 result.
 
-## What each file owns (and what neither does)
+## What each file owns (and what none does)
 - **`README.md` owns:** the problem, what the system does and never does without a person, one
   short run path, how it is measured and the results, what to improve next, and links to the
   rest.
-- **`docs/running.md` owns:** how to run it, how to test it, what the settings mean, what each
-  command does, and how to read the output a command produces. Rule of thumb: if the reader
-  needs it to *execute something*, it belongs here.
-- **Neither owns:** how the system fits together (`docs/ARCHITECTURE.md`), why a design choice
+- **`docs/running.md` owns:** how to run and test DeployDesk: the run options and the test options.
+- **`docs/prompt-loop.md` owns:** how to use the prompt loop, including retesting an approved prompt edit.
+- **`docs/reference.md` owns:** what the settings mean, what each command does, and how to read the scores.
+- **`docs/improvement-loop.md` owns:** how to use the parked self-improvement loop.
+- **None owns:** how the system fits together (`docs/ARCHITECTURE.md`), why a design choice
   was made (`docs/adr/`), or what a run meant (`LEARNINGS.md`). Link to those, never restate
   them.
 
@@ -36,13 +38,14 @@ No case ids, no dates, no module names beyond the commands themselves, and no in
 milestone or task numbers. Every diagram uses the names and routing that `docs/ARCHITECTURE.md`
 uses, and is written in the author's first person where it shows the author.
 
-## docs/running.md
-It must still be correct after someone adds eval cases, edits a corpus document, or changes a
-tool fixture. So it names no case id, no measured number, and no dated file. Its parts, in
-order: how to run it, how to test it, the settings reference, what the commands do, and how to
-read the scores.
+## The four guides
+They must still be correct after someone adds eval cases, edits a corpus document, or changes a
+tool fixture. So they name no case id, no measured number, and no dated file.
+`docs/running.md` puts the run options before the test options. `docs/prompt-loop.md` puts the
+prompt loop's steps in order. `docs/reference.md` puts settings first, then commands, then scores.
+`docs/improvement-loop.md` keeps the parked self-improvement loop's steps together.
 
-Rules for its run and test sections:
+Rules for the run and test sections in `docs/running.md`:
 1. **Chooser table first.** Each section opens with a table: option | what you get | who it's
    for. The reader picks a row and never reads the others.
 2. **One option = one section, self-contained.** Numbered steps, first to last, from a clean
@@ -73,7 +76,7 @@ Rules for its run and test sections:
   words it uses set the vocabulary for everything else they read afterwards.
 
 ## Procedure
-1. Diff the change against the two files: which option's steps, settings-table row,
+1. Diff the change against the README and four guides: which option's steps, settings-table row,
    output-reading instruction, or result is now wrong or missing?
 2. Update those parts end to end — the whole affected option, not just the new flag. Leave
    the rest byte-for-byte.
