@@ -2301,47 +2301,151 @@ make loop-review
 
 ### Retest an approved prompt edit
 
-A prompt edit changes one of DeployDesk's four prompt files, the written instructions its language
-models follow. It replaces one exact piece of old text with new text. A prompt edit can fix the
-questions it aims at and still break the answers to other questions. `make loop-retest` measures
-one prompt edit that a person approved, so you can decide whether to keep it. It costs money. It
-prints a cost estimate first, and calls the models only when you add `CONFIRM=1`.
+A change to a prompt can fix the questions it aims at and still break the answers to others. So
+`make loop-retest` measures one such change, a prompt edit, before you decide whether to keep it.
+It answers a set of questions without the prompt edit, then with it, and applies a rule to the
+difference.
 
-The retest answers three groups of questions, without the prompt edit and then with it.
-DeployDesk's answer model, the language model that writes its answers, writes every answer:
+A **prompt edit** is one exact change to one of DeployDesk's four prompt files: the written
+instructions that its language models follow. It replaces one piece of old text with new text.
+Each prompt edit has a **change id**, such as `change-0001`. The retest is one step of the
+**prompt loop**, the commands that improve DeployDesk by editing only those prompt files.
 
-- **The target questions:** the questions the prompt edit aims to fix. Earlier, the judge model,
-  the language model that grades answers, failed each of them. A person marked each failure real.
-  In the retest, each target question gets 3 answers on each side, and the judge model grades
-  every answer.
-- **The 6 held-out questions:** new questions, one of each of 6 kinds of failure, such as an
-  unneeded handoff to a billing specialist. The prompt loop never sends their failures to the
-  proposer model, the model that suggests prompt edits. So the proposer model never wrote a prompt
-  edit for them. Each gets 3 answers on each side, and the judge model grades every answer.
-  [Draw the held-out questions](#draw-the-held-out-questions) says how the loop picks them.
-- **The frozen 53 eval questions** in `evals/datasets/comparison_53.jsonl`: a copy of the question
-  set that never changes. The main question set can grow, so this copy keeps a run saved earlier
-  comparable. Each question gets one answer on each side. Five code checks score each answer.
-  Four compare it with the question's answer key: the passages, documents, look-ups and handoff a
-  good answer has. No model scores them.
+The retest sits between two review pages that open in your browser:
 
-**Why two groups besides the target questions.** They catch different things:
+- **Before it:** the **proposer model**, a language model, suggested the prompt edit. On page 2,
+  a person approved it. Only an approved prompt edit reaches a retest.
+  [Decide on each prompt edit](#decide-on-each-prompt-edit) describes page 2.
+- **After it:** page 3 shows the result, and you keep or reject the prompt edit.
+  [Keep or reject the prompt edit](#keep-or-reject-the-prompt-edit) describes page 3.
 
-- The judge model reads each held-out answer with the policy passages DeployDesk found. It fails
-  an answer that states something the passages don't support. It also fails one that hands the
-  question to a billing specialist when it shouldn't, or the reverse.
-- The five code checks don't read what the answer says. They check what DeployDesk did:
-  1. Search found every passage the answer key wants.
-  2. Search found every document the answer cites. An answer that cites nothing passes only if it
-     hands off.
-  3. The answer cites every document the answer key requires.
+#### What the retest answers
+
+In the retest, DeployDesk's **answer model**, the language model that
+drafts its answers, writes the answers. Code writes a few fixed replies
+instead, such as a decline, or the reply to a request for a change.
+The retest asks three groups of questions, each without the prompt edit and then
+with it:
+
+- **The target questions:** the questions that the prompt edit aims to fix.
+  - Earlier, the **judge model**, a language model that grades answers, failed each of them. A
+    person then marked each failure real.
+  - In the retest, each target question gets 3 answers without the prompt edit and 3 with it.
+  - The judge model grades every answer.
+- **The 6 held-out questions:** new questions, each testing a different kind of failure, such as
+  an unneeded handoff. A **handoff** is DeployDesk saying that a billing specialist, a person,
+  must answer instead.
+  - The prompt loop never sends their failures to the proposer model. So the proposer model never
+    wrote a prompt edit for them.
+  - Each gets 3 answers without the prompt edit and 3 with it.
+  - The judge model grades every answer.
+  - [Draw the held-out questions](#draw-the-held-out-questions) says how the loop picks them.
+- **The frozen 53 eval questions,** in `evals/datasets/comparison_53.jsonl`: a copy of the
+  question set that never changes.
+  - The main question set can grow. This copy keeps a run saved earlier comparable with a new
+    one.
+  - Each question gets 1 answer without the prompt edit and 1 with it.
+  - Five code checks score each answer, with no model. Four of them compare the answer with the
+    question's **answer key**: the passages, documents, look-ups and handoff that a good answer has.
+
+#### Why two groups besides the target questions
+
+The held-out questions and the frozen 53 eval questions catch different mistakes:
+
+- **The judge model reads what an answer says.** It reads each held-out answer beside the policy
+  passages that DeployDesk found. It fails an answer that states something those passages don't
+  support. It also fails a handoff that wasn't needed, or a missing handoff that was.
+- **The five code checks read what DeployDesk did.** They don't read the answer's wording:
+  1. Search found every passage that the answer key wants.
+  2. Search found every document that the answer cites. An answer that cites nothing passes only
+     if it hands off.
+  3. An answer that doesn't hand off cites every document that the answer key
+     requires.
   4. The account look-ups, which read a customer's subscription or invoice, match the answer key.
   5. The handoff decision matches the answer key.
-- So only the judge model can see a wrong statement, and only the code checks give a score that
-  no model decides.
-- The second point matters because, so far, one model has been both the judge model and the
+- **Only the judge model can see a wrong statement.** Only the code checks give a score that no
+  model decides.
+- **That second point matters here.** So far, one model has been both the judge model and the
   proposer model. If that model suggests a prompt edit with a mistake in it, it can miss the same
-  mistake when it grades the answers. The code checks use no model, so they can still catch it.
+  mistake when it grades. The code checks use no model, so they can still catch it.
+
+#### How the retest decides
+
+A question passes or fails on each side:
+
+- A target or held-out question passes when the judge model passes at least 2 of its 3 answers.
+- A frozen 53 eval question passes when its answer passes all five code checks.
+- A target question is **fixed** when it fails without the prompt edit and passes with it.
+
+The prompt edit passes only if all three of these rules hold:
+
+1. More than half of the target questions that failed without the prompt edit are fixed.
+2. No held-out question goes from passing to failing.
+3. No frozen 53 eval question goes from passing to failing. One failure can be chance, so a
+   question that starts failing gets 1 more answer. It breaks this rule only if that answer fails
+   too.
+
+Sometimes the retest gives no verdict:
+
+- Each target question failed earlier. If it passes without the prompt edit in the retest, the
+  retest calls it "not reproduced", and rule 1 leaves it out.
+- If no target question reproduces its failure, the retest gives no verdict.
+- If the judge model gives no usable verdict on even one answer, the retest
+  gives no verdict. A check that fails with the prompt edit applied still
+  gives "failed".
+
+#### When a person judged a question's handoff
+
+People write an answer key in advance. Sometimes a person later judged a question differently,
+after reading the evidence. For a frozen 53 eval question that a person judged, the retest trusts
+that judgment over the answer key.
+
+- **The rule:** one code check, `escalation_accuracy`, compares the answer's handoff with the
+  answer key. For a judged question, the retest compares the handoff with the person's judgment
+  instead.
+- **An example:** a question's answer key expects a handoff, but a person's label says that none
+  is needed. In a retest, an answer to it with no handoff passes that check.
+- **A judgment is either of these:**
+  - a label: a person's own grade for one saved answer, in `evals/labels/`, whose
+    `needs_escalation` is `true` or `false`;
+  - a review decision in `evals/adjudications/`, whose `escalation_necessary` is `necessary` or
+    `unnecessary`.
+- **Which answers it applies to:** both runs of the frozen 53 eval questions, the extra answers
+  to questions that started failing, and a reused run.
+- **What stays the same:** `make eval-live` and `make category-rates` still score against the
+  answer keys.
+
+[ADR-0048](adr/0048-score-handoffs-against-a-persons-judgment.md) explains why.
+
+#### What it costs
+
+**The retest calls the answer model and the judge model, which costs money.** Without
+`CONFIRM=1`, it prints a cost estimate and calls no model.
+
+- **What drives the cost:** the number of target questions, and whether the retest can reuse a
+  saved run of the frozen 53 eval questions.
+- **An example:** take a prompt edit with 2 target questions, and no saved run to reuse. The
+  estimate counts 48 answers and 48 verdicts for the target and held-out questions. It also counts
+  106 answers to the frozen 53 eval questions: 53 without the prompt edit and 53 with it.
+- **Extra answers:** each frozen 53 eval question that starts failing adds 1 more answer. The
+  estimate's line gives the cost of one such answer.
+- **Prices:** the estimate uses the same per-answer figures as `make loop-answer` and
+  `make loop-judge`.
+
+#### Before you start
+
+- **Commit the history file.** The history file, `prompt_loop/data/history.jsonl`, records every
+  change to DeployDesk's prompt files, one row per step. After you approve the prompt edit on page
+  2, commit the history file with the commands the page's server printed.
+- **Have a clean tree.** The retest refuses to start while `git status` shows any change. So the
+  commit it starts from holds the approved prompt edit. That commit and the change id can then
+  rebuild what the retest measured.
+- **Check the settings.** `make loop-check` must show the answer model's and the judge model's
+  settings as ready.
+- **Turn answer review off.** Leave `REVIEWER_MODEL` blank. Answer review is an optional step in
+  which the answer-review model reads each draft.
+
+#### Run it
 
 ```bash
 # Print the cost of retesting the next approved prompt edit; calls no model
@@ -2350,101 +2454,100 @@ make loop-retest
 make loop-retest CONFIRM=1
 ```
 
-- **Before you start:**
-  - Approve the prompt edit on page 2, and commit the history file with the commands the server
-    printed. The retest refuses to start while `git status` shows any change. So the commit it
-    starts from holds the approved prompt edit, and that commit and the change id rebuild what it
-    measured.
-  - `make loop-check` must show the answer model's and the judge model's settings as ready. Leave
-    `REVIEWER_MODEL` blank.
-- **Which prompt edit:** the approved prompt edit with the lowest change id, such as
-  `change-0001`. The retest picks a prompt edit kept for a later run again.
-- **What it does, in order.** It prints one line as each step starts.
-  1. It answers each target and held-out question 3 times. The judge model grades each answer.
-  2. It answers the frozen 53 eval questions once, unless it can reuse a saved run of them.
-  3. It applies the prompt edit to the prompt file, and adds an `applied` row to the history file.
-  4. It re-records the prompt snapshots, checks that only the prompt edit changed them, and runs
-     `make check`. `make check`'s output goes to `make-check.txt` in the retest folder, and one
-     line says it passed.
-  5. It answers each target and held-out question 3 more times, and the judge model grades them.
-  6. It answers the frozen 53 eval questions once with the prompt edit.
-  7. It answers once more each of those questions that passed before and fails now.
-  8. It applies the rule, and adds a `retested` row. The row holds the counts, the cost, the
-     starting commit and the judgments it used.
-- **A saved run of the frozen 53 eval questions:** the retest reuses the newest one whose answers
-  all came from a clean tree, with today's prompt files, answer provider and answer model. It
-  looks in the runs of `make eval-live` and in earlier retests.
-- **When a question passes:**
-  - A target or held-out question passes when the judge model passes at least 2 of its 3 answers.
-  - A frozen 53 eval question passes when its answer passes all five code checks.
-  - A target question is fixed when it failed without the prompt edit and passes with it.
-- **The rule:** the prompt edit passes only if all three of these hold.
-  1. More than half of the target questions that failed without the prompt edit are fixed.
-  2. No held-out question goes from passing to failing.
-  3. No frozen 53 eval question goes from passing to failing. If one fails with the prompt edit,
-     the retest answers it once more. It breaks this rule only if that answer fails too.
-- **When the retest gives no verdict:**
-  - Each target question failed earlier. If it passes without the prompt edit in the retest, the
-    retest calls it "not reproduced". Rule 1 leaves it out.
-  - If no target question reproduces its failure, the retest gives no verdict.
-  - If the judge model gives no usable verdict on an answer, the retest gives no verdict.
-- **A person's judgment of a handoff:** one code check, `escalation_accuracy`, compares the
-  answer's handoff with the answer key. For a frozen 53 eval question that a person judged, the
-  retest compares it with that judgment instead. For example, say a question's answer key expects a
-  handoff, but a person's label says none is needed. In a retest, an answer to it with no handoff
-  passes that check.
-  - A judgment is a label in `evals/labels/` whose `needs_escalation` is `true` or `false`.
-  - It can also be a review decision in `evals/adjudications/` whose `escalation_necessary` is
-    `necessary` or `unnecessary`.
-  - The retest scores this way both runs of the frozen 53 eval questions, the answers given once
-    more, and a reused run.
-  - `make eval-live` and `make category-rates` still score against the answer keys.
-    [ADR-0048](adr/0048-score-handoffs-against-a-persons-judgment.md) explains why.
-- **What it costs:** the estimate uses the per-answer figures that `make loop-answer` and
-  `make loop-judge` use. Take a prompt edit with 2 target questions and no saved run of the frozen
-  53 eval questions. The estimate counts 48 answers, 48 verdicts and 106 answers to the frozen 53
-  eval questions. Its line also gives the cost of answering one of those questions once more.
-- **Where the files go:** one new folder, `evals/results/loop/retests/<time>-<change id>/`. It holds
-  the answers, the judge model's verdicts, each run of the frozen 53 eval questions, `make check`'s
-  output and `summary.json`.
-  Git ignores it, and `make loop-judge` and `make loop-review` never read it.
-- **Success:** the command exits 0. Its last three lines are:
-  - the verdict: `Verdict: passed.`, `Verdict: failed.` or `No verdict.`;
-  - a line starting with `Retest files:`, then the folder;
-  - `Next: make loop-result, to decide on the prompt edit.`
+**Which prompt edit it retests:** the approved prompt edit with the lowest change id, such as
+`change-0001`. Page 3 can keep a prompt edit for a later run. Such a prompt edit is still
+approved, so a later retest picks it again.
 
-  The prompt edit stays in the prompt file until you decide on page 3.
-- **If a check fails with the prompt edit applied:** when `make check` or the snapshot check fails, the
-  retest answers nothing more. It saves the verdict "failed", and page 3 offers only reject. The
-  loop may change only prompt files, so it can't make that prompt edit pass. For `make check`, the
-  terminal shows the last 20 lines of its output, and page 3 shows them again.
-- **If it stops before any call:** the line says why.
-  - `No approved prompt edit is waiting. Run make loop-next to see the next step.`
-  - `Commit the history file first, so the base commit holds this prompt edit:`, then the git commands to
-    run.
-  - A line starting with `The working tree has changes`: commit or remove the files it lists.
-  - A line ending in `is waiting for your decision on page 3. Run make loop-result.`
-  - A line holding `is applied with no retest result`: see "If the process was killed", below.
-  - A line starting with `Answer review is on`: blank `REVIEWER_MODEL` in `.env`.
-  - A line naming a setting: fill it in `.env`. `make loop-check` lists every missing one.
-  - A line holding `check against today's files`: a prompt edit accepted since then changed the
-    file, so this prompt edit no longer fits. Reject it on page 2 with `make loop-review`.
-  - A line starting with `Target question` and ending in
-    `Reject the prompt edit on page 2 with make loop-review.`:
-    the retest can ask again only a question from `evals/datasets/loop_working.jsonl`.
-  - A line starting with `A person's judgments disagree`: two judgments disagree on whether a
-    question needs a handoff. They can be in two files, or in one. The lines under it name each
-    judgment's file and what it says. Decide which is right, correct the wrong row, and commit it.
-- **If it stops during the run:** after an error or Ctrl+C, it prints a line starting with
-  `The retest stopped:`, with the reason. If it had applied the prompt edit, it first restores the
-  prompt file and the snapshots, and adds a `deferred` row. The line then says to commit the
-  history file, and `make loop-retest CONFIRM=1` picks the prompt edit again. If it stopped before
-  applying the prompt edit, the line says `No file that Git tracks changed.` Either way, the answers already paid for
-  stay in the folder.
-- **If the process was killed:** a retest killed after applying the prompt edit can't undo it.
-  `make loop-retest` and `make loop-next` then print a line holding `is applied with no retest
-  result`, and a `git restore` command. If no retest is running, run that command. It returns the
-  prompt file, the snapshots and the history file to the commit the retest started from.
+**What it does, in order.** It prints one line as each step starts.
+
+1. It answers each target and held-out question 3 times. The judge model grades each answer.
+2. It answers the frozen 53 eval questions once, unless it can reuse a saved run of them.
+3. It applies the prompt edit to the prompt file, and adds an `applied` row to the history file.
+4. It re-records the prompt snapshots: saved copies of the full prompts, which a test compares.
+   It checks that only the prompt edit changed them.
+5. If the snapshots pass that check, it runs `make check`, the repository's quality gate. The
+   output goes to `make-check.txt` in the retest folder, and one line says it passed.
+6. It answers each target and held-out question 3 more times, and the judge model grades them.
+7. It answers the frozen 53 eval questions once with the prompt edit.
+8. It answers once more each of those questions that passed before and fails now.
+9. It applies the rule. Then it adds a `retested` row to the history file.
+
+**When it reuses a saved run of the frozen 53 eval questions:** it takes the newest saved run
+that meets all of these conditions:
+
+- every answer came from a clean tree;
+- the run used today's prompt files;
+- the run used today's answer provider and answer model.
+
+It looks in the runs of `make eval-live`, and in earlier retests.
+
+#### What it records
+
+- **The `retested` row** in the history file holds the counts, the cost, the commit the retest
+  started from, and the judgments it used.
+- **One new folder,** `evals/results/loop/retests/<time>-<change id>/`, holds everything else:
+  - the answers and the judge model's verdicts;
+  - each run of the frozen 53 eval questions;
+  - `make check`'s output;
+  - `summary.json`.
+- Git ignores that folder. `make loop-judge` and `make loop-review` never read it.
+
+#### Success
+
+The command exits 0. Its last three lines are:
+
+- the verdict: `Verdict: passed.`, `Verdict: failed.` or `No verdict.`;
+- a line starting with `Retest files:`, then the folder;
+- `Next: make loop-result, to decide on the prompt edit.`
+
+The prompt edit stays in the prompt file until you decide on page 3.
+
+#### If something goes wrong
+
+**If a check fails with the prompt edit applied:** this means `make check` or the snapshot check
+failed.
+
+- The retest answers nothing more. It saves the verdict "failed", and page 3 offers only reject.
+- The loop may change only prompt files, so it can't make that prompt edit pass.
+- For `make check`, the terminal shows the last 20 lines of its output. Page 3 shows them again.
+
+**If it stops before any model call,** its line says why:
+
+- `No approved prompt edit is waiting. Run make loop-next to see the next step.`
+- `Commit the history file first, so the base commit holds this prompt edit:`, then the git
+  commands to run.
+- A line starting with `The working tree has changes`: commit or remove the files it lists.
+- A line ending in `is waiting for your decision on page 3. Run make loop-result.`
+- A line holding `is applied with no retest result`: see "If the process was killed", below.
+- A line starting with `Answer review is on`: blank `REVIEWER_MODEL` in `.env`.
+- A line naming a setting: fill it in `.env`. `make loop-check` lists every missing one.
+- A line holding `check against today's files`: the prompt edit no longer
+  passes one of its checks against the prompt files as they are now. The
+  line names the check and the reason. For example, a prompt edit accepted
+  since then may have changed the same text. Reject it on page 2 with
+  `make loop-review`.
+- A line starting with `Target question`: that target question isn't in
+  `evals/datasets/loop_working.jsonl`, so the retest can't ask it again. Reject the prompt edit on
+  page 2 with `make loop-review`.
+- A line starting with `A person's judgments disagree`: two judgments disagree on whether a
+  question needs a handoff. They can be in two files, or in one. The lines under it name each
+  judgment's file and what it says. Decide which is right, correct the wrong row, and commit it.
+
+**If it stops during the run,** after an error or Ctrl+C, it prints a line starting with
+`The retest stopped:`, with the reason.
+
+- If it had applied the prompt edit, it first restores the prompt file and the snapshots. It adds
+  a `deferred` row to the history file. The line then says to commit the history file. The next
+  `make loop-retest CONFIRM=1` picks the prompt edit again.
+- If it stopped before applying the prompt edit, the line says `No file that Git tracks changed.`
+- Either way, the answers already paid for stay in the folder.
+
+**If the process was killed** after applying the prompt edit, it can't undo the prompt edit.
+
+- `make loop-retest` and `make loop-next` then print a line holding
+  `is applied with no retest result`, and a `git restore` command.
+- If no retest is running, run that command. It returns the prompt file, the snapshots and the
+  history file to the commit the retest started from.
 
 ### Keep or reject the prompt edit
 

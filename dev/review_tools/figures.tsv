@@ -40,9 +40,9 @@ docs/running.md	74	40 days	Decision: synthetic renewal question used to show the
 docs/running.md	598	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
 docs/running.md	613	120s	Decision: explanation of the prepared deploy command's request timeout
 docs/running.md	898	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
-docs/running.md	3230	120 seconds	Decision: configured request deadline described in the running guide
-docs/running.md	3323	40 days	Decision: synthetic renewal question used to show the answer path
-docs/running.md	3514	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/running.md	3333	120 seconds	Decision: configured request deadline described in the running guide
+docs/running.md	3426	40 days	Decision: synthetic renewal question used to show the answer path
+docs/running.md	3617	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 docs/threat-model.md	61	3 of 25	Source: evals/reports/2026-08-07-judge.md
 docs/threat-model.md	61	12%	Source: evals/reports/2026-08-07-judge.md
 docs/adr/0014-stale-account-data.md	16	90 days	Decision: fixture staleness threshold established by this ADR
