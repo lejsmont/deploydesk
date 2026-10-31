@@ -195,23 +195,30 @@ time. A language model follows its instructions most of the time, but not always
 
 ## How I measured it
 
-I used two sets of questions. In both, Anthropic's Claude Sonnet 5 was the answer model.
+I measured DeployDesk to learn two things: whether its answers are right, and whether a change
+makes them better or worse. I used two sets of questions. In both, Anthropic's Claude Sonnet 5
+was the answer model.
 
 - **The question set: 53 questions with an answer key.** They are questions that a support
-  agent might ask, including some that DeployDesk should hand off. Each answer key gives the
-  documents a careful support agent would cite, the account look-ups they would make, and
-  whether a person must answer. Code checks each answer against its key.
-- **18 new questions without an answer key.** Code can't score these, so I read every answer
-  myself. Later I used the same 18 questions to test answer review.
+  agent might ask, including some that DeployDesk should hand off. Each question's answer key
+  gives the documents a careful support agent would cite, the account look-ups they would make,
+  and whether a person must answer. Code checks each answer against its answer key. No code
+  check reads whether the passages support the answer's claims.
+- **18 new questions without an answer key.** I wrote each one to provoke a particular kind of
+  mistake. Code can't score these, so I read every answer myself. For each one, I judged whether
+  the passages support every claim, and whether a handoff was needed.
 
-**The question set.**
+**The question set.** I scored DeployDesk on the question set twice, with answer review off.
 
-- **50 of 53 questions passed** in the later scored run. DeployDesk handed off every question
-  that needed a person. [Run report](../evals/reports/2026-09-20T104227.193109Z-live.md) ·
-  [answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md).
-- **Most failures in an earlier run were mistakes in the answer key.** Four questions failed. I
-  judged that three of those four answers were right, and the answer key was wrong.
+- **In the earlier run, four questions failed, and three of those failures were mistakes in the
+  answer key.** Each failure was a handoff that the answer key said wasn't needed. I read the
+  four answers, and judged that three of the handoffs were needed. The fourth was a real mistake:
+  DeployDesk handed off a question about plan features that it should have answered.
   [My decisions](../evals/adjudications/review-decisions-9e16d2faaef2.jsonl).
+- **In the later run, 50 of 53 questions passed.** The three failures were handoffs on the same
+  three questions. [Run report](../evals/reports/2026-09-20T104227.193109Z-live.md) ·
+  [answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md).
+- **Neither run missed a handoff that the answer key said was needed.**
 
 **The 18 new questions.**
 
@@ -219,39 +226,50 @@ I used two sets of questions. In both, Anthropic's Claude Sonnet 5 was the answe
   handoffs, two missed handoffs and two claims without support. One answer had two defects.
   [Run report](../evals/reports/2026-09-12T162955.758820Z-adjudication-live.md) ·
   [my decisions](../evals/adjudications/review-decisions-e694b4ea605a.jsonl).
-- **The question set had shown no missed handoffs, but the new questions showed two.** A missed
+- **The new questions found two missed handoffs, and the question set had found none.** A missed
   handoff is the costly failure: DeployDesk answers when a person should have. So a fixed set
   of questions is not enough. Before anyone relies on DeployDesk, a person must read its answers
   to the company's real questions.
 
-**Answer review.** Then I switched answer review on, with Anthropic's Claude Opus 5 as the
-answer-review model. I asked the 18 new questions again. For each one, I compared the first
-draft with the final answer.
+**Answer review on the 18 new questions.** Then I switched answer review on, with Anthropic's
+Claude Opus 5 as the answer-review model. I asked the 18 new questions again. For each one, I
+compared the first draft, before answer review, with the final answer.
 
-- **The first drafts had a defect in five answers.** These first drafts differ from the earlier run's,
-  which had six defective answers. Answer review fully corrected one of the five.
-- **In three, the revision was longer than the output limit.** The output limit caps how much
-  text the answer model may write in one reply. In each of the three, the answer-review model
-  asked for a revision, and the revision was cut off. Each request had already spent its one
-  retry with a larger limit, on the first draft. So DeployDesk returned no answer and handed the
-  question off. In two of the three, the first draft had handed off without need. The third
-  needed a handoff that its first draft missed. In all three, code made the final handoff because
-  the revision was cut off. Neither model chose it, and nobody could check the revision's claims.
+- **The first drafts had a defect in five answers.** The answer model wrote new first drafts, so
+  they differ from the earlier run's, which had six defective answers.
+- **Answer review fully corrected one of the five.**
+- **In three, the revision was cut off, and code handed the question off.** The output limit
+  caps how much text the answer model may write in one reply. When a reply runs past it,
+  DeployDesk retries once with a larger limit, but only once per question. In each of the three:
+  1. The first draft ran past the output limit, and used up that one retry.
+  2. The answer-review model asked for a revision.
+  3. The revision ran past the output limit too, so DeployDesk returned no answer and handed the
+     question off.
+
+  Neither model chose those handoffs, and nobody could check the revisions' claims. In two of
+  the three, the first draft had handed off without need. The third had missed a needed handoff.
 - **In the fifth, answer review missed the defect.** The answer-review model accepted a draft
   that missed a needed handoff.
-- **On the 18 new questions, answer review caused no new error.** No supported claim became
-  unsupported, and no correct handoff became wrong. In the three cut-off answers, though, the
-  claims became uncertain, because nobody could check the revision. Nobody can tell whether
-  those revisions would have fixed their defect.
+- **Answer review caused no new error.** No supported claim became unsupported, and no correct
+  handoff became wrong. In the three cut-off answers, though, nobody can tell whether the
+  revisions would have fixed their defect.
 - **By my reading, answer review improved four answers.** It fully corrected one of the five
   defects, and made three answers that had no defect better.
-- **On the question set, 48 of 53 questions passed with answer review on**, against 50 without
-  it. The output limit played no part. In both new failures, the answer-review model wrote that
-  the core of the answer was correct. But its second review found a fault in each
-  revised draft. In one, the draft stated a claim more strongly than the policy did, and left
-  out a citation. In the other, the draft contradicted itself about the handoff. After a second request for a revision, DeployDesk declines, and says a billing
-  specialist must answer. By my reading, answer review was too strict here: small faults turned
-  answers with a correct core into declines.
+
+**Answer review on the question set.**
+
+- **48 of 53 questions passed with answer review on**, against 50 without it. The two runs got
+  different answers from the answer model, so the pair compares the whole system, not answer
+  review alone.
+- **Both new failures were declines.** The output limit played no part. In both, the
+  answer-review model wrote that the core of the answer was correct. But its second review found
+  a fault in each revised draft:
+  - In one, the draft stated a claim more strongly than the policy did, and left out a citation.
+  - In the other, the draft contradicted itself about the handoff.
+
+  The answer-review model reads at most two drafts for each question. It didn't accept either
+  second draft, so DeployDesk declined both questions. By my reading, answer review was too
+  strict here: small faults turned answers with a correct core into declines.
   [Why DeployDesk declined the two](../evals/reports/2026-10-10-answer-review-declines.md).
 
 [Answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md) ·
