@@ -409,7 +409,8 @@ seconds. Model fees averaged just under a cent per request.**
 These are the steps inside DeployDesk, between the question and the reply. The colours follow
 the [diagram in ARCHITECTURE](docs/ARCHITECTURE.md#graph-steps-and-routing): purple plans, blue
 does the work, amber checks, and green ends. A dashed border marks an optional step. A dotted
-arrow is a choice made by code, sometimes from a model's verdict. A solid arrow is always taken.
+arrow is a choice that code makes, sometimes from a model's verdict. A solid arrow is always
+taken.
 
 ```mermaid
 ---
@@ -417,7 +418,7 @@ title: How DeployDesk decides, step by step
 ---
 %%{init: {"flowchart": {"curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. Otherwise it plans, looks up the account or searches the policies up to three times, writes a draft and checks it. If review is switched on, a second model then reads the checked draft and accepts it, asks for one revision, asks for more evidence, or rejects it. A checked draft that goes out is the answer, a draft that still lacks evidence is declined, and a question that needs a person is handed off.
+  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. Otherwise it plans, looks up the account or searches the policies up to three times, writes a draft and checks it. If answer review is switched on, a second model then reads the checked draft. An accepted draft goes out: an answer, or a handoff that the draft wrote. A draft that still lacks evidence, or that answer review still doesn't accept, is declined. Code hands off when an account look-up or the model's reply fails.
 
   read["Read the question"]
   plan["Plan the next step"]
@@ -426,7 +427,7 @@ flowchart LR
   draft["Write a draft"]
   check["Check the result"]
   review["Review, if switched on"]
-  answer(["Answer"])
+  answer(["Answer, or a handoff<br>that the draft wrote"])
   decline(["Decline"])
   handoff(["Hand off"])
   ticket(["Hand off, with a<br>saved ticket request"])
@@ -434,18 +435,18 @@ flowchart LR
   read -. "A question" .-> plan
   read -. "A request<br>for a change" .-> ticket
   plan -. "Needs account facts" .-> account
-  plan -. "Needs a policy" .-> search
-  account -- "Result" --> plan
+  plan -. "No search yet" .-> search
+  account -. "Result" .-> plan
   search -- "Result" --> plan
   account -. "Look-up fails" .-> check
-  plan -. "Has enough" .-> draft
+  plan -. "Search done" .-> draft
   draft --> check
   check -. "Checked draft" .-> review
-  review -. "Accepted,<br>or review off" .-> answer
-  review -. "Rejected" .-> decline
+  review -. "Accepted, or<br>review off" .-> answer
+  review -. "Not accepted,<br>no tries left" .-> decline
   check -. "More evidence,<br>look-ups left" .-> plan
   check -. "Evidence still missing" .-> decline
-  check -. "Needs a person" .-> handoff
+  check -. "Code hands off" .-> handoff
 
   classDef planning fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   classDef doing    fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
@@ -460,28 +461,49 @@ flowchart LR
 ```
 
 - **Read the question.** A request for a change that DeployDesk recognizes, such as "please
-  issue a refund", becomes a ticket request before any search or model call. DeployDesk then hands the question
-  off at once, with the ticket request's id.
-- **Plan the next step.** Rules in code, not a model, choose the next step. Account facts come
-  first, then a policy search, then a draft.
-- **Look up the account, or search the policies.** Each result goes back to planning.
-  DeployDesk does **at most three look-ups per question.**
-- **Write a draft.** A language model writes an answer from the question and the evidence.
+  issue a refund", becomes a ticket request before any search or model call. DeployDesk then
+  hands the question off at once, with the ticket request's id.
+- **Plan the next step.** Rules in code, not a model, choose the next step, in this order:
+  1. If the question names a customer or invoice id, and asks about that account or invoice,
+     read its record.
+  2. If no policy search has run yet, search the policies.
+  3. Otherwise, write a draft.
+
+  The planner doesn't judge whether the evidence is good enough. After the draft, the check finds
+  evidence that is missing: an empty search, an answer that cites no passage, or a citation to a
+  passage that DeployDesk didn't find. Only answer review, if switched on, reads whether the
+  passages support each claim.
+- **Look up the account, or search the policies.** Each result goes back to planning. Searches
+  and account look-ups share one limit: DeployDesk does **at most three look-ups per question.**
+- **Write a draft.** The answer model writes an answer from the question and the evidence. In
+  the draft, it can say that a person must answer.
 - **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
   must be one that DeployDesk found. If the model's output is unreadable or cut off, the check
   can ask for one repair. Repairs do not count against the three look-ups.
-- **Review, if switched on.** A second model reads the checked draft. It accepts it, asks for
-  one revision, asks for more evidence, or rejects it. A revision goes back to drafting, and a
-  request for more evidence goes back to planning. With review off, a checked draft goes
-  straight out.
-- **Answer, decline or hand off.** A checked draft that goes out is the answer. If evidence is
-  missing and look-ups are left, DeployDesk plans again. If none are left, or review rejects the
-  draft, it declines, and records what was missing instead of guessing. It hands off when the
-  draft says that a person must answer, or when an account look-up fails. It never invents
-  account facts.
+- **Review, if switched on.** A second model reads every checked draft, including one that hands
+  off. It can accept the draft, ask for one revision, or ask for more evidence. A revision goes
+  back to drafting, and a request for more evidence goes back to planning. With review off, a
+  checked draft goes straight out.
+- **Answer, decline or hand off.**
+  - A checked draft that goes out is the answer. If the draft says that a person must answer, the
+    answer is a handoff.
+  - If evidence is missing and look-ups are left, DeployDesk plans again.
+  - DeployDesk declines when evidence is still missing and no look-ups are left. It also declines
+    when answer review doesn't accept a draft and the limits allow no other try. It records what
+    was missing instead of guessing.
+  - If no time is left for a draft or a repair, DeployDesk declines too.
+  - Code hands off, with no answer review, when an account look-up fails. So DeployDesk never
+    invents account facts. Code also hands off when the reply is still unusable after its repair,
+    or when the model call fails.
 
-To stay readable, the picture leaves out review's two return arrows, and the check's one repair.
-It also leaves out the blank or hostile questions that the first step stops.
+To stay readable, the picture leaves out:
+
+- review's two return arrows, and the check's one repair;
+- the handoff when a question would need a fourth look-up;
+- the other questions that the first step hands off:
+  - blank questions;
+  - questions that ask for a tool DeployDesk doesn't have;
+  - requests for a change hidden in encoded text.
 
 ## What I'd improve next
 
