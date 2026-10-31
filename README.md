@@ -616,15 +616,21 @@ its own steps, and links any step it shares with another. Pick one and follow it
 - [Reading the scores](docs/reference.md#reading-the-scores): what each scored run can tell you,
   and how to measure the deployed service yourself.
 
-[Using the prompt loop](docs/prompt-loop.md) has the steps for the prompt loop. It improves
+[Using the prompt loop](docs/prompt-loop.md) has the steps for the prompt loop. It tries to improve
 DeployDesk's answers by editing only DeployDesk's prompt files: the instructions for the answer
 model and the answer-review model. A person decides at three points.
 
 ## Read more
 
-- [DeployDesk in brief](docs/discovery-brief.md): a short guide for readers who don't write
-  code.
+- [DeployDesk in brief](docs/discovery-brief.md): the same story as this page, without the
+  commands, for readers who don't write code.
 - [How the parts fit together](docs/ARCHITECTURE.md): diagrams of the system at three levels of
   detail, and example questions followed step by step.
-- [Decision records](docs/adr/): one short record for each design decision, with its reason.
-- [LEARNINGS.md](LEARNINGS.md): what each run meant, and what it did not prove.
+- [Decision records](docs/adr/README.md): a short record for each design choice that a reader might
+  question, not for every choice. Each gives its reason and its cost. A later record replaces an
+  earlier one instead of editing it, so older records can use older words. The index explains them.
+- [LEARNINGS.md](LEARNINGS.md): the engineering log: dated lessons from changes, reviews and runs.
+- [The self-improvement loop](docs/improvement-loop.md): the program in `improvement_loop/`. It is
+  an earlier loop that turns a repeated failure into a code change. A person approves the plan and
+  reviews the code. It stays in the repository, but no check runs it on each change any more. I
+  built the prompt loop instead.
