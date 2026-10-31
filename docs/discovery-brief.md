@@ -322,9 +322,14 @@ I did not measure these costs:
 
 ## How a rollout would go
 
-A rollout starts with drafts that nobody sends to customers. DeployDesk then helps with more
-kinds of questions, one kind at a time. The company sets a bar in advance: a quality
-limit that drafts must meet. It allows a kind only when DeployDesk's drafts for that kind meet the bar.
+[How I measured it](#how-i-measured-it) found that a fixed set of questions is not enough. A
+person must read DeployDesk's answers to the company's real questions. A rollout does that first,
+before any answer reaches a customer.
+
+So a rollout starts with drafts that nobody sends to customers. DeployDesk then helps with more
+kinds of questions, one kind at a time. A kind is a group of similar questions, such as plan and
+pricing questions. The company sets a bar in advance: a quality limit that drafts must meet. It
+allows a kind only when DeployDesk's drafts for that kind meet the bar.
 
 ```mermaid
 ---
@@ -332,9 +337,9 @@ title: A rollout in four steps
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: Before the first step, DeployDesk gets the company's own policies and accounts. In step 1 DeployDesk drafts answers that nobody sends, and people answer every question as today. In step 2 the kinds of questions whose drafts met the bar are allowed, and people answer the rest. In step 3 someone finds why each other kind missed the bar, and fixes it. In step 4 a fixed kind is shadowed again and allowed when it meets the bar. A kind that misses again, or any allowed kind that falls below the bar, goes back to step 3.
+  accDescr: Before the first step, DeployDesk gets the company's own policies, accounts and ticket system. In step 1 DeployDesk drafts answers that nobody sends, and people answer every question as today. In step 2 the kinds of questions whose drafts met the bar are allowed, and people answer the rest. In step 3 someone finds why each other kind missed the bar, and fixes it. In step 4 a fixed kind is shadowed again and allowed when it meets the bar. A kind that misses again, or any allowed kind that falls below the bar, goes back to step 3.
 
-  ready["<b>Before step 1</b><br>Connect policies and accounts.<br>Agree the bar, and what<br>may leave the company.<br>Make four changes."]
+  ready["<b>Before step 1</b><br>Connect policies, accounts<br>and tickets. Agree the bar,<br>and what may leave<br>the company. Make<br>four changes."]
   shadow["<b>1. Shadow</b><br>DeployDesk drafts answers.<br>Nobody sends them.<br>People answer as today."]
   start["<b>2. Start with what passed</b><br>Allow the kinds<br>that met the bar.<br>People answer the rest."]
   fix["<b>3. Fix what missed</b><br>Find why a kind<br>missed the bar,<br>and fix it."]
@@ -347,33 +352,22 @@ flowchart LR
   widen -. "Misses the bar,<br>or falls below it" .-> fix
 ```
 
-**Support agents see DeployDesk's drafts only for allowed kinds of questions.** The company allows
-a kind of question, such as plan and pricing questions, once DeployDesk's drafts for it meet
-the bar. At first, it allows no kind. For a kind that isn't allowed, support agents answer as
-they do today. DeployDesk can't limit its drafts by kind yet: it needs one new setting that
-lists the allowed kinds.
+**Support agents see DeployDesk's drafts only for allowed kinds of questions.** At first, the
+company allows no kind. For a kind that isn't allowed, support agents answer as they do today.
+DeployDesk can't limit its drafts by kind yet. Each question in the question set has a kind, but
+a person chose it, to count failures by kind afterwards. Nothing in DeployDesk decides the kind
+of a new question as it arrives. So before step 2, a rollout needs two additions:
 
-**An example.** Say that the company agrees on one bar for every kind of question. In a sample of
-drafts that a billing specialist reads, there must be no missed handoff and no claim without
-support. Here is how a rollout could go for two kinds of question. The results and the fix are
-made up.
-
-| Step | Plan and pricing questions | Refund questions |
-| --- | --- | --- |
-| 1. Shadow | Support agents answer as today. A billing specialist reads a sample of DeployDesk's drafts, and finds no missed handoff and no claim without support. The drafts meet the bar. | Support agents answer as today. The sample shows one missed handoff: DeployDesk drafted an answer to a refund request that needed a billing specialist. The drafts miss the bar. |
-| 2. Start with what passed | Plan and pricing questions are now allowed. Support agents get DeployDesk's draft, check it, and send it to the customer. | Refund questions aren't allowed yet. Support agents answer them as today. |
-| 3. Fix what missed | Nothing to fix. | A developer and a billing specialist read the missed handoff. They find that the refund policy never says when a refund needs a billing specialist. The company adds that rule to the policy. The question joins the question set, and the developer scores the whole set to check that nothing else broke. |
-| 4. Widen | A billing specialist keeps reading a sample. If a missed handoff appears, plan and pricing questions stop being allowed and go to step 3. | DeployDesk drafts refund answers again, and nobody sends them. Once a sample meets the bar, refund questions are allowed too. |
+- a step that decides each new question's kind;
+- a setting that lists the allowed kinds.
 
 **Before step 1:**
 
-- Load the company's own policies. Connect the two account look-ups, for subscriptions and
-  invoices, to its billing system, so that they can only read. Today both use made-up data.
-- Agree what may leave the company. For each question that reaches drafting, DeployDesk sends
-  the question to the model provider, the company that runs the language model. It sends the
-  policy passages and any account facts it read, too. DeployDesk's own logs, its record of each
-  request, leave out the question and answer text by default.
-- Write down the bar before the rollout starts. A bar says how many of each failure a sample
+- **Connect DeployDesk to the company's own systems.** Load the company's own policies. Connect
+  the two account look-ups, for subscriptions and invoices, to its billing system, so that they
+  can only read. Connect ticket creation to its ticket system. Today the look-ups and the tickets
+  all use made-up data.
+- **Write down the bar before the rollout starts.** A bar says how many of each failure a sample
   of drafts may contain:
   - missed handoffs, the costly failure;
   - claims without support;
@@ -381,10 +375,21 @@ made up.
 
   The company sets the numbers. Agreeing them first means that nobody moves the bar after
   seeing the results. I did the same for answer review.
-- Make the four changes in [What I'd improve next](../README.md#what-id-improve-next). They are a
-  sign-in for each person, and a call budget shared by every running copy. They are also a hard
-  time limit, and a measurement of protection against hidden instructions. With the sign-in,
-  every approval names who approved it.
+- **Agree what may leave the company.** For each question that reaches drafting, DeployDesk
+  sends the question to the model provider. It also sends the policy passages and any account
+  facts it read. With answer review on, the answer-review model gets the same, and the draft.
+  DeployDesk's own logs, its record of each request, leave out the question and answer text by
+  default. The running guide's cloud setup turns that text on, for testing. Turn it off before
+  real customers' questions arrive.
+- **Make the four changes in [What I'd improve next](../README.md#what-id-improve-next):**
+  - **A sign-in for each person.** Today an approval records whatever name the caller types.
+    With the sign-in, it records the person who signed in.
+  - **One limit on requests for every running copy.** Each running copy of DeployDesk counts
+    requests per minute on its own today.
+  - **A time limit that stops the work.** Today DeployDesk checks the time left only before each
+    model call.
+  - **A measurement of protection against hidden instructions.** Only six of the 53 questions in
+    the question set try to hide instructions. That is too few to call DeployDesk protected.
 
 **Step 1: Shadow.** No kind is allowed yet. Support agents answer every question as they do
 today. DeployDesk also drafts an answer to each question, and nobody sends it. A billing
@@ -405,5 +410,17 @@ question set, to check that the fix broke nothing else.
 **Step 4: Widen.** For a kind fixed in step 3, DeployDesk drafts answers again, and nobody sends
 them. When a sample of those drafts meets the bar, the company allows the kind. The company keeps
 measuring allowed kinds. A billing specialist keeps reading a sample, and a developer scores
-the question set after every change.
-If an allowed kind falls below the bar, it stops being allowed and goes back to step 3.
+the question set after every change. If an allowed kind falls below the bar, it stops being
+allowed and goes back to step 3.
+
+**An example.** Say that the company agrees on one bar for every kind of question. In a sample of
+drafts that a billing specialist reads, there must be no missed handoff and no claim without
+support. Here is how a rollout could go for two kinds of question. The results and the fix are
+made up.
+
+| Step | Plan and pricing questions | Refund questions |
+| --- | --- | --- |
+| 1. Shadow | Support agents answer as today. A billing specialist reads a sample of DeployDesk's drafts, and finds no missed handoff and no claim without support. The drafts meet the bar. | Support agents answer as today. The sample shows one missed handoff: DeployDesk drafted an answer to a refund request that needed a billing specialist. The drafts miss the bar. |
+| 2. Start with what passed | Plan and pricing questions are now allowed. Support agents get DeployDesk's draft, check it, and send it to the customer. | Refund questions aren't allowed yet. Support agents answer them as today. |
+| 3. Fix what missed | Nothing to fix. | A developer and a billing specialist read the missed handoff. They find that the refund policy never says when a refund needs a billing specialist. The company adds that rule to the policy. The question joins the question set, and the developer scores the whole set to check that nothing else broke. |
+| 4. Widen | A billing specialist keeps reading a sample. If a missed handoff appears, plan and pricing questions stop being allowed and go to step 3. | DeployDesk drafts refund answers again, and nobody sends them. Once a sample meets the bar, refund questions are allowed too. |
