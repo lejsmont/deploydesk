@@ -569,25 +569,33 @@ what to prepare first and an example.
 
 ## Security
 
-DeployDesk treats everything it finds as possibly hostile, whether a policy document or an
-account look-up result. The prompt is the text that the model reads. In it, code marks that content as
-data. Code also changes any text that copies the prompt's own section markers, so that the content
-can't start a new section. A model may still follow instructions hidden in that content.
-What limits the damage is what code allows. DeployDesk can only read account records, with its
-two account look-ups. It creates a ticket only after a billing specialist approves the ticket request.
+DeployDesk treats the question, and everything it finds, as possibly hostile. A policy document
+or an account look-up result can carry instructions too. The prompt is the text that the model
+reads. In it, code marks that content as data. Code also changes any text that copies the
+prompt's own section markers, so that the content can't start a new section. A model may still
+follow instructions hidden in that content. What limits the damage is what code allows.
+DeployDesk can only read account records, with its two account look-ups. It creates a ticket
+only after a billing specialist approves the ticket request.
 
-The [OWASP LLM Top 10 threat model](docs/threat-model.md) has the full details, including the
-risks that are still open and what is out of scope. OWASP is a nonprofit that works on software
-security. Its LLM Top 10 lists ten serious security risks in applications that use language
-models.
+OWASP is a nonprofit that works on software security. Its LLM Top 10 lists ten serious security
+risks in applications that use language models. The
+[OWASP LLM Top 10 threat model](docs/threat-model.md) checks DeployDesk against each one. It also
+names the risks that are still open, and the ones that don't apply.
 
 - `/health` needs no key, so that cloud platforms can check that the service is running.
-- `/query` and the approval endpoints need the `X-API-Key` header. The service compares keys in
-  a way that does not leak the key through timing.
-- Each key gets a budget of calls per time window. `RATE_LIMIT_REQUESTS` and
-  `RATE_LIMIT_WINDOW_SECONDS` set that budget.
+  FastAPI's pages that describe the routes, `/docs`, `/redoc` and `/openapi.json`, need no key
+  either. They return no policy or account data.
+- Every other route needs the `X-API-Key` header: `/query`, approving or rejecting a ticket
+  request, and reading one with its history. The service compares keys in a way that does not
+  leak the key through timing.
+- All callers share one key, so they share one budget of calls per time window.
+  `RATE_LIMIT_REQUESTS` and `RATE_LIMIT_WINDOW_SECONDS` set that budget.
 - A question that DeployDesk recognizes as a request to change an account makes no model call.
   DeployDesk saves the ticket request and returns its id.
+- The service writes one log line for each question. That line leaves out the question and
+  answer text, unless `LOG_ANSWER_TEXT` is `true`.
+- The MCP server needs no key, and has no call budget. It opens no network port, so only a
+  program on the same machine can start it.
 
 ## Running, testing and settings
 
