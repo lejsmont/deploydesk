@@ -8,21 +8,38 @@ tells the same story, with the commands and the code.
 
 A company that sells software by subscription gets the same billing questions every day.
 *Can I get a refund?* *What happens to my bill if I remove five users?* *Why was I charged
-twice?* The company's support agents answer these questions. For each question, a support agent finds the right
-policy and looks up the customer's account. Then they answer without promising more than the
-policy allows.
+twice?* The company's support agents answer these questions. For each question, a support agent
+finds the right policy and looks up the customer's account. Then they answer without promising
+more than the policy allows.
 
 This costs the company in two ways:
 
 - **Time.** Every question takes a support agent's time, even when a policy already answers it.
-- **Wrong promises.** A wrong answer costs more than a slow one. If DeployDesk promises a refund
-  against the policy, the company must pay it anyway, or take it back from an unhappy customer.
+- **Wrong promises.** A wrong answer costs more than a slow one. If an answer promises a refund
+  that the policy doesn't allow, the company must pay it anyway, or take it back from an unhappy
+  customer.
 
-DeployDesk is an AI agent for the support team. It uses a language model, the kind of AI behind
-chat assistants, to write its answers. A model provider, a company that runs such models, runs it.
-DeployDesk answers from passages, short parts of the company's policies, that it finds by search. A support agent gives DeployDesk a customer's question.
-DeployDesk then works through the six steps below, but it does step 6 first: it checks whether
-the question asks it to change something. Step 4 is optional and off by default.
+DeployDesk is a program that helps the support team answer billing questions. It uses a language
+model, the kind of AI behind chat assistants, to draft its answers. This page calls it the
+**answer model**. The answer model runs at a model provider: a company that offers language
+models over the internet. DeployDesk drafts each answer from two kinds of evidence:
+
+- **passages**: short parts of the company's policies, which DeployDesk finds by searching them;
+- **account facts**: what DeployDesk reads from a customer's subscription or invoice, when the
+  question names it and asks about it.
+
+Two kinds of people work with DeployDesk:
+
+- A **support agent** gives DeployDesk a customer's question, and gets back an answer. The
+  support agent decides what to send to the customer.
+- A **billing specialist** answers the questions that DeployDesk hands off. To **hand off** a
+  question, DeployDesk says that a billing specialist must answer it, and why.
+
+Some questions ask for a change to an account, such as a refund. DeployDesk doesn't make the
+change. Instead it saves a **ticket request**: a request to create a ticket, a work item for the
+support team. A billing specialist approves or rejects each ticket request.
+
+DeployDesk works through the six steps below, in order. Step 5 is optional and off by default.
 
 ```mermaid
 ---
@@ -34,14 +51,14 @@ flowchart LR
 
   support(["<b>Support agent</b><br><i>[Person]</i><br>Asks a customer's<br>billing question."])
   subgraph desk ["DeployDesk"]
-    propose["<b>6. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
-    lookup["<b>1. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
-    draft["<b>2. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
-    check["<b>3. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited passage was found."]
-    review["<b>4. Review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
-    handoff["<b>5. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
+    propose["<b>1. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
+    lookup["<b>2. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
+    draft["<b>3. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
+    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited passage was found."]
+    review["<b>5. Answer review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
+    handoff["<b>6. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
   end
-  provider[["<b>Model provider</b><br><i>[External system]</i><br>Writes drafts and, if<br>switched on, reviews them."]]
+  provider[["<b>Model provider</b><br><i>[External system]</i><br>Writes drafts and, with<br>answer review on,<br>reads them."]]
   reply(["<b>Cited answer</b><br><i>[Back to the support agent]</i>"])
   specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Answers handed-off questions.<br>Approves or rejects<br>ticket requests."])
   ticket[("<b>Ticket</b><br><i>[Created on approval]</i>")]
@@ -53,8 +70,8 @@ flowchart LR
   draft -- "Draft answer" --> check
   check -- "Checked answer" --> review
   check -- "Needs a person" --> handoff
-  review -- "Asks for a review" --> provider
-  review -- "Accepted, or<br>review off" --> reply
+  review -- "Asks for an<br>answer review" --> provider
+  review -- "Accepted, or<br>answer review off" --> reply
   handoff -- "Question<br>and reason" --> specialist
   propose -- "Ticket request" --> specialist
   specialist -- "Approves" --> ticket
@@ -72,8 +89,8 @@ flowchart LR
   style desk fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-The support agent decides what to send to the customer. The next section explains each step.
-The diagram leaves out a second search and a decline; step 3 below explains them.
+The next section explains each step. The diagram leaves out two outcomes: DeployDesk can search a
+second time, or decline to answer. The Check step in the next section explains both.
 
 The company, its policies and its customers are all made up. So every result on this page comes
 from made-up questions and accounts.
