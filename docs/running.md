@@ -144,18 +144,31 @@ that it found.
 
 ## Option 2 — Run the web API locally
 
-This starts an HTTP server on your machine. The server has two useful endpoints:
+This option runs DeployDesk as a web service on your machine, so that you can try its real HTTP
+API. The server answers at `http://localhost:8000`. This option uses two of its endpoints:
 
-- `GET /health`: a health check. It needs no key.
+- `GET /health`: a health check. It needs no key, and calls no model.
 - `POST /query`: ask a question. It needs an API key in a header.
 
-Choose **2a** to get it running quickly. Choose **2b** for the same database setup that the
-deployed version uses.
+Pick one of the two sub-options, and follow it from the top.
+
+| Sub-option | What you get | Good for |
+| --- | --- | --- |
+| [2a. With the built-in local index](#2a-with-the-built-in-local-index-simplest) | `/health` and `/query`, with the search index in a folder on your machine | Getting the API running quickly, with no Docker |
+| [2b. With Postgres](#2b-with-postgres-the-same-setup-the-cloud-version-uses) | Everything in 2a, plus ticket requests and their approval | Using the same database setup as the cloud version |
 
 ### 2a. With the built-in local index (simplest)
 
+This sub-option keeps the search index in a `.chroma` folder in the project. It can answer
+questions. It can't handle a question that asks DeployDesk to *change* something, because that
+needs the database from option 2b.
+
 **You need:** Python 3.12 or newer, `pip`, and an API key from a supported model provider. You
 don't need Docker or a database.
+
+**Each question you send to `/query` costs money.** An ordinary question makes from 1 to 6 calls
+to the answer model, the language model that drafts each answer. The health check calls no
+model.
 
 **Step 1.** Install the project:
 
@@ -177,19 +190,20 @@ In `.env`, set these values:
 
 - `DEPLOYDESK_LLM_MODEL`: your provider's model id.
 - `LLM_API_KEY`: your provider's API key.
-- `LLM_PROVIDER`: optional, and `anthropic` by default. With `openai`, also set `LLM_BASE_URL`
-  and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint.
-- `API_KEY`: any secret string that you make up. It protects the `/query` endpoint. The copied
-  `.env.example` already holds a matching placeholder.
+- `LLM_PROVIDER`: optional, and `anthropic` by default. If you set it to `openai`, also set
+  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint.
+- `API_KEY`: a secret string that you make up. It protects the `/query` endpoint. The copied
+  `.env.example` already holds a placeholder, `replace-with-your-http-api-key`. The commands
+  below send that same placeholder. If you change `API_KEY`, change the commands to match.
 
-**Step 3.** Load the policy documents:
+**Step 3.** Load the policy documents into the search index. This creates the `.chroma` folder:
 
 ```bash
 # Load the policy documents into the local search index
 python3 -m src.ingest
 ```
 
-**Step 4.** Start the server:
+**Step 4.** Start the server, and leave it running in this terminal:
 
 ```bash
 # Start the server; it restarts by itself when a source file changes
@@ -198,13 +212,25 @@ uvicorn src.app:app --reload
 
 The server now answers at `http://localhost:8000`.
 
-**Step 5.** In a second terminal, check that the server is running. Then ask a question. Use the
-same value that you put in `API_KEY`:
+**Step 5.** Open a second terminal, and check that the server is ready:
 
 ```bash
 # Check that the server is running
 curl --fail http://localhost:8000/health
+```
 
+- **Success:** the command prints JSON that holds `"ready":true`.
+- **If curl reports error `503`:** run `curl http://localhost:8000/health` without `--fail`, and
+  read the reason in `detail`.
+  - A reason saying that the Chroma collection has not been created: run step 3.
+  - A reason that starts with `embedding dimension mismatch`: the index came from a load with the
+    other search mode, set by `EMBEDDINGS`. Run step 3 again, with the value that the server
+    uses.
+
+**Step 6.** Ask a question. **This step costs money.** The `X-API-Key` header carries the value
+of `API_KEY` in `.env`:
+
+```bash
 # Ask a question; the X-API-Key header carries your API_KEY value
 curl --fail --request POST http://localhost:8000/query \
   --header 'content-type: application/json' \
@@ -212,33 +238,54 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
 
-If the health check fails with `503`, run `curl http://localhost:8000/health` without `--fail`,
-to read the reason. If the reason mentions "embedding dimension mismatch", the index came from a load with the
-other search mode (`EMBEDDINGS`). Load the documents again, with the value that the server uses.
+- **Success:** the command prints the answer as JSON. Its fields are `text`, `citations`,
+  `confidence`, `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk
+  hands off the question: it says that a billing specialist, a person, must answer.
+- **If curl reports error `401`:** the header's value doesn't match `API_KEY` in `.env`.
+- **If curl reports error `503`:** run the same command without `--fail`, and read the reason in
+  `detail`.
 
-This option can answer questions. It can't handle a question that asks DeployDesk to *change*
-something, because that needs the database from option 2b.
+**Optional: see the questions and answers in the server's log.** Use this with made-up data
+only.
 
-To read questions and answers in the logs, with made-up data only, set `LOG_ANSWER_TEXT=true` in
-`.env` before you start the server. Then each completed `/query` request logs its full question
-and answer, and the passages the answer model was given. It also logs each look-up's customer or
-invoice id, and the matching account record, which DeployDesk reads again when the request ends.
-On Cloud Run, Cloud Logging keeps all of it. Keep this
-setting off for real customer data. To stop recording text, restart with `LOG_ANSWER_TEXT=false`.
-The terminal program's printed answer and trace don't depend on this setting.
+- To turn it on, set `LOG_ANSWER_TEXT=true` in `.env`, then start the server again.
+- Each completed `/query` request then logs its full question and answer, and the passages that
+  the answer model was given for its last draft.
+- The line also logs each look-up's customer or invoice id, and the matching account record.
+  DeployDesk reads that record again when the request ends. If that second read fails, the line
+  holds only the error's type, in `tool_evidence_error`.
+- On Cloud Run, Cloud Logging keeps all of it. So keep this setting off for real customer data.
+- To stop recording text, restart the server with `LOG_ANSWER_TEXT=false`.
+- The terminal program prints its answer and trace whatever this setting says.
 
-With the setting on or off, each log line holds a random request id. The response returns the same
-id in its `X-Request-Id` header, so you can find the line for one answer.
+With the setting on or off, the log line for each completed `/query` request holds a random
+request id. The response returns the
+same id in its `X-Request-Id` header, so you can find the log line for one answer.
 
 ### 2b. With Postgres (the same setup the cloud version uses)
 
-This gives you every feature of the service, including the approval workflow for ticket requests.
+This sub-option gives you every feature of the service, including ticket requests and their
+approval. A ticket request is a request to create a ticket. DeployDesk saves it, and a billing
+specialist, the person who decides, approves or rejects it. Here, Docker runs PostgreSQL, a
+database server. It holds the search index, the ticket requests and their history.
 
 **You need:** Python 3.12 or newer, `pip`, an API key from a supported model provider, and Docker
-Desktop running. Docker supplies the Postgres database. To check that Docker is running, run
-`docker info`. If it prints an error, start Docker Desktop and try again.
+Desktop. You don't need to install PostgreSQL: Docker runs it.
 
-**Step 1.** Install the project:
+**Each question you send to `/query` costs money.** An ordinary question makes from 1 to 6 calls
+to the answer model, the language model that drafts each answer. The health check calls no
+model, and neither does a request for a change in step 10.
+
+**Step 1.** Check that Docker is running:
+
+```bash
+# Check that Docker is running; an error means that it isn't
+docker info
+```
+
+If it prints an error, start Docker Desktop, and run it again.
+
+**Step 2.** Install the project:
 
 ```bash
 # Make a Python environment for this project only, and switch to it
@@ -247,46 +294,59 @@ python3 -m venv .venv && source .venv/bin/activate
 python3 -m pip install -e ".[dev]"
 ```
 
-**Step 2.** Create your settings file:
+**Step 3.** Create your settings file:
 
 ```bash
 # Copy the example settings file to .env
 cp .env.example .env
 ```
 
-In `.env`, set `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` and `API_KEY`, as option 2a describes.
+In `.env`, set these values:
 
-**Step 3.** Start the Postgres database in Docker:
+- `DEPLOYDESK_LLM_MODEL`: your provider's model id.
+- `LLM_API_KEY`: your provider's API key.
+- `LLM_PROVIDER`: optional, and `anthropic` by default. If you set it to `openai`, also set
+  `LLM_BASE_URL` and `LLM_OUTPUT_TOKEN_PARAMETER` for that endpoint.
+- `API_KEY`: a secret string that you make up. It protects the `/query` and `/proposals/`
+  endpoints. The copied `.env.example` already holds a placeholder,
+  `replace-with-your-http-api-key`. The commands below send that same placeholder. If you change
+  `API_KEY`, change the commands to match.
+
+Leave `DATABASE_URL` as `.env.example` sets it. It already points at the database from step 4,
+and the terminal approval commands in step 10 read it.
+
+**Step 4.** Start the PostgreSQL database in Docker:
 
 ```bash
 # Start only the database service, in the background
-docker compose up -d db
+docker compose up -d --wait db
 ```
 
 This database uses the throwaway user name and password `deploydesk` / `deploydesk`. They are for
 local use only, and nothing real uses them.
 
-**Step 4.** Create the database tables for ticket requests and their history:
+**Step 5.** Create the database tables for ticket requests and their history:
 
 ```bash
 # Create the tables for ticket requests and their history
 DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python3 -m src.governance
 ```
 
-Run this once before you use the server. It is safe to run again: it doesn't damage tables that
-already exist. It is a setup step for the person who runs the service. The server never runs it while it handles
-requests.
+- Run this once, before you use the server. It is safe to run again: it doesn't damage tables
+  that already exist.
+- It is a setup step for the person who runs the service. The server never runs it while it
+  handles requests.
 
-**Step 5.** Load the policy documents into Postgres:
+**Step 6.** Load the policy documents into PostgreSQL:
 
 ```bash
 # Load the policy documents into Postgres, replacing any that are already there
 VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:5432/deploydesk python3 -m src.ingest
 ```
 
-Each run deletes the index and fills it again.
+Each run deletes the search index and fills it again.
 
-**Step 6.** Start the server:
+**Step 7.** Start the server, and leave it running in this terminal:
 
 ```bash
 # Start the server; it reads policies and ticket requests from Postgres
@@ -295,12 +355,23 @@ VECTOR_STORE=pgvector DATABASE_URL=postgresql://deploydesk:deploydesk@localhost:
 
 The server now answers at `http://localhost:8000`.
 
-**Step 7.** In a second terminal, check that the server is running. Then ask a question:
+**Step 8.** Open a second terminal, and check that the server is ready:
 
 ```bash
 # Check that the server is running
 curl --fail http://localhost:8000/health
+```
 
+- **Success:** the command prints JSON that holds `"ready":true`.
+- **If curl reports error `503`:** run `curl http://localhost:8000/health` without `--fail`, and
+  read the reason in `detail`.
+  - A reason that names `embedding mode`: the index came from a load with the other search mode,
+    set by `EMBEDDINGS`. Run step 6 again, with the value that the server uses.
+
+**Step 9.** Ask a question. **This step costs money.** The `X-API-Key` header carries the value
+of `API_KEY` in `.env`:
+
+```bash
 # Ask a question; the X-API-Key header carries your API_KEY value
 curl --fail --request POST http://localhost:8000/query \
   --header 'content-type: application/json' \
@@ -308,60 +379,79 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"What is the refund window for an annual subscription renewal?"}'
 ```
 
-If the health check fails with `503`, run `curl http://localhost:8000/health` without `--fail`,
-to read the reason. If the reason mentions "embedding mode", the index came from a load with the
-other search mode (`EMBEDDINGS`). Load the documents again, with the value that the server uses.
+- **Success:** the command prints the answer as JSON. Its fields are `text`, `citations`,
+  `confidence`, `needs_escalation` and `proposal_id`. `needs_escalation` is `true` when DeployDesk
+  hands off the question: it says that a billing specialist must answer.
+- **If curl reports error `401`:** the header's value doesn't match `API_KEY` in `.env`.
+- **If curl reports error `503`:** run the same command without `--fail`, and read the reason in
+  `detail`.
 
-**Step 8 (optional).** Try the approval workflow. Ask DeployDesk to do something, instead of
-asking for information. DeployDesk doesn't do it. It saves a ticket request and returns its id:
+**Step 10 (optional).** Try the approval workflow. In this demo, approving a ticket request
+builds a ticket from a local template file. Nothing reaches a real ticket system.
+
+1. Ask DeployDesk to do something, instead of asking for information. DeployDesk doesn't do it.
+   It saves a ticket request, and returns its id in `proposal_id`:
+
+   ```bash
+   # Ask DeployDesk to do something; it saves a ticket request and returns its id
+   curl --fail --request POST http://localhost:8000/query \
+     --header 'content-type: application/json' \
+     --header 'X-API-Key: replace-with-your-http-api-key' \
+     --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
+   ```
+
+2. Approve that ticket request, then read its full history. Replace `<id>` with the id you got
+   back:
+
+   ```bash
+   # Approve the ticket request, recording billing-ops as the billing specialist
+   curl --fail --request POST http://localhost:8000/proposals/<id>/approve \
+     --header 'content-type: application/json' \
+     --header 'X-API-Key: replace-with-your-http-api-key' \
+     --data '{"actor":"billing-ops"}'
+
+   # Read the ticket request and its full history
+   curl --fail http://localhost:8000/proposals/<id> \
+     --header 'X-API-Key: replace-with-your-http-api-key'
+   ```
+
+   The approval returns the ticket request with `"status":"executed"`. The history lists each
+   step in time order: `proposal_created`, `proposal_approved`, then `proposal_executed`.
+
+3. To try a rejection, repeat item 1 to get a new id. Then reject that id:
+
+   ```bash
+   # Reject the ticket request; its action never runs
+   curl --fail --request POST http://localhost:8000/proposals/<id>/reject \
+     --header 'content-type: application/json' \
+     --header 'X-API-Key: replace-with-your-http-api-key' \
+     --data '{"actor":"billing-ops"}'
+   ```
+
+   The rejection returns the ticket request with `"status":"rejected"`. Read its history with
+   the `GET` command from item 2.
+
+You can approve or reject from the terminal instead. These commands read `DATABASE_URL` from
+`.env`:
 
 ```bash
-# Ask DeployDesk to do something; it saves a ticket request and returns its id
-curl --fail --request POST http://localhost:8000/query \
-  --header 'content-type: application/json' \
-  --header 'X-API-Key: replace-with-your-http-api-key' \
-  --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
-```
-
-Approve that ticket request. Then read its full history. Replace `<id>` with the id you got
-back:
-
-```bash
-# Approve the ticket request, recording billing-ops as the billing specialist
-curl --fail --request POST http://localhost:8000/proposals/<id>/approve \
-  --header 'content-type: application/json' \
-  --header 'X-API-Key: replace-with-your-http-api-key' \
-  --data '{"actor":"billing-ops"}'
-
-# Read the ticket request and its full history
-curl --fail http://localhost:8000/proposals/<id> \
-  --header 'X-API-Key: replace-with-your-http-api-key'
-```
-
-To reject a ticket request instead, first ask for another change, to get a new id. Then run this
-command. Read that id's history with the `GET` command above:
-
-```bash
-# Reject the ticket request; its action never runs
-curl --fail --request POST http://localhost:8000/proposals/<id>/reject \
-  --header 'content-type: application/json' \
-  --header 'X-API-Key: replace-with-your-http-api-key' \
-  --data '{"actor":"billing-ops"}'
-```
-
-You can approve or reject from the terminal instead:
-
-```bash
+# Switch to the project's Python environment, if this terminal isn't using it yet
+source .venv/bin/activate
 # Approve a ticket request from the terminal
 python3 -m src.cli --approve <id> --actor billing-ops
 # Or reject it
 python3 -m src.cli --reject <id> --actor billing-ops
 ```
 
-Approving runs the action exactly once. Approving the same id again only tells you that it
-already ran. Rejecting is final: the action never runs. The application writes every step to a
-history that it has no way to change or delete. Don't approve and reject the same id, because
-each choice is final.
+What each decision does:
+
+- **Approving** runs the action exactly once. Approving the same id again only returns the same
+  result; nothing runs again.
+- **Rejecting** is final: the action never runs.
+- **Each choice is final.** After an approval, a rejection of the same id is refused, and the
+  other way round. So don't approve and reject the same id.
+- **The history:** the application writes every step to a history that it has no way to change
+  or delete.
 
 ---
 
