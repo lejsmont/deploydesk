@@ -1,24 +1,25 @@
 file	line	figure	source or decision
 README.md	148	40 days	Decision: synthetic renewal question used to show the answer path
 README.md	164	14 days	Decision: policy text printed by the README's example run, quoted from data/corpus/refunds-policy.md
-README.md	287	49/53	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	287	4.1 s	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	287	$0.4516	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	288	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	288	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	288	$0.4538	Source: evals/reports/2026-09-20T104227.193109Z-live.md
-README.md	289	12/18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
-README.md	289	5.4 s	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
-README.md	289	$0.2676	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
-README.md	336	48/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	336	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	337	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	337	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	338	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	338	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	360	$0.10	Decision: rounded ceiling over the review-on cost per question, $0.062926 on the question set and $0.084398 on the new questions, in evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	372	3.582 s	Source: evals/reports/2026-09-19-deployed.md
-README.md	374	$0.009203	Source: evals/reports/2026-09-19-deployed.md
+README.md	295	49/53	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	295	4.1 s	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	295	$0.4516	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	296	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	296	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	296	$0.4538	Source: evals/reports/2026-09-20T104227.193109Z-live.md
+README.md	297	12/18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
+README.md	297	5.4 s	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
+README.md	297	$0.2676	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
+README.md	348	48/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	348	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	349	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	349	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	350	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	350	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	386	$0.10	Decision: rounded ceiling over the review-on cost per question, $0.062926 on the question set and $0.084398 on the new questions, in evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	398	3.582 s	Source: evals/reports/2026-09-19-deployed.md
+README.md	401	12.800 s	Source: evals/reports/2026-09-19-deployed.md
+README.md	402	$0.009203	Source: evals/reports/2026-09-19-deployed.md
 docs/ARCHITECTURE.md	533	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
 docs/ARCHITECTURE.md	768	1 of 3	Decision: worked example of the configured three-action limit
 docs/ARCHITECTURE.md	780	40 days	Decision: synthetic renewal question used in the worked request
