@@ -164,13 +164,13 @@ wording rule in another file conflicts with the skill, the skill wins, except ov
 | billing specialist | The person who answers a handed-off question, and who approves or rejects a ticket request | billing operator, approver | `actor` |
 | ticket request | A request to create a ticket, saved until a billing specialist decides | saved action, pending action, proposal | `proposal`, `/proposals/` |
 | handoff, hand off | DeployDesk says a billing specialist must answer, and why | escalation, escalate | `needs_escalation` |
-| decline | DeployDesk says it found no evidence to answer from | abstain, abstention | the `abstain` step |
+| decline | DeployDesk says it can't answer: it found no evidence, ran out of time before a model call, or answer review didn't accept a draft and no try remains. A decline also sets the handoff flag. | abstain, abstention | the `abstain` step |
 | answer model | The language model that drafts each answer | | `DEPLOYDESK_LLM_MODEL` |
 | answer review | The optional step where the answer-review model reads a draft before it goes out | | the `review` step, `reviewer.py` |
 | answer-review model | The second language model, used only in answer review | the reviewer, reviewer model | `REVIEWER_MODEL` |
 | question set | The questions DeployDesk is scored on, each with its answer key | dataset, eval set | `evals/datasets/`, `--dataset` |
 | question | One entry in a question set | | `case`, `case_id` |
-| answer key | What a good answer to one question must do: its documents, its handoff, its look-ups | expected answer | `expected_docs`, `expected_chunk_ids`, `expected_tool_names` |
+| answer key | What a good answer to one question must do: its documents, its handoff, its look-ups | expected answer | `expected_docs`, `expected_chunk_ids`, `expects_escalation`, `expected_tool_names` |
 | judge model | The language model that grades saved answers | grader | `judge`, `JUDGE_MODEL` |
 | label | A person's own grade for one saved answer, used to check the judge model | | |
 | stand-in answer model | A test replacement for the answer model, with replies chosen in advance. A test may use a wrong reply to check how DeployDesk handles it. | stand-in model, fake model | |
@@ -201,7 +201,7 @@ function's signature/contract — update the module map, the affected flow, and 
 example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
 that touches none of these leaves the doc untouched; never record a no-op update.
 While the coding-agent loop is parked, ARCHITECTURE leaves out `improvement_loop/`. Until the
-prompt loop's first proof run from `docs/running.md` alone, it also leaves out `prompt_loop/` and
+prompt loop's first proof run from `docs/prompt-loop.md` alone, it also leaves out `prompt_loop/` and
 the grading code. Both enter ARCHITECTURE after that run. The grading code grades saved answers
 with the judge model, and checks those grades against people's labels. It is
 `src/deploydesk/offline/judge.py`, `validation.py` and `cited_chunks.py`, with `src/judge.py`

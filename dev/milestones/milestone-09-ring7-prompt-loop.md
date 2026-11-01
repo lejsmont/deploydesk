@@ -20,7 +20,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - **Only two prompts run as deployed.** With answer review off, every request sends `answer_draft.txt`, and `answer_repair.txt` only when the draft can't be parsed or cites a passage it wasn't given. A reply cut off at the limit resends `answer_draft.txt` with more room. `answer_revision.txt` and `reviewer.txt` run only with answer review on.
 
 **Exit criteria:**
-- **The proof run passes.** A person follows `docs/running.md` alone, from a clean checkout, and takes one failure from saved answers to an accepted or rejected prompt change. A rejected change counts. The dated report says which steps needed help, and each such step was fixed and run again.
+- **The proof run passes.** A person follows `docs/prompt-loop.md` alone, from a clean checkout, and takes one failure from saved answers to an accepted or rejected prompt change. A rejected change counts. The dated report says which steps needed help, and each such step was fixed and run again.
 - **The judge grades saved answers with no answer key.** Its handoff decision is compared with DeployDesk's own, and its prompt text is unchanged, asserted by the existing snapshot.
 - **Every suggested edit is checked by code before anyone reviews it.** An edit to a file outside the allowed list, an edit whose old text doesn't match exactly once, an edit that changes the set of placeholders, and an edit whose new text contains a prompt marker are each refused — each check seen failing.
 - **Review choices reach data only through code that checks them.** Every choice starts blank. The judge's false-alarm count over the last 20 "is this problem real?" answers is on page 1. The proposer never sees a failure the person marked not real.
