@@ -164,22 +164,25 @@ chooses which tool to call next. The sections below explain everything else it d
 
 ## System context — C4 Level 1
 
+This view shows who uses DeployDesk, and the model provider that it calls. It shows nothing inside
+DeployDesk.
+
 ```mermaid
 ---
 title: DeployDesk · C4 Level 1 — System context
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 95}}}%%
 flowchart LR
-  accDescr: Support agents ask DeployDesk billing questions. Billing specialists approve or reject ticket requests. Developers prepare data and run evaluations. DeployDesk uses an outside model provider to draft answers.
-  support(["<b>Support agent</b><br><i>[Person]</i><br>Asks billing questions.<br>Gets cited answers or a handoff."])
+  accDescr: Support agents ask DeployDesk billing questions. Billing specialists approve or reject ticket requests. Developers prepare data and run evaluations. DeployDesk asks an outside model provider for draft answers, and for answer reviews when that step is on.
+  support(["<b>Support agent</b><br><i>[Person]</i><br>Asks billing questions.<br>Gets a cited answer, a handoff<br>or a decline."])
   specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Approves or rejects ticket requests.<br>Reads their history."])
-  developer(["<b>Developer</b><br><i>[Person]</i><br>Loads policies.<br>Runs evaluations and reads the results."])
+  developer(["<b>Developer</b><br><i>[Person]</i><br>Loads the policy documents.<br>Runs evaluations and reads the results."])
   desk["<b>DeployDesk</b><br><i>[Software system]</i><br>Answers from policies and account facts.<br>Saves ticket requests for approval."]
-  provider[["<b>Model provider</b><br><i>[External system]</i><br>Generates draft answers<br>from the supplied evidence."]]
+  provider[["<b>Model provider</b><br><i>[External system]</i><br>Drafts answers from the evidence.<br>Reviews drafts, if answer review is on."]]
   support -- "Asks questions;<br>gets answers" --> desk
   specialist -- "Decides on ticket requests;<br>reads history" --> desk
   developer -- "Prepares data;<br>runs evaluations" --> desk
-  desk -- "Sends evidence and question;<br>gets draft text" --> provider
+  desk -- "Sends prompts;<br>gets drafts and reviews" --> provider
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef focus fill:#124E8C,stroke:#7DD3FC,stroke-width:2px,color:#ffffff
   classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
@@ -188,15 +191,31 @@ flowchart LR
   class provider external
 ```
 
-- **Support agent:** asks policy and account questions, and reads the answer.
-- **Billing specialist:** approves or rejects a ticket request, and reads its history.
-- **Developer:** prepares data, and measures answers with evaluations.
-- **Model provider:** receives prompts and returns text. The model client supports Anthropic, or
-  any API that accepts the OpenAI request format.
-- **Left out on purpose:** databases, modules and hosting. They appear at the next levels. This
-  repository has no chat screen for customers and no outside inbox for handoffs.
-- **Roles are not permissions:** the HTTP code checks one shared API key, not who the caller is.
-  The approval request supplies the name recorded in the history.
+- **Support agent and billing specialist:** the two people that the introduction describes. A
+  billing specialist answers handed-off questions outside DeployDesk.
+- **Developer:** an engineer who loads the policy documents into the search index, runs
+  evaluations, and reads their results.
+- **Model provider:** Anthropic, or any API that accepts OpenAI's request format. The answer model
+  and the answer-review model can come from different providers. A developer's command that
+  writes the passage summaries calls a provider too.
+
+The view leaves out, on purpose:
+
+- databases, modules and hosting, which the next levels show;
+- how people reach DeployDesk: over HTTP, from a terminal, or through an AI tool that uses MCP.
+  The next level shows these too;
+- the one download of the bge-small search model, which loading makes when the model is missing.
+
+This repository has no chat screen for customers, and no inbox for handoffs.
+
+Roles are not permissions:
+
+- The HTTP code checks one shared API key, not who the caller is.
+- The terminal program checks no key. Anyone with the database's address and password,
+  `DATABASE_URL`, can approve a ticket request from a terminal.
+- The MCP server checks no key either, but it has no way to approve.
+- Each approval or rejection gives a name: `actor` in the HTTP request, or `--actor` in the
+  terminal. The history records that name.
 
 ## Running programs — C4 Level 2
 
