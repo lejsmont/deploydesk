@@ -1194,7 +1194,9 @@ sequenceDiagram
 ## Running evaluations
 
 An evaluation runs every question in a question set through DeployDesk, and code scores each answer
-against its answer key. These commands run on their own, never inside a support request.
+against its answer key. A question set is a JSONL file in `evals/datasets/`. Each question's answer
+key says which documents the answer needs, whether it needs a handoff, and which look-ups it needs.
+These commands run on their own, never inside a support request.
 
 ### How an evaluation run works
 
@@ -1237,28 +1239,42 @@ flowchart TB
 ```
 
 1. **Prepare the index:** by default, evaluation refreshes the selected index from the policy
-   documents. With `--use-loaded-index`, it keeps the index already loaded. First it checks the
-   load record: the search model and its mode must match today's settings.
+   documents. With `--use-loaded-index`, it keeps the index already loaded, after checking its load
+   record. The record's search store, search model and mode must match today's settings.
 2. **Measure search:** for each question, it records where each wanted passage ranks among the
    candidates. That includes passages ranked too low for the answer model to see.
 3. **Answer each question:** each selected runner answers every question. `offline/eval.py`
-   imports the answering code; it doesn't call the deployed HTTP API. The table below compares the
-   three runners.
-4. **Score each answer:** code compares each answer with its answer key. The scores cover the
-   passages found and cited, the look-ups and the handoff, plus cost and time. The command prints
-   them as a table.
-5. **Save the answers:** with `--report`, the command writes the per-question JSONL file first, so a failed
-   report can't lose paid answers. Each record keeps the question, the answer and its citations. It
-   also keeps the exact retrieved text, the look-up trace, the check result, the handoff reason and
-   the token counts. Two more fields describe the run's start. `prompt_version` is a 12-character
-   hash of DeployDesk's prompt files. These are the four files that instruct the answer model and the
-   answer-review model. Records with different values used different prompt text. `worktree_state`
-   says whether the files matched the Git commit. In files saved before these fields existed,
-   `prompt_version` reads as `""` and `worktree_state` as unknown.
+   imports the answering code; it doesn't call the deployed HTTP API. It keeps any ticket request
+   in memory, so it needs no database. The table below compares the three runners.
+4. **Score each answer:** five code checks, listed below, compare each answer with its answer key.
+   The command prints one table, with a row per runner. Each row gives the pass rate, each check's
+   pass rate, the handoff precision and recall, the hallucination rate, the total cost and the
+   median time.
+5. **Save the answers:** with `--report`, the command writes the per-question JSONL file first, so a
+   failed report can't lose paid answers. Each record keeps the question, the answer and its
+   citations. It also keeps the exact retrieved text, the look-up trace, the check result, the
+   handoff reason and the token counts. Two more fields describe the run's start. `prompt_version`
+   is a 12-character hash of DeployDesk's prompt files. These are the four files that instruct the
+   answer model and the answer-review model. Records with different values used different prompt
+   text. `worktree_state` says whether the files matched the Git commit. In files saved before these
+   fields existed, `prompt_version` reads as `""` and `worktree_state` as unknown.
 6. **Write the report:** a later report uses the earlier paired results to count rank movement and
    changed cases. The paired results are the JSONL file in the results folder that has the
-   latest earlier report's name. That report is of the same kind, paid or free. The report also lists the run details: the question set, the search settings, the Git
-   commit, the working-tree state and the time.
+   latest earlier report's name. That report is of the same kind, paid or free. The report also
+   lists the run details: the question set, the search settings, the Git commit, the working-tree
+   state and the time.
+
+The five code checks, by their names in the printed table:
+
+- **retrieval:** search found the wanted passages.
+- **grounded:** the answer cites only documents that search found. An answer that isn't a handoff
+  cites at least one.
+- **citations:** an answer that isn't a handoff cites every document its answer key needs.
+- **tools:** the look-ups match the answer key's.
+- **esc accuracy:** the handoff decision matches the answer key's.
+
+An answer passes only when all five pass. An answer that misses a needed handoff, or fails the
+grounded check, also counts as hallucinated.
 
 | Runner | How it gets an answer | What the result tells us |
 | --- | --- | --- |
@@ -1272,9 +1288,10 @@ flowchart TB
   search model. `make eval-live` selects it, with Chroma. `make check` never runs a paid run.
 - **What a run proves:** a passing stand-in run doesn't show that a real model writes correct
   answers. An evaluation calls Python directly, so it doesn't test cloud access or network delay.
-- **A paid run that fails partway:** with `--report`, the command saves the finished answers to the
-  chosen file, or to a file named `incomplete`. It writes no report, and exits with a
-  failure. The failed question and its token counts are lost.
+- **A paid run that fails partway:** the command writes no report, and exits with status 1. The
+  failed question and its token counts are lost. With `--report`, it saves the finished answers
+  to the file named by `--results-json`, or else to a dated file in `evals/results/` whose name
+  contains `incomplete`. Without `--report`, it saves nothing.
 
 ### Reading saved answers offline
 
@@ -1284,13 +1301,13 @@ title: Reading saved answers offline
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file. The category count reads those decisions, the scored runs and one category tag per question.
+  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file. The category count reads every saved run, those decisions and one category tag per question.
   tagged[("<b>New questions</b><br>No answer key yet")]
   adjudicate["<b>src.eval --adjudicate</b><br>Paid answer model,<br>no scores"]
   unscored[("<b>Unscored run</b><br>Its own report name")]
   scored[("<b>Scored run</b><br>Per-question JSONL")]
   sheet["<b>review_sheet.py</b><br>Hashes the run file<br>and builds the page"]
-  page["<b>review_sheet.html</b><br>Opens in a browser"]
+  page["<b>review-sheet.html</b><br>Opens in a browser"]
   person(["<b>Person</b><br><i>[Person]</i><br>Reads each answer"])
   decisions[("<b>Decisions</b><br>evals/adjudications/")]
   tagged --> adjudicate
@@ -1303,7 +1320,7 @@ flowchart LR
   page -- "exports" --> decisions
   decisions -. "imported again,<br>after a hash check" .-> sheet
   tags[("<b>Category tags</b><br>One per question")]
-  rates["<b>offline/categories.py</b><br>Counts failures<br>per category"]
+  rates["<b>offline/categories.py</b><br>Counts failures<br>per category.<br>Reads every saved run."]
   decisions --> rates
   tags --> rates
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
@@ -1317,47 +1334,59 @@ flowchart LR
 - **New questions without an answer key:** `--adjudicate` answers questions tagged with
   `defect_class`, with the paid answer model, for a person to read. It needs `--report`, and scores
   nothing. Each record is a `SavedAnswer`, defined in `schema.py`. It holds the answer, the full
-  trace, the token counts and the look-up values, which `tools.py` joins in. It also
-  holds `prompt_version`, and `source`, which is `eval` for these runs. The runs get their own
-  report names, so they stay out of scored comparisons.
+  trace, the token counts and the look-up values, which `tools.py` joins in. It also holds
+  `prompt_version`, the answer model, and `source`, which is `eval` for these runs. The runs get
+  their own report names, so they stay out of scored comparisons.
 - **The page:** `offline/review_sheet.py` reads one saved run, scored or unscored, and hashes the
-  file. It puts the questions, the saved policy text and the saved look-up values into
-  `review_sheet.html`. If an older run lacks that text, the page shows it as missing; it doesn't
-  fill it in from today's records. An unscored run may hold several answers to one question. The
-  page then shows each answer, and each decision records the answer's position in the file.
-- **The person's decisions:** for each question, the person records whether the policy text
-  supports the answer, whether a handoff was needed, and a note. The browser exports them to a
-  JSONL file under `evals/adjudications/`. No scoring code reads that file. The
-  [category counts](#counting-failures-per-question-category) read it to find defects.
+  file. It puts the questions, the saved policy text and the saved look-up values into one HTML
+  page, `evals/results/review-sheet.html` by default. It never overwrites an existing page. If an
+  older run lacks that text, the page shows it as missing; it doesn't fill it in from today's
+  records. An unscored run may hold several answers to one question. The page then shows each
+  answer, and each decision records the answer's position in the file.
+- **The person's decisions:** for each question, the person records whether the policy text supports
+  the answer, whether a handoff was needed, and a note. For a run with answer review on, they can
+  also record whether the policy text supported the first draft, and what answer review changed. The
+  browser exports the decisions to a JSONL file under `evals/adjudications/`.
+- **Who reads the decisions:** the evaluation command never does. The
+  [category counts](#counting-failures-per-question-category) read them to find defects. The
+  prompt loop's retest, which this page leaves out, uses the handoff decisions.
 - **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
   ids before they accept decisions. If a file of judge model verdicts names a SHA-256, it must be
-  the run file's, or Python refuses to build the page. With such a file, the page also marks each answer the
-  judge model failed, and can jump from one failed answer to the next.
+  the run file's, or Python refuses to build the page. With such a file, the page also marks each
+  answer the judge model failed, and can jump from one failed answer to the next.
 - **Limit:** the page lists today's allowed tools, so it doesn't show which version produced an old
   run.
 - **How to run it:** [offline review steps](running.md#test-option-6--review-saved-answers-offline).
 
 ### Counting failures per question category
 
-An intent category says what a question is about, or what it asks DeployDesk to do: a refund
-question, a request to change an account, an attack. These counts show which categories fail. They
-read saved files only, and make no model call. The diagram above shows the files they read.
+An intent category says what a question is about, or what it asks DeployDesk to do. Examples are a
+refund question, a request to change an account, and an attack. These counts show which categories
+fail. They read saved files only, and make no model call. The diagram above shows the files they
+read.
 
 - **The category list:** `evals/datasets/categories_v1.json` holds the categories in the order
   a question is checked against them. Attack comes first, then a request for a change, out of
   scope, the topics, and a catch-all. Each topic names its policy documents.
-- **The rule:** for a fixed question with an answer key, the key's first document picks the
-  topic. Out-of-scope questions get their own category. Adversarial questions and new questions
-  get no rule tag, so a person chooses theirs.
+- **The rule:** for each of the frozen 53 eval questions in `comparison_53.jsonl`, the answer
+  key's first document picks the topic. Out-of-scope questions get their own category.
+  Adversarial questions, and the 18 new questions without answer keys, get no rule tag, so a
+  person chooses theirs.
 - **The import:** it stops at the first bad choice, and names the question. Bad choices include an
-  unknown, missing or repeated question, a category outside the list, or a rule tag that doesn't
-  match the rule. Only then does it replace the tags file, so a refused import changes nothing.
-- **The count:** it uses every saved run in which a real model answered exactly the fixed
-  questions. It pairs each decision file with its run by the run file's SHA-256. A defect is a
-  claim the documents don't support, or a wrong handoff decision. Where a decision covers the
-  first draft, the count judges that draft.
+  unknown, missing or repeated question, and a category outside the list. A choice not marked as
+  decided is bad too, and so is a rule tag that doesn't match the rule. Only then does it replace
+  the tags file, so a refused import changes nothing.
+- **The count for the frozen 53 eval questions:** it uses every saved run, in `evals/results/`
+  and its `loop/` folder, in which a real model answered exactly those questions. It counts the
+  questions that failed in any such run, and in the newest one. It also counts the answer keys
+  that a person's decision judged wrong, and leaves those questions out of both failure counts.
+- **The count for the new questions:** it pairs each decision file with its run by the run
+  file's SHA-256. A defect is a claim the documents don't support, or a wrong handoff decision. It
+  counts the questions with a defect in any reading, and in the newest one. Where a decision
+  covers the first draft, the count judges that draft.
 - **Limit:** run files stay out of Git, so the count works only where those runs were saved.
-- **How to run it:** [category count steps](running.md#test-option-7--count-failures-per-question-category).
+- **How to run it:**
+  [category count steps](running.md#test-option-7--count-failures-per-question-category).
 
 ### Worked evaluation: score the already loaded index
 
@@ -1394,8 +1423,9 @@ sequenceDiagram
 - **Next reader:** a person can open the same JSONL file on the offline review page, without
   paying for the answers again. Its browser export names the run file's hash and the question
   id. Replaying decisions against a changed run stops before applying any of them.
-- **How to run it:** [evaluation options](running.md#test-option-4--quality-scores-with-a-real-model)
-  and [comparisons of a loaded index](reference.md#using-one-line-chunk-summaries).
+- **How to run it:**
+  [evaluation options](running.md#test-option-4--quality-scores-with-a-real-model) and
+  [comparisons of a loaded index](reference.md#using-one-line-chunk-summaries).
 
 ## Preparing data and starting the service
 
