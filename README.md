@@ -583,8 +583,8 @@ risks in applications that use language models. The
 names the risks that are still open, and the ones that don't apply.
 
 - `/health` needs no key, so that cloud platforms can check that the service is running.
-  FastAPI's pages that describe the routes, `/docs`, `/redoc` and `/openapi.json`, need no key
-  either. They return no policy or account data.
+  FastAPI's pages that describe the routes, `/docs`, `/redoc` and `/openapi.json`, are turned
+  off and return 404.
 - Every other route needs the `X-API-Key` header: `/query`, approving or rejecting a ticket
   request, and reading one with its history. The service compares keys in a way that does not
   leak the key through timing.
