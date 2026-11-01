@@ -219,13 +219,17 @@ Roles are not permissions:
 
 ## Running programs — C4 Level 2
 
+This view opens the DeployDesk box from Level 1. It shows each program that runs on its own, and
+the database. In C4, each of these is a **container**. A container here doesn't have to be a
+Docker image.
+
 ```mermaid
 ---
 title: DeployDesk · C4 Level 2 — Containers
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 105}}}%%
 flowchart LR
-  accDescr: Support agents use the web service, the terminal program, or a local MCP client. The MCP server offers search, account look-ups, and ticket requests over standard input and output. Developers run preparation and evaluation commands separately.
+  accDescr: Support agents and billing specialists use the web service, the terminal program, or an AI tool that starts the local MCP server. The MCP server offers search, account look-ups and ticket requests over standard input and output. The web service and the MCP server keep ticket requests in PostgreSQL. The web service asks the model provider for drafts and answer reviews. Developers run preparation and evaluation commands separately.
   caller(["<b>Support agent or billing specialist</b><br><i>[Person]</i><br>Asks questions, or decides<br>on ticket requests."])
   developer(["<b>Developer</b><br><i>[Person]</i><br>Runs local commands.<br>Reads the results."])
   subgraph system ["DeployDesk support application"]
@@ -235,16 +239,16 @@ flowchart LR
     database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores ticket requests and history.<br>Can also hold the policy index.")]
   end
   subgraph offline ["Developer workstation or CI · separate command runs"]
-    setup["<b>Index and database preparation</b><br><i>[Python command group]</i><br>Loads policies and creates tables.<br>Runs locally or during the image build."]
+    setup["<b>Index and database preparation</b><br><i>[Python command group]</i><br>Loads policies and creates tables.<br>The image build loads policies too."]
     evaluation["<b>Evaluation</b><br><i>[Python command group, model SDK]</i><br>Scores answers on a question set.<br>Runs locally; tests run in CI."]
   end
-  provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Generates draft answers<br>when a real model is selected."]]
-  caller -- "Questions and decisions<br><i>[HTTPS / JSON]</i>" --> api
+  provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Drafts answers, and reviews<br>them if answer review is on."]]
+  caller -- "Questions and decisions<br><i>[HTTP or HTTPS, JSON]</i>" --> api
   caller -- "Questions and decisions<br><i>[Terminal arguments]</i>" --> cli
   caller -- "Search and tool calls<br><i>[Local MCP client / stdio]</i>" --> mcp
   api -- "Ticket requests;<br>policies if pgvector<br><i>[SQL via psycopg]</i>" --> database
   mcp -- "Ticket requests;<br>pgvector search<br><i>[SQL via psycopg]</i>" --> database
-  api -- "Requests draft text<br><i>[HTTPS via SDK]</i>" --> provider
+  api -- "Requests drafts<br>and reviews<br><i>[HTTPS via SDK]</i>" --> provider
   developer -- "Prepares stores<br><i>[Terminal commands]</i>" --> setup
   developer -- "Runs question sets<br><i>[Terminal commands]</i>" --> evaluation
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
@@ -259,35 +263,40 @@ flowchart LR
   style offline fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-A C4 container is a program or a database that runs on its own. It doesn't have to be a Docker
-image.
-
 - **Web service:** FastAPI runs under Uvicorn. The API and the answer graph run in the same
-  process.
+  process. Locally it answers over plain HTTP; Cloud Run adds HTTPS.
 - **Terminal program:** runs the answering and approval code directly, then exits. It doesn't
-  send HTTP requests to the web service. The picture leaves out its own database and model
-  arrows, which repeat the web service's.
-- **Local MCP server:** starts when an MCP client launches it. Its search and account look-ups
-  call the same functions as the answer graph. A ticket request through MCP waits for a billing
-  specialist, who approves it with the terminal or HTTP approval commands. The server never
-  opens a network port.
-- **PostgreSQL:** runs on its own. Ticket requests, their history and policy passages use
-  different tables in the same database. Search uses it only when `VECTOR_STORE=pgvector` is set.
+  send HTTP requests to the web service.
+- **Local MCP server:** an AI tool on the same machine, the MCP client, starts it. It offers four
+  tools: policy search, the two account reads, and saving a ticket request. Search and the
+  account reads call the same functions as the answer graph. Search returns up to 4 passages,
+  where the answer graph uses 8. The server calls no model, and never opens a network port.
+- **Ticket requests through MCP:** each one waits for a billing specialist, who approves it with
+  the terminal or HTTP approval commands.
+- **PostgreSQL:** runs on its own. One database holds three tables: `deploydesk_proposals` for
+  ticket requests, `deploydesk_proposal_audit` for their history, and
+  `deploydesk_corpus_chunks` for policy passages. Search uses that last table only with
+  `VECTOR_STORE=pgvector`.
 - **Embedded Chroma:** the default search store opens local files with `PersistentClient`. It is
-  part of the program that uses it, not another server. The search model runs in that process
-  too.
+  part of the program that uses it, not another server. The search model also runs inside the
+  program that searches, with either store.
 - **Developer commands:** each of the two boxes is a group of short programs, not a background
-  service. Their calls and saved files appear in their own sections below. The picture leaves out
-  their arrows to the database and the model provider, and the MCP client that starts the MCP
-  server.
+  service. Their calls and saved files appear in their own sections below.
 - **Offline commands:** `src/deploydesk/offline/` holds the evaluation runner, the review page
   and the summary writer, among others. The web service and the terminal answer command don't
   import it. The `src/*.py` commands still start those modules when a developer asks for them.
 
+To stay readable, the picture leaves out these arrows:
+
+- the terminal program's arrows to the database and the model provider, which repeat the web
+  service's;
+- the developer commands' arrows to the database and the model provider;
+- the AI tool that starts the MCP server. The support agent's arrow names it as the MCP client.
+
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
-| Index and database preparation | Policy loader, summary writer, table setup | Search index, checked summary lines, database tables |
-| Evaluation | Evaluation runner, offline review page, category counts | Reports, per-question results, a person's decisions from the review page, one category tag per question |
+| Index and database preparation | Policy loader (`src.ingest`), summary writer (`src.summarize_chunks`), table setup (`src.governance`) | Search index, checked summary lines, database tables |
+| Evaluation | Evaluation runner (`src.eval`), offline review page (`src.review_sheet`), category counts (`src.categories`) | Reports, per-question results, a person's decisions from the review page, one category tag per question |
 
 ## Why there are five run options
 
