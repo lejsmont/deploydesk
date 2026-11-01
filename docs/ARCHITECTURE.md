@@ -46,35 +46,50 @@ history records the approval and the ticket's queue, not the ticket itself.
 
 Read from the outside in. Then go to the kind of work you are changing:
 
-1. [System context](#system-context--c4-level-1): who uses DeployDesk, and what it depends on.
-2. [Running programs](#running-programs--c4-level-2): what runs on its own, and what shares a
+1. [Features at a glance](#features-at-a-glance): what sets DeployDesk apart, with a link to
+   the section that explains each feature.
+2. [System context](#system-context--c4-level-1): who uses DeployDesk, and what it depends on.
+3. [Running programs](#running-programs--c4-level-2): what runs on its own, and what shares a
    process.
-3. [Why there are five run options](#why-there-are-five-run-options): the terminal, a local web
-   API, Docker, Google Cloud Run and a local MCP client. Docker packages a program with what it
-   needs. An MCP client is an AI tool that uses DeployDesk through MCP, a standard for connecting
-   tools.
-4. [Inside the web service](#inside-the-web-service--c4-level-3): the main parts of the code.
-5. [Answering a question](#answering-a-question): the answer graph, its rules and four worked
-   questions.
-6. [Ticket requests and approval](#ticket-requests-and-approval): how a request for a change
-   waits for a person.
-7. [Running evaluations](#running-evaluations): scoring DeployDesk on a question set, and
-   reading the saved answers.
-8. [Preparing data and starting the service](#preparing-data-and-starting-the-service): loading
-   the index, building the image and the readiness check.
-9. [Module reference](#module-reference): which file to open.
+4. [Why there are five run options](#why-there-are-five-run-options): the terminal, a local web
+   API, Docker, Google Cloud Run and a local MCP client. MCP is a standard way for AI tools to use
+   other programs. An MCP client is an AI tool that uses DeployDesk this way.
+5. [Inside the web service](#inside-the-web-service--c4-level-3): the main parts of the code.
+6. [Answering a question](#answering-a-question): the answer graph, what each step decides, what
+   a request returns and logs, and four worked requests.
+7. [Ticket requests and approval](#ticket-requests-and-approval): how a request for a change
+   waits for a billing specialist, with a worked request.
+8. [Running evaluations](#running-evaluations): scoring DeployDesk on a question set, reading the
+   saved answers, and counting failures by question category.
+9. [Preparing data and starting the service](#preparing-data-and-starting-the-service): loading
+   the search index, ranking passages, passage summaries, the database tables, the image and the
+   readiness check.
+10. [Module reference](#module-reference): which file to open.
+11. [Decision records and further reading](#decision-records-and-further-reading): the reason
+    behind each design choice.
+12. [Which version of the system this describes](#which-version-of-the-system-this-describes):
+    the release whose measurements this page reports.
 
 **C4** is a common way to draw software at a few zoom levels. This page uses three of them: the
 whole system, the programs it runs, and the parts inside one program.
 
-Commands, installation steps and settings live in [the running guide](running.md). The reasons
-behind each design choice live in the [decision records](#decision-records-and-further-reading).
+Run and test steps live in [the running guide](running.md). Settings, and what each command does,
+live in [the reference](reference.md).
 
-This page leaves out the self-improvement loop, which is parked, and the prompt loop, which is
-still being built. It also leaves out the judge model, which grades saved answers offline. The
-prompt loop and the judge model join this page after a newcomer has run the prompt loop once from
-the running guide alone.
-[The running guide](running.md) explains how to run the parked loop and the judge model.
+This page leaves out three parts of the repository. Each has its own steps elsewhere:
+
+- **The self-improvement loop**, in which coding assistants propose and write fixes to
+  DeployDesk's code. It is parked: CI doesn't run it, and no test keeps it working. Its steps are
+  in [the self-improvement loop guide](improvement-loop.md).
+- **The prompt loop**, which may change only DeployDesk's prompt files, with a person deciding at
+  three points. Its code and tests are done, but nobody has yet run it once from its guide alone. Its steps are in
+  [the prompt loop guide](prompt-loop.md).
+- **The judge model**, the language model that grades saved answers, and the code that checks
+  its grades against people's own. Its steps are in
+  [the running guide](running.md#test-option-4--quality-scores-with-a-real-model) and
+  [the prompt loop guide](prompt-loop.md#grade-the-answers).
+
+The prompt loop and the judge model join this page after that first run of the prompt loop.
 
 ### Words and code names
 
@@ -83,18 +98,22 @@ it.
 
 | This page says | Meaning | The code says |
 | --- | --- | --- |
+| billing specialist | The person who answers a handed-off question, and who approves or rejects a ticket request | `actor`, the name recorded with each decision |
 | ticket request | A request to create a ticket, saved until a billing specialist decides | `proposal`, the `/proposals/` routes, `proposals.py` |
-| billing specialist | The person who answers a handed-off question, and approves or rejects a ticket request | `actor`, the name recorded with each decision |
-| hand off, handoff | DeployDesk says that a billing specialist must answer, and why | `needs_escalation`, `escalation_reason` |
-| decline | DeployDesk says that it can't give a checked answer, for example because evidence is missing. Its reply points to a billing specialist, and it also sets the handoff flag. | the `abstain` step, `final_decision = abstained` |
+| handoff, hand off | DeployDesk says a billing specialist must answer, and why | `needs_escalation`, `escalation_reason` |
+| decline | DeployDesk says it found no evidence to answer from. It also declines when time runs out before a model call, or when answer review doesn't accept a draft and no try remains. A decline also sets the handoff flag. | the `abstain` step, `final_decision` set to `abstained` |
 | answer model | The language model that drafts each answer | `DEPLOYDESK_LLM_MODEL` |
-| answer review, answer-review model | The optional step, and the second model that reads a checked draft in it | the `review` step, `reviewer.py`, `REVIEWER_MODEL` |
+| answer review | The optional step where the answer-review model reads a draft before it goes out | the `review` step, `reviewer.py` |
+| answer-review model | The second language model, used only in answer review | `REVIEWER_MODEL` |
 | question set | The questions DeployDesk is scored on, each with its answer key | `evals/datasets/`, `--dataset` |
 | question | One entry in a question set | `case`, `case_id` |
-| answer key | What a good answer to one question must do | `expected_docs`, `expected_chunk_ids`, `expected_tool_names`, `expects_escalation` |
+| answer key | What a good answer to one question must do: its documents, its handoff, its look-ups | `expected_docs`, `expected_chunk_ids`, `expects_escalation`, `expected_tool_names` |
+| judge model | The language model that grades saved answers | `judge`, `JUDGE_MODEL` |
 | stand-in answer model | A test replacement for the answer model, with replies chosen in advance. A test may use a wrong reply to check how DeployDesk handles it. | the `product_mock` runner, and test clients in `tests/` |
-| bge-small search model | The search model that finds passages with a similar meaning | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
-| hash search model | A fast search model that matches words, not meanings, for tests | `EMBEDDINGS=hash` |
+| bge-small search model | A small open model that turns text into numbers, so that passages with a similar meaning can be found | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
+| hash search model | Turns each word into numbers with a hash function, so it matches words, not meanings. Free and fast, for tests. | `EMBEDDINGS=hash`, `deploydesk-token-hash-v1` |
+| DeployDesk's prompt files | The 4 prompt files DeployDesk uses to answer a question: `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` for the answer model, and `reviewer.txt` for the answer-review model | `ANSWER_PROMPT_FILES`, in `prompts/` |
+| saved answer | One answer DeployDesk gave, saved with its passages, look-ups, prompt version and answer model, for the judge model to grade or a person to read | `SavedAnswer` |
 
 The page also names these tools and formats:
 
@@ -102,30 +121,28 @@ The page also names these tools and formats:
 - **Answer window:** the passages that the answer model sees, eight by default.
 - **Token:** a short piece of text, the unit that model providers count and charge for. The
   output limit caps the tokens in one reply.
-- **Confidence value:** a score from 0 to 1 in each answer. The answer model gives it, or the
-  offline fallback computes it.
-- **Section marker:** a label that divides a prompt into parts.
-- **Embeddings, vectors:** lists of numbers that a search model makes from text. The bge-small
-  search model gives similar numbers to texts with similar meanings. The hash search model
-  matches words.
-- **LangGraph:** a Python library for workflows of steps. DeployDesk's answer graph uses it.
+- **Confidence value:** a score from 0 to 1 in each answer. The answer model gives it in its
+  draft. A reply that code writes, such as a decline, carries 0. The `--baseline` extractor
+  computes its own.
+- **Section marker:** a label that divides a prompt into parts, such as `CONTEXT_START`.
+- **Embeddings, vectors:** lists of numbers that a search model makes from text, so that search
+  can compare texts.
 - **FastAPI, Uvicorn, Pydantic:** the web framework and the server that run the HTTP API, and
   the library that checks data against declared fields.
 - **Chroma:** a search store kept as files on disk, inside the program that uses it.
 - **PostgreSQL, pgvector:** a database server, and its add-on for searching vectors.
-- **Docker, Compose:** tools that package a program with everything it needs, and start several
-  packages together.
-- **MCP, stdio:** a standard way for AI tools to use other programs; here it runs over the
-  program's standard input and output.
+- **Docker, Compose:** Docker packages a program with everything it needs. Compose starts several
+  of those packages together.
+- **stdio:** a program's standard input and output. DeployDesk's MCP server talks to its client
+  over them.
 - **SDK:** a model provider's own library for calling its API.
 - **JSON, JSONL:** a plain-text format for structured records. A JSONL file holds one record per
   line.
 - **Hash, SHA-256:** a short fingerprint of a file's bytes. Any change gives a different
   fingerprint.
-- **CI:** the checks that GitHub runs on every push.
+- **CI:** the checks that GitHub runs on every push and pull request.
 - **`defect_class`:** a tag on each new question without an answer key. It names the kind of
   trouble that the question tests, such as `false_premise`.
-- **`m6-ring5`:** the Git tag of the release whose measurements this page reports.
 
 ## Features at a glance
 
