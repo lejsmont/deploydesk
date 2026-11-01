@@ -44,6 +44,16 @@ TEST_LLM_SETTINGS = LLMSettings(
 )
 
 
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+@pytest.mark.parametrize("headers", [{}, API_KEY_HEADERS], ids=["without-key", "with-key"])
+def test_get_api_pages_return_404(path: str, headers: dict[str, str]) -> None:
+    """Return 404 for framework API pages with or without a valid API key."""
+
+    response = TestClient(app).get(path, headers=headers)
+
+    assert response.status_code == 404
+
+
 def test_http_startup_emits_plain_request_json(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
 ) -> None:

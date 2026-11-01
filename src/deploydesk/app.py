@@ -67,7 +67,12 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="DeployDesk", version="0.1.0", lifespan=_lifespan)
+# why: FastAPI serves /docs, /redoc and /openapi.json by default, and they skip the
+# API key. Nothing uses them.
+app = FastAPI(
+    title="DeployDesk", version="0.1.0", lifespan=_lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
+)
 
 
 class QueryRequest(BaseModel):
