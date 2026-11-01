@@ -1620,11 +1620,16 @@ These are the files to open once you know which workflow you are changing. Each 
 hold its exact contract. The command files under `src/` only forward to `deploydesk`, so that the
 documented commands keep working; they are not extra services.
 
-The modules under `src/deploydesk/offline/` run only from developer commands. Shared settings, saved record shapes, policy loading and search stay with
-the request code, because both kinds of code use them. `tests/test_agent_offline_imports.py`
-fails if request code imports an offline module. It follows Python imports from five starting
-points: the service, the terminal program, the MCP server, loading and database setup. Those imports must
-lead to every other module outside `offline/`.
+The modules under `src/deploydesk/offline/` run only from developer commands. Shared settings,
+saved record shapes, policy loading and search stay with the request code, because both kinds of
+code use them. `tests/test_agent_offline_imports.py` fails if request code imports an offline
+module. It follows Python imports from five starting points: the service, the terminal program,
+the MCP server, loading and database setup. Those imports must lead to every other module outside
+`offline/`.
+
+Five files belong to the judge model, which this page leaves out: `offline/judge.py`,
+`offline/validation.py` and `offline/cited_chunks.py`, with their commands `src/judge.py` and
+`src/validate.py`. The tables below don't list them.
 
 ### Request code: `src/deploydesk/`
 
@@ -1634,22 +1639,22 @@ lead to every other module outside `offline/`.
 | [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
-| [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. |
-| [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its three-look-up limit and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the baseline that extracts text. |
-| [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every passage and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It returns the critique with its token counts. See [answer review](#review-optional-answer-review). |
+| [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and the commands call it first. |
+| [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limit of three searches or look-ups, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the baseline that extracts text. |
+| [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every passage and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited passage ids and token counts, and returns the critique, cut to a set length, with those counts. See [answer review](#review-optional-answer-review). |
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
 | [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. |
-| [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and review calls in one request, with their tokens and the calls that used a larger output limit. The graph passes it through drafting and repair. |
+| [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and review calls in one request, with their tokens and the calls that used a larger output limit. Before each call, it refuses one that might not finish within the request's time budget. The graph passes it through drafting, repair and answer review. |
 | [`retrieve.py`](../src/deploydesk/retrieve.py) | Turns a question into numbers, asks the store for extra candidates, merges the two rankings by position, and records what came back. |
 | [`retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) | Marks the package of store adapters. |
 | [`retrieval/store.py`](../src/deploydesk/retrieval/store.py) | The interface every store implements, plus raw candidates and the load details shared with evaluation. |
-| [`retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) | Sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. |
-| [`retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) | Creates the PostgreSQL passage table and its one-row load table, replaces both on each load, and turns distances into scores. |
+| [`retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) | Sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. It refuses an index that isn't loaded, or whose vectors don't have the search model's size. |
+| [`retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) | Creates the PostgreSQL passage table and its one-row load table, and replaces both on each load. It returns each candidate's distance, squared to match the distances Chroma reports. |
 | [`embeddings.py`](../src/deploydesk/embeddings.py) | The two search models: the hash search model and the bge-small search model, each with a fixed vector length. |
 | [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into passages, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. |
 | [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record, its lines and their text hashes. It uses no language model. |
-| [`tools.py`](../src/deploydesk/tools.py) | Runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
+| [`tools.py`](../src/deploydesk/tools.py) | Holds the gate's wording rules, which spot a request for a change, a request for a tool DeployDesk doesn't have, and a change request hidden in Base64. It also holds the rules that pick look-ups from a question. It runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
 | [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. |
 | [`audit.py`](../src/deploydesk/audit.py) | Creates the history table, and adds one row per event. No code path updates or deletes a row. |
 | [`governance.py`](../src/deploydesk/governance.py) | The setup command that creates the ticket request and history tables in PostgreSQL. |
@@ -1662,9 +1667,9 @@ lead to every other module outside `offline/`.
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
-| [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key, including closed regression questions when asked. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the baseline. |
+| [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the earlier report of the same kind. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the baseline. |
 | [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
-| [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | After a person confirms, it asks the configured model for one line per passage. It saves each call for a restart, and replaces the final file only when all succeed. |
+| [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per passage. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. It reads each person's handoff judgments of a question too, from the label files and the decision files. See [counting failures per question category](#counting-failures-per-question-category). |
 
 ### Command files: `src/`
@@ -1673,12 +1678,13 @@ lead to every other module outside `offline/`.
 | --- | --- |
 | [`app.py`](../src/app.py) | `uvicorn src.app:app` |
 | [`cli.py`](../src/cli.py) | `python3 -m src.cli` |
-| [`eval.py`](../src/eval.py) | `python3 -m src.eval --report` |
+| [`eval.py`](../src/eval.py) | `python3 -m src.eval`, also through `make eval-live` |
 | [`ingest.py`](../src/ingest.py) | `python3 -m src.ingest` |
 | [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
-| [`governance.py`](../src/governance.py) | `python3 -m src.governance` |
+| [`governance.py`](../src/governance.py) | `python3 -m src.governance`, also through `make migrate-governance` |
 | [`review_sheet.py`](../src/review_sheet.py) | `python3 -m src.review_sheet` |
 | [`categories.py`](../src/categories.py) | `python3 -m src.categories`, through `make category-import` and `make category-rates` |
+| [`mcp_server.py`](../src/mcp_server.py) | `python3 -m src.mcp_server`, also through `make mcp`; an MCP client usually starts it |
 
 ## Decision records and further reading
 
