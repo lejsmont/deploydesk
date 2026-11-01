@@ -1435,20 +1435,28 @@ rebuilds it.
 
 ### Policy documents become a search index
 
-- **Inputs:** the made-up documents in `data/corpus/`, the replacement details for each document,
-  and optional checked summary lines from `data/chunk-summaries.jsonl`.
-- **Loader:** `ingest.py` reads the documents and splits them into passages. It checks any summary
-  file, turns the search text into numbers, writes the selected store and records the finished
+- **Inputs:** the made-up documents in `data/corpus/`, and optional checked summary lines from
+  `data/chunk-summaries.jsonl`. A replaced document names its replacement in a hidden field, such
+  as `<!-- replaced_by: refunds-policy.md -->` in the archived 2024 refund policy.
+- **Loader:** `ingest.py` reads the documents and removes the hidden field. It splits each document
+  at blank lines, and packs whole paragraphs into passages of up to 140 words. A longer paragraph
+  stays whole. The loader then checks any summary file, turns the search text into numbers,
+  writes the selected store and records the finished load.
+- **Replacement chains:** if one document replaces another that was itself replaced, each passage
+  points to the last, current document. A replacement that doesn't exist, or a loop, stops the
   load.
 - **Search models:** the hash search model needs no download. The bge-small search model runs
   through FastEmbed, from a cached ONNX file. Loading may download it, but a request needs the
   cached copy.
 - **Two stores:** the loader writes Chroma or PostgreSQL. Both offer the search types in
   `retrieval/store.py`, so changing the store doesn't create another way of answering.
-- **Replacement fields:** every passage keeps `status` and `replaced_by`. Every load creates those
-  two columns in the PostgreSQL search table.
+- **Replacement fields:** every passage keeps `status` and `replaced_by`. Every PostgreSQL load
+  drops and recreates the search table with those two columns. It must, because PostgreSQL fixes a
+  vector column's size when it creates the table, and the two search models make vectors of
+  different sizes.
 - **Load record:** the load saves the mode, model, time, optional summary file and its hash beside
-  the Chroma index or in the PostgreSQL one-row load table.
+  the Chroma index or in the PostgreSQL one-row load table. Beside Chroma, it is the file
+  `deploydesk-load.json`; in PostgreSQL, the table `deploydesk_corpus_chunks_load_record`.
 - **Matching settings:** a new search model needs a new index, and the same setting at request
   time. With PostgreSQL and the bge-small search model, the readiness check also requires the
   current hash of the adopted summary file. Chroma files are not shared between machines.
@@ -1457,14 +1465,15 @@ rebuilds it.
 
 - **Find candidates:** turn the question into numbers, and ask the selected store for more
   candidates than the answer window needs.
-- **Combine two rankings:** rank the candidates by the search model's score, and by rare shared
-  words. The search model's score reflects meaning with the bge-small model, and shared words with
-  the hash model. Then combine
-  their positions. Search never adds the raw scores together.
+- **Combine two rankings:** rank the candidates by the search model's score, and by shared words,
+  giving more weight to words that few candidates contain. The search model's score reflects
+  meaning with the bge-small model, and shared words with the hash model. Then add
+  1 ÷ (60 + position) from each ranking, a method called reciprocal rank fusion. Search never adds
+  the raw scores together.
 - **Prefer current policy:** check whether a replaced passage and a passage from its replacement
-  are both among the candidates. If so, move the replaced passage after every passage that hasn't
-  been replaced. Several moved passages keep their order among themselves. Save each one's earlier
-  combined position as `base_rank`. Search doesn't move a replaced passage whose replacement
+  are both among the candidates. If so, move the replaced passage after all the other candidates.
+  Several moved passages keep their order among themselves. Every candidate keeps its position
+  from before this move as `base_rank`. Search doesn't move a replaced passage whose replacement
   isn't among the candidates.
 - **Return the answer window:** send the top passages to the graph, and keep their ids for the
   citation checks. Evaluation can also record the full list of candidates.
@@ -1474,14 +1483,15 @@ rebuilds it.
 ### Summary writing is a separate paid job
 
 - **Writer:** `offline/chunk_summaries.py` sends the whole source document and one passage to the
-  configured model, and gets back one short summary line.
-- **A person decides:** the writer asks for confirmation before any paid call. The loader uses no
-  model client, and doesn't write these lines while loading.
-- **Restart:** the writer saves each finished call to a `.partial` file. Restart checks the model and
-  full-corpus hash before reusing completed work.
+  model in the answer model's settings, and gets back one short summary line.
+- **A person decides:** with `--count`, the writer prints the number of model calls, and the most
+  it could take with retries. It reads no key and calls no model. It refuses to make any paid call
+  without `--confirm-paid-api`. The loader uses no model client, and doesn't write these lines
+  while loading.
+- **Restart:** the writer saves each finished call to a `.partial` file. Restart checks the model
+  and full-corpus hash before reusing completed work.
 - **Cut-off summary:** the writer repeats the prompt once, with the larger output limit. If that
-  call also fails, the writer stops, and keeps the passages already done. The cost preview shows
-  both the ordinary number of calls and the most it could take with retries.
+  call is cut off too, or any call fails, the writer stops, and keeps the passages already done.
 - **Final file:** the writer replaces the adopted file only after every passage succeeds. Each
   line carries a hash of its passage text. `chunk_summary_file.py` checks that the file covers
   the current passages.
@@ -1519,7 +1529,7 @@ sequenceDiagram
 - **First:** a person counts the paid summary calls, and confirms them.
 - **Then:** loading checks the hashes, and fills either store with the bge-small search model.
 - **Finally:** evaluation uses `--use-loaded-index` to measure those exact passages, and saves the
-  ranks. A plain comparison load turns the summaries off, as documented.
+  ranks. A plain comparison load turns the summaries off with `--no-chunk-summaries`.
 - **Commands:** [the summary workflow](reference.md#using-one-line-chunk-summaries).
 
 ### Database setup and image startup
@@ -1596,7 +1606,8 @@ sequenceDiagram
 - **Caller:** an engineer, or a platform set up to probe `/health`.
 - **Work:** `app.py` loads the configured search model. With PostgreSQL, it compares the finished
   load's mode and model, and checks the summary-file hash for a bge-small load. Then it asks the
-  store for one row. It makes no paid model call, and never downloads the search model.
+  store for one row. With Chroma, that query also checks that the stored vectors have the search
+  model's size. It makes no paid model call, and never downloads the search model.
 - **Outcome:** 200 when ready, or 503 with details of what failed.
 - **Limits:** this checks search only. It doesn't test model keys, answer quality or the ticket
   request tables. A ready index doesn't show that approval works.
