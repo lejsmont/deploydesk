@@ -1688,12 +1688,15 @@ Five files belong to the judge model, which this page leaves out: `offline/judge
 
 ## Decision records and further reading
 
-The diagrams show the structure. These records explain the choices behind it.
+The diagrams show the structure. These records explain the choices behind it. Each one is an ADR,
+a short note on one decision. Nobody edits a committed ADR: a later one replaces it, in full or in
+part. This list marks each ADR that a later one replaced in full, because it describes an earlier
+design.
 
 - **Foundations:** [first search store](adr/0001-vector-store-chroma.md),
-  [original answer loop](adr/0002-framework-free-loop.md),
+  [original answer loop](adr/0002-framework-free-loop.md) (replaced by ADR-0009),
   [answers drafted by a model](adr/0003-llm-grounded-answerer.md), and
-  [look-up limits and declining](adr/0004-bounded-autonomy-fail-closed.md).
+  [stopping a request for a change before any work](adr/0004-bounded-autonomy-fail-closed.md).
 - **Serving and data:** [FastAPI](adr/0006-http-surface-fastapi.md),
   [pgvector](adr/0005-served-pgvector-store.md), and
   [Cloud SQL access](adr/0007-cloud-run-cloud-sql-socket-private-access.md).
@@ -1701,10 +1704,17 @@ The diagrams show the structure. These records explain the choices behind it.
   [answer checks](adr/0011-runtime-validator.md),
   [injection checks](adr/0013-deterministic-injection-escalation.md), and
   [record dates](adr/0014-stale-account-data.md).
+- **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
+  [answer and judge models](adr/0026-answerer-and-judge-models.md),
+  [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and
+  [prompt files](adr/0038-packaged-prompts-and-default-escaping.md).
 - **Request time and cost:** [time checks and model-call counts](adr/0031-request-time-limits-and-model-call-counts.md),
   and [cut-off replies and repair allowances](adr/0032-cut-off-replies-and-repair-allowances.md).
   The second changes how the trace counts model calls: it keeps six counts each for drafts,
   repairs and reviews.
+- **Answer review:** [its own module, and its critique limit](adr/0033-standalone-reviewer-and-critique-cap.md),
+  [its routes and call limits](adr/0034-review-after-code-checks.md), and
+  [what happens when it fails](adr/0035-deliver-checked-drafts-when-review-fails.md).
 - **Request logs:** [optional question and answer text](adr/0029-optional-request-text-logging.md),
   and [the evidence in the log line](adr/0046-request-log-carries-the-evidence.md).
 - **Ticket requests:** [ticket request and approval flow](adr/0010-write-path-governance.md),
@@ -1717,28 +1727,26 @@ The diagrams show the structure. These records explain the choices behind it.
   [combining rankings](adr/0018-retrieval-rank-fusion.md),
   [summary lines](adr/0019-chunk-summary-retrieval.md), and
   [PostgreSQL load records](adr/0020-postgresql-summary-load-record.md).
-- **Model checks:** [offline judge model](adr/0015-offline-llm-judge.md),
-  [answer review in its own module, and its critique limit](adr/0033-standalone-reviewer-and-critique-cap.md),
-  [answer review's routes and call limits](adr/0034-review-after-code-checks.md),
-  [when answer review fails](adr/0035-deliver-checked-drafts-when-review-fails.md),
-  [saved evidence](adr/0016-retrieved-set-judge.md),
-  [answer and judge models](adr/0026-answerer-and-judge-models.md),
-  [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md),
-  [held-out questions the judge model passes](adr/0045-hold-out-only-questions-the-judge-passes.md),
-  [provider registry](adr/0022-runtime-model-provider-registry.md), and
-  [prompt files](adr/0038-packaged-prompts-and-default-escaping.md).
-- **Improvement:** [review workflow](adr/0021-self-improvement-loop.md),
+- **Evaluation and the judge model:** [a fixed file of questions for before-and-after runs](adr/0030-fixed-comparison-dataset.md),
   [offline commands inside the package](adr/0039-offline-commands-inside-agent-package.md),
-  [per-question views](adr/0023-proposal-intent-and-case-views.md),
-  [removed patch-first commands](adr/0041-remove-unused-patch-first-commands.md),
-  [planner review](adr/0024-planner-prompt-and-plan-review.md),
-  [returned patch checks](adr/0025-implementer-branch-and-return-check.md),
-  [separate question sets](adr/0027-separate-regression-and-comparison-sets.md),
-  [answer support needed to close paid questions](adr/0042-require-answer-support-to-close-paid-cases.md),
-  [fixed comparison set](adr/0030-fixed-comparison-dataset.md),
-  [separate package](adr/0028-detach-self-improvement-loop.md),
-  [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md),
-  [the prompt loop's review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md), and
+  [the offline judge model](adr/0015-offline-llm-judge.md), and
+  [what the judge model reads](adr/0016-retrieved-set-judge.md).
+- **The self-improvement loop, now parked:**
+  [closed questions kept out of the comparison](adr/0027-separate-regression-and-comparison-sets.md),
+  [a separate package](adr/0028-detach-self-improvement-loop.md),
+  [removed patch-first commands](adr/0041-remove-unused-patch-first-commands.md), and
+  [answer support needed to close paid questions](adr/0042-require-answer-support-to-close-paid-cases.md).
+- **Earlier designs of that loop, each replaced in full:**
+  [diagnosis and review as saved files](adr/0021-self-improvement-loop.md) (by ADR-0023),
+  [a proposed fix kept apart from an applied fix](adr/0023-proposal-intent-and-case-views.md)
+  (by ADR-0024),
+  [the planner's exact prompt for the implementer](adr/0024-planner-prompt-and-plan-review.md)
+  (by ADR-0043), and
+  [an uncommitted branch until a person reviews it](adr/0025-implementer-branch-and-return-check.md)
+  (by ADR-0043).
+- **The prompt loop:** [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md),
+  [held-out questions the judge model passes](adr/0045-hold-out-only-questions-the-judge-passes.md),
+  [the review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md), and
   [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).
