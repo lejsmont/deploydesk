@@ -20,6 +20,7 @@ README.md	386	$0.10	Decision: rounded ceiling over the review-on cost per questi
 README.md	398	3.582 s	Source: evals/reports/2026-09-19-deployed.md
 README.md	401	12.800 s	Source: evals/reports/2026-09-19-deployed.md
 README.md	402	$0.009203	Source: evals/reports/2026-09-19-deployed.md
+docs/ARCHITECTURE.md	158	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
 docs/ARCHITECTURE.md	566	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
 docs/ARCHITECTURE.md	801	1 of 3	Decision: worked example of the configured three-action limit
 docs/ARCHITECTURE.md	813	40 days	Decision: synthetic renewal question used in the worked request
