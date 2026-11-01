@@ -336,7 +336,8 @@ def _build_revise_prompt(
     tool_context = _format_tool_results(tool_results)
     return render_prompt("answer_revision", {
         "question": question,
-        "draft": draft.model_dump_json(),
+        # why: Only the gate owns ticket request ids; the answer model must never receive that field.
+        "draft": draft.model_dump_json(exclude={"proposal_id"}),
         "critique": critique,
     }, trusted={
         "json_shape": TrustedPromptText("json_shape", ANSWER_JSON_SHAPE),
@@ -390,6 +391,8 @@ def _retry_prompt(prompt: str, raw_response: str) -> str:
 
 def _parse_model_answer(raw_response: str) -> Answer:
     payload = json.loads(extract_json_object(raw_response))
+    # why: Only the gate may assign an id after saving a ticket request.
+    payload.pop("proposal_id", None)
     return Answer.model_validate(payload)
 
 

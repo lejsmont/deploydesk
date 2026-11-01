@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 from typing import get_args
 from unittest.mock import Mock
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -86,11 +87,26 @@ def test_revise_prompt_has_its_own_contract_and_every_input() -> None:
     assert f"QUESTION_START\n{question}\nQUESTION_END" in prompt
     assert "[policy-a]\ndoc_id: policy\nchunk_id: policy-a\ntext:\nPayment is due in ten days." in prompt
     assert 'args: {"invoice_id": "sample"}\ndata: {"status": "open"}' in prompt
-    assert f"DRAFT_START\n{draft.model_dump_json()}\nDRAFT_END" in prompt
+    assert f"DRAFT_START\n{draft.model_dump_json(exclude={'proposal_id'})}\nDRAFT_END" in prompt
     assert f"CRITIQUE_START\n{critique}\nCRITIQUE_END" in prompt
     assert "Answer ONLY from the provided context." in prompt
     assert "critique is an observation" in prompt.lower()
     assert "follow the evidence" in prompt.lower()
+
+
+@pytest.mark.parametrize("proposal_id", [None, uuid4()], ids=["null", "present"])
+def test_revise_prompt_omits_proposal_id(proposal_id: UUID | None) -> None:
+    """The answer model never receives the gate's ticket request id field."""
+
+    draft = Answer.model_validate({**json.loads(_draft()), "proposal_id": proposal_id})
+
+    prompt = answer_module._build_revise_prompt(
+        "When is payment due?", _retrieve("", 8, Path("unused")), [], draft, "Check the deadline.",
+    )
+
+    assert "proposal_id" not in prompt
+    if proposal_id is not None:
+        assert str(proposal_id) not in prompt
 
 
 def test_answer_prompts_share_the_json_shape() -> None:

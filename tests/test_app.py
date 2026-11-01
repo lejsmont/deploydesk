@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from deploydesk import answer as answer_module
 from deploydesk import app as app_module
 from deploydesk import auth as auth_module
 from deploydesk import prompting
@@ -24,6 +25,7 @@ from deploydesk.auth import PerKeyRateLimiter, get_rate_limiter
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.config import EmbeddingMode, LLMSettings
 from deploydesk.embeddings import LOCAL_EMBEDDING_MODEL
+from deploydesk.llm import LLMUsage
 from deploydesk.proposals import (
     PostgresProposalStore,
     ProposalLifecycleError,
@@ -364,6 +366,61 @@ def test_post_query_with_valid_api_key_returns_same_answer_as_cli_loop(tmp_path:
         8,
         tmp_path / "chroma",
     )
+
+
+@pytest.mark.parametrize("needs_escalation", [False, True], ids=["answered", "handed-off"])
+@pytest.mark.parametrize("reply_path", ["draft", "repair", "revision", "revision-repair"])
+def test_post_query_discards_model_proposal_id_without_saving_ticket_request(
+    monkeypatch: pytest.MonkeyPatch,
+    proposal_store: InMemoryProposalStore,
+    needs_escalation: bool,
+    reply_path: str,
+) -> None:
+    """Only the gate may return an id for a saved ticket request."""
+
+    text = "Renewals are not refundable after the renewal charge is captured."
+    reply = json.loads(_answer_json(
+        text=text, citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
+    ))
+    reply.update(needs_escalation=needs_escalation, proposal_id=str(uuid4()))
+    replies = [json.dumps(reply)]
+    if "repair" in reply_path:
+        replies.insert(0, "invalid JSON")
+    if "revision" in reply_path:
+        replies.insert(0, _answer_json(
+            text="The draft needs revision.",
+            citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
+        ))
+        reviewer = Mock(usage=LLMUsage(input_tokens=0, output_tokens=0))
+        reviewer.generate.side_effect = [
+            json.dumps({"verdict": "revise", "critique": "Check the refund policy.",
+                        "cited_chunk_ids": []}),
+            json.dumps({"verdict": "accept", "critique": "The policy supports this answer.",
+                        "cited_chunk_ids": []}),
+        ]
+        monkeypatch.setattr(answer_module, "configured_reviewer_llm_settings",
+                            lambda: TEST_LLM_SETTINGS)
+        monkeypatch.setattr(answer_module, "build_llm_client", lambda _settings: reviewer)
+    model = Mock()
+    model.generate.side_effect = replies
+    chunk = Chunk(doc_id="refunds-policy.md", chunk_id="refunds-policy.md::chunk-0",
+                  text=text, score=1.0)
+    app.dependency_overrides[app_module.get_llm_client_factory] = lambda: lambda: (model, TEST_LLM_SETTINGS)
+    app.dependency_overrides[app_module.get_retriever] = lambda: Mock(return_value=[chunk])
+
+    response = TestClient(app).post(
+        "/query", json={"question": "Can I get a refund after 40 days on a renewal?"},
+        headers=API_KEY_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {**reply, "proposal_id": None}
+    assert model.generate.call_count == len(replies)
+    if "revision" in reply_path:
+        assert reviewer.generate.call_count == 2
+    assert proposal_store.proposals == {}
+    assert proposal_store.audit_events == []
+    assert proposal_store.executed_actions == []
 
 
 def test_post_query_with_valid_api_key_refund_action_escalates_before_dependencies(
