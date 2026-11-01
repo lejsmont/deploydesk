@@ -150,7 +150,6 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Preparing data and starting the service",
         "## Module reference",
         "## Decision records and further reading",
-        "## Which version of the system this describes",
     ]
 
 
@@ -584,18 +583,3 @@ def test_architecture_doc_omitted_modules_match_definition_of_done() -> None:
         assert any(f"`{name}`" in instructions for name in names), (
             f"AGENTS.md must name {module_path} as left out"
         )
-
-
-def test_architecture_close_stamp_distinguishes_implementation_from_measurement() -> None:
-    """Name the measured release and answer review decision for new readers."""
-    section = _section(_doc_text(), "Which version of the system this describes")
-    unwrapped = " ".join(section.split())
-    assert (
-        "This guide describes the current checkout. Its measurements were recorded at the "
-        "`m6-ring5` tag; moving the prompt text preserved the recorded model requests."
-        in unwrapped
-    )
-    assert "The tagged commit is `a334c80`." in unwrapped
-    assert "2026-09-20-t12-reviewer-comparison.md" in section
-    assert "review stays off by default" in section
-    assert "2026-09-19-deployed.md" in section

@@ -67,8 +67,6 @@ Read from the outside in. Then go to the kind of work you are changing:
 10. [Module reference](#module-reference): which file to open.
 11. [Decision records and further reading](#decision-records-and-further-reading): the reason
     behind each design choice.
-12. [Which version of the system this describes](#which-version-of-the-system-this-describes):
-    the release whose measurements this page reports.
 
 **C4** is a common way to draw software at a few zoom levels. This page uses three of them: the
 whole system, the programs it runs, and the parts inside one program.
@@ -1750,17 +1748,3 @@ design.
   [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).
-
-## Which version of the system this describes
-
-This guide describes the current checkout. Its measurements were recorded at the
-`m6-ring5` tag; moving the prompt text preserved the recorded model requests.
-So the text matches today's code, and the numbers come from that tagged release. All 243
-recorded prompt examples stayed byte-for-byte the same when the prompts moved into files.
-It includes request time checks, model-call accounting, optional answer review and
-its revision routes, saved review evidence, and the deployed bge-small search path. The [answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md)
-failed the agreed acceptance rule, so review stays off by default. The
-[deployment report](../evals/reports/2026-09-19-deployed.md) records the checked Cloud Run
-revision and search settings. The tagged commit is `a334c80`. The
-[2026-10-14 deploy check](../evals/reports/2026-10-14-deployed.md) found commit `8645fbc` running as
-revision `deploydesk-t15-20261014-8645fbc`, without a new measurement.
