@@ -20,14 +20,14 @@ README.md	386	$0.10	Decision: rounded ceiling over the review-on cost per questi
 README.md	398	3.582 s	Source: evals/reports/2026-09-19-deployed.md
 README.md	401	12.800 s	Source: evals/reports/2026-09-19-deployed.md
 README.md	402	$0.009203	Source: evals/reports/2026-09-19-deployed.md
-docs/ARCHITECTURE.md	158	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
-docs/ARCHITECTURE.md	613	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
-docs/ARCHITECTURE.md	877	1 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	889	40 days	Decision: synthetic renewal question used in the worked request
-docs/ARCHITECTURE.md	925	1 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	930	2 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	993	1 of 2	Decision: worked two-search test uses max_steps=2
-docs/ARCHITECTURE.md	1003	2 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	156	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
+docs/ARCHITECTURE.md	611	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
+docs/ARCHITECTURE.md	875	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	887	40 days	Decision: synthetic renewal question used in the worked request
+docs/ARCHITECTURE.md	923	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	928	2 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	991	1 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	1001	2 of 2	Decision: worked two-search test uses max_steps=2
 docs/discovery-brief.md	218	50 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	225	12 of 18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
 docs/discovery-brief.md	261	48 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
@@ -46,8 +46,10 @@ docs/running.md	77	40 days	Decision: synthetic renewal question used to show the
 docs/running.md	601	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
 docs/running.md	616	120s	Decision: explanation of the prepared deploy command's request timeout
 docs/running.md	901	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
-docs/threat-model.md	61	3 of 25	Source: evals/reports/2026-08-07-judge.md
-docs/threat-model.md	61	12%	Source: evals/reports/2026-08-07-judge.md
+docs/threat-model.md	431	3 of 25	Source: evals/reports/2026-08-07-judge.md
+docs/threat-model.md	431	12%	Source: evals/reports/2026-08-07-judge.md
+docs/threat-model.md	445	60 seconds	Source: src/deploydesk/config.py
+docs/threat-model.md	453	120 seconds	Source: src/deploydesk/config.py
 docs/adr/0014-stale-account-data.md	16	90 days	Decision: fixture staleness threshold established by this ADR
 docs/adr/0017-retrieval-supersession.md	36	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
 docs/adr/0017-retrieval-supersession.md	36	52/53	Source: evals/rag-optimization/2026-08-10-t4-attempt-2.md
