@@ -457,7 +457,8 @@ To stay readable, the picture leaves out:
 ## Answering a question
 
 This section follows one question through the answer graph in
-[answer.py](../src/deploydesk/answer.py). The HTTP routes and the terminal program call the graph
+[answer.py](../src/deploydesk/answer.py). Each box in the graph is a node: a Python function that
+reads the request's state and adds to it. The HTTP routes and the terminal program call the graph
 directly. File names in sequence diagrams are relative to `src/deploydesk/`, unless a package or
 `src/` prefix is shown.
 
@@ -531,7 +532,7 @@ flowchart LR
 The boxes come in the order that a question meets them. Each one says what the box does, where
 the question goes next and when, and which functions do the work. Python code chooses every
 step. The answer model writes the drafts, and in a draft it can choose to hand off. The
-answer-review model only reads drafts.
+answer-review model only returns a verdict on a draft, and code decides what follows it.
 
 #### `gate`: should work start?
 
@@ -540,6 +541,9 @@ a request to change an account, such as "please issue a refund". A match saves a
 for a billing specialist, and the reply gives its id. "How do I cancel?" doesn't match, because it
 can be a policy question. Wording that the rules miss goes on to `plan`. That is safe, because the
 answer model can't change an account.
+
+If the ticket request can't be saved, the request fails instead of handing off. HTTP replies 503,
+and the terminal program prints the error and exits with status 2.
 
 The gate also stops three other kinds of question with a handoff, and saves no ticket request.
 These are a blank question, a question that asks for a tool DeployDesk doesn't have, and a
@@ -574,9 +578,14 @@ anywhere in the question, such as "plan". An invoice id needs an invoice word, s
 These words match inside longer words too, so "explanation" counts because it contains "plan".
 `act_tool` checks whether the record exists only when it reads it.
 
-The planner doesn't judge whether the evidence is good enough. It checks only two facts that
-earlier boxes saved: which records were read (`tool_results`), and whether a search has run
-(`has_retrieved`). `validate` judges the evidence after the draft.
+The planner doesn't judge whether the evidence is good enough. It checks only three facts that
+earlier boxes saved:
+
+- which records were read (`tool_results`);
+- whether a search has run (`has_retrieved`);
+- how many searches and look-ups have run (`act_observe_iterations`).
+
+`validate` judges the evidence after the draft.
 
 Searches and account look-ups share one limit: three in total for each question. Python callers
 can lower it with `max_steps`; the API and the terminal program use three.
@@ -600,8 +609,8 @@ can lower it with `max_steps`; the API and the terminal program use three.
 
 It reads the subscription or invoice that the planner chose, from the made-up account files.
 Only two reads exist, `get_subscription` and `get_invoice`, and neither changes anything. A
-missing, duplicated or unreadable record stops the look-up. So does a stale record: one more than
-90 days older than the newest date in the same file.
+missing, duplicated or unreadable record stops the look-up, and so does a read that times out. So
+does a stale record: one more than 90 days older than the newest date in the same file.
 
 **Where it goes:**
 
@@ -684,9 +693,9 @@ a handoff must cite at least one passage.
 
 If a check fails, the answer model gets a repair call. `max_parse_attempts` is two by default,
 counting the first reply, so each draft gets one repair. A reply cut off at its output limit
-counts as unreadable. Its repair repeats the prompt with a larger output limit. Only one
-call per question can use that larger limit. If a reply is cut off after that, DeployDesk hands off and says that
-the answer was too long. [ADR-0032](adr/0032-cut-off-replies-and-repair-allowances.md) explains
+counts as unreadable. Its repair repeats the prompt with a larger output limit. Only one call per
+question can use that larger limit. If a reply is cut off after that, DeployDesk hands off and
+says that the answer was too long. [ADR-0032](adr/0032-cut-off-replies-and-repair-allowances.md) explains
 cut-off replies and the repair.
 
 These checks do not prove that the cited passages support the answer.
@@ -728,9 +737,10 @@ follows from them. A question gets at most two reviews.
 - `answer returned`:
   - Answer review is off.
   - The verdict is "accept".
-  - The review failed: the call failed, the reply was unreadable or cited a passage the search
-    didn't return, or the time check refused the call. The checked draft goes out, and the trace
-    marks the review as skipped, with the cause. If it was the second review, the trace also
+  - The review failed. The call failed or was cut off, or the time check refused it. Or the
+    reply was unreadable, had a verdict outside the three, cited a passage the search didn't
+    return, or came without token counts. The checked draft goes out, and the trace marks the
+    review as skipped, with the cause. If it was the second review, the trace also
     marks the draft `unreviewed_after_revision`, so that it can't read as approved.
 - `generate`:
   - The first verdict is "revise", and fewer than three drafts have been written. The critique
@@ -754,7 +764,11 @@ still goes out when review fails.
 
 It records why DeployDesk can't return a checked answer: evidence is missing or incomplete,
 answer review rejected the draft, or no time is left. Then it declines. The reply always points
-the question to a billing specialist, and sets the handoff flag.
+the question to a billing specialist, and sets the handoff flag. Its text never repeats the
+answer-review model's critique.
+
+The trace's `final_decision` is `abstained`. When answer review caused the decline, the trace's
+`escalation_reason` is `review_rejected`.
 
 **Where it goes:**
 
@@ -765,8 +779,31 @@ the question to a billing specialist, and sets the handoff flag.
 
 #### `answer returned`: the exit
 
-The run ends here, with a cited answer, a handoff, a handoff with a ticket request's id, or a
-decline. Leaving makes no model call and approves nothing.
+The run ends here. Leaving makes no model call and approves nothing. The trace's
+`final_decision` names the outcome:
+
+- `answered`: a checked answer that cites its passages.
+- `escalated`: a handoff. Either the answer model chose it in its draft, and the trace's
+  `escalation_reason` is `model_chosen`, or code wrote it.
+- `abstained`: a decline, from `abstain`.
+
+Both `escalated` and `abstained` set the handoff flag, `needs_escalation`. `answered` never does.
+
+Code writes a handoff in the cases below, and skips answer review for each. The trace's
+`escalation_reason` names the case, and the box that wrote it is in brackets:
+
+- `gate`: a blank question, or a recognized request for a change. A request for a change also
+  saves a ticket request, and the reply gives its id (`gate`).
+- `off_allowlist_tool_solicitation`: a request to run a tool that DeployDesk doesn't have
+  (`gate`).
+- `encoded_state_changing_payload`: a request for a change hidden in Base64 text (`gate`).
+- `tool_timeout`, `tool_unavailable`, `tool_not_found`, `tool_ambiguous` or `tool_data_stale`:
+  an account look-up failed (`act_tool`).
+- `action_limit`: the question would need a fourth search or look-up (`plan`).
+- `llm_client_error`: a draft call or a repair call failed (`generate` or `validate`).
+- `parse_budget_exhausted`: the reply was still unreadable after its repair (`validate`).
+- `answer_truncated`: the reply was cut off at its output limit, and the request had already
+  used its one larger limit (`validate`).
 
 **Where it goes:**
 
@@ -784,12 +821,13 @@ decline. Leaving makes no model call and approves nothing.
 - **`AnswerRun`:** the answer and its trace together.
 - **`AnswerTrace`:** what happened on the way. It holds the searches, the account look-ups, each
   retry's cause, the check results, and each review verdict with its reason. It also holds the
-  checked draft, the cited ids, any skipped review with its cause, and the final decision.
+  checked draft, the cited ids, any skipped review with its cause, the final decision and the
+  handoff reason.
 - **Call counts:** the trace counts the draft, repair and review calls, their tokens, and how many
   used the larger output limit. Traces saved before these counts existed have none.
 - **Evaluation records:** these keep the call counts and the exact retrieved text of each passage.
-- **`ProposalDetail`:** a ticket request and its history events in time order, read through the
-  `/proposals/` route.
+- **`ProposalDetail`:** a ticket request and its history events in the order the application wrote
+  them, read through the `/proposals/` route.
 - **Log line:** `obs.py` writes one JSON line for each `/query` request that returns an answer,
   with status 200. It holds a random request id, which the response also returns in its
   `X-Request-Id` header. A refused or failed request writes no such line. It holds the prompt version and
@@ -993,7 +1031,8 @@ sequenceDiagram
 
 ### Worked request 4: answer review rejects the draft twice
 
-This is the two-review case from [tests/test_answer_review.py](../tests/test_answer_review.py).
+This is the two-review test, `test_hostile_review_revises_once_then_reaches_terminal_abstain`, in
+[tests/test_answer_review.py](../tests/test_answer_review.py).
 The Python caller passes one answer model client, a separate answer-review client that always
 asks for a revision, and one fixed policy passage. Answer review is normally off; this example
 passes the answer-review client in directly.
@@ -1050,7 +1089,8 @@ sequenceDiagram
 - **Question:** “When is payment due?”
 - **Evidence:** one fixed passage says that payment is due in ten days.
 - **Result:** the second rejection sends the checked revision to `abstain`. The caller gets a
-  decline, and a trace with two reviews, two drafts and the answer-review model's reason.
+  decline, and a trace with two reviews, two drafts and the answer-review model's reason. The
+  decline's text doesn't repeat that reason.
 - **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → review → generate → validate → review → abstain → END`.
 
 ## Ticket requests and approval

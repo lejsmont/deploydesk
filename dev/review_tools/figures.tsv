@@ -21,13 +21,13 @@ README.md	398	3.582 s	Source: evals/reports/2026-09-19-deployed.md
 README.md	401	12.800 s	Source: evals/reports/2026-09-19-deployed.md
 README.md	402	$0.009203	Source: evals/reports/2026-09-19-deployed.md
 docs/ARCHITECTURE.md	158	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
-docs/ARCHITECTURE.md	604	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
-docs/ARCHITECTURE.md	839	1 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	851	40 days	Decision: synthetic renewal question used in the worked request
-docs/ARCHITECTURE.md	887	1 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	892	2 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	955	1 of 2	Decision: worked two-search test uses max_steps=2
-docs/ARCHITECTURE.md	965	2 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	613	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
+docs/ARCHITECTURE.md	877	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	889	40 days	Decision: synthetic renewal question used in the worked request
+docs/ARCHITECTURE.md	925	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	930	2 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	993	1 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	1003	2 of 2	Decision: worked two-search test uses max_steps=2
 docs/discovery-brief.md	218	50 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	225	12 of 18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
 docs/discovery-brief.md	261	48 of 53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
