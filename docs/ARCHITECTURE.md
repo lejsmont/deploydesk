@@ -5,26 +5,42 @@ and how a question becomes an answer. It is for engineers who will read or chang
 [README](../README.md) and [DeployDesk in brief](discovery-brief.md) explain the business problem
 and the measured results.
 
-For each question, DeployDesk works through five steps:
+Two people work with DeployDesk. A **support agent** asks it a customer's billing question. A
+**billing specialist** answers the questions that DeployDesk **hands off**. To hand off a
+question, DeployDesk says that a billing specialist must answer it, and why.
 
-1. **Read the question.** Code stops blank or hostile input. A recognized request for a change
-   becomes a ticket request, which waits for a billing specialist.
-2. **Find the facts.** DeployDesk searches the policy documents. If the question gives a
-   customer's or an invoice's id and asks about it, DeployDesk also reads that record.
-3. **Draft.** The answer model writes an answer from the question and the facts. The answer
-   cites the policy passages it used.
-4. **Check.** Code checks the draft's format, and that every cited passage is one that DeployDesk
-   found. If answer review is on, the answer-review model then reads the draft.
-5. **Answer, decline or hand off.** A checked draft goes out as the answer. Otherwise DeployDesk
-   declines, or says that a billing specialist must answer.
+For each question, DeployDesk works through the six steps that the README names:
+
+1. **Propose.** Code reads the question's wording first. A recognized request for a change,
+   such as "please issue a refund", becomes a **ticket request**. That is a request to create a
+   ticket, saved until a billing specialist approves or rejects it. DeployDesk then hands off the
+   question, with no search and no model call. Code also hands off a blank question, a request to
+   run an unknown tool, and a request for a change hidden in Base64 text.
+2. **Look up.** If the question names a customer or an invoice by its id and asks about it,
+   DeployDesk first reads that record. Then it searches the policy documents.
+3. **Draft.** The **answer model**, the language model that drafts each answer, writes a draft
+   from the question and what DeployDesk found. Unless it hands off, the draft cites the policy
+   passages it used.
+4. **Check.** Code checks the draft's format, and that DeployDesk found every cited passage. If
+   evidence is missing, DeployDesk searches again. When its limits allow no more tries, it
+   **declines**: it says that it found no evidence to answer from.
+5. **Answer review (optional).** It is off by default. When it is on, a second language model,
+   the **answer-review model**, reads the checked draft. It can accept the draft, ask for one
+   revision, or ask for more evidence. An accepted draft goes to the support agent. With answer
+   review off, every checked draft goes to the support agent.
+6. **Hand off.** The answer model decides most handoffs, in its draft. Code hands off in a few
+   cases, for example when an account look-up or a model call fails.
+   [Answering a question](#answering-a-question) lists them all.
 
 Two terms help with this page. **Retrieval-augmented generation (RAG)** means searching the
-company's documents first, then giving the passages found to the model, so that it answers from
-them. The **answer graph** is the small workflow, built with LangGraph, a Python library for
-workflows of steps, that decides which step runs next. Python rules choose the steps; the answer model only writes the draft.
+company's documents first, then giving the passages found to the model to answer from. The
+**answer graph** runs these steps. It uses LangGraph, a Python library for workflows of steps.
+Python rules in the graph choose each next step. The answer model only writes the draft: it can't
+call a tool or add a step. The rules also decide what follows the answer-review model's verdict.
 
 The company, its policies and its accounts are made up. Approving a ticket request builds a ticket
-from a local template file. Nothing reaches a real account or a real ticket system.
+from a template file, `data/fixtures/ticket-create.json`, and sends it nowhere. The request's
+history records the approval and the ticket's queue, not the ticket itself.
 
 ## How to read this page
 
