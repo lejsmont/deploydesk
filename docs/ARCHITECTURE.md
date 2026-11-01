@@ -1096,28 +1096,36 @@ sequenceDiagram
 ## Ticket requests and approval
 
 A request for a change, such as a refund, never runs on DeployDesk's own decision. When the gate
-recognizes the wording, it saves
-it as a ticket request. Later, a billing specialist approves or rejects it, from the terminal or
-through the HTTP API.
+recognizes the wording, it saves the request as a ticket request. An AI tool connected through MCP
+can save one too. Later, a billing specialist approves or rejects it, from the terminal or through
+the HTTP API.
 
 ### Saving a ticket request and deciding on it
 
-- **Saving:** the graph gets a `ProposalStore`, and calls its `create_pending()`. The waiting row
-  holds the action and its arguments, which can include the original request. Its reason field
-  always holds the same fixed sentence, never text from a model.
-- **Deciding:** the API and the terminal program use `ProposalGovernanceStore` to approve, reject
-  or read a ticket request. `PostgresProposalStore` implements both, and owns the database
-  transactions.
+- **Saving:** the `gate` calls `create_pending()` on a `ProposalStore`. In one database
+  transaction, it adds a waiting row and a `proposal_created` history event. The row holds the
+  action, `ticket_create`, and its arguments: the original request text, and the customer id if
+  the request names one. Its reason field always holds the same fixed sentence, never text from a
+  model.
+- **Saving through MCP:** the MCP server saves a ticket request the same way. Its history event
+  also records that it came from MCP.
+- **Deciding:** HTTP uses `ProposalGovernanceStore` to approve, reject or read a ticket request.
+  The terminal program uses it only to approve or reject; it can't read the history.
+  `PostgresProposalStore` implements both, and owns the database transactions.
 - **Approving:** in one database transaction, the store locks the row and records the approval.
   In the same transaction, it builds the ticket from the JSON template, marks the request
   executed, and adds the history event.
 - **Repeating:** approving an executed ticket request again returns its finished state, and runs
   nothing. Rejecting a rejected one also changes nothing.
-- **Conflicting decisions:** approving a rejected request, or rejecting an executed one, returns
-  HTTP 409. An unknown id returns 404. A handled database failure returns 503.
+- **Refusals and errors:**
+  - The store refuses to approve a rejected request or reject an executed one: HTTP 409, or exit
+    status 1 in the terminal.
+  - An unknown id gets HTTP 404, or exit status 1.
+  - A handled database failure gets HTTP 503, or exit status 2.
 - **History:** creating a ticket request records the action. An approval or a rejection records
   the name supplied for the billing specialist, and the result. Running the action records the
-  ticket. No event holds the raw request. The application has no way to change or delete one.
+  ticket's creation, and its queue. No event holds the raw request text. The application has no
+  code that changes or deletes an event, but the database itself doesn't block an edit.
 - **What a crash does today:** the ticket function only fills in a local JSON template, and sends
   nothing anywhere. If the process crashes, the database undoes the whole approval, and the
   ticket request stays waiting. Approving it again is safe.
@@ -1125,8 +1133,8 @@ through the HTTP API.
   transaction. A crash after that, but before the database saves the result, would leave the
   request waiting. Approving it again would then create a second ticket. The ticket system would
   have to recognize a repeated request, for example by a request id. A row lock can't do that.
-- **Setup comes first:** a separate setup command creates the tables before any request. See
-  [database setup](#database-setup-and-image-startup).
+- **Setup comes first:** a separate setup command, `python3 -m src.governance`, creates the tables
+  before any request. See [database setup](#database-setup-and-image-startup).
 
 | Current state | Billing specialist's decision | Result |
 | --- | --- | --- |
@@ -1134,7 +1142,7 @@ through the HTTP API.
 | `pending` | Reject | `rejected`, with a rejection event and no ticket |
 | `executed` | Approve again | Returns the existing result |
 | `rejected` | Reject again | Returns the existing result |
-| Either final state | The opposite decision | Refused, with HTTP 409 |
+| Either final state | The opposite decision | Refused: HTTP 409, or exit status 1 in the terminal |
 
 ### Worked request 5: a ticket request and its approval
 
