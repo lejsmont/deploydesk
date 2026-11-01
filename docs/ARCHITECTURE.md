@@ -387,29 +387,33 @@ The terminal program reuses its answering, search, tool and approval code.
 
 ## Inside the web service — C4 Level 3
 
+This view opens the web service box from Level 2. Each blue box is a **component**: one job that
+the code does. All six run in one Python process, and the arrows between them are Python calls.
+Only PostgreSQL and the model provider run outside it.
+
 ```mermaid
 ---
 title: DeployDesk · C4 Level 3 — Web service components
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 55, "rankSpacing": 105}}}%%
 flowchart TB
-  accDescr: HTTP routes use the answer graph and the approval code. The graph uses policy search, read-only account tools, the model client, and ticket request storage. The ticket action belongs with the approval code. PostgreSQL and the model provider run outside the web service.
+  accDescr: HTTP routes use the answer graph and the approval code. The graph uses policy search, read-only account tools, the model client, and the approval code to save ticket requests. The model client sends drafts and answer reviews to the model provider. PostgreSQL and the model provider run outside the web service.
   subgraph service ["Web service · one Python process"]
     routes["<b>HTTP routes and access checks</b><br><i>[Python, FastAPI]</i><br>Checks the API key and request budget.<br>Handles requests and logs results."]
-    agent["<b>Answer graph and answer checks</b><br><i>[Python, LangGraph, Pydantic]</i><br>Selects look-ups, checks citations,<br>then reviews eligible drafts."]
-    proposals["<b>Approval and ticket action</b><br><i>[Python, psycopg, JSON template]</i><br>Saves decisions and their history.<br>Builds only approved tickets."]
-    search["<b>Policy search</b><br><i>[Python, Chroma / psycopg]</i><br>Embeds queries and ranks passages.<br>Uses local Chroma or PostgreSQL."]
-    tools["<b>Read-only account tools</b><br><i>[Python, JSON files]</i><br>Reads invoices and subscriptions.<br>Rejects missing or stale records."]
+    agent["<b>Answer graph and answer checks</b><br><i>[Python, LangGraph, Pydantic]</i><br>Picks look-ups and checks citations.<br>Runs answer review, if it is on."]
+    proposals["<b>Approval and ticket action</b><br><i>[Python, psycopg, JSON template]</i><br>Saves ticket requests, decisions<br>and their history. Builds a ticket<br>only after approval."]
+    search["<b>Policy search</b><br><i>[Python, FastEmbed, Chroma / psycopg]</i><br>Embeds queries and ranks passages.<br>Uses local Chroma or PostgreSQL."]
+    tools["<b>Read-only account tools</b><br><i>[Python, JSON files]</i><br>Reads invoices and subscriptions.<br>Refuses a missing, ambiguous<br>or stale record."]
     client["<b>Model client</b><br><i>[Python, provider SDK]</i><br>Sends prompts to the chosen provider.<br>Returns text and token counts."]
   end
   database[("<b>Application database</b><br><i>[PostgreSQL; optional pgvector]</i><br>Stores ticket requests and history;<br>can also store policy passages.")]
-  provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Generates draft text."]]
+  provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Drafts answers, and reviews<br>them if answer review is on."]]
   routes -- "Runs questions" --> agent
   routes -- "Approves or rejects;<br>reads history" --> proposals
   agent -- "Requests read-only facts" --> tools
   agent -- "Saves a ticket request" --> proposals
   agent -- "Requests policy evidence" --> search
-  agent -- "Requests draft text" --> client
+  agent -- "Requests drafts<br>and reviews" --> client
   client -- "Sends prompts<br><i>[HTTPS]</i>" --> provider
   proposals -- "Reads and writes<br>ticket request rows<br><i>[SQL]</i>" --> database
   search -- "Reads passages if selected<br><i>[SQL]</i>" --> database
@@ -422,8 +426,8 @@ flowchart TB
   style service fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-This opens the web service box from Level 2. The blue boxes are code in one Python process, and
-the arrows between them are Python calls. Only PostgreSQL and the model provider run outside it.
+The table links each component to the files where it starts. File names are relative to
+`src/deploydesk/`.
 
 | Component | Where to start reading | What it owns |
 | --- | --- | --- |
@@ -433,16 +437,22 @@ the arrows between them are Python calls. Only PostgreSQL and the model provider
 | Approval and ticket action | `proposals.py`, `audit.py`, the ticket function in `tools.py` | Saved ticket requests, decisions, tickets and their history |
 | Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, finding candidates and ranking them |
 | Read-only account tools | The read-only functions in `tools.py` | Invoice and subscription facts from JSON records |
-| Model client | `llm.py`, `request_calls.py` | Provider settings, SDK requests, returned text and token counts |
+| Model client | `llm.py`, `request_calls.py` | Building a client for the chosen provider, SDK requests, returned text and token counts, and each request's time check and call counts |
 
 - **Components follow jobs, not files:** `tools.py` holds both the read-only functions and the
   ticket function. The picture puts the ticket function with the approval code that calls it.
-- **Left out on purpose:** the order of graph steps, retry arrows, single data files, shared
-  settings helpers, and the health route's direct store check. The picture also leaves out
-  the prompt files and their rendering (`prompts/`, `prompting.py`); the graph uses them to build each
-  model request.
-- **Next zoom:** the graph diagram below shows the order of steps. The worked questions show
-  single paths through it.
+- **The MCP server reuses three components:** policy search, the account tools, and the approval
+  code that saves ticket requests. It doesn't use the answer graph.
+- **Next zoom:** the graph diagram in the next section shows the order of steps. The worked
+  requests show single paths through it.
+
+To stay readable, the picture leaves out:
+
+- the order of the graph's steps, and its retry arrows, which the next section draws;
+- the prompt files and their rendering, which the graph uses to build each model request. The
+  table gives them a row;
+- data files, and the shared settings code in `config.py`;
+- the health route's direct check on the search store.
 
 ## Answering a question
 
