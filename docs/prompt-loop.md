@@ -308,7 +308,7 @@ knows which question each log line answers.
   - `API_KEY was refused; set it to the key the service uses.`: make your `API_KEY` setting match
     the container's. Both read `.env`, so check your shell for another value.
   - A line starting with `The service returned no X-Request-Id`: the image holds code from before
-    request ids. Build the image again from this repository, as in step 1 of option 3.
+    request ids. Build the image again from this repository, as in step 2 of option 3.
   - A line starting with `The service returned 429 without Retry-After`: something refused the
     question without saying how long to wait. Wait a minute, then send again.
 
@@ -405,7 +405,7 @@ Cloud Logging. The prompt loop's first proof run will try both.
 
 **Before you start:**
 
-- Start the database, and deploy the service, as in steps 1 to 3 of
+- Start the database, and deploy the service, as in steps 1 to 5 of
   [option 4](running.md#option-4--run-it-on-google-cloud-run). That deploy command turns the text setting on,
   and leaves answer review off.
 - The service's answer model and provider must match your local `DEPLOYDESK_LLM_MODEL` and
@@ -462,7 +462,7 @@ each question the service answers, so the next step knows which question each lo
   - A line starting with `Cannot read question set`: check the spelling of `SET`.
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
     names in `.env`.
-  - A line starting with `Cannot reach`: the service isn't answering. Check step 3 of option 4.
+  - A line starting with `Cannot reach`: the service isn't answering. Check step 5 of option 4.
   - `API_KEY was refused; set it to the key the service uses.`: make your `API_KEY` setting match
     the secret `deploydesk-api-key`.
   - `Run gcloud auth login and check permission to invoke the service.`: Cloud Run refused your
