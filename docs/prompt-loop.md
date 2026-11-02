@@ -1,23 +1,41 @@
 # Using the prompt loop
 
 This guide holds the steps for improving DeployDesk's prompt files with the prompt loop.
+DeployDesk is the system in this repository that answers billing questions for support agents.
 See [the run and test options](running.md), [the settings, commands and scores](reference.md),
 and [the parked self-improvement loop guide](improvement-loop.md).
 
 ## Improve the prompts
 
-The prompt loop improves DeployDesk's answers by editing DeployDesk's prompt files, and nothing else.
-There are four: three tell the answer model how to write an answer, and one tells the answer-review
-model how to check it. A prompt edit replaces one exact piece of text in one of those files. The
-judge model finds the failures, and the proposer model suggests prompt edits. You decide at three
-points: whether each failure is real, whether each prompt edit is right, and whether to keep it
-after its retest.
-[ADR-0043](adr/0043-park-coding-agent-loop-and-improve-prompts.md) explains its design.
+An earlier check traced defects in DeployDesk's answers to the answer model's own replies. The
+answer model is the language model that drafts each answer. Its replies follow DeployDesk's prompt
+files: written instructions in `src/deploydesk/prompts/`. So the prompt loop improves DeployDesk's
+answers by editing those prompt files, and nothing else. There are four:
+
+- `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` tell the answer model how to
+  write an answer.
+- `reviewer.txt` tells the answer-review model how to check a draft. Answer review is an optional
+  step, and the loop measures answers with it off.
+
+A prompt edit replaces one exact piece of text in one of those files. Two more language models do
+the rest of the model work:
+
+- the **judge model** grades saved answers, and finds the failures;
+- the **proposer model** suggests prompt edits for the failures.
+
+You decide at three points, on review pages that open in your browser:
+
+- whether each failure is real;
+- whether each prompt edit is right;
+- whether to keep each prompt edit after its retest.
+
+[ADR-0043](adr/0043-park-coding-agent-loop-and-improve-prompts.md) explains the loop's design.
 
 Here is one pass, as an example:
 
-1. DeployDesk answers the 12 working questions. The judge model finds that it handed off a question it
-   could have answered.
+1. DeployDesk answers the 12 working questions, the questions that prompt edits may aim at. The
+   judge model finds that it handed off a question it could have answered. A **handoff** is
+   DeployDesk saying that a billing specialist, a person, must answer instead.
 2. On page 1, you mark that failure real.
 3. The proposer model suggests one prompt edit: a sentence added to `answer_draft.txt`. On page 2,
    you approve it.
@@ -25,12 +43,15 @@ Here is one pass, as an example:
    - the target question, to check that the prompt edit fixes its failure;
    - the 6 held-out questions, which the proposer model never sees. The judge model grades their
      answers, so it can catch a statement that the policy passages don't support;
-   - the frozen 53 eval questions in `comparison_53.jsonl`. Code checks score them with no model,
-     so they can catch a changed handoff, citation or look-up even when the judge model misses it.
+   - the frozen 53 eval questions in `comparison_53.jsonl`, a copy of the question set that never
+     changes. Code checks, with no model, score each answer. Most of them compare it with the
+     question's answer key: what a good answer must do. So they can catch a changed handoff,
+     citation or account look-up that the judge model misses.
 
    [Retest an approved prompt edit](#retest-an-approved-prompt-edit) says why the retest needs
    both groups.
-5. On page 3, you keep the change or reject it. Either way, the history file records it.
+5. On page 3, you accept or reject the prompt edit. Either way, the history file,
+   `prompt_loop/data/history.jsonl`, records it.
 
 **The steps, in order.** At any point, `make loop-next` prints where the loop stands and the next
 command.
@@ -38,7 +59,7 @@ command.
 | Step | Command | Who acts | Costs money |
 | --- | --- | --- | --- |
 | [Check your settings](#check-your-settings) | `make loop-check` | you | no |
-| [Draw the held-out questions](#draw-the-held-out-questions), once | `make loop-split SEED=<number>` | you | no |
+| [Draw the held-out questions](#draw-the-held-out-questions), once; this repository already holds a draw | `make loop-split SEED=<number>` | you | no |
 | [Collect answers](#collect-answers) | `make loop-answer`, or `make loop-send` then `make loop-read-logs` | the answer model | yes, except reading logs |
 | [Grade the answers](#grade-the-answers) | `make loop-judge` | the judge model | yes |
 | [Mark which failures are real](#mark-which-failures-are-real), on page 1 | `make loop-review` | you | no |
@@ -47,18 +68,29 @@ command.
 | [Retest an approved prompt edit](#retest-an-approved-prompt-edit) | `make loop-retest` | the answer model and the judge model | yes |
 | [Keep or reject the prompt edit](#keep-or-reject-the-prompt-edit), on page 3 | `make loop-result` | you | no |
 
-`make loop-review` groups the failures before page 1 opens. To see the groups first, run
-[`make loop-group`](#group-the-failures). [The history of prompt changes](#the-history-of-prompt-changes)
-covers four more commands. They list the changes, record a change you made by hand, undo a
-change, and record a deploy.
+`make loop-review` groups the failures before page 1 opens, if no earlier run grouped them. To see
+the groups first, run [`make loop-group`](#group-the-failures).
+[The history of prompt changes](#the-history-of-prompt-changes) covers four more commands. They
+list the changes, record a change you made by hand, undo a change, and record a deploy.
+
+**Reading what a command prints.** This guide quotes the lines each command prints. Two more kinds
+of line can appear around them:
+
+- When a command fails, `make` adds its own line after the command's output, such as
+  `make: *** [Makefile:50: loop-check] Error 1`, and exits with status 2. In this guide, "the last
+  line" means the command's own last line, just before `make`'s line.
+- Some refusals and stops first print a short event name, such as `loop_split_refused`. The line
+  this guide quotes comes after it.
 
 **What a pass costs.** Four steps call a model and cost money. Each prints its estimate first, and
-calls the model only when you add `CONFIRM=1`. Every other step calls no model.
+calls a model only when you add `CONFIRM=1`. Every other step calls no model.
 The paid calls in one pass are:
 
 - **Collect answers:** 36 answers with `make loop-answer`, 3 for each of the 12 working questions.
-  Sending the questions to the service gives 12 answers, one for each.
-- **Grade the answers:** one judge model verdict for each answer.
+  Sending the questions to the service gives 12 answers, one for each. One answer can take more
+  than one answer model call.
+- **Grade the answers:** one judge model verdict for each answer. A reply that isn't a usable
+  verdict gets one repair call.
 - **Ask for prompt edits:** one proposer model call for each group with a failure you marked real. A
   reply it can't read adds one repair call.
 - **Retest an approved prompt edit:** for a prompt edit with 2 target questions, it makes 48 answers
@@ -66,89 +98,158 @@ The paid calls in one pass are:
   prompt edit: 106 answers. It skips the first 53 answers when it can reuse a saved run. Each of
   those questions that starts failing adds one more answer.
 
-The estimates use the prices in your settings. `LEARNINGS.md` records what earlier passes cost.
+The estimates use the prices in your settings. The answer model and judge model estimates also use
+average token counts from earlier paid runs. The reports in `evals/reports/` that `LEARNINGS.md`
+links record what those runs cost.
 
 **Commit as you go.** Pages 1, 2 and 3 and `make loop-propose` save rows in the history file. When
-you stop a page's server with Ctrl+C, its terminal prints the git commands that commit those rows.
-`make loop-propose` prints them when it finishes. Run them before the next step. The retest refuses
-to start until they are committed.
+you stop a page's server with Ctrl+C, its terminal prints the git commands that commit what it
+saved. `make loop-propose` prints them when it finishes. Run them before the next step. The retest
+refuses to start until they are committed.
 
 ### Check your settings
 
-`make loop-check` lists every setting the prompt loop reads, and says whether each one is ready.
-It calls no model, sends nothing over the network, and costs nothing.
+Each paid step reads its model, its key and its prices from your settings. `make loop-check` lists
+the settings those steps need, and says whether each one is ready. It calls no model, sends nothing
+over the network, and costs nothing.
+
+**Before you start:**
+
+- Install the project and its development tools, as in steps 1 to 3 of
+  [test option 1](running.md#test-option-1--the-standard-check). The loop's commands need the
+  project installed. The retest runs `make check`, which also needs the diagram checker and
+  Chrome. Its step 3 shows that `make check` passes before you change anything.
+- Don't skip the diagram checker and Chrome. The retest pays for its answers without the prompt
+  edit before it runs `make check`. If `make check` then fails, the verdict is "failed", and page 3
+  can only reject the prompt edit.
+- The settings live in `.env`, in the repository's top folder. If you have no `.env` yet, create
+  it as in step 1 of [option 3](running.md#option-3--run-it-in-docker). Then add the settings
+  below.
 
 ```bash
 # List the prompt loop's settings, and say which ones are missing
 make loop-check
 ```
 
-The command reads `.env` and your shell. When both set the same setting, the shell wins. The
-command never prints a key.
-
+- **What it prints:** one line for each setting, then a last line. Each line gives the setting's
+  name, its state, what it is for, and the commands that need it. For example:
+  `JUDGE_MODEL: missing — judge model name; needed by loop-judge, loop-retest.`
+- **The 15 required settings,** five for each model:
+  - the answer model: `LLM_PROVIDER`, `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY`, and its two prices,
+    `LIVE_EVAL_INPUT_USD_PER_MTOK` and `LIVE_EVAL_OUTPUT_USD_PER_MTOK`;
+  - the judge model: `JUDGE_PROVIDER`, `JUDGE_MODEL`, `JUDGE_API_KEY`, `JUDGE_INPUT_USD_PER_MTOK`
+    and `JUDGE_OUTPUT_USD_PER_MTOK`;
+  - the proposer model: `PROPOSER_PROVIDER`, `PROPOSER_MODEL`, `PROPOSER_API_KEY`,
+    `PROPOSER_INPUT_USD_PER_MTOK` and `PROPOSER_OUTPUT_USD_PER_MTOK`.
+- **Defaults:** a blank provider means `anthropic`, and its line says `anthropic (default)`. A
+  blank judge model or proposer model key falls back to `LLM_API_KEY`, then to
+  `ANTHROPIC_API_KEY`, when that model's provider is `anthropic`.
+- **Three more lines,** `docker`, `gcloud` and `API_KEY`, never make the command fail. Only sending
+  questions to the service and reading its logs need them. Option 3's settings file holds a
+  placeholder `API_KEY`, which shows as `still the example value from .env.example`. Replace it
+  with a string you make up.
+- **Where the values come from:** `.env` and your shell. When both set the same setting, the shell
+  wins, even with a blank value. The command never prints a key.
+- **What it doesn't check:**
+  - that `REVIEWER_MODEL` is blank. `make loop-answer` and `make loop-retest` refuse to start
+    while answer review is on;
+  - that the judge model differs from the answer model. `make loop-judge` refuses to start if
+    they match.
 - **Success:** the last line says `All required settings are set.`
-- **If it fails:** the last line says how many required settings are missing. Each of those lines
-  ends in `missing`, `missing or not a positive number`, or
-  `still the example value from .env.example`. Fill each one in `.env`, then run
-  `make loop-check` again. The [settings reference](reference.md#settings-reference) says what each setting
-  is for.
+- **If it fails:** the last line says how many required settings are missing. Each missing
+  setting's line shows one of these states:
+  - `missing`;
+  - `missing or not a positive number`, for a price;
+  - `still the example value from .env.example`.
 
-Three lines never make the command fail: `docker`, `gcloud` and `API_KEY`. Only sending questions
-to the service and reading its logs need them.
+  Fill each one in `.env`, then run `make loop-check` again. The
+  [settings reference](reference.md#settings-reference) says what each setting is for.
 
 ### See the next step
 
-`make loop-next` reads the history file and the newest saved files. It prints where the loop stands
-and the command to run next. It calls no model, changes no file and costs nothing.
+The loop's state lives in the history file, the saved answer, verdict and group files, and the
+`<time>-proposals.jsonl` files that record the proposer model's replies. When you come back to the
+loop, `make loop-next` reads those files, and prints where the loop stands and the command to run
+next. It calls no model, changes no file and costs nothing.
 
 ```bash
 # Print where the prompt loop stands, and the next command; changes nothing
 make loop-next
 ```
 
-- **What it prints:** two lines, for example:
+- **What it prints:** two lines. With no answers saved, and nothing waiting in the history file,
+  they are:
 
   ```text
-  Where the loop stands: change-0001 is approved and waiting for a retest.
-  Next: make loop-retest, to see the cost, then make loop-retest CONFIRM=1.
+  Where the loop stands: No saved answers.
+  Next: make loop-answer, to see the cost, then make loop-answer CONFIRM=1.
   ```
 
+  To collect answers, any of the three ways in [Collect answers](#collect-answers) works, not only
+  `make loop-answer`.
 - **How it decides:** it checks these states in order, and reports the first that applies.
   1. A prompt file differs from the history: record the change with `make loop-record-edit`.
-  2. A prompt edit is applied with no retest result: a retest is running, or one was killed.
+  2. A prompt edit is applied with no retest result: a retest is running, or one was killed. The
+     line gives the `git restore` command to run if no retest is running.
   3. A retest is waiting for your decision: `make loop-result`.
-  4. An approved prompt edit is waiting: commit any changes, then `make loop-retest`.
-  5. The newest saved answers have no verdicts file: `make loop-judge`.
-  6. A failure has no answer on page 1: `make loop-review`.
-  7. A group with a real failure has no usable reply: `make loop-propose`.
-  8. A suggested prompt edit has no decision on page 2: `make loop-review`.
-  9. Anything else, including no saved answers yet: `make loop-answer`.
+  4. An approved prompt edit is waiting: `make loop-retest`. If the working tree has changes, the
+     line first gives the commit commands, or lists the files to commit or remove.
+  5. No answers are saved yet: collect answers.
+  6. The newest answers file has no verdicts file: `make loop-judge`.
+  7. The newest verdicts file has no groups yet, or a failure has no answer on page 1:
+     `make loop-review`.
+  8. A group with a real failure has no usable reply: `make loop-propose`.
+  9. A suggested prompt edit has no choice on page 2: `make loop-review`.
+  10. Anything else: collect new answers.
 - **A step that costs money:** the line names the command without `CONFIRM=1` first, which prints
   the cost, then with it.
-- **If it stops:** it prints why a file can't be read, such as a line starting with
-  `History is missing`, and exits 1.
+- **If it stops:** it prints why a file can't be read, and fails. For example, a line starting
+  with `History is missing`, or one naming a row number of the history file.
 
 ### Draw the held-out questions
 
-`make loop-split` splits the 18 new questions in `evals/datasets/fresh_adjudication.jsonl` into two
-question sets. You run it once, and commit what it writes. It calls no model and costs nothing.
+The proposer model writes each prompt edit to fix the failures it sees. To show whether a prompt
+edit also works on other questions, the loop keeps some questions away from the proposer model.
+`make loop-split` makes that split once, from the 18 new questions in
+`evals/datasets/fresh_adjudication.jsonl`. Each of those questions has an id, the kind of defect
+it probes in `defect_class`, and the question's text. None has an answer key. The command calls no model
+and costs nothing.
+
+**This repository already holds a draw, so skip this step when its files exist.** The loop's
+later steps read these files, and a new draw would make earlier loop results incomparable.
+
+First check for the draw:
 
 ```bash
-# Draw the held-out questions once, with any whole number as the seed
+# List the drawn question sets; two .jsonl files mean the draw exists, so skip this step
+ls evals/datasets/loop_*.jsonl
+```
+
+Only if `ls` finds neither file, draw the held-out questions:
+
+```bash
+# Draw the held-out questions, with any whole number as the seed
 make loop-split SEED=47
 ```
 
-- **The held-out set:** 6 questions, each of a different kind, named by its `defect_class`. The
-  loop never sends them to the proposer model. A retest answers them, to check that a prompt edit
-  doesn't break questions it doesn't aim at. The judge model grades those answers, so it can see a
-  wrong statement. The frozen 53 eval questions do a different job: code checks score them with no
-  model. [Retest an approved prompt edit](#retest-an-approved-prompt-edit) explains both.
-- **The working set:** the other 12 questions. The draw never picks a question listed in
-  `prompt_loop/data/held_out_exclusions.json`, so those stay here, where the proposer model can aim
-  prompt edits at them. Each had a defect in an earlier reading, and that file names the report that found it.
+The draw writes two question sets:
+
+- **The held-out set,** `evals/datasets/loop_held_out.jsonl`: 6 questions, each with a different
+  `defect_class`. The loop never sends their failures to the proposer model. A retest answers
+  them, to check that a prompt edit doesn't break questions it doesn't aim at. The judge model
+  grades those answers, so it can see a wrong statement. The frozen 53 eval questions do a
+  different job: code checks score them with no model.
+  [Retest an approved prompt edit](#retest-an-approved-prompt-edit) explains both.
+- **The working set,** `evals/datasets/loop_working.jsonl`: the other 12 questions. The draw never
+  picks a question listed in `prompt_loop/data/held_out_exclusions.json`, so those stay here,
+  where the proposer model can aim prompt edits at them. Each had a defect in an earlier reading
+  by a person, or a judge model failure in an earlier run. That file names the two reports that
+  found them.
 - **The seed:** the same seed and the same two input files give the same draw.
 
-- **Success:** the command prints `evals/datasets/loop_working.jsonl` and
+When the command runs:
+
+- **Success:** it prints the two paths, `evals/datasets/loop_working.jsonl` and
   `evals/datasets/loop_held_out.jsonl`. Beside each set it writes a `.meta.json` file. That file
   records the seed, the two files the draw read, and the SHA-256 of each. Commit all four files:
 
@@ -162,12 +263,16 @@ make loop-split SEED=47
 
 - **If it fails:**
   - `SEED is missing. Run make loop-split SEED=<number>.`: add a seed, as above.
-  - `refusing to replace evals/datasets/loop_working.jsonl`: a draw already exists, so use it. A
-    new draw would make earlier loop results incomparable.
+  - `SEED must be an integer. Run make loop-split SEED=<number>.`: use a whole number.
+  - A line starting with `refusing to replace`: a draw already exists, so use it.
+  - A line starting with `fewer than 6 eligible defect_class values remain`: the exclusions
+    leave too few kinds of question to draw from.
 
 ### Collect answers
 
-Pick one way to collect answers. The judge model grades the answers from each way the same way.
+The judge model grades saved answers. A saved answer is one answer DeployDesk gave, kept with its
+passages, its look-ups, its prompt version and its answer model. This step makes them. Pick one
+way to collect answers. The judge model grades the answers from each way the same way.
 
 | Way | What you get | Who it's for |
 | --- | --- | --- |
@@ -177,9 +282,9 @@ Pick one way to collect answers. The judge model grades the answers from each wa
 
 #### a. Ask the answer model directly
 
-`make loop-answer` sends each question in one question set to the answer model 3 times, and saves
-every answer. It costs money. It prints its estimate first, and calls the model only when you add
-`CONFIRM=1`.
+`make loop-answer` runs DeployDesk on your machine. It sends each question in one question set to
+the answer model 3 times, and saves every answer. It costs money. It prints its estimate first,
+and calls the model only when you add `CONFIRM=1`.
 
 ```bash
 # Print the cost of answering the working set 3 times; calls no model
@@ -188,56 +293,67 @@ make loop-answer
 make loop-answer CONFIRM=1
 ```
 
-- **Before you start:** draw the question sets once, as above. `make loop-check` must show the
-  five answer-model settings as ready: `LLM_PROVIDER`, `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` and the
-  two `LIVE_EVAL_..._USD_PER_MTOK` prices.
+- **Before you start:** the working set must exist, as in
+  [Draw the held-out questions](#draw-the-held-out-questions); this repository holds one.
+  `make loop-check` must show the five answer model settings as ready: `LLM_PROVIDER`,
+  `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` and the two `LIVE_EVAL_..._USD_PER_MTOK` prices.
 - **Answer review stays off:** leave `REVIEWER_MODEL` blank. The loop measures answers with answer
   review off, as the service is deployed.
-- **The options:** `SET` names a question set in `evals/datasets/`, without the folder or `.jsonl`.
-  The default is `loop_working`. `REPEAT` sets how many answers the command asks for per question;
-  the default is 3.
+- **The options:**
+  - `SET`: a question set in `evals/datasets/`, without the folder or `.jsonl`. The default is
+    `loop_working`.
+  - `REPEAT`: how many answers the command asks for per question. The default is 3.
 - **What it costs:** the command prints the estimate, the tokens per answer it assumes, and the
   prices it read. A price set in your shell wins over the one in `.env`. The tokens per answer are
-  averages from an earlier paid run.
+  averages from earlier paid runs.
 - **The search index:** the command loads the policy documents with the bge-small search model, as
   `make eval-live` does. If that model isn't downloaded yet, the first run downloads it, about 65 MB.
 - **The estimate alone:** without `CONFIRM=1`, the command prints the estimate, then
   `No answers requested. Run with CONFIRM=1 to call the answer model.` Nothing has failed.
-- **Success:** the last line starts with `Results:` and names one new file in
+- **Success:** the last line starts with `Results:`, then the full path of one new file in
   `evals/results/loop/`. Its name holds the time and the set, such as
-  `<time>-loop_working-answers.jsonl`. The file holds one line per answer: 36
-  for the working set with the default `REPEAT=3`. Each line keeps the answer, its passages, its look-ups and the prompt version.
-  Git ignores this folder.
+  `<time>-loop_working-answers.jsonl`. The file holds one line per answer: 36 for the working set
+  with the default `REPEAT=3`. Each line keeps the answer, its passages, its look-ups, the prompt
+  version and the answer model. Git ignores this folder.
 - **If it stops:**
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
     names in `.env`.
   - A line starting with `Answer review is on`: blank `REVIEWER_MODEL` in `.env`.
-  - A line starting with `Question set not found`: check the spelling of `SET`, or draw the
-    question sets first.
-  - A line starting with `Incomplete results`: the file it names keeps the answers already paid
-    for. Run the command again for a complete file; the new run writes a new file.
-  - A line starting with `No answers saved`: the first answer failed, so the command wrote no file.
-    Run it again.
+  - `SET must be a question-set name without a folder or extension.`: give `SET` a name such as
+    `loop_working`.
+  - A line starting with `Question set not found`: check the spelling of `SET`.
+  - A line starting with `Cannot read question set`: a line of that file isn't a valid question.
+    Restore the file from Git.
+  - A line starting with `Incomplete results`: the run stopped part-way. The file it names keeps
+    the answers already paid for. Run the command again for a complete file; the new run writes a
+    new file.
+  - A line starting with `No answers saved`: the run stopped before its first answer, so the
+    command wrote no file. The line names the error's type. Run the command again.
 
 Next, [grade the answers](#grade-the-answers).
 
 #### b. From a Docker container
 
 Here DeployDesk runs as a service in a Docker container on your machine. `make loop-send` sends it
-each question in a question set, one at a time, as a support agent would. The service answers each
-one, and writes a log line with the question, the answer and its evidence. `make loop-read-logs`
-then turns those log lines into saved answers, the same records that `make loop-answer` writes.
-Sending costs money, because the service calls its answer model for each question. Reading the
-log costs nothing.
+each question in a question set, one at a time, as a support agent would. A support agent is the
+person who asks DeployDesk a customer's question. The service answers each one, and writes a log
+line with the question, the answer and its evidence. `make loop-read-logs` then turns those log
+lines into saved answers, the same records that `make loop-answer` writes. Sending costs money,
+because the service calls its answer model for each question. Reading the log costs nothing.
 
 **Before you start:**
 
-- Build the Docker image, as in [option 3](running.md#option-3--run-it-in-docker).
-- `make loop-check` must show the answer-model settings, `API_KEY` and the two
+- Create `.env`, then build the Docker image, as in steps 1 and 2 of
+  [option 3](running.md#option-3--run-it-in-docker).
+- Build the image again after any change to the prompt files, such as an accepted prompt edit.
+  Grouping, a later step, leaves out answers that came from older prompt files.
+- `.env` itself must hold `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` and `API_KEY`. The container
+  reads only `.env`, not your shell. Without them, the service answers each question with status
+  503.
+- `make loop-check` must show the answer model settings, `API_KEY` and the two
   `LIVE_EVAL_..._USD_PER_MTOK` prices as ready.
-- The container reads only `.env`, but grouping reads your shell's settings before `.env`. If your
-  shell sets `LLM_PROVIDER` or `DEPLOYDESK_LLM_MODEL`, unset it. Otherwise grouping may skip the
-  container's answers.
+- Grouping reads your shell's settings before `.env`. If your shell sets `LLM_PROVIDER` or
+  `DEPLOYDESK_LLM_MODEL`, unset it. Otherwise grouping may skip the container's answers.
 
 **Step 1.** Start the container, with the text setting on and answer review off:
 
@@ -249,10 +365,20 @@ docker run -d --rm --name deploydesk --env-file .env -e LOG_ANSWER_TEXT=true -e 
 until curl --silent --fail http://localhost:8080/health > /dev/null; do sleep 2; done
 ```
 
-Each `-e` flag sets one setting for this container only, so your `.env` stays as it is.
-`LOG_ANSWER_TEXT=true` puts the question, the answer, the passages and the look-up records in each
-log line. `EMBEDDINGS=local` and `VECTOR_STORE=chroma` pick the search index built into the image. `--rm` removes the
-container when it stops, so the next pass can start a new one with the same name.
+Each `-e` flag sets one setting for this container only, so your `.env` stays as it is:
+
+- `LOG_ANSWER_TEXT=true` is the text setting. It puts the question, the answer, the passages and
+  the look-up records in each log line.
+- `REVIEWER_MODEL=`, with no value, turns answer review off.
+- `EMBEDDINGS=local` and `VECTOR_STORE=chroma` pick the search index built into the image.
+
+`-d` runs the container in the background. `--rm` removes the container when it stops, so the
+next pass can start a new one with the same name.
+
+If the wait goes on for more than a few minutes, press Ctrl+C. Then check the server as in step 4
+of option 3. If `docker ps` doesn't list `deploydesk`, the container stopped, and `--rm` removed
+it with its log. To see its error, run the same `docker run` command without `-d` and `--rm`.
+Then remove that container with `docker rm -f deploydesk`.
 
 If Docker says the name `deploydesk` is already in use, an earlier container still exists, such as
 the one from option 3. Remove it, then start the container again:
@@ -295,14 +421,21 @@ knows which question each log line answers.
   ```
 
   "Answered" counts every reply with status 200, handoffs included. Each receipt holds the
-  question's id and type, the set, `SOURCE`, the status, the request id and the number of tries.
-  Git ignores this folder. If any question got another status, the command exits with code 1.
-- **If it stops:** a line before the counts says why. The receipts for questions already sent
-  stay in the file.
+  question's id and its `defect_class`, the set, `SOURCE`, the status, the request id and the
+  number of tries. Git ignores this folder. The command exits 0 only when every question got
+  status 200.
+- **If `Other statuses` is above 0:** the receipts file holds each question's status. For status
+  503, ask one question as in step 5 of option 3, without `--fail`. Put your `API_KEY` value in
+  its `X-API-Key` header, and read the reason in `detail`. A missing setting in `.env` gives 503
+  before any model call.
+- **If it refuses before sending,** its last line says why, and it writes no receipts file:
   - `Set SOURCE=docker or SOURCE=cloudrun for make loop-send.`: add `SOURCE`, as above.
+  - `SET must be a question-set name without a folder or extension.`: fix `SET`.
   - A line starting with `Cannot read question set`: check the spelling of `SET`.
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
     names in `.env`.
+- **If it stops while sending,** a line says why, and then the counts follow. The receipts for
+  questions already answered stay in the file.
   - A line starting with `Cannot reach`: the service isn't answering. Check that the container
     runs, with `docker ps`.
   - `API_KEY was refused; set it to the key the service uses.`: make your `API_KEY` setting match
@@ -330,7 +463,7 @@ become a saved answer. It ignores the server's other messages, such as its start
 - **Success:** the command prints three lines, such as:
 
   ```text
-  Answers saved: 1.
+  Answers saved: 12.
   Results: <your copy of the repository>/evals/results/loop/<time>-log-docker-answers.jsonl
   Skipped lines: without evidence 0, failed look-up join 0, answer review on 0, blank question 0, unreadable 0. Repeated request ids dropped: 0.
   ```
@@ -345,9 +478,9 @@ become a saved answer. It ignores the server's other messages, such as its start
   before the send.
 - **What a saved answer holds:**
   - When a receipt from `make loop-send` holds its request id, it takes that question's id and
-    type, such as `fresh_03`. The command looks in the receipts from every send, not only the
-    newest.
-  - Without a receipt, its id is `log-` followed by the request id, and its question type is
+    `defect_class`, such as `fresh_03`. The command looks in the receipts from every send, not only
+    the newest.
+  - Without a receipt, its id is `log-` followed by the request id, and its `defect_class` is
     `unlabeled`. That happens when a person typed the question, for example.
   - It keeps the answer, the passages, the look-up records, the prompt version and the answer
     model.
@@ -368,12 +501,13 @@ become a saved answer. It ignores the server's other messages, such as its start
     repeated.
 - **If it stops:** the last line says why.
   - `Set SOURCE=docker or SOURCE=cloudrun for make loop-read-logs.`: add `SOURCE`, as above.
-  - A line starting with `Set`: fix the setting it names.
-  - A line starting with `No request lines in these logs yet`: send the questions first, as in
-    step 2.
   - A line starting with `Set LOG_ANSWER_TEXT=true on the service`: stop the container, start it
     again as in step 1, and send again. Lines written with the setting off can't become saved
     answers.
+  - Another line starting with `Set`, such as `Set SINCE to a YYYY-MM-DD date in UTC.`: fix the
+    setting it names.
+  - A line starting with `No request lines in these logs yet`: send the questions first, as in
+    step 2.
   - `No answer could be saved; the skipped lines above say why.`: read the `Skipped lines` count.
   - A line starting with `docker failed:` quotes Docker's own error. Check the container's name
     with `docker ps -a`.
@@ -394,20 +528,24 @@ Next, [grade the answers](#grade-the-answers).
 #### c. From Cloud Run
 
 Here DeployDesk runs as the deployed Cloud Run service. `make loop-send` sends it each question in
-a question set, one at a time, as a support agent would. The service answers each one, and writes a
-log line with the question, the answer and its evidence to Cloud Logging. `make loop-read-logs`
-then turns those log lines into saved answers, the same records that `make loop-answer` writes.
-Sending costs money, because the service calls its answer model for each question. The running
-database bills too. Reading the logs calls no model.
+a question set, one at a time, as a support agent would. A support agent is the person who asks
+DeployDesk a customer's question. The service answers each one, and writes a log line with the
+question, the answer and its evidence to Cloud Logging. `make loop-read-logs` then turns those log
+lines into saved answers, the same records that `make loop-answer` writes. Sending costs money,
+because the service calls its answer model for each question. The running database bills too.
+Reading the logs calls no model.
 
 **This way is untested.** No test has sent questions to a real Cloud Run service, or read real
-Cloud Logging. The prompt loop's first proof run will try both.
+Cloud Logging.
 
 **Before you start:**
 
 - Start the database, and deploy the service, as in steps 1 to 5 of
-  [option 4](running.md#option-4--run-it-on-google-cloud-run). That deploy command turns the text setting on,
-  and leaves answer review off.
+  [option 4](running.md#option-4--run-it-on-google-cloud-run). That deploy command turns the text
+  setting on, and leaves answer review off. It builds from your copy of the repository, so the
+  service uses the same prompt files.
+- Deploy again after any change to the prompt files, such as an accepted prompt edit. Grouping, a
+  later step, leaves out answers that came from older prompt files.
 - The service's answer model and provider must match your local `DEPLOYDESK_LLM_MODEL` and
   `LLM_PROVIDER`. A value set in your shell wins over `.env`. Option 4's deploy command sets
   `DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5`, and leaves the provider at `anthropic`. If they differ,
@@ -417,7 +555,13 @@ Cloud Logging. The prompt loop's first proof run will try both.
   permission to call the service and to read its logs.
 - `make loop-check` must show `API_KEY` and the two `LIVE_EVAL_..._USD_PER_MTOK` prices as
   ready. The prices are for the estimate. The deployed service reads its key from the secret
-  `deploydesk-api-key`, so your `API_KEY` setting must hold the same value.
+  `deploydesk-api-key`, so your `API_KEY` setting must hold the same value. A value in your shell
+  wins over `.env`, so you can read the secret into your shell:
+
+  ```bash
+  # Read the service's API key from Secret Manager into your shell, for make loop-send
+  export API_KEY="$(gcloud secrets versions access latest --secret deploydesk-api-key --project deploydesk)"
+  ```
 
 **Step 1.** Send the working set's questions:
 
@@ -454,15 +598,26 @@ each question the service answers, so the next step knows which question each lo
   ```
 
   "Answered" counts every reply with status 200, handoffs included. Each receipt holds the
-  question's id and type, the set, `SOURCE`, the status, the request id and the number of tries.
-  Git ignores this folder. If any question got another status, the command exits with code 1.
-- **If it stops:** a line before the counts says why. The receipts for questions already sent
-  stay in the file.
+  question's id and its `defect_class`, the set, `SOURCE`, the status, the request id and the
+  number of tries. Git ignores this folder. The command exits 0 only when every question got
+  status 200.
+- **If `Other statuses` is above 0:** the receipts file holds each question's status. For status
+  503, run the health check and the question in step 5 of option 4. If the health check passes,
+  run its question again without `--fail`, and read the reason in `detail`.
+- **If it refuses before sending,** its last line says why, and it writes no receipts file:
   - `Set SOURCE=docker or SOURCE=cloudrun for make loop-send.`: add `SOURCE`, as above.
+  - `SET must be a question-set name without a folder or extension.`: fix `SET`.
+  - A line starting with `Set PROJECT`, `Set SERVICE` or `Set REGION`: fix that name.
   - A line starting with `Cannot read question set`: check the spelling of `SET`.
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
     names in `.env`.
-  - A line starting with `Cannot reach`: the service isn't answering. Check step 5 of option 4.
+  - A line starting with `gcloud failed` or `gcloud returned no usable service address`: check
+    `gcloud auth login`, `PROJECT`, `SERVICE` and `REGION`.
+  - A line starting with `Install gcloud`: install Google's `gcloud` command-line tool.
+- **If it stops while sending,** a line says why, and then the counts follow. The receipts for
+  questions already answered stay in the file.
+  - A line starting with `Cannot reach`: the service isn't answering. Check it as in step 5 of
+    option 4.
   - `API_KEY was refused; set it to the key the service uses.`: make your `API_KEY` setting match
     the secret `deploydesk-api-key`.
   - `Run gcloud auth login and check permission to invoke the service.`: Cloud Run refused your
@@ -471,9 +626,6 @@ each question the service answers, so the next step knows which question each lo
     request ids. Deploy again from this repository.
   - A line starting with `The service returned 429 without Retry-After`: something refused the
     question without saying how long to wait. Wait a minute, then send again.
-  - A line starting with `gcloud failed` or `gcloud returned no usable service address`: check
-    `gcloud auth login`, `PROJECT`, `SERVICE` and `REGION`.
-  - A line starting with `Install gcloud`: install Google's `gcloud` command-line tool.
 
 **Step 2.** Read the answers from Cloud Logging:
 
@@ -495,7 +647,7 @@ messages, such as its startup lines.
 - **Success:** the command prints three lines, such as:
 
   ```text
-  Answers saved: 1.
+  Answers saved: 12.
   Results: <your copy of the repository>/evals/results/loop/<time>-log-cloudrun-answers.jsonl
   Skipped lines: without evidence 0, failed look-up join 0, answer review on 0, blank question 0, unreadable 0. Repeated request ids dropped: 0.
   ```
@@ -510,9 +662,9 @@ messages, such as its startup lines.
   while to show new lines, so wait a minute, then read again.
 - **What a saved answer holds:**
   - When a receipt from `make loop-send` holds its request id, it takes that question's id and
-    type, such as `fresh_03`. The command looks in the receipts from every send, not only the
-    newest.
-  - Without a receipt, its id is `log-` followed by the request id, and its question type is
+    `defect_class`, such as `fresh_03`. The command looks in the receipts from every send, not only
+    the newest.
+  - Without a receipt, its id is `log-` followed by the request id, and its `defect_class` is
     `unlabeled`. That happens when a person typed the question, for example.
   - It keeps the answer, the passages, the look-up records, the prompt version and the answer
     model. It also names the service revision that wrote it, when the log entry names one.
@@ -533,12 +685,13 @@ messages, such as its startup lines.
     repeated.
 - **If it stops:** the last line says why.
   - `Set SOURCE=docker or SOURCE=cloudrun for make loop-read-logs.`: add `SOURCE`, as above.
-  - A line starting with `Set`: fix the setting it names.
-  - A line starting with `No request lines in these logs yet`: send the questions first, as in
-    step 1. Or check that `SINCE` starts before the send.
   - A line starting with `Set LOG_ANSWER_TEXT=true on the service`: deploy again with option 4's
     command, which turns it on, then send again. Lines written with the setting off can't become
     saved answers.
+  - Another line starting with `Set`, such as `Set SINCE to a YYYY-MM-DD date in UTC.`: fix the
+    setting it names.
+  - A line starting with `No request lines in these logs yet`: send the questions first, as in
+    step 1. Or check that `SINCE` starts before the send.
   - `No answer could be saved; the skipped lines above say why.`: read the `Skipped lines` count.
   - A line starting with `gcloud failed:` quotes the tool's own error. Check that you are signed
     in, with `gcloud auth login`, and check `PROJECT` and `SERVICE`.
@@ -558,6 +711,7 @@ Next, [grade the answers](#grade-the-answers).
 
 ### Grade the answers
 
+The working questions have no answer key, so code can't score their answers. Instead,
 `make loop-judge` has the judge model grade every answer in the newest answers file in
 `evals/results/loop/`. The judge model is a second language model. It reads each answer with the
 passages and look-up results DeployDesk saved, and needs no answer key. It costs money. It prints
@@ -570,47 +724,60 @@ make loop-judge
 make loop-judge CONFIRM=1
 ```
 
-- **Before you start:** collect answers first, in one of the three ways above. `make loop-check`
-  must show the five judge model settings as ready. The judge model's provider and model, together,
-  must differ from the answer model's. `make loop-check` doesn't check that, but `make loop-judge`
-  refuses to start if they match.
+- **Before you start:**
+  - Collect answers first, in one of the three ways above.
+  - `make loop-check` must show the five judge model settings as ready, and
+    `DEPLOYDESK_LLM_MODEL` too.
+  - The judge model's provider and model, together, must differ from the answer model's, so
+    that one model doesn't grade its own answers. `make loop-check` doesn't check that, but
+    `make loop-judge` refuses to start if they match.
 - **Which file:** always the newest answers file, by the time in its name. That is the file from
-  `make loop-answer`, or from `make loop-read-logs`. Grade each run before you collect another.
-- **What it costs:** the command prints the estimate, the tokens per answer it assumes, and the
-  judge model's prices.
-- **What the judge model decides for each answer:** whether the passages support it, whether the look-up
-  results support it, and whether a person was needed. Code compares the last one with DeployDesk's
-  own decision:
+  `make loop-answer`, or from `make loop-read-logs`. Grade each run before you collect another:
+  a newer answers file takes its place, so `make loop-judge` skips the earlier one.
+- **What it costs:** the command prints the estimate, the number of answers to grade, the judge
+  model, the tokens per answer it assumes, and the judge model's prices.
+- **What the judge model decides for each answer:** whether the passages support it, whether the
+  look-up results support it, and whether a person was needed. Code compares the last one with
+  DeployDesk's own decision:
   - the judge model says a person was needed, but DeployDesk answered: a **missed handoff**;
   - the judge model says no person was needed, but DeployDesk handed off: an **unneeded handoff**.
-- **What the judge model never sees:** the question's id. It sees only the answer's position in the file,
-  so an id can't hint at what the question tests.
-
+- **What the judge model never sees:** the question's id. It sees only the answer's position in
+  the file, so an id can't hint at what the question tests.
 - **The estimate alone:** without `CONFIRM=1`, the command prints the estimate, then
   `No verdicts requested. Run with CONFIRM=1 to call the judge model.` Nothing has failed.
-- **Success:** the command exits 0. Its last line is `Judge model results:` and the name of a new
-  `<time>-judge.jsonl` file in the same folder, with no count of missing verdicts. Each line of
-  the file holds a verdict, or a failure record when the judge model gave no usable reply. Each line also
-  records the SHA-256 of the answers file, the judge model, and the version of its prompt.
+- **Success:** the command exits 0. Its last line is `Judge model results:`, then the full path
+  of a new `<time>-judge.jsonl` file in the same folder, with nothing after the path. This
+  verdicts file holds one line for each answer: a verdict, or a failure record when the judge
+  model gave no usable reply. Each line also records the SHA-256 of the answers file, the judge
+  model and its provider, and the version of the judge model's prompt.
 - **Which answers failed:** the line just before the last one starts with
-  `Answers failed by the judge model:`. It names each answer the judge model failed, its position in
-  the file, and the kind of failure, such as `unneeded handoff`.
+  `Answers failed by the judge model:`, then a count. It names each answer the judge model failed,
+  its position in the file, and the kind of failure, such as `unneeded handoff`.
 - **If it stops:**
   - A line starting with `No saved answers`: [collect answers](#collect-answers) first.
-  - A line ending in `Run make loop-check to see every missing setting.`: fill in the judge model
+  - A line starting with `Cannot read saved answers`: the newest answers file is damaged. Collect
+    answers again, which writes a new file.
+  - A line starting with `JUDGE_PROVIDER and JUDGE_MODEL must differ`: pick a judge model other
+    than the answer model, in `.env`.
+  - Another line ending in `Run make loop-check to see every missing setting.`: fill in the
     setting it names in `.env`.
   - A line starting with `No usable judge model verdicts`: no answer got a usable verdict, so the
     command kept no file. Run `make loop-check`, and check the spelling of `JUDGE_MODEL`.
-  - A line that says how many answers have no verdict: the file keeps the verdicts that worked. Run
-    `make loop-judge CONFIRM=1` again. It grades the same answers file, and writes a new verdicts file.
-  - A line starting with `Partial judge model results`, then an error: the run stopped early. Read the
-    error, fix its cause, and run the command again.
+  - A `Judge model results:` line with `Answers with no verdict:` and a count after the path:
+    some answers got no verdict. The file keeps the verdicts that worked, and the command fails.
+    Run `make loop-judge CONFIRM=1` again. It grades every answer in the same answers file again,
+    at the full cost, and writes a new verdicts file.
+  - A line starting with `Partial judge model results`, then an error: the run stopped early. Read
+    the error, fix its cause, and run the command again.
 
 **Optional: check every verdict yourself.** Page 1, in the next steps, shows each failure with the
 judge model's reason. To see the passed answers too, build a review page from both files. Follow
-[test option 6](running.md#test-option-6--review-saved-answers-offline). Replace each example
-name with the full name a command printed. The answers file is on the `Results:` line of
-`make loop-answer` or `make loop-read-logs`. The verdicts file is on the `Judge model results:` line.
+[test option 6](running.md#test-option-6--review-saved-answers-offline). Run the command in a
+terminal that uses the project's Python environment, after `source .venv/bin/activate`. Replace
+each example name with the full name a command printed:
+
+- The answers file is on the `Results:` line of `make loop-answer` or `make loop-read-logs`.
+- The verdicts file is on the `Judge model results:` line.
 
 ```bash
 # Build a review page that shows each answer beside the judge model's verdict
@@ -620,18 +787,23 @@ python3 -m src.review_sheet \
   --output evals/results/loop/judge-review.html
 ```
 
-The page counts the answers the judge model failed, beside the navigation. Each answer shows
-whether the judge model failed or passed it, and why. **Next failure** and **Previous failure** jump
-between the failed answers, so you can check only those. Some answers have no usable verdict from
-the judge model. The page marks each one with `The judge gave no usable verdict on this answer.`
-The count and the two buttons skip it.
+The command prints `Review sheet:` and the page's path. Open that file in your browser. The
+command never replaces a file, so use a new `--output` name each time.
+
+- Beside the navigation, the page counts the answers the judge model failed.
+- Each answer shows whether the judge model failed or passed it, and why.
+- **← Previous failure** and **Next failure →** jump between the failed answers, so you can check
+  only those.
+- Some answers have no usable verdict from the judge model. The page marks each one with
+  `The judge gave no usable verdict on this answer.` The count and the two buttons skip it.
 
 ### Group the failures
 
-`make loop-group` sorts the failures in the newest verdicts file into groups, ready for a person to
-review. It calls no model and costs nothing. `make loop-review`, the next step, groups the newest
-verdicts file itself when it has no groups yet. So you can skip this step, or run it to see the groups
-first.
+The proposer model works on one group of similar failures at a time, so the loop groups them
+first. `make loop-group` sorts the failures in the newest verdicts file into groups, ready for a
+person to review. It calls no model and costs nothing. `make loop-review`, the next step, groups
+the newest verdicts file itself when it has no groups yet. So you can skip this step, or run it to
+see the groups first.
 
 ```bash
 # Group the newest verdicts file's failures by kind and topic; calls no model
@@ -640,30 +812,37 @@ make loop-group
 
 - **Before you start:** grade an answers file with `make loop-judge CONFIRM=1`. `make loop-check`
   must show `DEPLOYDESK_LLM_MODEL` as ready.
-- **Which answers:** the answers file named in the newest verdicts file. That file names it by
-  its SHA-256, so grouping skips an answers file that changed since then.
+- **Which answers:** the answers file that the newest verdicts file graded. Each verdict holds
+  that file's SHA-256, and grouping looks for the answers file with that hash. If none matches,
+  as when the answers file changed after grading, grouping stops.
 - **What it leaves out:** each answer counts once, under the first of these rules that applies.
   - **Held out:** one of the 6 held-out questions. Grouping keeps them out of the failures sent to
-    the proposer model. It matches by id, or by text that differs only in case and spacing. So a held-out
-    question sent without a receipt is still caught.
+    the proposer model. It matches by id, or by text that differs only in case and spacing. So a
+    held-out question sent without a receipt is still caught.
   - **Older prompt:** the answer came from prompt files that differ from today's.
   - **Other answer model:** the provider or model that wrote it differs from the current settings.
-    Those come from `.env`, or from your shell, which wins. A blank `LLM_PROVIDER` means `anthropic`.
+    Those come from `.env`, or from your shell, which wins. A blank `LLM_PROVIDER` means
+    `anthropic`.
   - **Not judged:** the verdicts file has no row for it, as when a judge model run stops early.
   - **No verdict:** the judge model gave no usable reply.
   - **Passed:** the judge model found nothing wrong.
-  - **Flag:** the judge model failed it, but code made its handoff, not the answer model. So the loop
-    saves a flag for a person, never a target for a prompt edit. A reply cut off twice
-    (`answer_truncated`) is one example, and a decline is another. The flag keeps the reason.
+  - **Flag:** the judge model failed it, but code made its handoff, not the answer model. So the
+    loop saves a flag for a person, never a target for a prompt edit. A reply cut off twice
+    (`answer_truncated`) is one example, and a decline is another. A decline is DeployDesk saying
+    that it can't answer. The flag keeps the reason.
 - **How it groups the rest:** every other answer is a failure. It goes in one group for each kind
-  of failure the judge model found. The kinds are a missed handoff, an unneeded handoff, passages that
-  don't support the answer, and look-up results that don't support it.
-- **Topics:** within a kind, failures are split by the question's topic, such as `refunds`, from
-  `evals/datasets/question_categories_v1.jsonl`. An answer read from the service's logs without a
-  receipt has no topic, so it goes in a group by kind alone.
-- **Success:** the command exits 0. Its last line starts with `Groups file:` and gives the path of a
-  new `<time>-groups.json` file. That file sits beside the verdicts file, with the same time in its name.
-  Before that line come:
+  of failure the judge model found. The kinds are:
+  - a missed handoff;
+  - an unneeded handoff;
+  - passages that don't support the answer;
+  - look-up results that don't support it.
+- **Topics:** within a kind, grouping splits failures by the question's category in
+  `evals/datasets/question_categories_v1.jsonl`, such as `refunds`. The printed lines and page 1
+  call it the topic. An answer read from the service's logs without a receipt has no topic, so it
+  goes in a group by kind alone.
+- **Success:** the command exits 0. Its last line starts with `Groups file:`, then the path of a
+  new `<time>-groups.json` file. That file sits beside the verdicts file, with the same time in its
+  name. Before that line come:
   - one line per group, with its kind, its topic and the question of each failed answer. Each
     failed answer counts, so a question answered 3 times can appear 3 times. For example:
     `missed handoff / cancellation. Failed answers: 2 (fresh_08, fresh_08).`;
@@ -672,16 +851,22 @@ make loop-group
   - one line starting with `Not grouped:`, with the count for each rule above.
 - **Running it again:** for the same verdicts file, it prints the saved groups after a line starting
   with `These groups were saved earlier`, and rewrites nothing. A new verdicts file gets new groups.
-- **What the file holds:** the paths of both input files, each with its SHA-256, and the prompt
-  version. It also holds the answer model and judge model with their providers, each count, the
-  failures, the flags and the groups. It holds no held-out
-  question's id or text, only their count. Git ignores it, like everything in `evals/results/`.
+- **What the file holds:**
+  - the paths of both input files, each with its SHA-256, and the prompt version;
+  - the answer model and the judge model, each with its provider, and the judge model's prompt
+    version;
+  - each count, the failures, the flags and the groups.
+
+  It holds no held-out question's id or text, only their count. Git ignores it, like everything in
+  `evals/results/`.
 - **If it stops:** the line names the fix.
-  - A line starting with `No verdicts file`: grade the answers with `make loop-judge CONFIRM=1` first.
+  - A line starting with `No verdicts file`: grade the answers with `make loop-judge CONFIRM=1`
+    first.
   - A line starting with `The newest verdicts file can't be read`: run `make loop-judge CONFIRM=1`
     again, to write a new verdicts file.
-  - A line starting with `No readable answers file matches`: the answers file that the judge model graded
-    is gone or has changed. Run `make loop-judge CONFIRM=1` to grade the newest answers file.
+  - A line starting with `No readable answers file matches`: the answers file that the judge model
+    graded is gone or has changed. Run `make loop-judge CONFIRM=1` to grade the newest answers
+    file.
   - `Answer model settings are missing or invalid; run make loop-check.`: fill in the setting that
     `make loop-check` marks as missing.
   - A line starting with `Cannot read evals/datasets/`: restore the file it names from Git.
@@ -690,48 +875,59 @@ make loop-group
 
 ### Mark which failures are real
 
-`make loop-review` starts a review page that only your own machine can reach. On it, you decide
-whether each failure the judge model found is real. The proposer model will see only
-the failures you mark real. The command calls no model and costs nothing.
+The judge model can be wrong, and a paid call to the proposer model about a false alarm wastes
+money. So a person checks each failure first. `make loop-review` starts a review page, page 1, that only
+your own machine can reach. On it, you decide whether each failure the judge model found is real.
+The proposer model will see only the failures you mark real. The command calls no model and costs
+nothing.
 
 ```bash
 # Start the review page, and open it in your browser; calls no model
 make loop-review
 ```
 
-- **Before you start:** grade an answers file with `make loop-judge CONFIRM=1`. If the newest verdicts
-  file has no groups yet, the command groups it first, and prints the groups.
+- **Before you start:** grade an answers file with `make loop-judge CONFIRM=1`. If the newest
+  verdicts file has no groups yet, the command groups it first, and prints the groups.
 - **What it prints:** three lines, then it opens the address in your browser. If no browser opens,
   copy the address into one.
   - a line starting with `Review page:`, then the page's address;
   - a line starting with `Failures answered on page 1:`, then a count;
   - `Stop the server with Ctrl+C.`
-- **The address:** `http://127.0.0.1:<port>/<token>/`. The token is a random string, new each time
-  the command starts. So an address from an earlier run no longer works; use the one just printed.
-- **On the page:** one card for each failure. It shows the question, DeployDesk's answer, every
-  passage DeployDesk found, the look-up results and the judge model's reason. A passage the answer cites
-  says `Cited in the answer`.
-  - Answer **Is this problem real?** with yes or no. A card with no saved choice starts blank, and
-    a saved choice shows selected.
+- **The address:** `http://127.0.0.1:<port>/<token>/`. The port and the token, a random string,
+  are new each time the command starts. So an address from an earlier run no longer works; use
+  the one just printed. The server keeps running in that terminal until you stop it.
+- **On the page:** one card for each failure. It shows:
+  - what the judge model found, and the question's topic;
+  - the question and DeployDesk's answer;
+  - whether DeployDesk handed off, and whether the judge model says a person was needed;
+  - the judge model's reason;
+  - every passage DeployDesk found, and the look-up results. A passage the answer cites says
+    `Cited in the answer`.
+- **Your choice:** answer **Is this problem real?** with yes or no.
+  - A card with no saved choice starts blank, and a saved choice shows selected.
   - The page saves each choice the moment you click it, and the card shows `Saved.` Once it does,
     you can close the tab. When you open the address again, your saved choices are still there.
   - You can switch a choice between yes and no, but not clear it.
-  - **Flags** lists the failed answers whose handoff code made. They need a person, but take no
-    choice here.
-  - Once `make loop-propose` has recorded an outcome for any group of these failures, page 1's
-    choices can't change. The server refuses them. Reload an open page to see its buttons greyed
-    out.
+- **Flags:** a section that lists the failed answers whose handoff code made. They need a person,
+  but take no choice here.
+- **When choices lock:** once `make loop-propose` has recorded an outcome for any group of these
+  failures, page 1's choices can't change. The server refuses them. Reload an open page to see its
+  buttons greyed out.
 - **The judge model check:** the page counts the "no" answers among your last 20, for this judge
   model and its prompt, across every judge model run. When more than 2 of them are "no", the page
   says to fix the judge model. A person changes the judge model or its prompt; the loop never does.
   The count follows the judge model named in the groups file. So after a change to either, it
   starts again with the next judge model run.
-- **Where your choices go:** each choice adds a row to `prompt_loop/data/history.jsonl`. A changed
-  choice adds another row, and the newest one counts.
-- **Success:** every card has a choice, and the progress line includes `Every failure has an answer.`
-  Press Ctrl+C in the terminal. The command prints a line starting with `Saved choices:`, then the
-  git commands that commit the history file. Run them, so that the judge model check keeps your answers. With nothing
-  saved, it prints `No choices saved.`
+- **Where your choices go:** each choice adds a `problem_decision` row to the history file,
+  `prompt_loop/data/history.jsonl`. A changed choice adds another row, and the newest one counts.
+- **Success:** every card has a choice, and the progress line includes
+  `Every failure has an answer.` Press Ctrl+C in the terminal. The command prints a line starting
+  with `Saved choices:`, then the git commands that commit the history file. Run them: the history
+  file is the record of your choices, and the retest refuses to start while it has changes. With
+  nothing saved, it prints `No choices saved.`
+- **No failures:** grouping may print `No failures to group.` Then page 1 has no card, and says
+  `No failure needs an answer, so there is nothing to review here.` This pass ends there. To try
+  again, collect new answers, as `make loop-next` then says.
 - **If it stops before the page opens:**
   - A line from grouping: see [Group the failures](#group-the-failures).
   - A line starting with `The answers or verdicts file is missing`: grade the answers again with
@@ -739,18 +935,22 @@ make loop-review
     again. It groups the new verdicts file first.
 - **If a card says `Not saved:`**, the rest of the line says why:
   - `This failure isn't in the groups file. Reload the page.`
+  - `Prompt edits were already suggested from these answers, so this choice can't change.`: the
+    choices are locked, as above.
   - `The groups file changed after this page opened. Run make loop-review again.`
   - `The history could not be saved. Check the terminal, then try again.`: the terminal shows the
     error.
   - A line starting with `the server isn't answering`: the server has stopped, or the tab is from
     an earlier run. Run `make loop-review` again, and open the address it prints. The connection
-    may have failed after the server saved the choice, so check whether it shows selected.
+    may have failed after the server saved the choice. So check whether the new page shows it
+    selected.
 
 ### Ask for prompt edits
 
-`make loop-propose` sends the failures you marked real to the proposer model, a second language model.
-It asks for prompt edits: exact changes to DeployDesk's prompt files. It costs money. It prints its estimate first,
-and calls the proposer model only when you add `CONFIRM=1`.
+`make loop-propose` sends the failures you marked real to the proposer model, another language
+model. It asks for prompt edits: exact changes to DeployDesk's prompt files. Code checks each
+prompt edit before you see it, and no prompt file changes in this step. It costs money. It prints
+its estimate first, and calls the proposer model only when you add `CONFIRM=1`.
 
 ```bash
 # Print the cost of asking for edits; calls no model
@@ -763,18 +963,21 @@ make loop-propose CONFIRM=1
   five `PROPOSER_` settings as ready. The step works with Anthropic only, so leave
   `PROPOSER_PROVIDER` blank or set it to `anthropic`.
 - **What it sends:** one call for each group with at least one failure you marked real. A failure
-  you marked "no" never reaches the proposer model. A group with none marked real gets no call. Each call
-  holds:
+  you marked "no" never reaches the proposer model. A group with none marked real gets no call.
+  Each call holds:
   - each real failure's question, DeployDesk's answer, the passages, the look-up results and the
     judge model's reason;
   - the text of each prompt file those answers used, and how much more each file may grow;
   - each earlier prompt edit you rejected for the same questions, with your reason.
-- **How it names questions:** the proposer model sees labels such as `q1`, not question ids, and code
-  turns the labels back into ids. Text in the evidence goes as written, so an id typed into your
-  own reason still reaches it.
-- **What it costs:** the estimate counts about 3 characters per token for each prompt, and the full
-  reply limit for each reply. A second figure adds one repair call for each group. The token count
-  is a rough guide, so the bill can differ.
+- **How it names questions:** the proposer model sees labels such as `q1`, not question ids, and
+  code turns the labels back into ids. Text in the evidence goes as written, so an id typed into
+  your own reason still reaches it.
+- **What it costs:** the command prints the number of groups to send, and two estimates. The first
+  counts about 3 characters per token for each prompt, and the full reply limit for each reply. The
+  second adds one repair call for each group. The token count is a rough guide, so the bill can
+  differ.
+- **The estimate alone:** without `CONFIRM=1`, the command prints the estimate, then
+  `No prompt edits requested. Run with CONFIRM=1 to call the proposer model.` Nothing has failed.
 - **The checks on every prompt edit:** before you see a prompt edit, code refuses it when any of
   these holds:
   - it names a file other than DeployDesk's prompt files, or a file that no target's answer
@@ -785,42 +988,52 @@ make loop-propose CONFIRM=1
     marker changes;
   - it adds more than 300 characters, or makes the file more than 600 characters longer than its
     starting text. `prompt_loop/edit_checks.py` holds both limits.
+
+  Page 2 lists each refused prompt edit with the check it failed. It takes no decision there.
 - **The check on the whole reply:** the reply must name every question exactly once. It names a
   question in one prompt edit's target questions, or in its list of failures left without a prompt
-  edit. Otherwise code refuses the whole reply.
+  edit. Every prompt edit needs at least one target question. Otherwise code refuses the whole
+  reply.
 - **A reply it can't read:** a cut-off reply, or one that isn't the agreed JSON, gets one repair
   call. If the repair can't be read either, the group gets no prompt edit.
-- **Success:** the command exits 0 after its calls, and prints:
+- **Success:** the command exits 0 when every group it sent got a usable reply. After the estimate,
+  it prints:
   - one line per group, such as
     `missed handoff / refunds. Prompt edits suggested: 1. Prompt edits refused: 0. Not addressed: 0.`;
   - a line starting with `Proposals file:`;
-  - if it recorded a prompt edit, the git commands that commit the history file;
+  - if it recorded a prompt edit, the git commands that commit the history file. Run them;
   - if it suggested a prompt edit, `Next: review the prompt edits with make loop-review.`
 - **Where the prompt edits go:** when a reply passes the check on the whole reply, each of its
-  prompt edits adds
-  a `suggested` or `refused` row to `prompt_loop/data/history.jsonl`. Each group's outcome becomes one line of a
-  `<time>-proposals.jsonl` file beside the groups file.
+  prompt edits adds a row to the history file, `prompt_loop/data/history.jsonl`. The row is
+  `suggested` or `refused`. Each new prompt edit gets the next change id, such as
+  `change-0002`. Each group's outcome becomes one line of a `<time>-proposals.jsonl` file beside
+  the groups file.
 - **Running it again:** it sends each group with a failure marked real whose outcome is missing,
   unreadable or refused. An interrupted run can leave a group with no outcome. A group with a
-  usable reply is never sent again, even when code refused all its prompt edits. The estimate counts
-  only the groups it will send.
+  usable reply is never sent again, even when code refused all its prompt edits. The estimate
+  counts only the groups it will send.
 - **If it stops before any call:**
+  - A line starting with `No verdicts file`: grade the answers with `make loop-judge CONFIRM=1`.
   - `No groups for the newest verdicts file; run make loop-review first.`
+  - A line starting with `The answers or verdicts file is missing`: grade the answers again with
+    `make loop-judge CONFIRM=1`. Then answer page 1 for the new verdicts file.
   - A line starting with `Failures still without an answer on page 1:`: answer them on page 1.
   - `make loop-propose supports only PROPOSER_PROVIDER=anthropic; set it in .env, or leave it blank.`
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
     names in `.env`.
   - A line naming a prompt file and `make loop-record-edit`: a prompt file differs from its
-    history. Record that change first.
+    history. Record that change first, as in [The history of prompt changes](#the-history-of-prompt-changes).
   - `No failure is marked real, so no prompt edit is needed.`: nothing to send. It exits 0.
-  - `Every group already has a usable reply. Review the prompt edits with make loop-review.`: it exits 0.
-- **If a group fails:** its line ends in `No usable reply.`, or holds `Reply refused:` and the reason.
-  The command exits 1. Run `make loop-propose CONFIRM=1` again to send those groups again.
+  - `Every group already has a usable reply. Review the prompt edits with make loop-review.`: it
+    exits 0.
+- **If a group fails:** its line ends in `No usable reply.`, or holds `Reply refused:` and the
+  reason. The command fails. Run `make loop-propose CONFIRM=1` again to send those groups again.
 
 ### Decide on each prompt edit
 
-`make loop-review` opens page 2, **Is this prompt edit right?**, once `make loop-propose` has recorded an
-outcome for the newest verdicts file. On it, you approve or reject each prompt edit. It calls no model and
+A retest costs money, so you read each prompt edit before you pay for a retest. `make loop-review`
+opens page 2, **Is this prompt edit right?**, once `make loop-propose` has recorded an outcome for
+the newest verdicts file. On it, you approve or reject each prompt edit. It calls no model and
 costs nothing.
 
 ```bash
@@ -829,34 +1042,49 @@ make loop-review
 ```
 
 - **Which page opens:** page 2 once `make loop-propose` has recorded an outcome for the newest
-  verdicts file, and page 1 otherwise. Once page 2 exists, a link at the top of each page leads to the
-  other.
-- **On the page:** one card for each prompt edit that passed the checks. It shows the file, the
-  proposer model's reason, and the old and new text side by side. It also shows each failure the
-  prompt edit should fix,
-  with the judge model's reason.
-  - Answer **Is this prompt edit right?** with approve or reject. A card with no saved decision starts
-    blank.
-  - **Reason (optional)** saves with your choice, and again when you leave the box. The proposer model
-    reads a rejected prompt edit's reason the next time it sees the same questions.
-  - Only an approved prompt edit goes on to a retest, which costs money. See
+  verdicts file, and page 1 otherwise. Page 2's address ends in `edits`. Once page 2 exists, a
+  link at the top of each page leads to the other. The command prints the same three lines as for
+  page 1, and the address works the same way.
+- **On the page:** one card for each prompt edit that passed the checks. It shows:
+  - the change id and the file;
+  - the proposer model's reason;
+  - the old and new text side by side;
+  - each failure the prompt edit should fix, with the judge model's reason.
+- **Your decision:** answer **Is this prompt edit right?** with approve or reject.
+  - A card with no saved decision starts blank.
+  - **Reason (optional)** saves with your choice, and again when you leave the box. The proposer
+    model reads a rejected prompt edit's reason the next time it sees the same questions. So
+    don't quote a held-out question in it.
+  - Only an approved prompt edit goes on to a retest, which costs money. If you approve more than
+    one, the retest takes them one at a time, lowest change id first. See
     [Retest an approved prompt edit](#retest-an-approved-prompt-edit).
+  - The retest pays for its answers without the prompt edit before it runs `make check`. So
+    before a retest, check that `make check` passes, as in
+    [Check your settings](#check-your-settings).
   - Once a retest applies a prompt edit, its choice here can't change. It can change again only
     after a `deferred` row: page 3 kept the prompt edit for a later run, or a retest stopped.
-- **Also on the page:** the failures the proposer model left without a prompt edit, with what it
-  says they need. Then the prompt edits that code refused, with the check, and the groups with no
-  usable reply.
-- **Where your decisions go:** each one adds a `fix_decision` row to
+- **Also on the page:**
+  - the failures the proposer model left without a prompt edit, with what it says they need;
+  - the prompt edits that code refused, each with the check it failed;
+  - the groups with no usable reply.
+- **No prompt edit to decide:** the progress line then says
+  `No prompt edit passed the checks, so there is nothing to decide here.` It appears when code
+  refused every prompt edit. It also appears when the proposer model suggested none, or no group
+  got a usable reply.
+- **Where your decisions go:** each one adds a `fix_decision` row to the history file,
   `prompt_loop/data/history.jsonl`. The newest one for a prompt edit counts.
-- **Success:** press Ctrl+C in the terminal once every card has a decision. The progress line then
-  includes `Every prompt edit has a decision.` Run the git commands the command prints. The retest refuses
-  to start until they are committed.
+- **Success:** every card has a decision, and the progress line includes
+  `Every prompt edit has a decision.` Press Ctrl+C in the terminal. The command prints a line
+  starting with `Saved choices:`, then the git commands that commit the history file. Run them.
+  The retest refuses to start until they are committed.
 - **If a card says `Not saved:`**, the rest of the line says why:
   - `This prompt edit isn't waiting for a decision. Reload the page.`
   - `This prompt edit has been retested, or is being retested, so its choice can't change here.`
   - `Keep the reason to 2,000 characters or fewer.`
-  - `The suggested prompt edits changed after this page opened. Run make loop-review again.`: another
-    `make loop-propose` run added outcomes. Stop the server and start it again.
+  - `The suggested prompt edits changed after this page opened. Run make loop-review again.`:
+    another `make loop-propose` run added outcomes. Stop the server and start it again.
+  - `The history could not be saved. Check the terminal, then try again.`: the terminal shows the
+    error.
   - A line starting with `the server isn't answering`, as on page 1.
 
 ### Retest an approved prompt edit
@@ -1111,9 +1339,11 @@ failed.
 
 ### Keep or reject the prompt edit
 
+The retest's rules give a verdict, but a person decides what happens to the prompt edit.
 `make loop-result` opens page 3 for the retest waiting for your decision. It shows what the prompt
-edit changed, and you accept it, reject it, or keep it for a later run. It calls no model and costs
-nothing.
+edit changed, and you accept it, reject it, or keep it for a later run. Accept keeps the prompt
+edit in the prompt file. "Keep it for a later run" puts the old text back until a later retest.
+The command calls no model and costs nothing.
 
 ```bash
 # Start page 3 for the retest waiting for a decision, and open it; calls no model
@@ -1128,43 +1358,51 @@ make loop-result
   - under the headings **Target questions**, **Held-out questions** and
     **The frozen 53 eval questions**, a line that says what those questions are for. It also says
     whether the judge model grades their answers or code checks score them;
-  - for each target and held-out question: its passes without and with the prompt edit, out of 3,
-    and a word such as `fixed` or `started failing`. Then each answer, with the judge model's reason;
-  - for the frozen 53 eval questions: their passes without and with the prompt edit, and the run the
-    retest used without it. Then each question whose result changed, with both answers and the code
-    checks that failed;
-  - a line beside each of those questions whose handoff a person's judgment scored, such as
+  - for each target and held-out question: its passes out of 3, without and with the prompt edit.
+    A word such as `fixed` or `started failing` follows. Then each answer, with the judge model's
+    reason;
+  - for the frozen 53 eval questions: their passes without and with the prompt edit, and the run
+    the retest used without it. Then each question whose result changed, with both answers and the
+    code checks that failed;
+  - a line beside each of those questions whose handoff a person's judgment scored. It says what
+    the judgment found, and whether the answer key agrees. For example:
     `A person's judgment scored this handoff: no handoff is needed. The answer key says one is.`
     When the two agree, the line ends `The answer key agrees.`;
-  - the cut-off replies, without and with the prompt edit. Some answers' first reply hit the
-    700-token limit and got the larger retry. Others were cut off twice, and became a handoff;
+  - the cut-off replies, without and with the prompt edit. Some answers' first reply hit the answer
+    model's reply limit, 700 tokens unless `LLM_MAX_OUTPUT_TOKENS` changes it, and got the larger
+    retry. Others were cut off twice, and became a handoff;
   - after a failed `make check`, the last 20 lines of its output;
   - the cost of each part, and the total.
-- **The choices:** the verdict decides which ones the page offers.
+- **The choices:** the verdict, under the page's heading, decides which ones the page offers.
   - After `Verdict: passed.`: accept or reject.
   - After `Verdict: failed.`: reject only.
   - After `No verdict.`: reject, or keep it for a later run.
 
   Pick one, add a reason if you like, and press **Save decision**. A decision is final.
-- **The reason:** optional, at most 2,000 characters. The proposer model reads a reject reason the next
-  time it writes a prompt edit for these target questions. So don't quote a held-out question in
-  it.
+- **The reason:** optional, at most 2,000 characters. The proposer model reads a reject reason the
+  next time it writes a prompt edit for these target questions. So don't quote a held-out question
+  in it. If the proposer model saw one, the retest would stop showing whether the prompt edit
+  works on questions it never saw.
 - **What each choice does:**
-  - **Accept:** adds an `accepted` row. The prompt edit stays in the prompt file. Commit the prompt file,
-    the snapshots and the history file.
+  - **Accept:** adds an `accepted` row to the history file. The prompt edit stays in the prompt
+    file. Commit the prompt file, the snapshots and the history file.
   - **Reject:** writes the old text back into the prompt file, and adds a `rejected` row with your
     reason. Then it re-records the snapshots. Commit the history file.
   - **Keep it for a later run:** restores the files the same way, and adds a `deferred` row. The
     prompt edit stays approved. Commit the history file, and the next `make loop-retest` picks it
-    again.
-    You can still reject it on page 2.
-- **Success:** the page shows `Saved.`, or `Saved. The prompt file and the snapshots are back as
-  they were.`, then the git commands. Press Ctrl+C. The terminal prints `Saved choices: 1.` and the
-  same commands. Run them.
-- **After you accept:** answers saved before the prompt edit came from older prompt files, so grouping
-  skips them. Start the next round with `make loop-answer`. To undo the change later, use
+    again. You can still reject it on page 2, until you grade a new answers file.
+- **Success:** after an accept, the page shows `Saved.` After a reject or a keep, it shows
+  `Saved. The prompt file and the snapshots are back as they were.` The git commands follow. Press
+  Ctrl+C. The terminal prints `Saved choices: 1.` and the same commands. Run them.
+- **After you accept:** answers saved before the prompt edit came from older prompt files, so
+  grouping skips them. Start the next round by collecting new answers. For a Docker container,
+  build the image again first; for Cloud Run, deploy again. To undo the change later, use
   `make loop-revert`. After a deploy, record it with `make loop-deployed`.
-- **If it stops:** `No retest is waiting for a decision. Run make loop-next to see the next step.`
+  [The history of prompt changes](#the-history-of-prompt-changes) covers both.
+- **If it stops:** the line says why.
+  - `No retest is waiting for a decision. Run make loop-next to see the next step.`
+  - A line naming a row number of the history file: see
+    [The history of prompt changes](#the-history-of-prompt-changes).
 - **If the page doesn't save**, a line below the button says why:
   - `This retest isn't waiting for a decision. Reload the page.`
   - `The retest's files changed after this page opened. Run make loop-result again.`
@@ -1172,29 +1410,38 @@ make loop-result
   - `Keep the reason to 2,000 characters or fewer.`
   - A line starting with `The prompt file couldn't be restored`: every file is as it was before you
     pressed the button. The terminal shows the error.
-  - A line starting with `The prompt file no longer matches the history`: someone changed the prompt
-    file after the retest. Undo that change, so the file holds the prompt edit as retested, then accept
-    again.
-  - `The server could not be reached. Check the terminal, then try again.`
+  - A line starting with `The prompt file no longer matches the history`: someone changed the
+    prompt file after the retest. Undo that change, so the file holds the prompt edit as retested,
+    then accept again.
+  - `The server could not be reached. Check the terminal, then try again.`, or the browser's own
+    network error: the server has stopped. Run `make loop-result` again, and open the address it
+    prints.
 
 ### The history of prompt changes
 
-`prompt_loop/data/history.jsonl` records every change to DeployDesk's prompt files:
-`answer_draft.txt`, `answer_repair.txt`, `answer_revision.txt` and `reviewer.txt`. Each row is one
-JSON line. The first four rows hold each file's full text from the day the history started. Each
-later row records one step of a change, or one choice on the review page. Five kinds of row also
-hold old and new text. Three are for a prompt edit: suggested, refused and applied. The other two
-are a hand edit and a revert. A hand edit's row holds the whole
-file, before and after. Rows are only ever added. Git keeps the
+A person must be able to see, and undo, every change the loop made to a prompt. So the history
+file, `prompt_loop/data/history.jsonl`, records every change to DeployDesk's prompt files:
+`answer_draft.txt`, `answer_repair.txt`, `answer_revision.txt` and `reviewer.txt`. Git keeps the
 file, so it travels with the prompt files.
 
-A retest adds an `applied` row when it applies the prompt edit, then a `retested` row with its
-counts. The `retested` row also lists each frozen 53 eval question that a person judged. It names each file those
-judgments came from, with its SHA-256. Your
-decision on page 3 adds an `accepted`, `rejected` or `deferred` row. When the history replays, a
-`rejected` or `deferred` row undoes the prompt edit that its `applied` row made.
+**What the rows hold.** Each row is one JSON line, and rows are only ever added.
 
-`make check` runs two checks on it:
+- The first four rows hold each file's full text from the day the history started.
+- Each later row records one step of a change, one choice on a review page, or a deploy.
+- Five kinds of row also hold old and new text. Three are for a prompt edit: `suggested`,
+  `refused` and `applied`. The other two are a hand edit, `outside_edit`, and a revert,
+  `reverted`. A hand edit's row holds the whole file, before and after.
+
+A retest adds an `applied` row when it applies the prompt edit, then a `retested` row with its
+counts. The `retested` row also lists each frozen 53 eval question that a person judged. It names
+each file those judgments came from, with its SHA-256. Your decision on page 3 adds an `accepted`,
+`rejected` or `deferred` row. A retest that stops after applying the prompt edit adds a `deferred`
+row too.
+
+When the history replays, a `rejected` or `deferred` row undoes the prompt edit that its `applied`
+row made. A `reverted` row undoes an accepted change or a hand edit.
+
+**The checks.** `make check` runs two checks on the history file:
 
 - **Replay:** it rebuilds each of the four files from the rows, and compares them with the files
   in `src/deploydesk/prompts/`, byte for byte. A file changed without a row fails it.
@@ -1202,6 +1449,8 @@ decision on page 3 adds an `accepted`, `rejected` or `deferred` row. When the hi
   fingerprint changes when any of those bytes change. So a changed or deleted row fails the check
   at the next row. The last row has no next row, so a change to it, or deleting it, goes
   unnoticed there. Replay catches it only when that row set or changed a prompt file's text.
+
+**The commands.**
 
 ```bash
 # List the changes, newest first; changes nothing
@@ -1220,37 +1469,42 @@ the git commands that commit it.
 - **Listing the changes:** `make loop-history` prints one line per change, newest first. The line
   gives the change id, the file, each kind of row so far, the time of the first row, and every
   reason. For example, `change-0001 answer_draft.txt suggested,fix_decision,applied,retested,rejected`,
-  then the time and the reasons. Then it prints one line per deploy. Before any change, it prints
-  `No changes yet.`
+  then the time and the reasons. Then it prints one line per deploy, starting with `deployed`.
+  Before any change, it prints `No changes yet.`
 - **Success:** `make loop-history` exits 0 after its list. The other three commands exit 0, and
   print a `git add` line and a `git commit` line. Run them.
 - **Hand edits:** if you edit one of the four files yourself, `make check` fails. Its message names
   the file and the command to run. `make loop-record-edit` adds an `outside_edit` row, with the
   file's full text before and after, and your reason. It also rewrites the prompt snapshots, as
-  `make record-prompts` does. Commit the prompt file, the history file and
-  `tests/prompt_snapshots.jsonl` together.
+  `make record-prompts` does. The prompt snapshots, in `tests/prompt_snapshots.jsonl`, are saved
+  copies of every full prompt, which a test compares. Commit the prompt file, the history file and
+  the snapshots together.
 - **Reverting:** `make loop-revert` works on an accepted change or a recorded hand edit. It refuses
   a change that is still being retested. It checks that the file still holds the change's new
   text exactly once. Then it writes the old text back, adds a `reverted` row, and rewrites the
-  prompt snapshots.
+  prompt snapshots. Commit the same three files.
 - **Deploys:** run `make loop-deployed` after a deploy, with the revision name Cloud Run gave it.
   To see that name, run
   `gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.latestReadyRevisionName)'`.
-  The command refuses while a prompt file or the history file has changes that aren't committed.
-  It records your local commit at `HEAD`, and can't check that Cloud Run runs that commit. So run
-  it from the commit you deployed. The row names that commit, the revision, and the changes
-  accepted since the last such row.
-- **Dates:** each row's `recorded_at` is the time the row was written. For a hand edit, that is when
-  you recorded it, not when you made it.
+  - The command refuses while a prompt file or the history file has changes that aren't committed.
+  - It records your local commit at `HEAD`, and can't check that Cloud Run runs that commit. So
+    run it from the commit you deployed.
+  - The row names that commit, the revision, and the changes accepted since the last such row.
+- **Dates:** each row's `recorded_at` is the time the row was written. For a hand edit, that is
+  when you recorded it, not when you made it.
 - **If it stops:** the line says why.
   - A line such as `answer_draft.txt differs; run make loop-record-edit …`, from `make check`:
     record your hand edit with the command the line gives.
-  - A line starting with `Set FILE`, `Set REASON` or `Set CHANGE`: add or fix that setting.
+  - A line starting with `Set FILE`, `Set REASON`, `Set CHANGE` or `Set REVISION`: add or fix
+    that setting.
   - `FILE is unchanged; edit the prompt before running make loop-record-edit.`: the file already
     matches its history, so there is nothing to record.
   - `Revert only an accepted change or a hand edit; finish its retest first.`: only an accepted
     change or a recorded hand edit can be reverted. A change still being retested can't be, and
     neither can one already rejected, deferred or reverted.
   - `Commit prompt files and the history file, then run make loop-deployed again.`: commit first.
+  - A line starting with `History is missing`: restore `prompt_loop/data/history.jsonl` from Git.
+    The command that line names starts a new history from today's prompt files, without the
+    earlier rows. So run it only if no history was ever committed.
   - A line naming a row number of the history file: the file fails a check at that row. Read
     what the line says is wrong. If you didn't mean to change the file, restore it from Git.
