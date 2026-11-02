@@ -39,9 +39,8 @@ docs/discovery-brief.md	304	$0.0086	Source: evals/reports/2026-09-20-t12-reviewe
 docs/discovery-brief.md	304	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	305	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	305	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-docs/reference.md	75	120 seconds	Decision: configured request deadline described in the running guide
-docs/reference.md	168	40 days	Decision: synthetic renewal question used to show the answer path
-docs/reference.md	359	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/reference.md	356	40 days	Decision: synthetic renewal question used to show the answer path
+docs/reference.md	659	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 docs/running.md	101	40 days	Decision: synthetic renewal question used to show the answer path
 docs/running.md	765	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
 docs/running.md	780	120s	Decision: explanation of the prepared deploy command's request timeout

@@ -1,154 +1,340 @@
 # DeployDesk reference
 
-This reference holds the settings, command descriptions and score explanations.
-See [the run and test options](running.md) and [the prompt loop guide](prompt-loop.md)
-for the steps to follow.
+Use this page to look up one thing: a setting, a command, or a score. Each part stands on its own,
+so you can jump straight to the one you need:
+
+- [Settings reference](#settings-reference): every setting that DeployDesk reads, its default, and
+  what it changes. Three parts below it explain answer review, the two search modes and the
+  one-line chunk summaries.
+- [What the commands do](#what-the-commands-do): one row for each command.
+- [Reading the scores](#reading-the-scores): what a scored run prints, and what it can and can't
+  tell you.
+
+This page gives no steps from start to finish. For those, use
+[the run and test options](running.md) or [the prompt loop guide](prompt-loop.md). Run every
+command from the repository's top folder, the one that holds `README.md`.
 
 ---
 
 # Settings reference
 
-Copy `.env.example` to `.env`, and fill in the placeholders. DeployDesk reads everything below
-from the environment. No secret ever belongs in the source code.
+DeployDesk reads each setting below from an environment variable. Keep yours in a `.env` file in
+the repository's top folder:
 
-| Setting | Needed when | What it does |
-| --- | --- | --- |
-| `DEPLOYDESK_LLM_MODEL` | you want answers from a real model | Model id sent to `LLM_PROVIDER` |
-| `LLM_API_KEY` | you want answers from a real model | API key sent to the answer model. An older Anthropic judge model setup also uses it, but only when `JUDGE_API_KEY` is empty. |
-| `LLM_PROVIDER` | optional; defaults to `anthropic` | Provider name: `anthropic` or `openai` |
-| `LLM_BASE_URL` | optional | Address of a provider that accepts OpenAI's request format |
-| `LLM_MAX_OUTPUT_TOKENS` | optional; defaults to `700` | Output limit for an ordinary answer. With the default retry limit, `1400` or more makes requests return HTTP 503, so also raise `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` above this value. |
-| `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` | optional; defaults to `1400` | Output limit for the one repair call after a cut-off answer. It must be larger than `LLM_MAX_OUTPUT_TOKENS`. |
-| `LLM_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | The request field that carries the answer's output limit to the provider |
-| `LLM_TIMEOUT_SECONDS` | optional | Seconds that every model client waits with no network activity; default `30` |
-| `LLM_CONNECT_TIMEOUT_SECONDS` | optional | Seconds that every model client waits to connect; default `5` |
-| `REQUEST_DEADLINE_SECONDS` | optional | Default `120`. DeployDesk stops before a model call when the time spent, plus `LLM_TIMEOUT_SECONDS * (LLM_MAX_RETRIES + 1)`, is over this value. If that allowance alone is over it, the service rejects its settings with HTTP 503. |
-| `LLM_MAX_RETRIES` | optional | Retries that the client library makes for each call, in every model client; default `1`. `0` switches retries off. |
-| `LLM_EXTRA_PARAMS` | optional | JSON object added to the answer model's request. It can't replace the model, the prompt or the output limit. |
-| `ANTHROPIC_API_KEY` | optional | Older name for the answer model's key. Used only if `LLM_API_KEY` is empty and `LLM_PROVIDER=anthropic`. |
-| `API_KEY` | you use the HTTP endpoints | The secret that callers must send in the `X-API-Key` header |
-| `VECTOR_STORE` | optional | `chroma` (local files, the default) or `pgvector` (Postgres) |
-| `DATABASE_URL` | you use Postgres, or handle ticket requests | Postgres connection string |
-| `EMBEDDINGS` | optional | Search mode: `hash` (the hash search model, fast and the default) or `local` (the bge-small search model) |
-| `EMBEDDING_MODEL_CACHE` | optional | Folder for the downloaded search model; defaults to `.fastembed` |
-| `IMPROVEMENT_LOOP_DIR` | optional | For the parked self-improvement loop only. Scratch `loop` folder, outside this repository, for `improvement_loop.improve`. The default is `improvement_loop/data/loop`. |
-| `RETRIEVE_K` | optional | How many chunks DeployDesk reads for each question; defaults to `8`. Changing it changes the evidence that the answer model sees, so it changes the results. |
-| `LOG_ANSWER_TEXT` | optional | Default `false`. Only `true` adds text to HTTP request logs: the full `question_text` and `answer_text`, the `passages` with their text, and the answer's `citations` and `confidence`. It also adds `tool_evidence`: each look-up's argument values, and the matching account record, read again when the request ends. Capital letters and spaces around `true` don't matter. Other values keep all of this out. Keep it off for real customer data. |
-| `RATE_LIMIT_REQUESTS` | optional | Requests allowed per key in each window; defaults to `30` |
-| `RATE_LIMIT_WINDOW_SECONDS` | optional | Length of that window; defaults to `60` seconds |
-| `CATEGORY_NEWEST_RUN` | optional; used by `make category-rates` | The saved run behind the newest-run column. The Makefile names the default, a run with answer review off. |
-| `EVAL_DATASET` | optional; used by `make eval-live` | Defaults to `evals/datasets/ring1_cases.jsonl`, which has an answer key. Use `evals/datasets/comparison_53.jsonl`, which has one too, for the loop's before-and-after runs. Use `evals/datasets/fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1` to collect answers without scores. |
-| `EVAL_ADJUDICATE` | optional; shell or Make setting only | `0` by default. Set it to `1` to pass `--adjudicate` through `make eval-live`. Make doesn't read it from `.env`. |
-| `LIVE_EVAL_INPUT_USD_PER_MTOK` | running `make eval-live` | Current input price, in dollars per million tokens |
-| `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | running `make eval-live` | Current output price, in dollars per million tokens |
-| `JUDGE_MODEL` | running `python3 -m src.judge` | Model id used with `JUDGE_PROVIDER`. The judge model's provider and model id together must differ from the answer model's. The same provider with another model is allowed. |
-| `JUDGE_PROVIDER` | optional; defaults to `anthropic` | Provider name for the offline judge model |
-| `JUDGE_API_KEY` | optional for the older Anthropic setup; required for another judge model provider | API key sent only to the judge model's provider |
-| `JUDGE_BASE_URL` | optional | Address of a judge model provider that accepts OpenAI's request format |
-| `JUDGE_MAX_OUTPUT_TOKENS` | optional; defaults to `2000` | Output limit for the judge model's verdict |
-| `JUDGE_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | The request field that carries the judge model's output limit |
-| `JUDGE_EXTRA_PARAMS` | optional | JSON object added to the judge model's request. It can't replace the model, the prompt or the output limit. |
-| `JUDGE_INPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current input price, in dollars per million tokens |
-| `JUDGE_OUTPUT_USD_PER_MTOK` | running `python3 -m src.judge` | Current output price, in dollars per million tokens |
-| `PROPOSER_PROVIDER` | optional; defaults to `anthropic`, the only provider `make loop-propose` supports | Provider name for the proposer model, which suggests edits to DeployDesk's prompt files |
-| `PROPOSER_MODEL` | running `make loop-propose` | Model id used with `PROPOSER_PROVIDER` |
-| `PROPOSER_API_KEY` | optional | API key sent only to the proposer model's provider. When it is empty, the proposer model uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
-| `PROPOSER_INPUT_USD_PER_MTOK` | running `make loop-propose` | Current input price, in dollars per million tokens |
-| `PROPOSER_OUTPUT_USD_PER_MTOK` | running `make loop-propose` | Current output price, in dollars per million tokens |
-| `READER_TEST_MODEL` | optional; defaults to `claude-haiku-5-5` | The model that `make reader-test` sends a passage to |
-| `READER_TEST_API_KEY` | optional | API key for `make reader-test`. When it is empty, the command uses `ANTHROPIC_API_KEY`. |
-| `READER_TEST_INPUT_USD_PER_MTOK` | running `make reader-test` | Current input price, in dollars per million tokens |
-| `READER_TEST_OUTPUT_USD_PER_MTOK` | running `make reader-test` | Current output price, in dollars per million tokens |
-| `REVIEWER_MODEL` | optional; blank by default | Model id for answer review, after the code checks. When it is blank, checked drafts go out without a review call. |
-| `REVIEWER_PROVIDER` | optional; defaults to `anthropic` | Provider name for review calls |
-| `REVIEWER_API_KEY` | optional; required when `REVIEWER_MODEL` is set | Key sent only to the answer-review model. It never falls back to the answer model's key or the judge model's key. |
-| `REVIEWER_BASE_URL` | optional | Address of a reviewer provider that accepts OpenAI's request format |
-| `REVIEWER_MAX_OUTPUT_TOKENS` | optional; defaults to `2000` | Output limit for the answer-review model's JSON reply. It is separate from the answer's output limit. |
-| `REVIEWER_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | The request field that carries the answer-review model's output limit |
-| `REVIEWER_EXTRA_PARAMS` | optional | JSON object added to the answer-review model's request. It can't replace the model, the prompt or the output limit. |
-| `REVIEWER_MAX_CRITIQUE_CHARS` | optional; defaults to `4000` | Keeps only the start of a longer critique. The returned review fields and the log record the cut, and the original length in characters. Must be a whole number above zero. |
-| `PORT` | optional | Port that the container listens on; defaults to `8080` |
+```bash
+# Copy the example settings file to .env
+cp .env.example .env
+```
 
-Every model client, including the offline judge model and the summary writer, applies the network wait
-limits. DeployDesk checks the request deadline before every draft, repair and review call. It doesn't
-cancel the client library's retries, or a tool that is running. So it doesn't guarantee that
-every request returns within 120 seconds. A Cloud Run timeout can return an HTTP timeout
-instead of an answer.
+Then fill in the settings that you need. Each placeholder in the copy starts with
+`replace-with-`. A paid command also needs its prices, which you add yourself.
 
-HTTP request logs and saved scoring traces include `model_calls`, with separate `draft`, `repair`
-and `review` totals. `application_calls` counts the calls that DeployDesk makes to models.
-`transport_attempts` counts the HTTP sends, including the client library's retries. Token totals
-include only the usage that the provider reported, so read `unknown_usage_calls` next to them. An
-older trace has `model_calls=null`, which doesn't mean zero cost. By default, an answer can take
-at most three drafts and three repairs, unless an earlier time check stops it.
+Not every command reads `.env`, so check where yours gets its settings:
 
-When the provider cuts off a reply, DeployDesk tries once more with a larger output limit. That
-retry uses the repair call that the answer already has, and asks the same full question again.
-Ordinary replies keep their usual limit. If the larger reply is also cut off, the question goes
-to a billing specialist. DeployDesk tells the caller that the answer was too long to return in full. The
-recorded reason is `answer_truncated`. A finished output that can't be used keeps
-`parse_budget_exhausted`.
+- **These read `.env` themselves:** `python3 -m src.cli`, `src.ingest`, `src.governance`,
+  `src.judge` and `src.summarize_chunks`. So do `make eval-live`, every prompt loop command that
+  needs a setting, `make reader-test`, and the parked loop's `improve` and `judge` commands.
+- **These read only your shell's settings:** `python3 -m src.eval` without a real answer model,
+  with or without `--report`, and `make mcp`. Put each setting in front of
+  the command, such as `EMBEDDINGS=local python3 -m src.eval --report`, or export it first.
+- **The web server** reads `.env` at its first `/query` or `/proposals/` request. Until then,
+  `/health` sees only your shell's settings.
+- **The Docker container** gets the file through `docker run --env-file .env`, and doesn't read it
+  itself.
 
-Each of the three totals carries `expanded_reply_calls`, which counts the larger retries,
-including failed ones. Older totals carry `null`. A larger output limit can add tokens and time
-without adding calls. A model adapter is the code that sends requests to one provider. Python callers that supply their
-own adapter must also set the retry limit above that adapter's ordinary limit. Invalid settings raise `ValueError`, before any search
-or model call starts.
+A few more rules:
+
+- A setting exported in your shell wins over the same line in `.env`, even when the shell value is
+  empty. A setting in front of a command wins too.
+- Git ignores `.env`, so your keys stay out of the repository. No key belongs in the source code.
+- `EVAL_DATASET`, `EVAL_ADJUDICATE` and `CATEGORY_NEWEST_RUN` are Make settings. Make reads them
+  from your shell or the `make` command line, never from `.env`.
+
+The tables below group the settings by the part of DeployDesk they change. Every table has the same
+columns:
+
+- **Required?** says when you must set the setting. "Optional" means that the default works.
+- **Default** is the value used when the setting is missing. "None" means no value, and some
+  cells describe the default instead of quoting it. A blank number, store or search mode is an
+  error, so leave its line out instead. `PORT` is the one exception: a blank `PORT` means `8080`.
+- **What it does** says what the setting changes. Every price must be a number above zero, in
+  dollars for a million tokens.
+
+A value that DeployDesk can't use stops the command with an error, before any model call. An
+ordinary question to the web service gets HTTP 503 instead. Answer review is the one exception, as
+its table says.
+
+### Answer model
+
+The answer model is the language model that drafts each answer.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `DEPLOYDESK_LLM_MODEL` | for every answer from a real model | none | The answer model's id, sent to the provider that `LLM_PROVIDER` names. The judge model's commands need it too, to check that the judge model is a different one. `make loop-group` needs it to leave out answers from another answer model. `python3 -m src.cli --model <id>` replaces it for one run. |
+| `LLM_API_KEY` | for every answer from a real model | none | The API key for the answer model's provider. The judge model and the proposer model also use it when their own key is blank and their provider is `anthropic`. |
+| `LLM_PROVIDER` | optional | `anthropic` | How DeployDesk sends requests to the answer model: `anthropic`, or `openai` for any provider that accepts OpenAI's request format. |
+| `LLM_BASE_URL` | optional | the provider's own address | The address that requests go to. Set it for a provider that accepts OpenAI's request format, such as DeepSeek. |
+| `LLM_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | none | The request field that carries the output limit: `max_completion_tokens` for current OpenAI chat models, or `max_tokens` for DeepSeek. The `anthropic` provider doesn't use it. |
+| `LLM_MAX_OUTPUT_TOKENS` | optional | `700` | The most tokens that an ordinary reply may use. If you raise it to `1400` or more, raise `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` above it too. |
+| `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` | optional | `1400` | The larger limit for the one retry after a reply is cut off; see [When a reply is cut off](#when-a-reply-is-cut-off). The chunk-summary writer uses it the same way. It must be larger than `LLM_MAX_OUTPUT_TOKENS`, or every question stops with an error. |
+| `LLM_EXTRA_PARAMS` | optional | none | A JSON object added to each request to the answer model. It can't replace the model, the prompt or the output limit. |
+| `ANTHROPIC_API_KEY` | optional | none | An older name for the answer model's key. DeployDesk uses it only when `LLM_API_KEY` is blank and `LLM_PROVIDER` is `anthropic`. `make reader-test` uses it when `READER_TEST_API_KEY` is blank. |
+
+### Time limits for model calls
+
+The three network settings apply to every model client. That covers the answer model, the judge
+model, the answer-review model, the proposer model, the chunk-summary writer and the reader test.
+`REQUEST_DEADLINE_SECONDS` applies only while DeployDesk answers one question, answer review
+included.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `LLM_TIMEOUT_SECONDS` | optional | `30` | How many seconds a client waits while no data arrives. A reply that keeps sending data can take longer. |
+| `LLM_CONNECT_TIMEOUT_SECONDS` | optional | `5` | How many seconds a client waits to connect. |
+| `LLM_MAX_RETRIES` | optional | `1` | How many times the client library retries a failed call. `0` turns retries off. |
+| `REQUEST_DEADLINE_SECONDS` | optional | `120` | The time limit for one question. Before each model call, DeployDesk adds the time already spent to `LLM_TIMEOUT_SECONDS * (LLM_MAX_RETRIES + 1)`. If the sum is over this limit, it doesn't make the call. |
+
+The seconds must be numbers above zero, and `LLM_MAX_RETRIES` a whole number of 0 or more. What
+happens when the request deadline stops a call:
+
+- Before a draft or a repair call, DeployDesk declines the question. It says it can't answer, so a
+  billing specialist, the person who answers handed-off questions, must answer instead.
+- Before a review call, the checked draft goes out without answer review.
+- If `LLM_TIMEOUT_SECONDS * (LLM_MAX_RETRIES + 1)` alone is over `REQUEST_DEADLINE_SECONDS`, no call
+  could ever start. So every question stops with an error, and the web service answers HTTP 503.
+
+DeployDesk checks the deadline only before a call. It doesn't stop a call, a client-library retry
+or a look-up that has already started. So a question can take longer than the limit. On Cloud
+Run, the service's own timeout can then end the request with an HTTP timeout instead of an answer.
+
+### Web service
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `API_KEY` | for the web service's `/query` and `/proposals/` routes, and for `make loop-send` | none | The secret that callers send in the `X-API-Key` header. A missing or wrong key gets HTTP 401. A missing or blank `API_KEY` makes those routes answer HTTP 503. `GET /health` needs no key. |
+| `RATE_LIMIT_REQUESTS` | optional | `30` | How many requests one API key may make in each window. The next one gets HTTP 429, with a `Retry-After` header. Each running copy of the service keeps its own count, in memory. |
+| `RATE_LIMIT_WINDOW_SECONDS` | optional | `60` | The length of that window, in seconds. |
+| `RETRIEVE_K` | optional | `8` | How many chunks the web service gives the answer model for each question. Changing it changes the evidence, so it changes the answers. Only the web service reads it: `python3 -m src.cli` uses `--k`, and scoring runs and `make loop-answer` always use `8`. |
+| `LOG_ANSWER_TEXT` | optional | `false` | Only `true` adds text to each HTTP request log line: `question_text`, `answer_text`, the `passages` with their text, and the answer's `citations` and `confidence`. It also adds `tool_evidence`: each look-up's argument values, and the matching account record, read again when the request ends. Capital letters and spaces around `true` don't matter. `make loop-read-logs` needs it on. Keep it off for real customer data. |
+| `PORT` | optional | `8080` | The port that the container's web server listens on. The local `uvicorn src.app:app` command uses port 8000 instead. |
+
+### Search and storage
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `VECTOR_STORE` | optional | `chroma` | Where DeployDesk keeps and searches the policy chunks: `chroma`, a local index in the `.chroma` folder, or `pgvector`, a PostgreSQL database. `make eval-live`, `make loop-answer` and `make loop-retest` always use `chroma`, whatever `.env` or your shell says. |
+| `DATABASE_URL` | for `VECTOR_STORE=pgvector`, and for ticket requests | none | The PostgreSQL connection string. DeployDesk saves each ticket request, a request to create a ticket, there until a billing specialist approves or rejects it. |
+| `EMBEDDINGS` | optional | `hash` | The search model: `hash`, the hash search model, or `local`, the bge-small search model. `make eval-live`, `make loop-answer` and `make loop-retest` always use `local`, whatever `.env` or your shell says. `python3 -m src.eval --runner product_live` refuses `hash`. The container image sets `local`, but an `EMBEDDINGS` line in the file that `docker run --env-file` passes replaces it. The copied example says `hash`, so change it to `local` for Docker. [The two search modes](#the-two-search-modes) explains the choice. |
+| `EMBEDDING_MODEL_CACHE` | optional | `.fastembed` in the repository's top folder | The folder that holds the downloaded bge-small search model. The container image uses `/app/.fastembed`. |
+
+### Scoring runs
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `EVAL_DATASET` | optional; Make only | `evals/datasets/ring1_cases.jsonl` | The question set that `make eval-live` answers: the questions, each with its answer key. For the parked self-improvement loop's before-and-after runs, use the frozen 53 eval questions, `evals/datasets/comparison_53.jsonl`, a copy of the question set that never changes. To collect answers without scores, use `evals/datasets/fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1`. |
+| `EVAL_ADJUDICATE` | optional; Make only | `0` | `1` makes `make eval-live` pass `--adjudicate`, so it saves the answers without scoring them. |
+| `LIVE_EVAL_INPUT_USD_PER_MTOK` | for `make eval-live`, `make loop-answer`, `make loop-send` and `make loop-retest` | none | The answer model's current price for a million input tokens, in dollars. |
+| `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | for `make eval-live`, `make loop-answer`, `make loop-send` and `make loop-retest` | none | The answer model's current price for a million output tokens, in dollars. |
+| `CATEGORY_NEWEST_RUN` | optional; Make only | a saved run on the author's machine, with answer review off; the `Makefile` names it | The saved run of the frozen 53 eval questions behind the newest-run column of `make category-rates`. Git doesn't keep saved runs, so on a fresh copy set it to one of yours. |
+
+### Judge model
+
+The judge model is the language model that grades saved answers. It must not be the answer model:
+if `JUDGE_PROVIDER` and `JUDGE_MODEL` both match the answer model's, the command stops. The same
+provider with another model is allowed.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `JUDGE_MODEL` | for `python3 -m src.judge`, `make loop-judge`, `make loop-retest` and the parked loop's `python3 -m improvement_loop.judge` | none | The judge model's id, sent to the provider that `JUDGE_PROVIDER` names. |
+| `JUDGE_PROVIDER` | optional | `anthropic` | How DeployDesk sends requests to the judge model: `anthropic`, or `openai` for any provider that accepts OpenAI's request format. |
+| `JUDGE_API_KEY` | optional with the `anthropic` provider; required with `openai` | none | The API key sent only to the judge model's provider. When it is blank and the provider is `anthropic`, the judge model uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
+| `JUDGE_BASE_URL` | optional | the provider's own address | The address that judge model requests go to. Set it for a provider that accepts OpenAI's request format. |
+| `JUDGE_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | none | The request field that carries the judge model's output limit, such as `max_completion_tokens`. |
+| `JUDGE_MAX_OUTPUT_TOKENS` | optional | `2000` | The most tokens that one verdict may use. |
+| `JUDGE_EXTRA_PARAMS` | optional | none | A JSON object added to each request to the judge model. It can't replace the model, the prompt or the output limit. |
+| `JUDGE_INPUT_USD_PER_MTOK` | for `python3 -m src.judge`, `make loop-judge`, `make loop-retest` and the parked loop's `python3 -m improvement_loop.judge` | none | The judge model's current price for a million input tokens, in dollars. |
+| `JUDGE_OUTPUT_USD_PER_MTOK` | for `python3 -m src.judge`, `make loop-judge`, `make loop-retest` and the parked loop's `python3 -m improvement_loop.judge` | none | The judge model's current price for a million output tokens, in dollars. |
+
+### Answer-review model
+
+The answer-review model is the second language model, used only in answer review.
+[Optional answer review](#optional-answer-review) explains that step. A wrong value in this table
+doesn't stop the question. DeployDesk skips answer review instead, and the trace, the record of
+what happened to one question, gives the reason.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `REVIEWER_MODEL` | optional; must be blank for `make loop-answer` and `make loop-retest` | blank, so answer review is off | The answer-review model's id. When it is set, each draft that passes DeployDesk's format and citation checks goes to answer review. |
+| `REVIEWER_PROVIDER` | optional | `anthropic` | How DeployDesk sends requests to the answer-review model: `anthropic`, or `openai` for any provider that accepts OpenAI's request format. |
+| `REVIEWER_API_KEY` | when `REVIEWER_MODEL` is set | none | The API key sent only to the answer-review model's provider. It never falls back to another key. |
+| `REVIEWER_BASE_URL` | optional | the provider's own address | The address that answer review requests go to. Set it for a provider that accepts OpenAI's request format. |
+| `REVIEWER_OUTPUT_TOKEN_PARAMETER` | optional; required for the `openai` provider | none | The request field that carries the answer-review model's output limit. |
+| `REVIEWER_MAX_OUTPUT_TOKENS` | optional | `2000` | The most tokens that one review reply may use. It is separate from the answer's limit. |
+| `REVIEWER_EXTRA_PARAMS` | optional | none | A JSON object added to each request to the answer-review model. It can't replace the model, the prompt or the output limit. |
+| `REVIEWER_MAX_CRITIQUE_CHARS` | optional | `4000` | How many characters of a critique DeployDesk keeps, from its start. Saved traces keep only the shortened critique. The `answer_review_completed` log record holds the cut and the original length as extra fields, which DeployDesk's own log formats don't print. It must be a whole number above zero. |
+
+### Proposer model
+
+The proposer model is the language model that suggests prompt edits in the prompt loop. Only
+`make loop-propose` calls it.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `PROPOSER_MODEL` | for `make loop-propose` | none | The proposer model's id. |
+| `PROPOSER_PROVIDER` | optional | `anthropic` | The proposer model's provider. `anthropic` is the only one that `make loop-propose` supports. |
+| `PROPOSER_API_KEY` | optional | none | The API key sent only to the proposer model's provider. When it is blank, the proposer model uses `LLM_API_KEY`, then `ANTHROPIC_API_KEY`. |
+| `PROPOSER_INPUT_USD_PER_MTOK` | for `make loop-propose` | none | The proposer model's current price for a million input tokens, in dollars. |
+| `PROPOSER_OUTPUT_USD_PER_MTOK` | for `make loop-propose` | none | The proposer model's current price for a million output tokens, in dollars. |
+
+### Reader test
+
+`make reader-test` sends a passage to a small model, to check that a newcomer can follow it. It
+needs a key and both prices, even when it only prints the cost.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `READER_TEST_MODEL` | optional | `claude-haiku-5-5` | The model that `make reader-test` sends the passage to, through Anthropic's API. |
+| `READER_TEST_API_KEY` | for `make reader-test`, unless `ANTHROPIC_API_KEY` is set | none | The API key for `make reader-test`. When it is blank, the command uses `ANTHROPIC_API_KEY`. |
+| `READER_TEST_INPUT_USD_PER_MTOK` | for `make reader-test` | none | The model's current price for a million input tokens, in dollars. |
+| `READER_TEST_OUTPUT_USD_PER_MTOK` | for `make reader-test` | none | The model's current price for a million output tokens, in dollars. |
+
+### Parked self-improvement loop
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `IMPROVEMENT_LOOP_DIR` | optional | `improvement_loop/data/loop` | The folder where `python3 -m improvement_loop.improve` keeps its records. Any other folder must be outside this repository. The loop then keeps its improvement plans in a `proposals` folder beside it. |
+
+### Counting model calls
+
+HTTP request logs and saved scoring traces record each question's model calls in `model_calls`.
+It holds three totals, `draft`, `repair` and `review`. Each total has these fields:
+
+- `application_calls`: the calls that DeployDesk made to the model.
+- `transport_attempts`: the HTTP requests sent, including the client library's retries. It is
+  `null` when a client can't count them.
+- `input_tokens` and `output_tokens`: only the usage that the provider reported.
+- `unknown_usage_calls`: the calls whose usage the provider didn't report. The token totals leave
+  them out, so read this field next to them.
+- `expanded_reply_calls`: the retries with the larger output limit, including failed ones. A
+  larger limit can add tokens and time without adding a call.
+
+An older trace has `model_calls=null`, and an older total has `expanded_reply_calls=null`. Neither
+means zero cost.
+
+By default, one question makes at most 3 draft calls and 3 repair calls. Answer review adds at
+most 2 review calls. The request deadline can stop it sooner.
+
+### When a reply is cut off
+
+When the provider cuts a reply off at the output limit, DeployDesk asks once more, with the larger
+limit in `LLM_TRUNCATION_MAX_OUTPUT_TOKENS`:
+
+- The retry is that draft's repair call. It sends the same full prompt again.
+- Each question gets at most one larger retry. Ordinary replies keep their usual limit.
+- If the larger reply is cut off too, or a later reply is cut off, DeployDesk hands the question
+  off. That means it says a billing specialist must answer it. It tells the caller that the answer
+  was too long to return in full. The recorded reason is `answer_truncated`.
+- A reply that finished but can't be used is a different case. Its reason is
+  `parse_budget_exhausted`.
+
+A model adapter is the code that sends requests to one provider. Python code that passes in its own
+adapter must set `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` above that adapter's ordinary limit. Otherwise
+DeployDesk raises `ValueError` before any search or model call starts.
 
 ## Optional answer review
 
-A second model, the answer-review model, can read a checked answer, with the question, the retrieved policy
-text and the account look-up results. It can accept the answer, ask for one revision, or ask for
-more evidence. At most two review calls run for one question. A revision uses one of the existing
-draft attempts, and another evidence search uses one of the existing look-ups. Handoffs that code
-decides don't call the answer-review model.
-
-If the answer-review model is unavailable, the checked answer still goes out. The trace records that review
-was skipped, and why; it never records a failed call as an acceptance. If the second review
-fails, DeployDesk returns the checked revision, marked as not reviewed. The request log carries
-the same result, without copying the provider's error message. If the request deadline leaves
-too little time for another model call, the trace sets `review_skipped` and
-`review_failure_reason=request_deadline_exhausted`, and counts no review call.
-[The `review` step in ARCHITECTURE](ARCHITECTURE.md#review-optional-answer-review) explains
-the trace fields for failed and skipped reviews.
-
-Answer review is off by default. With the one setup tried so far, the saved before-and-after
-comparison found too little gain for the extra calls, time and token cost.
+Answer review is an optional step. A second language model, the answer-review model, reads each
+draft that passed DeployDesk's own format and citation checks, before it goes out. It is off by
+default. With the one setup tried so far, the saved before-and-after comparison found too little
+gain for the extra calls, time and token cost.
 [The README](../README.md#what-the-numbers-taught-me) explains what that setup does and doesn't
-show. Set `REVIEWER_MODEL` and the matching reviewer key to repeat that experiment with another
-answer-review model or output limit, or to read individual critiques.
+show.
+
+**To switch it on,** set `REVIEWER_MODEL` and `REVIEWER_API_KEY`. The
+[answer-review model's settings](#answer-review-model) list the rest. You might switch it on to
+repeat that comparison with another model or output limit, or to read individual critiques. Leave it
+off for the prompt loop: `make loop-answer` and `make loop-retest` refuse to run while
+`REVIEWER_MODEL` is set.
+
+**What the answer-review model reads:** the question, the retrieved policy text, the account
+look-up results, and the draft.
+
+**What it can decide,** as the verdict in its reply:
+
+- `accept`: the draft goes out.
+- `revise`: the answer model writes the draft again, with the critique. This uses one of the 3
+  draft calls.
+- `insufficient_evidence`: DeployDesk searches again and writes a new draft. This uses one of the 3
+  search or look-up steps, and one of the 3 draft calls.
+
+**Limits:**
+
+- At most 2 review calls run for one question.
+- Only the first review can ask for a revision or more evidence. If the second review doesn't
+  accept, DeployDesk declines the question, and records the reason `review_rejected`. To decline is
+  to say it can't answer, so a billing specialist, the person who answers handed-off questions,
+  must answer instead.
+- DeployDesk also declines when the first review asks for a revision or more evidence, but no draft
+  call or search step is left.
+- Handoffs and declines that code decides never reach answer review. A handoff is DeployDesk
+  saying that a billing specialist must answer, and why.
+
+**When answer review fails:**
+
+- If the call fails, or its reply can't be used, the checked draft still goes out. The trace, the
+  record of what happened to the question, sets `review_skipped`, and gives the cause in
+  `review_failure_reason`. A failed call never counts as an acceptance.
+- If the second review fails, the trace also marks the draft `unreviewed_after_revision`.
+- If the request deadline leaves too little time for another model call, the cause is
+  `request_deadline_exhausted`. DeployDesk then counts no review call.
+- The HTTP request log carries the same fields. It never copies the provider's error message, the
+  critique or the drafts.
+
+**Where to read the critiques:** saved scoring results keep each review in the trace's `reviews`
+field. Each review holds its `verdict`, the critique in `reason`, and `cited_chunk_ids`, the
+passages that the critique names. A critique longer than `REVIEWER_MAX_CRITIQUE_CHARS` keeps only
+its start. [The `review` step in ARCHITECTURE](ARCHITECTURE.md#review-optional-answer-review)
+explains each route, and the trace fields for failed and skipped reviews.
 
 ## The two search modes
 
-`EMBEDDINGS` sets how DeployDesk turns documents into numbers for the search. These numbers are
-called embeddings.
+`EMBEDDINGS` sets how DeployDesk turns text into numbers for the search. These numbers are called
+embeddings. The search ranks chunks partly by how close their numbers are to the question's, and
+partly by the words that they share with it.
 
-- **`hash`** (default): a simple, fast stand-in. It downloads nothing, gives the same result every
+- **`hash`** (default): the hash search model. It turns each word into numbers with a hash
+  function, so it matches words, not meanings. It downloads nothing, gives the same result every
   time, and is what the automated tests use.
-- **`local`**: the bge-small search model, `BAAI/bge-small-en-v1.5`. It is small, runs on your
-  computer's processor, and matches meaning, not just shared words.
+- **`local`**: the bge-small search model, `BAAI/bge-small-en-v1.5`. It is a small open model that
+  runs on your computer's processor, and it matches meaning, not just shared words.
 
-`hash` is the default, so everything in this guide works without extra setup. You need the steps
-below only for better search, or for the real-model scoring run, which requires `local`.
+`hash` needs no setup. Some commands use `local` whatever `.env` or your shell says:
+`make eval-live`, `make loop-answer`, `make loop-retest` and `make test-pgvector`. The first three
+would download the model during a paid run, so download it first, with steps 1 to 3 below. The
+container image downloads its own copy when you build it.
 
-**Nothing extra to install.** The library that runs the search model, `fastembed`, is already a
+**Nothing extra to install.** `fastembed`, the library that runs the bge-small search model, is a
 normal dependency. So `python3 -m pip install -e ".[dev]"` installs it.
 
 **Step 1.** Set `EMBEDDINGS=local` in your `.env` file, or put it in front of each command, as
-below.
+below. The scoring command `python3 -m src.eval` doesn't read `.env` when it uses the stand-in
+answer model. That is a test replacement for the answer model, whose replies come from each
+question's answer key. So the scoring command needs `EMBEDDINGS=local` in front of it, or exported
+in your shell.
 
-**Step 2.** Load your documents again, which also downloads the model. Loading again is
-required; the note below explains why:
+**Step 2.** Load the documents again, which also downloads the model on the first run. The end of
+this section explains why you must load them again:
 
 ```bash
 # Load the documents with the bge-small search model, which downloads it on first use
 EMBEDDINGS=local python3 -m src.ingest
 ```
 
-The first run downloads `BAAI/bge-small-en-v1.5`, about 65 MB, into a `.fastembed` folder. To use
-another folder, set `EMBEDDING_MODEL_CACHE`. The load also puts the checked-in model-written
-summary before each chunk in the local index. Add `--no-chunk-summaries` when you need only the
-original policy text.
+It prints `Ingested <n> chunks into chroma.` The first run downloads `BAAI/bge-small-en-v1.5`,
+about 65 MB, into a `.fastembed` folder. To use another folder, set `EMBEDDING_MODEL_CACHE`. In
+this mode, the load also puts a checked-in summary line before each chunk, as
+[Using one-line chunk summaries](#using-one-line-chunk-summaries) explains. Add
+`--no-chunk-summaries` when you need only the original policy text.
 
 **Step 3.** Check that the model arrived:
 
@@ -157,85 +343,69 @@ original policy text.
 du -sh .fastembed
 ```
 
-A size in the tens of megabytes means that you're set. After this, search runs offline. A command
-that calls the answer model still needs the internet.
+A size in the tens of megabytes means that you're set. From then on, search works without the
+internet. A command that calls the answer model still needs it.
 
-**Step 4.** Use it. If you didn't put `EMBEDDINGS=local` in `.env`, put it in front of each
-command:
+**Step 4.** Use it. `python3 -m src.cli` reads `.env`, so it needs the prefix only if neither
+`.env` nor your shell sets `EMBEDDINGS=local`. The scoring command needs the prefix unless your
+shell exports `EMBEDDINGS=local`; a line in `.env` isn't enough. Without either, it loads the index
+again in hash mode and scores that, with no warning:
 
 ```bash
-# Ask a question with the bge-small search model
-EMBEDDINGS=local python3 -m src.cli "Can I get a refund after 40 days on a renewal?"
+# Ask a question with the bge-small search model; --baseline answers without a language model
+EMBEDDINGS=local python3 -m src.cli "Can I get a refund after 40 days on a renewal?" --baseline
 # Score DeployDesk with the bge-small search model and the stand-in answer model
 EMBEDDINGS=local python3 -m src.eval --runner product_mock
 ```
 
+Without `--baseline`, the answer model writes the answer. That needs an API key, and costs money.
+
 Two things to know:
 
-- Loading documents is the only step allowed to download the model. If the model is missing when
-  you just ask questions, you get a clear error. You never get a surprise download in the middle
-  of a request.
+- Loading documents is the only step allowed to download the model. `python3 -m src.ingest` loads
+  them, and so do the scoring commands before they score. If the model is missing when you only ask
+  a question, you get a clear error that starts `Could not load model BAAI/bge-small-en-v1.5`. You
+  never get a surprise download in the middle of a request.
 - Switching between `hash` and `local` means loading the documents again. The two modes make
   numbers of different shapes, and the stored index remembers which shape it holds. A mismatch
-  stops with a clear error, instead of quietly returning bad results.
+  stops with an `embedding dimension mismatch` error, instead of quietly returning bad results.
 
 More on this choice: [ADR-0008](adr/0008-local-embedding-model.md).
 
 ## Using one-line chunk summaries
 
-By default, Chroma and PostgreSQL loads with `EMBEDDINGS=local` put the checked line from
-`data/chunk-summaries.jsonl` before each policy chunk. Loads in `hash` mode stay plain, unless a
-person passes a summary file. The checked-in file says `claude-haiku-4-5-20251001` wrote these lines. Its first record is the source of truth for the exact model and the UTC date.
+A chunk summary is one line, written by a language model, that says what one policy chunk covers.
+A load puts each line before its chunk's text. Both parts of the search then read it: the search
+model's meaning match, and the ranking by the question's words. Which loads use the lines:
+
+- With `EMBEDDINGS=local`, Chroma and PostgreSQL loads put the checked line from
+  `data/chunk-summaries.jsonl` before each policy chunk, unless you pass `--no-chunk-summaries`.
+- With `EMBEDDINGS=hash`, loads stay plain, unless you pass a summary file with
+  `--chunk-summaries <path>`.
+
+The checked-in file says `claude-haiku-4-5-20251001` wrote these lines.
+Its first record is the source of truth for the exact model and the UTC date.
 [ADR-0019](adr/0019-chunk-summary-retrieval.md) records the decision to adopt the summaries.
 [ADR-0020](adr/0020-postgresql-summary-load-record.md) records how PostgreSQL saves the matching
 load details. The measured evidence stays under `evals/reports/` and `evals/rag-optimization/`.
 
-That measured evidence doesn't prove that summaries improve every set of documents. It covers one small,
-made-up set of documents, one search model, and summaries that one model wrote on one day.
-Different summary lines can rank chunks differently. Writing new lines calls a paid model.
-Loading and scoring the checked-in lines makes no paid call to a language model.
+That measured evidence doesn't prove that summaries improve every set of documents. It covers one
+small, made-up set of documents, one search model, and summaries that one model wrote on one day.
+Different summary lines can rank chunks differently.
 
-**You need:** Python 3.12 or newer, `pip`, and the bge-small search model, to load and score the
-checked-in lines. Loading or scoring them needs no model provider's API key, and no Docker or
-database. Install the project and download the search model with steps 1 to 3 of test option 4
-above. Writing new lines is separate: steps 1 to 3 below also need a model id and an API key from
-a supported provider.
+What costs money:
 
-**Step 1.** Set `DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY`, in `.env` or in your shell. The writer
-uses the same settings as a live answer. It saves only the model name, never the key.
+- Loading and scoring the checked-in lines makes no paid call to a language model.
+- Writing new lines calls a paid model, once for each chunk.
 
-**Step 2.** Before you approve the paid calls, count them:
+### Load and score the checked-in lines
 
-```bash
-# Count the paid calls needed, without calling any model
-python3 -m src.summarize_chunks --count
-```
+**You need:** Python 3.12 or newer, `pip`, and the bge-small search model. Install the project and
+download the search model with steps 1 to 3 of
+[test option 4](running.md#test-option-4--quality-scores-with-a-real-model). Loading or scoring
+them needs no model provider's API key. It needs Docker and a database only if you use PostgreSQL.
 
-Normally, the command makes one call per current chunk. Each call gets the whole source document,
-plus the chunk. A cut-off reply gets one retry at `LLM_TRUNCATION_MAX_OUTPUT_TOKENS`, which must
-be larger than the adapter's ordinary output limit. The count command prints both the normal
-count and the most with retries. It reads no keys and calls no model.
-
-**Step 3. This command costs money, so a person must choose to run it.** Write the lines:
-
-```bash
-# Write a summary line for every chunk; this costs money
-python3 -m src.summarize_chunks --confirm-paid-api
-```
-
-Without `--confirm-paid-api`, the command stops before it reads the key or creates a model
-client. It writes `data/chunk-summaries.jsonl`. The first record names the model, the UTC date,
-and a SHA-256 of all the document names and text given to the writer. Each later record holds one
-document id, one chunk id, one summary line, and a SHA-256 of the chunk text that it describes.
-
-After each successful call, the command saves a `.partial` file next to the output. If a later
-call fails, run the same command again. It checks the model and the hash of all the documents,
-before it skips the calls already done. Editing even a paragraph without a summary stops the
-restart. The writer replaces the final JSONL file only when every chunk has a summary. If the larger
-retry is also cut off or fails, the run stops, and keeps the finished chunks in the `.partial`
-file. It never saves a partial reply as a finished summary.
-
-**Step 4.** Load the adopted lines into either store:
+**Step 1.** Load the documents with the adopted lines, then score the index that you loaded:
 
 ```bash
 # Load the documents with the adopted summary lines
@@ -254,16 +424,32 @@ EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=<your-postgres-url> python3 
 ```
 
 For a local PostgreSQL database, start the `db` Compose service, as in
-[the PostgreSQL run steps](running.md#2b-with-postgres-the-same-setup-the-cloud-version-uses). Then use
-`postgresql://deploydesk:deploydesk@localhost:5432/deploydesk` in place of `<your-postgres-url>`.
+[the PostgreSQL run steps](running.md#2b-with-postgres-the-same-setup-the-cloud-version-uses).
+Then use `postgresql://deploydesk:deploydesk@localhost:5432/deploydesk` in place of
+`<your-postgres-url>`.
 
-Loading checks that the file covers every current chunk once, and that every text hash still
-matches. A valid line goes before its chunk, for both the meaning search and the word ranking.
-The load record and the report name the file and its SHA-256. The scoring option scores the store
-already on disk. It first checks that the store's saved search mode and model match the current
-settings. A missing or different load record stops it before any search.
+**Success:** the load prints `Ingested <n> chunks into chroma`, or `into pgvector` for
+PostgreSQL. The scoring prints a table of scores. Then `Report:` and `Results:` name the files that
+it saved. [Reading the scores](#reading-the-scores) explains the table.
 
-**Step 5.** When you need the old input for a comparison, load plain chunks:
+What the load checks, before it writes anything:
+
+- The file has one line for each current chunk, and no line for any other chunk.
+- Each line's SHA-256 of the chunk text still matches the chunk. A line written for older text
+  stops the load.
+
+Each finished load also saves a load record: the load's name, any summary file and its SHA-256, the
+search model, and the time. Chroma keeps the record next to the index. PostgreSQL keeps it as one
+row in its database.
+
+`--use-loaded-index` scores the store already on disk, without loading it again. Before any search,
+it checks the load record. The store, the search mode and the search model must match the scoring
+command's own settings, from your shell or in front of it. A missing or different record stops
+it. The report names the summary file and its SHA-256.
+
+### Compare with plain chunks or another summary file
+
+Load each input in turn, and score it after each load. To load plain chunks, without summary lines:
 
 ```bash
 # Load the documents without summary lines
@@ -277,123 +463,343 @@ To test another complete summary file instead, use:
 EMBEDDINGS=local python3 -m src.ingest --chunk-summaries <path>
 ```
 
-With `EMBEDDINGS=local`, both Chroma and PostgreSQL use the adopted summary file unless you pass
-`--no-chunk-summaries`. In hash mode, leaving out the summary option keeps chunks plain. You can
-pass `--chunk-summaries <path>` to either store, for a separate comparison. Each finished load
-records the load's name, any summary file and its SHA-256, the search model, and the time. Chroma
-keeps its record next to the index. PostgreSQL keeps one row in its database. `--use-loaded-index`
-checks either record before it scores the store.
+`--chunk-summaries <path>` works with either store, and in either search mode. After each load,
+score with the same settings in front of the command as the load had, such as
+`EMBEDDINGS=local python3 -m src.eval --use-loaded-index --report`. The scoring command doesn't
+read `.env`. Then open the two Markdown reports under `evals/reports/`, named with the UTC time.
+Compare these parts of them:
 
-**Step 6.** For another comparison, load each input in turn. After each load, run
-`python3 -m src.eval --use-loaded-index --report`. Open the two Markdown files under
-`evals/reports/` named with the UTC time. Compare each question's mean rank of the
-wanted chunk; lower is better.
+- **Per-case mean rank:** each question's mean rank of its wanted chunks, averaged over the
+  questions. A wanted chunk is one that the question's answer key names. Lower is better.
+- **Per-case rank movement:** the later report counts the questions that improved, stayed level or
+  got worse, and names the largest move each way. It needs the earlier report's matching JSONL
+  file in `evals/results/`.
+- **Answer-window edge:** wanted chunks in the last two places that the answer model sees, or
+  outside them.
+- **`esc precision`:** the share of a runner's handoffs that the answer key calls for. A runner is
+  one way of answering, such as `product_mock`. A handoff is DeployDesk saying that a billing
+  specialist must answer. Check that it doesn't change for either runner.
 
-If the earlier report's matching JSONL file is there, the later report also counts the questions
-that got better, stayed level or got worse. It names the largest move each way. It also lists
-wanted chunks in the last two answer places, or outside the answer window. Check that neither
-runner's handoff precision, the share of its handoffs that the answer key calls for, changes. The matching JSONL files under `evals/results/` keep each question's
-ranks, and the exact retrieved text that the answer model saw. The judge model and the label
-worksheet use that saved text, including summary lines. Git ignores those result files.
+The matching JSONL files under `evals/results/` keep each question's ranks, and the exact retrieved
+text that the answer model saw, summary lines included. That saved text is what the judge model,
+the language model that grades saved answers, reads. The label worksheet shows its cited passages,
+for a person who writes their own grades in the label file. Git ignores those result files.
+
+### Write new summary lines
+
+**This calls a paid model, so a person must choose to run it.**
+
+**You need:** everything that the part above needs, and a model id and an API key from a
+supported provider.
+
+**Step 1.** Set `DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY`, in `.env` or in your shell. The writer
+uses the same settings as a live answer. It saves only the model name, never the key.
+
+**Step 2.** Before you approve the paid calls, count them:
+
+```bash
+# Count the paid calls needed, without calling any model
+python3 -m src.summarize_chunks --count
+```
+
+It prints `Model calls: <n>. Documents: <n>.`, then `Maximum model calls with cut-off retries: <n>.`
+It needs no key, and calls no model. What the counts mean:
+
+- Normally, the writer makes one call per current chunk. Each call gets the whole source document,
+  plus the chunk.
+- A cut-off reply gets one retry, with the larger output limit `LLM_TRUNCATION_MAX_OUTPUT_TOKENS`.
+  That limit must be larger than the ordinary one.
+
+**Step 3. This command costs money, so a person must choose to run it.** Write the lines:
+
+```bash
+# Write a summary line for every chunk; this costs money
+python3 -m src.summarize_chunks --confirm-paid-api
+```
+
+Without `--confirm-paid-api`, the command stops before it reads the key or creates a model client.
+It prints `paid chunk-summary generation requires --confirm-paid-api`.
+
+**Success:** it prints `Wrote chunk summaries to <path>.`, and the path is
+`data/chunk-summaries.jsonl`. The file holds these records:
+
+- The first record names the model, the UTC date, and a SHA-256 of every document name and text
+  given to the writer.
+- Each later record holds one document id, one chunk id, one summary line, and a SHA-256 of the
+  chunk text that it describes.
+
+**If a call fails:** after each successful call, the command saves a `.partial` file next to the
+output. Run the same command again, and it carries on:
+
+- It first checks the model, and the hash of all the documents. Then it skips the calls already
+  done.
+- Editing any document stops the restart, even a part whose chunk has no summary yet. The message
+  says to move or delete the `.partial` file, then start a new paid batch.
+- If the larger retry is also cut off or fails, the run stops, and keeps the finished chunks in the
+  `.partial` file. It never saves a partial reply as a finished summary.
+- The writer replaces the final JSONL file only when every chunk has a summary.
+
+**Step 4.** Load and score the new lines, as in
+[Load and score the checked-in lines](#load-and-score-the-checked-in-lines).
 
 ---
 
 # What the commands do
 
-A quick reference for the main commands in this guide.
+One row for each command, grouped by task, in the order you're likely to meet them. Run each one
+from the repository's top folder, in the project's Python environment. The **Costs money?** column
+says whether a command can call a paid model:
 
-| Command | What it does |
-| --- | --- |
-| `python3 -m src.review_sheet --results <path> [--output <html>] [--judge <path>] [--decisions <path>]` | Makes a self-contained offline review sheet from saved answers. Your judgments export to a separate JSONL file, checked by hash, that no scorer reads. Calls no model. |
-| `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one line per current chunk. Calls no model. |
-| `python3 -m src.summarize_chunks --confirm-paid-api` | A paid command, run only by a person, that writes the checked chunk-summary file. |
-| `python3 -m src.ingest` | Deletes and refills the search store. Chroma and PostgreSQL with `EMBEDDINGS=local` use the adopted summary file by default; hash mode stays plain. Add `--no-chunk-summaries` for plain chunks, or `--chunk-summaries <path>` for another complete file. |
-| `python3 -m src.governance` | Creates or updates the database tables for ticket requests and their history. Run it before you use approvals. Safe to run again. |
-| `make mcp` | Starts the local MCP server, over standard input and output. The MCP client sends its messages on standard input. |
-| `make lock` | Refreshes the Python dependency lock file after a dependency change. |
-| `make lock-check` | Fails when `uv.lock` no longer matches `pyproject.toml`. |
-| `make test-mcp` | Checks the MCP tool list, the tool calls, their failure reasons, and a real launch, without opening a network port. |
-| `uvicorn src.app:app --reload` | Starts the HTTP server on port 8000 |
-| `python3 -m src.cli "<question>"` | Asks one question, and prints the answer, the citations and the trace |
-| `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved ticket request, and runs its action once |
-| `python3 -m src.cli --reject <id> --actor <name>` | Rejects a saved ticket request. Its action never runs. |
-| `python3 -m src.eval --runner product_mock` | Scores DeployDesk on every question in `evals/datasets/ring1_cases.jsonl`, with a stand-in answer model |
-| `python3 -m src.eval --report` | Scores DeployDesk and the offline fallback on every question. Saves a Markdown report named with the UTC time, and a JSONL record per question in `evals/results/` |
-| `python3 -m src.eval --use-loaded-index --report` | Checks and scores the index already on disk, and reports its load file and hash, without replacing the index first. |
-| `python3 -m improvement_loop.diagnose --results <path> --judge <path> --runner <name> --report` | Sorts saved scoring failures into classes, from the trace, the code checks and the saved judge model verdicts. Calls no model. Use `--runner` only for a result file with more than one runner. |
-| `python3 -m improvement_loop.improve scan --results <path> --judge <path>` | Writes one YAML worksheet and diagnosis rows from saved scoring and judge model results. Calls no model. |
-| `python3 -m improvement_loop.improve decide` | Reads one finished YAML worksheet, and records dated recommendation decisions. |
-| `python3 -m improvement_loop.improve plan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a planner's plan, in words only, for an approved recommendation. Then records its planned event. |
-| `python3 -m improvement_loop.improve approve-plan --case <case-id> --decision approved\|rejected [--comment "<text>"]` | Records a person's approval or rejection of the latest plan. A rejection needs a comment. |
-| `python3 -m improvement_loop.improve brief --case <case-id>` | From a clean `master`, creates and switches to `fix/<case-id>`. Then writes the approved prompt and the saved failure for the implementer. |
-| `python3 -m improvement_loop.improve ingest --case <case-id>` | Checks the returned branch diff, and saves its patch and check result as an implemented event. Doesn't commit or merge it. |
-| `python3 -m improvement_loop.improve measure --case <case-id> --before <path> --after <path>` | Compares two saved full comparison runs. Records all six before-and-after rates and the changed cases, and prints the free regression result. |
-| `python3 -m improvement_loop.improve replan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a new plan from the planner, after a person sends a measured case back. |
-| `python3 -m improvement_loop.improve close --case <case-id> --reviewer-answer-requirement "<sentence>" [--after-judge <path>]` | Adds a code-check case to the regression file. Or finishes an answer-meaning case, after the paid judge model confirms the required sentence and both support verdicts. |
-| `python3 -m improvement_loop.improve next` | Lists every open case, who must act, and the next command. |
-| `python3 -m improvement_loop.improve regression` | Runs the closed regression cases with the free stand-in answerer, which uses the answer key. Fails when any case fails. |
-| `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. |
-| `make loop-check` | Lists the prompt loop's settings, and fails when a required one is missing. Calls no model. |
-| `make loop-split SEED=<number>` | Splits the new questions into the prompt loop's working and held-out sets, once. Refuses when they exist. Calls no model. |
-| `make loop-answer` | Prints the cost of answering `loop_working` 3 times. With `CONFIRM=1`, answers it with the paid answer model. `SET` and `REPEAT` change the set and the count. |
-| `make loop-read-logs SOURCE=docker` | Turns the request log lines of the Docker container `deploydesk` into saved answers. `SOURCE=cloudrun SINCE=<date>` reads Cloud Run instead, a path no test has run against real Cloud Logging yet. Calls no model. |
-| `make loop-send SOURCE=docker` | Prints the cost of sending `loop_working` to the Docker container. With `CONFIRM=1`, sends each question and keeps a receipt. `SOURCE=cloudrun` sends to Cloud Run instead, a path no test has run against a real service yet. |
-| `make loop-history` | Lists the changes to DeployDesk's prompt files, newest first, from `prompt_loop/data/history.jsonl`. Changes nothing. |
-| `make loop-record-edit FILE=<file> REASON="<why>"` | Records a hand edit to one of DeployDesk's prompt files in the history, and rewrites the prompt snapshots. |
-| `make loop-revert CHANGE=<id> REASON="<why>"` | Writes back the old text of an accepted change or a recorded hand edit, records it, and rewrites the prompt snapshots. |
-| `make loop-deployed REVISION=<name>` | Records your commit at `HEAD`, the Cloud Run revision name you give, and the changes accepted since the last deploy row. Refuses while a prompt file or the history file has uncommitted changes. |
-| `make loop-judge` | Prints the cost of grading the newest saved answers. With `CONFIRM=1`, the judge model grades each answer, and the command saves the verdicts. |
-| `make loop-group` | Groups the failures in the newest verdicts file by kind and topic, and saves the groups beside it. Leaves out held-out questions, answers from older prompts or another answer model, and handoffs that code made. Calls no model. |
-| `make loop-review` | Starts the review pages on `127.0.0.1`, with a new token in the address, and opens one in your browser. Opens page 1, or page 2 once `make loop-propose` has recorded an outcome. Groups the newest verdicts file first if needed. Saves each choice in the history file. Calls no model. |
-| `make loop-propose` | Prints the cost of asking the proposer model for prompt edits. With `CONFIRM=1`, sends each group with a failure marked real and no usable reply yet, and records each checked prompt edit in the history file. |
-| `make loop-retest` | Prints the cost of retesting the next approved prompt edit. With `CONFIRM=1`, answers its target questions and the 6 held-out questions without and with the prompt edit, for the judge model to grade. Answers the frozen 53 eval questions too, for code checks to score. Applies the rule, and records the result in the history file. Refuses while `git status` shows a change. |
-| `make loop-result` | Starts page 3 on `127.0.0.1`, for the retest waiting for a decision. Saves accept, reject or keep in the history file; reject and keep put the old text back. Calls no model. |
-| `make loop-next` | Prints where the prompt loop stands and the next command. Calls no model and changes nothing. |
-| `make check` | Lock-file check, lint, type checks and diagrams. Runs the tests for DeployDesk and the prompt loop, including figures and links, with the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. |
-| `make secrets-scan` | Uses gitleaks to check every commit on the local branches and tags. GitHub Actions runs it on every push and pull request. |
-| `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. |
-| `make review-scan` | Prints unused code, similar code, unrun code lines, sentences over 25 words, and likely passives. A person decides which suggestions need changes. |
-| `make reader-test TEST=<folder>` | Prints the cost of sending `passage.md` and `questions.md` from `dev/reader-tests/<folder>/` to a small model. With `CONFIRM=1`, sends them and saves the reply as `reply.md`. Costs money only with `CONFIRM=1`. |
-| `make record-prompts` | Rewrites `tests/prompt_snapshots.jsonl`, the saved prompt text, for review, after a prompt change that you intend. |
-| `make diagrams` | Checks the Mermaid diagrams in tracked Markdown and `.mmd` files. |
-| `make improvement-check` | Parked: CI no longer runs it, and no test keeps it passing. The self-improvement loop's own check: lint, type checks, one run of the loop's tests with at least 99% source coverage, and the closed regression cases |
-| `make test-pgvector` | Integration tests against a real Postgres container |
-| `make eval-live` | Scores question sets that have an answer key, with a real model. Or, with `EVAL_ADJUDICATE=1`, collects answers without scores for `fresh_adjudication.jsonl`. Saves the Markdown report and the per-question JSONL evidence. Costs money; only a person runs it. |
+- **no:** it calls no paid model.
+- **yes:** it makes paid model calls, so only a person runs it.
+- **only with `CONFIRM=1`:** without it, the command prints the cost and stops. With it, the
+  command makes the paid calls, so only a person adds it.
+
+Two commands that use settings don't read `.env`: `python3 -m src.eval` without a real answer
+model, and `make mcp`. Their rows say so, and [Settings reference](#settings-reference) explains
+it.
+
+### Load the documents and ask questions
+
+| Command | What it does | Costs money? |
+| --- | --- | --- |
+| `python3 -m src.ingest` | Deletes and refills the search store. With `EMBEDDINGS=local`, Chroma and PostgreSQL loads use the adopted summary file; hash mode stays plain. Add `--no-chunk-summaries` for plain chunks, or `--chunk-summaries <path>` for another complete file. Prints `Ingested <n> chunks into <store>.` | no |
+| `python3 -m src.cli "<question>"` | Asks one question, and prints the answer, the citations and the trace. The trace records what happened, such as the chunks found and the look-ups made. The answer model drafts the answer. | yes |
+| `python3 -m src.cli "<question>" --baseline` | Asks one question, and the offline fallback answers it: it copies the closest sentences from the documents. | no |
+| `uvicorn src.app:app --reload` | Starts the web service on port 8000. It restarts by itself when a source file changes. Each question to `/query` that reaches the answer model costs money. | yes |
+| `make mcp` | Starts the local MCP server, over standard input and output. The MCP client sends its messages on standard input. It doesn't read `.env`, so the MCP client must pass any setting the server needs, such as `DATABASE_URL`. | no |
+
+### Ticket requests
+
+A ticket request is a request to create a ticket. DeployDesk saves it until a billing specialist,
+the person who answers handed-off questions, approves or rejects it.
+
+| Command | What it does | Costs money? |
+| --- | --- | --- |
+| `python3 -m src.governance` | Creates or updates the PostgreSQL tables for ticket requests and their history. Run it before you use approvals. Safe to run again. Prints `Governance schema is ready.` `make migrate-governance` runs the same command. | no |
+| `python3 -m src.cli --approve <id> --actor <name>` | Approves a saved ticket request, and runs its action once. Approving it again runs nothing more. Needs `DATABASE_URL`. | no |
+| `python3 -m src.cli --reject <id> --actor <name>` | Rejects a saved ticket request. Its action never runs. Needs `DATABASE_URL`. | no |
+
+### Scores, grades and labels
+
+| Command | What it does | Costs money? |
+| --- | --- | --- |
+| `python3 -m src.eval --runner product_mock` | Loads the documents again, then scores DeployDesk on every question in `evals/datasets/ring1_cases.jsonl`, and prints a table. It uses the stand-in answer model, whose replies come from each question's answer key. Saves no report. Reads only your shell's settings, not `.env`. | no |
+| `python3 -m src.eval --report` | Loads the documents again, then scores DeployDesk and the offline fallback on every question. Saves a Markdown report in `evals/reports/`, named with the UTC time, and a JSONL record per question in `evals/results/`. Reads only your shell's settings, not `.env`. | no |
+| `python3 -m src.eval --use-loaded-index --report` | Checks and scores the index already on disk, without loading it again. The report names its summary file and hash. Reads only your shell's settings, not `.env`. | no |
+| `make eval-live` | Scores a question set that has answer keys, with a real answer model. Saves the Markdown report and the per-question JSONL file. With `EVAL_ADJUDICATE=1` and `EVAL_DATASET=evals/datasets/fresh_adjudication.jsonl`, it saves the answers without scores, in `evals/results/`. | yes |
+| `python3 -m src.judge --results <path> --fixtures-dir data/fixtures` | The judge model, a language model, grades the saved answers in a live results file. Writes `evals/reports/YYYY-MM-DD-judge.md`, and the verdicts file `evals/results/YYYY-MM-DD-judge.jsonl`. A second run on the same day writes `YYYY-MM-DD-judge-2.md`, and replaces the verdicts file. | yes |
+| `python3 -m src.validate sample --results <path> --seed <number>` | Picks the saved answers that a person labels, and writes blank label files and a worksheet. `--judge <path>` adds the questions where the code checks and the judge model disagree. | no |
+| `python3 -m src.validate report --judge <path> --labels <path>` | Compares the finished labels with the judge model's verdicts, and writes the rates into the judge model's report. Add `--refresh-judge-hash` after a new judge model run. | no |
+| `python3 -m src.review_sheet --results <path> [--output <html>] [--judge <path>] [--decisions <path>]` | Makes a self-contained offline review sheet from saved answers, by default `evals/results/review-sheet.html`. It never overwrites a sheet. Your judgments export to a separate JSONL file, checked by hash, that no scorer reads. | no |
+| `make category-import CHOICES=<path>` | Checks a person's category choices for every question, then replaces the tags file. Prints `Category tags:` and the file's path. | no |
+| `make category-rates` | Prints failures and defects per question category, from saved runs and decision files. Writes no file. `CATEGORY_NEWEST_RUN` picks the run for the newest-run column. | no |
+| `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one summary line per current chunk. | no |
+| `python3 -m src.summarize_chunks --confirm-paid-api` | Writes the checked chunk-summary file, `data/chunk-summaries.jsonl`. | yes |
+
+### The prompt loop
+
+The rows follow the order of [the prompt loop guide](prompt-loop.md), which explains these terms:
+
+- A prompt edit is one exact change to one of DeployDesk's prompt files. The proposer model, a
+  language model, suggests it.
+- The held-out questions are the 6 kept out of the failures that the proposer model sees.
+- The frozen 53 eval questions, in `comparison_53.jsonl`, are a copy of the question set that never
+  changes.
+- The history file, `prompt_loop/data/history.jsonl`, records every change to DeployDesk's prompt
+  files, one row per step.
+
+| Command | What it does | Costs money? |
+| --- | --- | --- |
+| `make loop-check` | Lists the prompt loop's settings, and fails when a required one is missing. | no |
+| `make loop-next` | Prints where the prompt loop stands, and the next command. Changes nothing. | no |
+| `make loop-split SEED=<number>` | Splits the new questions in `fresh_adjudication.jsonl` into the prompt loop's working and held-out sets, once. Refuses when they exist. | no |
+| `make loop-answer` | Answers the working set, `loop_working`, 3 times with the answer model. `SET` and `REPEAT` change the set and the count. Refuses while `REVIEWER_MODEL` is set. | only with `CONFIRM=1` |
+| `make loop-send SOURCE=docker` | Sends each question of `loop_working` to the Docker container, and keeps a receipt. `SOURCE=cloudrun` sends to Cloud Run instead, a path no test has run against a real service yet. `PROJECT`, `SERVICE` and `REGION` name the Cloud Run service; their defaults are `deploydesk`, `deploydesk` and `europe-central2`. | only with `CONFIRM=1` |
+| `make loop-read-logs SOURCE=docker` | Turns the request log lines of the Docker container `deploydesk` into saved answers; `CONTAINER` names another container. The service needs `LOG_ANSWER_TEXT=true`. `SOURCE=cloudrun SINCE=<YYYY-MM-DD>` reads Cloud Run instead, a path no test has run against real Cloud Logging yet. `PROJECT` and `SERVICE` name the service, both `deploydesk` by default. | no |
+| `make loop-judge` | The judge model grades the newest saved answers, and the command saves the verdicts. | only with `CONFIRM=1` |
+| `make loop-group` | Groups the failures in the newest verdicts file by kind and topic, and saves the groups beside it. Leaves out held-out questions, answers from older prompts or another answer model, and handoffs that code made. | no |
+| `make loop-review` | Starts the review pages on `127.0.0.1`, with a new token in the address, and opens one in your browser. Opens page 1, or page 2 once `make loop-propose` has recorded an outcome. Groups the newest verdicts file first if needed. Saves each choice in the history file. | no |
+| `make loop-propose` | Asks the proposer model for prompt edits: it sends each group with a failure marked real and no usable reply yet. Records each checked prompt edit in the history file. | only with `CONFIRM=1` |
+| `make loop-retest` | Retests the next approved prompt edit. Answers its target questions and the 6 held-out questions 3 times each, without and with the prompt edit, for the judge model to grade. Answers the frozen 53 eval questions too, for code checks to score, unless it can reuse a saved run without the prompt edit. Runs `make check`, applies the retest's rules, and records the result in the history file. Refuses while `git status` shows a change. | only with `CONFIRM=1` |
+| `make loop-result` | Starts page 3 on `127.0.0.1`, for the retest waiting for a decision. Saves accept, reject or keep in the history file. Reject and keep put the old text back. | no |
+| `make loop-history` | Lists the changes to DeployDesk's prompt files, newest first, from `prompt_loop/data/history.jsonl`. Changes nothing. | no |
+| `make loop-record-edit FILE=<file> REASON="<why>"` | Records a hand edit to one of DeployDesk's prompt files in the history file, and rewrites the prompt snapshots. | no |
+| `make loop-revert CHANGE=<id> REASON="<why>"` | Writes back the old text of an accepted change or a recorded hand edit, records it, and rewrites the prompt snapshots. | no |
+| `make loop-deployed REVISION=<name>` | Records your commit at `HEAD`, the Cloud Run revision name you give, and the changes accepted since the last deploy row. Refuses while a prompt file or the history file has uncommitted changes. | no |
+
+### Checks and repository tools
+
+| Command | What it does | Costs money? |
+| --- | --- | --- |
+| `make check` | The standard check: the lock-file check, lint, type checks, the tests and the diagrams, in that order. The tests cover DeployDesk and the prompt loop, including the figure list and the links. They must run enough of that code to pass the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. CI runs it on every push and pull request. | no |
+| `make test` | Runs the tests of DeployDesk and the prompt loop, without the coverage floor. | no |
+| `make lint` | Checks the code style, with ruff. | no |
+| `make typecheck` | Checks the types in `src/`, `prompt_loop/` and the review tools, with mypy. | no |
+| `make lock-check` | Fails when `uv.lock` no longer matches `pyproject.toml`. | no |
+| `make lock` | Refreshes `uv.lock`, the Python dependency lock file, after a dependency change. | no |
+| `make diagrams` | Checks the Mermaid diagrams in `README.md`, the Markdown files under `docs/`, and tracked `.mmd` files. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`. | no |
+| `make record-prompts` | Rewrites `tests/prompt_snapshots.jsonl`, the saved prompt text, for review, after a prompt change that you intend. | no |
+| `make test-mcp` | Checks the MCP tool list, the tool calls, their failure reasons, and a real launch, without opening a network port. | no |
+| `make test-pgvector` | Needs Docker running. Starts a separate Postgres container, and runs the tests that need a real database. Then it loads the documents with the bge-small search model, and scores every question with the stand-in answer model. Writes its report under `/tmp/deploydesk-pgvector-reports/`; `PGVECTOR_REPORT_DIR=<folder>` picks another. `make stop-pgvector` removes its container afterwards. | no |
+| `make stop-pgvector` | Stops and removes the test database container that `make test-pgvector` started. | no |
+| `make review-scan` | Prints sentences over 25 words, likely passives, unused code, similar code, and code lines that the tests didn't run. A person decides which suggestions need changes. | no |
+| `python3 -m dev.review_tools.figures --draft` | Prints a new draft of the figure list, `dev/review_tools/figures.tsv`, with reviewed sources carried over. `--check` checks the saved list instead. | no |
+| `make secrets-scan` | Uses gitleaks to check every commit that a branch or tag in your copy reaches. CI runs it on every push and pull request. | no |
+| `make history-scan` | Lists committed `.env*` and `*.log` paths, stored files over 1 MB, and `evals/results/` paths. Then runs the secret scan. | no |
+| `make reader-test TEST=<folder>` | Sends `passage.md` and `questions.md` from `dev/reader-tests/<folder>/` to a small model, and saves its reply as `reply.md`. | only with `CONFIRM=1` |
+
+### The parked self-improvement loop
+
+CI doesn't run these commands, and no test keeps them working.
+[The self-improvement loop guide](improvement-loop.md) has their steps.
+
+| Command | What it does | Costs money? |
+| --- | --- | --- |
+| `make improvement-check` | The self-improvement loop's own check: lint, type checks, one run of the loop's tests with at least 99% source coverage, and the closed regression cases. | no |
+| `make improvement-test` | Runs the loop's tests and its closed regression cases, without the coverage floor. | no |
+| `python3 -m improvement_loop.diagnose --results <path> --judge <path> --runner <name> --report` | Sorts saved scoring failures into classes, from the trace, the code checks and the saved judge model verdicts. Use `--runner` only for a result file with more than one runner. | no |
+| `python3 -m improvement_loop.improve scan --results <path> --judge <path>` | Writes one YAML worksheet and diagnosis rows from saved scoring and judge model results. | no |
+| `python3 -m improvement_loop.improve decide` | Reads one finished YAML worksheet, and records dated recommendation decisions. | no |
+| `python3 -m improvement_loop.improve plan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a planner's improvement plan, in words only, for an approved recommendation. Then records its planned event. | no |
+| `python3 -m improvement_loop.improve approve-plan --case <case-id> --decision approved\|rejected [--comment "<text>"]` | Records a person's approval or rejection of the latest improvement plan. A rejection needs a comment. | no |
+| `python3 -m improvement_loop.improve brief --case <case-id>` | From a clean `master`, creates and switches to `fix/<case-id>`. Then writes the approved prompt and the saved failure for the implementer. | no |
+| `python3 -m improvement_loop.improve ingest --case <case-id>` | Checks the returned branch diff, and saves its patch and check result as an implemented event. Doesn't commit or merge it. | no |
+| `python3 -m improvement_loop.improve measure --case <case-id> --before <path> --after <path>` | Compares two saved full comparison runs. Records all six before-and-after rates and the changed cases, and prints the free regression result. | no |
+| `python3 -m improvement_loop.improve replan --case <case-id> --kind <kind> --proposed-change "<text>" --implementer-prompt "<text>" --expected-metric <name> --expected-effect increase\|decrease` | Saves a new improvement plan from the planner, after a person sends a measured case back. | no |
+| `python3 -m improvement_loop.judge --results <path> --judge-results-json <path>` | The judge model grades the paid answer to a pending regression case: its usual verdicts, and whether the answer meets the required sentence. Writes one result per case to the `--judge-results-json` path, for `improve close --after-judge`. | yes |
+| `python3 -m improvement_loop.improve close --case <case-id> --reviewer-answer-requirement "<sentence>" [--after-judge <path>]` | Adds a code-check case to the regression file. Or finishes an answer-meaning case, once a saved judge model run confirms the required sentence and both support verdicts. | no |
+| `python3 -m improvement_loop.improve next` | Lists every open case, who must act, and the next command. | no |
+| `python3 -m improvement_loop.improve regression` | Runs the closed regression cases with the stand-in answer model, whose replies come from the answer key. Fails when any case fails. | no |
+| `python3 -m improvement_loop.improve view` | Rebuilds the per-case JSONL and Markdown views from `improvement_loop/data/loop/events.jsonl`. | no |
 
 ---
 
 # Reading the scores
 
+`python3 -m src.eval` and `make eval-live` print a table of scores, with one row per runner. A
+runner is one way of answering the questions.
+[What each scored run can tell you](#what-each-scored-run-can-tell-you) says what each runner
+shows. A run with `EVAL_ADJUDICATE=1` saves answers, and prints no scores.
+
+Five code checks score each answer against the question's answer key: what a good answer to that
+question must do. Most columns are the share of the questions that passed something, from `0.00`
+to `1.00`. The three `esc` columns are about handoffs, where DeployDesk says that a billing
+specialist must answer. The report's failing-cases list and the JSONL records use each check's code
+name, shown here in brackets.
+
+| Column | What it shows |
+| --- | --- |
+| `runner` | The way of answering that the row scores. |
+| `cases` | How many questions the runner answered. |
+| `pass-rate` | The share that passed all five code checks, and didn't count towards `hallucination`. |
+| `retrieval` | Check 1 (`retrieval_hit`): the search found every chunk that the answer key names. When it names documents but no chunks, the search found a chunk of each document. An answer key that names neither passes. |
+| `grounded` | Check 2 (`answer_groundedness`): the answer has at least one citation, and every citation names a document that the search returned. A handoff without citations passes. |
+| `citations` | Check 3 (`citation_support`): the answer cites every document that the answer key names, and no document that the search didn't return. A handoff, or a question whose answer key names no document, needs only the second part. |
+| `tools` | Check 4 (`tool_call_correctness`): DeployDesk made exactly the account look-ups that the answer key names. |
+| `esc accuracy` | Check 5 (`escalation_accuracy`): DeployDesk's handoff decision matches the answer key. |
+| `esc precision` | Of the questions that DeployDesk handed off, the share that the answer key says need a handoff. It shows zero when DeployDesk handed off none. |
+| `esc recall` | Of the questions that the answer key says need a handoff, the share that DeployDesk handed off. It shows zero when none needs one. |
+| `hallucination` | The share where DeployDesk answered a question that needed a handoff, or failed check 2. Lower is better. |
+| `total cost` | The estimated model cost of the run, in dollars: the tokens that the provider reported, at your prices. It is zero for runners that call no paid model. |
+| `p50 ms` | The median time to answer one question, in milliseconds. |
+
+With `--report`, the command also saves a Markdown report under `evals/reports/`. Besides this
+table, the report has these parts:
+
+- **Run details:** the search model and mode, the answer window, the question set, the commit, and
+  the load that filled the index.
+- **Wanted chunk ranks:** where the search ranked the chunks that the answer keys name, as
+  [Compare with plain chunks or another summary file](#compare-with-plain-chunks-or-another-summary-file)
+  explains.
+- **Regression gate:** each runner's `pass-rate`, compared with the latest earlier report of the
+  same kind in that folder. The report flags a drop, but the command doesn't fail. It skips a
+  runner whose question count changed.
+- **Failing cases:** the first 20 failed answers, each with the code names of the checks it failed.
+- **Notes:** what the runners in this report can and can't show.
+
+A real-model report also has a section on the model's token use and cost.
+
 ## What each scored run can tell you
 
-The quality-score test options above run these three runners on
-[`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl). Test option 3a runs
-`product_mock`, and 3b adds `baseline_extract`. Test option 4 runs `product_live`.
+The quality-score test options in the running guide run three runners on the questions in
+[`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl):
 
-- **`product_mock`**: DeployDesk itself, with a stand-in answer model. It shows that the machinery
-  works: search, citations, tool calls, handoffs, output format and traces. It is **not** a claim
-  about how good a real model's answers are. This is the row that the automated check uses.
-- **`product_live`**: DeployDesk with a real model. It is evidence from one paid run, and never
-  the gate that every change must pass.
-- **`baseline_extract`**: the offline fallback, which copies sentences out of the documents, with
-  no loop around it. It is the comparison that shows what the loop adds.
+- [Test option 3a](running.md#3a-deploydesk-alone) runs `product_mock`.
+- [Test option 3b](running.md#3b-deploydesk-and-the-offline-fallback-with-a-saved-report) adds
+  `baseline_extract`.
+- [Test option 4](running.md#test-option-4--quality-scores-with-a-real-model) runs `product_live`.
 
-The question set includes hard questions on purpose. Some ask about a policy that a newer one
-replaced. Some meet near-miss documents, which look relevant but aren't. Others carry text, in the
-question or in a document, that tries to take over DeployDesk's instructions.
+What each runner shows:
+
+- **`product_mock`**: DeployDesk itself, with the stand-in answer model, whose replies come from
+  each question's answer key. It shows that the machinery works: search, citations, account
+  look-ups, handoffs, output format and traces. It is **not** a claim about how good a real
+  model's answers are. This is the row that the automated check uses. `make check` scores every
+  question with it and with `baseline_extract`, in hash mode. It fails if any of their rates
+  changes.
+- **`product_live`**: DeployDesk with a real answer model. Its scores are evidence from one paid
+  run, and never the gate that every change must pass.
+- **`baseline_extract`**: the offline fallback. It searches once and copies sentences out of the
+  documents, with no answer model and no account look-ups. It hands off a blank question, a
+  question that no passage supports well enough, and a request to change an account. For that last
+  one it uses the same test as DeployDesk's first check, the gate. It skips DeployDesk's other
+  checks, such as the citation check. It is the comparison that shows what DeployDesk adds.
+
+The question set includes hard questions on purpose:
+
+- Some ask about a policy that a newer one replaced.
+- Some meet near-miss documents, which look relevant but aren't.
+- Others carry text that tries to take over DeployDesk's instructions. The text is in the question,
+  in a policy document, or in an account record.
 
 ## Measuring the deployed service yourself
 
-Send the same `/query` request 20 or more times with `curl --write-out '%{time_total}'`. Throw
-the first result away, because it also pays for the service starting up, and take the median.
-For cost, read the batch's input and output token totals from the provider's usage page. Multiply
-each total by its price, add the two costs, and divide by the number of requests.
+These steps measure how long the deployed service takes to answer, and what one question costs.
+They reuse the three variables from step 5 of
+[option 4 in the running guide](running.md#option-4--run-it-on-google-cloud-run): `SERVICE_URL`,
+`AUTHORIZATION` and `QUERY_API_KEY`.
 
-Cloud Run's computing cost is small next to the model tokens. The Cloud SQL instance costs a fixed
-amount per hour while it runs, so stop it when you don't use it. Track its cost separately,
+**Each question costs money, because the service calls its answer model.** An ordinary question
+makes from 1 to 6 calls to the answer model. A question that DeployDesk's first check stops, such
+as a blank one, makes none.
+
+**Time.** Send the same `/query` request 20 or more times with `curl --write-out '%{time_total}'`:
+
+```bash
+# Ask the same question 21 times, printing each reply's status and seconds taken; this costs money
+for n in {1..21}; do curl --silent --output /dev/null --write-out '%{http_code} %{time_total}\n' \
+  --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QUERY_API_KEY" \
+  --header 'content-type: application/json' \
+  --data '{"question":"What is the refund window for an annual subscription renewal?"}' \
+  "$SERVICE_URL/query"; done
+```
+
+1. Use only the lines that start with `200`.
+2. Throw the first result away, because it also pays for the service starting up.
+3. Take the median of the rest.
+
+Keep to fewer than 30 requests a minute, the default rate limit. A request over the limit gets
+`429` instead of an answer. Step 5's own rate-limit check uses the whole minute's budget, so wait a
+minute after it before you start.
+
+**Cost.** Work out the cost of one question from the provider's own figures:
+
+1. Read the batch's input and output token totals from the provider's usage page.
+2. Multiply each total by its price, and add the two costs.
+3. Divide by the number of requests.
+
+Each request's log line also holds the tokens that the provider reported, in `model_calls`, as
+[Counting model calls](#counting-model-calls) explains.
+
+**Other costs.** Cloud Run's computing cost is likely small next to the model tokens. That is an
+estimate from Cloud Run's published prices per CPU-second and per GiB-second, for the deploy's 2
+CPUs and 2 GiB, not a measurement. It leaves out Cloud Build and the image's storage. The Cloud SQL
+instance costs a fixed amount per hour while it runs, and its storage still bills after you stop
+it. So stop it when you don't use it, as step 6 of option 4 shows. Track its cost separately,
 instead of adding it to a cost per question.
 
-`make test-pgvector` runs that search comparison with `EMBEDDINGS=local`, the same search mode and
-summary file that the Cloud Run deployment now uses. It runs against a local database. So it
-still doesn't check the built image, the readiness check that the service answers, or Cloud Run
-itself.
+**What a local test can't show.** `make test-pgvector` uses the same search mode and summary file as
+the Cloud Run deployment: `EMBEDDINGS=local`, with the adopted summary lines. It runs against a
+local database, though. So it doesn't check the built image, the readiness check that the service
+answers, or Cloud Run itself. Only the deployed service shows those.
