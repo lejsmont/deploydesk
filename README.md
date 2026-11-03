@@ -95,8 +95,7 @@ flowchart LR
      revising again.
    - If DeployDesk can't reach the answer-review model, or can't use its reply, the checked answer
      goes out without answer review.
-   - Answer review is off by default. [What the numbers taught me](#what-the-numbers-taught-me)
-     explains why.
+   - Answer review is off by default.
 6. **Hand off.** Some questions need a person. They are outside billing, or need legal or tax
    advice, or an account look-up failed. For these, DeployDesk hands off the question and says
    why. The answer model decides most handoffs, and it sometimes misses one.
@@ -153,8 +152,7 @@ called **chunks**, so that DeployDesk can search them. A search returns chunks, 
 documents.
 
 Command 3 uses `--baseline`, which answers with the **offline fallback**. The offline fallback
-copies sentences from the chunks it finds, with no language model. It is not how DeployDesk
-normally answers.
+copies sentences from the chunks it finds, with no language model. In "non-baseline" use, DeployDesk uses LLMs.
 
 The last command prints this:
 
@@ -310,99 +308,6 @@ How to read it:
 
 The first two runs asked the same 53 questions, with the same answer keys. A language model can
 give a different answer each time, so the two runs differ a little.
-
-### What I found reading the answers
-
-A score checks only what the answer key says. Reading the answers found two things that the
-scores hid:
-
-- **Three of the four failures were mistakes in the answer key.** The earlier run counted four
-  handoffs as failures. I judged that three of those handoffs were necessary. The fourth was a
-  real mistake: DeployDesk handed off a question about plan features that it should have
-  answered.
-  - The later run's three failures were handoffs on the same three questions.
-  - After these runs, I corrected the answer key for one of the three: a question that demands
-    a promised refund now expects a handoff.
-  - The other two keep their old answer key, which expects an answer. But the test invoice they
-    ask about lacks the data they need, so a handoff is right. Adding that data will make the
-    answer key right; [the question set's notes](evals/datasets/README.md) explain why.
-- **The 18 new questions found problems that the 53 questions did not.** Six of their answers had
-  a defect: three unneeded handoffs, two missed handoffs, and two answers with a claim that the
-  documents don't support. One answer had two of these defects. The 53 questions had shown no
-  missed handoffs at all.
-
-My reading doesn't change the scores above; I report it beside them.
-[My decisions on the four failures](evals/adjudications/review-decisions-9e16d2faaef2.jsonl)
-· [my decisions on the 18 new questions](evals/adjudications/review-decisions-e694b4ea605a.jsonl).
-
-### What the numbers taught me
-
-**How well answer review works depends on the answer-review model and the output limit.** Answer
-review is the optional step 5 above: a second model, the answer-review model, reads each checked
-answer before it goes out. The output limit is the most text that a model may write in one
-reply. I tried one setup:
-
-- Anthropic `claude-sonnet-5` answered, and Anthropic `claude-opus-5` reviewed. The answer-review
-  model is a larger model, and costs 2.5 times as much per token. A token is a short piece of
-  text, the unit that model providers charge for.
-- With answer review on, 48/53 questions passed, instead of 50/53.
-- The median time per question went from 3.3 s to 16.0 s.
-- The cost per question went from $0.0086 to $0.063, for both models together.
-- I asked the 18 new questions again with answer review on. Then I compared each first draft
-  with its final answer. The model wrote new first drafts, so they differ from the run above:
-  five had a defect, against six before.
-  - Answer review fully corrected one of five defects, and removed no necessary handoff.
-  - Three of the other four got a revision, but each revision ran past the output limit and
-    stopped part-way. DeployDesk handed those questions off instead. Nobody can tell whether the
-    revisions would have fixed their defect.
-  - Answer review accepted the last one, although it missed a needed handoff.
-- Two of the 53 questions newly failed, and the output limit played no part in either. In both,
-  the answer-review model wrote that the core of the answer was correct. But its second review
-  found a fault in each revised draft:
-  - In one, the draft stated a claim more strongly than the policy did, and left out a citation.
-  - In the other, the draft contradicted itself about the handoff.
-
-  After a second request for a revision, DeployDesk declines, so both questions ended in a
-  decline. Scoring counts each one as an unneeded handoff. By my reading, answer review was too
-  strict here: small faults turned answers with a correct core into declines.
-  [Why DeployDesk declined the two](evals/reports/2026-10-10-answer-review-declines.md).
-- The two runs on the 53 questions got different answers from the answer model. So the pair
-  compares the whole system, not answer review alone.
-
-Before the runs, I set a rule: answer review is on by default only if it meets all five of these
-conditions.
-
-1. The pass rate on the 53 questions doesn't fall.
-2. It corrects at least half of the defects in the 18 new questions.
-3. It removes no needed handoff.
-4. The median time per question at most doubles.
-5. The cost per question is at most 2.5 times as high.
-
-Answer review met only the third, so it stays off by default.
-
-These numbers describe one answer-review model at one output limit, not answer review in
-general. Another setup would need its own measurement. I expect a higher output limit to let more
-revisions through, and to raise the pass rate. Each question would then take longer and cost
-more. I haven't tested that yet. Even with answer review on, a question cost under $0.10, which I
-think is small next to a support agent's time.
-[Answer review comparison](evals/reports/2026-09-20-t12-reviewer-comparison.md).
-
-**In the cloud, repeated requests for one question had a median time of about three and a half
-seconds. Model fees averaged just under a cent per request.**
-
-- I sent one billing question 21 times to the service on Google Cloud Run. Anthropic
-  `claude-sonnet-5` answered, with answer review off. Other questions may take longer or cost
-  more.
-- Like the runs above, the service used the bge-small search model and chunk summaries. It kept
-  the chunks in a PostgreSQL database.
-- The median time was 3.582 s, over the last 20 requests. I left out the first, to match an
-  earlier cloud measurement.
-- The service was already running when the first request arrived. The first request after a new
-  deployment, which loads the search model, took 12.800 s.
-- The model cost was $0.009203 per request, over all 21. It covers only the model calls, not
-  Google Cloud's charges for the service and its database.
-
-[Deployment report](evals/reports/2026-09-19-deployed.md).
 
 ## How DeployDesk decides what to do
 

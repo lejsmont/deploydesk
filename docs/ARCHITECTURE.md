@@ -1554,6 +1554,7 @@ sequenceDiagram
   participant Image as application image
   participant Runtime as Docker or Cloud Run
   participant API as Uvicorn and FastAPI
+  participant Config as config.py
   Note over Developer: governance.py creates the ticket request tables before use
   Developer->>Build: build from the Dockerfile
   Build->>Image: copy src and the made-up data, install the package
@@ -1562,12 +1563,17 @@ sequenceDiagram
   Build-->>Developer: finished image
   Developer->>Runtime: start the image with its settings
   Runtime->>API: run the image command on PORT
+  API->>Config: read .env if the file exists
+  Config-->>API: keep existing environment values
   API-->>Runtime: server is listening
 ```
 
 - **What is reused:** the packaged FastAPI entry point is the same for Docker and Cloud Run.
 - **What changes at startup:** settings choose the search store, the model provider and the
-  access keys.
+  access keys. Docker and Cloud Run pass every setting as an environment variable. The image
+  holds no `.env`, because `.dockerignore` leaves it out. The service still looks for `.env`
+  before it answers a request, as it does on a developer's machine. A value already in the
+  environment wins.
 - **What has to exist first:** the selected index, and any ticket request tables the work needs.
   A person creates the tables with `python3 -m src.governance` before first use. The picture
   marks this with a note, not a call.
@@ -1634,7 +1640,7 @@ Five files belong to the judge model, which this page leaves out: `offline/judge
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/__init__.py) | Marks the package. |
-| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
+| [`app.py`](../src/deploydesk/app.py) | Reads HTTP requests, serves the approval routes behind the key check, and wires the parts together. An answered `/query` request returns a random id in its `X-Request-Id` header. Its readiness check asks whether the store holds a row loaded with the selected search settings. On startup, it reads `.env` without replacing a value already in the environment. It adds a handler that writes to standard error if none exists, and sets `deploydesk.obs` to INFO. Importing it configures no logging. |
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and the commands call it first. |

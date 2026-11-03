@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -29,6 +31,30 @@ def _local_runtime_environment_variable_names() -> frozenset[str]:
 
 
 LOCAL_RUNTIME_ENVIRONMENT_VARIABLES = _local_runtime_environment_variable_names()
+
+
+@pytest.fixture
+def load_test_env() -> Iterator[Callable[..., set[str]]]:
+    """Provide the real env loader, then remove only the keys it wrote once the test ends.
+
+    The returned callable accepts an optional file path, like ``load_local_env``.
+    """
+
+    loaded_names: set[str] = set()
+
+    def load(env_file: Path | None = None) -> set[str]:
+        """Load the chosen file and track the keys written by the real loader."""
+
+        loaded = config_module.load_local_env() if env_file is None else config_module.load_local_env(env_file)
+        loaded_names.update(loaded)
+        return loaded
+
+    try:
+        yield load
+    finally:
+        # why: An absent-key delenv call registers no cleanup; the loader reports its own writes.
+        for name in loaded_names:
+            os.environ.pop(name, None)
 
 
 @pytest.fixture(autouse=True)

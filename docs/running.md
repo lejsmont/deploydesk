@@ -144,8 +144,6 @@ Answer review is optional, and off by default. In answer review, a second model,
 model, reads each checked draft before it goes out. To switch it on, also set `REVIEWER_MODEL` and
 `REVIEWER_API_KEY`. Answer review can add two calls to the answer-review model. It can also ask the
 answer model for one revision, or for another evidence search, within the same limit of 3 drafts.
-The [recorded comparison](../README.md#what-the-numbers-taught-me) explains why the repository
-doesn't switch it on.
 
 **Step 3.** Load the policy documents:
 

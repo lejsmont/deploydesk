@@ -78,10 +78,14 @@ DEFAULT_REGRESSION_DATASET_PATH = (
     PROJECT_ROOT / "improvement_loop" / "data" / "regression_cases.jsonl"
 )
 DEFAULT_COMPARISON_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "comparison_53.jsonl"
+# why: A fix that edits the evidence it is judged by, a person's decisions or the loop's own
+# records could make itself look like it works.
 _INGEST_FORBIDDEN_PATHS = (
     "evals/datasets/",
     "evals/labels/",
     "evals/results/",
+    "evals/reports/",
+    "evals/adjudications/",
     "improvement_loop/data/",
 )
 # why: As optional lifecycle fields grow, list each one here until it has a value; adding a schema
@@ -2583,7 +2587,7 @@ def _require_ingestable_change_paths(changed_files: set[str]) -> None:
         changed_files: Repository-relative file names returned by Git patch headers.
 
     Raises:
-        ValueError: If a changed file sits under a frozen eval input, saved result, or loop path.
+        ValueError: If a changed file sits under a folder in ``_INGEST_FORBIDDEN_PATHS``.
     """
 
     for protected_path in _INGEST_FORBIDDEN_PATHS:

@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -169,18 +170,24 @@ def test_log_request_trace_records_validator_abstention_without_deficiency_detai
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_http_startup_emits_request_json_without_test_logging_setup(enabled: bool) -> None:
+def test_http_startup_emits_request_json_without_test_logging_setup(enabled: bool, tmp_path: Path) -> None:
     """Check actual stderr output after Uvicorn configuration in a fresh process.
 
     Args:
         enabled: Whether the process opts into question and answer text.
+        tmp_path: Empty directory used in place of the developer's local env file.
     """
 
     script = """
 import asyncio
 import logging.config
+import sys
 import warnings
+from pathlib import Path
 from uvicorn.config import LOGGING_CONFIG
+from deploydesk.config import load_local_env
+# why: A child process does not inherit pytest's temporary env-file default.
+load_local_env.__defaults__ = (Path(sys.argv[1]),)
 logging.config.dictConfig(LOGGING_CONFIG)
 root_handlers = list(logging.getLogger().handlers)
 request_level = logging.getLogger("deploydesk.obs").level
@@ -203,7 +210,7 @@ asyncio.run(request())
 """
     environment = {**os.environ, "LOG_ANSWER_TEXT": "true" if enabled else "false"}
     result = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-c", script, str(tmp_path / ".env")],
         env=environment,
         capture_output=True,
         text=True,

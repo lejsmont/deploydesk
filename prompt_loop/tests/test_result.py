@@ -176,7 +176,7 @@ def test_reason_refusals_write_nothing(result_files, reason) -> None:
     assert result_files.history.read_bytes() == before
 
 
-@pytest.mark.parametrize("route", ["/", "/wrong/", "/docs", "/openapi.json", "/token/missing"])
+@pytest.mark.parametrize("route", ["/", "/wrong/", "/docs", "/redoc", "/openapi.json", "/token/missing"])
 def test_result_server_hides_unknown_routes_and_sets_headers(result_files, route) -> None:
     """The shared server keeps page 3's unknown paths and browser restrictions identical to page 1."""
     client = _client(result_files)

@@ -111,7 +111,7 @@ def _choice(client: TestClient, files: SimpleNamespace, **overrides: object):
     return client.post("/test-token/choice", json=payload)
 
 
-@pytest.mark.parametrize("path", ["/", "/wrong/", "/docs", "/openapi.json", "/wrong/choice", "/test-token/missing"])
+@pytest.mark.parametrize("path", ["/", "/wrong/", "/docs", "/redoc", "/openapi.json", "/wrong/choice", "/test-token/missing"])
 def test_routes_without_right_token_are_plain_404(review_module, files: SimpleNamespace, path: str) -> None:
     """Unknown addresses reveal only the required refusal, including framework help routes."""
     client = _client(review_module, files)

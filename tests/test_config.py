@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+import conftest as shared_fixtures
 import pytest
 from conftest import isolate_runtime_environment
 
@@ -178,12 +181,14 @@ def test_isolate_runtime_environment_clears_credentials(
 def test_load_local_env_reads_values_without_overriding_existing_env(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    load_test_env: Callable[..., set[str]],
 ) -> None:
     """Assert local ``.env`` values load only when the process has no value.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated env file.
         monkeypatch: Pytest fixture for isolated environment mutation.
+        load_test_env: Real loader with cleanup for the keys it writes.
     """
 
     env_file = tmp_path / ".env"
@@ -206,7 +211,7 @@ def test_load_local_env_reads_values_without_overriding_existing_env(
     monkeypatch.delenv("QUOTED_VALUE", raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "from-shell")
 
-    loaded = load_local_env(env_file)
+    loaded = load_test_env(env_file)
 
     assert loaded == {
         "DEPLOYDESK_EXPORTED_ONLY",
@@ -218,6 +223,32 @@ def test_load_local_env_reads_values_without_overriding_existing_env(
     assert os.environ["ANTHROPIC_API_KEY"] == "from-shell"
     assert os.environ["QUOTED_VALUE"] == "kept without quotes"
     assert "INVALID-NAME" not in os.environ
+
+
+def test_load_test_env_cleans_up_only_loaded_keys_after_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Remove file-loaded keys after a failed test without removing unrelated settings."""
+
+    loaded_key = "DEPLOYDESK_CLEANUP_LOADED"
+    shell_key = "DEPLOYDESK_CLEANUP_SHELL"
+    library_key = "DEPLOYDESK_CLEANUP_LIBRARY"
+    monkeypatch.delenv(loaded_key, raising=False)
+    monkeypatch.setenv(shell_key, "from-shell")
+    env_file = tmp_path / "cleanup.env"
+    env_file.write_text(f"{loaded_key}=from-file\n{shell_key}=from-file\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="test failure"):
+        with contextmanager(shared_fixtures.load_test_env.__wrapped__)() as load_env:
+            assert load_env(env_file) == {loaded_key}
+            assert load_env(env_file) == set()
+            assert os.environ[loaded_key] == "from-file"
+            monkeypatch.setenv(library_key, "from-library")
+            raise RuntimeError("test failure")
+
+    assert os.environ.get(loaded_key) is None
+    assert os.environ[shell_key] == "from-shell"
+    assert os.environ[library_key] == "from-library"
 
 
 def test_load_local_env_ignores_missing_file(tmp_path: Path) -> None:
@@ -268,12 +299,14 @@ def test_project_root_from_finds_data_above_offline_module(
 def test_load_local_env_supports_export_prefix_for_unset_variable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    load_test_env: Callable[..., set[str]],
 ) -> None:
     """Assert ``export KEY=VALUE`` lines load when the key is unset.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated env file.
         monkeypatch: Pytest fixture for isolated environment mutation.
+        load_test_env: Real loader with cleanup for the keys it writes.
     """
 
     env_file = tmp_path / ".env"
@@ -283,7 +316,7 @@ def test_load_local_env_supports_export_prefix_for_unset_variable(
     )
     monkeypatch.delenv("DEPLOYDESK_EXPORTED_ONLY", raising=False)
 
-    loaded = load_local_env(env_file)
+    loaded = load_test_env(env_file)
 
     assert loaded == {"DEPLOYDESK_EXPORTED_ONLY"}
     assert os.environ["DEPLOYDESK_EXPORTED_ONLY"] == "loaded-from-export"

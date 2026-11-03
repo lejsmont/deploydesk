@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
@@ -182,6 +183,40 @@ def test_http_unknown_store_reports_degraded_chroma(monkeypatch: pytest.MonkeyPa
     assert response.json()["vector_store"] == "chroma"
     assert response.json()["ready"] is False
     assert response.json()["detail"] == "VECTOR_STORE must be one of: chroma, pgvector"
+
+
+@pytest.mark.parametrize("shell_store", [None, "chroma"])
+def test_http_startup_loads_env_before_first_health_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shell_store: str | None,
+    load_test_env: Callable[..., set[str]],
+) -> None:
+    """The first /health request uses the settings file, and a shell setting still wins."""
+
+    env_file = tmp_path / "http.env"
+    env_file.write_text("VECTOR_STORE=pgvector\nEMBEDDINGS=hash\n", encoding="utf-8")
+    monkeypatch.setattr(app_module.load_local_env, "__defaults__", (env_file,))
+    # why: The fixture cleans up only the keys that startup loads from the temporary file.
+    monkeypatch.setattr(app_module, "load_local_env", load_test_env)
+    monkeypatch.delenv("VECTOR_STORE", raising=False)
+    monkeypatch.delenv("EMBEDDINGS", raising=False)
+    if shell_store is not None:
+        monkeypatch.setenv("VECTOR_STORE", shell_store)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test:test@localhost/unused")
+    expected_store = shell_store or "pgvector"
+    query = Mock(return_value=[object()])
+    monkeypatch.setattr(ChromaVectorStore, "query", query)
+    monkeypatch.setattr(PgvectorVectorStore, "query", query)
+    monkeypatch.setattr(PgvectorVectorStore, "read_load_record", Mock(return_value=IndexLoadRecord(
+        load_name="plain", embedding_model="deploydesk-token-hash-v1", embedding_mode="hash",
+        vector_store="pgvector", loaded_at=datetime(2026, 10, 14, tzinfo=UTC),
+    )))
+
+    with TestClient(app) as client:
+        response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["vector_store"] == expected_store
+    query.assert_called_once_with([0.0] * 96, 1)
 
 
 class InMemoryProposalStore:

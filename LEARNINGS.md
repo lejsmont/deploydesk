@@ -2998,3 +2998,31 @@ exists. The diagram-target test also names an ADR path to check that Make select
 
 Lesson: when a template changes, test its new requirements before anyone uses it, and keep the
 checks that still apply to older records.
+
+## 2026-11-02 — Load .env before the first health request
+
+The `/health` route never loaded `.env` itself. The routes behind the API key loaded it at their
+first request, so until then `/health` could use different settings from `/query`. The web
+server now loads `.env` when it starts, before it answers any request. A value already in the
+environment still wins. A regression test makes `/health` the first request, with a temporary
+settings file.
+
+The shared pytest fixture already points `load_local_env` at an empty temporary folder, for
+every module that imports it. A logging test starts a separate Python process, which doesn't
+inherit that change. That test now passes its own temporary path before it runs the startup
+code.
+
+Lesson: when startup begins reading a local file, check that ordinary tests and child
+processes both read it from their temporary folders.
+
+## 2026-11-02 — Track env-file writes in tests
+
+Pytest's `monkeypatch.delenv` records nothing when the key is absent. So when a test then
+loaded a settings file, the values the loader wrote stayed set after the test. Tests that load a
+settings file now use the `load_test_env` fixture. Once the test ends, it removes only the keys
+the loader wrote. A regression test checks four cases: a failing test, a second load, a shell
+value, and a value that other code set during the test.
+
+The protected-folder test now lists the six folders itself, instead of reading
+`_INGEST_FORBIDDEN_PATHS`. Removing a folder from that tuple now fails the test, instead of
+quietly dropping its test case.

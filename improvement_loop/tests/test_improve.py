@@ -3097,10 +3097,15 @@ def test_failed_git_command_keeps_its_error_message(
         improve_module._command_output(("git", "rev-parse", "bad"), "cannot read branch")
 
 
+# why: List the folders here, not from _INGEST_FORBIDDEN_PATHS, so removing one fails this test.
+@pytest.mark.parametrize("protected_path", (
+    "evals/datasets/", "evals/labels/", "evals/results/", "evals/reports/",
+    "evals/adjudications/", "improvement_loop/data/",
+))
 def test_working_tree_diff_reads_new_files_and_refuses_new_eval_data(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, protected_path: str,
 ) -> None:
-    """A real untracked-file diff names both new files and blocks evaluation input."""
+    """A real untracked-file diff names both new files and blocks each protected folder."""
 
     def git(*arguments: str) -> None:
         """Run one local Git setup command in the isolated repository."""
@@ -3116,8 +3121,9 @@ def test_working_tree_diff_reads_new_files_and_refuses_new_eval_data(
     (tmp_path / "tracked.txt").write_text("baseline\n", encoding="utf-8")
     git("add", "tracked.txt")
     git("-c", "commit.gpgsign=false", "commit", "-m", "baseline")
+    forbidden_file = f"{protected_path}new.jsonl"
     for relative_path, text in (
-        ("evals/datasets/new.jsonl", '{"id": "new-case"}\n'),
+        (forbidden_file, '{"id": "new-case"}\n'),
         ("src/new.py", "value = 1\n"),
     ):
         path = tmp_path / relative_path
@@ -3127,8 +3133,8 @@ def test_working_tree_diff_reads_new_files_and_refuses_new_eval_data(
 
     changed_files = improve_module.changed_patch_paths(improve_module._working_tree_diff())
 
-    assert changed_files == {"evals/datasets/new.jsonl", "src/new.py"}
-    with pytest.raises(ValueError, match="must not touch evals/datasets/"):
+    assert changed_files == {forbidden_file, "src/new.py"}
+    with pytest.raises(ValueError, match=f"must not touch {protected_path}"):
         improve_module._require_ingestable_change_paths(changed_files)
 
 

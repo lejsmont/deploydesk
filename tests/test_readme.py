@@ -17,6 +17,7 @@ from tests.documentation_text import MARKDOWN_LINK, REFERENCE_LINK, collapse_whi
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 README = PROJECT_ROOT / "README.md"
+BRIEF = PROJECT_ROOT / "docs/discovery-brief.md"
 RUNNING = PROJECT_ROOT / "docs/running.md"
 PROMPT_LOOP = PROJECT_ROOT / "docs/prompt-loop.md"
 REFERENCE = PROJECT_ROOT / "docs/reference.md"
@@ -658,34 +659,15 @@ def test_readme_headline_rows_cite_committed_evidence_and_model() -> None:
             assert (PROJECT_ROOT / target) in tracked, target
 
 
-def test_readme_lessons_cite_committed_evidence_and_model() -> None:
-    """Tie each bold-led result lesson to its model and saved evidence."""
+def test_brief_reviewer_tradeoffs_match_saved_comparison() -> None:
+    """Keep the brief's answer review decision and rounded figures tied to its saved comparison."""
 
-    section = _section(README.read_text(encoding="utf-8"), "## How well it works")
-    lessons = section.split("### What the numbers taught me", 1)[1]
-    blocks = re.findall(r"(?ms)^\*\*[^\n]+.*?(?=^\*\*|\Z)", lessons)
-    tracked = _tracked_files("evals")
-    assert blocks
-    for block in blocks:
-        assert _VENDOR_MODEL_PATTERN.search(block), block
-        links = _links(block)
-        assert links, block
-        for target in links:
-            assert (PROJECT_ROOT / target) in tracked, target
-
-
-def test_readme_reviewer_tradeoffs_match_saved_comparison() -> None:
-    """Keep the review decision and rounded figures tied to its saved comparison."""
-
-    text = README.read_text(encoding="utf-8")
-    lesson = _section(text, "## How well it works").split(
-        "### What the numbers taught me", 1
-    )[1].split("**In the cloud", 1)[0]
+    costs = _section(BRIEF.read_text(encoding="utf-8"), "## What it costs")
+    lesson = costs.split("**Answer review costs more.", 1)[1]
     report = (PROJECT_ROOT / "evals/reports/2026-09-20-t12-reviewer-comparison.md").read_text(
         encoding="utf-8"
     )
-    for value in ("Anthropic `claude-sonnet-5`", "Anthropic `claude-opus-5`", "50/53", "48/53"):
-        assert value in lesson and value in report
+    assert "Claude Opus 5" in lesson and "claude-opus-5" in report
     for rounded, measured in (("3.3 s", "3,286.030"), ("16.0 s", "16,027.800"),
                               ("$0.0086", "$0.008563"), ("$0.063", "$0.062926")):
         assert rounded in lesson and measured in report
@@ -715,28 +697,17 @@ def test_readme_handoff_recall_matches_saved_run() -> None:
     assert scores["esc recall"] == "1.00"
 
 
-def test_readme_cloud_figures_match_saved_deployment() -> None:
-    """Keep the current cloud time and model cost tied to the deployed run."""
+def test_brief_cloud_figures_match_saved_deployment() -> None:
+    """Keep the brief's cloud time and model cost tied to the deployed run."""
 
-    lesson = _section(README.read_text(encoding="utf-8"), "## How well it works").split(
-        "**In the cloud", 1
-    )[1]
+    costs = _section(BRIEF.read_text(encoding="utf-8"), "## What it costs")
+    lesson = costs.split("**In one cloud test", 1)[1].split("\n- **", 1)[0]
     report = (PROJECT_ROOT / "evals/reports/2026-09-19-deployed.md").read_text(
         encoding="utf-8"
     )
-    for value in ("3.582 s", "$0.009203", "claude-sonnet-5"):
+    assert "Claude Sonnet 5" in costs and "claude-sonnet-5" in report
+    for value in ("3.582 s", "$0.009203"):
         assert value in lesson and value in report
-
-
-def test_readme_human_reading_links_exist() -> None:
-    """Keep each link beside the author's answer reading resolvable."""
-
-    section = _section(README.read_text(encoding="utf-8"), "## How well it works")
-    reading = section.split("### What I found reading the answers", 1)[1].split("### ", 1)[0]
-    links = _links(reading)
-    assert links
-    for target in links:
-        assert (README.parent / target).is_file(), target
 
 
 def test_readme_has_improvements_section() -> None:

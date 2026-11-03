@@ -37,8 +37,9 @@ Not every command reads `.env`, so check where yours gets its settings:
 - **These read only your shell's settings:** `python3 -m src.eval` without a real answer model,
   with or without `--report`, and `make mcp`. Put each setting in front of
   the command, such as `EMBEDDINGS=local python3 -m src.eval --report`, or export it first.
-- **The web server** reads `.env` at its first `/query` or `/proposals/` request. Until then,
-  `/health` sees only your shell's settings.
+- **The web server** reads `.env` when it starts, before it answers any request. So `/health`
+  uses the same settings as `/query` from the first request. If you change `.env`, start the
+  server again.
 - **The Docker container** gets the file through `docker run --env-file .env`, and doesn't read it
   itself.
 
@@ -245,10 +246,7 @@ DeployDesk raises `ValueError` before any search or model call starts.
 
 Answer review is an optional step. A second language model, the answer-review model, reads each
 draft that passed DeployDesk's own format and citation checks, before it goes out. It is off by
-default. With the one setup tried so far, the saved before-and-after comparison found too little
-gain for the extra calls, time and token cost.
-[The README](../README.md#what-the-numbers-taught-me) explains what that setup does and doesn't
-show.
+default.
 
 **To switch it on,** set `REVIEWER_MODEL` and `REVIEWER_API_KEY`. The
 [answer-review model's settings](#answer-review-model) list the rest. You might switch it on to

@@ -58,8 +58,11 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Configure request logging when the HTTP service starts, then yield control."""
+    """Load ``.env``, then set up request logging, before the service answers any request."""
 
+    # why: The /health route never loads .env itself. Loading it here gives /health the same
+    # settings as /query from the first request.
+    load_local_env()
     # why: Enable only the request INFO line; other application and library INFO logs
     # stay off to keep unrelated output out of the request log stream.
     logging.basicConfig(format="%(message)s")

@@ -131,7 +131,8 @@ def rendered_prompt_cases() -> Iterator[tuple[str, str]]:
     yield "answer.repair/ordinary", answer._retry_prompt(draft_prompt, ordinary)
     yield "answer.repair/revision", answer._retry_prompt(revise_prompt, ordinary)
     yield "reviewer/ordinary", reviewer._build_prompt(*answer_inputs[:4])
-    # why: Revision must omit the gate's ticket request id even when the supplied Answer has one.
+    # why: Both prompts that take a draft get one with a ticket request id. The revision prompt
+    # must leave the id out. The answer-review prompt still shows it, and its snapshot records that.
     draft_with_proposal = answer_inputs[3].model_copy(update={
         "proposal_id": UUID("00000000-0000-0000-0000-000000000001"),
     })
