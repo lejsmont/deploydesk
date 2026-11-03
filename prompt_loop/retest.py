@@ -1,7 +1,7 @@
 """Retest one approved prompt edit: answer before and after it, then apply the agreed rule.
 
 The judge model grades the target and held-out questions, so it can see a statement that the
-passages don't support. Code checks score the frozen 53 eval questions in ``comparison_53.jsonl``,
+chunks don't support. Code checks score the frozen 53 eval questions in ``comparison_53.jsonl``,
 with no model. One model has been both the judge model and the proposer model. So a mistake in its
 prompt edit can pass its own grading, and the code checks can still catch a changed decision.
 

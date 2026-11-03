@@ -81,7 +81,7 @@ planned to take one real failure through the self-improvement loop, and was park
 | `verdict`, in ADRs 0015, 0016, 0022, 0032 to 0035 and 0042, and for judge grades in ADR-0043 | A model's decision about one answer: the judge model's grade, or answer review's decision on a draft. For a retest's verdict, see The prompt loop. | |
 | `escalation`, `escalate`, `needs_escalation` | DeployDesk says a billing specialist must answer, and why | handoff |
 | `abstain`, `abstention`, `Deficiency` | DeployDesk says it can't answer. It declines when it finds no evidence, runs out of time before a model call, or answer review rejects a draft with no try left. A decline also sets the handoff flag, `needs_escalation`. `Deficiency` is the reason DeployDesk records. | decline |
-| `chunk` | A short part of a policy document. Search returns chunks, not whole documents. Newer documents also call it a passage. | |
+| `chunk`, and `passage` in ADRs 0016, 0034 and 0046 to 0048 | One piece of a policy document, stored in the search index. Search returns chunks, not whole documents, and the answer model reads them as its evidence. | chunk |
 | `answer window`, `eight-chunk window`, `eight-result window` | The chunks that the answer model sees: eight by default | |
 | `corpus` | The made-up policy documents in [data/corpus/](../../data/corpus/) | |
 | `fixture`, `fixture record` | A made-up account record in [data/fixtures/](../../data/fixtures/) | |
@@ -93,7 +93,7 @@ planned to take one real failure through the self-improvement loop, and was park
 | --- | --- | --- |
 | `embeddings`, `embedding model` | Numbers that stand for a text, so that search can find the chunks closest to a question. DeployDesk can make them in the two ways below. | |
 | `hash embeddings`, `hash mode`, `hash stand-in` | Turns each word into numbers with a hash function, so it matches words, not meanings; free and fast, for tests | hash search model |
-| `local embeddings`, `local embedding model`, `local model` | A small open model that turns text into numbers, so that passages with a similar meaning can be found | bge-small search model |
+| `local embeddings`, `local embedding model`, `local model` | A small open model that turns text into numbers, so that chunks with a similar meaning can be found | bge-small search model |
 | `FastEmbed`, `ONNX` | FastEmbed is the library that runs the bge-small search model. ONNX is the file format of that model. | |
 | `store`, `vector store`, `Chroma`, `pgvector` | What holds the searchable chunks: Chroma's files on disk, or PostgreSQL with the pgvector add-on | |
 | `adapter`, in ADRs 0005, 0006, 0008 and 0018 | The class that runs search on one store, Chroma or PostgreSQL | |
@@ -123,10 +123,10 @@ planned to take one real failure through the self-improvement loop, and was park
 | `the two reviewers`, in ADR-0016 | The person who labels saved answers, and the judge model | |
 | `worksheet`, in ADR-0016 | The sheet a person fills in to label saved answers. It shows the same evidence as the judge model sees. | |
 | `comparison set`, `the 53`, `frozen` set, `comparison_53.jsonl` | The 53 questions in `evals/datasets/comparison_53.jsonl`, a copy of the question set that never changes. Records before ADR-0030 (2026-09-06) mean the 53 questions then in `ring1_cases.jsonl`, which has changed since. Code checks, which call no model, score DeployDesk's answers to them against their answer keys. From ADR-0048 on, a retest's handoff check uses a person's judgment instead, where one exists. | frozen 53 eval questions |
-| `answer record` | One answer DeployDesk gave, saved with its passages, look-ups, prompt version and answer model, for the judge model to grade. ADR-0023's answer records held neither the prompt version nor the answer model. | saved answer |
+| `answer record` | One answer DeployDesk gave, saved with its chunks, look-ups, prompt version and answer model, for the judge model to grade. ADR-0023's answer records held neither the prompt version nor the answer model. | saved answer |
 | `judge`, `offline judge`, `base judge` | The language model that grades saved answers, after a run and never during a request | judge model |
 | `mock`, `product_mock`, `stand-in answerer` | A test replacement for the answer model, with replies chosen in advance. `product_mock` builds its replies from each question's answer key. | stand-in answer model |
-| `baseline`, `baseline_extract`, `extractor` | Answers by copying the closest sentences from the policy documents, with no language model, so that scoring can compare DeployDesk with it. The README calls it the offline fallback. | |
+| `baseline`, `baseline_extract`, `extractor` | The comparison point for DeployDesk's scores. From the retrieved chunks, it copies at most 4 sentences: those that share the most words with the question. It calls no language model. | offline fallback |
 | `product_live`, `live run`, `paid run` | A run with a real answer model, which costs money | |
 
 ### The self-improvement loop
@@ -215,7 +215,7 @@ The lines at the top of some records use words of their own:
 | --- | --- | --- | --- |
 | [ADR-0001](0001-vector-store-chroma.md) | `Chroma with local hash embeddings for Ring 1 retrieval` | Search Chroma's files on disk with the hash search model, so the first version needs no servers. | ADR-0005, the choice of store for the deployed service. |
 | [ADR-0002](0002-framework-free-loop.md) | `Framework-free agent loop for Ring 1; LangGraph deferred to Ring 3` | Run the first version as a plain Python loop, and add LangGraph later. | ADR-0009, in full. |
-| [ADR-0003](0003-llm-grounded-answerer.md) | `LLM-grounded answerer; extractor retained as a labeled baseline` | Let a language model write each answer from the passages found; keep the offline fallback as a comparison. |  |
+| [ADR-0003](0003-llm-grounded-answerer.md) | `LLM-grounded answerer; extractor retained as a labeled baseline` | Let a language model write each answer from the chunks found; keep the offline fallback as a comparison. |  |
 | [ADR-0004](0004-bounded-autonomy-fail-closed.md) | `Bounded autonomy fails closed before retrieval, tools, or the model` | Hand off any request for a change before any search, look-up or model call. | ADR-0010 extends it, and replaces nothing. ADR-0004's Status line gives that record no number. |
 | [ADR-0005](0005-served-pgvector-store.md) | `Served pgvector store behind a VectorStore seam` | Put every store behind one interface, so that PostgreSQL with pgvector can replace Chroma. | ADR-0007, how the deployed service connects to Cloud SQL. |
 | [ADR-0006](0006-http-surface-fastapi.md) | `Thin FastAPI HTTP surface` | Serve DeployDesk over HTTP with a thin FastAPI layer around the same answer code. |  |
@@ -228,10 +228,10 @@ The lines at the top of some records use words of their own:
 | [ADR-0013](0013-deterministic-injection-escalation.md) | `Stop two injection request shapes before model generation` | Hand off two kinds of hostile request before any search, look-up or model call. |  |
 | [ADR-0014](0014-stale-account-data.md) | `Compare account records with their fixture snapshot` | Judge an account record's age against the newest date in its file, not against today. |  |
 | [ADR-0015](0015-offline-llm-judge.md) | `Judge saved eval results away from customer requests` | Grade saved answers with a judge model after a run, never during a request. | ADR-0016, what the judge model reads. |
-| [ADR-0016](0016-retrieved-set-judge.md) | `Judge the retrieved set and saved tool evidence` | Show the judge model every passage found and the account facts, not only the cited passages. |  |
-| [ADR-0017](0017-retrieval-supersession.md) | `Carry replacement labels into retrieval ordering` | Move a replaced policy's passages below the other results when a passage of its replacement is also found. | ADR-0018, its ordering by score. Its rule for replaced policies still holds. |
+| [ADR-0016](0016-retrieved-set-judge.md) | `Judge the retrieved set and saved tool evidence` | Show the judge model every chunk found and the account facts, not only the cited chunks. |  |
+| [ADR-0017](0017-retrieval-supersession.md) | `Carry replacement labels into retrieval ordering` | Move a replaced policy's chunks below the other results when a chunk of its replacement is also found. | ADR-0018, its ordering by score. Its rule for replaced policies still holds. |
 | [ADR-0018](0018-retrieval-rank-fusion.md) | `Merge vector and word rankings by position` | Combine the meaning ranking and the word ranking by position, not by score. |  |
-| [ADR-0019](0019-chunk-summary-retrieval.md) | `Put one checked summary line before each indexed chunk` | Put one checked summary line before each passage when loading Chroma with the bge-small search model. | ADR-0020, its limits for PostgreSQL. Its Chroma and hash search model rules still hold. |
+| [ADR-0019](0019-chunk-summary-retrieval.md) | `Put one checked summary line before each indexed chunk` | Put one checked summary line before each chunk when loading Chroma with the bge-small search model. | ADR-0020, its limits for PostgreSQL. Its Chroma and hash search model rules still hold. |
 | [ADR-0020](0020-postgresql-summary-load-record.md) | `Keep one completed-load record with PostgreSQL chunks` | Keep a record of each PostgreSQL load, so that PostgreSQL loads can use summaries too. |  |
 | [ADR-0021](0021-self-improvement-loop.md) | `Keep diagnosis and review changes as saved files` | Keep diagnoses and proposed fixes for failed questions as saved files. | ADR-0023, which names no part. ADR-0028, the file layout of the loop's code. |
 | [ADR-0022](0022-runtime-model-provider-registry.md) | `Choose model providers at run time` | Choose the model provider from settings at run time, separately for answers and the judge model. |  |
@@ -258,7 +258,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0043](0043-park-coding-agent-loop-and-improve-prompts.md) | `Park the coding-agent loop, and improve the prompt files instead` | Stop running the coding-agent loop in CI, and build a loop that edits only the prompt files, with a person deciding at three points. | ADR-0044, its sentence keeping `claude-sonnet-5`. ADR-0048, the handoff check of each frozen 53 eval question a person judged. |
 | [ADR-0044](0044-answer-with-sonnet-5-5.md) | `Answer with Sonnet 5.5, and record the model in every saved answer` | Answer with Anthropic's `claude-sonnet-5-5`, and record the answer model in every saved answer. | ADR-0045, its sentence that a person reads two full runs of the new model's answers before drawing the held-out questions. |
 | [ADR-0045](0045-hold-out-only-questions-the-judge-passes.md) | `Hold out only questions the judge passes, and check only what it fails` | Hold out only questions the judge model passes, and have a person check only the answers it fails. |  |
-| [ADR-0046](0046-request-log-carries-the-evidence.md) | `The request log carries the evidence when its text setting is on` | With the text setting on, log the passages, look-up records, citations and confidence too. Give every log line a request id, the prompt version and the answer model. |  |
+| [ADR-0046](0046-request-log-carries-the-evidence.md) | `The request log carries the evidence when its text setting is on` | With the text setting on, log the chunks, look-up records, citations and confidence too. Give every log line a request id, the prompt version and the answer model. |  |
 | [ADR-0047](0047-review-on-a-local-page-and-save-choices-in-the-history.md) | `A person reviews the prompt loop's failures on a local page, and each choice goes into the history file` | Review the prompt loop's failures on a page served only to the person's own machine, and save each choice in the history file. |  |
 | [ADR-0048](0048-score-handoffs-against-a-persons-judgment.md) | `In a retest, score the handoff of a question of the 53 against a person's judgment, where one exists` | In a retest, score the handoff of a frozen 53 eval question against a person's judgment, where one exists. |  |
 

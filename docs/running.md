@@ -287,7 +287,7 @@ curl --fail --request POST http://localhost:8000/query \
 only.
 
 - To turn it on, set `LOG_ANSWER_TEXT=true` in `.env`, then start the server again.
-- Each completed `/query` request then logs its full question and answer, and the passages that
+- Each completed `/query` request then logs its full question and answer, and the chunks that
   the answer model was given for its last draft.
 - The line also logs each look-up's customer or invoice id, and the matching account record.
   DeployDesk reads that record again when the request ends. If that second read fails, the line
@@ -784,7 +784,7 @@ What each flag does:
     numbers for the search.
   - `RATE_LIMIT_REQUESTS=30` and `RATE_LIMIT_WINDOW_SECONDS=60` give the service's API key a
     budget of 30 requests a minute.
-  - `LOG_ANSWER_TEXT=true` sends made-up questions, answers, passages and account records to Cloud
+  - `LOG_ANSWER_TEXT=true` sends made-up questions, answers, chunks and account records to Cloud
     Logging, for later review. This suits made-up traffic only: remove it before the service sees
     real customer data.
   - `DEPLOYDESK_LLM_MODEL` names the answer model. The prompt loop uses the service's answers only
@@ -868,7 +868,7 @@ echo "$REQUEST_ID"
   `curl --header "$AUTHORIZATION" "$SERVICE_URL/health"` without `--fail`, and read the reason in
   `detail`:
   - `loaded pgvector store has no completed load record`: step 4 didn't run. Run it.
-  - A reason that names `embedding mode`: the passages in the cloud database came from a load with
+  - A reason that names `embedding mode`: the chunks in the cloud database came from a load with
     the other search mode, set by `EMBEDDINGS`. The service uses `EMBEDDINGS=local`, so run the
     load in step 4 again, with `EMBEDDINGS=local` as written there.
   - Only an error name, such as `OperationalError`: the service can't reach the database. Check
@@ -895,7 +895,7 @@ curl --include --request POST --header "$AUTHORIZATION" --header "X-API-Key: $QU
 ```
 
 - The log line holds the same request id as the response. With `LOG_ANSWER_TEXT=true`, as
-  deployed above, it also holds the question, the answer and the passages.
+  deployed above, it also holds the question, the answer and the chunks.
 - The wait also empties the request budget. The question above used one of the 30 requests a
   minute. After the wait, it no longer counts, so all 30 blank questions fit.
 
@@ -1061,7 +1061,7 @@ question set, and new questions that have no answer key.
 | [5. Try it by hand](#test-option-5--try-it-by-hand) | A running server, tried by you | Only the model calls |
 | [6. Review saved answers offline](#test-option-6--review-saved-answers-offline) | Each saved answer next to its evidence, with two judgments that you record | No |
 | [7. Count failures per question category](#test-option-7--count-failures-per-question-category) | Which kinds of question fail, from saved runs and your recorded judgments | No |
-| [8. Check that a newcomer can follow a document](#test-option-8--check-that-a-newcomer-can-follow-a-document) | Whether a passage explains itself to a reader who has never seen the repository | **Yes** |
+| [8. Check that a newcomer can follow a document](#test-option-8--check-that-a-newcomer-can-follow-a-document) | Whether a piece of text explains itself to a reader who has never seen the repository | **Yes** |
 
 ---
 
@@ -2119,10 +2119,10 @@ DeployDesk sends when answer review is off.
 
 ## Test option 8 — Check that a newcomer can follow a document
 
-Text in this repository has been correct and still hard to read. This option gives one passage,
-such as a section of an ADR, to a smaller language model that has never seen the repository. Its
-answers show whether the passage explains itself. Section 5 of
-[the writing skill](../dev/skills/write-for-readers.md) says when to run it.
+Text in this repository has been correct and still hard to read. This option gives one piece of
+text, the **text under test**, to a smaller language model that has never seen the repository. A
+section of an ADR is one example. The model's answers show whether the text under test explains
+itself. Section 5 of [the writing skill](../dev/skills/write-for-readers.md) says when to run it.
 
 **This option costs money: one model call each time you add `CONFIRM=1`. So a person runs it,
 never a coding assistant.**
@@ -2150,8 +2150,8 @@ The command uses `claude-haiku-5-5` unless `READER_TEST_MODEL` names another mod
 
 **Step 3.** Make a folder under `dev/reader-tests/`, which Git ignores. Put two files in it:
 
-- `passage.md`: the passage to test, and nothing else;
-- `questions.md`: 3 to 5 questions that a reader must be able to answer from the passage.
+- `passage.md`: the text under test, and nothing else;
+- `questions.md`: 3 to 5 questions that a reader must be able to answer from the text under test.
 
 Keep the correct answers in `answers.md` in the same folder. The command never reads that file,
 so the model never sees it.
@@ -2159,9 +2159,9 @@ so the model never sees it.
 **Step 4.** Print the cost, then run the test:
 
 ```bash
-# Print the cost of testing the passage in dev/reader-tests/adr-0045/; calls no model
+# Print the cost of testing the text in dev/reader-tests/adr-0045/; calls no model
 make reader-test TEST=adr-0045
-# Send the passage and the questions to the model, and save its reply; costs money
+# Send the text under test and the questions to the model, and save its reply; costs money
 make reader-test TEST=adr-0045 CONFIRM=1
 ```
 
@@ -2172,9 +2172,10 @@ make reader-test TEST=adr-0045 CONFIRM=1
 - **Success:** with `CONFIRM=1`, the command prints the model, the date, the token counts and the
   cost, each after its label. The line starting with `Reply:` names the saved `reply.md`. A later
   run replaces that file, and prints `Replaced the earlier reply.`
-- **Reading the reply:** the model explains the passage in its own words. It quotes each sentence
-  it read twice and each term it couldn't work out. Then it answers the questions. Compare its
-  answers with `answers.md`. A wrong answer, or "not stated", means the passage needs fixing.
+- **Reading the reply:** the model explains the text under test in its own words. It quotes each
+  sentence it read twice and each term it couldn't work out. Then it answers the questions. Compare
+  its answers with `answers.md`. A wrong answer, or "not stated", means the text under test needs
+  fixing.
 - **If it stops:** the last line says why.
   - `TEST must be a plain folder name with no slash and no '..'.`: give the folder's name only.
   - A line naming a folder or a file: create the file, fill it, or remove a `<passage>` or

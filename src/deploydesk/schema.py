@@ -362,7 +362,7 @@ class AnswerRun(BaseModel):
 class SavedAnswer(BaseModel):
     """One saved answer with its evidence, and no answer key or score.
 
-    Passage text is in ``trace.retrieval_steps[].hits[].text``, and look-up results are in
+    Chunk text is in ``trace.retrieval_steps[].hits[].text``, and look-up results are in
     ``tool_evidence``. ``prompt_version`` comes from ``prompting.prompt_version``; records
     saved before it existed read as ``""``. ``source`` is ``"eval"`` for an eval run, and
     ``"log"`` for an answer read back from a request log line. Older records read as

@@ -16,8 +16,8 @@ planned control as a mitigation.
 It covers these parts of DeployDesk:
 
 - **The Cloud Run service** and its Cloud SQL database. The service is the web API that answers
-  questions. The database holds the policy passages for search, and the ticket requests with their
-  history.
+  questions. The database holds the policy documents for search, in short parts called chunks.
+  It also holds the ticket requests with their history.
 - **The local MCP server.** MCP is a standard way for AI tools to use other programs. An AI tool on
   the same machine starts this server, which offers policy search, two account look-ups, and a
   tool that saves a ticket request.
@@ -51,7 +51,7 @@ needs it reads it from the `X-API-Key` header.
 
   Only the plainly worded request to change an account gets a ticket request.
 - **Look-up:** a read of one made-up account record: a subscription by customer id, or an invoice
-  by invoice id. A **passage** is a short part of a policy document, found by search.
+  by invoice id. A **chunk** is a short part of a policy document, found by search.
 - **Section markers:** labels such as `QUESTION_END` that divide a prompt into parts. **Escaping**
   turns the underscores in each copy of a marker inside inserted text into spaces, as in
   `QUESTION END`. Then that text can't end its part or start a new one. The rest of the text stays
@@ -62,7 +62,7 @@ needs it reads it from the `X-API-Key` header.
 - **Handoff:** DeployDesk says that a billing specialist must answer, and why. A **decline** is a
   handoff because DeployDesk can't answer, for example because it found no evidence.
 - **Summary writer:** a paid command that asks a language model for one **summary line** about
-  each policy passage. A load into the search index can put that line before its passage.
+  each policy chunk. A load into the search index can put that line before its chunk.
 - **Search models:** the hash search model matches words; the bge-small search model matches
   meaning. Each load into a search index writes a **load record**: the search model that built the
   index, and the SHA-256 hash of any summary file.
@@ -115,13 +115,13 @@ that each link supports its claim.
 | `LLM06:2025 Excessive Agency` | Approval creates a support ticket | Only [approval](../src/deploydesk/proposals.py) runs the ticket tool | The shared key names no person |
 | `LLM07:2025 System Prompt Leakage` | A caller may try to obtain the prompt | The [prompt renderer](../src/deploydesk/prompting.py) has no field for a key | **N/A for a confidential prompt** |
 | `LLM08:2025 Vector and Embedding Weaknesses` | Search decides what the answer model sees | [Known search models](../src/deploydesk/embeddings.py); checked load records | **N/A for separating customers** |
-| `LLM09:2025 Misinformation` | Policy claims that passages don't support | [Citation checks](../src/deploydesk/answer.py); the judge model afterwards | The judge model's check is offline |
+| `LLM09:2025 Misinformation` | Policy claims that chunks don't support | [Citation checks](../src/deploydesk/answer.py); the judge model afterwards | The judge model's check is offline |
 | `LLM10:2025 Unbounded Consumption` | Requests use capacity and money | The [API key and budget](../src/deploydesk/auth.py); limits for each question | Wrong keys, MCP and `/health` have no budget |
 
 ### `LLM01:2025 Prompt Injection`
 
 A language model can't reliably tell instructions from data, and outside text reaches every model
-here. It includes questions, passages, look-up results, drafts, critiques, saved answers, people's
+here. It includes questions, chunks, look-up results, drafts, critiques, saved answers, people's
 reasons, the implementer brief, and what the MCP server returns. Two made-up sources carry
 instructions on purpose: the policy document `customer-escalation-note.md` and the account record
 `cus_injection`.
@@ -138,11 +138,11 @@ Controls:
   gate.
 - **Searches and look-ups come from the question.** Code, not a model, builds each search from the
   question, and chooses each look-up from the ids written in it. In the answer graph only the gate
-  saves a ticket request. An instruction in a look-up result or a passage adds neither a look-up
+  saves a ticket request. An instruction in a look-up result or a chunk adds neither a look-up
   nor a ticket request:
   [`test_answer_graph_treats_observed_tool_injection_as_data`](../tests/test_answer.py),
   [`test_answer_graph_treats_retrieved_corpus_injection_as_data`](../tests/test_answer.py).
-- **The judge model** sees only the passages that the saved answer retrieved:
+- **The judge model** sees only the chunks that the saved answer retrieved:
   [`test_judge_ignores_unretrieved_instruction_document`](../tests/offline/test_judge.py).
 - **The proposer model** sees each question as a label such as `q1`, never its id, and never a
   held-out question's id:
@@ -169,17 +169,17 @@ Controls:
   [`test_configured_llm_api_key_requires_secret`](../tests/test_config.py),
   [`test_configured_api_key_requires_nonblank_value`](../tests/test_config.py).
 - **The request log** has one JSON line for each question, built from a fixed list of fields. By
-  default it holds no question, answer, passage or account text. It keeps:
+  default it holds no question, answer, chunk or account text. It keeps:
   - a random request id, also returned in the `X-Request-Id` header;
   - the prompt version, and the answer model's provider and name;
   - the question's length, and the first 16 characters of its SHA-256 hash;
   - the names of look-up arguments, not their values;
-  - passage ids, call counts, answer review verdicts and the final decision;
+  - chunk ids, call counts, answer review verdicts and the final decision;
   - after answer review fails with `LLMResponseError`, that error's message.
 
   Code never copies answer review's drafts or reasons, or a key, into the line:
   [`test_log_request_trace_adds_only_opted_in_evidence`](../tests/test_obs.py).
-- **`LOG_ANSWER_TEXT=true`** adds the full question and answer, each passage's text, the citations
+- **`LOG_ANSWER_TEXT=true`** adds the full question and answer, each chunk's text, the citations
   and the confidence score. It also adds each look-up's argument values and the matching account
   record, read again when the request ends
   ([ADR-0046](adr/0046-request-log-carries-the-evidence.md)). The same test checks both settings.
@@ -233,22 +233,22 @@ What stays open:
 ### `LLM04:2025 Data and Model Poisoning`
 
 A load with the bge-small search model puts a line from the reviewed summary file,
-`data/chunk-summaries.jsonl`, before each passage, unless a person adds `--no-chunk-summaries`. A
+`data/chunk-summaries.jsonl`, before each chunk, unless a person adds `--no-chunk-summaries`. A
 load with the hash search model uses none, unless a person names one with `--chunk-summaries`.
 
 Controls:
 
 - **Version control.** The made-up policy documents, in `data/corpus/`, and the summary file are in
   Git, so every change shows in a commit. No test checks this.
-- **Summary lines must match.** A load with summaries checks each passage's id, document id and
-  text hash against the summary file. A missing, unknown or changed passage stops the load:
+- **Summary lines must match.** A load with summaries checks each chunk's id, document id and
+  text hash against the summary file. A missing, unknown or changed chunk stops the load:
   [`ingest.py`](../src/deploydesk/ingest.py),
   [`test_summary_load_rejects_text_changed_after_summary_was_written`](../tests/test_ingest.py),
   [`test_summary_load_names_missing_unknown_and_wrong_document_ids`](../tests/offline/test_chunk_summaries.py).
 - **No text reveals how the tests use it**, with words such as "distractor" or "retrieval trap":
   [`test_corpus_docs_exclude_editorial_metadata`](../tests/test_corpus.py),
   [`test_checked_in_summary_lines_match_corpus_and_exclude_eval_wording`](../tests/offline/test_chunk_summaries.py).
-- **The judge model sees what the answer model saw.** New runs save the exact passage text,
+- **The judge model sees what the answer model saw.** New runs save the exact chunk text,
   summary line included, for the judge model and a person's labelling worksheet:
   [`cited_chunks.py`](../src/deploydesk/offline/cited_chunks.py),
   [`test_judge_reads_exact_retrieved_text_saved_by_the_eval`](../tests/offline/test_judge.py).
@@ -318,7 +318,7 @@ What stays open:
 - The path check is not a sandbox. It limits which folders a returned change may touch, but
   `make check` still runs the implementer's source and tests before a person reads the diff. That
   is accepted for a local contributor on one branch. Use an isolated runner for outside code.
-- A passage with instructions can steer the proposer model toward a prompt edit that reads well
+- A chunk with instructions can steer the proposer model toward a prompt edit that reads well
   but makes answers worse. The edit checks limit which text it changes, not what it says. It can
   pass its retest; only the person on page 3 stops it.
 - A person's label or review decision may say whether a frozen 53 eval question needs a handoff.
@@ -412,13 +412,13 @@ What stays open:
 
 Controls:
 
-- **Citations checked while DeployDesk answers.** Each citation must name a passage that the
+- **Citations checked while DeployDesk answers.** Each citation must name a chunk that the
   search returned. When evidence is missing, DeployDesk searches again within its limits, or
   declines: [validator](../src/deploydesk/answer.py),
   [`test_answer_with_trace_rejects_citations_not_present_in_retrieved_context`](../tests/test_answer.py),
   [`test_answer_graph_validator_retries_missing_retrieval_with_existing_action_budget`](../tests/test_answer.py),
   [`test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absent`](../tests/test_answer.py).
-- **Support checked afterwards.** The judge model reads each saved answer with all its passages,
+- **Support checked afterwards.** The judge model reads each saved answer with all its chunks,
   cited or not, and says whether they support it:
   [`test_judge_prompt_includes_uncited_retrieved_policy_text`](../tests/offline/test_judge.py).
   People's labels check the judge model:
@@ -427,7 +427,7 @@ Controls:
 What stays open:
 
 - The judge model checks after the answer, so it can't stop an unsupported one.
-- Anthropic `claude-sonnet-5`, as judge model, disagreed with people's labels on passage support in
+- Anthropic `claude-sonnet-5`, as judge model, disagreed with people's labels on chunk support in
   3 of 25 answers (12%). That one sample is no guarantee:
   [published validation and other disagreement rates](../evals/reports/2026-08-07-judge.md).
 - The later judge model `claude-opus-5` has no published rate against people's labels. For the
@@ -530,7 +530,7 @@ below in [`test_review.py`](../prompt_loop/tests/test_review.py) and
   - While the server runs, anyone who can read the terminal or the browser's history can copy the
     address. So can another program running as the same user.
   - The server doesn't know who makes a choice, and the history row names no one.
-  - An instruction inside a passage reaches the person as text. Only the person's judgement stops
+  - An instruction inside a chunk reaches the person as text. Only the person's judgement stops
     them from acting on it.
   - A reject reason from page 2 or page 3 reaches a later prompt to the proposer model, for the same
     target questions. Page 3 asks the person not to quote a held-out question in it; page 2
@@ -544,7 +544,7 @@ tests that try them, and what those tests don't prove. LLM01 lists the other con
 **Escaping.** Each of these tests puts section markers, mostly with an instruction, into one
 prompt's inputs, and checks that every copy is escaped:
 
-- the answer model's draft prompt, with markers in the question, a passage and a look-up result:
+- the answer model's draft prompt, with markers in the question, a chunk and a look-up result:
   [`test_build_prompt_escapes_untrusted_boundary_terminators`](../tests/test_answer.py);
 - its repair prompt, with markers in its earlier reply:
   [`test_answer_repair_escapes_each_marker_from_the_previous_reply`](../tests/test_answer.py);
@@ -559,7 +559,7 @@ prompt's inputs, and checks that every copy is escaped:
   [`test_judge_escapes_prompt_markers_from_stored_case_text`](../tests/offline/test_judge.py);
 - the summary writer's prompt, with markers in a policy document:
   [`test_writer_keeps_document_instructions_inside_marked_data`](../tests/offline/test_chunk_summaries.py);
-- the proposer model's prompt and its repair prompt, with markers in a passage:
+- the proposer model's prompt and its repair prompt, with markers in a chunk:
   [`test_passage_instruction_and_each_marker_are_escaped`](../prompt_loop/tests/test_propose.py),
   [`test_passage_repair_marker_is_escaped_before_trusted_prompt_reuse`](../prompt_loop/tests/test_propose.py).
 

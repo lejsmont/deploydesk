@@ -131,7 +131,7 @@ def _saved_answer(payload: dict[str, Any], revision: str) -> SavedAnswer:
     trace = AnswerTrace.model_validate({
         **{field: payload[field] for field in TRACE_FIELDS},
         "tool_calls": [{field: tool[field] for field in ("name", "args", "outcome")} for tool in tools],
-        # why: Logs keep final passages but no search queries, review drafts, or decline detail.
+        # why: Logs keep final chunks but no search queries, review drafts, or decline detail.
         "retrieval_steps": [{"query": "", "hits": passages}] if passages else [],
         "reviews": [], "deficiency": None,
     }, strict=True)

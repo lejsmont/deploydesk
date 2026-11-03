@@ -42,9 +42,11 @@ Here is one pass, as an example:
 4. The retest answers three groups of questions, without and with that sentence:
    - the target question, to check that the prompt edit fixes its failure;
    - the 6 held-out questions, which the proposer model never sees. The judge model grades their
-     answers, so it can catch a statement that the policy passages don't support;
+     answers, so it can catch a statement that the chunks don't support. Chunks are the short
+     parts of the policy documents that search returns;
    - the frozen 53 eval questions in `comparison_53.jsonl`, a copy of the question set that never
-     changes. Code checks, with no model, score each answer. Most of them compare it with the
+     changes. Without the sentence, the retest can reuse a saved run of them instead of answering
+     them. Code checks, with no model, score each answer. Most of them compare it with the
      question's answer key: what a good answer must do. So they can catch a changed handoff,
      citation or account look-up that the judge model misses.
 
@@ -271,7 +273,7 @@ When the command runs:
 ### Collect answers
 
 The judge model grades saved answers. A saved answer is one answer DeployDesk gave, kept with its
-passages, its look-ups, its prompt version and its answer model. This step makes them. Pick one
+chunks, its look-ups, its prompt version and its answer model. This step makes them. Pick one
 way to collect answers. The judge model grades the answers from each way the same way.
 
 | Way | What you get | Who it's for |
@@ -313,7 +315,7 @@ make loop-answer CONFIRM=1
 - **Success:** the last line starts with `Results:`, then the full path of one new file in
   `evals/results/loop/`. Its name holds the time and the set, such as
   `<time>-loop_working-answers.jsonl`. The file holds one line per answer: 36 for the working set
-  with the default `REPEAT=3`. Each line keeps the answer, its passages, its look-ups, the prompt
+  with the default `REPEAT=3`. Each line keeps the answer, its chunks, its look-ups, the prompt
   version and the answer model. Git ignores this folder.
 - **If it stops:**
   - A line ending in `Run make loop-check to see every missing setting.`: fill in the setting it
@@ -367,7 +369,7 @@ until curl --silent --fail http://localhost:8080/health > /dev/null; do sleep 2;
 
 Each `-e` flag sets one setting for this container only, so your `.env` stays as it is:
 
-- `LOG_ANSWER_TEXT=true` is the text setting. It puts the question, the answer, the passages and
+- `LOG_ANSWER_TEXT=true` is the text setting. It puts the question, the answer, the chunks and
   the look-up records in each log line.
 - `REVIEWER_MODEL=`, with no value, turns answer review off.
 - `EMBEDDINGS=local` and `VECTOR_STORE=chroma` pick the search index built into the image.
@@ -482,12 +484,12 @@ become a saved answer. It ignores the server's other messages, such as its start
     the newest.
   - Without a receipt, its id is `log-` followed by the request id, and its `defect_class` is
     `unlabeled`. That happens when a person typed the question, for example.
-  - It keeps the answer, the passages, the look-up records, the prompt version and the answer
+  - It keeps the answer, the chunks, the look-up records, the prompt version and the answer
     model.
   - No log line holds the search words, so the saved answer leaves them empty.
 - **Why a line is skipped:**
   - `without evidence`: the line lacks a field the saved answer needs. Examples are the question,
-    the passages, the look-ups, the request id and the answer model. The text setting was off, or
+    the chunks, the look-ups, the request id and the answer model. The text setting was off, or
     an older version of the service wrote the line.
   - `failed look-up join`: the service couldn't find a look-up's record again when it wrote the
     line.
@@ -666,12 +668,12 @@ messages, such as its startup lines.
     the newest.
   - Without a receipt, its id is `log-` followed by the request id, and its `defect_class` is
     `unlabeled`. That happens when a person typed the question, for example.
-  - It keeps the answer, the passages, the look-up records, the prompt version and the answer
+  - It keeps the answer, the chunks, the look-up records, the prompt version and the answer
     model. It also names the service revision that wrote it, when the log entry names one.
   - No log line holds the search words, so the saved answer leaves them empty.
 - **Why a line is skipped:**
   - `without evidence`: the line lacks a field the saved answer needs. Examples are the question,
-    the passages, the look-ups, the request id and the answer model. The text setting was off, or
+    the chunks, the look-ups, the request id and the answer model. The text setting was off, or
     an older version of the service wrote the line.
   - `failed look-up join`: the service couldn't find a look-up's record again when it wrote the
     line.
@@ -714,7 +716,7 @@ Next, [grade the answers](#grade-the-answers).
 The working questions have no answer key, so code can't score their answers. Instead,
 `make loop-judge` has the judge model grade every answer in the newest answers file in
 `evals/results/loop/`. The judge model is a second language model. It reads each answer with the
-passages and look-up results DeployDesk saved, and needs no answer key. It costs money. It prints
+chunks and look-up results DeployDesk saved, and needs no answer key. It costs money. It prints
 its estimate first, and calls the judge model only when you add `CONFIRM=1`.
 
 ```bash
@@ -736,7 +738,7 @@ make loop-judge CONFIRM=1
   a newer answers file takes its place, so `make loop-judge` skips the earlier one.
 - **What it costs:** the command prints the estimate, the number of answers to grade, the judge
   model, the tokens per answer it assumes, and the judge model's prices.
-- **What the judge model decides for each answer:** whether the passages support it, whether the
+- **What the judge model decides for each answer:** whether the chunks support it, whether the
   look-up results support it, and whether a person was needed. Code compares the last one with
   DeployDesk's own decision:
   - the judge model says a person was needed, but DeployDesk answered: a **missed handoff**;
@@ -834,7 +836,7 @@ make loop-group
   of failure the judge model found. The kinds are:
   - a missed handoff;
   - an unneeded handoff;
-  - passages that don't support the answer;
+  - chunks that don't support the answer;
   - look-up results that don't support it.
 - **Topics:** within a kind, grouping splits failures by the question's category in
   `evals/datasets/question_categories_v1.jsonl`, such as `refunds`. The printed lines and page 1
@@ -901,7 +903,7 @@ make loop-review
   - the question and DeployDesk's answer;
   - whether DeployDesk handed off, and whether the judge model says a person was needed;
   - the judge model's reason;
-  - every passage DeployDesk found, and the look-up results. A passage the answer cites says
+  - every chunk DeployDesk found, and the look-up results. A chunk the answer cites says
     `Cited in the answer`.
 - **Your choice:** answer **Is this problem real?** with yes or no.
   - A card with no saved choice starts blank, and a saved choice shows selected.
@@ -965,7 +967,7 @@ make loop-propose CONFIRM=1
 - **What it sends:** one call for each group with at least one failure you marked real. A failure
   you marked "no" never reaches the proposer model. A group with none marked real gets no call.
   Each call holds:
-  - each real failure's question, DeployDesk's answer, the passages, the look-up results and the
+  - each real failure's question, DeployDesk's answer, the chunks, the look-up results and the
     judge model's reason;
   - the text of each prompt file those answers used, and how much more each file may grow;
   - each earlier prompt edit you rejected for the same questions, with your reason.
@@ -1132,19 +1134,26 @@ with it:
   question set that never changes.
   - The main question set can grow. This copy keeps a run saved earlier comparable with a new
     one.
-  - Each question gets 1 answer without the prompt edit and 1 with it.
+  - Each question gets 1 answer with the prompt edit. A question that passed without the prompt
+    edit and fails with it gets 1 more answer with it, because one failure can be chance.
+  - Without the prompt edit, the retest reuses a saved run of these questions when one qualifies.
+    Otherwise it answers each question once. [Run it](#run-it) lists the conditions.
   - Five code checks score each answer, with no model. Four of them compare the answer with the
-    question's **answer key**: the passages, documents, look-ups and handoff that a good answer has.
+    question's **answer key**: the chunks, documents, look-ups and handoff that a good answer has.
+  - Where a person has judged a question's handoff, the handoff check uses that judgment instead
+    of the answer key.
+    [When a person judged a question's handoff](#when-a-person-judged-a-questions-handoff)
+    explains why.
 
 #### Why two groups besides the target questions
 
 The held-out questions and the frozen 53 eval questions catch different mistakes:
 
 - **The judge model reads what an answer says.** It reads each held-out answer beside the policy
-  passages that DeployDesk found. It fails an answer that states something those passages don't
+  chunks that DeployDesk found. It fails an answer that states something those chunks don't
   support. It also fails a handoff that wasn't needed, or a missing handoff that was.
 - **The five code checks read what DeployDesk did.** They don't read the answer's wording:
-  1. Search found every passage that the answer key wants.
+  1. Search found every chunk that the answer key wants.
   2. Search found every document that the answer cites. An answer that cites nothing passes only
      if it hands off.
   3. An answer that doesn't hand off cites every document that the answer key

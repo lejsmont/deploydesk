@@ -202,7 +202,8 @@ python3 -m improvement_loop.improve next
 `retrieval_parameter` and `tool_schema_fix`. `--expected-metric` takes one of these six rates:
 
 - `passed`: the question passed every check.
-- `check.retrieval_hit`: search found every passage that the answer key wants.
+- `check.retrieval_hit`: search found every chunk that the answer key wants. A chunk is a short
+  part of a policy document, stored in the search index.
 - `check.answer_groundedness`: the answer cites a source, and search found every document it cites.
 - `check.citation_support`: the answer cites every document that the answer key requires.
 - `check.tool_call_correctness`: the account look-ups match the answer key.

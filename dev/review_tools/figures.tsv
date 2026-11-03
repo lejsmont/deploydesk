@@ -1,23 +1,23 @@
 file	line	figure	source or decision
-README.md	147	40 days	Decision: synthetic renewal question used to show the answer path
-README.md	162	14 days	Decision: policy text printed by the README's example run, quoted from data/corpus/refunds-policy.md
-README.md	293	49/53	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	293	4.1 s	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	293	$0.4516	Source: evals/reports/2026-08-25T194527.720266Z-live.md
-README.md	294	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	294	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-README.md	294	$0.4538	Source: evals/reports/2026-09-20T104227.193109Z-live.md
-README.md	295	12/18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
-README.md	295	5.4 s	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
-README.md	295	$0.2676	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
-docs/ARCHITECTURE.md	156	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
-docs/ARCHITECTURE.md	611	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
-docs/ARCHITECTURE.md	875	1 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	887	40 days	Decision: synthetic renewal question used in the worked request
-docs/ARCHITECTURE.md	923	1 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	928	2 of 3	Decision: worked example of the configured three-action limit
-docs/ARCHITECTURE.md	991	1 of 2	Decision: worked two-search test uses max_steps=2
-docs/ARCHITECTURE.md	1001	2 of 2	Decision: worked two-search test uses max_steps=2
+README.md	148	40 days	Decision: synthetic renewal question used to show the answer path
+README.md	164	14 days	Decision: policy text printed by the README's example run, quoted from data/corpus/refunds-policy.md
+README.md	295	49/53	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	295	4.1 s	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	295	$0.4516	Source: evals/reports/2026-08-25T194527.720266Z-live.md
+README.md	296	50/53	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	296	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
+README.md	296	$0.4538	Source: evals/reports/2026-09-20T104227.193109Z-live.md
+README.md	297	12/18	Source: evals/adjudications/review-decisions-e694b4ea605a.jsonl
+README.md	297	5.4 s	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
+README.md	297	$0.2676	Source: evals/reports/2026-09-12T162955.758820Z-adjudication-live.md
+docs/ARCHITECTURE.md	158	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
+docs/ARCHITECTURE.md	613	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
+docs/ARCHITECTURE.md	877	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	889	40 days	Decision: synthetic renewal question used in the worked request
+docs/ARCHITECTURE.md	925	1 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	930	2 of 3	Decision: worked example of the configured three-action limit
+docs/ARCHITECTURE.md	993	1 of 2	Decision: worked two-search test uses max_steps=2
+docs/ARCHITECTURE.md	1003	2 of 2	Decision: worked two-search test uses max_steps=2
 docs/discovery-brief.md	199	$0.0086	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	204	3.582 s	Source: evals/reports/2026-09-19-deployed.md
 docs/discovery-brief.md	206	12.800 s	Source: evals/reports/2026-09-19-deployed.md

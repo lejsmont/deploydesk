@@ -49,7 +49,7 @@ class ScriptedClient:
 
 
 def _draft(*, citation: str = "policy-a", text: str = "Payment is due in ten days.") -> str:
-    """Return one structurally valid answer for a fixed retrieved passage."""
+    """Return one structurally valid answer for a fixed retrieved chunk."""
 
     return json.dumps({
         "text": text,

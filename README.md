@@ -35,7 +35,7 @@ flowchart LR
     propose["<b>1. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
     lookup["<b>2. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
     draft["<b>3. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
-    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited passage was found."]
+    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited chunk was found."]
     review["<b>5. Answer review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
     handoff["<b>6. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
   end
@@ -77,9 +77,10 @@ flowchart LR
    changes nothing itself. Most other questions go on to step 2. A few stop here, and DeployDesk hands
    them off: a blank question, for example, or a request for a tool it doesn't
    have.
-2. **Look up.** DeployDesk searches the policy documents. If the question gives a customer's id
-   and asks about the account, DeployDesk can also read that customer's subscription. If the
-   question gives an invoice's id and asks about the invoice, DeployDesk can read that invoice.
+2. **Look up.** DeployDesk searches the policy documents, which it stores in short parts called
+   **chunks**. If the question gives a customer's id and asks about the account, DeployDesk can
+   also read that customer's subscription. If the question gives an invoice's id and asks about
+   the invoice, DeployDesk can read that invoice.
    Both of these account tools can only read.
 3. **Draft.** The **answer model**, a language model, writes an answer from the question and
    what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
@@ -152,7 +153,8 @@ called **chunks**, so that DeployDesk can search them. A search returns chunks, 
 documents.
 
 Command 3 uses `--baseline`, which answers with the **offline fallback**. The offline fallback
-copies sentences from the chunks it finds, with no language model. In "non-baseline" use, DeployDesk uses LLMs.
+copies sentences from the chunks it finds, with no language model. Without `--baseline`, DeployDesk
+writes its answers with a language model.
 
 The last command prints this:
 
@@ -278,7 +280,7 @@ flowchart LR
   that an answer key can't show.
 
 Every run used the **bge-small search model**. It is a small open model that turns text into
-numbers, so that DeployDesk can find passages with a similar meaning. Each chunk also carried a
+numbers, so that DeployDesk can find chunks with a similar meaning. Each chunk also carried a
 one-line summary, to help search. The three commands above use the hash search model instead,
 which matches words, not meanings.
 
@@ -375,9 +377,9 @@ flowchart LR
   3. Otherwise, write a draft.
 
   The planner doesn't judge whether the evidence is good enough. After the draft, the check finds
-  evidence that is missing: an empty search, an answer that cites no passage, or a citation to a
-  passage that DeployDesk didn't find. Only answer review, if switched on, reads whether the
-  passages support each claim.
+  evidence that is missing: an empty search, an answer that cites no chunk, or a citation to a
+  chunk that DeployDesk didn't find. Only answer review, if switched on, reads whether the
+  chunks support each claim.
 - **Look up the account, or search the policies.** Each result goes back to planning. Searches
   and account look-ups share one limit: DeployDesk does **at most three look-ups per question.**
 - **Write a draft.** The answer model writes an answer from the question and the evidence. In

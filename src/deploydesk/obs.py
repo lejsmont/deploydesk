@@ -1,6 +1,6 @@
 """Write one JSON log line for each question answered over HTTP.
 
-This module owns the fields of that line. The question and answer text, the passages and the
+This module owns the fields of that line. The question and answer text, the chunks and the
 look-up records appear only when LOG_ANSWER_TEXT is on. Answer review's drafts and reasons never
 appear.
 """
@@ -24,7 +24,7 @@ def log_request_trace(
 ) -> None:
     """Emit one JSON log line for a completed support request.
 
-    With LOG_ANSWER_TEXT on, the line adds the question and answer text, the final passages, each
+    With LOG_ANSWER_TEXT on, the line adds the question and answer text, the final chunks, each
     look-up's arguments and record, and the answer's citations and confidence. If the look-up
     join fails, the line names only the error's type, and the caller's response doesn't change.
 
@@ -93,7 +93,7 @@ def log_request_trace(
 
 
 def _final_passages(trace: AnswerTrace) -> list[dict[str, object]]:
-    """Return the record of each passage the answer model was given, in the order it saw them."""
+    """Return the record of each chunk the answer model was given, in the order it saw them."""
 
     # why: A later search can return the same id with a new rank or text; the model saw the later one.
     latest = {hit.chunk_id: hit for step in trace.retrieval_steps for hit in step.hits}

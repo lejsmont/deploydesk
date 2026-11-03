@@ -1620,7 +1620,7 @@ def test_post_query_logs_prompt_evidence_and_request_identity(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, enabled: bool,
     passage_text: str, prompt_text: str,
 ) -> None:
-    """Check all context passages, raw marker text, and metadata captured before answering."""
+    """Check all context chunks, raw marker text, and metadata captured before answering."""
 
     monkeypatch.setenv("LOG_ANSWER_TEXT", "true" if enabled else "false")
     settings = LLMSettings(provider="openai", model="test-answer-model", api_key="private-key",

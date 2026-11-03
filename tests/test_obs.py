@@ -312,7 +312,7 @@ def test_log_request_trace_uses_latest_records_in_final_passage_order(
 def test_log_request_trace_with_eight_longest_passages_fits_cloud_logging(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Measure the emitted UTF-8 line with the corpus's eight longest passages."""
+    """Measure the emitted UTF-8 line with the corpus's eight longest chunks."""
 
     monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
     longest = sorted(load_corpus_chunks(), key=lambda chunk: len(chunk["text"].encode("utf-8")),

@@ -240,7 +240,7 @@ class _CaseIdMismatchError(ValueError):
 def judge_saved_answer(
     saved: SavedAnswer, *, opaque_id: str, client: LLMClient,
 ) -> JudgeCaseResult:
-    """Judge one saved answer against its saved passages and look-up results.
+    """Judge one saved answer against its saved chunks and look-up results.
 
     Args:
         saved: Answer and evidence, without an answer key.

@@ -24,7 +24,7 @@ model, the kind of AI behind chat assistants, to draft its answers. This page ca
 **answer model**. The answer model runs at a model provider: a company that offers language
 models over the internet. DeployDesk drafts each answer from two kinds of evidence:
 
-- **passages**: short parts of the company's policies, which DeployDesk finds by searching them;
+- **chunks**: short parts of the company's policies, which DeployDesk finds by searching them;
 - **account facts**: what DeployDesk reads from a customer's subscription or invoice, when the
   question names it and asks about it.
 
@@ -54,7 +54,7 @@ flowchart LR
     propose["<b>1. Propose</b><br><i>[Checked first]</i><br>Saves a ticket request.<br>Changes nothing itself."]
     lookup["<b>2. Look up</b><br><i>[Step]</i><br>Searches the policies. Can read<br>an account or invoice that the<br>question names and asks about."]
     draft["<b>3. Draft</b><br><i>[Step]</i><br>Writes an answer that<br>names its sources."]
-    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited passage was found."]
+    check["<b>4. Check</b><br><i>[Step]</i><br>Checks the format, and that<br>each cited chunk was found."]
     review["<b>5. Answer review</b><br><i>[Optional step]</i><br>A second model reads the<br>answer. Off by default."]
     handoff["<b>6. Hand off</b><br><i>[Step]</i><br>Says a billing specialist<br>must answer, and why."]
   end
@@ -137,14 +137,14 @@ table says. [Run report](../evals/reports/2026-09-20T104227.193109Z-live.md).
    Each search or account read is one look-up. DeployDesk makes at most three look-ups per
    question.
 3. **Draft.** The answer model writes an answer from the question and the evidence. The answer
-   cites its sources: it names each passage that it relies on.
+   cites its sources: it names each chunk that it relies on.
 4. **Check.** Code, not a model, checks the draft:
    - The draft must have the expected format. If the answer model's reply is unreadable or cut
      off, code asks it once to try again.
-   - Every passage that the draft cites must be one that DeployDesk found.
-   - A draft that doesn't hand off must cite at least one passage.
+   - Every chunk that the draft cites must be one that DeployDesk found.
+   - A draft that doesn't hand off must cite at least one chunk.
 
-   Code doesn't check that a cited passage supports the claim it's cited for. Evidence is missing
+   Code doesn't check that a cited chunk supports the claim it's cited for. Evidence is missing
    when the search found nothing, or when a draft fails either of the last two checks. Then
    DeployDesk looks again, if it has look-ups left. Otherwise it **declines**: it says that it
    found no evidence to answer from, and that a billing specialist must answer.
@@ -184,9 +184,9 @@ time. A language model follows its instructions most of the time, but not always
 | Limit | Who keeps it |
 | --- | --- |
 | No account changes, and a ticket only after approval | Code. DeployDesk has no tool for any other change. |
-| Every passage an answer cites is one that DeployDesk found | Code checks each citation. |
+| Every chunk an answer cites is one that DeployDesk found | Code checks each citation. |
 | At most three look-ups per question | Code. |
-| Answers only from the policies and the account facts it read | The answer model, because its instructions say so. Code doesn't check that a cited passage supports the claim. Answer review, if it's on, checks that. |
+| Answers only from the policies and the account facts it read | The answer model, because its instructions say so. Code doesn't check that a cited chunk supports the claim. Answer review, if it's on, checks that. |
 | Hands off legal and tax questions, and questions outside billing | The answer model decides. The measurements below found two missed handoffs. |
 | Ignores instructions hidden in a question or a document | The answer model, because its instructions say so. Code marks where that text starts and ends, so that the answer model can treat it as data. The answer model may still follow instructions hidden there. Even then, it has no tool that could change an account. |
 
@@ -226,7 +226,7 @@ was the answer model.
 
 I did not measure these costs:
 
-- Google Cloud's charges for running the service, and for the database that holds the passages
+- Google Cloud's charges for running the service, and for the database that holds the chunks
   and ticket requests;
 - the time of the people who read answers during a rollout;
 - the work to connect DeployDesk to a company's own policies, billing system and ticket system.
@@ -283,7 +283,7 @@ of a new question as it arrives. So before step 2, a rollout needs two additions
   The company sets the numbers. Agreeing them first means that nobody moves the bar after
   seeing the results. I did the same for answer review.
 - **Agree what may leave the company.** For each question that reaches drafting, DeployDesk
-  sends the question to the model provider. It also sends the policy passages and any account
+  sends the question to the model provider. It also sends the policy chunks and any account
   facts it read. With answer review on, the answer-review model gets the same, and the draft.
   DeployDesk's own logs, its record of each request, leave out the question and answer text by
   default. The running guide's cloud setup turns that text on, for testing. Turn it off before

@@ -240,7 +240,7 @@ def test_false_alarm_uses_latest_choice_once_and_twenty_most_recent(review_modul
 
 
 def test_html_values_are_escaped_and_assets_have_security_headers(review_module, files: SimpleNamespace) -> None:
-    """Questions, answers, passages and judge reasons stay text, with no inline script or style."""
+    """Questions, answers, chunks and judge reasons stay text, with no inline script or style."""
     attack = "<script>alert(1)</script>"
     files.answers[0].question = files.answers[0].answer.text = attack
     data = files.answers[0].model_dump()

@@ -90,7 +90,7 @@ def test_text_on_capture_saves_every_logged_field(runtime: SimpleNamespace, caps
 
 
 def test_captured_answers_reach_judge_and_review_page(runtime: SimpleNamespace) -> None:
-    """Grade and display each answer using only its saved passages and account records."""
+    """Grade and display each answer using only its saved chunks and account records."""
     assert runtime.module.main(["--source", "docker"]) == 0
     answers = _saved(runtime)
     assert len(answers) == 3
@@ -187,7 +187,7 @@ def test_skip_kinds_and_repeats_have_separate_counts(runtime: SimpleNamespace, c
 
 @pytest.mark.parametrize("mutation", ["passage_text", "tokens", "tool_args", "tool_data", "citation_doc", "citation_chunk"])
 def test_missing_nested_evidence_is_counted(runtime: SimpleNamespace, capsys, mutation: str) -> None:
-    """Refuse incomplete passages, usage totals, and account look-up evidence."""
+    """Refuse incomplete chunks, usage totals, and account look-up evidence."""
     row = _payloads()[1]
     if mutation == "passage_text":
         del row["passages"][0]["text"]

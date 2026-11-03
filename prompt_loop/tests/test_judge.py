@@ -104,7 +104,7 @@ def test_saved_prompt_contains_no_question_set_id(runtime: SimpleNamespace) -> N
 def test_saved_evidence_survives_changed_fixtures(
     runtime: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Change a fixture after saving; the judge still sees saved look-ups and passages."""
+    """Change a fixture after saving; the judge still sees saved look-ups and chunks."""
     import deploydesk.offline.judge as shared
 
     call = runtime.saved.trace.tool_calls[0]

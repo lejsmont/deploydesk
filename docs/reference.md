@@ -116,7 +116,7 @@ Run, the service's own timeout can then end the request with an HTTP timeout ins
 | `RATE_LIMIT_REQUESTS` | optional | `30` | How many requests one API key may make in each window. The next one gets HTTP 429, with a `Retry-After` header. Each running copy of the service keeps its own count, in memory. |
 | `RATE_LIMIT_WINDOW_SECONDS` | optional | `60` | The length of that window, in seconds. |
 | `RETRIEVE_K` | optional | `8` | How many chunks the web service gives the answer model for each question. Changing it changes the evidence, so it changes the answers. Only the web service reads it: `python3 -m src.cli` uses `--k`, and scoring runs and `make loop-answer` always use `8`. |
-| `LOG_ANSWER_TEXT` | optional | `false` | Only `true` adds text to each HTTP request log line: `question_text`, `answer_text`, the `passages` with their text, and the answer's `citations` and `confidence`. It also adds `tool_evidence`: each look-up's argument values, and the matching account record, read again when the request ends. Capital letters and spaces around `true` don't matter. `make loop-read-logs` needs it on. Keep it off for real customer data. |
+| `LOG_ANSWER_TEXT` | optional | `false` | Only `true` adds text to each HTTP request log line: `question_text`, `answer_text`, the `passages` field with the text of each chunk the answer model was given, and the answer's `citations` and `confidence`. It also adds `tool_evidence`: each look-up's argument values, and the matching account record, read again when the request ends. Capital letters and spaces around `true` don't matter. `make loop-read-logs` needs it on. Keep it off for real customer data. |
 | `PORT` | optional | `8080` | The port that the container's web server listens on. The local `uvicorn src.app:app` command uses port 8000 instead. |
 
 ### Search and storage
@@ -189,12 +189,12 @@ The proposer model is the language model that suggests prompt edits in the promp
 
 ### Reader test
 
-`make reader-test` sends a passage to a small model, to check that a newcomer can follow it. It
-needs a key and both prices, even when it only prints the cost.
+`make reader-test` sends the text in `passage.md` to a small model, to check that a newcomer can
+follow it. It needs a key and both prices, even when it only prints the cost.
 
 | Setting | Required? | Default | What it does |
 | --- | --- | --- | --- |
-| `READER_TEST_MODEL` | optional | `claude-haiku-5-5` | The model that `make reader-test` sends the passage to, through Anthropic's API. |
+| `READER_TEST_MODEL` | optional | `claude-haiku-5-5` | The model that `make reader-test` sends `passage.md` and `questions.md` to, through Anthropic's API. |
 | `READER_TEST_API_KEY` | for `make reader-test`, unless `ANTHROPIC_API_KEY` is set | none | The API key for `make reader-test`. When it is blank, the command uses `ANTHROPIC_API_KEY`. |
 | `READER_TEST_INPUT_USD_PER_MTOK` | for `make reader-test` | none | The model's current price for a million input tokens, in dollars. |
 | `READER_TEST_OUTPUT_USD_PER_MTOK` | for `make reader-test` | none | The model's current price for a million output tokens, in dollars. |
@@ -290,7 +290,7 @@ look-up results, and the draft.
 
 **Where to read the critiques:** saved scoring results keep each review in the trace's `reviews`
 field. Each review holds its `verdict`, the critique in `reason`, and `cited_chunk_ids`, the
-passages that the critique names. A critique longer than `REVIEWER_MAX_CRITIQUE_CHARS` keeps only
+chunks that the critique names. A critique longer than `REVIEWER_MAX_CRITIQUE_CHARS` keeps only
 its start. [The `review` step in ARCHITECTURE](ARCHITECTURE.md#review-optional-answer-review)
 explains each route, and the trace fields for failed and skipped reviews.
 
@@ -480,7 +480,7 @@ Compare these parts of them:
 
 The matching JSONL files under `evals/results/` keep each question's ranks, and the exact retrieved
 text that the answer model saw, summary lines included. That saved text is what the judge model,
-the language model that grades saved answers, reads. The label worksheet shows its cited passages,
+the language model that grades saved answers, reads. The label worksheet shows its cited chunks,
 for a person who writes their own grades in the label file. Git ignores those result files.
 
 ### Write new summary lines
@@ -740,7 +740,7 @@ What each runner shows:
   run, and never the gate that every change must pass.
 - **`baseline_extract`**: the offline fallback. It searches once and copies sentences out of the
   documents, with no answer model and no account look-ups. It hands off a blank question, a
-  question that no passage supports well enough, and a request to change an account. For that last
+  question that no chunk supports well enough, and a request to change an account. For that last
   one it uses the same test as DeployDesk's first check, the gate. It skips DeployDesk's other
   checks, such as the citation check. It is the comparison that shows what DeployDesk adds.
 

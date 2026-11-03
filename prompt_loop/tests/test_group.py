@@ -169,7 +169,7 @@ def test_group_failures_keep_answer_order_and_stable_distinct_ids(runtime: Simpl
 
 
 def test_all_failure_kinds_follow_judge_order(runtime: SimpleNamespace) -> None:
-    """Order both handoff failures before passage and look-up failures, even when answers arrive differently."""
+    """Order both handoff failures before chunk and look-up failures, even when answers arrive differently."""
     runtime.judges[0].update(retrieved_text_supports_answer="unsupported", tool_supports_answer="unsupported")
     answer = runtime.answers[0].model_copy(deep=True)
     answer.answer.needs_escalation = True
