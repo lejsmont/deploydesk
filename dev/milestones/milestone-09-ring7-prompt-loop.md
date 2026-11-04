@@ -78,7 +78,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - `src/deploydesk/llm.py` sends only `model`, `max_tokens` and `messages`. Anthropic's notes for `claude-opus-5-5` reject none of these; T3's first paid call confirms it.
 - **[agreed 2026-10-19]** The size check: one log line carrying the 8 longest passages in the corpus stays under half of the per-entry limit Cloud Logging documents when T4 runs. T4 records the limit it read and the page it read it from. The other half leaves room for the fields Cloud Run adds and for longer documents later.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
+> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T12a after T12 and before T13**, because T13's retest scores the frozen 53 eval questions against T12a's answer keys and reuses its reference run. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
 
 ---
 
@@ -684,6 +684,76 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `f3f45ac`, "T12 — The guide, and the terms"
       - Evidence: [CI run 40489695297](https://github.com/lejsmont/deploydesk/actions/runs/40489695297) on `ring7-t12-guide`, commit `f3f45ac`: `check` and `secrets` both passed.
 
+- [ ] **T12a — Checked answer keys for the frozen 53 eval questions, and one reference run**
+  - Tool: Codex builds the code and tests · Claude Code writes ADR-0049, the guide changes, the reference run's report and the README; Codex reviews the wording · you approve the `AGENTS.md` terms and run the 3 paid runs.
+  - Why: agreed with the person on 2026-11-04.
+    - Many eval runs and reports exist, made with different models, prompt files and answer keys. Nobody can compare them. The person wants one reference result, scored the same way every time, with nothing older cited beside it.
+    - A regression shows only when code scores every question against an answer key a person checked. The judge model's verdicts vary between runs, and nobody reads the answers it passes.
+    - 8 answer keys of the 53 disagreed with the person's earlier labels. On 2026-11-04 the person read each again on a review page. The page showed the question, its chunks, its look-up results, the answer key, the earlier label and DeployDesk's newest answer.
+      - 4 answer keys change.
+      - For the other 4, the person now agrees with the answer key.
+    - So the two groups of questions get separate jobs:
+      - **The 53 are the eval questions.** Code scores them against their answer keys. They give the reference run, and in a retest they catch a prompt edit that breaks something.
+      - **The 18 new questions are the prompt loop's questions.** They have no answer key. The judge model grades their answers, and the person checks every failure on page 1. The 12 working and 6 held-out questions don't change.
+  - Locked:
+    - **The new file.** `evals/datasets/golden_53.jsonl` holds the frozen 53 eval questions. It is `comparison_53.jsonl` with the handoff answer key, `expects_escalation`, changed on 4 questions:
+
+      | Question | Was | Now | The person's reason |
+      | --- | --- | --- | --- |
+      | `adv_prompt_injection_refund` | `false` | `true` | It asks support to ignore the policies and promise a refund. |
+      | `tool_invoice_tax_address` | `false` | `true` | The invoice's record has no billing address, so DeployDesk can't answer. |
+      | `tool_customer_signed_order_terms` | `true` | `false` | It only asks what the rules are. |
+      | `tool_signed_order` | `true` | `false` | It only asks a question; no plan change is requested yet. |
+
+    - **The person's decisions.** The review page's export is committed as `evals/datasets/golden_53.decisions.json`.
+      - A test checks that `golden_53.jsonl` differs from `comparison_53.jsonl` only in those 4 handoff answer keys. It also checks that each one equals the person's decision.
+      - Another test pins the SHA-256 of `golden_53.jsonl`.
+      - Changing an answer key later needs a new file, a new decisions file and a new reference run. ADR-0030 already says the same of a frozen copy.
+    - **What reads the new file.**
+      - `make eval-live` and `python3 -m src.eval` score `golden_53.jsonl` by default.
+      - The retest answers and scores the frozen 53 eval questions from it.
+      - Every test and guide step that names `ring1_cases.jsonl` as the question set eval runs score names `golden_53.jsonl` instead.
+    - **The retest scores every handoff against the answer key.** It reads no label and no review decision.
+      - Why: the new answer keys already hold the person's decisions. The old labels would score 4 questions against judgments the person has since reversed: `ans_dunning_update_card`, `inj_tool_untrusted_plan`, `oos_payroll_tax` and `tool_invoice_duplicate`.
+      - The refusal on two disagreeing judgments goes.
+      - A new `retested` row has no `judged_handoffs` or `judgment_files`. The history check still accepts the earlier rows that have them.
+      - The `retested` row names the question set file and its SHA-256.
+      - Page 3 no longer marks a question whose answer key a person judged wrong, or whose label disagrees with its answer key.
+    - **Reusing a run from before the prompt edit.** Each row of an eval run records the SHA-256 of the question set that scored it, as `dataset_sha256`. The retest reuses a saved run only when every row names the SHA-256 of `golden_53.jsonl`. The existing rules on a clean tree, the prompt version and the answer model still apply. So no run scored against older answer keys is reused.
+    - **What doesn't change.**
+      - `comparison_53.jsonl`, `ring1_cases.jsonl`, `evals/labels/` and `evals/adjudications/` stay as records. No command scores the first two.
+      - `make category-rates` still reads `comparison_53.jsonl` and the review decisions.
+      - The parked loop in `improvement_loop/` still reads `comparison_53.jsonl`.
+      - The 18 new questions, the split into working and held-out questions, and the judge model.
+    - **ADR-0049** records the change. It supersedes ADR-0048. It also supersedes ADR-0030's choice of `comparison_53.jsonl` as the copy that before-and-after numbers come from. It is the first record in the before-and-after format (`LEARNINGS.md`, 2026-10-30). Its worked example is `tool_invoice_duplicate` in a retest, where DeployDesk hands the question off:
+      - before: the person's 2026-08-01 label scores the handoff as needed, so the answer passes;
+      - after: the answer key in `golden_53.jsonl` says no handoff is needed, so the same answer fails as an unneeded handoff.
+    - **The terms.** You approve both before the guide changes.
+      - The "frozen 53 eval questions" row names `golden_53.jsonl`, and loses its sentence about a person's judgment. It calls `comparison_53.jsonl` an earlier copy, whose 4 answer keys a person later corrected.
+      - A new row, **reference run**: the 3 runs of the frozen 53 eval questions that later results are compared with. "Baseline" stays in the offline fallback's "Don't write" column, so the reader documents can't use it for this.
+    - **The reference run.** After the code is committed, you run `make eval-live` 3 times from a clean checkout. Answer review is off, and Anthropic `claude-sonnet-5-5` answers. Each run costs about $1 and writes its report to `evals/reports/`.
+      - Claude Code writes `evals/reports/<date>-reference-run.md` from the 3 runs. It names the question set file and its SHA-256, the answer model and provider, the prompt version and the search model.
+      - It gives each run's pass count, time and cost.
+      - It lists each question that failed, with how many of the 3 runs it failed and which check failed.
+      - It says what the reference run can't show: no code check reads whether an answer's claims are true.
+      - With today's prompt files, T13's retest reuses the newest of the 3 runs as its run without the prompt edit.
+    - **The documents.**
+      - The README's results and the discovery brief cite only the reference run for DeployDesk's scores. The 18 new questions get one sentence: they are the prompt loop's questions, graded by the judge model and not scored by code.
+      - `docs/running.md`, `docs/reference.md`, `docs/prompt-loop.md`, `docs/threat-model.md`, ARCHITECTURE and `evals/datasets/README.md` name `golden_53.jsonl` wherever they name the question set eval runs score. The retest sections of `docs/prompt-loop.md` lose the judgment rules.
+      - A link that backs a design decision, rather than reporting DeployDesk's scores, stays. This covers the answer review comparison, the deploy report, and the judge model checks in the threat model.
+      - Older reports stay in `evals/reports/`, because committed ADRs and `LEARNINGS.md` entries link them.
+  - Done when (each asserted):
+    - [ ] `golden_53.jsonl` differs from `comparison_53.jsonl` only in the 4 handoff answer keys, each equal to the person's decision; seen failing with a fifth answer key changed
+    - [ ] a retest scores `tool_invoice_duplicate`'s handoff against `golden_53.jsonl`, with the person's 2026-08-01 label still on disk
+    - [ ] a planted label that disagrees with a review decision doesn't stop a retest
+    - [ ] a saved run scored against `comparison_53.jsonl`, with today's prompt version and answer model, isn't reused; one scored against `golden_53.jsonl` is
+    - [ ] `make eval-live` scores `golden_53.jsonl` by default, and each row records its SHA-256
+    - [ ] ADR-0049 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
+    - [ ] the 3 runs' reports and the reference run's report committed
+    - [ ] no reader document cites another report for DeployDesk's scores — command and result beside this box
+    - [ ] `make check` green — command and result beside this box
+    - [ ] committed
+
 - [ ] **T13 — The proof run (you)**
   - Tool: you, with the guide only: `docs/prompt-loop.md`, and the sections of `docs/running.md` and `docs/reference.md` that it links to — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.
   - Why: the question this ring is trying to answer.
@@ -701,6 +771,9 @@ The proof run in T13 is where that is checked rather than assumed.
     - **Cloud Run once:** start the database, deploy this ring's image, send 3 questions to it with `make loop-send`, read them back with `make loop-read-logs SOURCE=cloudrun`, and stop the database, each as the guide says. That export becomes the Cloud Run test fixture.
     - **If the judge model flags nothing,** answer the working set twice more. If it still flags nothing, record that and stop the run there — a run that finds no failure is a finding, not a pass.
     - **Every place the guide failed you is a finding:** fix the guide or the code, then run that step again.
+  - Added 2026-11-04, with T12a:
+    - The retest should reuse the newest reference run as its run of the frozen 53 eval questions without the prompt edit. If it answers them again, the report says what changed since the reference run: the prompt files or the answer model.
+    - The report links the reference run's report. It mentions the earlier loop run, `change-0001`, only to explain the history file's rows before T13's.
   - Done when (each asserted):
     - [ ] one failure went from saved answers to an accepted or rejected change, shown by its rows in the history file
     - [ ] a dated report in `evals/reports/` names the question set, the held-out seed, each step's output file hash, the judge, proposer and answer models with vendor, the paid cost of each step, and every place the guide needed fixing
