@@ -280,7 +280,7 @@ def test_eval_live_selects_default_or_requested_dataset() -> None:
     Dry-run expansion checks the paid command without making a model call.
     """
     environment = {key: value for key, value in os.environ.items() if key != "EVAL_DATASET"}
-    for dataset in (None, "evals/datasets/comparison_53.jsonl"):
+    for dataset in (None, "evals/datasets/fresh_adjudication.jsonl"):
         selected_environment = dict(environment)
         if dataset is not None:
             selected_environment["EVAL_DATASET"] = dataset
@@ -292,5 +292,5 @@ def test_eval_live_selects_default_or_requested_dataset() -> None:
             text=True,
             check=True,
         ).stdout
-        expected = dataset or "evals/datasets/ring1_cases.jsonl"
+        expected = dataset or "evals/datasets/golden_53.jsonl"
         assert f'--dataset "{expected}"' in command

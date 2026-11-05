@@ -43,7 +43,7 @@ def result_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNames
     snapshots.write_text("after snapshots")
     recorder = Mock(side_effect=lambda: snapshots.write_text("before snapshots"))
     monkeypatch.setattr(history, "record_snapshots", recorder)
-    comparison = tmp_path / "evals/datasets/comparison_53.jsonl"
+    comparison = tmp_path / "evals/datasets/golden_53.jsonl"
     comparison.parent.mkdir(parents=True)
     comparison.write_text('{"id":"target","expects_escalation":false}\n')
     return SimpleNamespace(root=tmp_path, history=path, prompts=prompts, row=row, summary=summary,
@@ -373,26 +373,22 @@ def test_accept_refuses_unrecorded_prompt_change(result_files) -> None:
     assert files.history.read_bytes() == before
 
 
-@pytest.mark.parametrize("needed, expected, ending", [
-    (True, False, "a handoff is needed. The answer key says none is."),
-    (False, True, "no handoff is needed. The answer key says one is."),
-    (True, True, "a handoff is needed. The answer key agrees."),
-    (False, False, "no handoff is needed. The answer key agrees."),
-])
-def test_page_uses_summary_judgments_and_saved_answer_key(result_files, needed, expected, ending) -> None:
-    """Only comparison questions show judgments; the source folders and today's answer keys do not decide the line."""
+@pytest.mark.parametrize("needed, expected", [(True, False), (False, True), (True, True), (False, False)])
+def test_page_shows_saved_code_checks_without_judgment_marks(result_files, needed, expected) -> None:
+    """Page 3 shows the saved code checks and no judgment line, even for a summary that saved judgments."""
     files = result_files
     files.summary["judged_handoffs"] = {"target": needed, "held": needed, "comparison": needed}
     files.summary["comparison"]["changed"] = {"comparison": {"before": False, "after": True, "retry": None}}
     (files.folder / "summary.json").write_text(json.dumps(files.summary))
     row = {"case_id": "comparison", "question": "Question?", "answer_text": "Answer.",
-           "needs_escalation": needed, "expects_escalation": expected, "checks": {"escalation_accuracy": not needed}}
+           "needs_escalation": needed, "expects_escalation": expected, "checks": {"escalation_accuracy": False}}
     (files.folder / "comparison-before.jsonl").write_text(json.dumps(row) + "\n")
-    # why: Page 3 must use the saved retest even if today's judgment file is unreadable.
+    # why: Page 3 reads no label file, so an unreadable one changes nothing.
     labels = files.root / "evals/labels"
     labels.mkdir()
     (labels / "bad.jsonl").write_text("not JSON")
     page = _client(files).get("/token/").text
-    assert page.count("judgment scored this handoff") == 1
-    assert "A person&#x27;s judgment scored this handoff: " + ending in page
-    assert "Code checks failed: escalation_accuracy" not in page
+    assert "judgment scored this handoff" not in page
+    assert "The answer key says" not in page
+    assert "The answer key agrees" not in page
+    assert "Code checks failed: escalation_accuracy." in page

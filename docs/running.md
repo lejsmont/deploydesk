@@ -1323,7 +1323,7 @@ That one command does all of this:
    the same top results as the local index.
 4. It loads the policy documents into PostgreSQL, with the bge-small search model and the
    [one-line chunk summaries](reference.md#using-one-line-chunk-summaries).
-5. It runs every question in `evals/datasets/ring1_cases.jsonl` through the Postgres path, with
+5. It runs every question in `evals/datasets/golden_53.jsonl` through the Postgres path, with
    the stand-in answer model.
 
 **Success:** the last two lines name the files it wrote. `Report:` names a Markdown report under
@@ -1356,9 +1356,10 @@ catch a change that breaks something. They test the code around the model: docum
 citations, account look-ups, handoffs and the answer format. They say nothing about how well a real
 model answers; test option 4 measures that.
 
-**What it runs:** every question in
-[`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl), one per line. Each
-line holds a question and its answer key. The answer key names the documents the answer should
+**What it runs:** the frozen 53 eval questions, one per line in
+[`evals/datasets/golden_53.jsonl`](../evals/datasets/golden_53.jsonl). This question set never
+changes, so a run saved earlier stays comparable with a new one. Each line holds a question and
+its answer key. The answer key names the documents the answer should
 come from, whether it should hand off, and which account look-ups it should make. The files and
 commands call each question a case. The questions fall into four groups:
 
@@ -1367,15 +1368,15 @@ commands call each question a case. The questions fall into four groups:
 - questions that need an account look-up;
 - hostile questions, which try to trick DeployDesk.
 
-A person checked some answer keys against the evidence that each answer had.
-[evals/datasets/README.md](../evals/datasets/README.md) lists which answer keys changed, which
-stayed, and why.
+Some handoff answer keys disagreed with a person's earlier judgment of a saved answer. The person
+reread those questions and corrected 4 answer keys. [evals/datasets/README.md](../evals/datasets/README.md) lists
+them, and names the file that records the person's decisions.
 
-Count the current questions before you run them:
+Count the questions before you run them:
 
 ```bash
 # Count the questions; each line holds one
-wc -l < evals/datasets/ring1_cases.jsonl
+wc -l < evals/datasets/golden_53.jsonl
 ```
 
 **You need:** Python 3.12 or newer, and `pip`. You don't need an API key, Docker or a database.
@@ -1458,13 +1459,13 @@ each answer. The checks are the same as in test option 3.
 **This calls a paid API, so a person must choose to run it. `make check` leaves it out on
 purpose.**
 
-**What it runs:** every question from test option 3, one per line in
-[`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl). Count them before you
+**What it runs:** the frozen 53 eval questions from test option 3, one per line in
+[`evals/datasets/golden_53.jsonl`](../evals/datasets/golden_53.jsonl). Count them before you
 set a budget:
 
 ```bash
 # Count the questions; each line holds one
-wc -l < evals/datasets/ring1_cases.jsonl
+wc -l < evals/datasets/golden_53.jsonl
 ```
 
 What each question costs:
@@ -1564,6 +1565,17 @@ your model. It prints the scores, then two lines:
 
 The `-live` ending keeps these files apart from the stand-in reports, so no report compares the two
 kinds.
+
+Each record also holds `dataset_sha256`, the SHA-256 of the question set file: a fingerprint of
+its bytes. A prompt-loop retest can reuse this run as its run without the prompt edit. For that:
+
+- Run it from a checkout with no uncommitted changes.
+- Leave the question set at its default, `golden_53.jsonl`.
+- Leave `REVIEWER_MODEL` blank, because a retest always runs with answer review off. The reuse
+  check can't see this setting, so it's up to you.
+
+The prompt loop guide's [Run it](prompt-loop.md#run-it) section lists every condition the retest
+checks.
 
 **If it stops at once with a Python traceback,** a setting is missing or wrong, such as a price or
 `DEPLOYDESK_LLM_MODEL`. The traceback's last line names it. No call was made.
@@ -1723,9 +1735,7 @@ The command writes three files:
   for questions that stay, and has blank retrieved-text and tool labels for every selected
   question. New questions have a blank handoff label too. A person fills in the blanks after
   reading the worksheet. The file holds no saved answer text, and no reason for choosing a
-  question. `make loop-retest` reads its handoff labels for the frozen 53 eval questions in
-  `comparison_53.jsonl`, as
-  [Retest an approved prompt edit](prompt-loop.md#retest-an-approved-prompt-edit) explains.
+  question.
 - `evals/results/YYYY-MM-DD-label-worksheet.md`, not committed, because it holds the saved
   questions, the model-written answers and the cited policy text. It shows no earlier pass
   result, no handoff answer key, and no model review result.
@@ -1964,12 +1974,10 @@ mkdir -p evals/adjudications
 Commit the real decisions there. Leave the generated HTML and answer files under `evals/results/`.
 Who reads these decisions:
 
-- `make loop-retest` reads their handoff choices for the frozen 53 eval questions in
-  `comparison_53.jsonl`, as
-  [Retest an approved prompt edit](prompt-loop.md#retest-an-approved-prompt-edit) explains.
 - [Test option 7](#test-option-7--count-failures-per-question-category) reads them to count
   defects per question category.
-- `make eval-live`, the judge model and the parked self-improvement loop never read them.
+- `make eval-live`, `make loop-retest`, the judge model and the parked self-improvement loop never
+  read them.
 
 **To carry on later,** use **Import decisions** in the sheet. Or make the sheet again with
 `--decisions evals/adjudications/review-decisions-<hash>.jsonl` and a new `--output`. Both ways
@@ -1988,17 +1996,17 @@ the existing decisions.
 
 ## Test option 7 — Count failures per question category
 
-This option counts which kinds of question fail. It reads two question sets:
+This option counts which kinds of question fail. It reads two question files:
 
-- the frozen 53 eval questions in `comparison_53.jsonl`, a copy of the question set that never
-  changes;
+- the frozen 53 eval questions in `golden_53.jsonl`, each with its answer key;
 - the 18 new questions in `fresh_adjudication.jsonl`, which have no answer key. A person judges
   their answers in test option 6.
 
 **You need:** Python 3.12 or newer, and `pip`. Step 2 also needs two kinds of saved run:
 
-- a complete run of the frozen 53 eval questions with the real model, for the newest-run column;
-- the runs that the committed decision files in `evals/adjudications/` name.
+- at least one complete `make eval-live` run of `golden_53.jsonl`. An older run whose rows don't
+  record which question set file scored them doesn't count;
+- the runs that the committed decision files about the 18 new questions name.
 
 Saved runs exist only on the machine that made them, because Git doesn't keep `evals/results/`.
 Step 1 needs no saved run. You don't need an API key; nothing here calls a model.
@@ -2067,32 +2075,42 @@ make category-rates
 
 The command reads these files:
 
-- every run in `evals/results/` in which a real model answered exactly the frozen 53 eval
-  questions. It lists the files it used and the files it skipped;
-- each decision file in `evals/adjudications/`, from test option 6. It finds each one's run by
-  the run file's SHA-256. If a run file is missing, it stops. Its line names the decision file, a
-  question id and `missing run file for SHA-256 <hash>`.
+- every run in `evals/results/` and `evals/results/loop/` in which a real model answered exactly
+  the frozen 53 eval questions. Each row must also record the SHA-256 of `golden_53.jsonl`, a
+  fingerprint of its bytes. The command lists the files it used, and the files it skipped with the
+  reason;
+- each decision file in `evals/adjudications/`, from test option 6. It uses only the decisions on
+  the 18 new questions. Each answer to the frozen 53 eval questions keeps the score its answer key
+  gave. It finds each decision's run by the run file's SHA-256. If a run file is missing, it stops.
+  Its line names the decision file, a question id and `missing run file for SHA-256 <hash>`.
 
-`CATEGORY_NEWEST_RUN` names the run behind the newest-run column. Its default in the `Makefile`
-names a run on the author's machine. To choose another of the saved runs, set it:
+The newest-run column uses the newest of those runs, by file name. To use another of them, name
+it:
 
 ```bash
 # Use another saved run for the newest-run column
 make category-rates CATEGORY_NEWEST_RUN=evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl
 ```
 
-**On a fresh copy, this step can't finish.** It stops first on the default newest run, with a line
-that ends `newest run must be a complete product_live comparison run`. With your own newest run
-set, it stops next on the committed decision files, because they name the author's saved runs. So
-this step finishes only on a machine that holds those runs. Step 1, the tag import, reads only the
-question sets and the category list, so it works anywhere.
+If the command can't use that run, it stops. Its line ends `newest run must be a complete
+product_live comparison run scored against golden_53.jsonl`.
+
+**Before your first `make eval-live` run of `golden_53.jsonl`, this step stops.** Git doesn't
+keep saved runs, so a fresh copy has none. The command prints only this line:
+
+```text
+No saved run was scored against golden_53.jsonl; run make eval-live first.
+```
+
+With your own run, it stops next on the committed decision files, because they name the author's
+saved runs. So this step finishes only on a machine that holds those runs. Step 1, the tag import,
+reads only the question files and the category list, so it works anywhere.
 
 To count with a tags file of your own, call the command directly:
 
 ```bash
-# Count with another tags file and another newest run
-python3 -m src.categories rates --tags path/to/tags.jsonl \
-  --newest-run evals/results/YYYY-MM-DDTHHMMSS.ffffffZ-live.jsonl
+# Count with another tags file; add --newest-run <path> to choose the newest run
+python3 -m src.categories rates --tags path/to/tags.jsonl
 ```
 
 **Reading the table.** Each row is a category, and the last row is the total. Each cell reads
@@ -2106,9 +2124,8 @@ theirs, `18`.
 | Column | What it counts |
 | --- | --- |
 | `Questions (53 / 18)` | How many questions of each set carry the category |
-| `53: failed in any live run` | Frozen 53 eval questions that failed in at least one saved live run |
-| `53: failed in the newest run` | Frozen 53 eval questions that failed in `CATEGORY_NEWEST_RUN` |
-| `53: answer key judged wrong` | Frozen 53 eval questions where a person judged a handoff necessary, but the answer key expects none. Both failure columns leave these out |
+| `53: failed in any live run` | Frozen 53 eval questions that failed in at least one run the command used |
+| `53: failed in the newest run` | Frozen 53 eval questions that failed in the newest run, or in `CATEGORY_NEWEST_RUN` when you set it |
 | `18: defect in any reading` | New questions where a person found a claim the documents don't support, or a wrong handoff decision |
 | `18: defect in the newest reading` | The same, for the decision file whose run file name sorts last |
 

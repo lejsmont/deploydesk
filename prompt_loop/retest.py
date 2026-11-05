@@ -1,15 +1,14 @@
 """Retest one approved prompt edit: answer before and after it, then apply the agreed rule.
 
 The judge model grades the target and held-out questions, so it can see a statement that the
-chunks don't support. Code checks score the frozen 53 eval questions in ``comparison_53.jsonl``,
+chunks don't support. Code checks score the frozen 53 eval questions in ``golden_53.jsonl``,
 with no model. One model has been both the judge model and the proposer model. So a mistake in its
 prompt edit can pass its own grading, and the code checks can still catch a changed decision.
 
 ``make loop-retest`` prints the estimated cost, and calls the answer model and the judge only
 with ``CONFIRM=1``. It refuses first when the working tree has changes or another edit is applied.
-It also refuses when the edit no longer passes the edit checks, or when a person's judgments
-disagree on whether a frozen 53 eval question needs a handoff. Where a person judged such a
-question, its handoff check uses that judgment, not the answer key. It saves each retest's questions,
+It also refuses when the edit no longer passes the edit checks. The handoff check uses each
+question's answer key, and reads no label or review decision. It saves each retest's questions,
 answers, verdicts and scores in one new folder under ``evals/results/loop/retests/``. The answer,
 judge and grouping commands never read that folder. It ends with a ``retested`` row in the history
 file. If an error or Ctrl+C stops it after the edit is applied, it undoes the edit and adds a
@@ -32,8 +31,8 @@ from pathlib import Path
 from typing import Any
 
 from deploydesk.config import load_local_env
+from deploydesk.offline import FROZEN_QUESTIONS_PATH
 from deploydesk.offline import eval as evaluation
-from deploydesk.offline.categories import handoff_judgments
 from deploydesk.offline.judge import JudgeConfiguration, judge_configuration, judge_failure_kinds
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import JudgeCaseResult
@@ -128,8 +127,8 @@ def evaluate_rules(targets: list[str], held_out: list[str], before: dict[str, li
     """Apply the three rules agreed at kickoff, and return the counts and the verdict.
 
     ``before`` and ``after`` map each target and held-out question to its 3 judge rows.
-    ``comparison_before`` and ``comparison_after`` map each question of the 53 to its code-check
-    result. ``retries`` holds the result of answering again each question that started failing.
+    ``comparison_before`` and ``comparison_after`` map each of the frozen 53 eval questions to its
+    code-check result. ``retries`` holds the result of answering again each question that started failing.
 
     A target that passed at least 2 of 3 answers before the edit is "not reproduced", and rule 1
     leaves it out. The verdict is ``None`` when no target reproduced, or when the judge left any
@@ -190,13 +189,15 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
 
 
 def reusable_comparison(root: Path, ids: set[str], version: str, provider: str, model: str) -> Path | None:
-    """Return the newest saved run of the 53 that may serve as the before-run, or ``None``.
+    """Return the newest saved run that may serve as the before-run, or ``None``.
 
     Every row must be a ``product_live`` answer from a clean tree, with today's prompt version,
-    answer provider and answer model. The run must hold each question of the 53 once. It searches
+    answer provider and answer model, scored against today's ``golden_53.jsonl`` bytes.
+    The run must hold each of the frozen 53 eval questions once. It searches
     ``make eval-live`` runs and earlier retests' before-runs, and skips files it can't read.
     """
     results = root / "evals/results"
+    dataset_sha256 = hashlib.sha256((root / FROZEN_QUESTIONS_PATH).read_bytes()).hexdigest()
     paths = [*results.glob("*.jsonl"), *(results / "loop/retests").glob("*/comparison-before.jsonl")]
     for path in sorted(paths, key=lambda item: (item.parent.name if item.name == "comparison-before.jsonl"
                                                else item.name), reverse=True):
@@ -204,6 +205,7 @@ def reusable_comparison(root: Path, ids: set[str], version: str, provider: str, 
             rows = read_rows(path)
             if (len(rows) == len(ids) and {row["case_id"] for row in rows} == ids
                     and all(row.get("runner") == "product_live" and row.get("worktree_state") == "clean"
+                            and row.get("dataset_sha256") == dataset_sha256
                             and row.get("prompt_version") == version and row.get("answer_provider") == provider
                             and row.get("answer_model") == model and type(row.get("passed")) is bool
                             and type(row.get("needs_escalation")) is bool
@@ -217,38 +219,11 @@ def reusable_comparison(root: Path, ids: set[str], version: str, provider: str, 
     return None
 
 
-def comparison_checks(row: dict[str, Any], judged_handoffs: dict[str, bool]) -> dict[str, bool]:
-    """Return saved code checks with the handoff check scored against a judgment, when present.
-
-    The saved row is unchanged. Questions without a judgment keep their saved checks.
-    """
-    checks = dict(row["checks"])
-    if row["case_id"] in judged_handoffs:
-        checks["escalation_accuracy"] = row["needs_escalation"] is judged_handoffs[row["case_id"]]
-    return checks
-
-
-def _comparison_scores(rows: list[dict[str, Any]], judgments: dict[str, bool]) -> dict[str, bool]:
+def _comparison_scores(rows: list[dict[str, Any]]) -> dict[str, bool]:
     return {row["case_id"]: evaluation.score_checks(
-        comparison_checks(row, judgments), needs_escalation=row["needs_escalation"],
-        expects_escalation=judgments.get(row["case_id"], row["expects_escalation"]),
+        row["checks"], needs_escalation=row["needs_escalation"],
+        expects_escalation=row["expects_escalation"],
     )[0] for row in rows}
-
-
-def _judgments(root: Path, ids: set[str]) -> tuple[dict[str, bool], dict[str, str]]:
-    readings = handoff_judgments(labels_dir=root / "evals/labels", adjudications_dir=root / "evals/adjudications")
-    selected = {case_id: readings[case_id] for case_id in sorted(ids & readings.keys())}
-    conflicts = []
-    for case_id, entries in selected.items():
-        if len({entry.needs_escalation for entry in entries}) > 1:
-            conflicts.append(f"A person's judgments disagree on whether {case_id} needs a handoff, so the retest can't score it.")
-            conflicts.extend(f"{entry.path.relative_to(root)}: " +
-                             ("a handoff is needed." if entry.needs_escalation else "no handoff is needed.") for entry in entries)
-    if conflicts:
-        raise ValueError("\n".join([*conflicts, "Correct the wrong judgment and commit it, then run make loop-retest again."]))
-    files = sorted({entry.path for entries in selected.values() for entry in entries})
-    return ({case_id: entries[0].needs_escalation for case_id, entries in selected.items()},
-            {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files})
 
 
 def tree_changes(status: str) -> tuple[list[str], bool]:
@@ -336,19 +311,17 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
                cases: list[evaluation.AdjudicationCase], held_out: list[str],
                comparison: list[evaluation.EvalCase], reused: Path | None,
                configuration: JudgeConfiguration, provider: str, model: str,
-               input_price: float, output_price: float, gate_environment: dict[str, str],
-               judged_handoffs: dict[str, bool], judgment_files: dict[str, str]) -> Path:
+               input_price: float, output_price: float, gate_environment: dict[str, str]) -> Path:
     """Run one paid retest of ``edit``, and return its folder.
 
     First the retest answers the targets and held-out questions, and the judge grades them. Then it
-    answers the 53, unless it reuses a saved run. Then it applies the edit, re-records and checks the
-    snapshots, and runs ``make check``. If both checks pass, it answers the targets and held-out
-    questions again, and the judge grades them. Then it answers the 53, and answers again each
-    question of the 53 that started failing. A failed
-    snapshot check or ``make check`` skips that after side, and saves the verdict "failed".
-    ``judged_handoffs`` maps each question of the 53 that a person judged to whether it needs a
-    handoff. Its handoff check uses that value instead of the answer key. ``judgment_files`` maps
-    each file that gave one of those judgments to its SHA-256. Every finished retest saves both.
+    answers the frozen 53 eval questions, unless it reuses a saved run. Then it applies the edit,
+    re-records and checks the snapshots, and runs ``make check``. If both checks pass, it answers
+    the targets and held-out questions again, and the judge grades them. Then it answers the frozen
+    53 eval questions, and answers again each one that started failing. A failed snapshot check or
+    ``make check`` skips that after side, and saves the verdict "failed". The handoff check of each
+    frozen 53 eval question uses its answer key in ``golden_53.jsonl``. Every finished retest names
+    that file and its SHA-256, including when the snapshot check or ``make check`` fails.
     ``gate_environment`` excludes values loaded from ``.env`` and the outer Make command's settings.
 
     Raises:
@@ -358,6 +331,8 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
     """
     base = git(root, "rev-parse", "HEAD")
     version = prompt_version(prompts)
+    comparison_source = root / FROZEN_QUESTIONS_PATH
+    dataset_sha256 = hashlib.sha256(comparison_source.read_bytes()).hexdigest()
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H%M%S.%fZ")
     folder = root / "evals/results/loop/retests" / f'{stamp}-{edit["change_id"]}'
     folder.mkdir(parents=True)
@@ -368,7 +343,6 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
     applied = False
     try:
         before = _graded(cases, source, folder, "before", configuration)
-        comparison_source = root / "evals/datasets/comparison_53.jsonl"
         before_path = folder / "comparison-before.jsonl"
         if reused:
             print("Without the prompt edit: reusing the saved run of the frozen 53 eval questions.", flush=True)
@@ -392,7 +366,7 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
             cause = "make check" if run_check(root=root, output_path=folder / "make-check.txt", env=gate_environment) else None
         after: dict[str, list[dict[str, Any]]] = {}
         before_rows = read_rows(before_path)
-        before_scores = _comparison_scores(before_rows, judged_handoffs)
+        before_scores = _comparison_scores(before_rows)
         after_rows: list[dict[str, Any]] = []
         retry_scores: dict[str, bool] = {}
         if cause:
@@ -404,13 +378,13 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
             after_path = folder / "comparison-after.jsonl"
             _scored(comparison, comparison_source, after_path)
             after_rows = read_rows(after_path)
-            after_scores = _comparison_scores(after_rows, judged_handoffs)
+            after_scores = _comparison_scores(after_rows)
             newly_failed = [case for case in comparison if before_scores[case.id] and not after_scores[case.id]]
             if newly_failed:
                 print("With the prompt edit: a second answer for each frozen 53 eval question that started failing.", flush=True)
                 retry_path = folder / "comparison-retry.jsonl"
                 _scored(newly_failed, comparison_source, retry_path)
-                retry_scores = _comparison_scores(read_rows(retry_path), judged_handoffs)
+                retry_scores = _comparison_scores(read_rows(retry_path))
             summary = evaluate_rules(edit["targets"], held_out, before, after,
                                      before_scores, after_scores, retry_scores)
         comparison_summary = {"before_passes": sum(before_scores.values()),
@@ -440,7 +414,7 @@ def run_retest(edit: history.Row, *, root: Path, history_path: Path, prompts: Pa
         costs["total"] = "unknown" if "unknown" in costs.values() else sum(value for value in costs.values() if isinstance(value, float))
         summary.update(change_id=edit["change_id"], base_commit=base, folder=history.display_path(folder),
                        comparison=comparison_summary, cutoffs=cutoffs, cost=costs,
-                       judged_handoffs=judged_handoffs, judgment_files=judgment_files,
+                       dataset_path=str(comparison_source.relative_to(root)), dataset_sha256=dataset_sha256,
                        answer_provider=provider, answer_model=model, judge_provider=configuration.provider,
                        judge_model=configuration.model, prompt_version_before=version,
                        prompt_version_after=prompt_version(prompts),
@@ -519,8 +493,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(f"Target question {target} isn't in evals/datasets/loop_working.jsonl, so the retest can't ask it again. Reject the prompt edit on page 2 with make loop-review.")
         held = evaluation.load_adjudication_cases(root / "evals/datasets/loop_held_out.jsonl")
         cases = [by_id[target] for target in edit["targets"]] + held
-        comparison = evaluation.load_cases(root / "evals/datasets/comparison_53.jsonl")
-        judged_handoffs, judgment_files = _judgments(root, {case.id for case in comparison})
+        comparison = evaluation.load_cases(root / FROZEN_QUESTIONS_PATH)
         reused = reusable_comparison(root, {case.id for case in comparison}, prompt_version(prompts), live.provider, live.model)
     except (ValueError, OSError) as exc:
         print(str(exc))
@@ -529,8 +502,8 @@ def main(argv: list[str] | None = None) -> int:
                    + answer.ESTIMATED_OUTPUT_TOKENS * live.output_usd_per_mtok) / TOKENS_PER_MTOK
     unit_judge = (judge.ESTIMATED_INPUT_TOKENS * configuration.input_usd_per_mtok
                   + judge.ESTIMATED_OUTPUT_TOKENS * configuration.output_usd_per_mtok) / TOKENS_PER_MTOK
-    # why: The retest answers the targets and held-out questions on both sides. It answers the 53 on
-    # both sides too, unless it reuses a saved before-run.
+    # why: The retest answers the targets and held-out questions on both sides. It answers the
+    # frozen 53 eval questions on both sides too, unless it reuses a saved before-run.
     sides = 2
     estimate = len(cases) * REPEATS * sides * (unit_answer + unit_judge) + len(comparison) * (1 if reused else sides) * unit_answer
     print(f'Prompt edit to retest: {edit["change_id"]}, {edit["file"]}.')
@@ -548,8 +521,7 @@ def main(argv: list[str] | None = None) -> int:
         run_retest(edit, root=root, history_path=history_path, prompts=prompts, cases=cases,
                    held_out=[case.id for case in held], comparison=comparison, reused=reused,
                    configuration=configuration, provider=live.provider, model=live.model,
-                   input_price=live.input_usd_per_mtok, output_price=live.output_usd_per_mtok, gate_environment=gate_environment,
-                   judged_handoffs=judged_handoffs, judgment_files=judgment_files)
+                   input_price=live.input_usd_per_mtok, output_price=live.output_usd_per_mtok, gate_environment=gate_environment)
     except RetestStopped:
         return 1
     return 0

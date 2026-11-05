@@ -4,13 +4,9 @@ The sheet shows each saved answer beside its evidence. With `--judge`, it also s
 model's grade. Building the sheet calls no model.
 
 The person's decisions reach a data file only one way. The sheet exports them, and the person
-moves that export into `evals/adjudications/`. Two commands read that folder.
-
-`make loop-retest` checks whether DeployDesk was right to hand each question to a billing
-specialist. For that check, a person's decision replaces the answer key.
-
-`make category-rates` counts failures by question category. It leaves out each question whose
-answer key a person judged wrong.
+moves that export into `evals/adjudications/`. Only `make category-rates` reads that folder. It
+uses the decisions on the questions in `fresh_adjudication.jsonl`, which have no answer key, so a
+person's decision is their only grade.
 """
 
 from __future__ import annotations

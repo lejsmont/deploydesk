@@ -720,17 +720,19 @@ The proof run in T13 is where that is checked rather than assumed.
       - The `retested` row names the question set file and its SHA-256.
       - Page 3 no longer marks a question whose answer key a person judged wrong, or whose label disagrees with its answer key.
     - **Reusing a run from before the prompt edit.** Each row of an eval run records the SHA-256 of the question set that scored it, as `dataset_sha256`. The retest reuses a saved run only when every row names the SHA-256 of `golden_53.jsonl`. The existing rules on a clean tree, the prompt version and the answer model still apply. So no run scored against older answer keys is reused.
+    - **Two more commands use only runs of `golden_53.jsonl`.** Without this, both would mix answer keys once the reference run exists.
+      - `make category-rates` reads `golden_53.jsonl`, and counts only saved runs whose every row holds its SHA-256. It counts every failure on the frozen 53 eval questions, and reads review decisions only for the 18 new questions.
+      - `CATEGORY_NEWEST_RUN` loses its default, so the newest qualifying run fills the newest-run column. With no qualifying run, the command prints one line saying to run `make eval-live` first.
+      - Each `make eval-live` report compares with the latest earlier report whose saved rows all hold the same SHA-256. With none, it says so and compares nothing.
+      - A test checks that no module in `src/` or `prompt_loop/` names `comparison_53.jsonl` or `ring1_cases.jsonl`.
     - **What doesn't change.**
       - `comparison_53.jsonl`, `ring1_cases.jsonl`, `evals/labels/` and `evals/adjudications/` stay as records. No command scores the first two.
-      - `make category-rates` still reads `comparison_53.jsonl` and the review decisions.
       - The parked loop in `improvement_loop/` still reads `comparison_53.jsonl`.
       - The 18 new questions, the split into working and held-out questions, and the judge model.
-    - **ADR-0049** records the change. It supersedes ADR-0048. It also supersedes ADR-0030's choice of `comparison_53.jsonl` as the copy that before-and-after numbers come from. It is the first record in the before-and-after format (`LEARNINGS.md`, 2026-10-30). Its worked example is `tool_invoice_duplicate` in a retest, where DeployDesk hands the question off:
-      - before: the person's 2026-08-01 label scores the handoff as needed, so the answer passes;
-      - after: the answer key in `golden_53.jsonl` says no handoff is needed, so the same answer fails as an unneeded handoff.
+    - **ADR-0049** records the change. It supersedes ADR-0048 in full, and ADR-0030 and ADR-0043 where they name another file for these 53 questions. It is the first record in the before-and-after format (`LEARNINGS.md`, 2026-10-30). It tells no history of earlier files, answer keys or prompt-loop runs. Its worked example is the comparison the reference run exists for. After a change, a new `make eval-live` report compares with the last of the reference run's 3 runs.
     - **The terms.** You approve both before the guide changes.
-      - The "frozen 53 eval questions" row names `golden_53.jsonl`, and loses its sentence about a person's judgment. It calls `comparison_53.jsonl` an earlier copy, whose 4 answer keys a person later corrected.
-      - A new row, **reference run**: the 3 runs of the frozen 53 eval questions that later results are compared with. "Baseline" stays in the offline fallback's "Don't write" column, so the reader documents can't use it for this.
+      - The "frozen 53 eval questions" row is one sentence. It names `golden_53.jsonl`, which never changes: eval runs score DeployDesk on it, and the prompt loop checks that a prompt edit breaks nothing.
+      - A new row, **reference run**, is one sentence too. It means the 3 `make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a change. "Baseline" stays in the offline fallback's "Don't write" column, so the reader documents can't use it for this.
     - **The reference run.** After the code is committed, you run `make eval-live` 3 times from a clean checkout. Answer review is off, and Anthropic `claude-sonnet-5-5` answers. Each run costs about $1 and writes its report to `evals/reports/`.
       - Claude Code writes `evals/reports/<date>-reference-run.md` from the 3 runs. It names the question set file and its SHA-256, the answer model and provider, the prompt version and the search model.
       - It gives each run's pass count, time and cost.
@@ -748,6 +750,9 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] a planted label that disagrees with a review decision doesn't stop a retest
     - [ ] a saved run scored against `comparison_53.jsonl`, with today's prompt version and answer model, isn't reused; one scored against `golden_53.jsonl` is
     - [ ] `make eval-live` scores `golden_53.jsonl` by default, and each row records its SHA-256
+    - [ ] `make category-rates` counts `tool_invoice_duplicate`'s unneeded handoff as a failure, with the old review decision still on disk. It skips a run without the SHA-256 of `golden_53.jsonl` in every row
+    - [ ] a `make eval-live` report compares only with an earlier run whose every row holds the same SHA-256
+    - [ ] no module in `src/` or `prompt_loop/` names `comparison_53.jsonl` or `ring1_cases.jsonl`
     - [ ] ADR-0049 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
     - [ ] the 3 runs' reports and the reference run's report committed
     - [ ] no reader document cites another report for DeployDesk's scores — command and result beside this box

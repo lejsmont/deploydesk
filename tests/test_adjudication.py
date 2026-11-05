@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from collections import Counter
@@ -196,15 +197,15 @@ def test_fresh_run_saves_unscored_evidence_without_changing_comparison(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, adjudication_runtime: _SpyClient,
 ) -> None:
     """Drive the CLI through the real graph; saved observations must await human review."""
-    comparison = ROOT / "evals/datasets/comparison_53.jsonl"
-    before = comparison.read_bytes()
+    frozen_files = [ROOT / "evals/datasets" / name for name in ("comparison_53.jsonl", "golden_53.jsonl")]
+    before = {path: path.read_bytes() for path in frozen_files}
     input_before = DATASET.read_bytes()
     results_dir = tmp_path / "results"
     monkeypatch.setattr(eval_module, "DEFAULT_RESULTS_DIR", results_dir)
     output = StringIO()
     assert eval_module.main(["--dataset", str(DATASET), "--runner", "product_live", "--report", "--adjudicate",
                              "--report-dir", str(tmp_path / "reports")], output=output) == 0
-    assert comparison.read_bytes() == before
+    assert {path: path.read_bytes() for path in frozen_files} == before
     assert DATASET.read_bytes() == input_before
     result_path, = results_dir.glob("*.jsonl")
     rows = [json.loads(line) for line in result_path.read_text().splitlines()]
@@ -396,6 +397,9 @@ def test_interrupted_paid_run_retains_completed_records_and_returns_failure(
     if completed:
         assert len(files[0].read_text().splitlines()) == completed
         assert (files[0].name == "chosen.jsonl") if custom_path else ("incomplete" in files[0].name)
+        if not adjudicate:
+            assert all(row["dataset_sha256"] == hashlib.sha256(dataset.read_bytes()).hexdigest()
+                       for row in (json.loads(line) for line in files[0].read_text().splitlines()))
     assert not list((tmp_path / "reports").glob("*.md"))
     assert "RuntimeError" in output.getvalue()
     assert private_error not in output.getvalue()
@@ -445,6 +449,7 @@ def test_interrupted_later_runner_keeps_previously_completed_paid_records(
     rows = [json.loads(line) for line in results.read_text().splitlines()]
     assert [row["case_id"] for row in rows] == [cases[0].id, cases[1].id, cases[0].id]
     assert [row["runner"] for row in rows] == ["product_live", "product_live", later_runner]
+    assert all(row["dataset_sha256"] == hashlib.sha256(dataset.read_bytes()).hexdigest() for row in rows)
     assert not list((tmp_path / "reports").glob("*.md"))
 
 
@@ -491,6 +496,6 @@ def test_public_eval_interruption_can_be_caught_by_imported_exception(
 
     monkeypatch.setattr(eval_module, "_run_case", unavailable)
     with pytest.raises(IncompleteEvalError) as exc:
-        eval_module.run_evaluations(cases, chroma_dir=tmp_path, runners=["product_live"])
+        eval_module.run_evaluations(cases, dataset_path=eval_module.DEFAULT_DATASET_PATH, chroma_dir=tmp_path, runners=["product_live"])
     assert exc.value.results == []
     assert exc.value.error_type == "RuntimeError"

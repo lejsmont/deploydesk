@@ -3026,3 +3026,38 @@ value, and a value that other code set during the test.
 The protected-folder test now lists the six folders itself, instead of reading
 `_INGEST_FORBIDDEN_PATHS`. Removing a folder from that tuple now fails the test, instead of
 quietly dropping its test case.
+
+## 2026-11-04 — Require the decision before comparing its value
+
+Independent review found that the checked-answer-key test compared a correction with the
+person's decision only when that decision existed. Deleting the decision skipped the check.
+The test now requires a decision for every correction before comparing values. Four regression
+cases each remove one decision and confirm that the check fails.
+
+Lesson: a test that ties a change to approval must require the approval record as well as
+compare its value.
+
+## 2026-11-04 — Require the source file when recording its hash
+
+Review found that the eval runner could hash its default question set while scoring questions
+passed from another file. The saved hash decides whether a retest can reuse those answers
+([ADR-0049](docs/adr/0049-measure-on-the-frozen-53-against-a-reference-run.md)). The Python caller
+now has to supply the source file. A regression test confirms that omitting it stops before
+scoring starts. The command line keeps its default question set.
+
+The retest also uses one relative path for loading the frozen questions, checking a saved run's
+hash and recording the retest's hash.
+
+## 2026-11-04 — Compare scores only when every saved row names the same answer keys
+
+Category counts still used earlier answer keys and excluded questions whose old review decisions
+disagreed with them. Eval reports compared runs by question count alone. Both paths could hide a
+failure after the checked answer keys changed, despite scoring the same question ids.
+
+Category counts now require every saved row to name the frozen question set's SHA-256. They
+count every frozen question's failure, and use review decisions only for the 18 new questions.
+Eval reports select the newest earlier report whose saved rows all name the current run's hash.
+Pass-rate and chunk-rank comparisons use that same report. A source test rejects earlier question
+set filenames in active command modules. See [ADR-0049](docs/adr/0049-measure-on-the-frozen-53-against-a-reference-run.md).
+
+Lesson: matching question ids or counts does not establish that two runs used the same answer keys.

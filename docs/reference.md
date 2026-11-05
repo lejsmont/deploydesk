@@ -132,11 +132,11 @@ Run, the service's own timeout can then end the request with an HTTP timeout ins
 
 | Setting | Required? | Default | What it does |
 | --- | --- | --- | --- |
-| `EVAL_DATASET` | optional; Make only | `evals/datasets/ring1_cases.jsonl` | The question set that `make eval-live` answers: the questions, each with its answer key. For the parked self-improvement loop's before-and-after runs, use the frozen 53 eval questions, `evals/datasets/comparison_53.jsonl`, a copy of the question set that never changes. To collect answers without scores, use `evals/datasets/fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1`. |
+| `EVAL_DATASET` | optional; Make only | `evals/datasets/golden_53.jsonl` | The question set that `make eval-live` answers: the questions, each with its answer key. The default holds the frozen 53 eval questions, a question set that never changes, so runs stay comparable. A prompt-loop retest reuses only a run of that file. To collect answers without scores, use `evals/datasets/fresh_adjudication.jsonl` with `EVAL_ADJUDICATE=1`. |
 | `EVAL_ADJUDICATE` | optional; Make only | `0` | `1` makes `make eval-live` pass `--adjudicate`, so it saves the answers without scoring them. |
 | `LIVE_EVAL_INPUT_USD_PER_MTOK` | for `make eval-live`, `make loop-answer`, `make loop-send` and `make loop-retest` | none | The answer model's current price for a million input tokens, in dollars. |
 | `LIVE_EVAL_OUTPUT_USD_PER_MTOK` | for `make eval-live`, `make loop-answer`, `make loop-send` and `make loop-retest` | none | The answer model's current price for a million output tokens, in dollars. |
-| `CATEGORY_NEWEST_RUN` | optional; Make only | a saved run on the author's machine, with answer review off; the `Makefile` names it | The saved run of the frozen 53 eval questions behind the newest-run column of `make category-rates`. Git doesn't keep saved runs, so on a fresh copy set it to one of yours. |
+| `CATEGORY_NEWEST_RUN` | optional; Make only | the newest saved run of `golden_53.jsonl`, by file name | The saved run of the frozen 53 eval questions behind the newest-run column of `make category-rates`. It must be a complete `make eval-live` run whose every row records the SHA-256 of `golden_53.jsonl`. |
 
 ### Judge model
 
@@ -471,7 +471,8 @@ Compare these parts of them:
   questions. A wanted chunk is one that the question's answer key names. Lower is better.
 - **Per-case rank movement:** the later report counts the questions that improved, stayed level or
   got worse, and names the largest move each way. It needs the earlier report's matching JSONL
-  file in `evals/results/`.
+  file in `evals/results/`. Both runs must score the same question set file, because a report
+  compares only with a run whose rows record the same SHA-256.
 - **Answer-window edge:** wanted chunks in the last two places that the answer model sees, or
   outside them.
 - **`esc precision`:** the share of a runner's handoffs that the answer key calls for. A runner is
@@ -582,7 +583,7 @@ the person who answers handed-off questions, approves or rejects it.
 
 | Command | What it does | Costs money? |
 | --- | --- | --- |
-| `python3 -m src.eval --runner product_mock` | Loads the documents again, then scores DeployDesk on every question in `evals/datasets/ring1_cases.jsonl`, and prints a table. It uses the stand-in answer model, whose replies come from each question's answer key. Saves no report. Reads only your shell's settings, not `.env`. | no |
+| `python3 -m src.eval --runner product_mock` | Loads the documents again, then scores DeployDesk on the frozen 53 eval questions in `evals/datasets/golden_53.jsonl`, and prints a table. It uses the stand-in answer model, whose replies come from each question's answer key. Saves no report. Reads only your shell's settings, not `.env`. | no |
 | `python3 -m src.eval --report` | Loads the documents again, then scores DeployDesk and the offline fallback on every question. Saves a Markdown report in `evals/reports/`, named with the UTC time, and a JSONL record per question in `evals/results/`. Reads only your shell's settings, not `.env`. | no |
 | `python3 -m src.eval --use-loaded-index --report` | Checks and scores the index already on disk, without loading it again. The report names its summary file and hash. Reads only your shell's settings, not `.env`. | no |
 | `make eval-live` | Scores a question set that has answer keys, with a real answer model. Saves the Markdown report and the per-question JSONL file. With `EVAL_ADJUDICATE=1` and `EVAL_DATASET=evals/datasets/fresh_adjudication.jsonl`, it saves the answers without scores, in `evals/results/`. | yes |
@@ -591,7 +592,7 @@ the person who answers handed-off questions, approves or rejects it.
 | `python3 -m src.validate report --judge <path> --labels <path>` | Compares the finished labels with the judge model's verdicts, and writes the rates into the judge model's report. Add `--refresh-judge-hash` after a new judge model run. | no |
 | `python3 -m src.review_sheet --results <path> [--output <html>] [--judge <path>] [--decisions <path>]` | Makes a self-contained offline review sheet from saved answers, by default `evals/results/review-sheet.html`. It never overwrites a sheet. Your judgments export to a separate JSONL file, checked by hash, that no scorer reads. | no |
 | `make category-import CHOICES=<path>` | Checks a person's category choices for every question, then replaces the tags file. Prints `Category tags:` and the file's path. | no |
-| `make category-rates` | Prints failures and defects per question category, from saved runs and decision files. Writes no file. `CATEGORY_NEWEST_RUN` picks the run for the newest-run column. | no |
+| `make category-rates` | Prints failures and defects per question category, from saved runs of `golden_53.jsonl` and from decision files. Writes no file. With no such run, it prints one line saying to run `make eval-live` first. `CATEGORY_NEWEST_RUN` picks another run for the newest-run column. | no |
 | `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one summary line per current chunk. | no |
 | `python3 -m src.summarize_chunks --confirm-paid-api` | Writes the checked chunk-summary file, `data/chunk-summaries.jsonl`. | yes |
 
@@ -602,8 +603,8 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 - A prompt edit is one exact change to one of DeployDesk's prompt files. The proposer model, a
   language model, suggests it.
 - The held-out questions are the 6 kept out of the failures that the proposer model sees.
-- The frozen 53 eval questions, in `comparison_53.jsonl`, are a copy of the question set that never
-  changes.
+- The frozen 53 eval questions, in `golden_53.jsonl`, are a question set that never changes. Code
+  checks score every answer to them against their answer keys.
 - The history file, `prompt_loop/data/history.jsonl`, records every change to DeployDesk's prompt
   files, one row per step.
 
@@ -710,9 +711,10 @@ table, the report has these parts:
 - **Wanted chunk ranks:** where the search ranked the chunks that the answer keys name, as
   [Compare with plain chunks or another summary file](#compare-with-plain-chunks-or-another-summary-file)
   explains.
-- **Regression gate:** each runner's `pass-rate`, compared with the latest earlier report of the
-  same kind in that folder. The report flags a drop, but the command doesn't fail. It skips a
-  runner whose question count changed.
+- **Regression gate:** each runner's `pass-rate`, compared with an earlier report of the same kind
+  in that folder. It takes the latest one whose saved rows all record the SHA-256 of this run's
+  question set file. With none, it says so and compares nothing. The report flags a drop, but
+  the command doesn't fail. It skips a runner whose question count changed.
 - **Failing cases:** the first 20 failed answers, each with the code names of the checks it failed.
 - **Notes:** what the runners in this report can and can't show.
 
@@ -720,8 +722,8 @@ A real-model report also has a section on the model's token use and cost.
 
 ## What each scored run can tell you
 
-The quality-score test options in the running guide run three runners on the questions in
-[`evals/datasets/ring1_cases.jsonl`](../evals/datasets/ring1_cases.jsonl):
+The quality-score test options in the running guide run three runners on the frozen 53 eval
+questions in [`evals/datasets/golden_53.jsonl`](../evals/datasets/golden_53.jsonl):
 
 - [Test option 3a](running.md#3a-deploydesk-alone) runs `product_mock`.
 - [Test option 3b](running.md#3b-deploydesk-and-the-offline-fallback-with-a-saved-report) adds

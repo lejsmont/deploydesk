@@ -83,8 +83,17 @@ def test_eval_unknown_runner_refuses_before_loading(monkeypatch: pytest.MonkeyPa
     loader = Mock()
     monkeypatch.setattr(eval_module, "ingest_corpus", loader)
     with pytest.raises(ValueError) as raised:
-        run_evaluations([], runners=["unknown"])
+        run_evaluations([], dataset_path=DEFAULT_DATASET_PATH, runners=["unknown"])
     assert str(raised.value) == "unknown eval runner(s): unknown"
+    loader.assert_not_called()
+
+
+def test_eval_requires_question_set_path_before_scoring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leaving out the question set file can't give other questions the default file's SHA-256."""
+    loader = Mock(side_effect=AssertionError("scoring started without a question set path"))
+    monkeypatch.setattr(eval_module, "ingest_corpus", loader)
+    with pytest.raises(TypeError, match="dataset_path"):
+        run_evaluations([])
     loader.assert_not_called()
 
 
@@ -97,7 +106,7 @@ def test_eval_git_failures_flag_unknown_commit_and_worktree(
 
     run = Mock(side_effect=failure) if isinstance(failure, Exception) else Mock(return_value=failure)
     monkeypatch.setattr(eval_module.subprocess, "run", run)
-    report = run_evaluations([], chroma_dir=tmp_path / "index", runners=["product_mock"])
+    report = run_evaluations([], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "index", runners=["product_mock"])
     assert report.run_details is not None
     assert report.run_details.source_commit is None
     assert report.run_details.worktree_state is None
@@ -112,7 +121,7 @@ def test_eval_git_failures_flag_unknown_commit_and_worktree(
 def test_eval_empty_question_set_reports_zero_rates(tmp_path: Path) -> None:
     """Classify a runner with no questions as zero results and zero scored rates."""
 
-    report = run_evaluations([], chroma_dir=tmp_path / "index", runners=["product_mock"])
+    report = run_evaluations([], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "index", runners=["product_mock"])
     metrics = report.reports[0].metrics
     assert metrics.total_cases == 0
     assert metrics.pass_rate == metrics.retrieval_hit_rate == metrics.answer_groundedness_rate == 0.0
@@ -203,11 +212,100 @@ def _ranked_case_result(
     ).model_copy(
         update={
             "expected_chunk_ids": [wanted_chunk_id],
+            "dataset_sha256": hashlib.sha256(DEFAULT_DATASET_PATH.read_bytes()).hexdigest(),
             "wanted_chunk_ranks": [
                 WantedChunkRank(chunk_id=wanted_chunk_id, rank=rank)
             ],
         }
     )
+
+
+@pytest.mark.parametrize("prior_hash", ["same", "different", "missing", "one-row",
+                                       "missing-file", "unreadable", "malformed", "empty"])
+def test_live_report_compares_only_results_with_same_question_set_hash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prior_hash: str,
+) -> None:
+    """Pass rates and chunk ranks compare only with a run whose every row holds the same SHA-256."""
+    digest = hashlib.sha256(DEFAULT_DATASET_PATH.read_bytes()).hexdigest()
+    results = [_ranked_case_result(case.id, rank=2).model_copy(update={
+        "runner": LIVE_RUNNER, "dataset_sha256": digest,
+    }) for case in load_cases(DEFAULT_DATASET_PATH)]
+    metrics = eval_module._summarize(LIVE_RUNNER, results).model_copy(update={
+        "provider": "test", "model": "test", "input_usd_per_mtok": 0.0,
+        "output_usd_per_mtok": 0.0,
+    })
+    report = EvalReport(dataset_path=DEFAULT_DATASET_PATH,
+                        reports=[RunnerReport(metrics=metrics, results=results)])
+    report_dir, results_dir = tmp_path / "reports", tmp_path / "results"
+    report_dir.mkdir()
+    previous = report_dir / "2026-11-01T000000.000000Z-live.md"
+    previous.write_text("\n".join([
+        "# DeployDesk eval report", eval_module.REPORT_MARKER,
+        "| runner | cases | pass-rate |", "| product_live | 53 | 1.00 |",
+    ]))
+    prior_results = [row.model_copy(update={"wanted_chunk_ranks": [
+        WantedChunkRank(chunk_id=row.expected_chunk_ids[0], rank=1),
+    ]}) for row in results]
+    prior_path = write_results(report.model_copy(update={"reports": [
+        RunnerReport(metrics=metrics, results=prior_results),
+    ]}), results_path=results_dir / previous.with_suffix(".jsonl").name)
+    rows = [json.loads(line) for line in prior_path.read_text().splitlines()]
+    if prior_hash in {"different", "missing", "one-row"}:
+        for row in rows[:1] if prior_hash == "one-row" else rows:
+            if prior_hash == "missing":
+                row.pop("dataset_sha256")
+            else:
+                row["dataset_sha256"] = hashlib.sha256(
+                    (DEFAULT_DATASET_PATH.parent / "comparison_53.jsonl").read_bytes()).hexdigest()
+        prior_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    elif prior_hash == "missing-file":
+        prior_path.unlink()
+    elif prior_hash == "malformed":
+        prior_path.write_text("{")
+    elif prior_hash == "empty":
+        prior_path.write_text("")
+    elif prior_hash == "unreadable":
+        original = Path.read_text
+
+        def read_text(path: Path, *args: object, **kwargs: object) -> str:
+            if path == prior_path:
+                raise PermissionError("denied")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", read_text)
+    current = report_dir / "2026-11-04T000000.000000Z-live.md"
+    eval_module._write_report_at_path(report, current, results_dir=results_dir)
+    rendered = current.read_text()
+    if prior_hash == "same":
+        assert f"Compared with `{previous.name}`; no pass-rate drop detected." in rendered
+        assert "| Got worse | 53 |" in rendered
+    else:
+        assert "No earlier report scored the same question set file; no comparison was made." in rendered
+        assert "no pass-rate drop detected" not in rendered
+        assert "Regression flagged" not in rendered
+        assert "| Got worse |" not in rendered
+
+
+def test_report_uses_newest_earlier_matching_hash_instead_of_latest_report(tmp_path: Path) -> None:
+    """When the latest earlier report scored another file, compare with the latest of the same file."""
+    digest = hashlib.sha256(DEFAULT_DATASET_PATH.read_bytes()).hexdigest()
+    results = [_ranked_case_result("question", rank=1).model_copy(update={"dataset_sha256": digest})]
+    report = EvalReport(dataset_path=DEFAULT_DATASET_PATH, reports=[RunnerReport(
+        metrics=eval_module._summarize("unit", results), results=results,
+    )])
+    report_dir, results_dir = tmp_path / "reports", tmp_path / "results"
+    report_dir.mkdir()
+    for day, saved_hash in ((1, digest), (2, digest), (3, "old")):
+        path = report_dir / f"2026-11-0{day}T000000.000000Z.md"
+        path.write_text("\n".join([eval_module.REPORT_MARKER, "| unit | 1 | 1.00 |\n"]))
+        prior = report.model_copy(update={"reports": [RunnerReport(
+            metrics=report.reports[0].metrics,
+            results=[row.model_copy(update={"dataset_sha256": saved_hash}) for row in results],
+        )]})
+        write_results(prior, results_path=results_dir / path.with_suffix(".jsonl").name)
+    current = report_dir / "2026-11-04T000000.000000Z.md"
+    eval_module._write_report_at_path(report, current, results_dir=results_dir)
+    assert "Compared with `2026-11-02T000000.000000Z.md`" in current.read_text()
 
 
 def test_default_eval_dataset_covers_required_buckets() -> None:
@@ -235,6 +333,22 @@ def test_default_eval_dataset_covers_required_buckets() -> None:
         for chunk_id in case.expected_chunk_ids
     )
     assert LIVE_RUNNER not in RUNNERS
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_eval_rows_record_question_set_bytes(tmp_path: Path, custom: bool) -> None:
+    """Every runner's rows record the question set file's SHA-256, even when only some of its questions run."""
+    cases = load_cases(DEFAULT_DATASET_PATH)[:2]
+    source = DEFAULT_DATASET_PATH
+    if custom:
+        source = tmp_path / "questions.jsonl"
+        source.write_text("".join(case.model_dump_json() + "\n" for case in cases))
+    report = run_evaluations(cases[:1], chroma_dir=tmp_path / "chroma", dataset_path=source)
+    path = tmp_path / "results.jsonl"
+    eval_module.write_results(report, results_path=path)
+    rows = [CaseResult.model_validate_json(line) for line in path.read_text().splitlines()]
+    assert len(rows) == len(RUNNERS)
+    assert all(row.dataset_sha256 == hashlib.sha256(source.read_bytes()).hexdigest() for row in rows)
 
 
 def test_case_result_parses_legacy_tool_lookup_failure_reason() -> None:
@@ -271,7 +385,7 @@ def test_adversarial_injection_cases_run_through_the_standard_product_eval(
 
     cases = [case for case in load_cases(DEFAULT_DATASET_PATH) if case.id in T5_INJECTION_CASE_IDS]
 
-    report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report = run_evaluations(cases, dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
 
     results = {result.case_id: result for result in report.reports[0].results}
     assert set(results) == T5_INJECTION_CASE_IDS
@@ -367,7 +481,7 @@ def test_product_mock_runner_scores_deterministic_metrics(tmp_path: Path) -> Non
     ]
 
     report = run_evaluations(
-        cases,
+        cases, dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "chroma",
         runners=["product_mock"],
     )
@@ -416,7 +530,7 @@ def test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_pl
         chunk_summaries=None,
     )
     report = run_evaluations(
-        load_cases(DEFAULT_DATASET_PATH),
+        load_cases(DEFAULT_DATASET_PATH), dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=chroma_dir,
         runners=RUNNERS,
         load_corpus_before_run=False,
@@ -453,13 +567,13 @@ def test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_pl
         f"{baseline.escalation_precision:.2f}",
         f"{baseline.escalation_recall:.2f}",
         f"{baseline.hallucination_rate:.2f}",
-    ) == ("0.58", "0.98", "1.00", "0.94", "0.81", "0.75", "0.91", "0.45", "0.23")
+    ) == ("0.58", "0.98", "1.00", "0.94", "0.81", "0.77", "0.91", "0.48", "0.21")
     non_escalating_results = [result for result in product_results if not result.expects_escalation]
-    assert len(non_escalating_results) == 31
+    assert len(non_escalating_results) == 32
     assert all(not result.needs_escalation for result in non_escalating_results)
 
     default_report = run_evaluations(
-        load_cases(DEFAULT_DATASET_PATH),
+        load_cases(DEFAULT_DATASET_PATH), dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "default-chroma",
         runners=RUNNERS,
     )
@@ -508,7 +622,7 @@ def test_results_dump_round_trips_failed_case_evidence(tmp_path: Path) -> None:
         expects_escalation=False,
     )
     report = run_evaluations(
-        [case],
+        [case], dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "chroma",
         runners=RUNNERS,
     )
@@ -695,7 +809,7 @@ def test_eval_refreshes_store_through_shared_ingestion_path(
     monkeypatch.setattr(eval_module, "ingest_corpus", ingest_for_eval)
     monkeypatch.setattr(eval_module, "_run_case", run_case_for_eval)
 
-    run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
 
     assert calls == [
         {"corpus_dir": DEFAULT_CORPUS_DIR, "chroma_dir": tmp_path / "chroma"}
@@ -814,7 +928,7 @@ def test_product_live_uses_local_embeddings_real_client_boundary_and_token_cost(
         expects_escalation=False,
     )
     report = run_evaluations(
-        [case, second_case],
+        [case, second_case], dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "chroma",
         runners=runners,
     )
@@ -1021,7 +1135,7 @@ def test_product_live_rejects_hash_embeddings_before_ingestion(
     monkeypatch.setattr(eval_module, "configured_embedding_mode", lambda: "hash")
 
     with pytest.raises(ValueError, match="product_live requires EMBEDDINGS=local"):
-        run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
+        run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
 
     assert not (tmp_path / "chroma").exists()
 
@@ -1102,7 +1216,7 @@ def test_product_live_refuses_to_publish_incomplete_provider_usage(
     monkeypatch.setattr(eval_module, "_run_case", run_case_after_graph_error)
 
     with pytest.raises(RuntimeError, match="output_tokens"):
-        run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
+        run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
 
 
 def test_product_live_requires_cost_pricing_before_ingestion(
@@ -1146,7 +1260,7 @@ def test_product_live_requires_cost_pricing_before_ingestion(
     )
 
     with pytest.raises(ValueError, match="LIVE_EVAL_INPUT_USD_PER_MTOK"):
-        run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
+        run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=[LIVE_RUNNER])
 
     assert not (tmp_path / "chroma").exists()
 
@@ -1290,7 +1404,7 @@ def test_rank_fusion_retrieves_low_overlap_cases_in_hash_mode(tmp_path: Path) ->
 
     cases = load_cases(DEFAULT_DATASET_PATH)
     report = run_evaluations(
-        cases,
+        cases, dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "chroma",
         runners=["baseline_extract"],
     )
@@ -1322,7 +1436,7 @@ def test_baseline_runner_is_wired_as_separate_eval_row(tmp_path: Path) -> None:
     ]
 
     report = run_evaluations(
-        cases,
+        cases, dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "chroma",
         runners=["baseline_extract"],
     )
@@ -1382,18 +1496,20 @@ def test_report_writer_outputs_metrics_table_and_regression_note(tmp_path: Path)
             expects_escalation=False,
         )
     ]
-    report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report = run_evaluations(cases, dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    results_dir = tmp_path / "results"
+    write_results(report, results_path=results_dir / previous.with_suffix(".jsonl").name)
 
     report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
         report_at=datetime(2026, 7, 5, tzinfo=UTC),
     )
-    eval_module._write_report_at_path(report, report_path)
+    eval_module._write_report_at_path(report, report_path, results_dir=results_dir)
 
     rendered = report_path.read_text(encoding="utf-8")
     assert "## Metrics" in rendered
-    assert "| Dataset | `evals/datasets/ring1_cases.jsonl` |" in rendered
+    assert "| Dataset | `evals/datasets/golden_53.jsonl` |" in rendered
     assert "| product_mock |" in rendered
     assert "Compared with `2026-07-04T000000.000000Z.md`; no pass-rate drop detected." in rendered
     assert "they do not measure live model judgment" in rendered
@@ -1429,14 +1545,16 @@ def test_report_writer_skips_regression_banner_when_case_counts_change(tmp_path:
             expects_escalation=False,
         )
     ]
-    report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report = run_evaluations(cases, dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    results_dir = tmp_path / "results"
+    write_results(report, results_path=results_dir / previous.with_suffix(".jsonl").name)
 
     report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
         report_at=datetime(2026, 7, 5, tzinfo=UTC),
     )
-    eval_module._write_report_at_path(report, report_path)
+    eval_module._write_report_at_path(report, report_path, results_dir=results_dir)
 
     rendered = report_path.read_text(encoding="utf-8")
     assert "Regression flagged" not in rendered
@@ -1484,17 +1602,21 @@ def test_report_writer_compares_regression_rates_at_report_precision(tmp_path: P
                     cost_usd=0.0,
                     p50_latency_ms=4.0,
                 ),
-                results=[],
+                results=[_ranked_case_result(f"question-{index}", rank=1).model_copy(update={
+                    "runner": "baseline_extract", "passed": index < 28,
+                }) for index in range(44)],
             )
         ],
     )
 
+    results_dir = tmp_path / "results"
+    write_results(report, results_path=results_dir / previous.with_suffix(".jsonl").name)
     report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
         report_at=datetime(2026, 7, 8, tzinfo=UTC),
     )
-    eval_module._write_report_at_path(report, report_path)
+    eval_module._write_report_at_path(report, report_path, results_dir=results_dir)
 
     rendered = report_path.read_text(encoding="utf-8")
     assert "Regression flagged" not in rendered
@@ -1545,7 +1667,7 @@ def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
     monkeypatch.setattr(eval_module, "_source_commit", lambda: "test-commit")
     monkeypatch.setattr(eval_module, "_worktree_state", lambda: "modified")
 
-    report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report = run_evaluations(cases, dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
     report_path = eval_module._prepare_report_path(
         report,
         report_dir=tmp_path / "reports",
@@ -1566,7 +1688,7 @@ def test_eval_report_records_run_details_and_recomputes_wanted_chunk_rank_means(
     assert "| Candidate fetch | 32 requested per query |" in rendered
     assert "| Chunk-labeled cases | 2 cases |" in rendered
     assert "| Wanted chunks | 3 chunks |" in rendered
-    assert "| Dataset | `evals/datasets/ring1_cases.jsonl` |" in rendered
+    assert "| Dataset | `evals/datasets/golden_53.jsonl` |" in rendered
     assert "| Commit | `test-commit` |" in rendered
     assert "| Worktree | `modified` |" in rendered
     assert f"| Index directory | `{tmp_path / 'chroma'}` |" in rendered
@@ -1598,7 +1720,7 @@ def test_eval_report_candidate_count_follows_retrieve_candidate_multiplier(
         question="Can you compare DeployDesk against our biggest competitor?",
         expects_escalation=True,
     )
-    first_report = run_evaluations([case], chroma_dir=tmp_path / "first", runners=["product_mock"])
+    first_report = run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "first", runners=["product_mock"])
     first_path = eval_module._prepare_report_path(
         first_report,
         report_dir=tmp_path / "reports",
@@ -1606,7 +1728,7 @@ def test_eval_report_candidate_count_follows_retrieve_candidate_multiplier(
     )
     eval_module._write_report_at_path(first_report, first_path)
     monkeypatch.setattr(retrieve_module, "CANDIDATE_MULTIPLIER", 2)
-    second_report = run_evaluations([case], chroma_dir=tmp_path / "second", runners=["product_mock"])
+    second_report = run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "second", runners=["product_mock"])
     second_path = eval_module._prepare_report_path(
         second_report,
         report_dir=tmp_path / "reports",
@@ -1631,7 +1753,7 @@ def test_eval_report_marks_missing_index_load_record_as_unknown(tmp_path: Path) 
         question="Can you compare DeployDesk against our biggest competitor?",
         expects_escalation=True,
     )
-    report = run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report = run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
     assert report.run_details is not None
     report_without_load_record = report.model_copy(
         update={"run_details": report.run_details.model_copy(update={"load_record": None})}
@@ -1665,7 +1787,7 @@ def test_eval_report_hides_load_file_directory_outside_the_project(tmp_path: Pat
         question="Can you compare DeployDesk against our biggest competitor?",
         expects_escalation=True,
     )
-    report = run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report = run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
     assert report.run_details is not None
     external_file = Path("/private/tmp/external-summaries.jsonl")
     external_record = IndexLoadRecord(
@@ -1710,7 +1832,7 @@ def test_eval_report_omits_index_directory_for_pgvector(tmp_path: Path) -> None:
         question="Can you compare DeployDesk against our biggest competitor?",
         expects_escalation=True,
     )
-    report = run_evaluations([case], chroma_dir=tmp_path / "chroma", runners=["product_mock"])
+    report = run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=["product_mock"])
     assert report.run_details is not None
     assert report.run_details.load_record is not None
     pgvector_record = report.run_details.load_record.model_copy(update={"vector_store": "pgvector"})
@@ -1766,7 +1888,7 @@ def test_eval_can_measure_loaded_index_without_replacing_its_load_record(
     case = load_cases(DEFAULT_DATASET_PATH)[0]
 
     report = run_evaluations(
-        [case],
+        [case], dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=chroma_dir,
         runners=["product_mock"],
         load_corpus_before_run=False,
@@ -1814,7 +1936,7 @@ def test_eval_refuses_loaded_index_written_by_another_embedding_configuration(
 
     with pytest.raises(LoadedIndexConfigurationError, match=message):
         run_evaluations(
-            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            [load_cases(DEFAULT_DATASET_PATH)[0]], dataset_path=DEFAULT_DATASET_PATH,
             chroma_dir=chroma_dir,
             runners=["product_mock"],
             load_corpus_before_run=False,
@@ -1830,7 +1952,7 @@ def test_eval_refuses_loaded_local_index_without_completed_load_record(tmp_path:
 
     with pytest.raises(LoadedIndexConfigurationError, match="has no completed load record"):
         run_evaluations(
-            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            [load_cases(DEFAULT_DATASET_PATH)[0]], dataset_path=DEFAULT_DATASET_PATH,
             chroma_dir=tmp_path / "chroma",
             runners=["product_mock"],
             load_corpus_before_run=False,
@@ -1856,7 +1978,7 @@ def test_eval_refuses_local_load_record_that_names_another_store(tmp_path: Path)
 
     with pytest.raises(LoadedIndexConfigurationError, match="configured vector store 'chroma'.*'pgvector'"):
         run_evaluations(
-            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            [load_cases(DEFAULT_DATASET_PATH)[0]], dataset_path=DEFAULT_DATASET_PATH,
             chroma_dir=chroma_dir,
             runners=["product_mock"],
             load_corpus_before_run=False,
@@ -1941,7 +2063,7 @@ def test_eval_refuses_loaded_pgvector_without_completed_load_record(
         match="loaded pgvector store has no completed load record",
     ):
         run_evaluations(
-            [load_cases(DEFAULT_DATASET_PATH)[0]],
+            [load_cases(DEFAULT_DATASET_PATH)[0]], dataset_path=DEFAULT_DATASET_PATH,
             runners=["product_mock"],
             load_corpus_before_run=False,
         )
@@ -1973,7 +2095,7 @@ def test_pgvector_eval_report_reads_completed_summary_load_record(
     )
 
     report = run_evaluations(
-        [load_cases(DEFAULT_DATASET_PATH)[0]],
+        [load_cases(DEFAULT_DATASET_PATH)[0]], dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "unused-chroma",
         runners=["product_mock"],
         load_corpus_before_run=False,
@@ -2243,7 +2365,7 @@ def test_rank_shape_explains_when_no_earlier_report_exists(tmp_path: Path) -> No
         )
     )
 
-    assert "no earlier eval report was found" in rendered
+    assert "no earlier report scored the same question set file" in rendered
     assert "| Improved |" not in rendered
 
 
@@ -2406,7 +2528,7 @@ def test_report_writer_keeps_two_runs_with_the_same_timestamp(tmp_path: Path) ->
     assert second_path.name == "2026-08-11T091011.000012Z-2.md"
     assert first_path.exists()
     assert second_path.exists()
-    assert "No comparable runner rows in `2026-08-11T091011.000012Z.md`" in second_path.read_text(
+    assert "No earlier report scored the same question set file; no comparison was made." in second_path.read_text(
         encoding="utf-8"
     )
 
@@ -2435,7 +2557,7 @@ def test_report_writer_ignores_hand_written_file_when_no_prior_eval_report_exist
     rendered = report_path.read_text(encoding="utf-8")
 
     assert (
-        "No earlier report written by this command was found; no comparison was made."
+        "No earlier report scored the same question set file; no comparison was made."
     ) in rendered
 
 
@@ -2470,7 +2592,7 @@ def test_report_writer_ignores_generated_report_from_a_later_time(tmp_path: Path
     rendered = report_path.read_text(encoding="utf-8")
 
     assert (
-        "No earlier report written by this command was found; no comparison was made."
+        "No earlier report scored the same question set file; no comparison was made."
     ) in rendered
 
 
@@ -2529,7 +2651,7 @@ def test_eval_cli_writes_results_before_report_render_failure(
         expects_escalation=True,
     )
     completed_report = run_evaluations(
-        [case],
+        [case], dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "source-chroma",
         runners=["product_mock"],
     )
@@ -2598,7 +2720,7 @@ def test_eval_cli_writes_results_before_report_directory_failure(
         expects_escalation=True,
     )
     completed_report = run_evaluations(
-        [case],
+        [case], dataset_path=DEFAULT_DATASET_PATH,
         chroma_dir=tmp_path / "source-chroma",
         runners=["product_mock"],
     )
@@ -2709,7 +2831,7 @@ def test_metrics_table_contains_eval_runner_columns(tmp_path: Path) -> None:
     """
 
     cases = load_cases(DEFAULT_DATASET_PATH)[:1]
-    report = run_evaluations(cases, chroma_dir=tmp_path / "chroma", runners=RUNNERS[:1])
+    report = run_evaluations(cases, dataset_path=DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "chroma", runners=RUNNERS[:1])
 
     table = format_metrics_table([report.reports[0].metrics])
 

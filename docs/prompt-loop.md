@@ -44,8 +44,8 @@ Here is one pass, as an example:
    - the 6 held-out questions, which the proposer model never sees. The judge model grades their
      answers, so it can catch a statement that the chunks don't support. Chunks are the short
      parts of the policy documents that search returns;
-   - the frozen 53 eval questions in `comparison_53.jsonl`, a copy of the question set that never
-     changes. Without the sentence, the retest can reuse a saved run of them instead of answering
+   - the frozen 53 eval questions in `golden_53.jsonl`, a question set that never changes.
+     Without the sentence, the retest can reuse a saved run of them instead of answering
      them. Code checks, with no model, score each answer. Most of them compare it with the
      question's answer key: what a good answer must do. So they can catch a changed handoff,
      citation or account look-up that the judge model misses.
@@ -223,7 +223,7 @@ later steps read these files, and a new draw would make earlier loop results inc
 First check for the draw:
 
 ```bash
-# List the drawn question sets; two .jsonl files mean the draw exists, so skip this step
+# List the drawn question files; two .jsonl files mean the draw exists, so skip this step
 ls evals/datasets/loop_*.jsonl
 ```
 
@@ -234,7 +234,7 @@ Only if `ls` finds neither file, draw the held-out questions:
 make loop-split SEED=47
 ```
 
-The draw writes two question sets:
+The draw writes two question files:
 
 - **The held-out set,** `evals/datasets/loop_held_out.jsonl`: 6 questions, each with a different
   `defect_class`. The loop never sends their failures to the proposer model. A retest answers
@@ -256,7 +256,7 @@ When the command runs:
   records the seed, the two files the draw read, and the SHA-256 of each. Commit all four files:
 
   ```bash
-  # Stage the two question sets and their records
+  # Stage the two question files and their records
   git add evals/datasets/loop_working.jsonl evals/datasets/loop_working.meta.json \
     evals/datasets/loop_held_out.jsonl evals/datasets/loop_held_out.meta.json
   # Commit them
@@ -284,7 +284,7 @@ way to collect answers. The judge model grades the answers from each way the sam
 
 #### a. Ask the answer model directly
 
-`make loop-answer` runs DeployDesk on your machine. It sends each question in one question set to
+`make loop-answer` runs DeployDesk on your machine. It sends each question in one question file to
 the answer model 3 times, and saves every answer. It costs money. It prints its estimate first,
 and calls the model only when you add `CONFIRM=1`.
 
@@ -302,7 +302,7 @@ make loop-answer CONFIRM=1
 - **Answer review stays off:** leave `REVIEWER_MODEL` blank. The loop measures answers with answer
   review off, as the service is deployed.
 - **The options:**
-  - `SET`: a question set in `evals/datasets/`, without the folder or `.jsonl`. The default is
+  - `SET`: a question file in `evals/datasets/`, without the folder or `.jsonl`. The default is
     `loop_working`.
   - `REPEAT`: how many answers the command asks for per question. The default is 3.
 - **What it costs:** the command prints the estimate, the tokens per answer it assumes, and the
@@ -337,7 +337,7 @@ Next, [grade the answers](#grade-the-answers).
 #### b. From a Docker container
 
 Here DeployDesk runs as a service in a Docker container on your machine. `make loop-send` sends it
-each question in a question set, one at a time, as a support agent would. A support agent is the
+each question in a question file, one at a time, as a support agent would. A support agent is the
 person who asks DeployDesk a customer's question. The service answers each one, and writes a log
 line with the question, the answer and its evidence. `make loop-read-logs` then turns those log
 lines into saved answers, the same records that `make loop-answer` writes. Sending costs money,
@@ -406,7 +406,7 @@ knows which question each log line answers.
 
 - **The options:**
   - `SOURCE=docker`: you must set it.
-  - `SET`: a question set in `evals/datasets/`, without the folder or `.jsonl`. The default is
+  - `SET`: a question file in `evals/datasets/`, without the folder or `.jsonl`. The default is
     `loop_working`.
 - **What it costs:** the estimate uses the same tokens per answer as `make loop-answer`, with the
   prices from your settings. A price set in your shell wins over the one in `.env`.
@@ -530,7 +530,7 @@ Next, [grade the answers](#grade-the-answers).
 #### c. From Cloud Run
 
 Here DeployDesk runs as the deployed Cloud Run service. `make loop-send` sends it each question in
-a question set, one at a time, as a support agent would. A support agent is the person who asks
+a question file, one at a time, as a support agent would. A support agent is the person who asks
 DeployDesk a customer's question. The service answers each one, and writes a log line with the
 question, the answer and its evidence to Cloud Logging. `make loop-read-logs` then turns those log
 lines into saved answers, the same records that `make loop-answer` writes. Sending costs money,
@@ -580,7 +580,7 @@ each question the service answers, so the next step knows which question each lo
 
 - **The options:**
   - `SOURCE=cloudrun`: you must set it.
-  - `SET`: a question set in `evals/datasets/`, without the folder or `.jsonl`. The default is
+  - `SET`: a question file in `evals/datasets/`, without the folder or `.jsonl`. The default is
     `loop_working`.
   - `PROJECT`, `SERVICE` and `REGION`: they default to `deploydesk`, `deploydesk` and
     `europe-central2`, this repository's own names.
@@ -1130,20 +1130,18 @@ with it:
   - Each gets 3 answers without the prompt edit and 3 with it.
   - The judge model grades every answer.
   - [Draw the held-out questions](#draw-the-held-out-questions) says how the loop picks them.
-- **The frozen 53 eval questions,** in `evals/datasets/comparison_53.jsonl`: a copy of the
-  question set that never changes.
-  - The main question set can grow. This copy keeps a run saved earlier comparable with a new
-    one.
+- **The frozen 53 eval questions,** in `evals/datasets/golden_53.jsonl`: a question set that
+  never changes.
+  - So a run saved earlier stays comparable with a new one.
   - Each question gets 1 answer with the prompt edit. A question that passed without the prompt
     edit and fails with it gets 1 more answer with it, because one failure can be chance.
   - Without the prompt edit, the retest reuses a saved run of these questions when one qualifies.
     Otherwise it answers each question once. [Run it](#run-it) lists the conditions.
   - Five code checks score each answer, with no model. Four of them compare the answer with the
     question's **answer key**: the chunks, documents, look-ups and handoff that a good answer has.
-  - Where a person has judged a question's handoff, the handoff check uses that judgment instead
-    of the answer key.
-    [When a person judged a question's handoff](#when-a-person-judged-a-questions-handoff)
-    explains why.
+  - The answer keys come from `golden_53.jsonl`, which never changes. So a retest scores each
+    answer as `make eval-live` does, and reads no label or review decision.
+    [ADR-0049](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md) explains why.
 
 #### Why two groups besides the target questions
 
@@ -1190,29 +1188,6 @@ Sometimes the retest gives no verdict:
 - If the judge model gives no usable verdict on even one answer, the retest
   gives no verdict. A check that fails with the prompt edit applied still
   gives "failed".
-
-#### When a person judged a question's handoff
-
-People write an answer key in advance. Sometimes a person later judged a question differently,
-after reading the evidence. For a frozen 53 eval question that a person judged, the retest trusts
-that judgment over the answer key.
-
-- **The rule:** one code check, `escalation_accuracy`, compares the answer's handoff with the
-  answer key. For a judged question, the retest compares the handoff with the person's judgment
-  instead.
-- **An example:** a question's answer key expects a handoff, but a person's label says that none
-  is needed. In a retest, an answer to it with no handoff passes that check.
-- **A judgment is either of these:**
-  - a label: a person's own grade for one saved answer, in `evals/labels/`, whose
-    `needs_escalation` is `true` or `false`;
-  - a review decision in `evals/adjudications/`, whose `escalation_necessary` is `necessary` or
-    `unnecessary`.
-- **Which answers it applies to:** both runs of the frozen 53 eval questions, the extra answers
-  to questions that started failing, and a reused run.
-- **What stays the same:** `make eval-live` and `make category-rates` still score against the
-  answer keys.
-
-[ADR-0048](adr/0048-score-handoffs-against-a-persons-judgment.md) explains why.
 
 #### What it costs
 
@@ -1272,16 +1247,24 @@ approved, so a later retest picks it again.
 **When it reuses a saved run of the frozen 53 eval questions:** it takes the newest saved run
 that meets all of these conditions:
 
-- every answer came from a clean tree;
+- the run answered each of the frozen 53 eval questions once, with a real answer model;
+- every answer came from a checkout with no uncommitted changes;
 - the run used today's prompt files;
-- the run used today's answer provider and answer model.
+- the run used today's answer provider and answer model;
+- code checks scored every answer against today's `golden_53.jsonl`.
 
-It looks in the runs of `make eval-live`, and in earlier retests.
+It looks in the runs of `make eval-live`, and in earlier retests. Each saved answer records
+`dataset_sha256`, the SHA-256 of the question set file its answer key came from. A SHA-256 is a
+fingerprint of a file's bytes, so a changed answer key changes it.
+
+- A run scored against an earlier copy, such as `comparison_53.jsonl`, never qualifies.
+- A run saved before answers recorded `dataset_sha256` never qualifies either.
 
 #### What it records
 
-- **The `retested` row** in the history file holds the counts, the cost, the commit the retest
-  started from, and the judgments it used.
+- **The `retested` row** in the history file holds the counts, the cost and the commit the retest
+  started from. It also names the file of the frozen 53 eval questions, `golden_53.jsonl`, with
+  its SHA-256.
 - **One new folder,** `evals/results/loop/retests/<time>-<change id>/`, holds everything else:
   - the answers and the judge model's verdicts;
   - each run of the frozen 53 eval questions;
@@ -1326,9 +1309,6 @@ failed.
 - A line starting with `Target question`: that target question isn't in
   `evals/datasets/loop_working.jsonl`, so the retest can't ask it again. Reject the prompt edit on
   page 2 with `make loop-review`.
-- A line starting with `A person's judgments disagree`: two judgments disagree on whether a
-  question needs a handoff. They can be in two files, or in one. The lines under it name each
-  judgment's file and what it says. Decide which is right, correct the wrong row, and commit it.
 
 **If it stops during the run,** after an error or Ctrl+C, it prints a line starting with
 `The retest stopped:`, with the reason.
@@ -1373,10 +1353,6 @@ make loop-result
   - for the frozen 53 eval questions: their passes without and with the prompt edit, and the run
     the retest used without it. Then each question whose result changed, with both answers and the
     code checks that failed;
-  - a line beside each of those questions whose handoff a person's judgment scored. It says what
-    the judgment found, and whether the answer key agrees. For example:
-    `A person's judgment scored this handoff: no handoff is needed. The answer key says one is.`
-    When the two agree, the line ends `The answer key agrees.`;
   - the cut-off replies, without and with the prompt edit. Some answers' first reply hit the answer
     model's reply limit, 700 tokens unless `LLM_MAX_OUTPUT_TOKENS` changes it, and got the larger
     retry. Others were cut off twice, and became a handoff;
@@ -1442,8 +1418,8 @@ file, so it travels with the prompt files.
   `reverted`. A hand edit's row holds the whole file, before and after.
 
 A retest adds an `applied` row when it applies the prompt edit, then a `retested` row with its
-counts. The `retested` row also lists each frozen 53 eval question that a person judged. It names
-each file those judgments came from, with its SHA-256. Your decision on page 3 adds an `accepted`,
+counts. The `retested` row also names the file of the frozen 53 eval questions,
+`golden_53.jsonl`, with its SHA-256. Your decision on page 3 adds an `accepted`,
 `rejected` or `deferred` row. A retest that stops after applying the prompt edit adds a `deferred`
 row too.
 

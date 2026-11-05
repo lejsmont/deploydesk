@@ -1,11 +1,10 @@
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 TEST_COMMAND = $(PYTHON) -m pytest -q
 
-EVAL_DATASET ?= evals/datasets/ring1_cases.jsonl
+EVAL_DATASET ?= evals/datasets/golden_53.jsonl
 EVAL_ADJUDICATE ?= 0
 SET ?= loop_working
 REPEAT ?= 3
-CATEGORY_NEWEST_RUN ?= evals/results/2026-09-20T104227.193109Z-live.jsonl
 
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
 PGVECTOR_COMPOSE_PROJECT ?= deploydesk-pgvector-test
@@ -101,7 +100,7 @@ category-import:
 	@$(PYTHON) -m src.categories import "$(CHOICES)"
 
 category-rates:
-	@$(PYTHON) -m src.categories rates --newest-run "$(CATEGORY_NEWEST_RUN)"
+	@$(PYTHON) -m src.categories rates $(if $(strip $(CATEGORY_NEWEST_RUN)),--newest-run "$(CATEGORY_NEWEST_RUN)")
 
 # why: This skips the parked loop's recorder, so a break in parked code can't stop a prompt edit (ADR-0043).
 record-prompts:

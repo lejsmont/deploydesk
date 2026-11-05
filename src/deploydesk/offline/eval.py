@@ -10,6 +10,7 @@ Question-only datasets instead save unscored answers for later human adjudicatio
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import re
@@ -47,6 +48,7 @@ from deploydesk.ingest import (
     read_index_load_record,
 )
 from deploydesk.llm import LLMClient, LLMUsage, build_llm_client
+from deploydesk.offline import FROZEN_QUESTIONS_PATH
 from deploydesk.prompting import prompt_version
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
@@ -73,7 +75,7 @@ from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = project_root_from(Path(__file__))
-DEFAULT_DATASET_PATH = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+DEFAULT_DATASET_PATH = PROJECT_ROOT / FROZEN_QUESTIONS_PATH
 DEFAULT_REPORT_DIR = PROJECT_ROOT / "evals" / "reports"
 DEFAULT_RESULTS_DIR = PROJECT_ROOT / "evals" / "results"
 RUNNERS = ("product_mock", "baseline_extract")
@@ -708,7 +710,7 @@ def run_evaluations(
     *,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     runners: Sequence[str] = RUNNERS,
-    dataset_path: Path = DEFAULT_DATASET_PATH,
+    dataset_path: Path,
     load_corpus_before_run: bool = True,
 ) -> EvalReport:
     """Run eval cases against one or more labeled runners.
@@ -717,7 +719,9 @@ def run_evaluations(
         cases: Eval cases to run.
         chroma_dir: Chroma directory used for a fresh corpus ingestion.
         runners: Runner labels to execute.
-        dataset_path: Dataset path to record in the report.
+        dataset_path: The question set file that ``cases`` came from. The report names it, and
+            every scored row records its SHA-256. A later report or a retest compares only with
+            runs that hold the same SHA-256. So this has no default: each caller names its own file.
         load_corpus_before_run: Whether to replace the selected index with its
             normal corpus load before scoring.
 
@@ -732,12 +736,14 @@ def run_evaluations(
         IncompleteEvalError: If a case raises in an evaluation that includes a paid
             runner; completed records are available on the exception for the CLI
             to save, without a complete-run score.
+        OSError: If the question set file cannot be read for its SHA-256.
     """
 
     unknown_runners = sorted(set(runners) - set(SUPPORTED_RUNNERS))
     if unknown_runners:
         raise ValueError(f"unknown eval runner(s): {', '.join(unknown_runners)}")
 
+    dataset_sha256 = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
     live_configuration = live_eval_configuration() if LIVE_RUNNER in runners else None
     if live_configuration is not None:
         logger.info(
@@ -783,6 +789,7 @@ def run_evaluations(
             )
             return result.model_copy(
                 update={"wanted_chunk_ranks": wanted_chunk_ranks[case.id],
+                        "dataset_sha256": dataset_sha256,
                         "prompt_version": run_details.prompt_version,
                         "worktree_state": run_details.worktree_state,
                         "answer_provider": (
@@ -1022,10 +1029,15 @@ def _write_report_at_path(
     """Render one prepared report path after evidence has been saved."""
 
     report_path.parent.mkdir(parents=True, exist_ok=True)
+    hashes = {row.dataset_sha256 for runner in report.reports for row in runner.results}
+    # why: Compare the hash saved at scoring time, even if the question set file changed afterwards.
+    dataset_sha256 = next(iter(hashes)) if len(hashes) == 1 and "" not in hashes else None
     previous_report = _latest_previous_report(
         report_path.parent,
         report_path,
         is_live_report=_has_live_runner(report),
+        results_dir=results_dir,
+        dataset_sha256=dataset_sha256,
     )
     previous_rank_evidence = _load_previous_rank_evidence(previous_report, results_dir)
     report_path.write_text(
@@ -1049,7 +1061,7 @@ def _load_previous_rank_evidence(
         return _PreviousRankEvidence(
             path=None,
             results=None,
-            problem="no earlier eval report was found",
+            problem="no earlier report scored the same question set file",
         )
     results_path = results_dir / previous_report.with_suffix(".jsonl").name
     try:
@@ -1309,7 +1321,7 @@ def score_checks(checks: dict[str, bool], *, expects_escalation: bool,
     """Return whether an answer passes, and whether it counts as hallucinated.
 
     ``checks`` holds the five code checks. Its handoff check must already use ``expects_escalation``.
-    The eval passes the answer key's value; a prompt-loop retest may pass a person's judgment instead.
+    Both eval runs and prompt-loop retests pass the answer key's value.
     """
     # why: A missed handoff counts as hallucinated. So does an answer without a handoff that cites
     # nothing, and any answer citing a document the search didn't find.
@@ -1892,7 +1904,7 @@ def _mean_or_unavailable(value: float | None) -> str:
 
 def _regression_note(metrics: Sequence[EvalMetrics], previous_report: Path | None) -> str:
     if previous_report is None:
-        return "No earlier report written by this command was found; no comparison was made."
+        return "No earlier report scored the same question set file; no comparison was made."
     previous_rows = _parse_metric_rows(previous_report)
     drops = []
     skipped = []
@@ -1931,9 +1943,11 @@ def _latest_previous_report(
     current_report: Path,
     *,
     is_live_report: bool,
+    results_dir: Path,
+    dataset_sha256: str | None,
 ) -> Path | None:
     current_sort_key = _report_sort_key(current_report)
-    if current_sort_key is None:
+    if current_sort_key is None or not dataset_sha256:
         return None
     candidates: list[tuple[tuple[str, int], Path]] = []
     for path in report_dir.glob("*.md"):
@@ -1942,7 +1956,11 @@ def _latest_previous_report(
         path_sort_key = _report_sort_key(path)
         if path_sort_key is not None and path_sort_key < current_sort_key:
             candidates.append((path_sort_key, path))
-    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+    for _, path in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
+        evidence = _load_previous_rank_evidence(path, results_dir)
+        if evidence.results and all(row.dataset_sha256 == dataset_sha256 for row in evidence.results):
+            return path
+    return None
 
 
 def _has_live_runner(report: EvalReport) -> bool:

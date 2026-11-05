@@ -107,6 +107,7 @@ it.
 | question set | The questions DeployDesk is scored on, each with its answer key | `evals/datasets/`, `--dataset` |
 | question | One entry in a question set | `case`, `case_id` |
 | answer key | What a good answer to one question must do: its documents, its handoff, its look-ups | `expected_docs`, `expected_chunk_ids`, `expects_escalation`, `expected_tool_names` |
+| frozen 53 eval questions | The 53 questions in a question set that never changes. Code checks score every answer to them against their answer keys | `golden_53.jsonl` |
 | judge model | The language model that grades saved answers | `judge`, `JUDGE_MODEL` |
 | stand-in answer model | A test replacement for the answer model, with replies chosen in advance. A test may use a wrong reply to check how DeployDesk handles it. | the `product_mock` runner, and test clients in `tests/` |
 | offline fallback | The comparison point for DeployDesk's scores. From the retrieved chunks, it copies at most 4 sentences: those that share the most words with the question. It calls no language model, so it is free and works offline | `baseline_extract`, `--baseline` |
@@ -1198,6 +1199,12 @@ against its answer key. A question set is a JSONL file in `evals/datasets/`. Eac
 key says which documents the answer needs, whether it needs a handoff, and which look-ups it needs.
 These commands run on their own, never inside a support request.
 
+By default, `python3 -m src.eval` and `make eval-live` score the frozen 53 eval questions in
+`evals/datasets/golden_53.jsonl`.
+That question set never changes, so a run saved earlier stays comparable with a new one.
+[ADR-0049](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md) says why later results
+compare only with runs of this file.
+
 ### How an evaluation run works
 
 ```mermaid
@@ -1206,7 +1213,7 @@ title: One evaluation run
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 70, "rankSpacing": 70}}}%%
 flowchart TB
-  accDescr: A developer runs the evaluation command. It prepares the index, measures search, answers every question with each selected runner, and scores each answer against its answer key. With the report option, it saves per-question results first, then a report that compares them with the earlier run.
+  accDescr: A developer runs the evaluation command. It prepares the index, measures search, answers every question with each selected runner, and scores each answer against its answer key. With the report option, it saves per-question results first, then a report that compares them with the latest earlier run of the same question set file.
   developer(["<b>Developer</b><br><i>[Person]</i>"])
   dataset[("<b>Question set</b><br>evals/datasets/")]
   prep["<b>1. Prepare the index</b><br>Reload it, or check<br>its load record"]
@@ -1216,7 +1223,7 @@ flowchart TB
   score["<b>4. Score each answer</b><br>Against its answer key"]
   results[("<b>5. Per-question JSONL</b><br>evals/results/")]
   report[("<b>6. Markdown report</b><br>evals/reports/")]
-  earlier[("<b>Earlier run's JSONL</b><br>evals/results/")]
+  earlier[("<b>Earlier run's JSONL</b><br>Same question set file")]
   developer -- "python3 -m src.eval" --> prep
   prep --> rank
   rank --> answer
@@ -1253,16 +1260,20 @@ flowchart TB
 5. **Save the answers:** with `--report`, the command writes the per-question JSONL file first, so a
    failed report can't lose paid answers. Each record keeps the question, the answer and its
    citations. It also keeps the exact retrieved text, the look-up trace, the check result, the
-   handoff reason and the token counts. Two more fields describe the run's start. `prompt_version`
+   handoff reason and the token counts. Three more fields describe the run's start. `prompt_version`
    is a 12-character hash of DeployDesk's prompt files. These are the four files that instruct the
    answer model and the answer-review model. Records with different values used different prompt
-   text. `worktree_state` says whether the files matched the Git commit. In files saved before these
-   fields existed, `prompt_version` reads as `""` and `worktree_state` as unknown.
+   text. `worktree_state` says whether the files matched the Git commit. `dataset_sha256` is the
+   SHA-256 of the question set file, a fingerprint of its bytes. Records with different values came
+   from files with different bytes, so their answer keys may differ. In files saved before a field existed, `prompt_version`
+   and `dataset_sha256` read as `""`, and `worktree_state` as unknown.
 6. **Write the report:** a later report uses the earlier paired results to count rank movement and
-   changed cases. The paired results are the JSONL file in the results folder that has the
-   latest earlier report's name. That report is of the same kind, paid or free. The report also
-   lists the run details: the question set, the search settings, the Git commit, the working-tree
-   state and the time.
+   changed cases, and compares pass rates with the same earlier report. The paired results are the
+   JSONL file in the results folder that has that report's name. The command takes the latest
+   earlier report of the same kind, paid or free, whose paired rows all hold this run's
+   `dataset_sha256`. With none, the report says so and compares nothing. The report also lists the
+   run details: the question set, the search settings, the Git commit, the working-tree state and
+   the time.
 
 The five code checks, by their names in the printed table:
 
@@ -1301,7 +1312,7 @@ title: Reading saved answers offline
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file. The category count reads every saved run, those decisions and one category tag per question.
+  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file. The category count reads the scored runs of golden_53.jsonl, those decisions and one category tag per question.
   tagged[("<b>New questions</b><br>No answer key yet")]
   adjudicate["<b>src.eval --adjudicate</b><br>Paid answer model,<br>no scores"]
   unscored[("<b>Unscored run</b><br>Its own report name")]
@@ -1320,7 +1331,7 @@ flowchart LR
   page -- "exports" --> decisions
   decisions -. "imported again,<br>after a hash check" .-> sheet
   tags[("<b>Category tags</b><br>One per question")]
-  rates["<b>offline/categories.py</b><br>Counts failures<br>per category.<br>Reads every saved run."]
+  rates["<b>offline/categories.py</b><br>Counts failures<br>per category.<br>Uses runs of golden_53.jsonl."]
   decisions --> rates
   tags --> rates
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
@@ -1347,9 +1358,9 @@ flowchart LR
   the answer, whether a handoff was needed, and a note. For a run with answer review on, they can
   also record whether the policy text supported the first draft, and what answer review changed. The
   browser exports the decisions to a JSONL file under `evals/adjudications/`.
-- **Who reads the decisions:** the evaluation command never does. The
-  [category counts](#counting-failures-per-question-category) read them to find defects. The
-  prompt loop's retest, which this page leaves out, uses the handoff decisions.
+- **Who reads the decisions:** only the
+  [category counts](#counting-failures-per-question-category), which read the decisions on the 18
+  new questions to find defects.
 - **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
   ids before they accept decisions. If a file of judge model verdicts names a SHA-256, it must be
   the run file's, or Python refuses to build the page. With such a file, the page also marks each
@@ -1368,8 +1379,10 @@ read.
 - **The category list:** `evals/datasets/categories_v1.json` holds the categories in the order
   a question is checked against them. Attack comes first, then a request for a change, out of
   scope, the topics, and a catch-all. Each topic names its policy documents.
-- **The rule:** for each of the frozen 53 eval questions in `comparison_53.jsonl`, the answer
-  key's first document picks the topic. Out-of-scope questions get their own category.
+- **The question files:** the frozen 53 eval questions in `golden_53.jsonl`, and the 18 new
+  questions in `fresh_adjudication.jsonl`.
+- **The rule:** for each of the frozen 53 eval questions, the answer key's first document picks
+  the topic. Out-of-scope questions get their own category.
   Adversarial questions, and the 18 new questions without answer keys, get no rule tag, so a
   person chooses theirs.
 - **The import:** it stops at the first bad choice, and names the question. Bad choices include an
@@ -1377,11 +1390,11 @@ read.
   decided is bad too, and so is a rule tag that doesn't match the rule. Only then does it replace
   the tags file, so a refused import changes nothing.
 - **The count for the frozen 53 eval questions:** it uses every saved run, in `evals/results/`
-  and its `loop/` folder, in which a real model answered exactly those questions. It counts the
-  questions that failed in any such run, and in the newest one. It also counts the answer keys
-  that a person's decision judged wrong, and leaves those questions out of both failure counts.
-- **The count for the new questions:** it pairs each decision file with its run by the run
-  file's SHA-256. A defect is a claim the documents don't support, or a wrong handoff decision. It
+  and its `loop/` folder, in which a real model answered exactly those questions. Every row must
+  hold the SHA-256 of `golden_53.jsonl`. It counts the questions that failed in any such run, and
+  in the newest one. With no such run, it prints one line saying to run `make eval-live` first.
+- **The count for the new questions:** it pairs each decision on a new question with its run by
+  the run file's SHA-256. A defect is a claim the documents don't support, or a wrong handoff decision. It
   counts the questions with a defect in any reading, and in the newest one. Where a decision
   covers the first draft, the count judges that draft.
 - **Limit:** run files stay out of Git, so the count works only where those runs were saved.
@@ -1673,10 +1686,10 @@ Five files belong to the judge model, which this page leaves out: `offline/judge
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
-| [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the earlier report of the same kind. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the offline fallback. |
+| [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the offline fallback. |
 | [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
-| [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. It reads each person's handoff judgments of a question too, from the label files and the decision files. See [counting failures per question category](#counting-failures-per-question-category). |
+| [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. See [counting failures per question category](#counting-failures-per-question-category). |
 
 ### Command files: `src/`
 
@@ -1752,7 +1765,9 @@ design.
   (by ADR-0043).
 - **The prompt loop:** [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md),
   [held-out questions the judge model passes](adr/0045-hold-out-only-questions-the-judge-passes.md),
-  [the review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md), and
-  [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
+  and [the review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md).
+- **Scoring the frozen 53 eval questions:**
+  [one fixed question set, against a reference run](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md),
+  which replaced [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).

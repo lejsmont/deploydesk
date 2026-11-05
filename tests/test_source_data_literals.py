@@ -13,7 +13,7 @@ from deploydesk.ingest import load_corpus_chunks
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 DATASETS_DIR = PROJECT_ROOT / "evals" / "datasets"
-CASES = DATASETS_DIR / "ring1_cases.jsonl"
+CASES = DATASETS_DIR / "golden_53.jsonl"
 FIXTURES_DIR = PROJECT_ROOT / "data" / "fixtures"
 SOURCE_DIR = PROJECT_ROOT / "src"
 MIN_DATA_LITERAL_LENGTH = 4
@@ -161,6 +161,20 @@ def test_source_reads_names_and_ids_from_data_files() -> None:
 
     findings = _source_data_literal_findings()
     assert not findings, "src/ copies names or ids from data files:\n" + "\n".join(findings)
+
+
+def test_active_source_never_names_old_question_set_files() -> None:
+    """No module in src/ or prompt_loop/ names an older question set file; tests and the parked loop may."""
+    findings = []
+    for directory in (SOURCE_DIR, PROJECT_ROOT / "prompt_loop"):
+        for path in directory.rglob("*.py"):
+            if "tests" in path.relative_to(directory).parts:
+                continue
+            findings.extend(_data_literal_findings(
+                path.read_text(encoding="utf-8"), source=path.relative_to(PROJECT_ROOT),
+                literals=("comparison_53.jsonl", "ring1_cases.jsonl"),
+            ))
+    assert not findings, "Active source names old question set files:\n" + "\n".join(findings)
 
 
 def test_source_guard_catches_case_id_added_to_template(

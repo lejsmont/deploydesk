@@ -19,7 +19,13 @@ from deploydesk.llm import (
     OpenAILLMClient,
 )
 from deploydesk.obs import log_request_trace
-from deploydesk.offline.eval import EvalCase, load_case_results, run_evaluations, write_results
+from deploydesk.offline.eval import (
+    DEFAULT_DATASET_PATH,
+    EvalCase,
+    load_case_results,
+    run_evaluations,
+    write_results,
+)
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
 
@@ -162,7 +168,7 @@ def test_graph_two_cut_off_replies_keep_handoff_reason_in_saved_case_and_logs(
     monkeypatch.setattr("deploydesk.offline.eval.answer_with_trace", Mock(return_value=run))
     case = EvalCase(id="cut-off", category="answerable", question="What is the policy?",
                     expected_docs=["policy"], expects_escalation=False)
-    report = run_evaluations([case], runners=["product_mock"], chroma_dir=tmp_path / "chroma")
+    report = run_evaluations([case], dataset_path=DEFAULT_DATASET_PATH, runners=["product_mock"], chroma_dir=tmp_path / "chroma")
     path = write_results(report, results_path=tmp_path / "cases.jsonl")
     saved = load_case_results(path)[0]
     assert saved.trace.escalation_reason == "answer_truncated"

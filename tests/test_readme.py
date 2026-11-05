@@ -22,7 +22,7 @@ RUNNING = PROJECT_ROOT / "docs/running.md"
 PROMPT_LOOP = PROJECT_ROOT / "docs/prompt-loop.md"
 REFERENCE = PROJECT_ROOT / "docs/reference.md"
 IMPROVEMENT_LOOP = PROJECT_ROOT / "docs/improvement-loop.md"
-CASES = PROJECT_ROOT / "evals/datasets/ring1_cases.jsonl"
+CASES = PROJECT_ROOT / "evals/datasets/golden_53.jsonl"
 _PERCENTAGE_PATTERN = re.compile(r"\b\d+(?:\.\d+)?%")
 _LOOP_COVERAGE_FLOOR_PATTERN = re.compile(
     r"`make improvement-check`.*?\bat least (?P<percentage>99%)"
@@ -521,7 +521,7 @@ def test_running_documents_live_eval_size_and_dependencies() -> None:
 
     live = _section(RUNNING.read_text(encoding="utf-8"), "## Test option 4 — Quality scores with a real model")
     for fact in (
-        "evals/datasets/ring1_cases.jsonl", "wc -l < evals/datasets/ring1_cases.jsonl",
+        "evals/datasets/golden_53.jsonl", "wc -l < evals/datasets/golden_53.jsonl",
         "EMBEDDINGS=local python3 -m src.ingest", "du -sh .fastembed",
         "different model id", "does not run a tool",
     ):

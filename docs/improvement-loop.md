@@ -165,9 +165,10 @@ saved results. Then compare it with the saved run from before the change.
 
 Both runs use `evals/datasets/comparison_53.jsonl`, the fixed copy for before-and-after numbers.
 Count its questions with `wc -l < evals/datasets/comparison_53.jsonl`. Each question makes the
-paid calls described above. Ordinary scoring runs still use `evals/datasets/ring1_cases.jsonl`,
-which can grow, or have an answer key corrected. `EVAL_DATASET` picks a different input for
-`make eval-live`, and defaults to that growing file.
+paid calls described above. Ordinary scoring runs use `evals/datasets/golden_53.jsonl`: the
+same questions, with 4 handoff answer keys that a person later corrected. `EVAL_DATASET` picks a
+different input for `make eval-live`, and defaults to `golden_53.jsonl`. This loop's code still
+reads `comparison_53.jsonl`, so both of its runs keep using it.
 
 ```bash
 # Score the fixed question set after the change; this costs money

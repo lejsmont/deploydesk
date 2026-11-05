@@ -117,6 +117,12 @@ def _validate_row(row: Row, number: int) -> None:
         for key in ("rules", "targets", "held_out", "comparison", "cutoffs", "files", "cost"):
             if not isinstance(row.get(key), dict):
                 raise HistoryError(f"Fix row {number}: {key} must be an object.")
+        # why: Earlier retests predate the checked answer keys and have neither question set field.
+        if "dataset_path" in row or "dataset_sha256" in row:
+            if not isinstance(row.get("dataset_path"), str) or not row["dataset_path"].strip():
+                raise HistoryError(f"Fix row {number}: dataset_path must name the question set file.")
+            if not isinstance(row.get("dataset_sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", row["dataset_sha256"]) is None:
+                raise HistoryError(f"Fix row {number}: dataset_sha256 must be a 64-character lowercase SHA-256 string.")
         for key in ("judged_handoffs", "judgment_files"):
             if key not in row:
                 continue

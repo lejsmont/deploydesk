@@ -73,8 +73,7 @@ def _verdict(summary: history.Row) -> str:
     return "No verdict. No target question failed in at least 2 of its 3 answers without the prompt edit, so there was nothing to fix."
 
 
-def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False,
-              judgments: dict[str, bool] | None = None) -> str:
+def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False) -> str:
     path = folder / (f"comparison-{side}.jsonl" if comparison else f"{side}-answers.jsonl")
     if not path.exists():
         return ""
@@ -89,7 +88,7 @@ def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False
         text = row.get("answer_text", "") if comparison else row["answer"]["text"]
         parts.append(f'<h5>Question</h5><pre>{escape(row["question"])}</pre>'
                      f'<h5>Answer</h5><pre>{escape(text)}</pre>')
-        checks = retest.comparison_checks(row, judgments) if comparison and judgments else row.get("checks", {})
+        checks = row.get("checks", {})
         failed = [name for name, passed in checks.items() if passed is False]
         if comparison and failed:
             parts.append(f'<p>Code checks failed: {escape(", ".join(failed))}.</p>')
@@ -119,21 +118,8 @@ def _cost_lines(summary: history.Row) -> str:
     return "<h2>Cost</h2>" + "".join(f"<p>{escape(line)}</p>" for line in lines)
 
 
-def _judgment_line(case_id: str, judgments: dict[str, bool], expected: dict[str, bool]) -> str:
-    if case_id not in judgments:
-        return ""
-    needed = judgments[case_id]
-    direction = "a handoff is needed." if needed else "no handoff is needed."
-    agreement = ("The answer key agrees." if needed == expected[case_id] else
-                 "The answer key says none is." if needed else "The answer key says one is.")
-    return "<p>" + escape(f"A person's judgment scored this handoff: {direction} {agreement}") + "</p>"
-
-
 def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], folder: Path,
           digest: str, token: str) -> str:
-    judgments = summary.get("judged_handoffs", {})
-    before_path = folder / "comparison-before.jsonl"
-    expected = {row["case_id"]: row["expects_escalation"] for row in retest.read_rows(before_path)} if judgments else {}
     change_id = edit["change_id"]
     newest = retest.change_rows(rows)[change_id][-1]
     waiting = newest["kind"] == "retested"
@@ -167,8 +153,7 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         if count["retry"] is not None:
             line += f' Passed when answered once more: {"yes" if count["retry"] else "no"}.'
         parts.append(f'<article><h3>{escape(case_id)}</h3><p>{line}</p>')
-        parts.append(_judgment_line(case_id, judgments, expected))
-        parts.extend(_evidence(folder, side, case_id, comparison=True, judgments=judgments) for side in ("before", "after", "retry"))
+        parts.extend(_evidence(folder, side, case_id, comparison=True) for side in ("before", "after", "retry"))
         parts.append('</article>')
     for label, before_key, after_key in (("Target questions and held-out questions", "before", "after"),
                                          ("The frozen 53 eval questions", "comparison_before", "comparison_after")):

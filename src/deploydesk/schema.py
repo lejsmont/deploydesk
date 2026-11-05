@@ -443,6 +443,7 @@ class CaseResult(BaseModel):
         answer_provider: The answer model's provider in a ``product_live`` row; ``""`` for
             ``product_mock`` and ``baseline_extract``, and in older files.
         answer_model: The answer model's name in a ``product_live`` row; ``""`` otherwise.
+        dataset_sha256: SHA-256 of the question set's bytes when scoring started; empty in older files.
     """
 
     case_id: str
@@ -471,6 +472,7 @@ class CaseResult(BaseModel):
     worktree_state: str | None = None
     answer_provider: str = ""
     answer_model: str = ""
+    dataset_sha256: str = ""
 
 
 class JudgeCaseResult(BaseModel):

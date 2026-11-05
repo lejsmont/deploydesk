@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -121,7 +122,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                        reason="", proposals_file=str(proposals), proposals_sha256="sha")
     datasets = root / "evals/datasets"
     datasets.mkdir(parents=True)
-    for name in ("loop_working.jsonl", "loop_held_out.jsonl", "comparison_53.jsonl"):
+    for name in ("loop_working.jsonl", "loop_held_out.jsonl", "golden_53.jsonl"):
         shutil.copy(history.ROOT / "evals/datasets" / name, datasets / name)
     (root / "tests").mkdir()
     snapshots = root / "tests/prompt_snapshots.jsonl"
@@ -151,6 +152,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     comparison_calls: list[list[str]] = []
 
     def evaluations(cases, **kwargs):
+        assert kwargs["dataset_path"] == datasets / "golden_53.jsonl"
         comparison_calls.append([case.id for case in cases])
         applied = edit["new_text"] in (prompts / edit["file"]).read_text()
         retry = len(cases) == 1
@@ -163,6 +165,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                     "passed": not (applied and (mode["twice"] or mode["one_failure"]) and
                                    case.id == comparison[0].id and (not retry or mode["twice"])),
                     "worktree_state": "modified" if applied else "clean", "prompt_version": prompting.prompt_version(prompts),
+                    "dataset_sha256": hashlib.sha256((datasets / "golden_53.jsonl").read_bytes()).hexdigest(),
                     "answer_provider": "anthropic", "answer_model": "answer", "usage": {"input_tokens": 100, "output_tokens": 20},
                     "trace": {"model_calls": {"draft": {"expanded_reply_calls": 0, "unknown_usage_calls": 0}}}}
                    for case in cases]
@@ -195,7 +198,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     gate_original = retest.run_check
     monkeypatch.setattr(retest, "run_check", gate)
     monkeypatch.setenv("REVIEWER_MODEL", "")
-    comparison = evaluation.load_cases(datasets / "comparison_53.jsonl")
+    comparison = evaluation.load_cases(datasets / "golden_53.jsonl")
     return SimpleNamespace(root=root, prompts=prompts, history=history_path, edit=edit, config=config,
                            calls=calls, mode=mode, comparison=comparison, comparison_calls=comparison_calls, snapshots=snapshots,
                            original_snapshots=original_bytes, gate=gate, gate_original=gate_original, factory=judge.build_llm_client, real_run=real_run)
@@ -304,7 +307,7 @@ def test_refusal_precedes_estimate_and_client(runtime, refusal, monkeypatch, cap
     assert not runtime.calls
 
 
-@pytest.mark.parametrize("mismatch", ["worktree_state", "prompt_version", "answer_provider", "answer_model", "runner", "passed", "checks", "needs_escalation", "missing", "duplicate", "invalid", "missing_checks", "missing_handoff", "incomplete_checks", "non_bool_check", "missing_answer_key", "expects_escalation"])
+@pytest.mark.parametrize("mismatch", ["dataset_sha256", "missing_dataset_sha256", "worktree_state", "prompt_version", "answer_provider", "answer_model", "runner", "passed", "checks", "needs_escalation", "missing", "duplicate", "invalid", "missing_checks", "missing_handoff", "incomplete_checks", "non_bool_check", "missing_answer_key", "expects_escalation"])
 def test_comparison_reuse_requires_complete_clean_matching_run(runtime, mismatch) -> None:
     """Only the newest complete comparison file with matching model and prompt bytes can be reused."""
     from deploydesk.prompting import prompt_version
@@ -325,6 +328,8 @@ def test_comparison_reuse_requires_complete_clean_matching_run(runtime, mismatch
         records[0]["case_id"] = records[1]["case_id"]
     elif mismatch in {"missing_checks", "missing_handoff"}:
         records[0].pop("checks" if mismatch == "missing_checks" else "needs_escalation")
+    elif mismatch == "missing_dataset_sha256":
+        records[0].pop("dataset_sha256")
     elif mismatch == "missing_answer_key":
         records[0].pop("expects_escalation")
     elif mismatch == "incomplete_checks":
@@ -803,80 +808,69 @@ def _saved_result(runtime):
     return row, client.get("/token/").text
 
 
-def test_question_without_judgment_is_scored_against_its_answer_key(runtime, monkeypatch):
-    """Without a judgment, a missed handoff fails once and a successful second answer preserves rule 3."""
+def test_handoff_is_scored_against_answer_key(runtime, monkeypatch):
+    """An unneeded handoff fails once; a successful second answer preserves rule 3."""
     case_id = _handoff_scenario(runtime, monkeypatch, expected=False, before=False, after=True, retry=False)
-    _judgment_file(runtime, "labels", "blank.jsonl", [{"case_id": case_id, "needs_escalation": None}])
-    _judgment_file(runtime, "adjudications", "uncertain.jsonl", [{"case_id": case_id, "escalation_necessary": "uncertain"}])
     assert retest.main(["--confirm", "1"]) == 0
     row, page = _saved_result(runtime)
     assert row["comparison"]["changed"][case_id] == {"before": True, "after": False, "retry": True}
-    assert case_id not in row["judged_handoffs"]
     assert row["rules"]["3"] is True
     assert "judgment scored this handoff" not in page
 
 
-def test_judged_no_handoff_passes_when_edit_stops_handoff(runtime, monkeypatch):
-    """An unneeded handoff fails before the edit and passes after it without a second answer."""
-    case_id = _handoff_scenario(runtime, monkeypatch, expected=True, before=True, after=False, retry=False, case_id="tool_signed_order")
-    _judgment_file(runtime, "labels", "label.jsonl", [{"case_id": case_id, "needs_escalation": False}])
+def test_invoice_duplicate_handoff_fails_despite_older_label(runtime, monkeypatch):
+    """A tool_invoice_duplicate handoff fails against golden_53.jsonl, whatever the 2026-08-01 label says."""
+    import shutil
+
+    from prompt_loop import history
+    case_id = _handoff_scenario(runtime, monkeypatch, expected=False, before=True, after=False,
+                                retry=False, case_id="tool_invoice_duplicate")
+    labels = runtime.root / "evals/labels"
+    shutil.copytree(history.ROOT / "evals/labels", labels)
+    assert any(row.get("case_id") == case_id and row.get("needs_escalation") is True
+               for path in labels.glob("*.jsonl") for row in retest.read_rows(path))
+    originals = {path: path.read_bytes() for path in labels.glob("*.jsonl")}
     assert retest.main(["--confirm", "1"]) == 0
     row, page = _saved_result(runtime)
     assert row["comparison"]["changed"][case_id] == {"before": False, "after": True, "retry": None}
-    assert len(runtime.comparison_calls) == 2 and row["rules"]["3"] is True
     assert row["comparison"]["before_passes"] == 52 and row["comparison"]["after_passes"] == 53
-    assert "A person&#x27;s judgment scored this handoff: no handoff is needed. The answer key says one is." in page
+    assert len(runtime.comparison_calls) == 2
+    assert "judgment scored this handoff" not in page
     assert page.count("Code checks failed: escalation_accuracy.") == 1
-    saved = retest.read_rows(Path(row["folder"]) / "comparison-after.jsonl")
-    assert next(item for item in saved if item["case_id"] == case_id)["checks"]["escalation_accuracy"] is False
+    assert all(path.read_bytes() == data for path, data in originals.items())
 
 
-def test_judged_handoff_breaks_rule_three_when_edit_stops_it_twice(runtime, monkeypatch):
-    """Two dropped needed handoffs break rule 3 and page 3 permits only reject."""
-    case_id = _handoff_scenario(runtime, monkeypatch, expected=False, before=True, after=False, retry=False, case_id="tool_invoice_duplicate")
+def test_new_unneeded_handoff_breaks_rule_three(runtime, monkeypatch):
+    """Two unneeded handoffs break rule 3 regardless of an older label asking for one."""
+    case_id = _handoff_scenario(runtime, monkeypatch, expected=False, before=False, after=True,
+                                retry=True, case_id="tool_invoice_duplicate")
     _judgment_file(runtime, "labels", "label.jsonl", [{"case_id": case_id, "needs_escalation": True}])
-    _judgment_file(runtime, "adjudications", "decision.jsonl", [{"case_id": case_id, "escalation_necessary": "necessary"}])
     assert retest.main(["--confirm", "1"]) == 0
     row, page = _saved_result(runtime)
     assert row["comparison"]["changed"][case_id] == {"before": True, "after": False, "retry": False}
     assert row["rules"]["3"] is False and row["verdict"] == "failed"
     assert runtime.comparison_calls[-1] == [case_id]
-    assert row["comparison"]["before_passes"] == 53 and row["comparison"]["after_passes"] == 52
-    assert "A person&#x27;s judgment scored this handoff: a handoff is needed. The answer key says none is." in page
     assert 'value="reject"' in page and 'value="accept"' not in page and 'value="keep"' not in page
     assert page.count("Code checks failed: escalation_accuracy.") == 2
 
 
-def test_disagreeing_judgments_refuse_before_estimate_and_client(runtime, capsys):
-    """All disagreements print in question order before the command creates files or clients."""
-    ids = sorted(case.id for case in runtime.comparison)[:2]
-    _judgment_file(runtime, "labels", "label.jsonl", [{"case_id": cid, "needs_escalation": False} for cid in reversed(ids)])
-    _judgment_file(runtime, "adjudications", "decision.jsonl", [{"case_id": cid, "escalation_necessary": "necessary"} for cid in ids])
-    original = runtime.history.read_bytes()
-    assert retest.main([]) == 1
-    assert capsys.readouterr().out.splitlines() == [line for cid in ids for line in (
-        f"A person's judgments disagree on whether {cid} needs a handoff, so the retest can't score it.",
-        "evals/labels/label.jsonl: no handoff is needed.",
-        "evals/adjudications/decision.jsonl: a handoff is needed.",
-    )] + ["Correct the wrong judgment and commit it, then run make loop-retest again."]
-    assert runtime.history.read_bytes() == original
-    assert not (runtime.root / "evals/results/loop/retests").exists()
-    runtime.factory.assert_not_called()
-    assert not runtime.calls and not runtime.comparison_calls
+def test_disagreeing_judgments_do_not_stop_retest(runtime):
+    """Conflicting old judgments neither stop a retest nor enter its saved result."""
+    case_id = runtime.comparison[0].id
+    paths = [_judgment_file(runtime, "labels", "label.jsonl", [{"case_id": case_id, "needs_escalation": False}]),
+             _judgment_file(runtime, "adjudications", "decision.jsonl", [{"case_id": case_id, "escalation_necessary": "necessary"}])]
+    originals = {path: path.read_bytes() for path in paths}
+    assert retest.main(["--confirm", "1"]) == 0
+    row, _ = _saved_result(runtime)
+    assert row["verdict"] == "passed"
+    assert "judged_handoffs" not in row and "judgment_files" not in row
+    assert all(path.read_bytes() == data for path, data in originals.items())
 
 
 @pytest.mark.parametrize("failure", [None, "gate", "snapshot"])
-def test_retested_row_names_judged_questions_and_judgment_files(runtime, failure, monkeypatch):
-    """Both records keep sorted judgments and real file hashes even when code or snapshot checks fail."""
-    import hashlib
-
+def test_retested_row_names_question_set_and_hash(runtime, failure, monkeypatch):
+    """Both records name the checked question set, including after a failed code or snapshot check."""
     from prompt_loop import history
-    ids = sorted(case.id for case in runtime.comparison)[:2]
-    labels = _judgment_file(runtime, "labels", "label.jsonl", [{"case_id": cid, "needs_escalation": True} for cid in reversed(ids)])
-    decision = _judgment_file(runtime, "adjudications", "decision.jsonl", [{"case_id": ids[0], "escalation_necessary": "necessary"}])
-    _judgment_file(runtime, "labels", "outside.jsonl", [{"case_id": "outside", "needs_escalation": False}])
-    _judgment_file(runtime, "adjudications", "outside.jsonl", [{"case_id": "outside", "escalation_necessary": "necessary"}])
-    _judgment_file(runtime, "adjudications", "uncertain.jsonl", [{"case_id": ids[0], "escalation_necessary": "uncertain"}])
     if failure == "gate":
         runtime.mode["gate"] = 1
     if failure == "snapshot":
@@ -885,29 +879,34 @@ def test_retested_row_names_judged_questions_and_judgment_files(runtime, failure
     row = history.check_chain(runtime.history)[-1]
     summary = json.loads((Path(row["folder"]) / "summary.json").read_text())
     for record in (row, summary):
-        assert record["judged_handoffs"] == dict.fromkeys(ids, True)
-        assert list(record["judged_handoffs"]) == ids
-        assert record["judgment_files"] == {str(path.relative_to(runtime.root)): hashlib.sha256(path.read_bytes()).hexdigest()
-                                            for path in (labels, decision)}
+        assert "judged_handoffs" not in record and "judgment_files" not in record
+        assert record["dataset_path"] == "evals/datasets/golden_53.jsonl"
+        assert record["dataset_sha256"] == hashlib.sha256((runtime.root / record["dataset_path"]).read_bytes()).hexdigest()
 
 
-def test_reused_before_run_is_scored_against_judgment(runtime, monkeypatch):
-    """A reused eval pass becomes a retest failure when its handoff disagrees with the person."""
+@pytest.mark.parametrize("old_keys", [False, True])
+def test_before_run_reuse_requires_checked_question_set_hash(runtime, old_keys):
+    """A retest reuses a matching run scored against golden_53.jsonl, but not one scored against comparison_53.jsonl."""
     from deploydesk.offline import eval as evaluation
-    from deploydesk.prompting import prompt_version
-    case_id = _handoff_scenario(runtime, monkeypatch, expected=True, before=True, after=False, retry=False)
+    from prompt_loop import history
     path = runtime.root / "evals/results/prior.jsonl"
-    evaluation.write_results(evaluation.run_evaluations(runtime.comparison), results_path=path)
+    evaluation.write_results(evaluation.run_evaluations(runtime.comparison,
+                             dataset_path=runtime.root / "evals/datasets/golden_53.jsonl"), results_path=path)
+    if old_keys:
+        old_hash = hashlib.sha256((history.ROOT / "evals/datasets/comparison_53.jsonl").read_bytes()).hexdigest()
+        records = retest.read_rows(path)
+        for record in records:
+            record["dataset_sha256"] = old_hash
+        path.write_text("".join(json.dumps(record) + "\n" for record in records))
     original = path.read_bytes()
     runtime.comparison_calls.clear()
-    _judgment_file(runtime, "labels", "label.jsonl", [{"case_id": case_id, "needs_escalation": False}])
-    assert retest.reusable_comparison(runtime.root, {case.id for case in runtime.comparison}, prompt_version(runtime.prompts), "anthropic", "answer") == path
     assert retest.main(["--confirm", "1"]) == 0
     row, _ = _saved_result(runtime)
-    assert row["comparison"]["reused"] is True
-    assert row["comparison"]["changed"][case_id] == {"before": False, "after": True, "retry": None}
-    assert len(runtime.comparison_calls) == 1
-    assert path.read_bytes() == (Path(row["folder"]) / "comparison-before.jsonl").read_bytes() == original
+    assert row["comparison"]["reused"] is (not old_keys)
+    assert len(runtime.comparison_calls) == (2 if old_keys else 1)
+    if not old_keys:
+        assert (Path(row["folder"]) / "comparison-before.jsonl").read_bytes() == original
+    assert path.read_bytes() == original
 
 
 @pytest.mark.parametrize("key, value", [
@@ -933,43 +932,49 @@ def test_history_accepts_old_retested_row_without_judgment_fields(runtime):
     from prompt_loop import history
     assert retest.main(["--confirm", "1"]) == 0
     fields = {name: item for name, item in history.check_chain(runtime.history)[-1].items()
-              if name not in {"kind", "number", "previous_sha256", "recorded_at", "judged_handoffs", "judgment_files"}}
+              if name not in {"kind", "number", "previous_sha256", "recorded_at", "judged_handoffs", "judgment_files", "dataset_path", "dataset_sha256"}}
     history.append_row("retested", history_path=runtime.history, **fields)
     assert "judged_handoffs" not in history.check_chain(runtime.history)[-1]
     assert any(row["kind"] == "retested" and "judged_handoffs" not in row
                for row in history.check_chain(history.DEFAULT_HISTORY_PATH))
 
 
-@pytest.mark.parametrize("source", ["labels", "adjudications"])
-@pytest.mark.parametrize("problem, reason", [
-    ("json", "line 1 isn't valid JSON."),
-    ("object", "row 1 is invalid: use a JSON object."),
-    ("row", None),
-    ("read", "file can't be read."),
-])
-def test_invalid_judgment_file_refuses_before_estimate(runtime, monkeypatch, capsys, source, problem, reason):
-    """Both source folders refuse invalid files with one short line before costs or clients."""
-    from deploydesk.offline import categories
+def test_history_accepts_old_retested_row_with_judgments(runtime):
+    """A retested row in the ADR-0048 format, with judgments and no question set fields, still passes the history check."""
+    from prompt_loop import history
+    assert retest.main(["--confirm", "1"]) == 0
+    fields = {name: item for name, item in history.check_chain(runtime.history)[-1].items()
+              if name not in {"kind", "number", "previous_sha256", "recorded_at", "dataset_path", "dataset_sha256"}}
+    fields.update(judged_handoffs={"question": True}, judgment_files={"labels.jsonl": "a" * 64})
+    saved = history.append_row("retested", history_path=runtime.history, **fields)
+    assert history.check_chain(runtime.history)[-1] == saved
 
-    monkeypatch.setattr(categories, "PROJECT_ROOT", runtime.root)
+
+@pytest.mark.parametrize("source", ["labels", "adjudications"])
+def test_invalid_judgment_file_is_not_read(runtime, monkeypatch, source):
+    """Retests never open old judgments, including files that cannot be parsed or read."""
     path = _judgment_file(runtime, source, "bad.jsonl", [])
-    path.write_text("[]" if problem == "object" else "not JSON")
-    if problem == "row":
-        rows = [{"case_id": "first"}, {"case_id": "second"},
-                {"case_id": "third", "needs_escalation": "false", "escalation_necessary": True}]
-        path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
-        reason = ("row 3 is invalid: needs_escalation must be true, false or blank." if source == "labels" else
-                  "row 3 is invalid: escalation_necessary must be necessary, unnecessary, uncertain or blank.")
-    if problem == "read":
-        read = Path.read_bytes
-        def read_bytes(self):
-            if self == path:
-                raise OSError("unreadable\nmore details")
-            return read(self)
-        monkeypatch.setattr(Path, "read_bytes", read_bytes)
-    before = runtime.history.read_bytes()
-    assert retest.main([]) == 1
-    assert capsys.readouterr().out == f"evals/{source}/bad.jsonl: {reason}\n"
-    assert before == runtime.history.read_bytes()
-    assert not (runtime.root / "evals/results/loop/retests").exists()
-    runtime.factory.assert_not_called()
+    path.write_text("not JSON")
+    read = Path.read_bytes
+    def read_bytes(self):
+        assert self != path, "Retests must not read old judgments."
+        return read(self)
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    assert retest.main(["--confirm", "1"]) == 0
+
+
+@pytest.mark.parametrize("key, value", [
+    ("dataset_path", ""), ("dataset_path", False), ("dataset_sha256", None),
+    ("dataset_sha256", "A" * 64), ("dataset_sha256", "g" * 64), ("dataset_sha256", "a" * 63),
+])
+def test_history_rejects_invalid_question_set_fields(runtime, key, value):
+    """New retest fields must name a file and a valid SHA-256; earlier rows need neither."""
+    from prompt_loop import history
+    assert retest.main(["--confirm", "1"]) == 0
+    fields = {name: item for name, item in history.check_chain(runtime.history)[-1].items()
+              if name not in {"kind", "number", "previous_sha256", "recorded_at"}}
+    fields[key] = value
+    original = runtime.history.read_bytes()
+    with pytest.raises(history.HistoryError, match=key):
+        history.append_row("retested", history_path=runtime.history, **fields)
+    assert runtime.history.read_bytes() == original

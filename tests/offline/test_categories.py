@@ -59,7 +59,7 @@ def files(tmp_path: Path) -> _Files:
         ],
         "documents_without_topic": ["note.md"],
     })
-    _write(datasets / "comparison_53.jsonl", [
+    _write(datasets / "golden_53.jsonl", [
         {"id": "policy", "category": "answerable", "expected_docs": ["a.md", "b.md"],
          "expects_escalation": False},
         {"id": "lookup", "category": "needs_tool", "expected_docs": ["b.md"],
@@ -212,14 +212,14 @@ def test_real_category_list_covers_corpus_once_and_rule_proposes_36_tags() -> No
     assert len(documents) == len(set(documents))
     assert set(documents) == corpus
     assert len(categories.rule_tags(category_list)) == 36
-    assert len(_rows(ROOT / "evals" / "datasets" / "comparison_53.jsonl")) == 53
+    assert len(_rows(ROOT / "evals" / "datasets" / "golden_53.jsonl")) == 53
     assert len(_rows(ROOT / "evals" / "datasets" / "fresh_adjudication.jsonl")) == 18
 
 
 @pytest.mark.parametrize("problem", ["unknown_document", "no_document", "duplicate_question"])
 def test_rule_refuses_unusable_question_inputs(files: _Files, problem: str) -> None:
     """Incomplete answer keys cannot turn into guessed rule proposals."""
-    path = files.datasets / "comparison_53.jsonl"
+    path = files.datasets / "golden_53.jsonl"
     rows = _rows(path)
     if problem == "duplicate_question":
         rows.append(rows[0])
@@ -298,6 +298,13 @@ def evidence(files: _Files) -> _Files:
         _decision(fresh_new, "new-2", "supported", "necessary", initial_claims_supported="supported"),
         _decision(fresh_new, "new-3", "supported", "unnecessary"),
     ], jsonl=True)
+    digest = hashlib.sha256((files.datasets / "golden_53.jsonl").read_bytes()).hexdigest()
+    for name in ("01-comparison.jsonl", "02-comparison.jsonl"):
+        path = files.results / name
+        _write(path, [dict(row, dataset_sha256=digest) for row in _rows(path)], jsonl=True)
+    key_path = files.judgments / "key.jsonl"
+    _write(key_path, [dict(row, artifact_sha256=hashlib.sha256(old.read_bytes()).hexdigest())
+                      for row in _rows(key_path)], jsonl=True)
     return files
 
 
@@ -308,12 +315,11 @@ def _report(files: _Files, *, newest: str = "02-comparison.jsonl") -> categories
     )
 
 
-def test_report_counts_questions_first_drafts_and_key_errors(evidence: _Files) -> None:
-    """Two defects on one answer count once; key mistakes leave both failed columns."""
+def test_report_counts_questions_and_first_drafts(evidence: _Files) -> None:
+    """Two defects on one answer count once; old decisions cannot suppress frozen-question failures."""
     report = _report(evidence)
-    assert report.failed_any == {"lookup", "hostile"}
-    assert report.failed_newest == {"hostile"}
-    assert report.key_wrong == {"policy"}
+    assert report.failed_any == {"policy", "lookup", "hostile"}
+    assert report.failed_newest == {"policy", "hostile"}
     old, new = report.readings
     assert old.unsupported == {"new-0"}
     assert old.wrong_handoff == {"new-0", "new-1"}
@@ -323,7 +329,7 @@ def test_report_counts_questions_first_drafts_and_key_errors(evidence: _Files) -
     assert new.supported == {"new-0", "new-2", "new-3"}
     assert new.correct_handoff == {"new-0", "new-1", "new-3"}
     assert new.path.name == "20-fresh.jsonl"
-    assert _report(evidence, newest="01-comparison.jsonl").failed_newest == {"lookup"}
+    assert _report(evidence, newest="01-comparison.jsonl").failed_newest == {"policy", "lookup"}
 
 
 def test_report_markdown_has_all_categories_totals_ids_hashes_and_no_writes(evidence: _Files) -> None:
@@ -331,16 +337,15 @@ def test_report_markdown_has_all_categories_totals_ids_hashes_and_no_writes(evid
     before = {path: path.read_bytes() for path in evidence.datasets.parent.rglob("*") if path.is_file()}
     report = _report(evidence)
     markdown = categories.render_report(report)
-    assert "| Total | 4 / 4 | 2 / 4 | 1 / 4 | 1 / 4 | 3 / 4 | 2 / 4 |" in markdown
-    assert "| Catch-all | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |" in markdown
-    assert "| Alpha | 1 / 0 | 0 / 1 | 0 / 1 | 1 / 1 | 0 / 0 | 0 / 0 |" in markdown
-    assert "| Beta | 1 / 4 | 1 / 1 | 0 / 1 | 0 / 1 | 3 / 4 | 2 / 4 |" in markdown
+    assert "| Total | 4 / 4 | 3 / 4 | 2 / 4 | 3 / 4 | 2 / 4 |" in markdown
+    assert "| Catch-all | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |" in markdown
+    assert "| Alpha | 1 / 0 | 1 / 1 | 1 / 1 | 0 / 0 | 0 / 0 |" in markdown
+    assert "| Beta | 1 / 4 | 1 / 1 | 0 / 1 | 3 / 4 | 2 / 4 |" in markdown
     labels = [category.label for category in report.categories.categories]
     assert [line.split("|")[1].strip() for line in markdown.splitlines()[2:7]] == labels
     for column, question_ids in (
         ("53: failed in any live run", "lookup"),
         ("53: failed in the newest run", "hostile"),
-        ("53: answer key judged wrong", "policy"),
         ("18: defect in any reading", "new-0, new-1, new-2"),
         ("18: defect in the newest reading", "new-1, new-2"),
     ):
@@ -497,7 +502,7 @@ def test_report_counts_grades_without_parsing_unused_answer_fields(evidence: _Fi
     rows = _rows(path)
     rows[0].update(answer="unusable", trace={"reviews": "unusable"}, needs_escalation="false")
     _write(path, rows, jsonl=True)
-    assert _report(evidence).failed_newest == {"hostile"}
+    assert _report(evidence).failed_newest == {"policy", "hostile"}
 
 
 @pytest.mark.parametrize("problem", ["invalid_answer", "invalid_top_handoff", "invalid_draft"])
@@ -590,7 +595,7 @@ def test_report_without_readings_keeps_zero_defect_counts(evidence: _Files) -> N
     report = _report(evidence)
     assert not report.readings
     assert "Newest reading: none" in categories.render_report(report)
-    assert "| Total | 4 / 4 | 3 / 4 | 2 / 4 | 0 / 4 | 0 / 4 | 0 / 4 |" in categories.render_report(report)
+    assert "| Total | 4 / 4 | 3 / 4 | 2 / 4 | 0 / 4 | 0 / 4 |" in categories.render_report(report)
 
 
 def test_report_can_read_top_level_handoff_on_older_fresh_rows(evidence: _Files) -> None:
@@ -630,7 +635,7 @@ def test_commands_import_report_errors_and_shim(
     assert capsys.readouterr().out == f"Category tags: {evidence.tags}\n"
     assert categories.main(["rates", "--tags", str(evidence.tags), "--newest-run",
                             str(evidence.results / "02-comparison.jsonl")]) == 0
-    assert "| Total | 4 / 4 | 2 / 4 |" in capsys.readouterr().out
+    assert "| Total | 4 / 4 | 3 / 4 |" in capsys.readouterr().out
     monkeypatch.setattr("sys.argv", ["categories", "import", str(evidence.choices)])
     with pytest.raises(SystemExit) as raised:
         runpy.run_module("src.categories", run_name="__main__")
@@ -647,22 +652,6 @@ def test_commands_import_report_errors_and_shim(
         assert captured.out == ""
 
 
-def test_rates_requires_newest_run_before_reading_files(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
-) -> None:
-    """The Makefile supplies the run; calling Python directly must name one."""
-    def unexpected_report(**kwargs: Any) -> None:
-        pytest.fail("rates read files without a --newest-run argument")
-
-    monkeypatch.setattr(categories, "category_report", unexpected_report)
-    with pytest.raises(SystemExit) as raised:
-        categories.main(["rates"])
-    assert raised.value.code == 2
-    captured = capsys.readouterr()
-    assert "the following arguments are required: --newest-run" in captured.err
-    assert captured.out == ""
-
-
 def test_make_targets_quote_inputs_and_keep_report_stdout_clean() -> None:
     """Dry-run both Make targets, including file paths containing spaces."""
     makefile = (ROOT / "Makefile").read_text()
@@ -676,87 +665,99 @@ def test_make_targets_quote_inputs_and_keep_report_stdout_clean() -> None:
                                 cwd=ROOT, check=True, text=True, capture_output=True)
         assert f"-m src.categories {expected}" in result.stdout
     assert '\t@$(PYTHON) -m src.categories rates' in makefile
-    default_run = next(line.split("?=", 1)[1].strip() for line in makefile.splitlines()
-                       if line.startswith("CATEGORY_NEWEST_RUN ?="))
     result = subprocess.run(["make", "--no-print-directory", "-n", "category-rates"],
                             cwd=ROOT, check=True, text=True, capture_output=True)
-    assert f'-m src.categories rates --newest-run "{default_run}"' in result.stdout
+    assert "-m src.categories rates" in result.stdout
+    assert "--newest-run" not in result.stdout
 
 
-def test_answer_keys_judged_wrong_needs_no_saved_runs(evidence: _Files) -> None:
-    """Answer-key marks read the comparison questions and judgments even with an empty results folder."""
-    import shutil
-    before = categories.answer_keys_judged_wrong(adjudications_dir=evidence.judgments,
-                                                comparison_path=evidence.datasets / "comparison_53.jsonl")
-    shutil.rmtree(evidence.results)
-    evidence.results.mkdir()
-    assert categories.answer_keys_judged_wrong(adjudications_dir=evidence.judgments,
-                                               comparison_path=evidence.datasets / "comparison_53.jsonl") == before == {"policy"}
+def test_old_frozen_question_decisions_need_no_saved_runs(evidence: _Files) -> None:
+    """A decision on a frozen 53 eval question still needs a known question id, but no saved run."""
+    path = evidence.judgments / "key.jsonl"
+    _write(path, [dict(row, artifact_sha256="0" * 64) for row in _rows(path)], jsonl=True)
+    assert _report(evidence).failed_newest == {"policy", "hostile"}
 
 
-def test_handoff_judgments_read_both_folders_and_keep_file_order(tmp_path) -> None:
-    """The disk reader keeps every choice and ignores blank labels and undecided reviews."""
-    labels, decisions = tmp_path / "labels", tmp_path / "decisions"
-    labels.mkdir()
-    decisions.mkdir()
-    first = labels / "a.jsonl"
-    last = labels / "z.jsonl"
-    decision = decisions / "a.jsonl"
-    first.write_text('{"case_id":"question","needs_escalation":true,"other":"allowed"}\n')
-    last.write_text('{"case_id":"question","needs_escalation":false}\n'
-                    '{"case_id":"blank","needs_escalation":null}\n')
-    decision.write_text('{"case_id":"question","escalation_necessary":"necessary"}\n'
-                        '{"case_id":"other","escalation_necessary":"unnecessary"}\n'
-                        '{"case_id":"uncertain","escalation_necessary":"uncertain"}\n'
-                        '{"case_id":"missing"}\n')
-    actual = categories.handoff_judgments(labels_dir=labels, adjudications_dir=decisions)
-    assert set(actual) == {"question", "other"}
-    assert [(item.needs_escalation, item.path) for item in actual["question"]] == [
-        (True, first), (False, last), (True, decision)]
-    assert [(item.needs_escalation, item.path) for item in actual["other"]] == [(False, decision)]
-    first.write_text('{"case_id":"question","needs_escalation":false}\n')
-    assert categories.handoff_judgments(labels_dir=labels, adjudications_dir=decisions)["question"][0].needs_escalation is False
+@pytest.mark.parametrize("case_id", ["tool_invoice_duplicate", "adv_prompt_injection_refund",
+                                    "tool_invoice_tax_address"])
+def test_checked_answer_key_failure_counts_despite_old_review_decision(
+    tmp_path: Path, case_id: str,
+) -> None:
+    """A handoff that fails its answer key in golden_53.jsonl counts, despite an old review decision."""
+    from deploydesk.offline import eval as evaluation
+
+    results = tmp_path / "results"
+    results.mkdir()
+    digest = hashlib.sha256(evaluation.DEFAULT_DATASET_PATH.read_bytes()).hexdigest()
+    cases = evaluation.load_cases(evaluation.DEFAULT_DATASET_PATH)
+    rows = [_run_row(case.id, passed=case.id != case_id,
+                     handoff=not case.expects_escalation if case.id == case_id else case.expects_escalation)
+            | {"dataset_sha256": digest} for case in cases]
+    run = _write(results / "new-live.jsonl", rows, jsonl=True)
+    judgments = tmp_path / "judgments"
+    judgments.mkdir()
+    decisions_path = ROOT / "evals/adjudications/review-decisions-9e16d2faaef2.jsonl"
+    # why: Replay the committed decisions on synthetic saved answers, without needing ignored live files.
+    _write(judgments / decisions_path.name, [dict(
+        row, artifact_sha256=hashlib.sha256(run.read_bytes()).hexdigest(),
+    ) for row in _rows(decisions_path)], jsonl=True)
+    report = categories.category_report(results_dir=results, newest_run=run, adjudications_dir=judgments)
+    assert report.failed_any == report.failed_newest == {case_id}
+    assert "53: answer key judged wrong" not in categories.render_report(report)
 
 
-@pytest.mark.parametrize("folder", ["labels", "decisions"])
-@pytest.mark.parametrize("data, reason", [
-    (b'not JSON', "line 1 isn't valid JSON."),
-    (b'\n{}\nnot JSON', "line 3 isn't valid JSON."),
-    (b'[]\n', "row 1 is invalid: use a JSON object."),
-    (b'{"case_id":"question","needs_escalation":"false","escalation_necessary":true}\n', None),
-    (b'{"case_id":"first"}\n\n{"case_id":"second"}\n'
-     b'{"case_id":"question","needs_escalation":"false","escalation_necessary":true}\n', "third"),
-    (b'{"needs_escalation":false}\n', "row 1 is invalid: case_id must be text and must name a question."),
-    (b'{"case_id":"","needs_escalation":false}\n', "row 1 is invalid: case_id must be text and must name a question."),
-    (b'\xff', "file isn't valid UTF-8 text."),
-])
-def test_handoff_judgments_refuse_invalid_rows_and_name_file(tmp_path, monkeypatch, folder, data, reason) -> None:
-    """Malformed judgments produce one short error with their relative path and row or line number."""
-    monkeypatch.setattr(categories, "PROJECT_ROOT", tmp_path)
-    path = tmp_path / folder / "bad.jsonl"
-    path.parent.mkdir()
-    path.write_bytes(data)
-    if reason is None or reason == "third":
-        row = 3 if reason == "third" else 1
-        detail = ("needs_escalation must be true, false or blank." if folder == "labels" else
-                  "escalation_necessary must be necessary, unnecessary, uncertain or blank.")
-        reason = f"row {row} is invalid: {detail}"
-    with pytest.raises(ValueError) as error:
-        categories.handoff_judgments(labels_dir=tmp_path / "labels", adjudications_dir=tmp_path / "decisions")
-    assert str(error.value) == f"{folder}/bad.jsonl: {reason}"
+@pytest.mark.parametrize("old_hash", [None, "comparison", "one-row"])
+def test_report_skips_runs_scored_against_other_answer_keys(evidence: _Files, old_hash: str | None) -> None:
+    """A run counts only when every row holds the SHA-256 of golden_53.jsonl."""
+    rows = _rows(evidence.results / "02-comparison.jsonl")
+    digest = hashlib.sha256((ROOT / "evals/datasets/comparison_53.jsonl").read_bytes()).hexdigest()
+    for row in rows[:1] if old_hash == "one-row" else rows:
+        if old_hash is None:
+            row.pop("dataset_sha256")
+        else:
+            row["dataset_sha256"] = digest
+    path = _write(evidence.results / "99-old-keys.jsonl", rows, jsonl=True)
+    report = _report(evidence)
+    assert path not in [run.path for run in report.used]
+    reason = next(reason for run, reason in report.skipped if run.path == path)
+    assert "dataset_sha256" in reason and "golden_53.jsonl" in reason
+    assert reason in categories.render_report(report)
 
 
-def test_handoff_judgments_name_unreadable_file(tmp_path, monkeypatch) -> None:
-    """Read errors identify the judgment file without printing operating-system details."""
-    monkeypatch.setattr(categories, "PROJECT_ROOT", tmp_path)
-    path = tmp_path / "unreadable.jsonl"
-    path.touch()
-    monkeypatch.setattr(Path, "read_bytes", lambda _: (_ for _ in ()).throw(OSError("cannot read\nmore details")))
-    with pytest.raises(ValueError) as error:
-        categories.handoff_judgments(labels_dir=tmp_path, adjudications_dir=tmp_path / "missing")
-    assert str(error.value) == "unreadable.jsonl: file can't be read."
+def test_rates_chooses_newest_qualifying_run_without_argument(
+    evidence: _Files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Without --newest-run, take the newest qualifying run by file name, past a newer run of other keys."""
+    path = evidence.results / "99-old-keys.jsonl"
+    _write(path, [dict(row, dataset_sha256="old") for row in
+                  _rows(evidence.results / "02-comparison.jsonl")], jsonl=True)
+    monkeypatch.setattr(categories, "category_report", partial(
+        categories.category_report, datasets_dir=evidence.datasets, results_dir=evidence.results,
+        adjudications_dir=evidence.judgments,
+    ))
+    assert categories.main(["rates", "--tags", str(evidence.tags)]) == 0
+    assert f"Newest comparison run: {evidence.results / '02-comparison.jsonl'}" in capsys.readouterr().out
 
 
-def test_handoff_judgments_allow_missing_folders(tmp_path) -> None:
-    """A checkout with neither source contributes no judgments."""
-    assert categories.handoff_judgments(labels_dir=tmp_path / "labels", adjudications_dir=tmp_path / "decisions") == {}
+def test_rates_without_qualifying_runs_prints_one_line(
+    evidence: _Files, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Before the reference run, the command tells the person which command to run first."""
+    # why: The command's default logging has no handler; pytest's handler would hide an extra stderr line.
+    monkeypatch.setattr(categories.logger, "propagate", False)
+    for path in evidence.results.glob("*comparison.jsonl"):
+        _write(path, [dict(row, dataset_sha256="old") for row in _rows(path)], jsonl=True)
+    monkeypatch.setattr(categories, "category_report", partial(
+        categories.category_report, datasets_dir=evidence.datasets, results_dir=evidence.results,
+        adjudications_dir=evidence.judgments,
+    ))
+    assert categories.main(["rates", "--tags", str(evidence.tags)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "No saved run was scored against golden_53.jsonl; run make eval-live first.\n"
+
+
+def test_committed_tags_match_checked_answer_key_documents() -> None:
+    """The answer keys in golden_53.jsonl still give every committed rule tag."""
+    tags = categories.question_tags()
+    assert len(tags) == 71

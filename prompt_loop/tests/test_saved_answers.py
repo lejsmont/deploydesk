@@ -66,7 +66,7 @@ def test_scored_run_file_carries_prompt_and_worktree(
     monkeypatch.setattr(evaluation, "_worktree_state", lambda: state)
     cases = evaluation.load_cases(evaluation.DEFAULT_DATASET_PATH)[:1]
     report = evaluation.run_evaluations(
-        cases, chroma_dir=tmp_path / "index", runners=[runner],
+        cases, dataset_path=evaluation.DEFAULT_DATASET_PATH, chroma_dir=tmp_path / "index", runners=[runner],
     )
     path = evaluation.write_results(report, results_path=tmp_path / "answers.jsonl")
     row = json.loads(path.read_text())

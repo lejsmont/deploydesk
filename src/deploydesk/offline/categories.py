@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -20,16 +21,20 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError
 
 from deploydesk.config import project_root_from
+from deploydesk.offline import FROZEN_QUESTIONS_PATH
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_DATASETS = PROJECT_ROOT / "evals" / "datasets"
 DEFAULT_RESULTS = PROJECT_ROOT / "evals" / "results"
 DEFAULT_ADJUDICATIONS = PROJECT_ROOT / "evals" / "adjudications"
-DEFAULT_LABELS = PROJECT_ROOT / "evals" / "labels"
 DEFAULT_TAGS = DEFAULT_DATASETS / "question_categories_v1.jsonl"
 # why: Twelve characters match the judgment file names; before shortening, check local runs stay distinct.
 HASH_DISPLAY_LENGTH = 12
+
+
+class _NoScoredRunError(ValueError):
+    """No saved run of ``golden_53.jsonl`` qualifies, so there is nothing to count."""
 
 
 class _Category(BaseModel):
@@ -91,7 +96,8 @@ class _Trace(BaseModel):
 class _RunRow(BaseModel):
     case_id: str
     runner: str
-    # why: Runner and question ids alone choose a run; a bad `passed` then stops the count, never drops the run.
+    dataset_sha256: str | None = None
+    # why: A bad `passed` stops the count after run selection, so it cannot silently hide a failure.
     passed: object = None
     needs_escalation: object = None
     answer: object = None
@@ -147,7 +153,6 @@ class CategoryReport:
     fresh_ids: set[str]
     failed_any: set[str]
     failed_newest: set[str]
-    key_wrong: set[str]
     readings: list[Reading]
     used: list[_SavedRun]
     skipped: list[tuple[_SavedRun, str]]
@@ -177,7 +182,7 @@ def _questions(datasets_dir: Path) -> tuple[list[_Question], list[_Question]]:
     groups = [
         [_Question.model_validate(row) for row in _json_rows(path.read_bytes(), path)]
         for path in (
-            datasets_dir / "comparison_53.jsonl", datasets_dir / "fresh_adjudication.jsonl",
+            datasets_dir / FROZEN_QUESTIONS_PATH.name, datasets_dir / "fresh_adjudication.jsonl",
         )
     ]
     ids = [question.id for group in groups for question in group]
@@ -328,7 +333,7 @@ def _saved_runs(results_dir: Path) -> list[_SavedRun]:
     return saved
 
 
-def _skip_reason(run: _SavedRun, comparison_ids: set[str]) -> str | None:
+def _skip_reason(run: _SavedRun, comparison_ids: set[str], dataset_sha256: str) -> str | None:
     if run.problem:
         return run.problem
     if not run.rows:
@@ -337,6 +342,8 @@ def _skip_reason(run: _SavedRun, comparison_ids: set[str]) -> str | None:
         return "not exclusively product_live"
     if len(run.rows) != len(comparison_ids) or {row.case_id for row in run.rows} != comparison_ids:
         return "question ids are not exactly the comparison questions, once each"
+    if any(row.dataset_sha256 != dataset_sha256 for row in run.rows):
+        return f"dataset_sha256 does not match {FROZEN_QUESTIONS_PATH.name} in every row"
     return None
 
 
@@ -367,125 +374,13 @@ def _handoff(row: _RunRow, decision: _Judgment, path: Path) -> bool:
     return row.needs_escalation
 
 
-@dataclass(frozen=True)
-class HandoffJudgment:
-    """A person's handoff choice and the file that supplied it."""
-
-    needs_escalation: bool
-    path: Path
-
-
-class _HandoffLabel(BaseModel):
-    # why: Each judgment needs a question; reconsider this minimum if question ids change.
-    case_id: str = Field(min_length=1)
-    needs_escalation: StrictBool | None = None
-
-
-class _HandoffDecision(BaseModel):
-    # why: Only the question and the handoff choice count here, so this reader ignores the other review fields.
-    # why: Each judgment needs a question; reconsider this minimum if question ids change.
-    case_id: str = Field(min_length=1)
-    escalation_necessary: Literal["necessary", "unnecessary", "uncertain"] | None = None
-
-
-def _handoff_rows(path: Path) -> list[dict[str, Any]]:
-    name = _display_path(path)
-    try:
-        text = path.read_bytes().decode("utf-8")
-    except OSError as exc:
-        raise ValueError(f"{name}: file can't be read.") from exc
-    except UnicodeDecodeError as exc:
-        raise ValueError(f"{name}: file isn't valid UTF-8 text.") from exc
-    rows: list[dict[str, Any]] = []
-    # why: People count lines and rows from one; blank lines count only toward the line number.
-    for line_number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"{name}: line {line_number} isn't valid JSON.") from exc
-        if not isinstance(row, dict):
-            # why: The next non-blank row follows the rows already read, using the same numbering as validation below.
-            raise ValueError(f"{name}: row {len(rows) + 1} is invalid: use a JSON object.")
-        rows.append(row)
-    return rows
-
-
-def handoff_judgments(*, labels_dir: Path = DEFAULT_LABELS,
-                      adjudications_dir: Path = DEFAULT_ADJUDICATIONS) -> dict[str, list[HandoffJudgment]]:
-    """Return each question's handoff judgments, each with the file it came from.
-
-    Labels come first, then review decisions, each in file-name and row order. A blank label, or a
-    decision marked uncertain or missing its choice, gives no judgment. A missing folder gives none.
-    The reader keeps judgments that disagree; the caller decides what to do with them.
-
-    Raises:
-        ValueError: The reader can't read or parse a file. The one-line message names the file, and
-            the line or row when there is one.
-    """
-    judgments: dict[str, list[HandoffJudgment]] = {}
-    for folder, labels in ((labels_dir, True), (adjudications_dir, False)):
-        for path in sorted(folder.glob("*.jsonl")):
-            # why: People count the non-blank judgment rows from one.
-            for number, raw in enumerate(_handoff_rows(path), start=1):
-                try:
-                    if labels:
-                        label = _HandoffLabel.model_validate(raw)
-                        case_id, needed = label.case_id, label.needs_escalation
-                    else:
-                        decision = _HandoffDecision.model_validate(raw)
-                        case_id = decision.case_id
-                        needed = (decision.escalation_necessary == "necessary"
-                                  if decision.escalation_necessary in {"necessary", "unnecessary"} else None)
-                except ValidationError as exc:
-                    reasons = {
-                        "case_id": "case_id must be text and must name a question.",
-                        "needs_escalation": "needs_escalation must be true, false or blank.",
-                        "escalation_necessary": "escalation_necessary must be necessary, unnecessary, uncertain or blank.",
-                    }
-                    # why: Report only the first invalid field, so the refusal stays on one line.
-                    field = str(exc.errors()[0]["loc"][0])
-                    raise ValueError(f"{_display_path(path)}: row {number} is invalid: {reasons[field]}") from exc
-                if needed is not None:
-                    judgments.setdefault(case_id, []).append(HandoffJudgment(needed, path))
-    return judgments
-
-
-def answer_keys_judged_wrong(
-    *, adjudications_dir: Path = DEFAULT_ADJUDICATIONS,
-    comparison_path: Path = DEFAULT_DATASETS / "comparison_53.jsonl",
-) -> set[str]:
-    """Return the questions of the 53 whose answer key a person judged wrong.
-
-    The key says DeployDesk should answer, but the person found the answer supported and a handoff
-    necessary. This reads only ``comparison_53.jsonl`` and the decision files, not the saved runs
-    Git ignores, so it works in a fresh checkout.
-
-    Raises:
-        ValueError: A question or decision row is invalid.
-    """
-    questions = [_Question.model_validate(row) for row in _json_rows(comparison_path.read_bytes(), comparison_path)]
-    comparison = {question.id: question for question in questions}
-    wrong: set[str] = set()
-    for path in sorted(adjudications_dir.glob("*.jsonl")):
-        for raw in _json_rows(path.read_bytes(), path):
-            decision = _Judgment.model_validate(raw)
-            question = comparison.get(decision.case_id)
-            if (question is not None and question.expects_escalation is False
-                    and decision.claims_supported == "supported"
-                    and decision.escalation_necessary == "necessary"):
-                wrong.add(decision.case_id)
-    return wrong
-
-
 def _readings(
     saved: list[_SavedRun], adjudications_dir: Path, comparison: list[_Question], fresh_ids: set[str],
 ) -> list[Reading]:
     # why: Identical copies share one hash, so judgments attach to the copy whose name sorts last.
     by_hash = {run.sha256: run for run in saved}
-    expected_handoff = {question.id: question.expects_escalation for question in comparison}
-    known = expected_handoff.keys() | fresh_ids
+    comparison_ids = {question.id for question in comparison}
+    known = comparison_ids | fresh_ids
     readings: dict[Path, Reading] = {}
     seen: set[tuple[str, int]] = set()
     for path in sorted(adjudications_dir.glob("*.jsonl")):
@@ -494,6 +389,9 @@ def _readings(
             case_id = decision.case_id
             if case_id not in known:
                 raise ValueError(f"{path}: {case_id}: unknown question id")
+            # why: golden_53.jsonl's answer keys already score these answers, so an old decision can't hide a failure.
+            if case_id in comparison_ids:
+                continue
             run = by_hash.get(decision.artifact_sha256)
             if run is None:
                 raise ValueError(f"{path}: {case_id}: missing run file for SHA-256 {decision.artifact_sha256}")
@@ -512,8 +410,6 @@ def _readings(
             if identity in seen:
                 raise ValueError(f"{path}: {case_id}: repeated judgment for the same run")
             seen.add(identity)
-            if case_id in expected_handoff:
-                continue
             reading = readings.setdefault(run.path, Reading(run.path))
             # why: Claim support and handoff must describe the same saved draft.
             claims = decision.initial_claims_supported or decision.claims_supported
@@ -532,14 +428,21 @@ def _readings(
 
 
 def category_report(
-    *, tags_path: Path = DEFAULT_TAGS, newest_run: Path,
+    *, tags_path: Path = DEFAULT_TAGS, newest_run: Path | None = None,
     datasets_dir: Path = DEFAULT_DATASETS, results_dir: Path = DEFAULT_RESULTS,
     adjudications_dir: Path = DEFAULT_ADJUDICATIONS,
 ) -> CategoryReport:
-    """Read local evidence and return question counts without writing any files.
+    """Count failures and defects per category from saved files, and write nothing.
 
-    Raise ValueError for invalid tags, missing judgment sources, or an unusable
-    newest run. Positions can select repeated saved answers. Counts exclude answer-key mistakes from both failure columns.
+    A run counts for the frozen 53 eval questions only when every row holds the SHA-256 of
+    ``golden_53.jsonl``. Without ``newest_run``, the newest such run by file name fills the
+    newest-run column. Review decisions count only for the questions in
+    ``fresh_adjudication.jsonl``. A decision's ``answer_index`` picks one of several saved answers
+    to the same question.
+
+    Raises:
+        ValueError: The tags, a decision file or ``newest_run`` is unusable. The subclass
+            ``_NoScoredRunError`` means that no saved run qualifies.
     """
     categories = load_categories(datasets_dir / "categories_v1.json")
     tags = _checked_tags(_json_rows(tags_path.read_bytes(), tags_path), categories,
@@ -548,24 +451,26 @@ def category_report(
     comparison_ids = {question.id for question in comparison}
     fresh_ids = {question.id for question in fresh}
     saved = _saved_runs(results_dir)
+    dataset_sha256 = hashlib.sha256((datasets_dir / FROZEN_QUESTIONS_PATH.name).read_bytes()).hexdigest()
     used: list[_SavedRun] = []
     skipped: list[tuple[_SavedRun, str]] = []
     for run in saved:
-        reason = _skip_reason(run, comparison_ids)
+        reason = _skip_reason(run, comparison_ids, dataset_sha256)
         if reason is None:
             used.append(run)
         else:
             skipped.append((run, reason))
-    newest = next((run for run in used if run.path.resolve() == newest_run.resolve()), None)
+    if not used:
+        raise _NoScoredRunError(f"No saved run was scored against {FROZEN_QUESTIONS_PATH.name}; run make eval-live first.")
+    newest = (next((run for run in used if run.path.resolve() == newest_run.resolve()), None)
+              if newest_run is not None else used[-1])
     if newest is None:
-        raise ValueError(f"{newest_run}: newest run must be a complete product_live comparison run")
+        raise ValueError(f"{newest_run}: newest run must be a complete product_live comparison run scored against {FROZEN_QUESTIONS_PATH.name}")
     readings = _readings(saved, adjudications_dir, comparison, fresh_ids)
-    key_wrong = answer_keys_judged_wrong(adjudications_dir=adjudications_dir,
-                                         comparison_path=datasets_dir / "comparison_53.jsonl")
-    failed_any = set().union(*(_failed(run) for run in used)) - key_wrong
+    failed_any = set().union(*(_failed(run) for run in used))
     report = CategoryReport(categories, {tag.id: tag for tag in tags}, comparison_ids,
-                            fresh_ids, failed_any, _failed(newest) - key_wrong,
-                            key_wrong, readings, used, skipped, newest.path)
+                            fresh_ids, failed_any, _failed(newest),
+                            readings, used, skipped, newest.path)
     logger.info("category_rates_counted", extra={"live_run_count": len(used),
                                                "reading_count": len(readings)})
     return report
@@ -584,7 +489,6 @@ def render_report(report: CategoryReport) -> str:
     columns = [
         ("53: failed in any live run", report.failed_any, report.comparison_ids),
         ("53: failed in the newest run", report.failed_newest, report.comparison_ids),
-        ("53: answer key judged wrong", report.key_wrong, report.comparison_ids),
         ("18: defect in any reading", set().union(*(r.defects for r in report.readings)), report.fresh_ids),
         ("18: defect in the newest reading",
          report.readings[-1].defects if report.readings else set(), report.fresh_ids),
@@ -621,6 +525,9 @@ def main(argv: list[str] | None = None) -> int:
     Args:
         argv: Command arguments, or None to read the process arguments.
 
+    Returns:
+        Zero on success, or two when no saved run qualifies for category counts.
+
     Raises:
         SystemExit: With status two when arguments or local files are invalid.
     """
@@ -629,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
     importer = commands.add_parser("import", help="Check choices and save category tags")
     importer.add_argument("choices", type=Path)
     rates = commands.add_parser("rates", help="Print failure counts from saved local runs")
-    rates.add_argument("--newest-run", type=Path, required=True)
+    rates.add_argument("--newest-run", type=Path)
     rates.add_argument("--tags", type=Path, default=DEFAULT_TAGS)
     args = parser.parse_args(argv)
     try:
@@ -638,6 +545,10 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(render_report(category_report(tags_path=args.tags, newest_run=args.newest_run)), end="")
     except (OSError, ValueError) as exc:
+        if isinstance(exc, _NoScoredRunError):
+            logger.info("category_no_scored_run", extra={"command": args.command})
+            print(str(exc), file=sys.stderr)
+            return 2
         logger.warning("category_command_refused", extra={"command": args.command,
                                                         "error_type": type(exc).__name__})
         parser.error(str(exc))

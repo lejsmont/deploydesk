@@ -37,7 +37,7 @@ from deploydesk.retrieval.store import ChunkRecord
 from tests.retrievable_text import assert_no_editorial_metadata
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-EVAL_CASES = PROJECT_ROOT / "evals" / "datasets" / "ring1_cases.jsonl"
+EVAL_CASES = PROJECT_ROOT / "evals" / "datasets" / "golden_53.jsonl"
 REFERENCE = PROJECT_ROOT / "docs/reference.md"
 SUMMARY_ADR = PROJECT_ROOT / "docs" / "adr" / "0019-chunk-summary-retrieval.md"
 T4B_MILESTONE = PROJECT_ROOT / "dev" / "milestones" / "milestone-05-ring4-self-improvement-loop.md"
