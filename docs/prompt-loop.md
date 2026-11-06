@@ -1248,7 +1248,7 @@ approved, so a later retest picks it again.
 that meets all of these conditions:
 
 - the run answered each of the frozen 53 eval questions once, with a real answer model;
-- every answer came from a checkout with no uncommitted changes;
+- every answer came from a checkout with no uncommitted changes outside `evals/reports/`;
 - the run used today's prompt files;
 - the run used today's answer provider and answer model;
 - code checks scored every answer against today's `golden_53.jsonl`.

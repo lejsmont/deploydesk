@@ -242,47 +242,45 @@ title: How DeployDesk is measured
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: DeployDesk answers the 53 questions in the question set and 18 new questions, and saves each answer with its evidence. Code scores the answers that have an answer key and writes a report. I read the earlier run's failed answers and every answer to a new question myself.
+  accDescr: DeployDesk answers each of the frozen 53 eval questions with a real model, and saves each answer with its evidence. Code checks each answer against its answer key, and each run writes a report. The reference run is 3 such runs, and one summary brings them together.
 
-  qset[("<b>Question set</b><br><i>[With answer key]</i><br>53 questions, and what a<br>good answer must do.")]
-  newq[("<b>18 new questions</b><br><i>[No answer key]</i>")]
+  qset[("<b>Frozen 53 eval questions</b><br><i>[With answer keys]</i><br>53 questions, and what a<br>good answer must do.")]
   desk["<b>DeployDesk</b><br><i>[With a real model]</i><br>Answers every question."]
   saved[("<b>Saved answers</b><br><i>[With evidence]</i><br>Answer, sources, look-ups.")]
-  score["<b>Scoring</b><br><i>[Code]</i><br>Checks each answer<br>against the answer key."]
-  report[("<b>Report</b><br><i>[Saved file]</i><br>Scores, time and cost.")]
-  me(["<b>Me</b><br><i>[Developer]</i><br>I read them and judge<br>each one myself."])
+  score["<b>Scoring</b><br><i>[Code]</i><br>Checks each answer<br>against its answer key."]
+  report[("<b>Run report</b><br><i>[One per run]</i><br>Scores, time and cost.")]
+  summary[("<b>Reference run</b><br><i>[3 runs]</i><br>One summary that later<br>results compare with.")]
 
   qset -- "Every question" --> desk
-  newq -- "Every question" --> desk
   desk -- "Answers and evidence" --> saved
-  saved -- "Answers with a key" --> score
+  saved -- "Every answer" --> score
   score -- "Scores and failures" --> report
   saved -- "Time and cost" --> report
-  report -- "Failures" --> me
-  saved -- "New answers" --> me
+  report -- "3 runs" --> summary
 
-  classDef person    fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
-  class me person
   class desk,score container
-  class qset,newq,saved,report datastore
+  class qset,saved,report,summary datastore
 ```
 
-- **Scoring against an answer key.** The question set has 53 questions that a support agent
-  might ask. Each has an **answer key**. It names the documents a careful support agent would
-  cite, and the account tool they would use. It also says whether the question needs a handoff.
+- **Scoring against an answer key.** The frozen 53 eval questions are 53 questions that a support
+  agent might ask. They sit in one file that never changes, so code scores every run the same way.
+  Each question has an **answer key**. It names the documents a careful support agent would cite,
+  and the account tool they would use. It also says whether the question needs a handoff.
   DeployDesk answers every question with a real model. Code then checks each answer against its
   answer key. No check reads whether the answer's claims are true.
-- **My own reading.** I read the answers that the earlier run counted as failures. I also read
-  every answer to 18 new questions that have no answer key. For each answer, I judged two
-  things: do the documents support every claim, and was a handoff needed? This finds problems
-  that an answer key can't show.
+- **The reference run.** I scored the frozen 53 eval questions 3 times, from one commit, with
+  answer review off. A language model can give a different answer each time, so 3 runs show
+  which failures repeat. Later results compare with these 3 runs.
+  [The reference run's summary](evals/reports/2026-11-05-reference-run.md) brings them together.
 
-Every run used the **bge-small search model**. It is a small open model that turns text into
+Another 18 questions have no answer key, so code doesn't score them. They belong to the prompt
+loop, which tries to improve DeployDesk's instructions, and a language model grades their answers.
+
+The reference run used the **bge-small search model**. It is a small open model that turns text into
 numbers, so that DeployDesk can find chunks with a similar meaning. Each chunk also carried a
-one-line summary, to help search. The three commands above use the hash search model instead,
-which matches words, not meanings.
+one-line summary, to help search.
 
 Every run saves a report with the scores, the time and the model cost. Every number below links
 to its report. Each run also saves its answers with their evidence. Git ignores those files, so
@@ -292,9 +290,9 @@ they aren't in this repository.
 
 | Scored run | Model that answered | Passed | Needed handoffs missed | Unneeded handoffs | Median time per question | Model cost for the run | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Earlier run | Anthropic `claude-sonnet-5` | 49/53 | none (recall 1.00) | four questions (precision 0.84) | 4.1 s | $0.4516 | [Run report](evals/reports/2026-08-25T194527.720266Z-live.md) |
-| Later run, answer review off | Anthropic `claude-sonnet-5` | 50/53 | none (recall 1.00) | three questions (precision 0.88) | 3.3 s | $0.4538 | [Run report](evals/reports/2026-09-20T104227.193109Z-live.md) · [comparison](evals/reports/2026-09-20-t12-reviewer-comparison.md) |
-| 18 new questions, no answer key | Anthropic `claude-sonnet-5` | not scored; 12/18 had no defect, by my reading | two, by my reading | three, by my reading | 5.4 s | $0.2676 | [Run report](evals/reports/2026-09-12T162955.758820Z-adjudication-live.md) · [my decisions](evals/adjudications/review-decisions-e694b4ea605a.jsonl) |
+| Reference run, run 1 | Anthropic `claude-sonnet-5-5` | 51/53 | none (recall 1.00) | two questions (precision 0.91) | 2.6 s | $0.4566 | [Run report](evals/reports/2026-11-05T170038.886709Z-live.md) |
+| Reference run, run 2 | Anthropic `claude-sonnet-5-5` | 51/53 | none (recall 1.00) | two questions (precision 0.91) | 2.6 s | $0.4576 | [Run report](evals/reports/2026-11-05T170639.749673Z-live.md) |
+| Reference run, run 3 | Anthropic `claude-sonnet-5-5` | 51/53 | none (recall 1.00) | two questions (precision 0.91) | 2.7 s | $0.4539 | [Run report](evals/reports/2026-11-05T171255.736064Z-live.md) |
 
 How to read it:
 
@@ -303,13 +301,23 @@ How to read it:
 - **Needed handoffs missed** counts questions that needed a person, by the answer key, but got an
   answer. Recall 1.00 means that DeployDesk missed none.
 - **Unneeded handoffs** counts handoffs that the answer key says weren't needed. Precision is the
-  share of handoffs that were needed. For example, 0.84 means that 16 of every 100 handoffs
-  weren't needed.
-- **The 18 new questions** have no answer key, so code can't score them. I read every answer
-  instead, and their row shows what I found.
+  share of DeployDesk's handoffs that the answer keys call for. In each run, DeployDesk made 23
+  handoffs, and the answer keys call for 21 of them, so precision is 0.91.
 
-The first two runs asked the same 53 questions, with the same answer keys. A language model can
-give a different answer each time, so the two runs differ a little.
+The 3 runs asked the same 53 questions, with the same answer keys, from the same commit. Every
+failure was an unneeded handoff, and the answer model chose each one:
+
+- **An invoice with duplicate charges.** Asked whether an invoice showed duplicate charges that
+  support can fix, DeployDesk handed off in all 3 runs. It said that the invoice record lists no
+  line items.
+- **A signed order form.** Asked whether a customer is on a signed order form, DeployDesk answered
+  yes and handed off, in 2 of the 3 runs. The policy says such an account needs a billing
+  specialist before any change, but the question asks for no change.
+- **Two plan features.** Asked which plan includes two named features, DeployDesk handed off in 1
+  of the 3 runs.
+
+[The reference run's summary](evals/reports/2026-11-05-reference-run.md) lists each failure, and
+what the reference run can't show.
 
 ## How DeployDesk decides what to do
 

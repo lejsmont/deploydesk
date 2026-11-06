@@ -921,20 +921,29 @@ def _source_commit() -> str | None:
 
 
 def _worktree_state() -> str | None:
-    """Return whether source files matched the checked-out commit during the eval.
+    """Say whether any file outside ``evals/reports/`` differs from the checked-out commit.
+
+    A changed file counts, and so does a new file Git doesn't track yet. A rename
+    or copy counts when either of its paths is outside that folder. Reports don't
+    count, because DeployDesk never reads them to answer a question: only the
+    report comparison does.
 
     Returns:
-        ``"clean"`` when Git reports no changed or untracked files,
-        ``"modified"`` when it does, or ``None`` when Git cannot answer.
+        ``"modified"`` when any change counts, ``"clean"`` when none does, or
+        ``None`` when Git can't answer.
     """
 
     try:
         completed = subprocess.run(
-            ["git", "status", "--porcelain"],
+            ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
             cwd=PROJECT_ROOT,
             check=False,
             capture_output=True,
             text=True,
+            # why: With -z, Git prints each path's raw bytes, which may not be valid UTF-8.
+            # Keeping them lets the path check still run instead of failing.
+            encoding="utf-8",
+            errors="surrogateescape",
             # why: Worktree inspection must not hold up an offline eval when Git metadata is unavailable.
             timeout=1,
         )
@@ -944,7 +953,20 @@ def _worktree_state() -> str | None:
     if completed.returncode != 0:
         logger.warning("eval_worktree_unavailable", extra={"returncode": completed.returncode})
         return None
-    return "modified" if completed.stdout.strip() else "clean"
+    entries = iter(completed.stdout.split("\0"))
+    for entry in entries:
+        if not entry:
+            continue
+        # why: Porcelain v1 puts two status letters and a space before each path.
+        # Change these offsets only if the requested Git format changes.
+        status, path = entry[:2], entry[3:]
+        paths = [path]
+        if "R" in status or "C" in status:
+            # why: With -z, the next record holds the original path, without status characters.
+            paths.append(next(entries))
+        if any(not path.startswith("evals/reports/") for path in paths):
+            return "modified"
+    return "clean"
 
 
 def _wanted_chunk_ranks(

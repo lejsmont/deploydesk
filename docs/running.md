@@ -1427,7 +1427,8 @@ The report also records how the run was set up:
 - the search model and its mode;
 - the answer window: the chunks that the answer model sees, eight by default;
 - how many chunks each search fetches;
-- the question set, the commit, and whether the code had uncommitted changes;
+- the question set, the commit, and whether any file outside `evals/reports/` had uncommitted
+  changes;
 - the load that filled the index, with its search model and time.
 
 The JSONL file keeps the answer, the citations, the trace and each check's result. It also keeps
@@ -1569,7 +1570,8 @@ kinds.
 Each record also holds `dataset_sha256`, the SHA-256 of the question set file: a fingerprint of
 its bytes. A prompt-loop retest can reuse this run as its run without the prompt edit. For that:
 
-- Run it from a checkout with no uncommitted changes.
+- Run it from a checkout with no uncommitted changes. Run reports in `evals/reports/` don't
+  count, so you can run it several times in a row.
 - Leave the question set at its default, `golden_53.jsonl`.
 - Leave `REVIEWER_MODEL` blank, because a retest always runs with answer review off. The reuse
   check can't see this setting, so it's up to you.

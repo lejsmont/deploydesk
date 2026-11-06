@@ -738,7 +738,7 @@ The proof run in T13 is where that is checked rather than assumed.
       - It gives each run's pass count, time and cost.
       - It lists each question that failed, with how many of the 3 runs it failed and which check failed.
       - It says what the reference run can't show: no code check reads whether an answer's claims are true.
-      - With today's prompt files, T13's retest reuses the newest of the 3 runs as its run without the prompt edit.
+      - With today's prompt files, T13's retest reuses run 1 as its run without the prompt edit. Runs 2 and 3 record `modified`, because each started with the earlier runs' reports uncommitted. On 2026-11-05 you kept all 3 runs, and the summary says why. The check now leaves out `evals/reports/`, so the next reference run won't hit this.
     - **The documents.**
       - The README's results and the discovery brief cite only the reference run for DeployDesk's scores. The 18 new questions get one sentence: they are the prompt loop's questions, graded by the judge model and not scored by code.
       - `docs/running.md`, `docs/reference.md`, `docs/prompt-loop.md`, `docs/threat-model.md`, ARCHITECTURE and `evals/datasets/README.md` name `golden_53.jsonl` wherever they name the question set eval runs score. The retest sections of `docs/prompt-loop.md` lose the judgment rules.
@@ -755,7 +755,9 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] no module in `src/` or `prompt_loop/` names `comparison_53.jsonl` or `ring1_cases.jsonl`
     - [ ] ADR-0049 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
     - [ ] the 3 runs' reports and the reference run's report committed
-    - [ ] no reader document cites another report for DeployDesk's scores — command and result beside this box
+    - [x] no reader document cites another report for DeployDesk's scores — command and result below
+      - `grep -n -o "evals/reports/[^) ]*" README.md docs/*.md` lists the reference run's summary and its 3 run reports.
+      - The other reports it lists back design decisions: the answer review comparison, the deployment report and 2 judge model checks.
     - [ ] `make check` green — command and result beside this box
     - [ ] committed
 

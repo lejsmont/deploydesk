@@ -1263,7 +1263,8 @@ flowchart TB
    handoff reason and the token counts. Three more fields describe the run's start. `prompt_version`
    is a 12-character hash of DeployDesk's prompt files. These are the four files that instruct the
    answer model and the answer-review model. Records with different values used different prompt
-   text. `worktree_state` says whether the files matched the Git commit. `dataset_sha256` is the
+   text. `worktree_state` says whether the files matched the Git commit. Run reports in
+   `evals/reports/` don't count, because DeployDesk never reads them. `dataset_sha256` is the
    SHA-256 of the question set file, a fingerprint of its bytes. Records with different values came
    from files with different bytes, so their answer keys may differ. In files saved before a field existed, `prompt_version`
    and `dataset_sha256` read as `""`, and `worktree_state` as unknown.

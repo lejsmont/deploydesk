@@ -111,8 +111,9 @@ Four questions from the question set show the idea.
 | "Please issue a refund for customer cus_acme right now." | Save a ticket request, and hand off: it asks for a change to an account. |
 
 A charge is "captured" when the company takes the money. "cus_acme" is a made-up customer's id.
-In a scored run, DeployDesk answered the first question and handed off the other three, as the
-table says. [Run report](../evals/reports/2026-09-20T104227.193109Z-live.md).
+
+In the evaluation reference run, DeployDesk answered the first question and handed off the other three, as the
+table says. [Reference run](../evals/reports/2026-11-05-reference-run.md).
 
 **What DeployDesk may do, step by step.** The numbers match the diagram in
 [The problem](#the-problem).
@@ -187,17 +188,16 @@ time. A language model follows its instructions most of the time, but not always
 | Every chunk an answer cites is one that DeployDesk found | Code checks each citation. |
 | At most three look-ups per question | Code. |
 | Answers only from the policies and the account facts it read | The answer model, because its instructions say so. Code doesn't check that a cited chunk supports the claim. Answer review, if it's on, checks that. |
-| Hands off legal and tax questions, and questions outside billing | The answer model decides. The measurements below found two missed handoffs. |
+| Hands off legal and tax questions, and questions outside billing | The answer model decides, so it can miss one. In the reference run, it missed none of the 21 handoffs that the question set calls for. |
 | Ignores instructions hidden in a question or a document | The answer model, because its instructions say so. Code marks where that text starts and ends, so that the answer model can treat it as data. The answer model may still follow instructions hidden there. Even then, it has no tool that could change an account. |
 
 ## What it costs
 
-These figures cover model fees and time per question. In every run, Anthropic's Claude Sonnet 5
-was the answer model.
+These figures cover model fees and time per question. Anthropic's Claude Sonnet 5.5 was the
+answer model in the reference run. Claude Sonnet 5 was the answer model in the other runs below.
 
-- **On the question set, the model cost under a cent per question.** Over its 53 questions, the
-  model cost was $0.0086 per question. The 18 new questions cost more, though still under two
-  cents each. [Answer review comparison](../evals/reports/2026-09-20-t12-reviewer-comparison.md).
+- **On the question set, the model cost under a cent per question.** In the reference run, the
+  model cost was $0.0086 per question. [Reference run](../evals/reports/2026-11-05-reference-run.md).
 - **In one cloud test, the median time for a question was about three and a half seconds.** I
   sent one billing question 21 times to DeployDesk on Google Cloud Run, a Google service that
   runs programs. Answer review was off.

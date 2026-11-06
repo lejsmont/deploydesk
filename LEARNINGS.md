@@ -3061,3 +3061,26 @@ Pass-rate and chunk-rank comparisons use that same report. A source test rejects
 set filenames in active command modules. See [ADR-0049](docs/adr/0049-measure-on-the-frozen-53-against-a-reference-run.md).
 
 Lesson: matching question ids or counts does not establish that two runs used the same answer keys.
+
+## 2026-11-05 — An eval report must not mark the next run modified
+
+The reference run compares 3 runs of the frozen 53 eval questions. ADR-0049 says each starts with
+no uncommitted changes. But each run writes a report into the tracked folder `evals/reports/`.
+The next run counted that new report as a change and recorded `worktree_state` as `modified`.
+Without committing between runs, the documented sequence could not produce 3 clean runs.
+The ADR, the task guide, and both reviews missed this. Claude Code found it in the saved runs,
+while writing the reference run's summary.
+
+DeployDesk never reads reports to answer a question. The Git check now ignores changes only
+when every path is under `evals/reports/`. A rename or copy checks both paths. All other changes
+still count, including new corpus files. The check asks Git for every untracked file, so a Git
+setting that hides them can't hide one. Tests use a real Git repository to check these cases.
+The saved reference runs keep their original values, and the retest's separate Git check stays
+the same.
+
+The README check now compares each reference run row with its linked report. It checks the
+answer model, handoff scores, passed count, cost, and median time. Changing any compared value
+in any row fails the check.
+
+Lesson: test consecutive runs against the files the first run creates, including files Git does
+not track yet.

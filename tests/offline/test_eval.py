@@ -118,6 +118,137 @@ def test_eval_git_failures_flag_unknown_commit_and_worktree(
             assert record.returncode == 1
 
 
+def _git(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    """Run Git in a test repository, raising if its setup fails."""
+
+    return subprocess.run(
+        ["git", *arguments], cwd=root, check=True, capture_output=True, text=True,
+    )
+
+
+@pytest.fixture
+def worktree_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Give worktree checks a real repository with committed source and a report."""
+
+    _git(tmp_path, "init", "--quiet")
+    _git(tmp_path, "config", "status.renames", "true")
+    for relative in ('src/tracked "source".py', 'evals/reports/tracked "report".md'):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"Original content of {relative}\n", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+         "-c", "core.hooksPath=/dev/null", "commit", "--no-gpg-sign", "--quiet", "-m", "Initial files")
+    monkeypatch.setattr(eval_module, "PROJECT_ROOT", tmp_path)
+    return tmp_path
+
+
+def test_worktree_state_without_changes_is_clean(worktree_repo: Path) -> None:
+    """A checkout matching its commit starts clean."""
+
+    assert eval_module._worktree_state() == "clean"
+
+
+@pytest.mark.parametrize(
+    ("relative", "expected"),
+    [
+        ('evals/reports/new "report"\n.md', "clean"),
+        ('evals/reports/tracked "report".md', "clean"),
+        ("data/corpus/new.md", "modified"),
+        ('src/tracked "source".py', "modified"),
+        ("evals/reports-other/new.md", "modified"),
+    ],
+    ids=["new-report", "changed-report", "new-corpus", "changed-source", "similar-folder"],
+)
+def test_worktree_state_counts_changes_outside_reports(
+    worktree_repo: Path, relative: str, expected: str,
+) -> None:
+    """Reports cannot affect answers; changed source and new corpus documents can."""
+
+    path = worktree_repo / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("Changed content\n", encoding="utf-8")
+    assert eval_module._worktree_state() == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "destination", "expected"),
+    [
+        ('src/tracked "source".py', 'evals/reports/moved "source".py', "modified"),
+        ('evals/reports/tracked "report".md', 'src/moved "report".md', "modified"),
+        ('evals/reports/tracked "report".md', 'evals/reports/moved "report"\n.md', "clean"),
+    ],
+    ids=["source-into-reports", "report-into-source", "report-within-reports"],
+)
+def test_worktree_state_checks_both_rename_paths(
+    worktree_repo: Path, source: str, destination: str, expected: str,
+) -> None:
+    """A rename affects answers if either its old or new path is outside reports."""
+
+    _git(worktree_repo, "mv", source, destination)
+    assert eval_module._worktree_state() == expected
+
+
+def test_worktree_state_counts_source_changes_beside_reports(worktree_repo: Path) -> None:
+    """A report must not hide a changed source file in the same checkout."""
+
+    (worktree_repo / 'evals/reports/tracked "report".md').write_text("New report\n")
+    (worktree_repo / 'src/tracked "source".py').write_text("New source\n")
+    assert eval_module._worktree_state() == "modified"
+
+
+def test_worktree_state_checks_files_in_untracked_report_folder(worktree_repo: Path) -> None:
+    """With no tracked file left under ``evals/``, Git names each report, not just the folder."""
+
+    _git(worktree_repo, "rm", "--cached", 'evals/reports/tracked "report".md')
+    assert eval_module._worktree_state() == "clean"
+
+
+def test_worktree_state_counts_untracked_files_despite_git_setting(worktree_repo: Path) -> None:
+    """A Git setting that hides untracked files can't hide a new source file from the check."""
+
+    _git(worktree_repo, "config", "status.showUntrackedFiles", "no")
+    (worktree_repo / "src/new.py").write_text("New source\n", encoding="utf-8")
+    assert eval_module._worktree_state() == "modified"
+
+
+@pytest.mark.parametrize(
+    ("relative", "expected"),
+    [(b"evals/reports/new-\xff.md", "clean"), (b"src/new-\xff.py", "modified")],
+    ids=["report", "source"],
+)
+def test_worktree_state_handles_non_utf8_filenames(
+    worktree_repo: Path, relative: bytes, expected: str,
+) -> None:
+    """A path that isn't valid UTF-8 can't stop the check, and counts unless it's under reports."""
+
+    # why: macOS can't create a file whose name isn't valid UTF-8, so the name goes only into Git's index.
+    blob = _git(worktree_repo, "rev-parse", 'HEAD:src/tracked "source".py').stdout.strip()
+    _git(worktree_repo, "update-index", "--add", "--cacheinfo", "100644", blob, os.fsdecode(relative))
+    assert eval_module._worktree_state() == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "destination", "expected"),
+    [
+        ('src/original "source".py', 'evals/reports/copied "source".py', "modified"),
+        ('evals/reports/original "report".md', 'src/copied "report".md', "modified"),
+        ('evals/reports/original "report".md', 'evals/reports/copied "report".md', "clean"),
+    ],
+    ids=["source-into-reports", "report-into-source", "report-within-reports"],
+)
+def test_worktree_state_checks_both_copy_paths(
+    monkeypatch: pytest.MonkeyPatch, source: str, destination: str, expected: str,
+) -> None:
+    """A copy, like a rename, counts when either path is outside reports."""
+
+    run = Mock(return_value=subprocess.CompletedProcess(
+        args=[], returncode=0, stdout=f"C  {destination}\0{source}\0",
+    ))
+    monkeypatch.setattr(eval_module.subprocess, "run", run)
+    assert eval_module._worktree_state() == expected
+
+
 def test_eval_empty_question_set_reports_zero_rates(tmp_path: Path) -> None:
     """Classify a runner with no questions as zero results and zero scored rates."""
 

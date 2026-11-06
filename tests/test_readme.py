@@ -676,25 +676,74 @@ def test_brief_reviewer_tradeoffs_match_saved_comparison() -> None:
     assert "off by default" in lesson
 
 
-def test_readme_handoff_recall_matches_saved_run() -> None:
-    """Keep the no-missed-handoff claim tied to its model and recall score."""
+def _assert_reference_run_rows_match_reports(text: str) -> None:
+    """Compare each reference run row with the model and scores in its linked report."""
 
-    headline = _section(README.read_text(encoding="utf-8"), "## How well it works").split(
+    headline = _section(text, "## How well it works").split(
         "### The headline", 1
     )[1].split("### ", 1)[0]
-    row = next(line for line in headline.splitlines() if line.startswith("| Earlier run |"))
-    report_path = "evals/reports/2026-08-25T194527.720266Z-live.md"
-    report = (PROJECT_ROOT / report_path).read_text(encoding="utf-8")
-    assert report_path in row
-    assert "Anthropic `claude-sonnet-5`" in row
-    assert "recall 1.00" in row
-    assert "provider `anthropic`, model `claude-sonnet-5`" in report
-    metrics = report.split("## Metrics\n", 1)[1].split("\n## ", 1)[0]
-    lines = metrics.strip().splitlines()
-    columns = [cell.strip() for cell in lines[0].strip("|").split("|")]
-    values = next(line for line in lines if line.startswith("| product_live |"))
-    scores = dict(zip(columns, (cell.strip() for cell in values.strip("|").split("|")), strict=True))
-    assert scores["esc recall"] == "1.00"
+    rows = [line for line in headline.splitlines() if line.startswith("| Reference run, run ")]
+    assert rows, "The headline must include reference run rows."
+    for row in rows:
+        _, model, passed, recall, precision, median, cost, _ = (
+            cell.strip() for cell in row.strip("|").split("|")
+        )
+        report_path, = _links(row)
+        report = (PROJECT_ROOT / report_path).read_text(encoding="utf-8")
+        provider, model_id = model.replace("`", "").split()
+        assert f"provider `{provider.lower()}`, model `{model_id}`" in _section(
+            report, "## Live-model usage"
+        ), row
+        lines = _section(report, "## Metrics").splitlines()[1:]
+        lines = [line for line in lines if line.startswith("|")]
+        columns = [cell.strip() for cell in lines[0].strip("|").split("|")]
+        values = next(line for line in lines if line.startswith("| product_live |"))
+        scores = dict(zip(columns, (cell.strip() for cell in values.strip("|").split("|")), strict=True))
+        for cell, label, metric in (
+            (recall, "recall", "esc recall"),
+            (precision, "precision", "esc precision"),
+        ):
+            match = re.search(rf"\b{label} (\d+(?:\.\d+)?)\b", cell)
+            assert match is not None, row
+            assert match[1] == scores[metric], row
+        passed_count, total = map(int, passed.split("/"))
+        assert total == int(scores["cases"]), row
+        assert f"{passed_count / total:.2f}" == scores["pass-rate"], row
+        assert cost == scores["total cost"], row
+        assert median == f"{float(scores['p50 ms']) / 1000:.1f} s", row
+
+
+def test_readme_reference_run_rows_match_saved_reports() -> None:
+    """Keep every headline figure tied to the report linked in the same row."""
+
+    _assert_reference_run_rows_match_reports(README.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("run", [1, 2, 3])
+@pytest.mark.parametrize(
+    ("column", "replacement"),
+    [
+        (1, "Anthropic `wrong-model`"),
+        (2, "50/53"),
+        (3, "none (recall 0.99)"),
+        (4, "two questions (precision 0.90)"),
+        (5, "9.9 s"),
+        (6, "$9.9999"),
+    ],
+    ids=["model", "passed", "recall", "precision", "median", "cost"],
+)
+def test_readme_reference_run_check_rejects_changed_figure(
+    run: int, column: int, replacement: str,
+) -> None:
+    """A changed model or figure in any one reference run row must fail the check."""
+
+    text = README.read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if line.startswith(f"| Reference run, run {run} |"))
+    cells = [cell.strip() for cell in row.strip("|").split("|")]
+    cells[column] = replacement
+    changed = "| " + " | ".join(cells) + " |"
+    with pytest.raises(AssertionError, match=re.escape(changed)):
+        _assert_reference_run_rows_match_reports(text.replace(row, changed))
 
 
 def test_brief_cloud_figures_match_saved_deployment() -> None:
