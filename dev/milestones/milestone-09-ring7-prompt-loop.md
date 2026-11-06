@@ -801,7 +801,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] the Cloud Run export read back into saved answers, and its fixture is committed
     - [ ] committed
 
-- [ ] **T13a — A person reads the reference run's answers for unsupported claims**
+- [x] **T13a — A human checked the reference run's answers for unsupported claims**
   - Tool: Codex adds the look-up records and a claims-only option to the review sheet, and a test for the summary's counts · you read the 53 answers on the review sheet · Claude Code writes the summary section and the `docs/running.md` lines; Codex reviews the wording.
   - Why: agreed with the person on 2026-11-06.
     - Code checks score each answer's handoff, citations and look-ups against its answer key. None of them reads whether the answer's claims are true. The reference run's summary lists that under "What it can't show".
@@ -823,13 +823,20 @@ The proof run in T13 is where that is checked rather than assumed.
       - "What it can't show" then says that no human checked runs 2 and 3.
     - A test ties each count in the summary to the committed decisions file.
   - Done when (each asserted):
-    - [ ] the review sheet shows each look-up's account record from the fixture files at `cd0d215`, marked as rebuilt; seen failing without the option
-    - [ ] with the claims-only option, the sheet asks only about claims and exports decisions with no handoff choice; seen failing without the option
-    - [ ] your decisions on all 53 answers committed in `evals/adjudications/`
-    - [ ] the summary's counts match the decisions file, checked by a test; seen failing with one count changed
-    - [ ] `docs/running.md`'s review sheet section documents the new option
-    - [ ] `make check` green — command and result beside this box
-    - [ ] committed
+    - [x] the review sheet shows each look-up's account record from the fixture files at `cd0d215`, marked as rebuilt; seen failing without the option
+      - Evidence: `fd12569`. `tests/offline/test_review_sheet.py::test_sheet_rebuilds_committed_record_after_worktree_changes` checks the record and its "Rebuilt from fixture files at commit" label. On 2026-11-06 a copy of it without `--fixtures-commit` failed, because the case had no record.
+    - [x] with the claims-only option, the sheet asks only about claims and exports decisions with no handoff choice; seen failing without the option
+      - Evidence: `b388532`. The browser check in `test_browser_opens_real_artifact_offline_and_round_trips_decisions` finds no handoff question, and an export with `escalation_necessary: null`. On 2026-11-06 a copy given the same rows built without `--claims-only` failed, because the handoff question showed.
+    - [x] your decisions on all 53 answers committed in `evals/adjudications/`
+      - Evidence: `72b1718` adds `review-decisions-f620cd55d80c.jsonl`, with one decision for each of the 53 questions.
+    - [x] the summary's counts match the decisions file, checked by a test; seen failing with one count changed
+      - Evidence: `969137a` adds `tests/test_reference_run_report.py`. With the unsupported count changed from 1 to 2, it failed: "Unsupported answers: report says 2; decisions file has 1".
+    - [x] `docs/running.md`'s review sheet section documents the new option
+      - Evidence: `fd12569` documents `--fixtures-commit`, and `b388532` documents `--claims-only`.
+    - [x] `make check` green — command and result beside this box
+      - Evidence: `make check` exit 0 on 2026-11-06, at `969137a`: coverage 99.14%, diagrams 27/27. The only uncommitted file was `docs/prompt-loop.md`, which T13a doesn't touch.
+    - [x] committed — `f0f12da`, `fd12569`, `b388532`, `72b1718` and `969137a`
+      - Evidence: `f0f12da` adds this task. `fd12569` rebuilds the look-up records, and `b388532` adds `--claims-only`. `72b1718` adds your decisions. `969137a` adds the summary and its test.
 
 - [ ] **T14 — Deploy check, ARCHITECTURE, close**
   - Tool: you for the deploy and the tag · Claude Code writes the ARCHITECTURE changes, the deploy note and the `LEARNINGS.md` entries; Codex reviews them.
