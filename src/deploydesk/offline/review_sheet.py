@@ -15,14 +15,25 @@ import argparse
 import hashlib
 import json
 import logging
+import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from deploydesk.offline.judge import judge_failure_kinds
-from deploydesk.schema import Answer, AnswerTrace, CaseResult, JudgeCaseResult
-from deploydesk.tools import READ_ONLY_TOOL_ALLOWLIST, WRITE_TOOL_ALLOWLIST
+from deploydesk.schema import Answer, AnswerTrace, CaseResult, JudgeCaseResult, TraceToolCall
+from deploydesk.tools import (
+    FIXTURE_SPECS,
+    PROJECT_ROOT,
+    READ_ONLY_TOOL_ALLOWLIST,
+    READ_ONLY_TOOLS,
+    WRITE_TOOL_ALLOWLIST,
+    assert_read_only_tool,
+    resolve_tool_evidence,
+    tool_failure_details,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -155,9 +166,61 @@ def _case(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _git(*args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", *args], cwd=PROJECT_ROOT, capture_output=True, check=False)
+
+
+def _rebuild_tool_evidence(cases: list[dict[str, Any]], commit: str) -> None:
+    resolved = _git("rev-parse", "--verify", "--end-of-options", f"{commit}^{{commit}}")
+    if resolved.returncode:
+        raise ValueError(f"Cannot resolve fixtures commit: {commit}")
+    sha = resolved.stdout.decode().strip()
+    tree = _git("cat-file", "-t", f"{sha}:data/fixtures")
+    if tree.returncode or tree.stdout.strip() != b"tree":
+        raise ValueError(f"No data/fixtures/ at commit: {commit}")
+    with TemporaryDirectory(prefix="deploydesk-review-fixtures-") as directory:
+        fixtures_dir = Path(directory)
+        # why: Only reviewed fixture filenames reach disk; Git supplies bytes without a checkout.
+        for filename in {spec[0] for spec in FIXTURE_SPECS.values()}:
+            blob = _git("show", f"{sha}:data/fixtures/{filename}")
+            if not blob.returncode:
+                (fixtures_dir / filename).write_bytes(blob.stdout)
+        for case in cases:
+            if case["tool_evidence"] is not None or not case["tool_calls"]:
+                continue
+            evidence = []
+            for raw_call in case["tool_calls"]:
+                call = TraceToolCall.model_validate(raw_call)
+                lookup_call = call
+                outcome = "ok"
+                try:
+                    assert_read_only_tool(call.name)
+                    # why: The tools measure age against the file's newest date, never today's date.
+                    data = READ_ONLY_TOOLS[call.name](**call.args, fixtures_dir=fixtures_dir)
+                    # why: Look-ups ignore letter case; the evidence join needs the record's spelling.
+                    _filename, identifier_field = FIXTURE_SPECS[call.name]
+                    lookup_call = call.model_copy(update={
+                        "args": call.args | {identifier_field: data[identifier_field]},
+                    })
+                # why: answer.py catches every look-up error the same way, so the rebuilt
+                # outcome is decided as it was during the run.
+                except Exception as exc:
+                    outcome, _reason = tool_failure_details(exc)
+                if outcome != call.outcome:
+                    record = {"name": call.name, "args": call.args, "outcome": call.outcome,
+                              "rebuilt_outcome": outcome}
+                else:
+                    record = resolve_tool_evidence([lookup_call], fixtures_dir=fixtures_dir)[0]
+                    record["args"] = call.args
+                evidence.append(record)
+            case["tool_evidence"] = evidence
+            case["fixtures_commit"] = sha
+
+
 def write_review_sheet(
     results_path: Path, *, output_path: Path,
     judge_path: Path | None = None, decisions_path: Path | None = None,
+    fixtures_commit: str | None = None,
 ) -> Path:
     """Write one self-contained HTML sheet from a saved labeled or question-only run.
 
@@ -166,6 +229,9 @@ def write_review_sheet(
         output_path: New HTML file. Existing files are not overwritten.
         judge_path: Optional judge JSONL, matched by case id and runner. Saved source hashes must match.
         decisions_path: Optional exported decisions, checked against the source hash.
+        fixtures_commit: The run's Git commit. Each look-up with no saved record gets one,
+            rebuilt from ``data/fixtures/`` as Git holds it at that commit. A look-up whose
+            rebuilt outcome differs from its saved outcome gets both outcomes and no record.
 
     Returns:
         Path of the generated sheet, ready to open from disk without a server.
@@ -174,6 +240,7 @@ def write_review_sheet(
         OSError: If an input cannot be read or the output cannot be created.
         ValueError: For invalid or empty evidence, repeated case ids, mismatched judge
             runners or cases, or judge hashes or decisions from another source file.
+            Also raised if the fixture commit cannot be resolved or has no fixture folder.
     """
     source = results_path.read_bytes()
     sha256 = hashlib.sha256(source).hexdigest()
@@ -186,6 +253,8 @@ def write_review_sheet(
     repeated = len(by_id) != len(cases)
     if not cases or (repeated and not all("defect_class" in row for row in rows)):
         raise ValueError("review artifact is empty or repeats a case id")
+    if fixtures_commit is not None:
+        _rebuild_tool_evidence(cases, fixtures_commit)
     if repeated:
         # why: A question can have three saved answers. Its file position keeps review choices
         # and judge verdicts attached to the answer the person actually read.
@@ -252,11 +321,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=Path("evals/results/review-sheet.html"))
     parser.add_argument("--judge", type=Path)
     parser.add_argument("--decisions", type=Path)
+    parser.add_argument(
+        "--fixtures-commit",
+        help="Rebuild missing look-up records from data/fixtures/ at the run's Git commit.",
+    )
     args = parser.parse_args(argv)
     try:
         path = write_review_sheet(args.results, output_path=args.output, judge_path=args.judge,
-                                  decisions_path=args.decisions)
+                                  decisions_path=args.decisions, fixtures_commit=args.fixtures_commit)
     except (OSError, ValueError) as exc:
+        # why: A refused commit reads as one line, without the usage text parser.error adds.
+        if args.fixtures_commit is not None:
+            parser.exit(2, f"{parser.prog}: error: {exc}\n")
         parser.error(str(exc))
     print(f"Review sheet: {path}")
     return 0

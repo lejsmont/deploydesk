@@ -1928,6 +1928,16 @@ Which files work, and what each adds:
   shows each answer, and keeps your decisions for each apart.
 - **Older files** that lack tool values show that gap. The sheet never adds today's account
   records.
+- **`--fixtures-commit <commit>`** fills in the account records a run didn't save. Scored
+  `-live.jsonl` runs save each look-up's arguments and outcome, but not the record. Give the
+  commit from the `Commit` row of the run's report. The sheet reads `data/fixtures/` as Git holds
+  it at that commit, never your working copy, and repeats each look-up there.
+  - The left pane shows each record under **Rebuilt look-up records**, marked as not saved by the
+    run.
+  - If a repeated look-up's outcome differs from the saved one, the pane shows both outcomes and
+    no record.
+  - A commit that Git can't find, or one without `data/fixtures/`, stops the command with one
+    error line.
 
 **Step 4.** Open the new HTML file. It has three panes, and each one scrolls on its own:
 

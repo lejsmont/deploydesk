@@ -3084,3 +3084,14 @@ in any row fails the check.
 
 Lesson: test consecutive runs against the files the first run creates, including files Git does
 not track yet.
+
+## 2026-11-06 — Rebuild review-sheet records only from the run's commit
+
+A scored eval run saves each look-up's arguments and outcome, but not the account record it
+returned. So a person reading the reference run's answers couldn't check the claims that rest on
+a look-up. Today's fixture files could show facts the answer model never saw, as ADR-0046 explains.
+The review sheet can now rebuild missing records from the fixture files at the run's own commit.
+It labels those records as rebuilt, not saved, and keeps saved records when a row has them. If a
+rebuilt outcome differs from the saved one, the page shows both outcomes and no record. The
+fixture age check compares each record with the newest date in its own file, so today's date can't
+change the result. The decisions export and import keep their format and source-file hash.

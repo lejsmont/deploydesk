@@ -181,8 +181,21 @@ function render() {
   section(left, 'Permitted actions (current application rules)',
     `Read only: ${data.read_tools.join(', ')}.\nHuman approval required: ${data.approval_tools.join(', ')}.\nOther account changes require a person.`);
   section(left, 'Recorded tool calls and outcomes', c.tool_calls.length ? pretty(c.tool_calls) : 'No tool calls recorded.');
-  section(left, 'Saved tool results',
-    c.tool_evidence === null ? 'Tool result values were not saved in this artifact.' : pretty(c.tool_evidence));
+  if (c.fixtures_commit) {
+    text(left, 'h3', 'Rebuilt look-up records');
+    text(left, 'p', `Rebuilt from fixture files at commit ${c.fixtures_commit}; not saved by the run.`, 'warning');
+    for (const record of c.tool_evidence) {
+      if (record.rebuilt_outcome !== undefined) {
+        section(left, `${record.name} ${pretty(record.args)}`,
+          `Rebuilt outcome differs from saved outcome: saved ${record.outcome}; rebuilt ${record.rebuilt_outcome}. No record shown.`, 'warning');
+      } else {
+        text(left, 'pre', pretty(record));
+      }
+    }
+  } else {
+    section(left, 'Saved tool results',
+      c.tool_evidence === null ? 'Tool result values were not saved in this artifact.' : pretty(c.tool_evidence));
+  }
   const centre = $('chunks');
   if (!c.chunks.length) text(centre, 'p', 'No retrieved chunks recorded.', 'warning');
   for (const chunk of c.chunks) {

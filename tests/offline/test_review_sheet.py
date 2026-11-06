@@ -12,12 +12,172 @@ from typing import Any
 
 import pytest
 
+from deploydesk.offline import review_sheet
 from deploydesk.offline.eval import load_adjudication_cases, load_cases
 from deploydesk.offline.review_sheet import load_review_decisions, main, write_review_sheet
 from deploydesk.schema import load_case_results
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "evals/results/sample-case-result.jsonl"
+
+
+@pytest.fixture
+def fixture_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Commit account files in an isolated repository and point the sheet at it."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    git("init", "--quiet")
+    fixtures = tmp_path / "data/fixtures"
+    fixtures.mkdir(parents=True)
+    (fixtures / "invoices.json").write_text(json.dumps([
+        {"invoice_id": "sample", "amount_due_cents": 12345, "as_of": "2020-01-01"},
+    ]))
+    git("add", ".")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com",
+        "-c", "core.hooksPath=/dev/null", "commit", "--no-gpg-sign", "--quiet",
+        "-m", "Account fixtures")
+    monkeypatch.setattr(review_sheet, "PROJECT_ROOT", tmp_path, raising=False)
+    return git("rev-parse", "HEAD")
+
+
+def _lookup_artifact(tmp_path: Path) -> Path:
+    artifact = _artifact(tmp_path)
+    row = json.loads(artifact.read_text().splitlines()[0])
+    del row["tool_evidence"]
+    artifact.write_text(json.dumps(row))
+    return artifact
+
+
+def test_sheet_rebuilds_committed_record_after_worktree_changes(
+    tmp_path: Path, fixture_commit: str,
+) -> None:
+    """Read Git's account record even when today's record has a different amount."""
+    artifact = _lookup_artifact(tmp_path)
+    (tmp_path / "data/fixtures/invoices.json").write_text("[]")
+    output = tmp_path / "rebuilt.html"
+    assert main(["--results", str(artifact), "--output", str(output),
+                 "--fixtures-commit", fixture_commit]) == 0
+    case = _payload(output)["cases"][0]
+    assert case["tool_evidence"][0]["data"] == {
+        "invoice_id": "sample", "amount_due_cents": 12345, "as_of": "2020-01-01",
+    }
+    assert case["fixtures_commit"] == fixture_commit
+    assert "Rebuilt from fixture files at commit" in output.read_text()
+    assert "not saved by the run" in output.read_text()
+    assert _payload(output)["artifact_sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
+
+
+def test_sheet_without_fixtures_commit_keeps_missing_records(
+    tmp_path: Path, fixture_commit: str,
+) -> None:
+    """The ordinary sheet keeps absent records absent, even inside a fixture repository."""
+    artifact = _lookup_artifact(tmp_path)
+    output = write_review_sheet(artifact, output_path=tmp_path / "ordinary.html")
+    assert _payload(output)["cases"][0]["tool_evidence"] is None
+    assert "Tool result values were not saved in this artifact." in output.read_text()
+
+
+def test_sheet_rebuilds_successful_mixed_case_identifier(
+    tmp_path: Path, fixture_commit: str,
+) -> None:
+    """A look-up accepts either letter case, and the page retains its original arguments."""
+    artifact = _lookup_artifact(tmp_path)
+    row = json.loads(artifact.read_text())
+    row["trace"]["tool_calls"][0]["args"]["invoice_id"] = "SAMPLE"
+    artifact.write_text(json.dumps(row))
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "mixed-case.html",
+                               fixtures_commit=fixture_commit)
+    record = _payload(sheet)["cases"][0]["tool_evidence"][0]
+    assert record["data"]["invoice_id"] == "sample"
+    assert record["args"] == {"invoice_id": "SAMPLE"}
+
+
+@pytest.mark.parametrize("commit", ["unknown-commit", "--help"])
+def test_sheet_unknown_fixtures_commit_stops_with_one_line(
+    tmp_path: Path, fixture_commit: str, capsys: pytest.CaptureFixture[str], commit: str,
+) -> None:
+    """Refuse bad Git revisions without creating a page or printing Git's diagnostics."""
+    with pytest.raises(SystemExit) as raised:
+        main(["--results", str(SAMPLE), "--output", str(tmp_path / "bad.html"),
+              f"--fixtures-commit={commit}"])
+    assert raised.value.code == 2
+    assert capsys.readouterr().err.splitlines() == [
+        f"__main__.py: error: Cannot resolve fixtures commit: {commit}",
+    ]
+    assert not (tmp_path / "bad.html").exists()
+
+
+@pytest.mark.parametrize("records,outcome", [
+    ([], "not_found"),
+    ([{"invoice_id": "sample", "as_of": "2020-01-01"},
+      {"invoice_id": "other", "as_of": "2021-01-01"}], "stale"),
+])
+def test_sheet_rebuilt_outcome_disagreement_hides_record(
+    tmp_path: Path, fixture_commit: str, records: list[dict[str, Any]], outcome: str,
+) -> None:
+    """An earlier success cannot justify showing a missing or stale account record."""
+    artifact = _lookup_artifact(tmp_path)
+    row = json.loads(artifact.read_text())
+    row["trace"]["tool_calls"].append({
+        "name": "get_subscription", "args": {"customer_id": "absent"}, "outcome": "not_found",
+    })
+    row["trace"]["tool_calls"].append({
+        "name": "get_invoice", "args": {"invoice_id": "absent"}, "outcome": "not_found",
+    })
+    artifact.write_text(json.dumps(row))
+    # why: Commit the disagreeing source; changing the working tree alone must have no effect.
+    fixture = tmp_path / "data/fixtures/invoices.json"
+    fixture.write_text(json.dumps(records))
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                    "-c", "core.hooksPath=/dev/null", "commit", "--no-gpg-sign", "--quiet",
+                    "-m", "Disagreeing fixtures"], cwd=tmp_path, check=True, capture_output=True)
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "mismatch.html", fixtures_commit="HEAD")
+    evidence = _payload(sheet)["cases"][0]["tool_evidence"]
+    assert evidence[0]["outcome"] == "ok"
+    assert evidence[0]["rebuilt_outcome"] == outcome
+    assert "data" not in evidence[0]
+    assert evidence[1]["rebuilt_outcome"] == "unavailable"
+    assert "data" not in evidence[1]
+    assert evidence[2] == {"name": "get_invoice", "args": {"invoice_id": "absent"},
+                           "outcome": "not_found"}
+    assert "Rebuilt outcome differs from saved outcome" in sheet.read_text()
+
+
+def test_sheet_saved_records_take_precedence(
+    tmp_path: Path, fixture_commit: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A row with saved records never replaces them with records from Git."""
+    artifact = _artifact(tmp_path)
+    monkeypatch.setattr(review_sheet, "resolve_tool_evidence",
+                        lambda *args, **kwargs: pytest.fail("Saved records were rebuilt"))
+    monkeypatch.setattr(review_sheet, "READ_ONLY_TOOLS", {})
+    sheet = write_review_sheet(artifact, output_path=tmp_path / "saved.html",
+                               fixtures_commit=fixture_commit)
+    case = _payload(sheet)["cases"][0]
+    assert case["tool_evidence"][0]["data"] == {"amount_due_cents": 12345}
+    assert "fixtures_commit" not in case
+
+
+def test_sheet_commit_without_fixtures_refuses(
+    tmp_path: Path, fixture_commit: str, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A commit without account files cannot silently borrow the working tree's files."""
+    empty_tree = subprocess.run(["git", "hash-object", "-t", "tree", "--stdin", "-w"],
+                                cwd=tmp_path, input="", text=True, check=True,
+                                capture_output=True).stdout.strip()
+    commit = subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                             "commit-tree", empty_tree, "-m", "No fixtures"],
+                            cwd=tmp_path, text=True, check=True, capture_output=True).stdout.strip()
+    with pytest.raises(SystemExit):
+        main(["--results", str(SAMPLE), "--output", str(tmp_path / "missing.html"),
+              "--fixtures-commit", commit])
+    assert capsys.readouterr().err.splitlines() == [
+        f"__main__.py: error: No data/fixtures/ at commit: {commit}",
+    ]
+    assert not (tmp_path / "missing.html").exists()
 
 
 def test_review_sheet_old_retrieved_ids_show_missing_text(tmp_path: Path) -> None:
@@ -295,7 +455,9 @@ def test_generated_sheets_and_artifacts_are_ignored_but_human_decisions_are_not(
     assert result.stdout.splitlines() == ["evals/results/review-sheet.html", "evals/results/new-run.jsonl"]
 
 
-def test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path: Path) -> None:
+def test_browser_opens_real_artifact_offline_and_round_trips_decisions(
+    tmp_path: Path, fixture_commit: str,
+) -> None:
     """Exercise disk loading, three panes, keyboard navigation, and a real JSONL download."""
     assert (ROOT / "dev/skills/mermaid-c4/node_modules/puppeteer").is_dir(), (
         "run: npm ci --prefix dev/skills/mermaid-c4"
@@ -303,8 +465,20 @@ def test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path:
     sample_sheet = write_review_sheet(SAMPLE, output_path=tmp_path / "sample.html")
     artifact = _artifact(tmp_path)
     sheet = write_review_sheet(artifact, output_path=tmp_path / "sheet.html")
+    lookup_dir = tmp_path / "lookup"
+    lookup_dir.mkdir()
+    lookup = _lookup_artifact(lookup_dir)
+    rebuilt = write_review_sheet(lookup, output_path=tmp_path / "rebuilt.html",
+                                 fixtures_commit=fixture_commit)
+    ordinary = write_review_sheet(lookup, output_path=tmp_path / "ordinary.html")
+    row = json.loads(lookup.read_text())
+    row["trace"]["tool_calls"][0]["outcome"] = "not_found"
+    lookup.write_text(json.dumps(row))
+    mismatch = write_review_sheet(lookup, output_path=tmp_path / "mismatch.html",
+                                  fixtures_commit=fixture_commit)
     result = subprocess.run(["node", str(ROOT / "tests/review_sheet_browser.mjs"),
-                             str(sample_sheet), str(sheet), str(tmp_path)],
+                             str(sample_sheet), str(sheet), str(tmp_path),
+                             str(rebuilt), str(ordinary), str(mismatch), fixture_commit],
                             cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     downloaded = list(tmp_path.glob("review-decisions-*.jsonl"))
@@ -326,7 +500,7 @@ def test_browser_missing_install_reports_setup_before_launch(
     monkeypatch.setattr(f"{__name__}.ROOT", tmp_path)
     monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: pytest.fail("Node launched"))
     with pytest.raises(AssertionError, match="run: npm ci --prefix dev/skills/mermaid-c4"):
-        test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path)
+        test_browser_opens_real_artifact_offline_and_round_trips_decisions(tmp_path, "unused")
 
 
 @pytest.mark.parametrize("package", ["improvement_loop", "prompt_loop"])

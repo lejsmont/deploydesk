@@ -1353,8 +1353,11 @@ flowchart LR
   file. It puts the questions, the saved policy text and the saved look-up values into one HTML
   page, `evals/results/review-sheet.html` by default. It never overwrites an existing page. If an
   older run lacks that text, the page shows it as missing; it doesn't fill it in from today's
-  records. An unscored run may hold several answers to one question. The page then shows each
-  answer, and each decision records the answer's position in the file.
+  records. With `--fixtures-commit`, it rebuilds the look-up records a run didn't save. It reads
+  `data/fixtures/` through Git at the run's commit, and repeats each look-up with `tools.py`.
+  The page marks those records as rebuilt. An unscored run may hold several answers to one
+  question. The page then shows each answer, and each decision records the answer's position in
+  the file.
 - **The person's decisions:** for each question, the person records whether the policy text supports
   the answer, whether a handoff was needed, and a note. For a run with answer review on, they can
   also record whether the policy text supported the first draft, and what answer review changed. The
@@ -1688,7 +1691,7 @@ Five files belong to the judge model, which this page leaves out: `offline/judge
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
 | [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the offline fallback. |
-| [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
+| [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. With `--fixtures-commit`, it rebuilds missing look-up records from the fixture files at the run's commit. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. See [counting failures per question category](#counting-failures-per-question-category). |
 
