@@ -3095,3 +3095,16 @@ It labels those records as rebuilt, not saved, and keeps saved records when a ro
 rebuilt outcome differs from the saved one, the page shows both outcomes and no record. The
 fixture age check compares each record with the newest date in its own file, so today's date can't
 change the result. The decisions export and import keep their format and source-file hash.
+
+## 2026-11-06 — Let a claims reading leave the handoff choice unanswered
+
+Whether a question needs a handoff depends on the question, not on the answer. The answer keys of
+the frozen 53 eval questions already hold that decision. So a person reading the reference run's
+answers for unsupported claims shouldn't answer it again. Filling the choice from the answer keys
+would record answer-key values as the person's decisions. The review sheet now offers
+`--claims-only` when every saved row has a handoff answer key. It hides the handoff question, and
+exports its choice as null, in the same decisions format and with the same source hash. An answer
+still needs the answer review choices when those apply. Runs without handoff answer keys keep
+both questions, because there the person's handoff choice is the only grade. The category-rates
+test adds claims-only decisions for all frozen 53 eval questions, and checks that the printed
+report stays unchanged.

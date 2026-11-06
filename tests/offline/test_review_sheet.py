@@ -261,6 +261,58 @@ def _decision(path: Path) -> dict[str, Any]:
             "note": "  note\nwith quotes \" & < >  "}
 
 
+def _keyed_artifact(tmp_path: Path) -> Path:
+    """Make one reviewed and one unreviewed answer, each with a saved answer key."""
+    path = _artifact(tmp_path)
+    reviewed = json.loads(path.read_text().splitlines()[0])
+    reviewed["expects_escalation"] = False
+    unreviewed = copy.deepcopy(reviewed)
+    unreviewed["case_id"] = "unreviewed"
+    unreviewed["expects_escalation"] = True
+    unreviewed["trace"]["reviews"] = []
+    path.write_text(json.dumps(reviewed) + "\n" + json.dumps(unreviewed) + "\n")
+    return path
+
+
+@pytest.mark.parametrize("kind", ["question-only", "mixed", "missing", "null", "string"])
+def test_claims_only_refuses_rows_without_answer_keys(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str,
+) -> None:
+    """A missing handoff answer key must keep the person's handoff question available."""
+    path = _artifact(tmp_path)
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    if kind == "question-only":
+        rows = rows[1:]
+    elif kind != "mixed":
+        rows = rows[:1]
+        rows[0].pop("expects_escalation")
+        if kind != "missing":
+            rows[0]["expects_escalation"] = None if kind == "null" else "false"
+    path.write_text("\n".join(json.dumps(row) for row in rows))
+    with pytest.raises(SystemExit) as raised:
+        main(["--results", str(path), "--output", str(tmp_path / "refused.html"), "--claims-only"])
+    assert raised.value.code == 2
+    assert capsys.readouterr().err.splitlines() == [
+        "__main__.py: error: --claims-only requires expects_escalation answer keys in every row.",
+    ]
+    assert not (tmp_path / "refused.html").exists()
+
+
+def test_claims_only_keeps_source_hash_and_imports_null_handoff(tmp_path: Path) -> None:
+    """Switching the page's questions must not change the source identity or decisions format."""
+    artifact = _keyed_artifact(tmp_path)
+    decision = _decision(artifact) | {"escalation_necessary": None}
+    decisions = tmp_path / "claims-decisions.jsonl"
+    decisions.write_text(json.dumps(decision))
+    output = tmp_path / "claims.html"
+    assert main(["--results", str(artifact), "--output", str(output),
+                 "--claims-only", "--decisions", str(decisions)]) == 0
+    payload = _payload(output)
+    assert payload["claims_only"] is True
+    assert payload["artifact_sha256"] == decision["artifact_sha256"]
+    assert payload["decisions"] == [decision]
+
+
 def _payload(path: Path) -> dict[str, Any]:
     text = path.read_text()
     return json.loads(text.split('<script id="review-data" type="application/json">')[1].split('</script>')[0])
@@ -476,9 +528,23 @@ def test_browser_opens_real_artifact_offline_and_round_trips_decisions(
     lookup.write_text(json.dumps(row))
     mismatch = write_review_sheet(lookup, output_path=tmp_path / "mismatch.html",
                                   fixtures_commit=fixture_commit)
+    claims_dir = tmp_path / "claims"
+    claims_dir.mkdir()
+    keyed = _keyed_artifact(claims_dir)
+    claims = write_review_sheet(keyed, output_path=tmp_path / "claims.html", claims_only=True)
+    keyed_default = write_review_sheet(keyed, output_path=tmp_path / "keyed-default.html")
+    identical_rows = [json.loads(line) for line in keyed.read_text().splitlines()]
+    identical_rows[0]["trace"]["reviews"][0]["reviewed_draft"] = copy.deepcopy(
+        identical_rows[0]["trace"]["reviews"][-1]["reviewed_draft"],
+    )
+    identical = claims_dir / "identical.jsonl"
+    identical.write_text("\n".join(json.dumps(row) for row in identical_rows))
+    identical_sheet = write_review_sheet(identical, output_path=tmp_path / "identical.html",
+                                         claims_only=True)
     result = subprocess.run(["node", str(ROOT / "tests/review_sheet_browser.mjs"),
                              str(sample_sheet), str(sheet), str(tmp_path),
-                             str(rebuilt), str(ordinary), str(mismatch), fixture_commit],
+                             str(rebuilt), str(ordinary), str(mismatch), fixture_commit,
+                             str(claims), str(keyed_default), str(identical_sheet)],
                             cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     downloaded = list(tmp_path.glob("review-decisions-*.jsonl"))

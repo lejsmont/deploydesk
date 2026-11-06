@@ -1359,9 +1359,11 @@ flowchart LR
   question. The page then shows each answer, and each decision records the answer's position in
   the file.
 - **The person's decisions:** for each question, the person records whether the policy text supports
-  the answer, whether a handoff was needed, and a note. For a run with answer review on, they can
-  also record whether the policy text supported the first draft, and what answer review changed. The
-  browser exports the decisions to a JSONL file under `evals/adjudications/`.
+  the answer, whether a handoff was needed, and a note. With `--claims-only`, the page skips the
+  handoff question, because each question's answer key already holds it. For a run with answer
+  review on, they can also record whether the policy text supported the first draft, and what
+  answer review changed. The browser exports the decisions to a JSONL file under
+  `evals/adjudications/`.
 - **Who reads the decisions:** only the
   [category counts](#counting-failures-per-question-category), which read the decisions on the 18
   new questions to find defects.

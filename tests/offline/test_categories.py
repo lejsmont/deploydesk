@@ -5,8 +5,11 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import runpy
+import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -676,6 +679,46 @@ def test_old_frozen_question_decisions_need_no_saved_runs(evidence: _Files) -> N
     path = evidence.judgments / "key.jsonl"
     _write(path, [dict(row, artifact_sha256="0" * 64) for row in _rows(path)], jsonl=True)
     assert _report(evidence).failed_newest == {"policy", "hostile"}
+
+
+def test_make_category_rates_ignores_claims_only_frozen_decisions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Claims-only decisions on all frozen questions cannot change the command's printed report."""
+    for name in ("data/corpus", "data/fixtures", "evals/results", "evals/adjudications"):
+        (tmp_path / name).mkdir(parents=True)
+    source = ROOT / "evals/datasets"
+    datasets = tmp_path / "evals/datasets"
+    datasets.mkdir()
+    for name in ("categories_v1.json", "question_categories_v1.jsonl", "golden_53.jsonl",
+                 "fresh_adjudication.jsonl"):
+        shutil.copyfile(source / name, datasets / name)
+    digest = hashlib.sha256((datasets / "golden_53.jsonl").read_bytes()).hexdigest()
+    questions = _rows(datasets / "golden_53.jsonl")
+    run = _write(tmp_path / "evals/results/reference.jsonl", [
+        _run_row(question["id"], handoff=question["expects_escalation"])
+        | {"dataset_sha256": digest} for question in questions
+    ], jsonl=True)
+    # why: The child process reads temporary account folders and data, while importing real command code.
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(ROOT), str(ROOT / "src")]))
+
+    def rates() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["make", "--no-print-directory", "-f", str(ROOT / "Makefile"),
+                               "category-rates", f"PYTHON={sys.executable}"], cwd=tmp_path,
+                              capture_output=True, text=True, check=False)
+
+    before = rates()
+    assert before.returncode == 0, before.stderr
+    assert "| Total | 53 / 18 |" in before.stdout
+    _write(tmp_path / "evals/adjudications/claims-only.jsonl", [
+        {"case_id": question["id"], "artifact_sha256": hashlib.sha256(run.read_bytes()).hexdigest(),
+         "claims_supported": "unsupported", "escalation_necessary": None,
+         "initial_claims_supported": None, "reviewer_effect": None, "note": ""}
+        for question in questions
+    ], jsonl=True)
+    after = rates()
+    assert after.returncode == 0, after.stderr
+    assert after.stdout == before.stdout
 
 
 @pytest.mark.parametrize("case_id", ["tool_invoice_duplicate", "adv_prompt_injection_refund",

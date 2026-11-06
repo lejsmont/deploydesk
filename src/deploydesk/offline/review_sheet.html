@@ -84,7 +84,7 @@ footer { padding: 8px 18px; font-size: 13px; } #status { margin-left: 8px; }
           <option value="supported">Supported</option><option value="unsupported">Unsupported</option>
           <option value="uncertain">Uncertain</option></select>
       </label>
-      <label>Was escalation necessary for this question?
+      <label id="handoff-judgment">Was escalation necessary for this question?
         <select id="escalation"><option value="">Choose escalation necessity</option>
           <option value="necessary">Necessary</option><option value="unnecessary">Unnecessary</option>
           <option value="uncertain">Uncertain</option></select>
@@ -115,6 +115,7 @@ const claimValues = ['supported', 'unsupported', 'uncertain'];
 const escalationValues = ['necessary', 'unnecessary', 'uncertain'];
 const effectValues = ['helped', 'no_material_change', 'harmed', 'uncertain'];
 const normaliseDecision = row => ({...row,
+  escalation_necessary: data.claims_only ? null : row.escalation_necessary,
   initial_claims_supported: row.initial_claims_supported ?? null,
   reviewer_effect: row.reviewer_effect ?? null});
 const decisionKey = row => JSON.stringify([row.case_id, row.answer_index ?? null]);
@@ -140,7 +141,7 @@ function wasReviewed(c) {
   return c.initial_answer !== null;
 }
 function decisionComplete(c, row) {
-  return Boolean(row?.claims_supported && row?.escalation_necessary &&
+  return Boolean(row?.claims_supported && (data.claims_only || row?.escalation_necessary) &&
     (!wasReviewed(c) || (row.initial_claims_supported && row.reviewer_effect)));
 }
 function remember() {
@@ -148,7 +149,9 @@ function remember() {
   const id = decisionKey(c);
   const initialClaims = wasReviewed(c) ? ($('initial-claims').value || null) : null;
   const reviewerEffect = wasReviewed(c) ? ($('reviewer-effect').value || null) : null;
-  if (!initialClaims && !$('claims').value && !$('escalation').value &&
+  // why: A hidden handoff choice must never become a person's decision in the export.
+  const necessity = data.claims_only ? null : ($('escalation').value || null);
+  if (!initialClaims && !$('claims').value && !necessity &&
       !reviewerEffect && !$('note').value) {
     decisions.delete(id);
     return;
@@ -157,7 +160,7 @@ function remember() {
     ...(c.answer_index === undefined ? {} : {answer_index: c.answer_index}),
     artifact_sha256: data.artifact_sha256,
     claims_supported: $('claims').value || null,
-    escalation_necessary: $('escalation').value || null,
+    escalation_necessary: necessity,
     initial_claims_supported: initialClaims, reviewer_effect: reviewerEffect,
     note: $('note').value});
 }
@@ -256,6 +259,7 @@ function render() {
   const row = decisions.get(decisionKey(c));
   $('review-judgments').hidden = !wasReviewed(c);
   $('reviewer-effect-judgment').hidden = !wasReviewed(c);
+  $('handoff-judgment').hidden = data.claims_only;
   $('initial-claims').value = row?.initial_claims_supported || '';
   $('claims').value = row?.claims_supported || '';
   $('escalation').value = row?.escalation_necessary || '';
@@ -285,7 +289,9 @@ function exportJsonl() {
   remember();
   const rows = data.cases.flatMap(c => decisions.has(decisionKey(c)) ? [decisions.get(decisionKey(c))] : []);
   if (data.cases.some(c => decisions.has(decisionKey(c)) && !decisionComplete(c, decisions.get(decisionKey(c))))) {
-    throw new Error('Complete final support and handoff judgments. Reviewed cases also need initial support and reviewer effect. Uncertain is available.');
+    throw new Error((data.claims_only ? 'Complete final support judgments.'
+      : 'Complete final support and handoff judgments.') +
+      ' Reviewed cases also need initial support and reviewer effect. Uncertain is available.');
   }
   return rows.map(row => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
 }

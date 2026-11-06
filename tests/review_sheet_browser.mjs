@@ -8,7 +8,8 @@ import fs from 'node:fs/promises';
 const requireSkill = createRequire(new URL('../dev/skills/mermaid-c4/package.json', import.meta.url));
 const puppeteer = requireSkill('puppeteer');
 
-const [sample, sheet, directory, rebuilt, ordinary, mismatchSheet, commit] = process.argv.slice(2);
+const [sample, sheet, directory, rebuilt, ordinary, mismatchSheet, commit,
+  claimsSheet, keyedDefault, identicalSheet] = process.argv.slice(2);
 const options = {args: ['--no-sandbox', '--disable-setuid-sandbox']};
 if (process.env.CHROME_PATH) options.executablePath = process.env.CHROME_PATH;
 const browser = await puppeteer.launch(options);
@@ -145,6 +146,93 @@ try {
   assert.match(await page.evaluate(source => {
     try { importJsonl(source); return ''; } catch (error) { return error.message; }
   }, exported), /Export your edits/);
+
+  page.once('dialog', dialog => dialog.accept());
+  await page.goto(pathToFileURL(claimsSheet).href);
+  assert.equal(await page.$eval('#escalation', el => el.getClientRects().length), 0);
+  assert.equal(await page.$eval('#escalation', el => el.value), '');
+  for (const selector of ['#claims', '#initial-claims', '#reviewer-effect']) {
+    assert.equal(await page.$eval(selector, el => el.value), '');
+  }
+  assert.match(await page.$eval('#case-title', el => el.textContent), /0\/2 decided/);
+  await page.select('#claims', 'supported');
+  assert.match(await page.$eval('#case-title', el => el.textContent), /0\/2 decided/);
+  await click('#export');
+  assert.match(await page.$eval('#status', el => el.textContent), /initial support and reviewer effect/);
+  assert.doesNotMatch(await page.$eval('#status', el => el.textContent), /handoff/);
+  await page.select('#initial-claims', 'unsupported');
+  assert.match(await page.$eval('#case-title', el => el.textContent), /0\/2 decided/);
+  await page.select('#reviewer-effect', 'helped');
+  assert.match(await page.$eval('#case-title', el => el.textContent), /1\/2 decided/);
+  await click('#next');
+  assert.equal(await page.$eval('#escalation', el => el.getClientRects().length), 0);
+  assert.equal(await page.$eval('#claims', el => el.value), '');
+  await page.select('#claims', 'uncertain');
+  assert.match(await page.$eval('#case-title', el => el.textContent), /2\/2 decided/);
+  await page.select('#claims', '');
+  assert.match(await page.$eval('#case-title', el => el.textContent), /1\/2 decided/);
+  await page.select('#claims', 'uncertain');
+  const claimsDirectory = `${directory}/claims-download`;
+  await fs.mkdir(claimsDirectory);
+  await client.send('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: claimsDirectory});
+  await click('#export');
+  let claimsFile;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    claimsFile = (await fs.readdir(claimsDirectory)).find(file => /^review-decisions-.*\.jsonl$/.test(file));
+    if (claimsFile) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.ok(claimsFile, 'Claims-only decisions must download');
+  const claimsExport = await fs.readFile(`${claimsDirectory}/${claimsFile}`, 'utf8');
+  const claimsRows = claimsExport.trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(claimsRows.length, 2);
+  assert.ok(claimsRows.every(row => row.escalation_necessary === null));
+  assert.deepEqual(claimsRows.map(row => row.claims_supported), ['supported', 'uncertain']);
+  assert.equal(claimsRows[0].initial_claims_supported, 'unsupported');
+  assert.equal(claimsRows[0].reviewer_effect, 'helped');
+  assert.equal(claimsRows[1].initial_claims_supported, null);
+  assert.ok(claimsRows.every(row => row.artifact_sha256 === claimsRows[0].artifact_sha256));
+  await page.goto(pathToFileURL(claimsSheet).href);
+  await (await page.$('#import-file')).uploadFile(`${claimsDirectory}/${claimsFile}`);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Imported 2'));
+  assert.match(await page.$eval('#case-title', el => el.textContent), /2\/2 decided/);
+  assert.equal(await page.$eval('#claims', el => el.value), 'supported');
+  assert.equal(await page.$eval('#escalation', el => el.value), '');
+  assert.equal(await page.evaluate(() => exportJsonl()), claimsExport);
+  await page.evaluate(source => importJsonl(source), claimsRows.map(row => JSON.stringify({
+    ...row, escalation_necessary: 'necessary',
+  })).join('\n'));
+  assert.ok((await page.evaluate(() => exportJsonl())).trim().split('\n')
+    .every(line => JSON.parse(line).escalation_necessary === null));
+  await page.goto(pathToFileURL(keyedDefault).href);
+  await (await page.$('#import-file')).uploadFile(`${claimsDirectory}/${claimsFile}`);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Imported 2'));
+  assert.match(await page.$eval('#case-title', el => el.textContent), /0\/2 decided/);
+  assert.notEqual(await page.$eval('#escalation', el => el.getClientRects().length), 0);
+  await click('#export');
+  assert.match(await page.$eval('#status', el => el.textContent), /handoff judgments/);
+  await page.goto(pathToFileURL(identicalSheet).href);
+  for (const selector of ['#claims', '#initial-claims']) {
+    assert.equal(await page.$eval(selector, el => el.value), '');
+  }
+  assert.equal(await page.$eval('#reviewer-effect', el => el.value), 'no_material_change');
+  assert.equal(await page.$eval('#reviewer-effect', el => el.disabled), true);
+  assert.match(await page.$eval('#case-title', el => el.textContent), /0\/2 decided/);
+  await page.select('#claims', 'supported');
+  assert.equal(await page.$eval('#initial-claims', el => el.value), 'supported');
+  assert.match(await page.$eval('#case-title', el => el.textContent), /1\/2 decided/);
+  await click('#next');
+  await click('#previous');
+  assert.equal(await page.$eval('#reviewer-effect', el => el.value), 'no_material_change');
+  assert.equal(await page.$eval('#reviewer-effect', el => el.disabled), true);
+  const unchangedDecision = JSON.parse(await page.evaluate(() => exportJsonl()));
+  assert.equal(unchangedDecision.reviewer_effect, 'no_material_change');
+  assert.equal(unchangedDecision.escalation_necessary, null);
+  await page.select('#claims', '');
+  await click('#next');
+  await click('#previous');
+  assert.equal(await page.$eval('#reviewer-effect', el => el.value), 'no_material_change');
+  assert.match(await page.$eval('#case-title', el => el.textContent), /0\/2 decided/);
   assert.deepEqual(remote, [], 'The sheet must render without network requests');
   assert.deepEqual(errors, []);
 } finally {

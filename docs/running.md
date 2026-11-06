@@ -1938,6 +1938,13 @@ Which files work, and what each adds:
     no record.
   - A commit that Git can't find, or one without `data/fixtures/`, stops the command with one
     error line.
+- **`--claims-only`** hides the handoff question. Use it for a run whose questions all have an
+  answer key, such as the frozen 53 eval questions. Each answer key already says whether its
+  question needs a handoff, so you judge only the answer's claims.
+  - An answer counts as decided once you choose its claim support, and the export leaves its
+    handoff choice empty.
+  - The command refuses the option for a file with any question that has no answer key, such as
+    the 18 new questions. There, your handoff choice is the only grade.
 
 **Step 4.** Open the new HTML file. It has three panes, and each one scrolls on its own:
 
@@ -1954,7 +1961,7 @@ the input fields.
 For every question, judge two things:
 
 1. Do the documents support the final answer's claims?
-2. Was a handoff to a person needed?
+2. Was a handoff to a person needed? A sheet built with `--claims-only` doesn't ask this.
 
 When the trace has an answer review call, also judge two more:
 

@@ -221,6 +221,7 @@ def write_review_sheet(
     results_path: Path, *, output_path: Path,
     judge_path: Path | None = None, decisions_path: Path | None = None,
     fixtures_commit: str | None = None,
+    claims_only: bool = False,
 ) -> Path:
     """Write one self-contained HTML sheet from a saved labeled or question-only run.
 
@@ -232,6 +233,8 @@ def write_review_sheet(
         fixtures_commit: The run's Git commit. Each look-up with no saved record gets one,
             rebuilt from ``data/fixtures/`` as Git holds it at that commit. A look-up whose
             rebuilt outcome differs from its saved outcome gets both outcomes and no record.
+        claims_only: Hide the handoff question and export its choice as null.
+            Every source row must carry a boolean ``expects_escalation`` answer key.
 
     Returns:
         Path of the generated sheet, ready to open from disk without a server.
@@ -241,10 +244,14 @@ def write_review_sheet(
         ValueError: For invalid or empty evidence, repeated case ids, mismatched judge
             runners or cases, or judge hashes or decisions from another source file.
             Also raised if the fixture commit cannot be resolved or has no fixture folder.
+            Claims-only review also rejects rows without handoff answer keys.
     """
     source = results_path.read_bytes()
     sha256 = hashlib.sha256(source).hexdigest()
     rows = _rows(source, results_path)
+    # why: Without an answer key, the person's handoff choice is the only grade available.
+    if claims_only and any(type(row.get("expects_escalation")) is not bool for row in rows):
+        raise ValueError("--claims-only requires expects_escalation answer keys in every row.")
     try:
         cases = [_case(row) for row in rows]
     except (ValidationError, KeyError, TypeError) as exc:
@@ -291,7 +298,7 @@ def write_review_sheet(
         decisions_path, artifact_sha256=sha256, case_ids=set(by_id),
         answer_ids={(case["case_id"], case.get("answer_index")) for case in cases},
     )
-    payload = {"artifact_sha256": sha256, "cases": cases,
+    payload = {"artifact_sha256": sha256, "cases": cases, "claims_only": claims_only,
                "decisions": [decision.model_dump(exclude={"answer_index"} if decision.answer_index is None else set())
                              for decision in decisions],
                "read_tools": sorted(READ_ONLY_TOOL_ALLOWLIST),
@@ -322,16 +329,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--judge", type=Path)
     parser.add_argument("--decisions", type=Path)
     parser.add_argument(
+        "--claims-only", action="store_true",
+        help="Ask only about claim support; requires saved handoff answer keys.",
+    )
+    parser.add_argument(
         "--fixtures-commit",
         help="Rebuild missing look-up records from data/fixtures/ at the run's Git commit.",
     )
     args = parser.parse_args(argv)
     try:
         path = write_review_sheet(args.results, output_path=args.output, judge_path=args.judge,
-                                  decisions_path=args.decisions, fixtures_commit=args.fixtures_commit)
+                                  decisions_path=args.decisions, fixtures_commit=args.fixtures_commit,
+                                  claims_only=args.claims_only)
     except (OSError, ValueError) as exc:
-        # why: A refused commit reads as one line, without the usage text parser.error adds.
-        if args.fixtures_commit is not None:
+        # why: Refused review options read as one line, without the usage text parser.error adds.
+        if args.fixtures_commit is not None or args.claims_only:
             parser.exit(2, f"{parser.prog}: error: {exc}\n")
         parser.error(str(exc))
     print(f"Review sheet: {path}")

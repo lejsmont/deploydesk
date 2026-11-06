@@ -802,7 +802,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] committed
 
 - [ ] **T13a — A person reads the reference run's answers for unsupported claims**
-  - Tool: Codex adds the look-up records to the review sheet, and a test for the summary's counts · you read the 53 answers on the review sheet · Claude Code writes the summary section and the `docs/running.md` lines; Codex reviews the wording.
+  - Tool: Codex adds the look-up records and a claims-only option to the review sheet, and a test for the summary's counts · you read the 53 answers on the review sheet · Claude Code writes the summary section and the `docs/running.md` lines; Codex reviews the wording.
   - Why: agreed with the person on 2026-11-06.
     - Code checks score each answer's handoff, citations and look-ups against its answer key. None of them reads whether the answer's claims are true. The reference run's summary lists that under "What it can't show".
     - No person has read the reference run's answers. Earlier checks read answers from an earlier answer model and earlier prompt files. Of the 26 questions checked then, 25 answers have changed, so those decisions don't carry over.
@@ -810,13 +810,14 @@ The proof run in T13 is where that is checked rather than assumed.
   - Locked:
     - **The answers.** Reference run 1, `evals/results/2026-11-05T170038.886709Z-live.jsonl`, which a retest reuses. Runs 2 and 3 stay unread.
     - **The page.** The review sheet from `python3 -m src.review_sheet`, built without `--judge`, so it shows no model's grade. Every choice starts blank.
-      - For each answer you choose whether the evidence supports its claims, and whether it needed a handoff, because the sheet asks both.
+      - For each answer you choose only whether the evidence supports its claims. Codex adds an option that hides the handoff question.
+      - Why: whether a question needs a handoff depends on the question, not on the answer. Its answer key in `golden_53.jsonl` already holds that decision, and T13a can't change it. Without the option, the sheet still asks both questions, because the 18 new questions have no answer key.
+      - Pre-filling the handoff choice from the answer keys won't do. The export would record answer-key values as your decisions, and every choice must start blank.
     - **Look-up records.** Run 1 saved each look-up's name, arguments and outcome, but not the account record it returned. 10 of the 53 questions use look-ups.
       - Codex adds an option that shows each record, read from the fixture files as they were at the run's commit, `cd0d215`. The page says the record was rebuilt, not saved.
       - Why the run's commit: a record rebuilt from today's files could differ from what the answer model saw. ADR-0046 rejected rebuilding later for that reason.
       - Without the option, the sheet works as it does today.
     - **Your decisions** go into `evals/adjudications/` as the sheet's export, and you commit them. `make category-rates` reads decisions only for the 18 new questions, so it ignores these.
-    - **Handoff choices.** The summary lists each one that disagrees with an answer key. `golden_53.jsonl` doesn't change: a new answer key needs a new file, a new decisions file and a new reference run (T12a).
     - **The summary.** Claude Code adds a section to `evals/reports/2026-11-05-reference-run.md`.
       - It says a person read all 53 answers of run 1. It counts the answers whose evidence supports every claim, those where it doesn't, and those you marked uncertain.
       - It lists each answer with an unsupported claim, with your note.
@@ -824,6 +825,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - A test ties each count in the summary to the committed decisions file.
   - Done when (each asserted):
     - [ ] the review sheet shows each look-up's account record from the fixture files at `cd0d215`, marked as rebuilt; seen failing without the option
+    - [ ] with the claims-only option, the sheet asks only about claims and exports decisions with no handoff choice; seen failing without the option
     - [ ] your decisions on all 53 answers committed in `evals/adjudications/`
     - [ ] the summary's counts match the decisions file, checked by a test; seen failing with one count changed
     - [ ] `docs/running.md`'s review sheet section documents the new option
