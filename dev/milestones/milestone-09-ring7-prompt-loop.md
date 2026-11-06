@@ -819,9 +819,8 @@ The proof run in T13 is where that is checked rather than assumed.
       - Without the option, the sheet works as it does today.
     - **Your decisions** go into `evals/adjudications/` as the sheet's export, and you commit them. `make category-rates` reads decisions only for the 18 new questions, so it ignores these.
     - **The summary.** Claude Code adds a section to `evals/reports/2026-11-05-reference-run.md`.
-      - It says a person read all 53 answers of run 1. It counts the answers whose evidence supports every claim, those where it doesn't, and those you marked uncertain.
-      - It lists each answer with an unsupported claim, with your note.
-      - "What it can't show" then says only runs 2 and 3 are unread.
+      - It says a human checked all 53 answers of run 1, and how many the evidence doesn't support. It quotes each such question and its answer.
+      - "What it can't show" then says that no human checked runs 2 and 3.
     - A test ties each count in the summary to the committed decisions file.
   - Done when (each asserted):
     - [ ] the review sheet shows each look-up's account record from the fixture files at `cd0d215`, marked as rebuilt; seen failing without the option

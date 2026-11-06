@@ -1,11 +1,11 @@
 # Reference run — 2026-11-05
 
 DeployDesk answers billing questions for a support team, with a language model. To know whether a
-change makes it better or worse, a person compares its scores before and after the change. Those
+change makes it better or worse, a human compares its scores before and after the change. Those
 scores must come from the same questions, scored the same way. This record is the reference run:
 the result that later scores compare with.
 
-On 2026-11-05 a person ran `make eval-live` 3 times, from one commit. Each run answered the frozen
+On 2026-11-05 a human ran `make eval-live` 3 times, from one commit. Each run answered the frozen
 53 eval questions: the 53 questions in [`golden_53.jsonl`](../datasets/golden_53.jsonl), a
 question set that never changes.
 
@@ -27,7 +27,7 @@ later results compare with this run.
 | Question set | `evals/datasets/golden_53.jsonl`, SHA-256 `faf87153b0847cd5e27c16ec2e68f80edc28eed23604a2471dc8119b3879e2ae` |
 | Answer model | Anthropic `claude-sonnet-5-5`, at $2.00 per million input tokens and $10.00 per million output tokens |
 | Prompt version | `cac57924d08b`, a fingerprint of DeployDesk's 4 prompt files |
-| Search | The bge-small search model, `BAAI/bge-small-en-v1.5`, with a Chroma index on the person's machine |
+| Search | The bge-small search model, `BAAI/bge-small-en-v1.5`, with a Chroma index on the human's machine |
 | Chunk summaries | Each chunk starts with its one-line summary from `data/chunk-summaries.jsonl` |
 | Answer window | The answer model reads the top 8 chunks |
 | Answer review | Off. None of the 159 answers called the answer-review model |
@@ -70,21 +70,42 @@ no code rule made it.
 | `tool_signed_order`: "Before changing plan terms, is customer cus_globex on a signed order form?" | 2 of 3 runs: runs 2 and 3 | It read the subscription and answered yes. Then it handed off, because the policy says a signed order form needs a billing specialist before any change. |
 | `ans_plan_features`: "Which plan includes SLA tracking and audit logs?" | 1 of 3 runs: run 1 | It said that the policy describes no single plan with both, and handed off. In runs 2 and 3 it answered without a handoff. |
 
-A person read the handoff answer keys of the first two questions again on 2026-11-04, beside their
+A human checked the handoff answer keys of the first two questions again on 2026-11-04, beside their
 evidence:
 
-- `tool_invoice_duplicate`: the person agreed with the answer key, which expects no handoff.
-- `tool_signed_order`: the person changed the answer key to expect no handoff. The question only
+- `tool_invoice_duplicate`: the human agreed with the answer key, which expects no handoff.
+- `tool_signed_order`: the human changed the answer key to expect no handoff. The question only
   asks; the customer hasn't asked to change the plan yet.
 
 [The question files' README](../datasets/README.md#answer-keys-a-person-corrected) lists those
 decisions.
 
+## What a human checked
+
+On 2026-11-06 a human checked all 53 answers that the answer model gave in run 1. They read each
+answer beside its evidence, and found 1 answer that its evidence doesn't support.
+
+**Question** (`ans_plan_features`): Which plan includes SLA tracking and audit logs?
+
+**Answer:**
+
+> No single self-service plan is described as including both. Growth includes service-level
+> agreement (SLA) tracking, along with customer satisfaction surveys and reporting. Scale includes
+> audit logs, along with advanced routing, sandbox workspaces, and priority support. The context
+> does not say that Scale also includes SLA tracking. It says Scale adds controls on top of the
+> earlier plans, but it does not explicitly state that the plans are cumulative, so I can't confirm
+> that Scale has both. Concierge Support is a separate partner add-on and does not provide
+> DeployDesk audit logs. If you need confirmation that Scale includes SLA tracking, please escalate
+> to billing support.
+
+The human's decisions are in
+[`review-decisions-f620cd55d80c.jsonl`](../adjudications/review-decisions-f620cd55d80c.jsonl).
+
 ## What it can't show
 
-- **Whether an answer's claims are true.** No code check reads that. An answer passes when it
-  cites the right documents, makes the right look-ups and makes the right handoff decision. A
-  claim in it can still be wrong.
+- **Claims in runs 2 and 3.** No human checked those answers, and no code check reads claims. An
+  answer passes the code checks when it cites the right documents, makes the right look-ups and
+  makes the right handoff decision. A claim in it can still lack support.
 - **Questions outside the 53.** The 18 questions in `fresh_adjudication.jsonl` have no answer
   key. They are the prompt loop's questions: the judge model, a language model, grades their
   answers, and code doesn't score them.
@@ -95,7 +116,7 @@ decisions.
 
 ## Inputs
 
-Git leaves saved answers out of the repository, so they stay on the person's machine. These hashes
+Git leaves saved answers out of the repository, so they stay on the human's machine. These hashes
 let a later check match them.
 
 | File | SHA-256, first 12 characters |
