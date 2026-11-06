@@ -684,7 +684,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `f3f45ac`, "T12 — The guide, and the terms"
       - Evidence: [CI run 40489695297](https://github.com/lejsmont/deploydesk/actions/runs/40489695297) on `ring7-t12-guide`, commit `f3f45ac`: `check` and `secrets` both passed.
 
-- [ ] **T12a — Checked answer keys for the frozen 53 eval questions, and one reference run**
+- [x] **T12a — Checked answer keys for the frozen 53 eval questions, and one reference run**
   - Tool: Codex builds the code and tests · Claude Code writes ADR-0049, the guide changes, the reference run's report and the README; Codex reviews the wording · you approve the `AGENTS.md` terms and run the 3 paid runs.
   - Why: agreed with the person on 2026-11-04.
     - Many eval runs and reports exist, made with different models, prompt files and answer keys. Nobody can compare them. The person wants one reference result, scored the same way every time, with nothing older cited beside it.
@@ -745,21 +745,35 @@ The proof run in T13 is where that is checked rather than assumed.
       - A link that backs a design decision, rather than reporting DeployDesk's scores, stays. This covers the answer review comparison, the deploy report, and the judge model checks in the threat model.
       - Older reports stay in `evals/reports/`, because committed ADRs and `LEARNINGS.md` entries link them.
   - Done when (each asserted):
-    - [ ] `golden_53.jsonl` differs from `comparison_53.jsonl` only in the 4 handoff answer keys, each equal to the person's decision; seen failing with a fifth answer key changed
-    - [ ] a retest scores `tool_invoice_duplicate`'s handoff against `golden_53.jsonl`, with the person's 2026-08-01 label still on disk
-    - [ ] a planted label that disagrees with a review decision doesn't stop a retest
-    - [ ] a saved run scored against `comparison_53.jsonl`, with today's prompt version and answer model, isn't reused; one scored against `golden_53.jsonl` is
-    - [ ] `make eval-live` scores `golden_53.jsonl` by default, and each row records its SHA-256
-    - [ ] `make category-rates` counts `tool_invoice_duplicate`'s unneeded handoff as a failure, with the old review decision still on disk. It skips a run without the SHA-256 of `golden_53.jsonl` in every row
-    - [ ] a `make eval-live` report compares only with an earlier run whose every row holds the same SHA-256
-    - [ ] no module in `src/` or `prompt_loop/` names `comparison_53.jsonl` or `ring1_cases.jsonl`
-    - [ ] ADR-0049 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
-    - [ ] the 3 runs' reports and the reference run's report committed
+    - [x] `golden_53.jsonl` differs from `comparison_53.jsonl` only in the 4 handoff answer keys, each equal to the person's decision; seen failing with a fifth answer key changed
+      - Evidence: `tests/offline/test_golden_questions.py::test_golden_questions_change_only_four_checked_handoff_keys` and `test_golden_questions_require_each_correction_decision`. `test_golden_questions_reject_a_fifth_changed_answer_key` changes a fifth answer key, and the check fails.
+    - [x] a retest scores `tool_invoice_duplicate`'s handoff against `golden_53.jsonl`, with the person's 2026-08-01 label still on disk
+      - Evidence: `prompt_loop/tests/test_retest.py::test_invoice_duplicate_handoff_fails_despite_older_label` copies the committed labels, and checks that one still asks for a handoff. The answer without the prompt edit hands off and fails its answer key. The label files stay unchanged.
+    - [x] a planted label that disagrees with a review decision doesn't stop a retest
+      - Evidence: `prompt_loop/tests/test_retest.py::test_disagreeing_judgments_do_not_stop_retest` plants a label and a review decision that disagree on one question. The retest passes, and its row has no `judged_handoffs` or `judgment_files`.
+    - [x] a saved run scored against `comparison_53.jsonl`, with today's prompt version and answer model, isn't reused; one scored against `golden_53.jsonl` is
+      - Evidence: `prompt_loop/tests/test_retest.py::test_before_run_reuse_requires_checked_question_set_hash`, both cases. The retest answers again in place of the run with `comparison_53.jsonl`'s SHA-256, and reuses the run with `golden_53.jsonl`'s.
+    - [x] `make eval-live` scores `golden_53.jsonl` by default, and each row records its SHA-256
+      - Evidence: the Makefile sets `EVAL_DATASET ?= evals/datasets/golden_53.jsonl`, and `tests/test_tooling.py::test_eval_live_selects_default_or_requested_dataset` checks the expanded command. `tests/offline/test_eval.py::test_eval_rows_record_question_set_bytes` checks each row's SHA-256.
+      - In the reference run, all 53 rows of each of the 3 runs hold the SHA-256 of `golden_53.jsonl`.
+    - [x] `make category-rates` counts `tool_invoice_duplicate`'s unneeded handoff as a failure, with the old review decision still on disk. It skips a run without the SHA-256 of `golden_53.jsonl` in every row
+      - Evidence: `tests/offline/test_categories.py::test_checked_answer_key_failure_counts_despite_old_review_decision` replays the committed review decisions, for `tool_invoice_duplicate` and 2 other questions.
+      - `test_report_skips_runs_scored_against_other_answer_keys` skips a run with no SHA-256, with `comparison_53.jsonl`'s, or with one row that differs.
+    - [x] a `make eval-live` report compares only with an earlier run whose every row holds the same SHA-256
+      - Evidence: `tests/offline/test_eval.py::test_live_report_compares_only_results_with_same_question_set_hash` covers pass rates and chunk ranks.
+    - [x] no module in `src/` or `prompt_loop/` names `comparison_53.jsonl` or `ring1_cases.jsonl`
+      - Evidence: `tests/test_source_data_literals.py::test_active_source_never_names_old_question_set_files` reads every module in both folders.
+    - [x] ADR-0049 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
+      - Evidence: committed in `cd0d215`, and listed in the index table of `docs/adr/README.md`. `tests/test_architecture_doc.py::test_architecture_doc_links_every_decision_record` checks ARCHITECTURE's decision list.
+    - [x] the 3 runs' reports and the reference run's report committed
+      - Evidence: `12ed243` adds the 3 run reports and `evals/reports/2026-11-05-reference-run.md`.
     - [x] no reader document cites another report for DeployDesk's scores — command and result below
       - `grep -n -o "evals/reports/[^) ]*" README.md docs/*.md` lists the reference run's summary and its 3 run reports.
       - The other reports it lists back design decisions: the answer review comparison, the deployment report and 2 judge model checks.
-    - [ ] `make check` green — command and result beside this box
-    - [ ] committed
+    - [x] `make check` green — command and result beside this box
+      - Evidence: `make check` exit 0 on 2026-11-06, at `12ed243` with no uncommitted changes: coverage 99.13%, diagrams 27/27.
+    - [x] committed — `f5a5065`, `cd0d215` and `12ed243`
+      - Evidence: `f5a5065` adds this task and the person's decisions. `cd0d215` adds `golden_53.jsonl`, the code, the tests and ADR-0049. `12ed243` adds the reference run and the documents that cite it.
 
 - [ ] **T13 — The proof run (you)**
   - Tool: you, with the guide only: `docs/prompt-loop.md`, and the sections of `docs/running.md` and `docs/reference.md` that it links to — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.

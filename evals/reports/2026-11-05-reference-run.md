@@ -93,33 +93,6 @@ decisions.
 - **The deployed service.** These runs call DeployDesk's Python code directly. They don't
   measure the cloud service or its network delay.
 
-## Two runs record "modified"
-
-The reports of runs 2 and 3 say `Worktree: modified`, and so does every row of their saved
-answers. That means the checkout held files that Git hadn't committed when the run started. Here
-those files were the earlier runs' reports:
-
-1. The person committed `cd0d215`. Run 1 loaded its index 45 seconds later, and recorded `clean`.
-2. Run 1 wrote its report to `evals/reports/`, a folder that Git tracks.
-3. At `cd0d215`, the check counted every file that Git didn't track yet. So run 2 started with
-   one such file, and run 3 with two.
-
-What shows that nothing else changed:
-
-- All 3 runs record the same commit, prompt version and question set SHA-256.
-- All 3 loaded the same chunk summary file, by its SHA-256.
-- After the 3 runs, `git status` listed only the 3 reports.
-
-These records can't show what else the checkout held while runs 2 and 3 started.
-
-This changes which run a retest reuses. A retest measures one prompt edit: one change to one of
-DeployDesk's prompt files. It needs answers to the frozen 53 eval questions without the prompt
-edit. It reuses a saved run for them only when every row says `clean`. So with today's prompt
-files and answer model, a retest reuses run 1.
-
-The check now leaves out `evals/reports/`, because DeployDesk never reads a report to answer a
-question. So the next reference run can record `clean` for all 3 runs from one commit.
-
 ## Inputs
 
 Git leaves saved answers out of the repository, so they stay on the person's machine. These hashes
