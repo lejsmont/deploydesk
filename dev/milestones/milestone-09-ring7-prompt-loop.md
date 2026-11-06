@@ -78,7 +78,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - `src/deploydesk/llm.py` sends only `model`, `max_tokens` and `messages`. Anthropic's notes for `claude-opus-5-5` reject none of these; T3's first paid call confirms it.
 - **[agreed 2026-10-19]** The size check: one log line carrying the 8 longest passages in the corpus stays under half of the per-entry limit Cloud Logging documents when T4 runs. T4 records the limit it read and the page it read it from. The other half leaves room for the fields Cloud Run adds and for longer documents later.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T12a after T12 and before T13**, because T13's retest scores the frozen 53 eval questions against T12a's answer keys and reuses its reference run. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
+> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T12a after T12 and before T13**, because T13's retest scores the frozen 53 eval questions against T12a's answer keys and reuses its reference run. **T13a any time after T12a**, because it reads reference run 1 and changes nothing the prompt loop uses. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
 
 ---
 
@@ -799,6 +799,35 @@ The proof run in T13 is where that is checked rather than assumed.
     - [ ] one failure went from saved answers to an accepted or rejected change, shown by its rows in the history file
     - [ ] a dated report in `evals/reports/` names the question set, the held-out seed, each step's output file hash, the judge, proposer and answer models with vendor, the paid cost of each step, and every place the guide needed fixing
     - [ ] the Cloud Run export read back into saved answers, and its fixture is committed
+    - [ ] committed
+
+- [ ] **T13a — A person reads the reference run's answers for unsupported claims**
+  - Tool: Codex adds the look-up records to the review sheet, and a test for the summary's counts · you read the 53 answers on the review sheet · Claude Code writes the summary section and the `docs/running.md` lines; Codex reviews the wording.
+  - Why: agreed with the person on 2026-11-06.
+    - Code checks score each answer's handoff, citations and look-ups against its answer key. None of them reads whether the answer's claims are true. The reference run's summary lists that under "What it can't show".
+    - No person has read the reference run's answers. Earlier checks read answers from an earlier answer model and earlier prompt files. Of the 26 questions checked then, 25 answers have changed, so those decisions don't carry over.
+    - The judge model takes no part. Your decisions are the measure.
+  - Locked:
+    - **The answers.** Reference run 1, `evals/results/2026-11-05T170038.886709Z-live.jsonl`, which a retest reuses. Runs 2 and 3 stay unread.
+    - **The page.** The review sheet from `python3 -m src.review_sheet`, built without `--judge`, so it shows no model's grade. Every choice starts blank.
+      - For each answer you choose whether the evidence supports its claims, and whether it needed a handoff, because the sheet asks both.
+    - **Look-up records.** Run 1 saved each look-up's name, arguments and outcome, but not the account record it returned. 10 of the 53 questions use look-ups.
+      - Codex adds an option that shows each record, read from the fixture files as they were at the run's commit, `cd0d215`. The page says the record was rebuilt, not saved.
+      - Why the run's commit: a record rebuilt from today's files could differ from what the answer model saw. ADR-0046 rejected rebuilding later for that reason.
+      - Without the option, the sheet works as it does today.
+    - **Your decisions** go into `evals/adjudications/` as the sheet's export, and you commit them. `make category-rates` reads decisions only for the 18 new questions, so it ignores these.
+    - **Handoff choices.** The summary lists each one that disagrees with an answer key. `golden_53.jsonl` doesn't change: a new answer key needs a new file, a new decisions file and a new reference run (T12a).
+    - **The summary.** Claude Code adds a section to `evals/reports/2026-11-05-reference-run.md`.
+      - It says a person read all 53 answers of run 1. It counts the answers whose evidence supports every claim, those where it doesn't, and those you marked uncertain.
+      - It lists each answer with an unsupported claim, with your note.
+      - "What it can't show" then says only runs 2 and 3 are unread.
+    - A test ties each count in the summary to the committed decisions file.
+  - Done when (each asserted):
+    - [ ] the review sheet shows each look-up's account record from the fixture files at `cd0d215`, marked as rebuilt; seen failing without the option
+    - [ ] your decisions on all 53 answers committed in `evals/adjudications/`
+    - [ ] the summary's counts match the decisions file, checked by a test; seen failing with one count changed
+    - [ ] `docs/running.md`'s review sheet section documents the new option
+    - [ ] `make check` green — command and result beside this box
     - [ ] committed
 
 - [ ] **T14 — Deploy check, ARCHITECTURE, close**
