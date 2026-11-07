@@ -868,7 +868,8 @@ def test_new_unneeded_handoff_breaks_rule_three(runtime, monkeypatch):
     assert row["comparison"]["changed"][case_id] == {"before": True, "after": False, "retry": False}
     assert row["rules"]["3"] is False and row["verdict"] == "failed"
     assert runtime.comparison_calls[-1] == [case_id]
-    assert 'value="reject"' in page and 'value="accept"' not in page and 'value="keep"' not in page
+    assert all(f'value="{value}"' in page for value in ("accept", "reject", "keep"))
+    assert f"Rule 3: frozen 53 eval questions failed twice: {case_id}." in page
     assert page.count("Code checks failed: escalation_accuracy.") == 2
 
 

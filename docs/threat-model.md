@@ -301,7 +301,9 @@ Controls:
   snapshots change beyond the prompt edit, or `make check` fails, the verdict is "failed":
   [`test_snapshot_change_outside_edit_is_failed_retest`](../prompt_loop/tests/test_retest.py),
   [`test_failed_gate_records_failed_and_skips_after_models`](../prompt_loop/tests/test_retest.py).
-- **Three rules.** Page 3 offers accept only after the verdict "passed", which needs all three:
+- **Three rules.** The verdict "passed" needs all three. After any other verdict from the rules, an
+  accept needs a confirmed warning and a written reason. The history file marks it as against the
+  verdict:
   1. More than half of the target questions that failed without the prompt edit pass with it. A
      target question passes when at least 2 of its 3 answers pass.
   2. No held-out question starts failing.
@@ -313,7 +315,9 @@ Controls:
   [`test_rule_one_requires_more_than_half_fixed`](../prompt_loop/tests/test_retest.py),
   [`test_rule_two_stops_a_new_held_out_failure`](../prompt_loop/tests/test_retest.py),
   [`test_rule_results_reject_two_comparison_failures`](../prompt_loop/tests/test_retest.py),
-  [`test_verdict_offers_only_its_choices`](../prompt_loop/tests/test_result.py).
+  [`test_verdict_offers_only_its_choices`](../prompt_loop/tests/test_result.py),
+  [`test_accept_against_verdict_refuses_missing_reason_or_confirmation`](../prompt_loop/tests/test_result.py).
+  [ADR-0051](adr/0051-the-person-decides-on-page-3-against-the-verdict.md) explains why.
 - **Fixed answer keys for rule 3.** A test fails when `golden_53.jsonl` changes, so changing an
   answer key needs a new file. A retest reuses a saved run only when every answer names that
   file's SHA-256, a fingerprint of its bytes:
@@ -328,6 +332,9 @@ What stays open:
 - A chunk with instructions can steer the proposer model toward a prompt edit that reads well
   but makes answers worse. The edit checks limit which text it changes, not what it says. It can
   pass its retest; only the person on page 3 stops it.
+- The person can accept a prompt edit that the rules failed. The warning names what it broke. The
+  history file marks the accept as against the verdict, and keeps the reason. So a later reader
+  can find it, and `make loop-revert` can undo it.
 - Rule 3 scores every handoff against the answer keys in `golden_53.jsonl`. A person rechecked
   only the handoff answer keys that disagreed with an earlier judgment. So a wrong answer key among
   the others can still hide a dropped handoff
@@ -512,10 +519,14 @@ below in [`test_review.py`](../prompt_loop/tests/test_review.py) and
     Tests: `test_page_two_refusals_write_nothing`,
     `test_changed_proposals_refuse_even_with_new_hash`,
     `test_page_two_locks_after_applied_and_unlocks_after_deferred`.
-  - Page 3: accept is offered only after the verdict "passed", "Keep it for a later run" only
-    when there is no verdict, and reject always. The reason has at most 2,000 characters, and the
-    retest's row must still be the newest for its prompt edit. Tests:
+  - Page 3: after a failed `make check` or snapshot check, it offers only reject. After "passed",
+    it offers accept or reject. After failed rules or no verdict, it offers all three choices. Then
+    an accept needs the confirmed warning and a non-blank reason. The server checks both, and the
+    history check refuses an accept against the verdict without a reason. The reason has at most
+    2,000 characters, and the retest's row must still be the newest for its prompt edit. Tests:
     `test_verdict_offers_only_its_choices`,
+    `test_accept_against_verdict_refuses_missing_reason_or_confirmation`,
+    `test_accepted_against_verdict_checks_field_and_reason`,
     `test_reason_refusals_write_nothing`, `test_changed_summary_cannot_authorize_choice`.
 - **What a choice changes:** only reject and "Keep it for a later run", on page 3, change a file
   besides the history file. Despite its label, "Keep it for a later run" puts the old prompt text

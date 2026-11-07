@@ -31,11 +31,13 @@ logger = logging.getLogger(__name__)
 def choices(summary: history.Row) -> dict[str, str]:
     """Return the choices this verdict allows, with their labels.
 
-    Accept needs the verdict "passed". Keep for a later run needs no verdict. Reject is always offered.
+    A failed make check or snapshot check allows only reject. A passed verdict allows accept or
+    reject. Otherwise the person can also keep the prompt edit for a later run.
     """
-    offered = {"accept": "Accept the prompt edit"} if summary["verdict"] == "passed" else {}
+    stopped = summary["verdict"] == "failed" and summary.get("cause") in {"make check", "snapshot check"}
+    offered = {} if stopped else {"accept": "Accept the prompt edit"}
     offered["reject"] = "Reject the prompt edit"
-    if summary["verdict"] is None:
+    if not stopped and summary["verdict"] != "passed":
         offered["keep"] = "Keep it for a later run"
     return offered
 
@@ -104,11 +106,15 @@ def _money(value: float | str) -> str:
     return f"${value:.6f}".rstrip("0").rstrip(".")
 
 
+def _total_cost(summary: history.Row) -> str:
+    cost = summary["cost"]
+    return ("Cost of this retest: unknown, because a model didn't report its token counts."
+            if cost["total"] == "unknown" else f'Cost of this retest: {_money(cost["total"])}.')
+
+
 def _cost_lines(summary: history.Row) -> str:
     cost = summary["cost"]
-    total = ("Cost of this retest: unknown, because a model didn't report its token counts."
-             if cost["total"] == "unknown" else f'Cost of this retest: {_money(cost["total"])}.')
-    lines = [total]
+    lines = [_total_cost(summary)]
     for key, label in (("before_answers", "Answers without the prompt edit"), ("before_judge", "Judge model grading, without the prompt edit"),
                        ("comparison_before", "The frozen 53 eval questions without the prompt edit"), ("after_answers", "Answers with the prompt edit"),
                        ("after_judge", "Judge model grading, with the prompt edit"), ("comparison_after", "The frozen 53 eval questions with the prompt edit"),
@@ -118,6 +124,64 @@ def _cost_lines(summary: history.Row) -> str:
     return "<h2>Cost</h2>" + "".join(f"<p>{escape(line)}</p>" for line in lines)
 
 
+def _cutoff_lines(summary: history.Row) -> str:
+    parts = ['<p>When the answer model reaches its reply limit, DeployDesk asks once more with a larger limit. '
+             "If that reply is also cut off, DeployDesk's code hands off the question. The three rules do not read these counts.</p>"]
+    for label, before_key, after_key in (("Target questions and held-out questions", "before", "after"),
+                                         ("The frozen 53 eval questions", "comparison_before", "comparison_after")):
+        before = summary["cutoffs"][before_key]
+        after = {"first": "not measured", "twice": "not measured"} if summary.get("cause") else summary["cutoffs"][after_key]
+        parts.append(f'<h3>{label}: cut-off replies</h3><p>Answers whose first reply was cut off, without the prompt edit: {before["first"]}. With the prompt edit: {after["first"]}.</p>'
+                     f'<p>Answers cut off twice, without the prompt edit: {before["twice"]}. With the prompt edit: {after["twice"]}.</p>')
+    return "".join(parts)
+
+
+def _summary_lines(summary: history.Row) -> str:
+    stopped = bool(summary.get("cause"))
+    parts = ['<section id="retest-summary"><h2>Retest summary</h2>', f'<p>{escape(_verdict(summary))}</p>']
+    for number in ("1", "2", "3"):
+        held = summary["rules"].get(number)
+        parts.append(f'<p>Rule {number} held: {"not measured" if stopped or held is None else "yes" if held else "no"}.</p>')
+    fixed = [key for key, value in summary["targets"].items() if value["status"] == "fixed"]
+    not_reproduced = [key for key, value in summary["targets"].items() if value["status"].startswith("not reproduced")]
+    changed = summary["comparison"]["changed"]
+    # why: A first failure that passes its retry does not break rule 3.
+    retry_labels = {True: "passed its retry", False: "failed its retry", None: "no retry"}
+    started_failing = [f"{key} ({retry_labels[value.get('retry')]})"
+                      for key, value in changed.items() if value["before"] and not value["after"]]
+    started_passing = [key for key, value in changed.items() if not value["before"] and value["after"]]
+    fixed_line = ("Target questions fixed: not measured." if stopped else
+                  f'Target questions fixed: {summary["fixed"]} of {summary["reproduced"]}. Questions: {", ".join(fixed) or "none"}.')
+    parts.append(f'<p>{escape(fixed_line)}</p>')
+    for label, ids in (("Target questions not reproduced", not_reproduced),
+                       ("Held-out questions that started failing", summary.get("started_failing", [])),
+                       ("Frozen 53 eval questions that started failing", started_failing),
+                       ("Frozen 53 eval questions that started passing", started_passing)):
+        text = "not measured" if stopped else ", ".join(ids) or "none"
+        parts.append(f'<p>{label}: {escape(text)}.</p>')
+    parts.extend((_cutoff_lines(summary), f'<p>{escape(_total_cost(summary))}</p>', '</section>'))
+    return "".join(parts)
+
+
+def _warning_lines(summary: history.Row) -> list[str]:
+    lines = []
+    if summary["verdict"] is None:
+        lines.append("The judge model couldn't grade these answers: " + ", ".join(summary["ungraded"]) + "."
+                     if summary.get("ungraded") else "No target question reproduced its failure.")
+    for number, held in summary["rules"].items():
+        if held:
+            continue
+        if number == "1":
+            ids = [key for key, value in summary["targets"].items() if value["status"] == "not fixed"]
+            lines.append("Rule 1: more than half the reproduced target questions must be fixed. "
+                         "Target questions not fixed: " + (", ".join(ids) or "none") + ".")
+        elif number == "2":
+            lines.append("Rule 2: a held-out question started failing: " + ", ".join(summary["started_failing"]) + ".")
+        elif number == "3":
+            lines.append("Rule 3: frozen 53 eval questions failed twice: " + ", ".join(summary["failed_twice"]) + ".")
+    return lines
+
+
 def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], folder: Path,
           digest: str, token: str) -> str:
     change_id = edit["change_id"]
@@ -125,7 +189,7 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
     waiting = newest["kind"] == "retested"
     parts = [review_server.start_page(f"Retest of {change_id}", f"/{token}/", f'data-summary-sha256="{digest}"',
                                      False, script="result.js", navigation=False),
-             f'<p>{escape(_verdict(summary))}</p>']
+             _summary_lines(summary)]
     for title, key in (("Old text", "old_text"), ("New text", "new_text")):
         parts.append(f"<h2>{title}</h2><pre>{escape(edit[key])}</pre>")
     if not summary.get("cause"):
@@ -150,17 +214,11 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
                  f'<p>Run without the prompt edit: {escape(comparison["before_run"])}. Reused: {"yes" if comparison["reused"] else "no"}.</p>')
     for case_id, count in comparison["changed"].items():
         line = f'Passed without the prompt edit: {"yes" if count["before"] else "no"}. Passed with the prompt edit: {"yes" if count["after"] else "no"}.'
-        if count["retry"] is not None:
+        if count.get("retry") is not None:
             line += f' Passed when answered once more: {"yes" if count["retry"] else "no"}.'
         parts.append(f'<article><h3>{escape(case_id)}</h3><p>{line}</p>')
         parts.extend(_evidence(folder, side, case_id, comparison=True) for side in ("before", "after", "retry"))
         parts.append('</article>')
-    for label, before_key, after_key in (("Target questions and held-out questions", "before", "after"),
-                                         ("The frozen 53 eval questions", "comparison_before", "comparison_after")):
-        before = summary["cutoffs"][before_key]
-        after = {"first": "not measured", "twice": "not measured"} if summary.get("cause") else summary["cutoffs"][after_key]
-        parts.append(f'<h3>{label}: cut-off replies</h3><p>Answers whose first reply was cut off, without the prompt edit: {before["first"]}. With the prompt edit: {after["first"]}.</p>'
-                     f'<p>Answers cut off twice, without the prompt edit: {before["twice"]}. With the prompt edit: {after["twice"]}.</p>')
     if summary.get("cause") == "make check":
         output_path = folder / "make-check.txt"
         if output_path.exists():
@@ -171,7 +229,15 @@ def _page(summary: history.Row, edit: history.Row, rows: list[history.Row], fold
         parts.append('<fieldset><legend>Decide on this prompt edit</legend>')
         for value, label in choices(summary).items():
             parts.append(f'<label><input type="radio" name="decision" value="{value}">{label}</label>')
-        parts.append(f'</fieldset><label>Reason (optional). The proposer model reads a reject reason the next time it writes a prompt edit for these target questions. Don\'t quote a held-out question.<textarea maxlength="{MAX_REASON_CHARS}"></textarea></label>'
+        parts.append('</fieldset>')
+        against_verdict = summary["verdict"] != "passed" and "accept" in choices(summary)
+        if against_verdict:
+            parts.append('<section id="against-verdict-warning" hidden><h2>Accept against the verdict?</h2>')
+            parts.extend(f'<p>{escape(line)}</p>' for line in _warning_lines(summary))
+            parts.append('<p>Reject is suggested. To accept against the verdict, confirm this warning and write a reason.</p>'
+                         '<label><input type="checkbox" id="confirm-against-verdict">I confirm the warning and want to accept against the verdict.</label></section>')
+        reason_label = "Reason (required when accepting against the verdict)." if against_verdict else "Reason (optional)."
+        parts.append(f'<label>{reason_label} The proposer model reads a reject reason the next time it writes a prompt edit for these target questions. Don\'t quote a held-out question.<textarea maxlength="{MAX_REASON_CHARS}"></textarea></label>'
                      '<button id="save" type="button">Save decision</button><p id="status" role="status"></p><pre id="commands"></pre>')
     else:
         parts.append('<p>A decision is already saved for this retest.</p>')
@@ -198,7 +264,8 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
 
     The route saves a decision only while that row is still the change's newest row, and the
     summary file's SHA-256 is unchanged. The choice must be one the verdict allows, and the reason
-    must be text of at most 2,000 characters. It holds the history lock while it restores files and
+    must be text of at most 2,000 characters. Accepting against the verdict also needs a confirmed
+    warning and a non-blank reason. It holds the history lock while it restores files and
     adds the row. If restoring fails, the history file, the prompt file and the snapshots get their
     earlier bytes back.
     """
@@ -238,6 +305,12 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
             reason = payload.get("reason")
             if not isinstance(reason, str) or len(reason) > MAX_REASON_CHARS:
                 return JSONResponse({"error": "Keep the reason to 2,000 characters or fewer."}, status_code=400)
+            against_verdict = value == "accept" and summary["verdict"] != "passed"
+            if against_verdict:
+                if payload.get("confirm_against_verdict") is not True:
+                    return JSONResponse({"error": "Confirm the warning to accept against the verdict."}, status_code=400)
+                if not reason.strip():
+                    return JSONResponse({"error": "Write a reason to accept against the verdict."}, status_code=400)
             if value == "accept":
                 try:
                     history.check_replay(history_path, root / "src/deploydesk/prompts")
@@ -246,13 +319,16 @@ def create_app(row: history.Row, *, history_path: Path, root: Path, token: str) 
                     return JSONResponse({"error": f"The prompt file no longer matches the history, so nothing was saved: {exc}"}, status_code=400)
             try:
                 if value == "accept":
-                    history.append_row("accepted", history_path=history_path, change_id=row["change_id"], reason=reason)
+                    history.append_row("accepted", history_path=history_path, change_id=row["change_id"],
+                                       reason=reason, against_verdict=against_verdict)
                 else:
                     _restore(row["change_id"], "rejected" if value == "reject" else "deferred", reason,
                              history_path=history_path, root=root, file=edit["file"])
             except (OSError, history.HistoryError, subprocess.CalledProcessError) as exc:
                 logger.exception("loop_result_not_saved", extra={"change_id": row["change_id"]})
-                return JSONResponse({"error": f"The prompt file couldn't be restored, so nothing was saved: {exc}"}, status_code=400)
+                message = (f"The accept couldn't be saved: {exc}" if value == "accept" else
+                           f"The prompt file couldn't be restored, so nothing was saved: {exc}")
+                return JSONResponse({"error": message}, status_code=400)
             app.state.saved_choices += 1
             app.state.commands = commit_commands(row["change_id"], edit["file"], value)
         return JSONResponse({"saved": True, "commands": app.state.commands})

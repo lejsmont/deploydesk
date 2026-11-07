@@ -63,6 +63,136 @@ def _choose(client: TestClient, **values):
     return client.post("/token/choice", json=payload)
 
 
+def _t13_summary(files: SimpleNamespace) -> None:
+    """Save a retest that fixed its target and a frozen question, but broke a held-out question."""
+    files.summary.update(verdict="failed", rules={"1": True, "2": False, "3": True},
+                         targets={"fresh_14": {"before": 0, "after": 3, "status": "fixed"}},
+                         held_out={"fresh_07": {"before": 3, "after": 1, "status": "started failing"}},
+                         fixed=1, reproduced=1, started_failing=["fresh_07"], failed_twice=[],
+                         cost={"total": 0.875})
+    files.summary["comparison"]["changed"] = {"ans_plan_features": {"before": False, "after": True, "retry": None}}
+    files.summary["cutoffs"] = dict(zip(("before", "after", "comparison_before", "comparison_after"),
+                                        ({"first": 2, "twice": 1}, {"first": 3, "twice": 0},
+                                         {"first": 4, "twice": 2}, {"first": 1, "twice": 1}), strict=True))
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+
+
+@pytest.mark.parametrize(("reason", "confirmation", "message"), [
+    ("", True, "Write a reason to accept against the verdict."),
+    (" \n ", True, "Write a reason to accept against the verdict."),
+    ("The fixes outweigh the failure.", None, "Confirm the warning to accept against the verdict."),
+    ("The fixes outweigh the failure.", "true", "Confirm the warning to accept against the verdict."),
+])
+@pytest.mark.parametrize("verdict", ["failed", None])
+def test_accept_against_verdict_refuses_missing_reason_or_confirmation(result_files, reason, confirmation, message, verdict) -> None:
+    """Neither a blank reason nor a missing confirmation can save a decision or change prompt bytes."""
+    files = result_files
+    _t13_summary(files)
+    files.summary["verdict"] = verdict
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+    previous = files.history.read_bytes(), (files.prompts / files.edit["file"]).read_bytes(), files.snapshots.read_bytes()
+    response = _choose(_client(files), value="accept", reason=reason, confirm_against_verdict=confirmation)
+    assert response.status_code == 400
+    assert response.json() == {"error": message}
+    assert (files.history.read_bytes(), (files.prompts / files.edit["file"]).read_bytes(), files.snapshots.read_bytes()) == previous
+    files.recorder.assert_not_called()
+
+
+@pytest.mark.parametrize("verdict", ["failed", None])
+def test_accept_against_verdict_records_confirmation_and_reason(result_files, verdict) -> None:
+    """A confirmed accept keeps the prompt edit and records why the person chose it."""
+    files = result_files
+    _t13_summary(files)
+    files.summary["verdict"] = verdict
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+    assert _choose(_client(files), value="accept", reason="The fixes outweigh the failure.",
+                   confirm_against_verdict=True).status_code == 200
+    saved = history.check_chain(files.history)[-1]
+    assert saved["kind"] == "accepted"
+    assert saved["against_verdict"] is True
+    assert saved["reason"] == "The fixes outweigh the failure."
+    assert history.check_replay(files.history, files.prompts)
+    assert files.snapshots.read_text() == "after snapshots"
+    files.recorder.assert_not_called()
+
+
+def test_browser_summary_warns_and_requires_confirmation_and_reason(result_files) -> None:
+    """Chrome shows the tradeoff before accepting, and requires both the reason and the confirmation."""
+    import subprocess
+
+    from prompt_loop.tests.test_review import _live
+
+    files = result_files
+    _t13_summary(files)
+    app = result.create_app(files.row, history_path=files.history, root=files.root, token="token")
+    with _live(app) as base:
+        completed = subprocess.run(["node", str(Path(__file__).with_name("prompt_result_browser.mjs")),
+                                    base + "/token/", "against-verdict"],
+                                   capture_output=True, text=True, check=False, timeout=60)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    saved = history.check_chain(files.history)[-1]
+    assert saved["against_verdict"] is True
+    assert saved["reason"] == "The fixes outweigh the failure."
+
+
+def test_summary_lists_questions_and_warning_names_every_failed_rule(result_files) -> None:
+    """The summary distinguishes new failures from failed retries, and the warning names each failed rule's questions."""
+    from html import unescape
+
+    files = result_files
+    _t13_summary(files)
+    files.summary.update(rules={"1": False, "2": False, "3": False}, fixed=0, failed_twice=["frozen_bad"])
+    files.summary["targets"] = {"target_bad": {"before": 0, "after": 0, "status": "not fixed"},
+                                "target_unreproduced": {"before": 3, "after": 3, "status": "not reproduced: it passed without the prompt edit"}}
+    files.summary["comparison"]["changed"].update({"frozen_bad": {"before": True, "after": False, "retry": False},
+                                                  "frozen_retry_pass": {"before": True, "after": False, "retry": True}})
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+    page = unescape(_client(files).get("/token/").text)
+    assert "Target questions fixed: 0 of 1. Questions: none." in page
+    assert "Target questions not reproduced: target_unreproduced." in page
+    assert "Frozen 53 eval questions that started failing: frozen_bad (failed its retry), frozen_retry_pass (passed its retry)." in page
+    for line in (
+        "Rule 1: more than half the reproduced target questions must be fixed. Target questions not fixed: target_bad.",
+        "Rule 2: a held-out question started failing: fresh_07.",
+        "Rule 3: frozen 53 eval questions failed twice: frozen_bad.",
+    ):
+        assert line in page
+
+
+@pytest.mark.parametrize("missing_retry", [False, True])
+def test_summary_marks_each_frozen_question_retry(result_files, missing_retry) -> None:
+    """A first failure shows its retry result, including a retry that was never saved."""
+    files = result_files
+    files.summary["comparison"]["changed"] = {
+        "ans_x": {"before": True, "after": False, "retry": True},
+        "ans_y": {"before": True, "after": False, "retry": False},
+        "ans_z": {"before": True, "after": False, "retry": None},
+        "ans_missing": {"before": True, "after": False, "retry": None},
+    }
+    if missing_retry:
+        del files.summary["comparison"]["changed"]["ans_missing"]["retry"]
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+    page = _client(files).get("/token/").text
+    assert (
+        "Frozen 53 eval questions that started failing: ans_x (passed its retry), "
+        "ans_y (failed its retry), ans_z (no retry), ans_missing (no retry)."
+    ) in page
+
+
+@pytest.mark.parametrize("ungraded", [[], ["before: target, answer 1"]])
+def test_no_verdict_warning_explains_missing_result(result_files, ungraded) -> None:
+    """The warning explains either the unreproduced failure or the judge model's missing grade."""
+    from html import unescape
+
+    files = result_files
+    files.summary.update(verdict=None, ungraded=ungraded)
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+    page = unescape(_client(files).get("/token/").text)
+    warning = page.split('id="against-verdict-warning"', 1)[1]
+    assert ("The judge model couldn't grade these answers: before: target, answer 1." if ungraded
+            else "No target question reproduced its failure.") in warning
+
+
 def test_result_starts_blank_and_escapes_old_and_new_text(result_files) -> None:
     """The first load displays escaped evidence without selecting a choice."""
     page = _client(result_files).get("/token/").text
@@ -90,17 +220,25 @@ def test_page_explains_the_three_question_groups(result_files) -> None:
     ) in page
 
 
-@pytest.mark.parametrize(("verdict", "choices"), [("passed", {"accept", "reject"}),
-                                                  ("failed", {"reject"}), (None, {"reject", "keep"})])
-def test_verdict_offers_only_its_choices(result_files, verdict, choices) -> None:
+@pytest.mark.parametrize(("verdict", "cause", "choices"), [
+    ("passed", None, {"accept", "reject"}),
+    ("failed", None, {"accept", "reject", "keep"}),
+    (None, None, {"accept", "reject", "keep"}),
+    ("failed", "make check", {"reject"}),
+    ("failed", "snapshot check", {"reject"}),
+])
+def test_verdict_offers_only_its_choices(result_files, verdict, cause, choices) -> None:
     """Each verdict limits choices in both the HTML and server."""
     import re
     files = result_files
     files.summary["verdict"] = verdict
+    if cause:
+        files.summary["cause"] = cause
     if verdict == "failed":
         files.summary["rules"]["1"] = False
     (files.folder / "summary.json").write_text(json.dumps(files.summary))
     client = _client(files)
+    assert set(result.choices(files.summary)) == choices
     page = client.get("/token/").text
     assert set(re.findall(r'type="radio"[^>]*value="(\w+)"', page)) == choices
     for value in {"accept", "reject", "keep"} - choices:
@@ -146,6 +284,21 @@ def test_failed_restore_saves_nothing(result_files, monkeypatch, value) -> None:
     response = _choose(client, value=value)
     assert response.json() == {"error": "The prompt file couldn't be restored, so nothing was saved: disk full"}
     assert (files.history.read_bytes(), (files.prompts / files.edit["file"]).read_bytes(), files.snapshots.read_bytes()) == previous
+
+
+def test_accept_history_write_failure_names_accept_and_writes_nothing(result_files, monkeypatch) -> None:
+    """A failed accept names the save failure without claiming that a prompt file was restored."""
+    files = result_files
+    client = _client(files)
+    previous = files.history.read_bytes(), (files.prompts / files.edit["file"]).read_bytes(), files.snapshots.read_bytes()
+    monkeypatch.setattr(history, "append_row", Mock(side_effect=OSError("disk full")))
+    response = _choose(client, value="accept")
+    assert response.status_code == 400
+    assert response.json() == {"error": "The accept couldn't be saved: disk full"}
+    assert (files.history.read_bytes(), (files.prompts / files.edit["file"]).read_bytes(), files.snapshots.read_bytes()) == previous
+    assert client.app.state.saved_choices == 0
+    assert client.app.state.commands == ""
+    files.recorder.assert_not_called()
 
 
 def test_page_escapes_each_question_answer_and_judge_reason(result_files) -> None:

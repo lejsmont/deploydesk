@@ -1,7 +1,18 @@
-/* Save only a person's explicit choice, and keep the optional reason beside it. */
+/* Save only a person's explicit choice, with confirmation when accepting against the verdict. */
 "use strict";
 const button = document.getElementById("save");
 if (button) {
+  const warning = document.getElementById("against-verdict-warning");
+  const confirmation = document.getElementById("confirm-against-verdict");
+  if (warning) {
+    document.querySelectorAll('input[name="decision"]').forEach(input => {
+      input.addEventListener("change", () => {
+        warning.hidden = input.value !== "accept";
+        // why: A new choice needs a fresh confirmation, so a previous click cannot authorize it.
+        confirmation.checked = false;
+      });
+    });
+  }
   button.addEventListener("click", async () => {
     const selected = document.querySelector('input[name="decision"]:checked');
     const status = document.getElementById("status");
@@ -17,6 +28,7 @@ if (button) {
         body: JSON.stringify({
           value: selected.value,
           reason: document.querySelector("textarea").value,
+          confirm_against_verdict: confirmation?.checked === true,
           summary_sha256: document.body.dataset.summarySha256
         })
       });

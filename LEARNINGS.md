@@ -3157,3 +3157,21 @@ label worksheet in `evals/results/`. The tests now write only to a temporary fol
 
 Lesson: a block meant for pasting must run correctly when pasted whole. A command needed only
 sometimes goes in a block of its own, after the sentence that says when.
+
+## 2026-11-07 — Let the person accept a prompt edit against the retest's verdict
+
+In the proof run, the retest failed `change-0002` under rule 2: held-out `fresh_07` started
+failing. The same prompt edit fixed its target question and a frozen 53 eval question. Page 3
+offered only reject, so the person couldn't weigh two fixes against one break.
+
+Page 3 now sums up the retest at the top. After failed rules or no verdict, the person may accept
+too. The page first names each rule that failed and its questions, and suggests reject. The accept
+then needs a ticked confirmation and a written reason, and the `accepted` row records
+`against_verdict: true`. The server works out "against the verdict" from the saved summary, never
+from the page. After a failed `make check` or snapshot check, page 3 still offers only reject,
+because the loop can't fix the repository's own tests. ADR-0051 records the decision.
+
+Review found two smaller things. The summary listed a frozen 53 eval question that failed once and
+passed its retry as "started failing", beside "Rule 3 held: yes". It now marks how each retry
+went. And when saving an accept failed, the message blamed restoring the prompt file, though an
+accept restores nothing.

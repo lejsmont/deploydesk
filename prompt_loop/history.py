@@ -110,6 +110,12 @@ def _validate_row(row: Row, number: int) -> None:
             raise HistoryError(f"Fix row {number}: {key} must be text.")
     if kind in {"accepted", "rejected", "deferred"} and "reason" in row and not isinstance(row["reason"], str):
         raise HistoryError(f"Fix row {number}: reason must be text.")
+    if kind == "accepted" and "against_verdict" in row:
+        # why: Older accepted rows lack this field and must still pass the check and replay.
+        if type(row["against_verdict"]) is not bool:
+            raise HistoryError(f"Fix row {number}: against_verdict must be true or false.")
+        if row["against_verdict"] and not row.get("reason", "").strip():
+            raise HistoryError(f"Fix row {number}: a non-blank reason is required when against_verdict is true.")
     if kind == "retested":
         for key in ("base_commit", "folder", "answer_provider", "answer_model", "judge_provider",
                     "judge_model", "prompt_version_before", "prompt_version_after", "judge_prompt_version"):

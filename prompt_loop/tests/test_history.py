@@ -214,6 +214,35 @@ def _rewrite_rows(path: Path, rows: list[dict]) -> None:
 
 
 @pytest.mark.parametrize("fields, message", [
+    ({"against_verdict": True, "reason": " \n "}, "a non-blank reason is required when against_verdict is true"),
+    ({"against_verdict": True}, "a non-blank reason is required when against_verdict is true"),
+    ({"against_verdict": "true", "reason": "We accept."}, "against_verdict must be true or false"),
+    ({"against_verdict": 1, "reason": "We accept."}, "against_verdict must be true or false"),
+])
+def test_accepted_against_verdict_checks_field_and_reason(copies, fields, message) -> None:
+    """Checking saved history refuses an invalid accept against the verdict, even with correct hashes."""
+    path, prompts, _ = copies
+    applied = _apply(path, prompts)
+    history.append_row("accepted", history_path=path, change_id=applied["change_id"])
+    rows = history.check_chain(path)
+    rows[-1].update(fields)
+    _rewrite_rows(path, rows)
+    with pytest.raises(history.HistoryError, match=message):
+        history.check_chain(path)
+
+
+@pytest.mark.parametrize("fields", [{}, {"against_verdict": False},
+                                    {"against_verdict": True, "reason": "The fixes outweigh the failure."}])
+def test_accepted_old_and_new_rows_replay(copies, fields) -> None:
+    """Older accepted rows and valid new accepted rows preserve the applied prompt edit."""
+    path, prompts, _ = copies
+    applied = _apply(path, prompts)
+    history.append_row("accepted", history_path=path, change_id=applied["change_id"], **fields)
+    assert history.check_chain(path)[-1]["kind"] == "accepted"
+    assert history.check_replay(path, prompts)
+
+
+@pytest.mark.parametrize("fields, message", [
     ({"kind": "unknown"}, "kind"),
     ({"text": None}, "text"),
     ({"file": "../judge.txt"}, "FILE"),

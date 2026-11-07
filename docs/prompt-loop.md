@@ -1346,9 +1346,9 @@ failed.
 
 ### Keep or reject the prompt edit
 
-The retest's rules give a verdict, but a person decides what happens to the prompt edit.
-`make loop-result` opens page 3 for the retest waiting for your decision. It shows what the prompt
-edit changed, and you accept it, reject it, or keep it for a later run. Accept keeps the prompt
+The retest's rules give a verdict, but you decide what happens to the prompt edit, even against
+the verdict. `make loop-result` opens page 3 for the retest waiting for your decision. It shows
+what the prompt edit changed, and you accept it, reject it, or keep it for a later run. Accept keeps the prompt
 edit in the prompt file. "Keep it for a later run" puts the old text back until a later retest.
 The command calls no model and costs nothing.
 
@@ -1360,7 +1360,11 @@ make loop-result
 - **What it prints:** a line starting with `Review page:`, then `Stop the server with Ctrl+C.` It
   opens that address in your browser. The address works like page 1's, with a new token each time.
 - **On the page:**
-  - the verdict, and the prompt edit's old and new text;
+  - **a summary at the top:** the verdict, and whether each of the three rules held. It lists the
+    target questions fixed and those not reproduced, and the held-out questions that started
+    failing. It lists the frozen 53 eval questions that started failing, each marked with how its
+    retry went, and those that started passing. Then come the cut-off replies and the total cost;
+  - the prompt edit's old and new text;
   - each rule, with its count, such as how many target questions the prompt edit fixed;
   - under the headings **Target questions**, **Held-out questions** and
     **The frozen 53 eval questions**, a line that says what those questions are for. It also says
@@ -1382,12 +1386,23 @@ make loop-result
   - the cost of each part, and the total.
 - **The choices:** the verdict, under the page's heading, decides which ones the page offers.
   - After `Verdict: passed.`: accept or reject.
-  - After `Verdict: failed.`: reject only.
-  - After `No verdict.`: reject, or keep it for a later run.
+  - After `Verdict: failed.` because `make check` or the snapshot check failed: reject only. The
+    prompt edit breaks the repository's own checks, and the loop may change only prompt files.
+  - After `Verdict: failed.` from the rules, or after `No verdict.`: accept, reject, or keep it for
+    a later run. Accept is then a decision against the verdict, as below.
 
-  Pick one, add a reason if you like, and press **Save decision**. A decision is final.
-- **The reason:** optional, at most 2,000 characters. The proposer model reads a reject reason the
-  next time it writes a prompt edit for these target questions. So don't quote a held-out question
+  Pick one, add a reason, and press **Save decision**. A decision is final.
+- **Accepting against the verdict:** when you pick accept, the page shows a warning. It names each
+  rule that failed and the questions behind it, and suggests reject. To accept anyway, tick
+  `I confirm the warning and want to accept against the verdict.`, and write a reason. The
+  `accepted` row then holds `against_verdict: true`, with your reason.
+  - Do this only after reading the answers the prompt edit broke. A prompt edit can fix more
+    questions than it breaks, but one broken handoff can matter more than several fixed ones.
+  - [ADR-0051](adr/0051-the-person-decides-on-page-3-against-the-verdict.md) explains why, with a
+    prompt edit that fixed two questions but broke a handoff.
+- **The reason:** at most 2,000 characters. It is optional, except when you accept against the
+  verdict. The proposer model reads a reject reason the next time it writes a prompt edit for
+  these target questions. So don't quote a held-out question
   in it. If the proposer model saw one, the retest would stop showing whether the prompt edit
   works on questions it never saw.
 - **What each choice does:**
@@ -1415,8 +1430,11 @@ make loop-result
   - `The retest's files changed after this page opened. Run make loop-result again.`
   - `Choose one of the choices this page offers.`
   - `Keep the reason to 2,000 characters or fewer.`
-  - A line starting with `The prompt file couldn't be restored`: every file is as it was before you
-    pressed the button. The terminal shows the error.
+  - `Confirm the warning to accept against the verdict.`: tick the box under the warning.
+  - `Write a reason to accept against the verdict.`: write why you accept it anyway.
+  - A line starting with `The prompt file couldn't be restored`, after a reject or a keep: every
+    file is back as it was. The terminal shows the error.
+  - A line starting with `The accept couldn't be saved`: the same, after an accept.
   - A line starting with `The prompt file no longer matches the history`: someone changed the
     prompt file after the retest. Undo that change, so the file holds the prompt edit as retested,
     then accept again.
