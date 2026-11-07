@@ -1,7 +1,0 @@
-{
-  "sources": [
-    {"report": "evals/reports/2026-10-15-question-categories.md", "column": "defect in any reading"},
-    {"report": "evals/reports/2026-10-21-sonnet-5-5-judge-check.md", "column": "judge failure in any run"}
-  ],
-  "ids": ["fresh_01", "fresh_02", "fresh_04", "fresh_05", "fresh_06", "fresh_12", "fresh_14"]
-}

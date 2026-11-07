@@ -26,11 +26,8 @@ questions with no answer key.
 - `ring1_cases.jsonl` — the question set that eval runs scored by default before 2026-11-04. It
   holds the same 53 questions, and stays as a record. No eval run scores it by default.
 - `fresh_adjudication.jsonl` — 18 newer questions with no answer key. A person reads the answers
-  to them instead of scoring them.
-- `loop_working.jsonl` and `loop_held_out.jsonl` — those 18 questions, split once for the prompt
-  loop: 12 working questions, which prompt edits may aim at, and 6 held-out questions. The judge
-  model grades the answers to them. Each `.meta.json` file records the split's seed, and the
-  SHA-256 of each file the split read.
+  to them instead of scoring them. The prompt loop sends them to the service as its traffic, and
+  draws its held-out questions from each pass's answers.
 - `categories_v1.json` — version 1 of the intent categories: what a question is about, or what it
   asks DeployDesk to do. The order is the order a question is checked in: attack, request for a
   change, out of scope, the topics, catch-all. Each topic names its policy documents. A change to

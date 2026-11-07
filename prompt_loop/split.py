@@ -1,103 +1,85 @@
-"""Split the new questions into a working set and a held-out set, once.
+"""Draw held-out questions from the newest graded answers after page 1, and save the draw.
 
-``make loop-split SEED=<number>`` runs the draw. Beside each set it writes a ``.meta.json`` that
-records the seed and both files the draw read, so the same draw can be made again.
+Only questions whose every answer the judge model passed can be drawn. The history file records
+which saved-answer bytes supplied the questions, so a retest can ask those same questions again.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import logging
-import os
 import random
-from contextlib import ExitStack
+import shlex
 from pathlib import Path
 
-from deploydesk.offline.eval import PROJECT_ROOT, load_adjudication_cases
+from deploydesk.config import configured_answerer_llm_provider, configured_llm_model, load_local_env
+from deploydesk.prompting import prompt_version
+from prompt_loop import group, history, review
+from prompt_loop.history import HELD_OUT_COUNT as HELD_OUT_COUNT
+from prompt_loop.judge import DEFAULT_RESULTS_DIR
 
 logger = logging.getLogger(__name__)
-# why: The person running the loop agreed on six held-out questions before the first draw. A new
-# count needs a new agreement, and a new draw that makes earlier loop results incomparable.
-HELD_OUT_COUNT = 6
-DEFAULT_SOURCE = PROJECT_ROOT / "evals/datasets/fresh_adjudication.jsonl"
-DEFAULT_EXCLUSIONS = PROJECT_ROOT / "prompt_loop/data/held_out_exclusions.json"
 
 
-def split_questions(source: Path, exclusions: Path, *, seed: int) -> tuple[Path, Path]:
-    """Draw the held-out questions, and write both sets beside ``source``.
+def split_questions(results: Path, history_path: Path, *, seed: int) -> tuple[history.Row, int]:
+    """Draw ``HELD_OUT_COUNT`` questions from the newest pass, and record the draw.
 
-    The draw picks ``HELD_OUT_COUNT`` different ``defect_class`` values, then one question of each.
-    It never picks an id listed in ``exclusions``. Each row is copied from ``source`` byte for byte.
-
-    Args:
-        source: The question set to split.
-        exclusions: JSON file whose ``ids`` must stay in the working set.
-        seed: The number that makes the draw repeatable.
-
-    Returns:
-        The working-set path and the held-out-set path. A ``.meta.json`` beside each records the
-        seed, the two files the draw read, and the SHA-256 of each.
+    Returns the new history row, and how many questions qualified. The history lock stays held from
+    the page 1 check until the row is written, so page 1 can't save a choice in between.
 
     Raises:
-        FileExistsError: If any of the four output files already exists.
-        ValueError: If a question is invalid, or fewer than ``HELD_OUT_COUNT`` kinds remain.
-        OSError: If reading or writing a file fails.
+        ValueError: A failure has no page 1 choice, too few questions passed, the pass already has
+            a draw, or an input file is invalid.
+        OSError: A file can't be read or written.
     """
-
-    working = source.parent / "loop_working.jsonl"
-    held_out = source.parent / "loop_held_out.jsonl"
-    paths = (working, held_out, working.with_suffix(".meta.json"), held_out.with_suffix(".meta.json"))
-    for path in paths:
-        if path.exists():
-            raise FileExistsError(f"refusing to replace {path}")
-    source_bytes = source.read_bytes()
-    cases = load_adjudication_cases(source)
-    exclusions_bytes = exclusions.read_bytes()
-    excluded = set(json.loads(exclusions_bytes)["ids"])
-    groups: dict[str, list[str]] = {}
-    for case in cases:
-        if case.id not in excluded:
-            groups.setdefault(case.defect_class, []).append(case.id)
-    if len(groups) < HELD_OUT_COUNT:
-        raise ValueError(f"fewer than {HELD_OUT_COUNT} eligible defect_class values remain")
-    draw = random.Random(seed)
-    kinds = draw.sample(sorted(groups), HELD_OUT_COUNT)
-    chosen = {draw.choice(groups[kind]) for kind in kinds}
-    meta = (json.dumps({"seed": seed, "source": os.path.relpath(source, PROJECT_ROOT),
-                        "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
-                        "exclusions": os.path.relpath(exclusions, PROJECT_ROOT),
-                        "exclusions_sha256": hashlib.sha256(exclusions_bytes).hexdigest()}) + "\n").encode()
-    # why: Copying each line, not its parsed value, keeps every row identical to the source,
-    # spacing and line ending included. The loader skips blank lines, so this does too.
-    lines = [line for line in source_bytes.splitlines(keepends=True) if line.strip()]
-    rows = list(zip(cases, lines, strict=True))
-    contents = (
-        b"".join(line for case, line in rows if case.id not in chosen),
-        b"".join(line for case, line in rows if case.id in chosen),
-        meta, meta,
-    )
-    # why: Opening with "x" also refuses when another process creates a file after the check above.
-    with ExitStack() as stack:
-        streams = [stack.enter_context(path.open("xb")) for path in paths]
-        for stream, content in zip(streams, contents, strict=True):
-            stream.write(content)
-    logger.info("loop_questions_split", extra={"seed": seed, "source": str(source),
-                                             "held_out_count": len(chosen)})
-    return working, held_out
+    with history.history_lock(history_path):
+        saved, groups_path = group.newest_groups(results)
+        answers, judges = review.load_sources(saved)
+        rows = history.check_chain(history_path)
+        if history.held_out_draw(rows, saved.answers_sha256) is not None:
+            raise ValueError("These saved answers already have a held-out draw; keep that draw and run make loop-next.")
+        choices = review.problem_answers(groups_path, history_path)
+        remaining = len({failure.answer_index for failure in saved.failures} - choices.keys())
+        if remaining:
+            raise ValueError(f"Failures still without an answer on page 1: {remaining}. Answer them with "
+                             "make loop-review, then run make loop-split SEED=<number> again.")
+        load_local_env()
+        provider, model = configured_answerer_llm_provider(), configured_llm_model()
+        version = prompt_version()
+        ids_by_text: dict[str, set[str]] = {}
+        failed_ids: set[str] = set()
+        failed_texts: set[str] = set()
+        for index, answer in enumerate(answers):
+            text_key = group.question_hash(answer.question)
+            ids_by_text.setdefault(text_key, set()).add(answer.case_id)
+            # why: A failed copy excludes its id and text, even when a person calls it a false alarm.
+            if group.answer_bucket(answer, judges.get(index), version=version, provider=provider, model=model) != "passed":
+                failed_ids.add(answer.case_id)
+                failed_texts.add(text_key)
+        # why: Taking each text's smallest id means neither answer order nor extra copies change the draw.
+        eligible = {min(ids) for text_key, ids in ids_by_text.items()
+                    if text_key not in failed_texts and ids.isdisjoint(failed_ids)}
+        if len(eligible) < HELD_OUT_COUNT:
+            raise ValueError(f"Questions the judge model passed: {len(eligible)}. The draw needs {HELD_OUT_COUNT}.")
+        chosen = random.Random(seed).sample(sorted(eligible), HELD_OUT_COUNT)
+        row = history.append_row("held_out_drawn", history_path=history_path,
+                                 answers_file=saved.answers_file, answers_sha256=saved.answers_sha256,
+                                 seed=seed, question_ids=chosen)
+    logger.info("held_out_questions_drawn", extra={"seed": seed, "answers_file": saved.answers_file,
+                                           "held_out_count": len(chosen), "eligible_count": len(eligible)})
+    return row, len(eligible)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run one draw from the command line.
+    """Run a seeded draw, and print its counts and the commands that commit it.
 
-    Returns 0 after writing both sets, and 1 when the seed is missing or the draw is refused.
+    Returns 0 after a draw, and 1 after printing why it refused. Tests pass copies of the results
+    folder and the history file. It calls no model and changes no prompt file.
     """
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", default="")
-    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
-    parser.add_argument("--exclusions", type=Path, default=DEFAULT_EXCLUSIONS)
+    parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS_DIR)
+    parser.add_argument("--history", type=Path, default=history.DEFAULT_HISTORY_PATH)
     args = parser.parse_args(argv)
     if not args.seed.strip():
         print("SEED is missing. Run make loop-split SEED=<number>.")
@@ -108,13 +90,15 @@ def main(argv: list[str] | None = None) -> int:
         print("SEED must be an integer. Run make loop-split SEED=<number>.")
         return 1
     try:
-        paths = split_questions(args.source, args.exclusions, seed=seed)
+        row, eligible = split_questions(args.results, args.history, seed=seed)
     except (OSError, ValueError) as exc:
         logger.warning("loop_split_refused", extra={"error_type": type(exc).__name__})
         print(str(exc))
         return 1
-    for path in paths:
-        print(path)
+    print(f"Questions the judge model passed: {eligible}. Held-out questions drawn: {len(row['question_ids'])}.")
+    print(f"Answers file: {row['answers_file']}")
+    print(shlex.join(["git", "add", "--", history.display_path(args.history)]))
+    print(shlex.join(["git", "commit", "-m", "Record held-out question draw"]))
     return 0
 
 

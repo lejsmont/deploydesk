@@ -1,4 +1,4 @@
-"""Check failure grouping, source matching, held-out privacy, and the free Make command."""
+"""Check failure grouping, source matching, and the free Make command."""
 
 from __future__ import annotations
 
@@ -25,14 +25,10 @@ FIXTURE = Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl"
 
 @pytest.fixture
 def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Prepare model-free current answers, matching judge rows, tags, and one held-out question."""
+    """Prepare model-free current answers, matching judge rows, and tags."""
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "test-answer")
     monkeypatch.setattr(group, "DEFAULT_RESULTS_DIR", tmp_path)
-    held = tmp_path / "held.jsonl"
-    held.write_text(json.dumps({"id": "secret-held", "question": "Secret held question?",
-                                "defect_class": "held"}) + "\n")
-    monkeypatch.setattr(group, "DEFAULT_HELD_OUT", held)
     monkeypatch.setattr(group, "question_tags", lambda: {"q0": "refunds"})
     saved = SavedAnswer.model_validate_json(FIXTURE.read_text())
     saved.case_id = "q0"
@@ -46,7 +42,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
                  reason="Missing handoff.", escalation_direction="missed",
                  retrieved_text_supports_answer="supported", tool_supports_answer="supported",
                  judge_provider="anthropic", judge_model="test-judge", judge_prompt_version="judge-version")
-    return SimpleNamespace(directory=tmp_path, held=held, answers=[saved], judges=[judge],
+    return SimpleNamespace(directory=tmp_path, answers=[saved], judges=[judge],
                            answers_path=tmp_path / "2026-10-23T010000Z-working-answers.jsonl",
                            judge_path=tmp_path / "2026-10-23T020000Z-judge.jsonl",
                            output=tmp_path / "2026-10-23T020000Z-groups.json")
@@ -110,23 +106,13 @@ def test_passed_code_handoff_is_passed_without_flag(runtime: SimpleNamespace) ->
     assert saved["counts"]["passed"] == 1 and not saved["flags"]
 
 
-@pytest.mark.parametrize("match", ["id", "text"])
-def test_held_out_never_reaches_file_or_summary(
-    runtime: SimpleNamespace, capsys: pytest.CaptureFixture[str], match: str,
-) -> None:
-    """Exclude held-out ids and log text that differs only in whitespace and case."""
-    answer = runtime.answers[0]
-    answer.case_id = "secret-held" if match == "id" else "log-secret-receiptless"
-    if match == "text":
-        answer.question = "  SECRET\n   held\tQUESTION?  "
-        answer.source = "log"
-    runtime.judges[0]["case_id"] = answer.case_id
+def test_passed_answers_never_reach_groups(runtime: SimpleNamespace) -> None:
+    """Only failures enter groups; passed questions may later supply the held-out draw."""
+    runtime.judges[0]["escalation_direction"] = "none"
     saved = _run(runtime)
-    assert saved["counts"]["held_out"] == 1
+    assert saved["counts"]["passed"] == 1
+    assert "held_out" not in saved["counts"]
     assert not saved["failures"] and not saved["flags"] and not saved["groups"]
-    assert answer.case_id not in runtime.output.read_text()
-    assert "secret held question" not in runtime.output.read_text().casefold()
-    assert answer.case_id not in capsys.readouterr().out
 
 
 def test_two_kinds_share_one_failure_and_topics_sort(runtime: SimpleNamespace) -> None:
@@ -209,25 +195,22 @@ def test_prompt_files_follow_trace_rules(
 def test_buckets_count_each_answer_once_in_priority_order(runtime: SimpleNamespace) -> None:
     """Earlier exclusions win even when an answer also meets later rules."""
     base_answer, base_judge = runtime.answers[0], runtime.judges[0]
-    runtime.answers = [base_answer.model_copy(deep=True) for _ in range(8)]
-    runtime.judges = [dict(base_judge) for _ in range(8)]
-    runtime.answers[0].case_id = "secret-held"
-    runtime.judges[0]["case_id"] = "secret-held"
+    runtime.answers = [base_answer.model_copy(deep=True) for _ in range(7)]
+    runtime.judges = [dict(base_judge) for _ in range(7)]
     runtime.answers[0].prompt_version = "old"
-    runtime.answers[1].prompt_version = "old"
+    runtime.answers[0].answer_model = "other"
     runtime.answers[1].answer_model = "other"
-    runtime.answers[2].answer_model = "other"
+    runtime.judges[1] = None
     runtime.judges[2] = None
-    runtime.judges[3] = None
-    runtime.judges[4]["status"] = "failed"
-    runtime.judges[5]["escalation_direction"] = "none"
-    runtime.answers[6].answer.needs_escalation = True
-    runtime.answers[6].trace.escalation_reason = None
+    runtime.judges[3]["status"] = "failed"
+    runtime.judges[4]["escalation_direction"] = "none"
+    runtime.answers[5].answer.needs_escalation = True
+    runtime.answers[5].trace.escalation_reason = None
     saved = _run(runtime)
     assert all(value == 1 for value in saved["counts"].values())
     assert sum(saved["counts"].values()) == len(runtime.answers)
     assert sum(value for name, value in saved["counts"].items() if name not in {"flag", "grouped"}) + len(
-        saved["flags"]) + len(saved["failures"]) == 8
+        saved["flags"]) + len(saved["failures"]) == 7
 
 
 def test_model_chosen_handoff_can_be_grouped(runtime: SimpleNamespace) -> None:
@@ -256,7 +239,7 @@ def test_sources_metadata_summary_and_structured_counts(
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "missed handoff / refunds. Failed answers: 1 (q0).",
-        "Not grouped: held out 0, older prompt 0, other answer model 0, not judged 0, no verdict 0, passed 0, flags 0.",
+        "Not grouped: older prompt 0, other answer model 0, not judged 0, no verdict 0, passed 0, flags 0.",
         f"Groups file: {runtime.output}"]
     records = [r for r in caplog.records if r.name == group.__name__]
     assert len(records) == 1 and records[0].counts == saved["counts"]
@@ -273,7 +256,6 @@ def test_second_run_prints_saved_summary_and_preserves_bytes(
     first = capsys.readouterr().out
     before = runtime.output.read_bytes()
     runtime.answers_path.unlink()
-    runtime.held.unlink()
     monkeypatch.setattr(group, "load_local_env", lambda: pytest.fail("Must use saved groups"))
     caplog.set_level(logging.INFO, logger=group.__name__)
     caplog.clear()
@@ -287,7 +269,7 @@ def test_second_run_prints_saved_summary_and_preserves_bytes(
 @pytest.mark.parametrize("problem", [
     "no_judge", "no_answers", "hash_mismatch", "hash_disagreement", "index_range", "index_repeat",
     "id_mismatch", "unreadable_judge", "unreadable_answers", "provider_error", "missing_model",
-    "missing_held", "invalid_judge", "invalid_answers", "empty_judge", "mixed_judge", "invalid_tags",
+    "invalid_judge", "invalid_answers", "empty_judge", "mixed_judge", "invalid_tags",
 ])
 def test_refusals_name_fix_on_one_line(
     runtime: SimpleNamespace, problem: str, monkeypatch: pytest.MonkeyPatch,
@@ -328,10 +310,7 @@ def test_refusals_name_fix_on_one_line(
         monkeypatch.setattr(group, "configured_answerer_llm_provider",
                             lambda: (_ for _ in ()).throw(ValueError("bad provider")))
     elif problem.startswith("missing_"):
-        if problem == "missing_held":
-            runtime.held.unlink()
-        else:
-            monkeypatch.delenv("LLM_PROVIDER" if problem.endswith("provider") else "DEPLOYDESK_LLM_MODEL")
+        monkeypatch.delenv("LLM_PROVIDER" if problem.endswith("provider") else "DEPLOYDESK_LLM_MODEL")
     elif problem == "invalid_judge":
         rows[0]["answer_index"] = True
     elif problem == "invalid_answers":
@@ -354,8 +333,6 @@ def test_refusals_name_fix_on_one_line(
                     "run make loop-judge CONFIRM=1 to grade the newest answers.")
     elif problem in {"provider_error", "missing_model"}:
         expected = "Answer model settings are missing or invalid; run make loop-check."
-    elif problem == "missing_held":
-        expected = "Cannot read evals/datasets/loop_held_out.jsonl; restore it from Git."
     elif problem == "invalid_tags":
         expected = "Cannot read evals/datasets/question_categories_v1.jsonl; restore it from Git."
     else:
@@ -397,7 +374,6 @@ def test_make_group_uses_copies_without_model_calls(runtime: SimpleNamespace) ->
         "from deploydesk.config import load_local_env; "
         f"load_local_env.__defaults__=(Path({str(runtime.directory / '.env')!r}),); "
         f"g.DEFAULT_RESULTS_DIR=Path({str(runtime.directory)!r}); "
-        f"g.DEFAULT_HELD_OUT=Path({str(runtime.held)!r}); "
         "raise SystemExit(g.main([]))"
     )
     launcher.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(script)} \"$@\"\n")
@@ -470,5 +446,5 @@ def test_summary_without_topic_or_groups(
     _run(runtime)
     assert capsys.readouterr().out.splitlines() == [
         "No failures to group.",
-        "Not grouped: held out 0, older prompt 0, other answer model 0, not judged 0, no verdict 0, passed 1, flags 0.",
+        "Not grouped: older prompt 0, other answer model 0, not judged 0, no verdict 0, passed 1, flags 0.",
         f"Groups file: {runtime.output}"]

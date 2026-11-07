@@ -147,7 +147,7 @@ def test_edit_to_judge_prompt_is_refused(copies: tuple) -> None:
     _assert_disallowed_record(copies, "judge.txt")
 
 
-@pytest.mark.parametrize("name", ["evals/datasets/loop_working.jsonl", "src/deploydesk/answer.py", "../judge.txt"])
+@pytest.mark.parametrize("name", ["evals/datasets/fresh_adjudication.jsonl", "src/deploydesk/answer.py", "../judge.txt"])
 def test_other_disallowed_paths_are_recorded_without_reading_them(
     copies: tuple, name: str, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

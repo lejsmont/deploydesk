@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         OSError: Receipt storage failed. Existing files are never replaced.
     """
     parser = argparse.ArgumentParser(description=__doc__, exit_on_error=False)
-    for name, default in (("source", ""), ("set", "loop_working"), ("confirm", ""),
+    for name, default in (("source", ""), ("set", "fresh_adjudication"), ("confirm", ""),
                           ("project", "deploydesk"), ("service", "deploydesk"),
                           ("region", "europe-central2")):
         parser.add_argument(f"--{name}", default=os.environ.get(name.upper(), default))

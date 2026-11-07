@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from prompt_loop import retest
+from prompt_loop import history, retest
 
 
 def _grades(passes: int) -> list[dict[str, object]]:
@@ -81,6 +81,30 @@ def test_snapshot_check_reverses_only_the_exact_edit(tmp_path: Path) -> None:
         retest.check_snapshots(before, after.replace(b"prefix", b"broken"), "old", "new")
 
 
+def _record_pass(root, edit, answers, history_path):
+    """Save the real links from page 2 back to drawn answers, using copies only."""
+    folder = root / "evals/results/loop"
+    folder.mkdir(parents=True, exist_ok=True)
+    source = folder / "pass-answers.jsonl"
+    source.write_text("".join(answer.model_dump_json() + "\n" for answer in answers))
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    groups = folder / "pass-groups.json"
+    groups.write_text(json.dumps({"judge_file": "judge.jsonl", "judge_sha256": "sha",
+        "answers_file": str(source.relative_to(root)), "answers_sha256": digest, "prompt_version": "v",
+        "answer_provider": "anthropic", "answer_model": "a", "judge_provider": "anthropic", "judge_model": "j",
+        "judge_prompt_version": "jv", "counts": {}, "groups": [], "flags": [], "failures": [
+            {"answer_index": index, "question_id": case_id, "kinds": ["unneeded handoff"],
+             "prompt_files": [edit["file"]]} for index, case_id in enumerate(edit["targets"])]}))
+    proposals = folder / "pass-proposals.jsonl"
+    proposals.write_text(json.dumps({"change_ids": [edit["change_id"]],
+        "groups_file": str(groups.relative_to(root)), "groups_sha256": hashlib.sha256(groups.read_bytes()).hexdigest()}) + "\n")
+    history.append_row("held_out_drawn", history_path=history_path, answers_file=str(source.relative_to(root)),
+        answers_sha256=digest, seed=47, question_ids=[f"held-{index}" for index in range(6)])
+    history.append_row("fix_decision", history_path=history_path, change_id=edit["change_id"], approved=True,
+        reason="", proposals_file=str(proposals.relative_to(root)), proposals_sha256=hashlib.sha256(proposals.read_bytes()).hexdigest())
+    return source, groups, proposals
+
+
 @pytest.fixture
 def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Use copied checkout files and real writers with stand-in answer and judge calls."""
@@ -109,30 +133,25 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     original = next(row for row in rows if row["kind"] == "suggested")
     edit = history.append_row("suggested", history_path=history_path,
                               **{key: original[key] for key in ("file", "old_text", "new_text", "reason", "targets")})
-    proposals = root / "evals/results/loop/run-proposals.jsonl"
-    proposals.parent.mkdir(parents=True)
-    groups = proposals.with_name("run-groups.json")
-    groups.write_text(json.dumps({"judge_file": "judge.jsonl", "judge_sha256": "sha", "answers_file": "answers.jsonl",
-                                  "answers_sha256": "sha", "prompt_version": "v", "answer_provider": "anthropic", "answer_model": "a",
-                                  "judge_provider": "anthropic", "judge_model": "j", "judge_prompt_version": "jv", "counts": {},
-                                  "groups": [], "flags": [], "failures": [
-                                      {"answer_index": index, "question_id": case_id, "kinds": ["unneeded handoff"],
-                                       "prompt_files": [edit["file"]]} for index, case_id in enumerate(edit["targets"])]}))
-    history.append_row("fix_decision", history_path=history_path, change_id=edit["change_id"], approved=True,
-                       reason="", proposals_file=str(proposals), proposals_sha256="sha")
+    saved = SavedAnswer.model_validate_json((Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
+    source_answers = [saved.model_copy(update={"case_id": case_id, "question": f"Question {case_id}?",
+                                             "defect_class": "unlabeled"})
+                      for case_id in edit["targets"] + [f"held-{index}" for index in range(6)]]
+    source, groups, proposals = _record_pass(root, edit, source_answers, history_path)
     datasets = root / "evals/datasets"
     datasets.mkdir(parents=True)
-    for name in ("loop_working.jsonl", "loop_held_out.jsonl", "golden_53.jsonl"):
-        shutil.copy(history.ROOT / "evals/datasets" / name, datasets / name)
+    shutil.copy(history.ROOT / "evals/datasets/golden_53.jsonl", datasets / "golden_53.jsonl")
     (root / "tests").mkdir()
     snapshots = root / "tests/prompt_snapshots.jsonl"
     snapshots.write_text(json.dumps({"case": "draft", "prompt": (prompts / edit["file"]).read_text()}) + "\n")
     original_bytes = snapshots.read_bytes()
     saved = SavedAnswer.model_validate_json((Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
     calls: list[str] = []
+    asked: list[list] = []
     mode = {"gate": 0, "stop": False, "twice": False, "one_failure": False, "no_reproduce": False, "ungraded": False}
 
     def adjudication(cases, **kwargs):
+        asked.append(list(cases))
         text = (prompts / edit["file"]).read_text()
         calls.append(text)
         if mode["stop"] and edit["new_text"] in text:
@@ -200,7 +219,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("REVIEWER_MODEL", "")
     comparison = evaluation.load_cases(datasets / "golden_53.jsonl")
     return SimpleNamespace(root=root, prompts=prompts, history=history_path, edit=edit, config=config,
-                           calls=calls, mode=mode, comparison=comparison, comparison_calls=comparison_calls, snapshots=snapshots,
+                           calls=calls, asked=asked, source=source, groups=groups, proposals=proposals, source_answers=source_answers, mode=mode, comparison=comparison, comparison_calls=comparison_calls, snapshots=snapshots,
                            original_snapshots=original_bytes, gate=gate, gate_original=gate_original, factory=judge.build_llm_client, real_run=real_run)
 
 
@@ -217,7 +236,7 @@ def test_runtime_measures_old_text_then_new_and_saves_required_fields(runtime) -
     assert row["cost"]["total"] > 0
     assert runtime.gate.call_count == 1
     assert runtime.gate.call_args.kwargs["root"] == runtime.root
-    assert not list((runtime.root / "evals/results/loop").glob("*-answers.jsonl"))
+    assert list((runtime.root / "evals/results/loop").glob("*-answers.jsonl")) == [runtime.source]
 
 
 def test_failed_gate_records_failed_and_skips_after_models(runtime) -> None:
@@ -246,7 +265,7 @@ def test_ctrl_c_restores_copies_defers_with_reason_and_picks_edit_again(runtime,
 
 
 def test_estimate_for_change_0001_is_452_without_building_clients(runtime, capsys) -> None:
-    """Use the committed edit's target count, real held-out set and reused token estimates."""
+    """Use the committed edit's target count, saved held-out questions and reused token estimates."""
     assert retest.main([]) == 0
     output = capsys.readouterr().out
     assert "Estimated cost: about $4.52" in output
@@ -269,7 +288,7 @@ def test_runtime_verdict_paths(runtime, mode) -> None:
         assert len(runtime.comparison_calls) == 3 and len(runtime.comparison_calls[-1]) == 1
 
 
-@pytest.mark.parametrize("refusal", ["untracked", "history", "review", "check", "target", "setting", "applied", "retested"])
+@pytest.mark.parametrize("refusal", ["untracked", "history", "review", "check", "setting", "applied", "retested"])
 def test_refusal_precedes_estimate_and_client(runtime, refusal, monkeypatch, capsys) -> None:
     """Every start refusal precedes both the estimate and client construction."""
     from prompt_loop import edit_checks, history
@@ -282,9 +301,6 @@ def test_refusal_precedes_estimate_and_client(runtime, refusal, monkeypatch, cap
         monkeypatch.setattr(retest, "judge_configuration", Mock(side_effect=ValueError("JUDGE_MODEL is required")))
     if refusal == "check":
         monkeypatch.setattr(edit_checks, "check_edit", lambda *a, **kw: edit_checks.Refusal("old_text_not_once", "Old text moved."))
-    if refusal == "target":
-        path = runtime.root / "evals/datasets/loop_working.jsonl"
-        path.write_text("\n".join(line for line in path.read_text().splitlines() if runtime.edit["targets"][0] not in line) + "\n")
     if refusal in {"applied", "retested"}:
         history.apply_edit(runtime.edit["file"], runtime.edit["old_text"], runtime.edit["new_text"],
                            change_id=runtime.edit["change_id"], history_path=runtime.history, prompt_dir=runtime.prompts)
@@ -300,7 +316,7 @@ def test_refusal_precedes_estimate_and_client(runtime, refusal, monkeypatch, cap
     assert "Estimated cost" not in output
     expected = {"untracked": "Commit or remove these first: loose.txt.", "history": "git commit -m 'Record approved prompt edit'",
                 "review": "Answer review is on", "setting": "JUDGE_MODEL is required", "check": "fails the old_text_not_once check",
-                "target": "isn't in evals/datasets/loop_working.jsonl", "applied": "git restore -- src/deploydesk/prompts/answer_draft.txt",
+                "applied": "git restore -- src/deploydesk/prompts/answer_draft.txt",
                 "retested": "is waiting for your decision on page 3. Run make loop-result."}
     assert expected[refusal] in output
     runtime.factory.assert_not_called()
@@ -582,12 +598,13 @@ def test_deferred_reason_uses_only_error_type(runtime, monkeypatch, capsys) -> N
     assert "message for the terminal" in capsys.readouterr().out
 
 
-def test_recheck_needs_no_groups_file(runtime) -> None:
-    """The recorded edit carries everything the retest's second edit check needs."""
-    for path in (runtime.root / "evals/results/loop").glob("*-groups.json"):
-        path.unlink()
-    assert retest.main([]) == 0
+def test_retest_refuses_missing_original_groups_file(runtime, capsys) -> None:
+    """The original groups file supplies the answers-file link needed to find the draw."""
+    runtime.groups.unlink()
+    assert retest.main([]) == 1
+    assert str(runtime.groups) in capsys.readouterr().out
     runtime.factory.assert_not_called()
+    assert not runtime.calls
 
 
 @pytest.mark.parametrize("ungraded", [False, True])
@@ -598,6 +615,7 @@ def test_retest_writers_print_no_standalone_retry_advice(runtime, capsys, ungrad
     output = capsys.readouterr().out
     assert "run make loop-judge CONFIRM=1 again" not in output
     assert "check the judge model settings with make loop-check" not in output
+
 
 
 def test_retest_prints_requested_stage_lines_once(runtime, capsys) -> None:
@@ -978,3 +996,123 @@ def test_history_rejects_invalid_question_set_fields(runtime, key, value):
     with pytest.raises(history.HistoryError, match=key):
         history.append_row("retested", history_path=runtime.history, **fields)
     assert runtime.history.read_bytes() == original
+
+
+def test_retest_asks_typed_question_from_drawn_answers_file(runtime) -> None:
+    """A typed question needs no prewritten question-set entry to be asked on both retest sides."""
+    files = runtime
+    history.append_row("fix_decision", history_path=files.history, change_id=files.edit["change_id"], approved=False,
+        reason="Use the typed question.", proposals_file=str(files.proposals), proposals_sha256="sha")
+    fields = {key: files.edit[key] for key in ("file", "old_text", "new_text", "reason")}
+    files.edit = history.append_row("suggested", history_path=files.history, targets=["log-request-123"], **fields)
+    typed = files.source_answers[0].model_copy(update={"case_id": "log-request-123", "defect_class": "unlabeled",
+                                                       "question": "Can my typed request be retested?"})
+    _record_pass(files.root, files.edit, [typed] + files.source_answers[-6:], files.history)
+    assert retest.main(["--confirm", "1"]) == 0
+    asked = [case for cases in files.asked for case in cases if case.id == "log-request-123"]
+    assert len(asked) == 6
+    assert all(case.question == typed.question and case.defect_class == "unlabeled" for case in asked)
+
+
+def test_retest_refuses_changed_answers_file(runtime, capsys) -> None:
+    """One extra byte after the draw stops the retest before an estimate or paid calls."""
+    runtime.source.write_bytes(runtime.source.read_bytes() + b" ")
+    assert retest.main(["--confirm", "1"]) == 1, "Changed saved-answer bytes must stop the retest."
+    assert capsys.readouterr().out == ("The draw's answers file has changed since the draw; restore its exact bytes before make loop-retest.\n")
+    runtime.factory.assert_not_called()
+    assert not runtime.calls
+
+
+@pytest.mark.parametrize("problem", ["missing_draw", "missing_answers", "missing_target", "missing_held", "conflict", "overlap", "no_proposal", "changed_groups"])
+def test_retest_refuses_broken_draw_links(runtime, problem, capsys) -> None:
+    """All questions must come from the approved suggestion's unchanged saved evidence."""
+    files = runtime
+    if problem == "missing_draw":
+        # why: A different groups hash names a pass whose history has no draw.
+        data = json.loads(files.groups.read_bytes())
+        data["answers_sha256"] = "f" * 64
+        files.groups.write_text(json.dumps(data))
+    elif problem == "missing_answers":
+        files.source.unlink()
+    elif problem in {"missing_target", "missing_held", "conflict", "overlap"}:
+        answers = list(files.source_answers)
+        if problem == "missing_target":
+            answers.pop(0)
+        elif problem == "missing_held":
+            answers.pop()
+        elif problem == "conflict":
+            answers.append(answers[0].model_copy(update={"question": "Different question?"}))
+        else:
+            files.edit["targets"] = ["held-0"]
+        _record_pass(files.root, files.edit, answers, files.history)
+    elif problem == "no_proposal":
+        files.proposals.write_text('{"change_ids": []}\n')
+    else:
+        files.groups.write_bytes(files.groups.read_bytes() + b" ")
+    if problem == "missing_draw":
+        proposal = json.loads(files.proposals.read_bytes())
+        proposal["groups_sha256"] = hashlib.sha256(files.groups.read_bytes()).hexdigest()
+        files.proposals.write_text(json.dumps(proposal) + "\n")
+    if problem in {"missing_draw", "no_proposal"}:
+        history.append_row("fix_decision", history_path=files.history, change_id=files.edit["change_id"], approved=True,
+            reason="", proposals_file=str(files.proposals.relative_to(files.root)),
+            proposals_sha256=hashlib.sha256(files.proposals.read_bytes()).hexdigest())
+    # why: The overlap test changes the selected suggestion in memory; all other cases use history's suggestion.
+    if problem == "overlap":
+        with pytest.raises(ValueError, match="also held out"):
+            retest.drawn_questions(files.edit, history.check_chain(files.history), root=files.root)
+        return
+    assert retest.main(["--confirm", "1"]) == 1
+    output = capsys.readouterr().out
+    assert {"missing_draw": "no held-out draw", "missing_answers": "missing or unreadable",
+            "missing_target": "is missing from the draw", "missing_held": "is missing from the draw",
+            "conflict": "conflicting saved text", "no_proposal": "no saved proposal", "changed_groups": "groups file has changed"}[problem] in output
+    assert "Estimated cost" not in output
+    files.factory.assert_not_called()
+    assert not files.calls
+
+
+def test_retest_refuses_proposals_redirected_to_a_different_draw(runtime, capsys) -> None:
+    """Approval fixes the pass used to retest; valid hashes of another pass cannot change that choice."""
+    files = runtime
+    original_proposals = files.proposals.read_bytes()
+    original = json.loads(files.groups.read_bytes())
+    changed_answers = [answer.model_copy(update={"question": answer.question + " Different pass."}) for answer in files.source_answers]
+    source = files.source.with_name("other-answers.jsonl")
+    source.write_text("".join(answer.model_dump_json() + "\n" for answer in changed_answers))
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    history.append_row("held_out_drawn", history_path=files.history,
+        answers_file=str(source.relative_to(files.root)), answers_sha256=digest, seed=48,
+        question_ids=[f"held-{index}" for index in range(6)])
+    other = files.groups.with_name("other-groups.json")
+    original.update(answers_file=str(source.relative_to(files.root)), answers_sha256=digest)
+    other.write_text(json.dumps(original))
+    proposal = json.loads(original_proposals)
+    proposal.update(groups_file=str(other.relative_to(files.root)), groups_sha256=hashlib.sha256(other.read_bytes()).hexdigest())
+    files.proposals.write_text(json.dumps(proposal) + "\n")
+    assert retest.main(["--confirm", "1"]) == 1
+    assert capsys.readouterr().out == ("The approved prompt edit's proposals file has changed since approval; restore its recorded bytes before make loop-retest.\n")
+    assert not files.calls
+    files.factory.assert_not_called()
+
+
+def test_retest_uses_approved_proposals_prefix_after_later_appends(runtime) -> None:
+    """Later proposals cannot redirect an already approved suggestion to another pass."""
+    with runtime.proposals.open("ab") as stream:
+        stream.write((json.dumps({"change_ids": [runtime.edit["change_id"]], "groups_file": "not-the-approved-pass.json"}) + "\n").encode())
+    assert retest.main([]) == 0
+    runtime.factory.assert_not_called()
+    assert not runtime.calls
+
+
+def test_retest_refuses_target_text_matching_held_out_under_another_id(runtime, capsys) -> None:
+    """A target and a held-out question cannot share text through different ids or spacing."""
+    files = runtime
+    answers = list(files.source_answers)
+    target = answers[0]
+    answers[-1] = answers[-1].model_copy(update={"question": "  " + "\n\t ".join(target.question.upper().split()) + "  "})
+    _record_pass(files.root, files.edit, answers, files.history)
+    assert retest.main([]) == 1, "Matching target and held-out text must stop the retest before its estimate."
+    assert capsys.readouterr().out == "A target question is also held out; check the original pass before make loop-retest.\n"
+    files.factory.assert_not_called()
+    assert not files.calls

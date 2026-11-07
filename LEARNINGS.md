@@ -3108,3 +3108,29 @@ still needs the answer review choices when those apply. Runs without handoff ans
 both questions, because there the person's handoff choice is the only grade. The category-rates
 test adds claims-only decisions for all frozen 53 eval questions, and checks that the printed
 report stays unchanged.
+
+## 2026-11-07 — Draw the held-out questions from each pass, as production would
+
+The prompt loop drew its 6 held-out questions once, before any answers, from 18 questions written
+in advance. An exclusions file, built from earlier readings, kept 7 of them out of the draw. Real
+traffic allows neither: each question arrives with its answer, and nobody has read it before. The
+retest could also ask only questions in the working file, so it could never ask a typed-in
+question again.
+
+The loop now sends all 18 questions as its traffic. `make loop-split SEED=<number>` draws after
+page 1, from the newest answers file, and takes only questions whose every answer the judge model
+passed. A false alarm still keeps its question out, as ADR-0045 decided. A `held_out_drawn` row in
+the history file records the answers file, its SHA-256, the seed and the ids. `make loop-propose`
+refuses until that row exists, so nobody can draw again after seeing a prompt edit. The retest
+reads its target and held-out questions from the drawn answers file, after checking its SHA-256.
+A pass with no failure marked real needs no draw. ADR-0050 records the decision.
+
+Review caught a guarantee that the change dropped. The old grouping code matched held-out
+questions by text as well as by id. So a typed-in copy of a held-out question couldn't reach the
+proposer model. The brief asked only for an id check, and the test for the text match went with
+the old code. The draw, the proposer's safeguard and the retest now all compare text, ignoring
+case and spacing. Review also found that the history check pinned each draw row to today's count.
+After a count change, no command could have read a committed draw.
+
+Lesson: when a task removes code, list each guarantee the removed code kept, and keep a test for
+each one.

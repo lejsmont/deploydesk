@@ -67,6 +67,9 @@ def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setenv("PROPOSER_API_KEY", "synthetic-key")
     monkeypatch.setenv("PROPOSER_INPUT_USD_PER_MTOK", "5")
     monkeypatch.setenv("PROPOSER_OUTPUT_USD_PER_MTOK", "25")
+    history.append_row("held_out_drawn", history_path=files.history_path,
+        answers_file="evals/results/loop/synthetic-answers.jsonl", answers_sha256=files.saved.answers_sha256,
+        seed=47, question_ids=[f"held-{index}" for index in range(6)])
     files.proposals = review.proposals_path(files.groups_path)
     return files
 
@@ -177,6 +180,9 @@ def _set_passage(files: SimpleNamespace, value: str) -> None:
     files.groups_path.write_text(saved.model_dump_json())
     for index in range(2):
         _record(files, answer_index=index)
+    history.append_row("held_out_drawn", history_path=files.history_path,
+        answers_file="evals/results/loop/synthetic-answers.jsonl", answers_sha256=files.saved.answers_sha256,
+        seed=47, question_ids=[f"held-{index}" for index in range(6)])
 
 
 @pytest.mark.parametrize("marker", prompting.PROPOSER_PROMPT_MARKERS)
@@ -301,6 +307,9 @@ def test_second_run_sends_only_unreadable_or_refused_groups(files, monkeypatch, 
     files.groups_path.write_text(saved.model_dump_json())
     for index in range(2):
         _record(files, answer_index=index)
+    history.append_row("held_out_drawn", history_path=files.history_path,
+        answers_file="evals/results/loop/synthetic-answers.jsonl", answers_sha256=files.saved.answers_sha256,
+        seed=47, question_ids=[f"held-{index}" for index in range(6)])
     result, client, _ = _run(files, monkeypatch, _reply(), "bad", "bad again", _reply(targets=["q1"]))
     assert result == 1 and len(client.prompts) == 4
     result, client, _ = _run(files, monkeypatch, _reply(), _reply())
@@ -463,6 +472,9 @@ def test_repeats_share_one_label_in_first_real_answer_order(files, monkeypatch) 
     files.groups_path.write_text(saved.model_dump_json())
     for index in range(3):
         _record(files, answer_index=index)
+    history.append_row("held_out_drawn", history_path=files.history_path,
+        answers_file="evals/results/loop/synthetic-answers.jsonl", answers_sha256=files.saved.answers_sha256,
+        seed=47, question_ids=[f"held-{index}" for index in range(6)])
     result, client, _ = _run(files, monkeypatch, _reply())
     assert result == 0
     assert [failure["question"] for failure in _section(client.prompts[0], "FAILURES")] == ["q1", "q2", "q1"]
@@ -542,6 +554,9 @@ def test_saved_reasons_replace_q1_and_q10_as_whole_words(files, monkeypatch) -> 
     files.groups_path.write_text(saved.model_dump_json())
     for index, answer in enumerate(files.answers):
         _record(files, answer_index=index, question_id=answer.case_id)
+    history.append_row("held_out_drawn", history_path=files.history_path,
+        answers_file="evals/results/loop/synthetic-answers.jsonl", answers_sha256=files.saved.answers_sha256,
+        seed=47, question_ids=[f"held-{index}" for index in range(6)])
     reply = json.loads(_reply(targets=[f"q{index}" for index in range(1, 10)]))
     reply["edits"][0]["reason"] = "Compare q1 and q10; keep q100, aq1 and q1_extra."
     reply["not_addressed"] = [dict(question="q10", reason="This links (q10) to q1.")]
@@ -590,3 +605,71 @@ def test_retested_held_out_ids_never_reach_proposer_prompt(files, monkeypatch) -
     assert result == 0
     assert "Please narrow the edit." in client.prompts[0]
     assert "secret-held-out-id" not in client.prompts[0]
+
+
+def test_propose_refuses_without_a_draw(files, monkeypatch, capsys) -> None:
+    """A fresh pass with complete page-1 choices still needs its draw before pricing or a client."""
+    path = files.directory / "no-draw-history.jsonl"
+    history.start_history(path, files.prompts)
+    files.history_path = path
+    for index in range(2):
+        _record(files, answer_index=index)
+    capsys.readouterr()
+    result, _, factory = _run(files, monkeypatch)
+    assert result == 1
+    assert capsys.readouterr().out == ("These saved answers have no held-out draw; run make loop-split SEED=<number> before make loop-propose.\n")
+    factory.assert_not_called()
+    assert not files.proposals.exists()
+
+
+def test_propose_refuses_a_held_out_failure(files, monkeypatch, capsys) -> None:
+    """A corrupt grouping cannot send any drawn question to the proposer model."""
+    saved = files.saved
+    saved.failures[0].question_id = "held-0"
+    files.groups_path.write_text(saved.model_dump_json())
+    for index in range(2):
+        _record(files, answer_index=index)
+    capsys.readouterr()
+    result, _, factory = _run(files, monkeypatch)
+    assert result == 1
+    assert capsys.readouterr().out == ("A held-out question is among the failures to send; stop and check the draw and groups before make loop-propose.\n")
+    factory.assert_not_called()
+    assert not files.proposals.exists()
+
+
+def test_propose_refuses_held_out_text_under_another_id(files, monkeypatch, capsys) -> None:
+    """A real failure cannot reveal held-out text through a different id or different spacing."""
+    held = files.answers[0].model_copy(update={"case_id": "fresh_07", "question": "  QUESTION\n TEXT\t 0  "})
+    files.answers.append(held)
+    files.judges.append(dict(files.judges[0], answer_index=len(files.answers) - 1, case_id=held.case_id,
+        escalation_direction="none", retrieved_text_supports_answer="supported"))
+    _sources(files)
+    files.saved.answers_sha256 = hashlib.sha256(files.answers_path.read_bytes()).hexdigest()
+    files.saved.judge_sha256 = hashlib.sha256(files.judge_path.read_bytes()).hexdigest()
+    files.groups_path.write_text(files.saved.model_dump_json())
+    for index in range(2):
+        _record(files, answer_index=index)
+    history.append_row("held_out_drawn", history_path=files.history_path,
+        answers_file="evals/results/loop/synthetic-answers.jsonl", answers_sha256=files.saved.answers_sha256,
+        seed=47, question_ids=["fresh_07"] + [f"held-{index}" for index in range(5)])
+    capsys.readouterr()
+    result, _, factory = _run(files, monkeypatch, _reply())
+    assert result == 1, "A held-out text copy must stop the proposer before any model call."
+    factory.assert_not_called()
+    assert capsys.readouterr().out == ("A held-out question is among the failures to send; stop and check the draw and groups before make loop-propose.\n")
+    assert not files.proposals.exists()
+
+
+def test_propose_needs_no_draw_when_no_failure_is_marked_real(files, monkeypatch, capsys) -> None:
+    """A completed page 1 with only false alarms needs neither a draw nor a proposer-model call."""
+    path = files.directory / "no-real-failures-history.jsonl"
+    history.start_history(path, files.prompts)
+    files.history_path = path
+    for index in range(2):
+        _record(files, answer_index=index, real=False)
+    capsys.readouterr()
+    result, client, factory = _run(files, monkeypatch)
+    assert result == 0, "A pass with no real failures must finish without requiring a draw."
+    factory.assert_not_called()
+    assert not client.prompts and not files.proposals.exists()
+    assert capsys.readouterr().out == "No failure is marked real, so no prompt edit is needed.\n"

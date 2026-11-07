@@ -183,7 +183,7 @@ wording rule in another file conflicts with the skill, the skill wins, except ov
 | DeployDesk's prompt files | The 4 prompt files DeployDesk uses to answer a question: `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` for the answer model, and `reviewer.txt` for the answer-review model. The prompt loop may edit only these | answer prompt | `ANSWER_PROMPT_FILES` |
 | prompt loop | The loop that may edit only DeployDesk's prompt files, with a person deciding at three points | | `prompt_loop` |
 | saved answer | One answer DeployDesk gave, saved with its chunks, look-ups, prompt version and answer model, for the judge model to grade | | `SavedAnswer`, `*-answers.jsonl` |
-| held-out question | One of the 6 questions kept out of the failures sent to the proposer model. A retest checks that an edit doesn't break them | | `loop_held_out.jsonl` |
+| held-out question | One of the 6 questions drawn from a pass's answers after page 1, from those the judge model passed. The proposer model never sees them, and a retest checks that a prompt edit doesn't break them | | the `held_out_drawn` row |
 | frozen 53 eval questions | The question set in `golden_53.jsonl`, which never changes: eval runs score DeployDesk on it, and the prompt loop checks that a prompt edit breaks nothing | | `golden_53.jsonl` |
 | reference run | The 3 `make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a change | | `evals/reports/<date>-reference-run.md` |
 | proposer model | In the prompt loop, the language model that suggests prompt edits | | `PROPOSER_MODEL`, `propose.py` |

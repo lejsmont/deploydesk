@@ -1771,7 +1771,8 @@ design.
   (by ADR-0043).
 - **The prompt loop:** [the parked loop and the prompt loop](adr/0043-park-coding-agent-loop-and-improve-prompts.md),
   [held-out questions the judge model passes](adr/0045-hold-out-only-questions-the-judge-passes.md),
-  and [the review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md).
+  [the review page](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md), and
+  [held-out questions drawn from each pass](adr/0050-draw-held-out-questions-from-each-pass.md).
 - **Scoring the frozen 53 eval questions:**
   [one fixed question set, against a reference run](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md),
   which replaced [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).

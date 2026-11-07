@@ -790,7 +790,7 @@ The proof run in T13 is where that is checked rather than assumed.
       - It refuses when fewer than 6 questions qualify, and says how many did.
       - The seed makes the draw repeatable. The draw no longer picks one question per `defect_class`, because real traffic has none.
     - **The history file records the draw** in a new row kind, `held_out_drawn`: the answers file, its SHA-256, the seed and the 6 question ids. The command refuses a second draw for the same answers file.
-    - **`make loop-propose` refuses** until the newest answers file has a draw. So nobody can draw again after seeing a prompt edit.
+    - **`make loop-propose` refuses** until the newest answers file has a draw. So nobody can draw again after seeing a prompt edit. A pass with no failure marked real needs no draw. Then `make loop-propose` says there is nothing to send, and `make loop-next` says to collect new answers. Added on 2026-11-07, after review.
     - **The retest** reads the target questions and the held-out questions from the answers file the draw names, after it checks that file's SHA-256. So a question someone typed into the service can be a target question.
     - **`make loop-next`** names the draw as the next step, between page 1 and `make loop-propose`.
     - **What goes:** `evals/datasets/loop_working.jsonl`, `loop_held_out.jsonl`, their two `.meta.json` files and `prompt_loop/data/held_out_exclusions.json`. Grouping no longer reads a held-out file: a held-out question passed, so none of its answers reach a group.
@@ -800,7 +800,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Done when (each asserted):
     - [ ] `make loop-split` refuses before page 1 is complete, and draws only questions the judge model passed. Seen failing with a failed question in the draw
     - [ ] the draw's history row names the answers file, its SHA-256, the seed and 6 question ids. The command refuses a second draw for that file
-    - [ ] `make loop-propose` refuses while the newest answers file has no draw
+    - [ ] `make loop-propose` refuses while the newest answers file has no draw and you marked a failure real
     - [ ] the retest asks a target question that someone typed into the service, from the answers file the draw names. Seen failing with that file's bytes changed
     - [ ] `make loop-next` names the draw between page 1 and `make loop-propose`
     - [ ] the 4 drawn question files and the exclusions file are gone, and no module names them

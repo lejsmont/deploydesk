@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 from pathlib import Path
 
 from prompt_loop import group, history, judge, retest, review
@@ -17,10 +16,10 @@ def _paid(target: str) -> str:
 def next_step(root: Path) -> tuple[str, str]:
     """Return a line saying where the loop stands, and the next command.
 
-    It checks nine states in order, and returns the first that applies. The first four come from
+    It checks states in order, and returns the first that applies. The first four come from
     the history file: a prompt file that differs from it, an applied edit with no result, a retest
     waiting for page 3, and an approved edit. The rest follow the newest saved answers through the
-    judge, page 1, the proposer and page 2. With nothing waiting, the next step is new answers.
+    judge, page 1, the held-out draw, the proposer and page 2. With nothing waiting, the next step is new answers.
 
     Raises:
         ValueError: The history file is missing or broken, or a saved file is invalid.
@@ -50,15 +49,12 @@ def next_step(root: Path) -> tuple[str, str]:
         return f'{approved["change_id"]} is approved and waiting for a retest', command
     results = root / "evals/results/loop"
     try:
-        answers = judge.newest_file(results, "answers")
+        judge.newest_file(results, "answers")
     except ValueError:
         return "No saved answers", _paid("loop-answer")
-    digest = hashlib.sha256(answers.read_bytes()).hexdigest()
-    matching = [file for file in sorted(results.glob("*-judge.jsonl"))
-                if any(row.get("artifact_sha256") == digest for row in retest.read_rows(file))]
-    if not matching:
+    _, judge_path = group.newest_pass(results)
+    if judge_path is None:
         return "The newest saved answers have no verdicts file", _paid("loop-judge")
-    judge_path = matching[-1]
     groups_path = judge_path.with_name(judge_path.name.removesuffix("-judge.jsonl") + "-groups.json")
     if not groups_path.exists():
         return "The newest failures need review on page 1", "make loop-review"
@@ -67,6 +63,8 @@ def next_step(root: Path) -> tuple[str, str]:
     if any(failure.answer_index not in choices for failure in saved.failures):
         return "A failure has no answer on page 1", "make loop-review"
     real = {failure.answer_index for failure in saved.failures if choices[failure.answer_index]}
+    if real and history.held_out_draw(rows, saved.answers_sha256) is None:
+        return "The newest saved answers need a held-out draw", "make loop-split SEED=<number>"
     proposals = review.proposal_rows(review.proposals_path(groups_path))
     if any(real.intersection(item.failures) and proposals.get(item.id, {}).get("status") != "proposed"
            for item in saved.groups):

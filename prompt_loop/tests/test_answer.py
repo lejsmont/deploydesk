@@ -268,16 +268,16 @@ def test_make_answer_blank_prices_explains_loop_check(
         print(f"{setting} blank:\n{result.stdout}", end="")
 
 
-def test_make_answer_unknown_set_names_file_and_split(
+def test_make_answer_unknown_set_names_file_and_fix(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """An unknown set points to the missing file and the command that creates loop sets."""
+    """An unknown set points to the missing file and how to restore its file."""
 
     result = _make("loop-answer", "SET=no_such_set")
     assert result.returncode != 0
     assert len(result.stdout.splitlines()) == 1
     assert "evals/datasets/no_such_set.jsonl" in result.stdout
-    assert "make loop-split SEED=<number>" in result.stdout
+    assert "check SET and restore the question file from Git." in result.stdout
     assert "Traceback" not in result.stderr
     with capsys.disabled():
         print(f"Unknown set:\n{result.stdout}", end="")
@@ -300,7 +300,7 @@ def test_make_answer_reviewer_setting_refuses_before_estimate(
         print(f"Answer review on:\n{result.stdout}", end="")
 
 
-@pytest.mark.parametrize("selection", [[], ["--set", "loop_working"]])
+@pytest.mark.parametrize("selection", [[], ["--set", "fresh_adjudication"]])
 def test_answer_named_set_resolves_under_datasets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
     selection: list[str],
@@ -311,7 +311,7 @@ def test_answer_named_set_resolves_under_datasets(
     monkeypatch.setattr(answer, "PROJECT_ROOT", tmp_path)
     directory = tmp_path / "evals/datasets"
     directory.mkdir(parents=True)
-    (directory / "loop_working.jsonl").write_text('{"id":"set_1","question":"Why?","defect_class":"policy"}\n')
+    (directory / "fresh_adjudication.jsonl").write_text('{"id":"set_1","question":"Why?","defect_class":"policy"}\n')
     monkeypatch.setenv("DEPLOYDESK_LLM_MODEL", "test-answer-model")
     monkeypatch.setenv("LIVE_EVAL_INPUT_USD_PER_MTOK", "3")
     monkeypatch.setenv("LIVE_EVAL_OUTPUT_USD_PER_MTOK", "15")

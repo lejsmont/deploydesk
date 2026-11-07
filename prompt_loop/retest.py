@@ -238,6 +238,67 @@ def _failures(edit: history.Row) -> list[group.Failure]:
             for index, target in enumerate(edit["targets"])]
 
 
+def drawn_questions(edit: history.Row, rows: list[history.Row], *, root: Path) -> tuple[list[evaluation.AdjudicationCase], list[str]]:
+    """Find the draw behind an approved prompt edit, and rebuild its target and held-out questions.
+
+    Follows the page 2 decision to the proposals file, then to the groups file and the answers
+    file's SHA-256. Reads the questions from the drawn answers file only after checking that hash.
+    Returns the questions to ask, target questions first, and the held-out ids. Raises ValueError
+    for a missing link or draw, changed answers, or two different texts under one id.
+    """
+    decisions = [row for row in rows if row["kind"] == "fix_decision"
+                 and row["change_id"] == edit["change_id"] and row["approved"]]
+    decision = decisions[-1]
+    proposal_data = (root / decision["proposals_file"]).read_bytes()
+    digest = hashlib.sha256()
+    approved_lines = []
+    for line in proposal_data.splitlines(keepends=True):
+        digest.update(line)
+        approved_lines.append(line)
+        # why: Later groups add lines to this file; only the lines approved on page 2 may pick the questions.
+        if digest.hexdigest() == decision["proposals_sha256"]:
+            break
+    else:
+        raise ValueError("The approved prompt edit's proposals file has changed since approval; restore its recorded bytes before make loop-retest.")
+    proposals = [json.loads(line) for line in approved_lines if line.strip()]
+    matching = [row for row in proposals if edit["change_id"] in row.get("change_ids", [])]
+    if not matching:
+        raise ValueError("The approved prompt edit has no saved proposal; restore its proposals file from the original pass.")
+    proposal = matching[-1]
+    data = (root / proposal["groups_file"]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != proposal["groups_sha256"]:
+        raise ValueError("The approved prompt edit's groups file has changed; restore it from the original pass.")
+    saved = group.GroupsFile.model_validate_json(data)
+    draw = history.held_out_draw(rows, saved.answers_sha256)
+    if draw is None:
+        raise ValueError("The approved prompt edit's saved answers have no held-out draw; run make loop-split SEED=<number> for that pass before make loop-retest.")
+    try:
+        answers_data = (root / draw["answers_file"]).read_bytes()
+    except OSError as exc:
+        raise ValueError("The draw's answers file is missing or unreadable; restore the exact saved file before make loop-retest.") from exc
+    if hashlib.sha256(answers_data).hexdigest() != draw["answers_sha256"]:
+        raise ValueError("The draw's answers file has changed since the draw; restore its exact bytes before make loop-retest.")
+    by_id: dict[str, evaluation.AdjudicationCase] = {}
+    for saved_answer in judge.load_answers(answers_data):
+        case = evaluation.AdjudicationCase(id=saved_answer.case_id, defect_class=saved_answer.defect_class,
+                                           question=saved_answer.question)
+        # why: Repeated answers share an id; different question text would make the retest guess what to ask.
+        if case.id in by_id and by_id[case.id] != case:
+            raise ValueError(f"Question {case.id} has conflicting saved text or defect_class; check the original pass before make loop-retest.")
+        by_id[case.id] = case
+    ids = edit["targets"] + draw["question_ids"]
+    if set(edit["targets"]) & set(draw["question_ids"]):
+        raise ValueError("A target question is also held out; check the original pass before make loop-retest.")
+    for question_id in ids:
+        if question_id not in by_id:
+            raise ValueError(f"Question {question_id} is missing from the draw's answers file; check the original pass before make loop-retest.")
+    held_texts = {group.question_hash(by_id[question_id].question) for question_id in draw["question_ids"]}
+    # why: Different ids must not let the same text serve as both a target and a held-out question.
+    if any(group.question_hash(by_id[target].question) in held_texts for target in edit["targets"]):
+        raise ValueError("A target question is also held out; check the original pass before make loop-retest.")
+    return [by_id[question_id] for question_id in ids], draw["question_ids"]
+
+
 def run_check(*, root: Path, output_path: Path, env: dict[str, str]) -> int:
     """Save make check's output; print its path on success or the last 20 lines on failure.
 
@@ -486,13 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         refusal = edit_checks.check_edit(suggested, _failures(edit), history_path=history_path, prompt_dir=prompts)
         if refusal:
             raise ValueError(f'{edit["change_id"]} fails the {refusal.check} check against today\'s files: {refusal.detail} Reject it on page 2 with make loop-review.')
-        working = evaluation.load_adjudication_cases(root / "evals/datasets/loop_working.jsonl")
-        by_id = {case.id: case for case in working}
-        for target in edit["targets"]:
-            if target not in by_id:
-                raise ValueError(f"Target question {target} isn't in evals/datasets/loop_working.jsonl, so the retest can't ask it again. Reject the prompt edit on page 2 with make loop-review.")
-        held = evaluation.load_adjudication_cases(root / "evals/datasets/loop_held_out.jsonl")
-        cases = [by_id[target] for target in edit["targets"]] + held
+        cases, held = drawn_questions(edit, rows, root=root)
         comparison = evaluation.load_cases(root / FROZEN_QUESTIONS_PATH)
         reused = reusable_comparison(root, {case.id for case in comparison}, prompt_version(prompts), live.provider, live.model)
     except (ValueError, OSError) as exc:
@@ -519,7 +574,7 @@ def main(argv: list[str] | None = None) -> int:
     gate_environment = {key: value for key, value in os.environ.items() if key not in removed}
     try:
         run_retest(edit, root=root, history_path=history_path, prompts=prompts, cases=cases,
-                   held_out=[case.id for case in held], comparison=comparison, reused=reused,
+                   held_out=held, comparison=comparison, reused=reused,
                    configuration=configuration, provider=live.provider, model=live.model,
                    input_price=live.input_usd_per_mtok, output_price=live.output_usd_per_mtok, gate_environment=gate_environment)
     except RetestStopped:

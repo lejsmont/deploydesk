@@ -61,9 +61,12 @@ def history_lock(history_path: Path) -> Iterator[None]:
 # why: Adding a kind changes what later commands can save and needs a reviewed edit.
 KINDS = frozenset({
     "baseline", "suggested", "refused", "problem_decision", "fix_decision", "applied",
-    "retested", "accepted", "rejected", "deferred", "reverted", "outside_edit", "deployed",
+    "retested", "accepted", "rejected", "deferred", "reverted", "outside_edit", "deployed", "held_out_drawn",
 })
-CHANGE_KINDS = KINDS - {"baseline", "problem_decision", "fix_decision", "deployed"}
+CHANGE_KINDS = KINDS - {"baseline", "problem_decision", "fix_decision", "deployed", "held_out_drawn"}
+# why: The person agreed on six held-out questions. Another count changes the retest's cost and what
+# it can catch, so re-measure both and agree the count again first.
+HELD_OUT_COUNT = 6
 REQUIRED_TEXT = {
     "baseline": ("file", "text"),
     "fix_decision": ("reason", "proposals_file", "proposals_sha256"),
@@ -137,6 +140,23 @@ def _validate_row(row: Row, number: int) -> None:
         raise HistoryError(f"Fix row {number}: approved must be true or false.")
     if kind == "fix_decision" and "change_id" not in row:
         raise HistoryError(f"Fix row {number}: change_id is required.")
+    if kind == "held_out_drawn":
+        path = row.get("answers_file")
+        if (not isinstance(path, str) or not path.strip() or not Path(path).parts or Path(path).is_absolute()
+                or ".." in Path(path).parts or str(Path(path)) != path):
+            raise HistoryError(f"Fix row {number}: answers_file must be a repository path.")
+        digest = row.get("answers_sha256")
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise HistoryError(f"Fix row {number}: answers_sha256 must be a 64-character lowercase SHA-256 string.")
+        if type(row.get("seed")) is not int:
+            raise HistoryError(f"Fix row {number}: seed must be an integer.")
+        ids = row.get("question_ids")
+        # why: Nobody can edit a recorded row, so a draw made under an older count must still read.
+        if (not isinstance(ids, list) or not ids or any(not isinstance(value, str) or not value.strip() for value in ids)
+                or len(set(ids)) != len(ids)):
+            raise HistoryError(f"Fix row {number}: question_ids must be a non-empty list of different non-empty question ids.")
+        if "change_id" in row:
+            raise HistoryError(f"Fix row {number}: held_out_drawn carries no change_id.")
     if kind == "problem_decision":
         if type(row.get("answer_index")) is not int or row["answer_index"] < 0:
             raise HistoryError(f"Fix row {number}: answer_index must be a non-negative integer.")
@@ -203,6 +223,12 @@ def check_chain(history_path: Path = DEFAULT_HISTORY_PATH) -> list[Row]:
 
 def _row_bytes(row: Row) -> bytes:
     return (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def held_out_draw(rows: list[Row], answers_sha256: str) -> Row | None:
+    """Return the draw for these exact saved-answer bytes, or None when none was recorded."""
+    return next((row for row in rows if row["kind"] == "held_out_drawn"
+                 and row["answers_sha256"] == answers_sha256), None)
 
 
 def _new_row(kind: str, fields: Row, rows: list[Row], previous: bytes) -> Row:

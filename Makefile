@@ -3,7 +3,7 @@ TEST_COMMAND = $(PYTHON) -m pytest -q
 
 EVAL_DATASET ?= evals/datasets/golden_53.jsonl
 EVAL_ADJUDICATE ?= 0
-SET ?= loop_working
+SET ?= fresh_adjudication
 REPEAT ?= 3
 
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
@@ -94,7 +94,7 @@ loop-judge:
 	@$(PYTHON) -m prompt_loop.judge --confirm "$(CONFIRM)"
 
 loop-split:
-	@$(PYTHON) -m prompt_loop.split --seed "$(SEED)" --source evals/datasets/fresh_adjudication.jsonl
+	@$(PYTHON) -m prompt_loop.split --seed "$(SEED)"
 
 category-import:
 	@$(PYTHON) -m src.categories import "$(CHOICES)"

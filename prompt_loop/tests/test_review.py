@@ -44,9 +44,6 @@ def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(group, "load_local_env", lambda: None)
     monkeypatch.setattr(group, "prompt_version", lambda: "current")
     monkeypatch.setattr(group, "question_tags", lambda: {"q0": "refunds"})
-    held = tmp_path / "held.jsonl"
-    held.write_text('{"id":"held","question":"Held question?","defect_class":"held"}\n')
-    monkeypatch.setattr(group, "DEFAULT_HELD_OUT", held)
     original = SavedAnswer.model_validate_json(
         (Path(__file__).parent / "fixtures/saved_answer_2026_09_20.jsonl").read_bytes())
     answers = [original.model_copy(deep=True) for _ in range(3)]

@@ -1,1 +1,0 @@
-{"seed": 45, "source": "evals/datasets/fresh_adjudication.jsonl", "source_sha256": "21643fb988eba3882bf8bfcae40ca8d4ae56daa1bde4dd3887bb194875b32770", "exclusions": "prompt_loop/data/held_out_exclusions.json", "exclusions_sha256": "05aa8e5eea8ae1ebc7dcbdbf5d6564252bacf2b3bc251dffbab45c6d5712590b"}

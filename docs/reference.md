@@ -602,7 +602,8 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 
 - A prompt edit is one exact change to one of DeployDesk's prompt files. The proposer model, a
   language model, suggests it.
-- The held-out questions are the 6 kept out of the failures that the proposer model sees.
+- The held-out questions are 6 questions that the judge model passed, drawn from each pass's
+  answers after page 1. The proposer model never sees them.
 - The frozen 53 eval questions, in `golden_53.jsonl`, are a question set that never changes. Code
   checks score every answer to them against their answer keys.
 - The history file, `prompt_loop/data/history.jsonl`, records every change to DeployDesk's prompt
@@ -612,15 +613,15 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 | --- | --- | --- |
 | `make loop-check` | Lists the prompt loop's settings, and fails when a required one is missing. | no |
 | `make loop-next` | Prints where the prompt loop stands, and the next command. Changes nothing. | no |
-| `make loop-split SEED=<number>` | Splits the new questions in `fresh_adjudication.jsonl` into the prompt loop's working and held-out sets, once. Refuses when they exist. | no |
-| `make loop-answer` | Answers the working set, `loop_working`, 3 times with the answer model. `SET` and `REPEAT` change the set and the count. Refuses while `REVIEWER_MODEL` is set. | only with `CONFIRM=1` |
-| `make loop-send SOURCE=docker` | Sends each question of `loop_working` to the Docker container, and keeps a receipt. `SOURCE=cloudrun` sends to Cloud Run instead, a path no test has run against a real service yet. `PROJECT`, `SERVICE` and `REGION` name the Cloud Run service; their defaults are `deploydesk`, `deploydesk` and `europe-central2`. | only with `CONFIRM=1` |
+| `make loop-answer` | Answers the 18 questions in `fresh_adjudication`, 3 times each, with the answer model. `SET` and `REPEAT` change the set and the count. Refuses while `REVIEWER_MODEL` holds a value. | only with `CONFIRM=1` |
+| `make loop-send SOURCE=docker` | Sends each question of `fresh_adjudication` to the Docker container, and keeps a receipt. `SOURCE=cloudrun` sends to Cloud Run instead, a path no test has run against a real service yet. `PROJECT`, `SERVICE` and `REGION` name the Cloud Run service; their defaults are `deploydesk`, `deploydesk` and `europe-central2`. | only with `CONFIRM=1` |
 | `make loop-read-logs SOURCE=docker` | Turns the request log lines of the Docker container `deploydesk` into saved answers; `CONTAINER` names another container. The service needs `LOG_ANSWER_TEXT=true`. `SOURCE=cloudrun SINCE=<YYYY-MM-DD>` reads Cloud Run instead, a path no test has run against real Cloud Logging yet. `PROJECT` and `SERVICE` name the service, both `deploydesk` by default. | no |
 | `make loop-judge` | The judge model grades the newest saved answers, and the command saves the verdicts. | only with `CONFIRM=1` |
-| `make loop-group` | Groups the failures in the newest verdicts file by kind and topic, and saves the groups beside it. Leaves out held-out questions, answers from older prompts or another answer model, and handoffs that code made. | no |
+| `make loop-group` | Groups the failures in the newest verdicts file by kind and topic, and saves the groups beside it. Leaves out answers from older prompts or another answer model, and handoffs that code made. | no |
 | `make loop-review` | Starts the review pages on `127.0.0.1`, with a new token in the address, and opens one in your browser. Opens page 1, or page 2 once `make loop-propose` has recorded an outcome. Groups the newest verdicts file first if needed. Saves each choice in the history file. | no |
-| `make loop-propose` | Asks the proposer model for prompt edits: it sends each group with a failure marked real and no usable reply yet. Records each checked prompt edit in the history file. | only with `CONFIRM=1` |
-| `make loop-retest` | Retests the next approved prompt edit. Answers its target questions and the 6 held-out questions 3 times each, without and with the prompt edit, for the judge model to grade. Answers the frozen 53 eval questions too, for code checks to score, unless it can reuse a saved run without the prompt edit. Runs `make check`, applies the retest's rules, and records the result in the history file. Refuses while `git status` shows a change. | only with `CONFIRM=1` |
+| `make loop-split SEED=<number>` | Draws 6 held-out questions from the newest answers, after page 1: only questions whose every answer the judge model passed. Records the draw in the history file. Refuses a second draw for the same answers file. | no |
+| `make loop-propose` | Asks the proposer model for prompt edits: it sends each group with a failure marked real and no usable reply yet. Refuses until `make loop-split` has drawn the held-out questions. Records each checked prompt edit in the history file. | only with `CONFIRM=1` |
+| `make loop-retest` | Retests the next approved prompt edit. Reads its target questions and the 6 held-out questions from the answers file the draw names. Answers each 3 times, without and with the prompt edit, for the judge model to grade. Answers the frozen 53 eval questions too, for code checks to score, unless it can reuse a saved run without the prompt edit. Runs `make check`, applies the retest's rules, and records the result in the history file. Refuses while `git status` shows a change. | only with `CONFIRM=1` |
 | `make loop-result` | Starts page 3 on `127.0.0.1`, for the retest waiting for a decision. Saves accept, reject or keep in the history file. Reject and keep put the old text back. | no |
 | `make loop-history` | Lists the changes to DeployDesk's prompt files, newest first, from `prompt_loop/data/history.jsonl`. Changes nothing. | no |
 | `make loop-record-edit FILE=<file> REASON="<why>"` | Records a hand edit to one of DeployDesk's prompt files in the history file, and rewrites the prompt snapshots. | no |

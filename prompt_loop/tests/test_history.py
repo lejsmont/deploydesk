@@ -849,3 +849,64 @@ def test_retested_row_requires_each_evidence_field(copies: tuple, key: str) -> N
     with pytest.raises(history.HistoryError, match=key):
         history.append_row("retested", history_path=path, **fields)
     assert path.read_bytes() == before
+
+
+def test_held_out_draw_has_no_change_id_and_replay_ignores_it(tmp_path: Path) -> None:
+    """Draws preserve prompt replay and do not consume a prompt edit's next change id."""
+    path = tmp_path / "history.jsonl"
+    history.start_history(path)
+    before = history.replay(path)
+    row = history.append_row("held_out_drawn", history_path=path, answers_file="evals/results/loop/pass-answers.jsonl",
+        answers_sha256="a" * 64, seed=-47, question_ids=[f"q{index}" for index in range(6)])
+    assert "change_id" not in row
+    assert history.replay(path) == before
+    suggested = history.append_row("suggested", history_path=path, file="answer_draft.txt", old_text="old",
+        new_text="new", reason="Check numbering.", targets=["target"])
+    assert suggested["change_id"] == "change-0001"
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("answers_file", None, "answers_file must be a repository path"),
+    ("answers_file", "", "answers_file must be a repository path"),
+    ("answers_file", ".", "answers_file must be a repository path"),
+    ("answers_file", "/tmp/answers.jsonl", "answers_file must be a repository path"),
+    ("answers_file", "../answers.jsonl", "answers_file must be a repository path"),
+    ("answers_file", "evals/../answers.jsonl", "answers_file must be a repository path"),
+    ("answers_file", "evals//answers.jsonl", "answers_file must be a repository path"),
+    ("answers_sha256", None, "answers_sha256 must be a 64-character"),
+    ("answers_sha256", "A" * 64, "answers_sha256 must be a 64-character"),
+    ("answers_sha256", "a" * 63, "answers_sha256 must be a 64-character"),
+    ("seed", True, "seed must be an integer"),
+    ("seed", "47", "seed must be an integer"),
+    ("seed", None, "seed must be an integer"),
+    ("question_ids", None, "question_ids must be a non-empty list of different"),
+    ("question_ids", ["q"] * 6, "question_ids must be a non-empty list of different"),
+    ("question_ids", [], "question_ids must be a non-empty list of different"),
+    ("question_ids", ["", "q1", "q2", "q3", "q4", "q5"], "question_ids must be a non-empty list of different"),
+    ("question_ids", [None, "q1", "q2", "q3", "q4", "q5"], "question_ids must be a non-empty list of different"),
+    ("change_id", "change-0001", "held_out_drawn carries no change_id"),
+])
+def test_invalid_held_out_draw_fields_refuse_before_writing(tmp_path, field, value, message) -> None:
+    """A draw must name repository bytes, an integer seed and distinct non-empty question ids."""
+    path = tmp_path / "history.jsonl"
+    history.start_history(path)
+    before = path.read_bytes()
+    fields = dict(answers_file="evals/results/loop/pass-answers.jsonl", answers_sha256="a" * 64,
+                  seed=47, question_ids=[f"q{index}" for index in range(6)])
+    fields[field] = value
+    with pytest.raises(history.HistoryError, match=message):
+        history.append_row("held_out_drawn", history_path=path, **fields)
+    assert path.read_bytes() == before
+
+
+def test_held_out_draw_with_five_ids_survives_count_change(tmp_path, monkeypatch) -> None:
+    """Recorded draws keep their original count when later commands change the size of new draws."""
+    path = tmp_path / "history.jsonl"
+    history.start_history(path)
+    before = history.replay(path)
+    row = history.append_row("held_out_drawn", history_path=path,
+        answers_file="evals/results/loop/pass-answers.jsonl", answers_sha256="a" * 64,
+        seed=47, question_ids=[f"q{index}" for index in range(5)])
+    monkeypatch.setattr(history, "HELD_OUT_COUNT", 7)
+    assert history.check_chain(path)[-1] == row
+    assert history.replay(path) == before

@@ -362,9 +362,9 @@ def test_make_missing_api_key_names_fix() -> None:
     assert "Traceback" not in result.stderr
 
 
-def test_make_without_set_estimates_loop_working_questions(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Let Make choose loop_working and compare its estimate's count with that question file."""
-    path = Path(__file__).resolve().parents[2] / "evals/datasets/loop_working.jsonl"
+def test_make_without_set_estimates_fresh_adjudication_questions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let Make choose fresh_adjudication and compare its estimate's count with that question file."""
+    path = Path(__file__).resolve().parents[2] / "evals/datasets/fresh_adjudication.jsonl"
     count = len(load_adjudication_cases(path))
     monkeypatch.delenv("SET", raising=False)
     result = _make("loop-send", "SOURCE=docker", "API_KEY=synthetic-service-key")

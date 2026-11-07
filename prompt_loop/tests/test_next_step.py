@@ -15,6 +15,7 @@ from prompt_loop import history, next_step
 @pytest.fixture
 def next_files(tmp_path: Path, monkeypatch) -> SimpleNamespace:
     """Create a prompt history, saved answers, grouped failure and usable suggestion in copies."""
+    monkeypatch.setattr(history, "ROOT", tmp_path)
     prompts = tmp_path / "src/deploydesk/prompts"
     prompts.mkdir(parents=True)
     for name in history.ANSWER_PROMPT_FILES:
@@ -29,15 +30,18 @@ def next_files(tmp_path: Path, monkeypatch) -> SimpleNamespace:
     judge.write_text(json.dumps({"artifact_sha256": hashlib.sha256(answers.read_bytes()).hexdigest()}) + "\n")
     groups = directory / "b-groups.json"
     saved = {"judge_file": str(judge), "judge_sha256": "sha", "answers_file": str(answers),
-             "answers_sha256": "sha", "prompt_version": "v", "answer_provider": "p", "answer_model": "a",
+             "answers_sha256": hashlib.sha256(answers.read_bytes()).hexdigest(), "prompt_version": "v", "answer_provider": "p", "answer_model": "a",
              "judge_provider": "p", "judge_model": "j", "judge_prompt_version": "v", "counts": {},
              "failures": [{"answer_index": 0, "question_id": "target", "kinds": ["missed handoff"],
                            "prompt_files": ["answer_draft.txt"]}], "flags": [],
              "groups": [{"id": "g1", "kind": "missed handoff", "topic": None, "failures": [0]}]}
     groups.write_text(json.dumps(saved))
-    history.append_row("problem_decision", history_path=path, groups_file=str(groups),
+    history.append_row("problem_decision", history_path=path, groups_file=history.display_path(groups),
                        groups_sha256=hashlib.sha256(groups.read_bytes()).hexdigest(), answer_index=0,
                        question_id="target", real=True, judge_provider="p", judge_model="j", judge_prompt_version="v")
+    history.append_row("held_out_drawn", history_path=path, answers_file=str(answers.relative_to(tmp_path)),
+                       answers_sha256=hashlib.sha256(answers.read_bytes()).hexdigest(), seed=47,
+                       question_ids=[f"held-{index}" for index in range(6)])
     edit = history.append_row("suggested", history_path=path, file="answer_draft.txt", old_text="old",
                               new_text="new", reason="Fix.", targets=["target"])
     proposals = directory / "b-proposals.jsonl"
@@ -157,3 +161,43 @@ def test_approved_unrelated_changes_are_named(next_files, monkeypatch) -> None:
     _, command = next_step.next_step(files.root)
     assert command == ("commit or remove these first: unrelated.py, loose.txt, then make loop-retest, to see the cost, "
                        "then make loop-retest CONFIRM=1.")
+
+
+def test_next_step_names_draw_after_page_1(next_files, capsys) -> None:
+    """Page 1 completion leads to a draw before any proposer call, even with old suggestions."""
+    files = next_files
+    # why: A new answer byte gives this pass a new SHA-256 while keeping its page-1 decision valid.
+    files.answers.write_text(files.answers.read_text() + "\n")
+    digest = hashlib.sha256(files.answers.read_bytes()).hexdigest()
+    files.judge.write_text(json.dumps({"artifact_sha256": digest}) + "\n")
+    saved = json.loads(files.groups.read_bytes())
+    saved["answers_sha256"] = digest
+    files.groups.write_text(json.dumps(saved))
+    history.append_row("problem_decision", history_path=files.history, groups_file=history.display_path(files.groups),
+                       groups_sha256=hashlib.sha256(files.groups.read_bytes()).hexdigest(), answer_index=0,
+                       question_id="target", real=True, judge_provider="p", judge_model="j", judge_prompt_version="v")
+    assert next_step.main(["--root", str(files.root)]) == 0
+    assert capsys.readouterr().out == ("Where the loop stands: The newest saved answers need a held-out draw.\n"
+                                        "Next: make loop-split SEED=<number>\n")
+
+
+@pytest.mark.parametrize("has_failures", [True, False], ids=["all_not_real", "no_failures"])
+def test_next_step_collects_new_answers_without_real_failures_or_draw(next_files, has_failures) -> None:
+    """A completed page 1 with no real failures needs new answers, even without a held-out draw."""
+    files = next_files
+    # why: Start a fresh copied history so neither a draw nor an earlier suggestion can finish the pass.
+    files.history.unlink()
+    history.start_history(files.history, files.prompts)
+    files.proposals.unlink()
+    if has_failures:
+        history.append_row("problem_decision", history_path=files.history,
+            groups_file=history.display_path(files.groups), groups_sha256=hashlib.sha256(files.groups.read_bytes()).hexdigest(),
+            answer_index=0, question_id="target", real=False, judge_provider="p", judge_model="j", judge_prompt_version="v")
+    else:
+        saved = json.loads(files.groups.read_bytes())
+        saved.update(failures=[], groups=[])
+        files.groups.write_text(json.dumps(saved))
+    assert next_step.next_step(files.root) == (
+        "The saved answers have no further step waiting",
+        "make loop-answer, to see the cost, then make loop-answer CONFIRM=1.",
+    ), "A pass with no real failures must collect new answers without a draw."

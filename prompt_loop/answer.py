@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     """
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--set", default="loop_working", dest="question_set")
+    parser.add_argument("--set", default="fresh_adjudication", dest="question_set")
     parser.add_argument("--repeat", type=int, required=True)
     parser.add_argument("--confirm", default="")
     args = parser.parse_args(argv)
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         cases = load_adjudication_cases(dataset_path)
     except FileNotFoundError:
         print(f"Question set not found: evals/datasets/{args.question_set}.jsonl; "
-              "the loop sets come from make loop-split SEED=<number>.")
+              "check SET and restore the question file from Git.")
         return 1
     except (OSError, ValueError) as exc:
         logger.warning("loop_answer_questions_refused", extra={"error_type": type(exc).__name__})

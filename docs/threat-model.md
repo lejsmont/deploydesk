@@ -84,7 +84,8 @@ needs it reads it from the `X-API-Key` header.
 - **Retest:** answers questions without and with one prompt edit, and compares the results. It
   answers the target questions, the 6 **held-out questions** kept out of what the proposer model
   sees, and the **frozen 53 eval questions**. These are in `golden_53.jsonl`, a question set that
-  never changes. A saved run can stand in for their side without the prompt edit.
+  never changes. A saved run can stand in for their side without the prompt edit. The loop draws
+  the held-out questions after page 1, only from questions the judge model passed.
 - **History file:** `prompt_loop/data/history.jsonl`, with one row for each step of each change to
   DeployDesk's prompt files. Rows are only added.
 
@@ -144,10 +145,11 @@ Controls:
   [`test_answer_graph_treats_retrieved_corpus_injection_as_data`](../tests/test_answer.py).
 - **The judge model** sees only the chunks that the saved answer retrieved:
   [`test_judge_ignores_unretrieved_instruction_document`](../tests/offline/test_judge.py).
-- **The proposer model** sees each question as a label such as `q1`, never its id, and never a
-  held-out question's id:
+- **The proposer model** sees each question as a label such as `q1`, never its id. It never sees a
+  held-out question's id, or its text under another id:
   [`test_labels_map_back_and_rows_keep_evidence_and_usage`](../prompt_loop/tests/test_propose.py),
-  [`test_retested_held_out_ids_never_reach_proposer_prompt`](../prompt_loop/tests/test_propose.py).
+  [`test_retested_held_out_ids_never_reach_proposer_prompt`](../prompt_loop/tests/test_propose.py),
+  [`test_propose_refuses_held_out_text_under_another_id`](../prompt_loop/tests/test_propose.py).
 - **The implementer brief** uses a fence instead of the renderer. It puts the saved question and
   answer inside a fence longer than any backtick run in them, so they can't close it:
   [`test_render_implementer_brief_contains_a_saved_fence_payload_inside_one_longer_fence`](../improvement_loop/tests/test_improve.py).

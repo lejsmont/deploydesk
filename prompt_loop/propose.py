@@ -35,7 +35,7 @@ from deploydesk.prompting import (
 )
 from deploydesk.schema import JudgeCaseResult, SavedAnswer
 from prompt_loop import edit_checks, group, history, review, settings
-from prompt_loop.judge import DEFAULT_RESULTS_DIR, newest_judge_file
+from prompt_loop.judge import DEFAULT_RESULTS_DIR
 
 # why: One proposer call on 2026-10-25, anthropic claude-opus-5-5, used 9,119 input tokens. Its mostly
 # JSON prompt counted as about 6,880 at four characters per token. Re-measure after more calls.
@@ -194,20 +194,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prompts", type=Path, default=history.DEFAULT_PROMPT_DIR)
     args = parser.parse_args(argv)
     try:
-        judge_path = newest_judge_file(args.results)
-        groups_path = judge_path.with_name(judge_path.name.removesuffix("-judge.jsonl") + "-groups.json")
-        if not groups_path.exists():
-            raise ValueError("No groups for the newest verdicts file; run make loop-review first.")
+        saved, groups_path = group.newest_groups(args.results)
         data = groups_path.read_bytes()
-        saved = group.GroupsFile.model_validate_json(data)
         answers, judges = review.load_sources(saved)
         choices = review.problem_answers(groups_path, args.history)
         remaining = len({failure.answer_index for failure in saved.failures} - choices.keys())
         if remaining:
             raise ValueError(f"Failures still without an answer on page 1: {remaining}. Answer them with "
                              "make loop-review, then run make loop-propose again.")
+        real = {failure.answer_index: failure for failure in saved.failures if choices[failure.answer_index]}
+        if not real:
+            print("No failure is marked real, so no prompt edit is needed.")
+            return 0
         texts = history.check_replay(args.history, args.prompts)
         rows = history.check_chain(args.history)
+        draw = history.held_out_draw(rows, saved.answers_sha256)
+        if draw is None:
+            raise ValueError("These saved answers have no held-out draw; run make loop-split SEED=<number> before make loop-propose.")
+        held_ids = set(draw["question_ids"])
+        held_texts = {group.question_hash(answer.question) for answer in answers if answer.case_id in held_ids}
+        real_texts = {group.question_hash(answers[failure.answer_index].question) for failure in real.values()}
+        # why: A typed copy can reveal held-out text under a different question id.
+        if held_ids & {failure.question_id for failure in real.values()} or held_texts & real_texts:
+            raise ValueError("A held-out question is among the failures to send; stop and check the draw and groups before make loop-propose.")
         load_local_env()
         provider = settings.configured_proposer_provider()
         if provider != "anthropic":
@@ -223,11 +232,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"{str(exc).rstrip('.')}. Run make loop-check to see every missing setting.") from exc
         path = review.proposals_path(groups_path)
         previous = review.proposal_rows(path)
-        real = {failure.answer_index: failure for failure in saved.failures if choices[failure.answer_index]}
         real_groups = [item for item in saved.groups if any(index in real for index in item.failures)]
-        if not real_groups:
-            print("No failure is marked real, so no prompt edit is needed.")
-            return 0
         pending = [item for item in real_groups if previous.get(item.id, {}).get("status") != "proposed"]
         if not pending:
             print("Every group already has a usable reply. Review the prompt edits with make loop-review.")

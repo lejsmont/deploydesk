@@ -1,10 +1,9 @@
 """Group the judge's failures by kind and topic, for a person to review. Calls no model.
 
 ``make loop-group`` reads the newest judge file and the answers file it graded. Each answer counts
-once, under the first rule that applies: held out, older prompt, other answer model, not judged,
+once, under the first rule that applies: older prompt, other answer model, not judged,
 no verdict, passed, or flag. Every other answer is a failure, listed in one group for each of its
 kinds of failure. The command saves the result as ``<time>-groups.json`` beside the judge file.
-That file never holds a held-out question's id or text.
 """
 
 from __future__ import annotations
@@ -21,14 +20,12 @@ from pydantic import BaseModel, Field, StrictInt
 
 from deploydesk.config import configured_answerer_llm_provider, configured_llm_model, load_local_env
 from deploydesk.offline.categories import question_tags
-from deploydesk.offline.eval import load_adjudication_cases
 from deploydesk.offline.judge import FAILURE_KINDS, judge_failure_kinds
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import JudgeCaseResult, SavedAnswer
-from prompt_loop.judge import DEFAULT_RESULTS_DIR, load_answers, newest_judge_file
+from prompt_loop.judge import DEFAULT_RESULTS_DIR, load_answers, newest_file, newest_judge_file
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_HELD_OUT = ROOT / "evals/datasets/loop_held_out.jsonl"
 logger = logging.getLogger(__name__)
 
 
@@ -74,7 +71,7 @@ class GroupsFile(BaseModel):
 
     That is the paths of both input files with their SHA-256 values, and the prompt version. Then
     the answer and judge models with their providers, each count, the failures, the flags and the
-    groups. Held-out answers appear only in a count.
+    groups.
     """
 
     judge_file: str
@@ -103,9 +100,62 @@ class _JudgeRow(JudgeCaseResult):
     judge_prompt_version: str
 
 
-def _question_hash(question: str) -> str:
-    """Return the SHA-256 of a question's text, ignoring case and runs of spaces and line breaks."""
+def question_hash(question: str) -> str:
+    """Return a question's SHA-256, ignoring case and runs of spaces and line breaks."""
     return hashlib.sha256(" ".join(question.split()).casefold().encode("utf-8")).hexdigest()
+
+
+def answer_bucket(answer: SavedAnswer, row: JudgeCaseResult | None, *,
+                  version: str, provider: str, model: str) -> str:
+    """Return the first matching bucket for an answer and its optional judge-model verdict.
+
+    Only today's prompt files and answer model can pass. A missing or failed verdict never passes.
+    """
+    if answer.prompt_version != version:
+        return "older_prompt"
+    if (answer.answer_provider, answer.answer_model) != (provider, model):
+        return "other_answer_model"
+    if row is None:
+        return "not_judged"
+    if row.status == "failed":
+        return "no_verdict"
+    if not judge_failure_kinds(row):
+        return "passed"
+    if answer.answer.needs_escalation and answer.trace.escalation_reason != "model_chosen":
+        return "flag"
+    return "grouped"
+
+
+def newest_pass(results: Path) -> tuple[Path, Path | None]:
+    """Return the newest answers file and its newest matching judge file, or None for no verdicts.
+
+    Raise ValueError when no answers exist or a judge file can't be parsed. Read errors pass through.
+    """
+    answers = newest_file(results, "answers")
+    digest = hashlib.sha256(answers.read_bytes()).hexdigest()
+    matching = [path for path in sorted(results.glob("*-judge.jsonl"))
+                if any(json.loads(line).get("artifact_sha256") == digest
+                       for line in path.read_bytes().splitlines() if line.strip())]
+    return answers, matching[-1] if matching else None
+
+
+def newest_groups(results: Path) -> tuple[GroupsFile, Path]:
+    """Return the groups for the newest answers file, and the groups file's path.
+
+    Refuses until the judge model has graded that file and grouping has run. Raises ValueError or
+    OSError for a missing or invalid file.
+    """
+    answers, judge_path = newest_pass(results)
+    if judge_path is None:
+        raise GroupingError("The newest saved answers have no verdicts file; run make loop-judge CONFIRM=1.")
+    path = judge_path.with_name(judge_path.name.removesuffix("-judge.jsonl") + "-groups.json")
+    if not path.exists():
+        raise GroupingError("No groups for the newest verdicts file; run make loop-review first.")
+    saved = GroupsFile.model_validate_json(path.read_bytes())
+    if ((ROOT / saved.answers_file).resolve() != answers.resolve()
+            or (ROOT / saved.judge_file).resolve() != judge_path.resolve()):
+        raise GroupingError("The groups file names different input files; run make loop-review again.")
+    return saved, path
 
 
 def _prompt_files(answer: SavedAnswer) -> list[str]:
@@ -196,12 +246,6 @@ def _build(judge_path: Path) -> GroupsFile:
     Raises ValueError with the fix when an input or a setting is missing or can't be read.
     """
     data, rows, answers_path, answers_data, answers = _read_sources(judge_path)
-    try:
-        held_out = load_adjudication_cases(DEFAULT_HELD_OUT)
-    except (OSError, ValueError) as exc:
-        raise GroupingError("Cannot read evals/datasets/loop_held_out.jsonl; restore it from Git.") from exc
-    held_ids = {question.id for question in held_out}
-    held_hashes = {_question_hash(question.question) for question in held_out}
     load_local_env()
     try:
         provider, model = configured_answerer_llm_provider(), configured_llm_model()
@@ -212,7 +256,7 @@ def _build(judge_path: Path) -> GroupsFile:
         tags = question_tags()
     except (OSError, ValueError) as exc:
         raise GroupingError("Cannot read evals/datasets/question_categories_v1.jsonl; restore it from Git.") from exc
-    counts = dict.fromkeys(("held_out", "older_prompt", "other_answer_model", "not_judged",
+    counts = dict.fromkeys(("older_prompt", "other_answer_model", "not_judged",
                             "no_verdict", "passed", "flag", "grouped"), 0)
     indexed = {row.answer_index: row for row in rows}
     failures: list[Failure] = []
@@ -220,24 +264,11 @@ def _build(judge_path: Path) -> GroupsFile:
     for index, answer in enumerate(answers):
         row = indexed.get(index)
         kinds = judge_failure_kinds(row) if row is not None else []
-        if answer.case_id in held_ids or _question_hash(answer.question) in held_hashes:
-            bucket = "held_out"
-        elif answer.prompt_version != version:
-            bucket = "older_prompt"
-        elif (answer.answer_provider, answer.answer_model) != (provider, model):
-            bucket = "other_answer_model"
-        elif row is None:
-            bucket = "not_judged"
-        elif row.status == "failed":
-            bucket = "no_verdict"
-        elif not kinds:
-            bucket = "passed"
-        elif answer.answer.needs_escalation and answer.trace.escalation_reason != "model_chosen":
-            bucket = "flag"
+        bucket = answer_bucket(answer, row, version=version, provider=provider, model=model)
+        if bucket == "flag":
             flags.append(Flag(answer_index=index, question_id=answer.case_id, kinds=kinds,
                               reason=answer.trace.escalation_reason or "decline"))
-        else:
-            bucket = "grouped"
+        elif bucket == "grouped":
             failures.append(Failure(answer_index=index, question_id=answer.case_id, kinds=kinds,
                                     prompt_files=_prompt_files(answer)))
         counts[bucket] += 1
@@ -261,7 +292,7 @@ def print_summary(saved: GroupsFile, path: Path) -> None:
     for flag in saved.flags:
         print(f"Flag: {flag.question_id}: {flag.reason}")
     print("Not grouped: " + ", ".join(f"{label} {saved.counts[key]}" for key, label in (
-        ("held_out", "held out"), ("older_prompt", "older prompt"), ("other_answer_model", "other answer model"),
+        ("older_prompt", "older prompt"), ("other_answer_model", "other answer model"),
         ("not_judged", "not judged"), ("no_verdict", "no verdict"), ("passed", "passed"), ("flag", "flags"))) + ".")
     print(f"Groups file: {path}")
 
