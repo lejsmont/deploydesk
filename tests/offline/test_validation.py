@@ -2224,3 +2224,14 @@ def test_validation_report_makes_no_model_or_network_call(
     )
 
     assert calls == []
+
+
+def test_validation_default_outputs_use_each_tests_temporary_folder(tmp_path: Path) -> None:
+    """Omitting both output paths must leave labels and the worksheet in this test's temporary folder."""
+    results, _ = _write_result_dump(tmp_path, case_count=25, failure_count=0)
+    artifacts = write_validation_sample(results, seed=1)
+    assert artifacts.labels_path.parent == tmp_path / "evals/labels"
+    assert artifacts.metadata_path.parent == tmp_path / "evals/labels"
+    assert artifacts.worksheet_path.parent == tmp_path / "evals/results"
+    assert judge_module.DEFAULT_REPORT_DIR == tmp_path / "evals/reports"
+    assert artifacts.labels_path.exists() and artifacts.metadata_path.exists() and artifacts.worksheet_path.exists()

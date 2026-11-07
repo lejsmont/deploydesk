@@ -3134,3 +3134,26 @@ After a count change, no command could have read a committed draw.
 
 Lesson: when a task removes code, list each guarantee the removed code kept, and keep a test for
 each one.
+
+## 2026-11-07 — The prompt loop's proof run
+
+One person ran one pass of the prompt loop from the guide alone, with DeployDesk in Docker. They
+then read a second pass back from Cloud Run. The pass reached a decided prompt edit: `change-0002`
+fixed its target question and broke a held-out one. The retest failed it, and the person rejected
+it. [The report](evals/reports/2026-11-07-prompt-loop-proof-run.md) lists 13 places where the
+guide, the task guide or the code needed fixing.
+
+Two findings changed the design. The draw now follows each pass's answers, as T12b and ADR-0050
+record. And T13b will let the person accept a prompt edit against the verdict, after a warning and
+with a reason.
+
+Three findings came from the running guide's cloud steps. A health check ran before the container
+was ready, because the block ran whole when pasted. A command needed only sometimes, with a
+placeholder, sat in a block meant for pasting. And a deploy left traffic on an older revision,
+which no step checked.
+
+`make check` also rewrote a real file that Git ignores: three validation tests wrote the August
+label worksheet in `evals/results/`. The tests now write only to a temporary folder.
+
+Lesson: a block meant for pasting must run correctly when pasted whole. A command needed only
+sometimes goes in a block of its own, after the sentence that says when.

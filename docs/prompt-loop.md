@@ -748,11 +748,12 @@ command never replaces a file, so use a new `--output` name each time.
 
 ### Group the failures
 
+**This step is optional.** `make loop-review`, the next step, groups the newest verdicts file
+itself when it has no groups yet. Run `make loop-group` only to see the groups before page 1.
+
 The proposer model works on one group of similar failures at a time, so the loop groups them
 first. `make loop-group` sorts the failures in the newest verdicts file into groups, ready for a
-person to review. It calls no model and costs nothing. `make loop-review`, the next step, groups
-the newest verdicts file itself when it has no groups yet. So you can skip this step, or run it to
-see the groups first.
+person to review. It calls no model and costs nothing.
 
 ```bash
 # Group the newest verdicts file's failures by kind and topic; calls no model
@@ -1370,9 +1371,13 @@ make loop-result
   - for the frozen 53 eval questions: their passes without and with the prompt edit, and the run
     the retest used without it. Then each question whose result changed, with both answers and the
     code checks that failed;
-  - the cut-off replies, without and with the prompt edit. Some answers' first reply hit the answer
-    model's reply limit, 700 tokens unless `LLM_MAX_OUTPUT_TOKENS` changes it, and got the larger
-    retry. Others were cut off twice, and became a handoff;
+  - the cut-off replies, without and with the prompt edit. The answer model may write up to 700
+    tokens per reply, unless `LLM_MAX_OUTPUT_TOKENS` changes it. When a reply runs into that limit,
+    DeployDesk asks once more, with a larger limit: 1,400 tokens unless
+    `LLM_TRUNCATION_MAX_OUTPUT_TOKENS` changes it. If that reply runs into its limit too, code
+    hands the question off. None of the retest's three rules reads these counts. More cut-off
+    replies with the prompt edit mean that it makes replies longer. Each retry costs one more
+    model call, and time;
   - after a failed `make check`, the last 20 lines of its output;
   - the cost of each part, and the total.
 - **The choices:** the verdict, under the page's heading, decides which ones the page offers.

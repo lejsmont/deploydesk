@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -9,6 +10,40 @@ from pathlib import Path
 import pytest
 
 import deploydesk.config as config_module
+import deploydesk.offline.judge as judge_module
+import deploydesk.offline.validation as validation_module
+
+
+@pytest.fixture(autouse=True)
+def isolate_validation_outputs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Put validation's default labels, worksheets and reports in this test's temporary folder."""
+    labels = tmp_path / "evals/labels"
+    monkeypatch.setattr(validation_module, "DEFAULT_LABELS_DIR", labels)
+    monkeypatch.setattr(validation_module, "DEFAULT_RESULTS_DIR", tmp_path / "evals/results")
+    monkeypatch.setattr(judge_module, "DEFAULT_REPORT_DIR", tmp_path / "evals/reports")
+    # why: Imported aliases share this function, whose keyword defaults captured the real labels folder at import.
+    monkeypatch.setattr(validation_module.write_validation_sample, "__kwdefaults__",
+                        dict(validation_module.write_validation_sample.__kwdefaults__ or {}, labels_dir=labels))
+
+
+def _saved_results_snapshot(directory: Path) -> dict[str, tuple[int, str]]:
+    """Return folder modification times and file hashes and times, keyed by relative path."""
+    # why: Folder times reveal temporary files that a test creates and removes before teardown.
+    return {str(path.relative_to(directory)): (
+        path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "",
+    ) for path in [directory, *directory.rglob("*")] if path.exists()}
+
+
+@pytest.fixture(scope="session", autouse=True)
+def preserve_saved_results(pytestconfig: pytest.Config) -> Iterator[None]:
+    """Fail session teardown if tests add, remove or change any file under the checkout's saved results."""
+    directory = pytestconfig.rootpath / "evals/results"
+    before = _saved_results_snapshot(directory)
+    yield
+    after = _saved_results_snapshot(directory)
+    # why: Modification times also expose rewrites that leave the same bytes behind.
+    changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    assert not changed, "Tests changed files under evals/results/: " + ", ".join(changed)
 
 
 def _local_runtime_environment_variable_names() -> frozenset[str]:

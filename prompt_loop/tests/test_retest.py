@@ -742,7 +742,7 @@ def test_gate_saves_output_and_prints_only_status_or_failure_tail(runtime, monke
     context.__enter__.return_value = process
     def popen(*args, **kwargs):
         if kwargs["stdout"] != retest.subprocess.PIPE:
-            kwargs["stdout"].write("".join(lines))
+            kwargs["stdout"].write("".join(lines).encode())
         return context
     factory = Mock(side_effect=popen)
     monkeypatch.setattr(retest.subprocess, "Popen", factory)
@@ -1116,3 +1116,70 @@ def test_retest_refuses_target_text_matching_held_out_under_another_id(runtime, 
     assert capsys.readouterr().out == "A target question is also held out; check the original pass before make loop-retest.\n"
     files.factory.assert_not_called()
     assert not files.calls
+
+
+def test_run_check_keeps_saved_results_unchanged_until_gate_exits(tmp_path, monkeypatch) -> None:
+    """The gate must finish before its output appears beside the retest's saved answers."""
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from conftest import _saved_results_snapshot
+
+    root = tmp_path / "checkout"
+    results = root / "evals/results"
+    output = results / "loop/retests/example-change/make-check.txt"
+    output.parent.mkdir(parents=True)
+    (results / "saved-answer.jsonl").write_text("Keep these saved bytes.\n")
+    before = _saved_results_snapshot(results)
+    temporary_paths = []
+
+    @contextmanager
+    def gate(arguments, **options):
+        """Write stand-in gate output while checking the saved-results guard would still pass."""
+        assert not output.exists(), "The final gate log must not exist while make check is running."
+        assert _saved_results_snapshot(results) == before
+        stream = options["stdout"]
+        temporary_paths.append(Path(stream.name))
+        assert not temporary_paths[-1].resolve().is_relative_to(root)
+        stream.write(b"Gate output.\n")
+        stream.flush()
+        assert _saved_results_snapshot(results) == before
+        yield SimpleNamespace(wait=lambda: 0)
+        assert _saved_results_snapshot(results) == before
+
+    monkeypatch.setattr(retest.subprocess, "Popen", gate)
+    assert retest.run_check(root=root, output_path=output, env={}) == 0
+    assert output.read_bytes() == b"Gate output.\n"
+    assert not temporary_paths[0].exists()
+
+
+def test_run_check_refuses_existing_output_before_starting_gate(tmp_path, monkeypatch) -> None:
+    """A previous gate log must keep its bytes, without starting another gate."""
+    output = tmp_path / "make-check.txt"
+    output.write_bytes(b"Earlier gate output.\n")
+    process = Mock(side_effect=AssertionError("The gate must not start."))
+    monkeypatch.setattr(retest.subprocess, "Popen", process)
+    with pytest.raises(FileExistsError):
+        retest.run_check(root=tmp_path, output_path=output, env={})
+    process.assert_not_called()
+    assert output.read_bytes() == b"Earlier gate output.\n"
+
+
+def test_run_check_preserves_output_created_while_gate_runs(tmp_path, monkeypatch) -> None:
+    """A log created by another caller during the gate must not be replaced at the final transfer."""
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    output = tmp_path / "make-check.txt"
+
+    @contextmanager
+    def gate(*arguments, **options):
+        """Create another caller's log after the initial check, then finish the stand-in gate."""
+        options["stdout"].write(b"This gate's output.\n")
+        output.write_bytes(b"Another caller's output.\n")
+        yield SimpleNamespace(wait=lambda: 0)
+
+    monkeypatch.setattr(retest.subprocess, "Popen", gate)
+    with pytest.raises(FileExistsError):
+        retest.run_check(root=tmp_path, output_path=output, env={})
+    assert output.read_bytes() == b"Another caller's output.\n"

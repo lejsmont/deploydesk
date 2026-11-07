@@ -18,16 +18,19 @@ file. If an error or Ctrl+C stops it after the edit is applied, it undoes the ed
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import logging
 import os
 import re
 import shlex
+import shutil
 import subprocess
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 from deploydesk.config import load_local_env
@@ -300,14 +303,21 @@ def drawn_questions(edit: history.Row, rows: list[history.Row], *, root: Path) -
 
 
 def run_check(*, root: Path, output_path: Path, env: dict[str, str]) -> int:
-    """Save make check's output; print its path on success or the last 20 lines on failure.
+    """Capture make check outside the checkout, then save its output and return its exit code.
 
-    Return the exit code using the supplied shell settings. The full output stays in output_path.
+    Print its path on success or the last 20 lines on failure. Refuse an existing output_path.
     """
-    with output_path.open("x", encoding="utf-8") as stream, subprocess.Popen(
-        ["make", "check"], cwd=root, env=env, stdout=stream, stderr=subprocess.STDOUT, text=True,
-    ) as process:
-        code = process.wait()
+    if os.path.lexists(output_path):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(output_path))
+    # why: The gate's saved-results check must see no output-file changes until the gate exits.
+    with NamedTemporaryFile(mode="w+b") as temporary:
+        with subprocess.Popen(
+            ["make", "check"], cwd=root, env=env, stdout=temporary, stderr=subprocess.STDOUT, text=True,
+        ) as process:
+            code = process.wait()
+        temporary.seek(0)
+        with output_path.open("xb") as stream:
+            shutil.copyfileobj(temporary, stream)
     if code:
         print("make check failed with the prompt edit applied, so the retest stopped. The last 20 lines of its output:", flush=True)
         for line in output_path.read_text().splitlines()[-CHECK_OUTPUT_LINES:]:

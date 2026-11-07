@@ -592,3 +592,35 @@ def test_missing_lines_use_newest_same_source_file_but_all_receipts_label_answer
     else:
         assert missing_lines == []
     assert all(other.name not in line for line in missing_lines)
+
+
+def test_make_reads_cloudrun_export_from_proof_run(tmp_path: Path) -> None:
+    """Read the captured Cloud Run export through Make, without executing gcloud."""
+    fixture = FIXTURES / "cloudrun_logs_2026_11_07.json"
+    log_filter = ('resource.type="cloud_run_revision" AND resource.labels.service_name="deploydesk" '
+                  'AND jsonPayload.event="request_completed" AND timestamp>="2026-11-07T00:00:00Z"')
+    command = ["gcloud", "logging", "read", log_filter, "--project", "deploydesk",
+               "--format=json", "--order=asc"]
+    setup = ("import subprocess\n"
+             "from deploydesk import config\n"
+             f"config.project_root_from=lambda path: Path({str(tmp_path)!r})\n"
+             "def captured_output(arguments, **options):\n"
+             f"    assert arguments == {command!r}\n"
+             f"    return subprocess.CompletedProcess(arguments, 0, Path({str(fixture)!r}).read_text(), '')\n"
+             "subprocess.run=captured_output\n")
+    result = _make("loop-read-logs", "SOURCE=cloudrun", "SINCE=2026-11-07", "PROJECT=deploydesk",
+                   "SERVICE=deploydesk", setup_code=setup)
+    assert result.returncode == 0, result.stdout + result.stderr
+    directory = tmp_path / "evals/results/loop"
+    path = newest_file(directory, "answers")
+    assert result.stdout.splitlines() == [
+        "Answers saved: 19.", f"Results: {path}",
+        "Skipped lines: without evidence 0, failed look-up join 0, answer review on 0, "
+        "blank question 0, unreadable 0. Repeated request ids dropped: 0.",
+    ]
+    answers = load_answers(path.read_bytes())
+    assert len(answers) == 19
+    assert all(answer.service_revision == "deploydesk-00006-drk" for answer in answers)
+    assert all(answer.prompt_version == "cac57924d08b" for answer in answers)
+    typed = [answer for answer in answers if answer.case_id == "log-ff9138051e254d368923af3ceab6314c"]
+    assert len(typed) == 1 and typed[0].defect_class == "unlabeled"

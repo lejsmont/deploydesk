@@ -730,13 +730,20 @@ docker build --platform linux/amd64 -t deploydesk .
 # Start it with a sample key and no model key; it only has to report ready
 docker run --detach --rm --name deploydesk-check --platform linux/amd64 -p 127.0.0.1:8080:8080 \
   -e API_KEY=local-check -e EMBEDDINGS=local -e VECTOR_STORE=chroma deploydesk
-# Check that it reports "ready":true; if curl can't connect yet, wait a few seconds and run it again
+# Wait until the server answers its health check; an image for another processor type starts slowly
+until curl --silent --fail http://localhost:8080/health > /dev/null; do sleep 2; done
+# Check that it reports "ready":true
 curl --max-time 30 http://localhost:8080/health
 # Stop and remove the container
 docker stop deploydesk-check
 ```
 
-**Success:** the `curl` command prints JSON that holds `"ready":true`.
+**Success:** the last `curl` command prints JSON that holds `"ready":true`.
+
+If the wait goes on for more than a few minutes, press Ctrl+C. If `docker ps` doesn't list
+`deploydesk-check`, the container stopped, and `--rm` removed it with its log. To see its error,
+run the same `docker run` command without `--detach` and `--rm`. Then remove that container with
+`docker rm -f deploydesk-check`.
 
 **Step 2.** Start the database. A stopped Cloud SQL instance bills only for its storage. Starting
 it can take more than ten minutes, which is longer than `gcloud` waits:
@@ -744,10 +751,16 @@ it can take more than ten minutes, which is longer than `gcloud` waits:
 ```bash
 # Start the database; it bills for every hour it runs
 gcloud sql instances patch deploydesk-pg --project deploydesk --activation-policy=always --quiet
-# If gcloud says the operation is taking longer than expected, keep waiting with the id it printed
-gcloud sql operations wait <operation-id> --project deploydesk --timeout=unlimited
 # Check that it runs: expect RUNNABLE and ALWAYS
 gcloud sql instances describe deploydesk-pg --project deploydesk --format='value(state,settings.activationPolicy)'
+```
+
+If `gcloud` says the operation is taking longer than expected, it prints an operation id. Wait for
+it with that id in place of `<operation-id>`, then run the check above again:
+
+```bash
+# Keep waiting for the database to start
+gcloud sql operations wait <operation-id> --project deploydesk --timeout=unlimited
 ```
 
 **Step 3.** Deploy the service:
@@ -799,17 +812,38 @@ What each flag does:
 `Service URL:`. On the first deploy from source, `gcloud` may ask to create an Artifact Registry
 repository; answer `y`.
 
+Then check which revision gets the traffic. A deploy builds a new revision, but traffic stays on an
+older one if an earlier command pinned it there by name:
+
+```bash
+# Show where traffic goes; expect latestRevision: true
+gcloud run services describe deploydesk --region europe-central2 --project deploydesk --format='yaml(status.traffic)'
+```
+
+If the output has no `latestRevision: true`, move the traffic to the newest revision. Later deploys
+then take the traffic too:
+
+```bash
+# Send all traffic to the newest revision, and follow new deploys from now on
+gcloud run services update-traffic deploydesk --to-latest --region europe-central2 --project deploydesk
+```
+
 **Step 4.** Load the policy documents into the database. Cloud Run connects to the database while
 it runs, but someone still has to fill it.
 
-In one terminal, open a local tunnel to the cloud database. It listens on port 5432 of your
+**Use two terminals.** The tunnel runs in the first, and must keep running while the second loads
+the documents. Without it, the second terminal's commands fail with `Connection refused`.
+
+In the first terminal, open a local tunnel to the cloud database. It listens on port 5432 of your
 machine, so first stop any local database on that port. Stop option 2b's with
 `docker compose stop db`, and test option 2's with `make stop-pgvector`. Then run:
 
 ```bash
-# Open a local tunnel to the Cloud SQL database
+# Open a local tunnel to the Cloud SQL database; leave it running
 cloud-sql-proxy deploydesk:europe-central2:deploydesk-pg
 ```
+
+Wait until it says it's ready for new connections.
 
 In a second terminal, install the project, then create the tables and load the documents. Use the
 Cloud SQL `postgres` password here, **not** the local `deploydesk` / `deploydesk` credentials from

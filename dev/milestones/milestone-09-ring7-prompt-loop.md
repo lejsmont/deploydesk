@@ -78,7 +78,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - `src/deploydesk/llm.py` sends only `model`, `max_tokens` and `messages`. Anthropic's notes for `claude-opus-5-5` reject none of these; T3's first paid call confirms it.
 - **[agreed 2026-10-19]** The size check: one log line carrying the 8 longest passages in the corpus stays under half of the per-entry limit Cloud Logging documents when T4 runs. T4 records the limit it read and the page it read it from. The other half leaves room for the fields Cloud Run adds and for longer documents later.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T12a after T12 and before T13**, because T13's retest scores the frozen 53 eval questions against T12a's answer keys and reuses its reference run. **T12b after T12a and before T13**, because T13 runs the loop that T12b changes. **T13a any time after T12a**, because it reads reference run 1 and changes nothing the prompt loop uses. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
+> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T12a after T12 and before T13**, because T13's retest scores the frozen 53 eval questions against T12a's answer keys and reuses its reference run. **T12b after T12a and before T13**, because T13 runs the loop that T12b changes. **T13a any time after T12a**, because it reads reference run 1 and changes nothing the prompt loop uses. **T13b after T13 and before T14**, because T14 describes the loop as built. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
 
 ---
 
@@ -832,7 +832,7 @@ The proof run in T13 is where that is checked rather than assumed.
       7. `make loop-propose`, then `make loop-review` again to approve or reject each edit on page 2;
       8. retest at least one approved edit with `make loop-retest`, then decide on page 3;
       9. commit the history file, and the edit if accepted.
-    - **Cloud Run once:** start the database, deploy this ring's image, send 3 questions to it with `make loop-send`, read them back with `make loop-read-logs SOURCE=cloudrun`, and stop the database, each as the guide says. That export becomes the Cloud Run test fixture.
+    - **Cloud Run once,** each step as the guide says: start the database, and deploy this ring's image. Send it the 18 questions with `make loop-send`, and read them back with `make loop-read-logs SOURCE=cloudrun`. Then stop the database. That export becomes the Cloud Run test fixture. Changed on 2026-11-07: this said 3 questions, but no command sends only 3, so the person sent the 18.
     - **If the judge model flags nothing,** send the 18 questions twice more. If it still flags nothing, record that and stop the run there — a run that finds no failure is a finding, not a pass.
     - **Every place the guide failed you is a finding:** fix the guide or the code, then run that step again.
   - Added 2026-11-04, with T12a:
@@ -880,6 +880,36 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `make check` exit 0 on 2026-11-06, at `969137a`: coverage 99.14%, diagrams 27/27. The only uncommitted file was `docs/prompt-loop.md`, which T13a doesn't touch.
     - [x] committed — `f0f12da`, `fd12569`, `b388532`, `72b1718` and `969137a`
       - Evidence: `f0f12da` adds this task. `fd12569` rebuilds the look-up records, and `b388532` adds `--claims-only`. `72b1718` adds your decisions. `969137a` adds the summary and its test.
+
+- [ ] **T13b — Page 3 sums up the retest, and the person decides**
+  - Tool: Codex builds the page and its tests. Claude Code writes ADR-0051, the guide changes and the `LEARNINGS.md` entry, and Codex reviews the wording. You approve ADR-0051.
+  - Why: found in T13, and agreed with the person on 2026-11-07.
+    - Page 3 showed each group of questions, but no summary of what the retest found.
+    - After a failed verdict, page 3 offered only reject. In T13 the prompt edit fixed two questions and broke one, and the person couldn't weigh that themselves.
+    - Neither the guide nor page 3 said what the cut-off counts mean, or that no rule reads them.
+  - Locked:
+    - **A summary at the top of page 3,** read from the retest's `summary.json`:
+      - the verdict, and whether each of the three rules held;
+      - the questions behind each rule: the target questions fixed and not reproduced, and the held-out questions that started failing;
+      - the frozen 53 eval questions that started failing, and those that started passing;
+      - the cut-off counts and the total cost.
+    - **The person decides.** After `Verdict: failed.` or `No verdict.`, page 3 offers accept, reject, and keep for a later run.
+      - Before an accept against the verdict, the page shows a warning. It names each rule that failed and the questions behind it, and suggests reject. The person confirms, and must write a reason.
+      - The history file's `accepted` row records that the person accepted against the verdict, with the reason.
+      - After `Verdict: passed.`, the choices stay as they are.
+    - **A failed gate still means reject only.** After a failed `make check` or snapshot check, page 3 offers only reject. Why: accepting would leave the repository's own tests failing, and the loop may change only prompt files.
+    - **Cut-off replies:** page 3 says, beside the counts, what a cut-off reply is, and that no rule reads the counts.
+    - **Records.** ADR-0051 replaces ADR-0043's rule that a failed verdict allows only reject, and its rule for no verdict. `docs/prompt-loop.md`'s page 3 section follows.
+  - Done when (each asserted):
+    - [ ] page 3 shows the summary, from the retest's `summary.json`; checked in a browser test
+    - [ ] after a failed verdict, accept needs the confirmed warning and a reason. Seen failing without the reason
+    - [ ] the `accepted` row records an accept against the verdict, with its reason
+    - [ ] after a failed `make check`, page 3 offers only reject
+    - [ ] page 3 explains cut-off replies beside their counts
+    - [ ] ADR-0051 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
+    - [ ] `docs/prompt-loop.md`'s page 3 section describes the new choices
+    - [ ] `make check` green — command and result beside this box
+    - [ ] committed
 
 - [ ] **T14 — Deploy check, ARCHITECTURE, close**
   - Tool: you for the deploy and the tag · Claude Code writes the ARCHITECTURE changes, the deploy note and the `LEARNINGS.md` entries; Codex reviews them.
