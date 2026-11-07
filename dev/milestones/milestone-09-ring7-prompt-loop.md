@@ -817,7 +817,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `0f0ec5f` and `d527d8e`
       - Evidence: `0f0ec5f` adds this task. `d527d8e` adds the code, the tests, ADR-0050 and the documents.
 
-- [ ] **T13 — The proof run (you)**
+- [x] **T13 — The proof run (you)**
   - Tool: you, with the guide only: `docs/prompt-loop.md`, and the sections of `docs/running.md` and `docs/reference.md` that it links to — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.
   - Why: the question this ring is trying to answer.
   - Locked:
@@ -839,10 +839,14 @@ The proof run in T13 is where that is checked rather than assumed.
     - The retest should reuse the newest reference run as its run of the frozen 53 eval questions without the prompt edit. If it answers them again, the report says what changed since the reference run: the prompt files or the answer model.
     - The report links the reference run's report. It mentions the earlier loop run, `change-0001`, only to explain the history file's rows before T13's.
   - Done when (each asserted):
-    - [ ] one failure went from saved answers to an accepted or rejected change, shown by its rows in the history file
-    - [ ] a dated report in `evals/reports/` names the question set, the held-out seed, each step's output file hash, the judge, proposer and answer models with vendor, the paid cost of each step, and every place the guide needed fixing
-    - [ ] the Cloud Run export read back into saved answers, and its fixture is committed
-    - [ ] committed
+    - [x] one failure went from saved answers to an accepted or rejected change, shown by its rows in the history file
+      - Evidence: history rows 12 to 18 take `fresh_14`'s failure to the rejected `change-0002`. `54cb139` adds the page 1 choice, `4a83e99` the draw, `9f4b1ae` the prompt edit, and `1b5f176` its approval. `5815447` adds the `applied`, `retested` and `rejected` rows.
+    - [x] a dated report in `evals/reports/` names the question set, the held-out seed, each step's output file hash, the judge, proposer and answer models with vendor, the paid cost of each step, and every place the guide needed fixing
+      - Evidence: `bd46ae0` adds `evals/reports/2026-11-07-prompt-loop-proof-run.md`. "What ran" names the question set, the seed and the three models with their vendor. "The pass, step by step" gives each step's cost, "Inputs" each output file's SHA-256, and "Where the guide failed" the 13 fixes.
+    - [x] the Cloud Run export read back into saved answers, and its fixture is committed
+      - Evidence: `make loop-read-logs SOURCE=cloudrun` saved 19 answers from revision `deploydesk-00006-drk`. `bd46ae0` adds the export as `prompt_loop/tests/fixtures/cloudrun_logs_2026_11_07.json`, and `prompt_loop/tests/test_read_logs.py::test_make_reads_cloudrun_export_from_proof_run` reads it back.
+    - [x] committed — `1009003`, `5d7fda2`, `54cb139` to `5815447`, and `bd46ae0`
+      - Evidence: `1009003` and `5d7fda2` fix the guide and the code during the run. `54cb139` to `5815447` hold the pass's history rows. `bd46ae0` adds the report, the guide fixes, the fixture and the test guard.
 
 - [x] **T13a — A human checked the reference run's answers for unsupported claims**
   - Tool: Codex adds the look-up records and a claims-only option to the review sheet, and a test for the summary's counts · you read the 53 answers on the review sheet · Claude Code writes the summary section and the `docs/running.md` lines; Codex reviews the wording.
