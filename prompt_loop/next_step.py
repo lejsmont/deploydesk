@@ -63,9 +63,10 @@ def next_step(root: Path) -> tuple[str, str]:
     if any(failure.answer_index not in choices for failure in saved.failures):
         return "A failure has no answer on page 1", "make loop-review"
     real = {failure.answer_index for failure in saved.failures if choices[failure.answer_index]}
-    if real and history.held_out_draw(rows, saved.answers_sha256) is None:
-        return "The newest saved answers need a held-out draw", "make loop-split SEED=<number>"
     proposals = review.proposal_rows(review.proposals_path(groups_path))
+    # why: Proposer outcomes without a draw come from passes run before draws existed.
+    if real and not proposals and history.held_out_draw(rows, saved.answers_sha256) is None:
+        return "The newest saved answers need a held-out draw", "make loop-split SEED=<number>"
     if any(real.intersection(item.failures) and proposals.get(item.id, {}).get("status") != "proposed"
            for item in saved.groups):
         return "A group with a real failure has no usable reply", _paid("loop-propose")

@@ -164,8 +164,9 @@ def test_approved_unrelated_changes_are_named(next_files, monkeypatch) -> None:
 
 
 def test_next_step_names_draw_after_page_1(next_files, capsys) -> None:
-    """Page 1 completion leads to a draw before any proposer call, even with old suggestions."""
+    """A fresh pass with real failures and no proposer outcome needs its draw before proposing."""
     files = next_files
+    files.proposals.unlink()
     # why: A new answer byte gives this pass a new SHA-256 while keeping its page-1 decision valid.
     files.answers.write_text(files.answers.read_text() + "\n")
     digest = hashlib.sha256(files.answers.read_bytes()).hexdigest()
@@ -201,3 +202,22 @@ def test_next_step_collects_new_answers_without_real_failures_or_draw(next_files
         "The saved answers have no further step waiting",
         "make loop-answer, to see the cost, then make loop-answer CONFIRM=1.",
     ), "A pass with no real failures must collect new answers without a draw."
+
+
+def test_next_step_skips_draw_for_finished_pass_with_proposer_outcome(next_files) -> None:
+    """A completed pass from before held-out draws existed should collect new answers."""
+    files = next_files
+    files.history.unlink()
+    history.start_history(files.history, files.prompts)
+    history.append_row("problem_decision", history_path=files.history,
+        groups_file=history.display_path(files.groups), groups_sha256=hashlib.sha256(files.groups.read_bytes()).hexdigest(),
+        answer_index=0, question_id="target", real=True, judge_provider="p", judge_model="j", judge_prompt_version="v")
+    edit = history.append_row("suggested", history_path=files.history, file="answer_draft.txt", old_text="old",
+        new_text="new", reason="Fix.", targets=["target"])
+    history.append_row("fix_decision", history_path=files.history, change_id=edit["change_id"], approved=False,
+        reason="Not useful.", proposals_file=str(files.proposals),
+        proposals_sha256=hashlib.sha256(files.proposals.read_bytes()).hexdigest())
+    assert next_step.next_step(files.root) == (
+        "The saved answers have no further step waiting",
+        "make loop-answer, to see the cost, then make loop-answer CONFIRM=1.",
+    ), "A finished pass with a proposer outcome must not require a new held-out draw."
