@@ -144,9 +144,10 @@ make loop-check
   blank judge model or proposer model key falls back to `LLM_API_KEY`, then to
   `ANTHROPIC_API_KEY`, when that model's provider is `anthropic`.
 - **Three more lines,** `docker`, `gcloud` and `API_KEY`, never make the command fail. Only sending
-  questions to the service and reading its logs need them. Option 3's settings file holds a
-  placeholder `API_KEY`, which shows as `still the example value from .env.example`. Replace it
-  with a string you make up.
+  questions to the service and reading its logs need them.
+  [Option 3's settings file](running.md#option-3--run-it-in-docker) holds a placeholder `API_KEY`,
+  which shows as `still the example value from .env.example`. Replace it with a string you make
+  up.
 - **Where the values come from:** `.env` and your shell. When both set the same setting, the shell
   wins, even with a blank value. The command never prints a key.
 - **What it doesn't check:**
