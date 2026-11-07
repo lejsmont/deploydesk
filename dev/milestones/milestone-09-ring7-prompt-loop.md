@@ -775,7 +775,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `f5a5065`, `cd0d215` and `12ed243`
       - Evidence: `f5a5065` adds this task and the person's decisions. `cd0d215` adds `golden_53.jsonl`, the code, the tests and ADR-0049. `12ed243` adds the reference run and the documents that cite it.
 
-- [ ] **T12b — Draw the held-out questions from each pass's answers, as production would**
+- [x] **T12b — The loop draws its held-out questions from each pass's answers, as production would**
   - Tool: Codex builds the code and tests. Claude Code writes ADR-0050, the docs, the `AGENTS.md` term and the `LEARNINGS.md` entry, and Codex reviews the wording. You approve the term.
   - Why: agreed with the person on 2026-11-07.
     - In production, each question arrives with its answer. A customer asks, DeployDesk answers, and the request log holds both. The loop drew its held-out questions once, before any answers, from 18 questions written in advance. Nobody can split real traffic that way.
@@ -798,15 +798,24 @@ The proof run in T13 is where that is checked rather than assumed.
     - **Cost.** Sending makes 18 answers instead of 12, and `make loop-answer` makes 54 instead of 36. The retest costs the same.
     - **Records.** ADR-0050 replaces ADR-0045's draw. The `AGENTS.md` terms table's row for a held-out question gets a new definition and code name. T13's steps send 18 questions and draw after page 1. `docs/prompt-loop.md`, `docs/running.md` and `docs/reference.md` follow. ARCHITECTURE doesn't change: the prompt loop enters it after T13.
   - Done when (each asserted):
-    - [ ] `make loop-split` refuses before page 1 is complete, and draws only questions the judge model passed. Seen failing with a failed question in the draw
-    - [ ] the draw's history row names the answers file, its SHA-256, the seed and 6 question ids. The command refuses a second draw for that file
-    - [ ] `make loop-propose` refuses while the newest answers file has no draw and you marked a failure real
-    - [ ] the retest asks a target question that someone typed into the service, from the answers file the draw names. Seen failing with that file's bytes changed
-    - [ ] `make loop-next` names the draw between page 1 and `make loop-propose`
-    - [ ] the 4 drawn question files and the exclusions file are gone, and no module names them
-    - [ ] ADR-0050 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
-    - [ ] `make check` green — command and result beside this box
-    - [ ] committed
+    - [x] `make loop-split` refuses before page 1 is complete, and draws only questions the judge model passed. Seen failing with a failed question in the draw
+      - Evidence: `d527d8e`. `prompt_loop/tests/test_split.py::test_draw_waits_for_page_1` and `::test_draw_takes_only_questions_the_judge_passed`. On 2026-11-07 Codex let a failed question into the draw, and the second test failed: "Only questions whose every answer passed belong in the draw."
+    - [x] the draw's history row names the answers file, its SHA-256, the seed and 6 question ids. The command refuses a second draw for that file
+      - Evidence: `d527d8e`. `prompt_loop/tests/test_split.py::test_draw_records_history_row_and_refuses_a_second_draw`.
+    - [x] `make loop-propose` refuses while the newest answers file has no draw and you marked a failure real
+      - Evidence: `d527d8e`. `prompt_loop/tests/test_propose.py::test_propose_refuses_without_a_draw`. With no failure marked real, `::test_propose_needs_no_draw_when_no_failure_is_marked_real` checks that it needs no draw.
+    - [x] the retest asks a target question that someone typed into the service, from the answers file the draw names. Seen failing with that file's bytes changed
+      - Evidence: `d527d8e`. `prompt_loop/tests/test_retest.py::test_retest_asks_typed_question_from_drawn_answers_file`. `::test_retest_refuses_changed_answers_file` adds one byte after the draw. On 2026-11-07 Codex removed the SHA-256 check, and that test failed: "Changed saved-answer bytes must stop the retest."
+    - [x] `make loop-next` names the draw between page 1 and `make loop-propose`
+      - Evidence: `d527d8e`. `prompt_loop/tests/test_next_step.py::test_next_step_names_draw_after_page_1`.
+    - [x] the 4 drawn question files and the exclusions file are gone, and no module names them
+      - Evidence: `d527d8e` deletes the 5 files. `prompt_loop/tests/test_split.py::test_no_module_names_removed_question_files` reads every module in `src/` and `prompt_loop/`.
+    - [x] ADR-0050 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
+      - Evidence: `d527d8e` adds ADR-0050 and its row in the index. `tests/test_architecture_doc.py::test_architecture_doc_links_every_decision_record` checks ARCHITECTURE's decision list.
+    - [x] `make check` green — command and result beside this box
+      - Evidence: `make check` exit 0 on 2026-11-07, at `d527d8e` with no uncommitted changes: coverage 99.15%, diagrams 30/30.
+    - [x] committed — `0f0ec5f` and `d527d8e`
+      - Evidence: `0f0ec5f` adds this task. `d527d8e` adds the code, the tests, ADR-0050 and the documents.
 
 - [ ] **T13 — The proof run (you)**
   - Tool: you, with the guide only: `docs/prompt-loop.md`, and the sections of `docs/running.md` and `docs/reference.md` that it links to — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.
