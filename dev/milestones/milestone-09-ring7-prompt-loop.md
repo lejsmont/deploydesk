@@ -885,7 +885,7 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `f0f12da`, `fd12569`, `b388532`, `72b1718` and `969137a`
       - Evidence: `f0f12da` adds this task. `fd12569` rebuilds the look-up records, and `b388532` adds `--claims-only`. `72b1718` adds your decisions. `969137a` adds the summary and its test.
 
-- [ ] **T13b — Page 3 sums up the retest, and the person decides**
+- [x] **T13b — Page 3 sums up the retest, and the person decides**
   - Tool: Codex builds the page and its tests. Claude Code writes ADR-0051, the guide changes and the `LEARNINGS.md` entry, and Codex reviews the wording. You approve ADR-0051.
   - Why: found in T13, and agreed with the person on 2026-11-07.
     - Page 3 showed each group of questions, but no summary of what the retest found.
@@ -905,15 +905,23 @@ The proof run in T13 is where that is checked rather than assumed.
     - **Cut-off replies:** page 3 says, beside the counts, what a cut-off reply is, and that no rule reads the counts.
     - **Records.** ADR-0051 replaces ADR-0043's rule that a failed verdict allows only reject, and its rule for no verdict. `docs/prompt-loop.md`'s page 3 section follows.
   - Done when (each asserted):
-    - [ ] page 3 shows the summary, from the retest's `summary.json`; checked in a browser test
-    - [ ] after a failed verdict, accept needs the confirmed warning and a reason. Seen failing without the reason
-    - [ ] the `accepted` row records an accept against the verdict, with its reason
-    - [ ] after a failed `make check`, page 3 offers only reject
-    - [ ] page 3 explains cut-off replies beside their counts
-    - [ ] ADR-0051 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
-    - [ ] `docs/prompt-loop.md`'s page 3 section describes the new choices
-    - [ ] `make check` green — command and result beside this box
-    - [ ] committed
+    - [x] page 3 shows the summary, from the retest's `summary.json`; checked in a browser test
+      - Evidence: `prompt_loop/tests/test_result.py::test_browser_summary_warns_and_requires_confirmation_and_reason` runs page 3 in Chrome, on a summary like the proof run's. Before the change it failed: `failed to find element matching selector "#retest-summary"`.
+    - [x] after a failed verdict, accept needs the confirmed warning and a reason. Seen failing without the reason
+      - Evidence: `test_result.py::test_accept_against_verdict_refuses_missing_reason_or_confirmation`. With the server's two checks removed, all 8 refusal cases failed. With only the reason check removed, the reply was the history file's own refusal, not `Write a reason to accept against the verdict.`
+    - [x] the `accepted` row records an accept against the verdict, with its reason
+      - Evidence: `test_result.py::test_accept_against_verdict_records_confirmation_and_reason`, first failed with `assert 400 == 200`. `test_history.py::test_accepted_against_verdict_checks_field_and_reason` refuses a blank reason, and `test_accepted_old_and_new_rows_replay` reads rows from before the change.
+    - [x] after a failed `make check`, page 3 offers only reject
+      - Evidence: `test_result.py::test_verdict_offers_only_its_choices`, for a failed `make check` and a failed snapshot check. With the reject-only check removed, it failed: `assert {'accept', 'keep', 'reject'} == {'reject'}`.
+    - [x] page 3 explains cut-off replies beside their counts
+      - Evidence: the same browser test finds `The three rules do not read these counts.` in the summary, beside the counts.
+    - [x] ADR-0051 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
+      - Evidence: `de13903` adds ADR-0051, its row in `docs/adr/README.md`, and its link in ARCHITECTURE's decision list.
+    - [x] `docs/prompt-loop.md`'s page 3 section describes the new choices
+      - Evidence: `de13903`. "Keep or reject the prompt edit" gives the summary, the choices after each verdict, "Accepting against the verdict", and the two new refusals.
+    - [x] `make check` green — command and result beside this box
+      - Evidence: `make check` exit 0 on 2026-11-07, at `de13903` with a clean tree: coverage 99.15%, diagrams 33/33.
+    - [x] committed — `de13903`
 
 - [ ] **T14 — Deploy check, ARCHITECTURE, close**
   - Tool: you for the deploy and the tag · Claude Code writes the ARCHITECTURE changes, the deploy note and the `LEARNINGS.md` entries; Codex reviews them.
@@ -928,7 +936,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - Done when (each asserted):
     - [ ] the deploy check done, the revision named, results in a dated note
     - [ ] `make check` green locally (command and result beside this box) and in CI on the tagged commit (run URL beside this box)
-    - [ ] ADRs 0043–0048 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
+    - [ ] ADRs 0043–0051 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
     - [ ] ARCHITECTURE's retest flow names the target, held-out and frozen 53 eval question groups, and what each one catches
     - [ ] tagged `m9-ring7` (by you)
     - [ ] committed
@@ -969,7 +977,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside this box
 - [ ] Every rendered prompt equals its snapshot, and every snapshot change belongs to a change in the history file
 - [ ] The replay test and the chain check green on the tagged commit
-- [ ] ADRs 0043–0048 committed and linked
+- [ ] ADRs 0043–0051 committed and linked
 - [ ] Durable lessons in `LEARNINGS.md`: what the proof run found in the guide, the first false-alarm count, what the retest rule did, and what parking the coding-agent loop changed
 - [ ] `docs/ARCHITECTURE.md` reflects what ran
 - [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
