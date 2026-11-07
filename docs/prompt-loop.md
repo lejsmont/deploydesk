@@ -7,14 +7,13 @@ and [the parked self-improvement loop guide](improvement-loop.md).
 
 ## Improve the prompts
 
-An earlier check traced defects in DeployDesk's answers to the answer model's own replies. The
-answer model is the language model that drafts each answer. Its replies follow DeployDesk's prompt
-files: written instructions in `src/deploydesk/prompts/`. So the prompt loop improves DeployDesk's
-answers by editing those prompt files, and nothing else. There are four:
+The answer model is the language model that drafts each answer. Its replies follow DeployDesk's prompt
+files: written instructions in `src/deploydesk/prompts/`. The prompt loop improves DeployDesk's
+answers by editing those prompt files, and nothing else. There are four prompt files:
 
-- `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` tell the answer model how to
+- `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` - tell the answer model how to
   write an answer.
-- `reviewer.txt` tells the answer-review model how to check a draft. Answer review is an optional
+- `reviewer.txt` - tells the answer-review model how to check a draft. Answer review is an optional
   step, and the loop measures answers with it off.
 
 A prompt edit replaces one exact piece of text in one of those files. Two more language models do
@@ -35,18 +34,16 @@ Here is one pass, as an example:
 
 1. DeployDesk answers the 12 working questions, the questions that prompt edits may aim at. The
    judge model finds that it handed off a question it could have answered. A **handoff** is
-   DeployDesk saying that a billing specialist, a person, must answer instead.
+   DeployDesk saying that a billing specialist must answer instead of the answer model.
 2. On page 1, you mark that failure real.
 3. The proposer model suggests one prompt edit: a sentence added to `answer_draft.txt`. On page 2,
    you approve it.
 4. The retest answers three groups of questions, without and with that sentence:
    - the target question, to check that the prompt edit fixes its failure;
    - the 6 held-out questions, which the proposer model never sees. The judge model grades their
-     answers, so it can catch a statement that the chunks don't support. Chunks are the short
-     parts of the policy documents that search returns;
+     answers, so it can catch a statement that the chunks don't support.
    - the frozen 53 eval questions in `golden_53.jsonl`, a question set that never changes.
-     Without the sentence, the retest can reuse a saved run of them instead of answering
-     them. Code checks, with no model, score each answer. Most of them compare it with the
+     Code checks, with no model, score each answer. Most of them compare it with the
      question's answer key: what a good answer must do. So they can catch a changed handoff,
      citation or account look-up that the judge model misses.
 
