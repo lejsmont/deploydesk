@@ -78,7 +78,7 @@ The proof run in T13 is where that is checked rather than assumed.
   - `src/deploydesk/llm.py` sends only `model`, `max_tokens` and `messages`. Anthropic's notes for `claude-opus-5-5` reject none of these; T3's first paid call confirms it.
 - **[agreed 2026-10-19]** The size check: one log line carrying the 8 longest passages in the corpus stays under half of the per-entry limit Cloud Logging documents when T4 runs. T4 records the limit it read and the page it read it from. The other half leaves room for the fields Cloud Run adds and for longer documents later.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T12a after T12 and before T13**, because T13's retest scores the frozen 53 eval questions against T12a's answer keys and reuses its reference run. **T13a any time after T12a**, because it reads reference run 1 and changes nothing the prompt loop uses. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
+> Read `AGENTS.md`, `LEARNINGS.md`, ADR-0029, ADR-0038, ADR-0040, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, `dev/skills/write-readme.md`, section 5 of `notes-judge-loop-categories.md`, and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** T0a needs no code and can run any time before T13. **T2, then T3, then T2a, before T4.** **T7 before T8–T11.** **T11a after T11 and before T13**, because the proof run's verdict depends on it. **T12 before T13**, because the proof run follows the guide. **T12a after T12 and before T13**, because T13's retest scores the frozen 53 eval questions against T12a's answer keys and reuses its reference run. **T12b after T12a and before T13**, because T13 runs the loop that T12b changes. **T13a any time after T12a**, because it reads reference run 1 and changes nothing the prompt loop uses. **T14 last.** Each task adds its own `docs/running.md` entry and `.env.example` lines in the same change, as `AGENTS.md` requires. A task that changes something ARCHITECTURE describes changes ARCHITECTURE too: the eval's saved records (T2) and the request log line (T4). The prompt loop itself enters ARCHITECTURE only after the proof run.
 
 ---
 
@@ -775,6 +775,39 @@ The proof run in T13 is where that is checked rather than assumed.
     - [x] committed — `f5a5065`, `cd0d215` and `12ed243`
       - Evidence: `f5a5065` adds this task and the person's decisions. `cd0d215` adds `golden_53.jsonl`, the code, the tests and ADR-0049. `12ed243` adds the reference run and the documents that cite it.
 
+- [ ] **T12b — Draw the held-out questions from each pass's answers, as production would**
+  - Tool: Codex builds the code and tests. Claude Code writes ADR-0050, the docs, the `AGENTS.md` term and the `LEARNINGS.md` entry, and Codex reviews the wording. You approve the term.
+  - Why: agreed with the person on 2026-11-07.
+    - In production, each question arrives with its answer. A customer asks, DeployDesk answers, and the request log holds both. The loop drew its held-out questions once, before any answers, from 18 questions written in advance. Nobody can split real traffic that way.
+    - That early draw needed `prompt_loop/data/held_out_exclusions.json`. Earlier readings had found defects in 7 questions, so the file kept them in the working set. Real traffic has no earlier readings.
+    - Today the retest asks only questions in `loop_working.jsonl`. So it can't retest a failure on a question that someone typed into the service.
+  - Locked:
+    - **One pass.** The 18 questions in `evals/datasets/fresh_adjudication.jsonl` are the traffic. `make loop-send` and `make loop-answer` use all 18 by default. A question someone typed into the service joins the pass when `make loop-read-logs` reads its log line.
+    - **The draw comes after page 1.** `make loop-split SEED=<number>` draws 6 held-out questions from the newest answers file.
+      - It refuses until every failure in that file has an answer on page 1.
+      - It draws only questions whose every answer the judge model passed, with today's prompt version and answer model. A failure you marked not real is neither a target question nor held-out.
+      - Why: the retest's rule 2 reads the judge model's grades. A question it failed once can fail again by chance, and reject a good prompt edit. ADR-0045 found this.
+      - It refuses when fewer than 6 questions qualify, and says how many did.
+      - The seed makes the draw repeatable. The draw no longer picks one question per `defect_class`, because real traffic has none.
+    - **The history file records the draw** in a new row kind, `held_out_drawn`: the answers file, its SHA-256, the seed and the 6 question ids. The command refuses a second draw for the same answers file.
+    - **`make loop-propose` refuses** until the newest answers file has a draw. So nobody can draw again after seeing a prompt edit.
+    - **The retest** reads the target questions and the held-out questions from the answers file the draw names, after it checks that file's SHA-256. So a question someone typed into the service can be a target question.
+    - **`make loop-next`** names the draw as the next step, between page 1 and `make loop-propose`.
+    - **What goes:** `evals/datasets/loop_working.jsonl`, `loop_held_out.jsonl`, their two `.meta.json` files and `prompt_loop/data/held_out_exclusions.json`. Grouping no longer reads a held-out file: a held-out question passed, so none of its answers reach a group.
+    - **What stays:** the judge model and the proposer model, pages 1 to 3, and the retest's three rules. The frozen 53 eval questions and the reuse of reference run 1 stay too. Every existing history row still reads, `change-0001`'s retest included.
+    - **Cost.** Sending makes 18 answers instead of 12, and `make loop-answer` makes 54 instead of 36. The retest costs the same.
+    - **Records.** ADR-0050 replaces ADR-0045's draw. The `AGENTS.md` terms table's row for a held-out question gets a new definition and code name. T13's steps send 18 questions and draw after page 1. `docs/prompt-loop.md`, `docs/running.md` and `docs/reference.md` follow. ARCHITECTURE doesn't change: the prompt loop enters it after T13.
+  - Done when (each asserted):
+    - [ ] `make loop-split` refuses before page 1 is complete, and draws only questions the judge model passed. Seen failing with a failed question in the draw
+    - [ ] the draw's history row names the answers file, its SHA-256, the seed and 6 question ids. The command refuses a second draw for that file
+    - [ ] `make loop-propose` refuses while the newest answers file has no draw
+    - [ ] the retest asks a target question that someone typed into the service, from the answers file the draw names. Seen failing with that file's bytes changed
+    - [ ] `make loop-next` names the draw between page 1 and `make loop-propose`
+    - [ ] the 4 drawn question files and the exclusions file are gone, and no module names them
+    - [ ] ADR-0050 committed, listed in `docs/adr/README.md` and linked from ARCHITECTURE's decision list
+    - [ ] `make check` green — command and result beside this box
+    - [ ] committed
+
 - [ ] **T13 — The proof run (you)**
   - Tool: you, with the guide only: `docs/prompt-loop.md`, and the sections of `docs/running.md` and `docs/reference.md` that it links to — no help from Claude Code or Codex · Claude Code writes the report from your notes; Codex reviews it.
   - Why: the question this ring is trying to answer.
@@ -783,14 +816,15 @@ The proof run in T13 is where that is checked rather than assumed.
     - Run the steps in order:
       1. `make loop-check`;
       2. start the named Docker container;
-      3. send the 12 working questions with `make loop-send`;
+      3. send the 18 questions with `make loop-send`;
       4. read them back with `make loop-read-logs SOURCE=docker`;
       5. `make loop-judge`, then `make loop-review` to mark which failures are real on page 1;
-      6. `make loop-propose`, then `make loop-review` again to approve or reject each edit on page 2;
-      7. retest at least one approved edit with `make loop-retest`, then decide on page 3;
-      8. commit the history file, and the edit if accepted.
+      6. draw the held-out questions with `make loop-split SEED=<number>`;
+      7. `make loop-propose`, then `make loop-review` again to approve or reject each edit on page 2;
+      8. retest at least one approved edit with `make loop-retest`, then decide on page 3;
+      9. commit the history file, and the edit if accepted.
     - **Cloud Run once:** start the database, deploy this ring's image, send 3 questions to it with `make loop-send`, read them back with `make loop-read-logs SOURCE=cloudrun`, and stop the database, each as the guide says. That export becomes the Cloud Run test fixture.
-    - **If the judge model flags nothing,** answer the working set twice more. If it still flags nothing, record that and stop the run there — a run that finds no failure is a finding, not a pass.
+    - **If the judge model flags nothing,** send the 18 questions twice more. If it still flags nothing, record that and stop the run there — a run that finds no failure is a finding, not a pass.
     - **Every place the guide failed you is a finding:** fix the guide or the code, then run that step again.
   - Added 2026-11-04, with T12a:
     - The retest should reuse the newest reference run as its run of the frozen 53 eval questions without the prompt edit. If it answers them again, the report says what changed since the reference run: the prompt files or the answer model.
