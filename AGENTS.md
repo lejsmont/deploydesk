@@ -203,12 +203,9 @@ adds/removes/renames a module, changes a cross-module interaction, or changes a 
 function's signature/contract — update the module map, the affected flow, and the worked
 example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
 that touches none of these leaves the doc untouched; never record a no-op update.
-While the coding-agent loop is parked, ARCHITECTURE leaves out `improvement_loop/`. Until the
-prompt loop's first proof run from `docs/prompt-loop.md` alone, it also leaves out `prompt_loop/` and
-the grading code. Both enter ARCHITECTURE after that run. The grading code grades saved answers
-with the judge model, and checks those grades against people's labels. It is
-`src/deploydesk/offline/judge.py`, `validation.py` and `cited_chunks.py`, with `src/judge.py`
-and `src/validate.py`. Changes to those files don't need an ARCHITECTURE update.
+While the coding-agent loop is parked, ARCHITECTURE leaves out `improvement_loop/`. It also
+leaves out the offline tools that neither an evaluation run nor a pass of the prompt loop uses:
+`review_sheet.py` and `validation.py`.
 Likewise update `docs/running.md` in the *same change* when a task adds/removes/renames a
 command, adds/changes an env var, or changes how the system is run or tested — update the
 affected option's steps end to end, not just the new flag. If the change touches the README's

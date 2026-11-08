@@ -60,13 +60,16 @@ Read from the outside in. Then go to the kind of work you are changing:
    a request returns and logs, and four worked requests.
 7. [Ticket requests and approval](#ticket-requests-and-approval): how a request for a change
    waits for a billing specialist, with a worked request.
-8. [Running evaluations](#running-evaluations): scoring DeployDesk on a question set, reading the
-   saved answers, and counting failures by question category.
-9. [Preparing data and starting the service](#preparing-data-and-starting-the-service): loading
-   the search index, ranking chunks, chunk summaries, the database tables, the image and the
-   readiness check.
-10. [Module reference](#module-reference): which file to open.
-11. [Decision records and further reading](#decision-records-and-further-reading): the reason
+8. [Running evaluations](#running-evaluations): scoring DeployDesk on a question set with code
+   checks, and a worked run.
+9. [Improving the prompt files](#improving-the-prompt-files): the prompt loop, which changes only
+   DeployDesk's prompt files, with a person deciding at three points. It ends with the pass of
+   its proof run.
+10. [Preparing data and starting the service](#preparing-data-and-starting-the-service): loading
+    the search index, ranking chunks, chunk summaries, the database tables, the image and the
+    readiness check.
+11. [Module reference](#module-reference): which file to open.
+12. [Decision records and further reading](#decision-records-and-further-reading): the reason
     behind each design choice.
 
 **C4** is a common way to draw software at a few zoom levels. This page uses three of them: the
@@ -75,20 +78,9 @@ whole system, the programs it runs, and the parts inside one program.
 Run and test steps live in [the running guide](running.md). Settings, and what each command does,
 live in [the reference](reference.md).
 
-This page leaves out three parts of the repository. Each has its own steps elsewhere:
-
-- **The self-improvement loop**, in which coding assistants propose and write fixes to
-  DeployDesk's code. It is parked: CI doesn't run it, and no test keeps it working. Its steps are
-  in [the self-improvement loop guide](improvement-loop.md).
-- **The prompt loop**, which may change only DeployDesk's prompt files, with a person deciding at
-  three points. Its code and tests are done, but nobody has yet run it once from its guide alone. Its steps are in
-  [the prompt loop guide](prompt-loop.md).
-- **The judge model**, the language model that grades saved answers, and the code that checks
-  its grades against people's own. Its steps are in
-  [the running guide](running.md#test-option-4--quality-scores-with-a-real-model) and
-  [the prompt loop guide](prompt-loop.md#grade-the-answers).
-
-The prompt loop and the judge model join this page after that first run of the prompt loop.
+This page leaves out one part of the repository: the self-improvement loop, in which coding
+assistants propose and write fixes to DeployDesk's code. It is parked: CI doesn't run it, and no
+test keeps it working. Its steps are in [the self-improvement loop guide](improvement-loop.md).
 
 ### Words and code names
 
@@ -116,6 +108,12 @@ it.
 | hash search model | Turns each word into numbers with a hash function, so it matches words, not meanings. Free and fast, for tests. | `EMBEDDINGS=hash`, `deploydesk-token-hash-v1` |
 | DeployDesk's prompt files | The 4 prompt files DeployDesk uses to answer a question: `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` for the answer model, and `reviewer.txt` for the answer-review model | `ANSWER_PROMPT_FILES`, in `prompts/` |
 | saved answer | One answer DeployDesk gave, saved with its chunks, look-ups, prompt version and answer model, for the judge model to grade or a person to read | `SavedAnswer` |
+| prompt loop | The loop that may edit only DeployDesk's prompt files, with a person deciding at three points | `prompt_loop` |
+| prompt edit | One exact change to one of DeployDesk's prompt files: the file, the old and new text, and the target questions it should fix | the `suggested` row, `change_id` |
+| target question | A question that a prompt edit aims to fix | `targets` |
+| proposer model | In the prompt loop, the language model that suggests prompt edits | `PROPOSER_MODEL`, `propose.py` |
+| held-out question | One of the 6 questions drawn from a pass's answers after page 1, from those the judge model passed. The proposer model never sees them | the `held_out_drawn` row |
+| history file | `prompt_loop/data/history.jsonl`: every change to DeployDesk's prompt files, one row per step. Code only adds rows | `history.jsonl` |
 
 The page also names these tools and formats:
 
@@ -160,7 +158,8 @@ chooses which tool to call next. The sections below explain everything else it d
 | **Hostile text stays data** | DeployDesk marks questions, documents and look-up results as data, and escapes them, before they reach the model. Some hostile wording stops before any model call: a request to run an unknown tool, or a request for a change hidden in Base64 text. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
 | **Search that knows which policy is current** | Search ranks the candidate chunks twice, then merges the two rankings by position. One ranking comes from the search model. With the bge-small search model, a chunk can match by meaning, even when it uses different words from the question. The other ranking counts the words a chunk shares with the question, and gives more weight to words that few chunks contain. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced chunk moves behind all the others. The model sees the top eight by default, so a moved chunk drops out whenever at least eight chunks come before it. With the bge-small search model, each chunk also starts with a one-line summary of what it covers. The summary keeps a short chunk tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current chunks. *Limit:* the Docker image and Cloud Run use the bge-small search model, but the code's default is the hash search model, for tests. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
 | **A second opinion, measured before use** | An optional answer-review model can read each checked draft. It can accept the draft, ask for a revision, or ask for more evidence. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and answer review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question may rise at most 2.5 times, with every call's usage known. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires that every source report ran on a clean worktree. The one setup measured so far met only one condition: it removed no needed handoff. So answer review stays off by default. | [Answer review](#review-optional-answer-review) |
-| **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the answer model. With `--report`, a run saves every answer with the exact chunks, look-ups, token counts and timings, and writes a report. A person can then read the saved answers on a review page, without paying for them again. This repository holds the reports behind the published numbers. | [Evaluations](#running-evaluations) |
+| **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the answer model. With `--report`, a run saves every answer with the exact chunks, look-ups, token counts and timings, and writes a report. This repository holds the reports behind the published numbers. | [Evaluations](#running-evaluations) |
+| **Prompt edits that a person decides** | The prompt loop improves DeployDesk by editing only its four prompt files. The judge model finds failures in saved answers, and the proposer model suggests a prompt edit for them. A person decides three times, on review pages that only their own machine can reach. A retest measures each approved prompt edit on questions the proposer model never saw. It also answers the frozen 53 eval questions, which code checks score with no model. The history file records every change, and `make check` fails if a prompt file differs from it. *Limit:* the proof run tried one prompt edit. It broke a needed handoff, and the person rejected it. | [Prompt loop](#improving-the-prompt-files) |
 | **An audit trail, private by default** | Each answered HTTP question writes one log line. It records a request id, the prompt version, the answer model, the ids of the chunks found, and each look-up with its outcome. It also records why each search or look-up ran, the checks' verdicts, the final decision and the time taken. The question, the answer, the chunk text and the account records stay out of the log unless the `LOG_ANSWER_TEXT` setting is on. Answer review's drafts and reasons never appear. | [Logs](#returned-data-and-logs) |
 
 ## System context — C4 Level 1
@@ -174,15 +173,15 @@ title: DeployDesk · C4 Level 1 — System context
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 95}}}%%
 flowchart LR
-  accDescr: Support agents ask DeployDesk billing questions. Billing specialists approve or reject ticket requests. Developers prepare data and run evaluations. DeployDesk asks an outside model provider for draft answers, and for answer reviews when that step is on.
+  accDescr: Support agents ask DeployDesk billing questions. Billing specialists approve or reject ticket requests. Developers prepare data, run evaluations and run the prompt loop. DeployDesk asks an outside model provider for draft answers, and for answer reviews when that step is on.
   support(["<b>Support agent</b><br><i>[Person]</i><br>Asks billing questions.<br>Gets a cited answer, a handoff<br>or a decline."])
   specialist(["<b>Billing specialist</b><br><i>[Person]</i><br>Approves or rejects ticket requests.<br>Reads their history."])
-  developer(["<b>Developer</b><br><i>[Person]</i><br>Loads the policy documents.<br>Runs evaluations and reads the results."])
+  developer(["<b>Developer</b><br><i>[Person]</i><br>Loads the policy documents.<br>Runs evaluations and the prompt loop."])
   desk["<b>DeployDesk</b><br><i>[Software system]</i><br>Answers from policies and account facts.<br>Saves ticket requests for approval."]
   provider[["<b>Model provider</b><br><i>[External system]</i><br>Drafts answers from the evidence.<br>Reviews drafts, if answer review is on."]]
   support -- "Asks questions;<br>gets answers" --> desk
   specialist -- "Decides on ticket requests;<br>reads history" --> desk
-  developer -- "Prepares data;<br>runs evaluations" --> desk
+  developer -- "Prepares data; runs<br>evaluations and<br>the prompt loop" --> desk
   desk -- "Sends prompts;<br>gets drafts and reviews" --> provider
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef focus fill:#124E8C,stroke:#7DD3FC,stroke-width:2px,color:#ffffff
@@ -195,10 +194,11 @@ flowchart LR
 - **Support agent and billing specialist:** the two people that the introduction describes. A
   billing specialist answers handed-off questions outside DeployDesk.
 - **Developer:** an engineer who loads the policy documents into the search index, runs
-  evaluations, and reads their results.
+  evaluations, and reads their results. A developer also runs the prompt loop, and decides at each
+  of its three points.
 - **Model provider:** Anthropic, or any API that accepts OpenAI's request format. The answer model
-  and the answer-review model can come from different providers. A developer's command that
-  writes the chunk summaries calls a provider too.
+  and the answer-review model can come from different providers. Developer commands call a
+  provider too: to write the chunk summaries, and for the judge model and the proposer model.
 
 The view leaves out, on purpose:
 
@@ -230,7 +230,7 @@ title: DeployDesk · C4 Level 2 — Containers
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 105}}}%%
 flowchart LR
-  accDescr: Support agents and billing specialists use the web service, the terminal program, or an AI tool that starts the local MCP server. The MCP server offers search, account look-ups and ticket requests over standard input and output. The web service and the MCP server keep ticket requests in PostgreSQL. The web service asks the model provider for drafts and answer reviews. Developers run preparation and evaluation commands separately.
+  accDescr: Support agents and billing specialists use the web service, the terminal program, or an AI tool that starts the local MCP server. The MCP server offers search, account look-ups and ticket requests over standard input and output. The web service and the MCP server keep ticket requests in PostgreSQL. The web service asks the model provider for drafts and answer reviews. Developers run preparation, evaluation and prompt loop commands separately. The prompt loop sends questions to the web service and reads its request logs.
   caller(["<b>Support agent or billing specialist</b><br><i>[Person]</i><br>Asks questions, or decides<br>on ticket requests."])
   developer(["<b>Developer</b><br><i>[Person]</i><br>Runs local commands.<br>Reads the results."])
   subgraph system ["DeployDesk support application"]
@@ -242,22 +242,25 @@ flowchart LR
   subgraph offline ["Developer workstation or CI · separate command runs"]
     setup["<b>Index and database preparation</b><br><i>[Python command group]</i><br>Loads policies and creates tables.<br>The image build loads policies too."]
     evaluation["<b>Evaluation</b><br><i>[Python command group, model SDK]</i><br>Scores answers on a question set.<br>Runs locally; tests run in CI."]
+    promptloop["<b>Prompt loop</b><br><i>[Python command group, model SDK]</i><br>Grades answers, asks for prompt edits<br>and retests them.<br>Runs locally; tests run in CI."]
   end
   provider[["<b>Model provider</b><br><i>[Anthropic / OpenAI-compatible API]</i><br>Drafts answers, and reviews<br>them if answer review is on."]]
   caller -- "Questions and decisions<br><i>[HTTP or HTTPS, JSON]</i>" --> api
   caller -- "Questions and decisions<br><i>[Terminal arguments]</i>" --> cli
   caller -- "Search and tool calls<br><i>[Local MCP client / stdio]</i>" --> mcp
+  api -- "Requests drafts<br>and reviews<br><i>[HTTPS via SDK]</i>" --> provider
   api -- "Ticket requests;<br>policies if pgvector<br><i>[SQL via psycopg]</i>" --> database
   mcp -- "Ticket requests;<br>pgvector search<br><i>[SQL via psycopg]</i>" --> database
-  api -- "Requests drafts<br>and reviews<br><i>[HTTPS via SDK]</i>" --> provider
   developer -- "Prepares stores<br><i>[Terminal commands]</i>" --> setup
   developer -- "Runs question sets<br><i>[Terminal commands]</i>" --> evaluation
+  developer -- "Runs the loop; decides<br>on its review pages<br><i>[Terminal, local browser]</i>" --> promptloop
+  promptloop -- "Sends questions;<br>reads request logs<br><i>[HTTP; Docker or<br>Cloud Logging]</i>" --> api
   classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
   classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
   classDef external fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   class caller,developer person
-  class api,cli,mcp,setup,evaluation container
+  class api,cli,mcp,setup,evaluation,promptloop container
   class database datastore
   class provider external
   style system fill:none,stroke:#6E7781,stroke-width:1px,stroke-dasharray:6 4
@@ -281,11 +284,17 @@ flowchart LR
 - **Embedded Chroma:** the default search store opens local files with `PersistentClient`. It is
   part of the program that uses it, not another server. The search model also runs inside the
   program that searches, with either store.
-- **Developer commands:** each of the two boxes is a group of short programs, not a background
+- **Developer commands:** each of the three boxes is a group of short programs, not a background
   service. Their calls and saved files appear in their own sections below.
-- **Offline commands:** `src/deploydesk/offline/` holds the evaluation runner, the review page
-  and the summary writer, among others. The web service and the terminal answer command don't
-  import it. The `src/*.py` commands still start those modules when a developer asks for them.
+- **Offline commands:** `src/deploydesk/offline/` holds the evaluation runner, the summary writer,
+  and the grading code that the prompt loop uses, among others. The web service and the terminal answer
+  command don't import it. The `src/*.py` commands still start those modules when a developer asks
+  for them.
+- **Prompt loop:** a command group in its own package, `prompt_loop/`, which the image doesn't
+  contain. It sends questions to a running web service, in Docker or on Cloud Run. Then it reads
+  the answers back from the service's request log lines. Its review pages run on a local server
+  that only the developer's machine can reach.
+  [Improving the prompt files](#improving-the-prompt-files) explains it.
 
 To stay readable, the picture leaves out these arrows:
 
@@ -297,7 +306,8 @@ To stay readable, the picture leaves out these arrows:
 | Command group | Programs it contains | Output used later |
 | --- | --- | --- |
 | Index and database preparation | Policy loader (`src.ingest`), summary writer (`src.summarize_chunks`), table setup (`src.governance`) | Search index, checked summary lines, database tables |
-| Evaluation | Evaluation runner (`src.eval`), offline review page (`src.review_sheet`), category counts (`src.categories`) | Reports, per-question results, a person's decisions from the review page, one category tag per question |
+| Evaluation | Evaluation runner (`src.eval`) | Reports and per-question results |
+| Prompt loop | The `make loop-*` commands, in `prompt_loop/` | Saved answers, verdicts and retest results in `evals/results/loop/`; the history file; accepted prompt edits in DeployDesk's prompt files |
 
 ## Why there are five run options
 
@@ -1305,108 +1315,6 @@ grounded check, also counts as hallucinated.
   to the file named by `--results-json`, or else to a dated file in `evals/results/` whose name
   contains `incomplete`. Without `--report`, it saves nothing.
 
-### Reading saved answers offline
-
-```mermaid
----
-title: Reading saved answers offline
----
-%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
-flowchart LR
-  accDescr: A scored run, or an unscored run of new questions, goes into the review page builder. A person reads each answer in the browser and exports their decisions to a separate file. The category count reads the scored runs of golden_53.jsonl, those decisions and one category tag per question.
-  tagged[("<b>New questions</b><br>No answer key yet")]
-  adjudicate["<b>src.eval --adjudicate</b><br>Paid answer model,<br>no scores"]
-  unscored[("<b>Unscored run</b><br>Its own report name")]
-  scored[("<b>Scored run</b><br>Per-question JSONL")]
-  sheet["<b>review_sheet.py</b><br>Hashes the run file<br>and builds the page"]
-  page["<b>review-sheet.html</b><br>Opens in a browser"]
-  person(["<b>Person</b><br><i>[Person]</i><br>Reads each answer"])
-  decisions[("<b>Decisions</b><br>evals/adjudications/")]
-  tagged --> adjudicate
-  adjudicate --> unscored
-  unscored --> sheet
-  scored --> rates
-  scored --> sheet
-  sheet --> page
-  person -- "records decisions" --> page
-  page -- "exports" --> decisions
-  decisions -. "imported again,<br>after a hash check" .-> sheet
-  tags[("<b>Category tags</b><br>One per question")]
-  rates["<b>offline/categories.py</b><br>Counts failures<br>per category.<br>Uses runs of golden_53.jsonl."]
-  decisions --> rates
-  tags --> rates
-  classDef person fill:#256B3E,stroke:#6EE7B7,stroke-width:2px,color:#ffffff
-  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
-  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
-  class person person
-  class adjudicate,sheet,page,rates container
-  class tagged,unscored,scored,decisions,tags datastore
-```
-
-- **New questions without an answer key:** `--adjudicate` answers questions tagged with
-  `defect_class`, with the paid answer model, for a person to read. It needs `--report`, and scores
-  nothing. Each record is a `SavedAnswer`, defined in `schema.py`. It holds the answer, the full
-  trace, the token counts and the look-up values, which `tools.py` joins in. It also holds
-  `prompt_version`, the answer model, and `source`, which is `eval` for these runs. The runs get
-  their own report names, so they stay out of scored comparisons.
-- **The page:** `offline/review_sheet.py` reads one saved run, scored or unscored, and hashes the
-  file. It puts the questions, the saved policy text and the saved look-up values into one HTML
-  page, `evals/results/review-sheet.html` by default. It never overwrites an existing page. If an
-  older run lacks that text, the page shows it as missing; it doesn't fill it in from today's
-  records. With `--fixtures-commit`, it rebuilds the look-up records a run didn't save. It reads
-  `data/fixtures/` through Git at the run's commit, and repeats each look-up with `tools.py`.
-  The page marks those records as rebuilt. An unscored run may hold several answers to one
-  question. The page then shows each answer, and each decision records the answer's position in
-  the file.
-- **The person's decisions:** for each question, the person records whether the policy text supports
-  the answer, whether a handoff was needed, and a note. With `--claims-only`, the page skips the
-  handoff question, because each question's answer key already holds it. For a run with answer
-  review on, they can also record whether the policy text supported the first draft, and what
-  answer review changed. The browser exports the decisions to a JSONL file under
-  `evals/adjudications/`.
-- **Who reads the decisions:** only the
-  [category counts](#counting-failures-per-question-category), which read the decisions on the 18
-  new questions to find defects.
-- **Checks on import:** Python and the browser both check the run file's SHA-256 and the question
-  ids before they accept decisions. If a file of judge model verdicts names a SHA-256, it must be
-  the run file's, or Python refuses to build the page. With such a file, the page also marks each
-  answer the judge model failed, and can jump from one failed answer to the next.
-- **Limit:** the page lists today's allowed tools, so it doesn't show which version produced an old
-  run.
-- **How to run it:** [offline review steps](running.md#test-option-6--review-saved-answers-offline).
-
-### Counting failures per question category
-
-An intent category says what a question is about, or what it asks DeployDesk to do. Examples are a
-refund question, a request to change an account, and an attack. These counts show which categories
-fail. They read saved files only, and make no model call. The diagram above shows the files they
-read.
-
-- **The category list:** `evals/datasets/categories_v1.json` holds the categories in the order
-  a question is checked against them. Attack comes first, then a request for a change, out of
-  scope, the topics, and a catch-all. Each topic names its policy documents.
-- **The question files:** the frozen 53 eval questions in `golden_53.jsonl`, and the 18 new
-  questions in `fresh_adjudication.jsonl`.
-- **The rule:** for each of the frozen 53 eval questions, the answer key's first document picks
-  the topic. Out-of-scope questions get their own category.
-  Adversarial questions, and the 18 new questions without answer keys, get no rule tag, so a
-  person chooses theirs.
-- **The import:** it stops at the first bad choice, and names the question. Bad choices include an
-  unknown, missing or repeated question, and a category outside the list. A choice not marked as
-  decided is bad too, and so is a rule tag that doesn't match the rule. Only then does it replace
-  the tags file, so a refused import changes nothing.
-- **The count for the frozen 53 eval questions:** it uses every saved run, in `evals/results/`
-  and its `loop/` folder, in which a real model answered exactly those questions. Every row must
-  hold the SHA-256 of `golden_53.jsonl`. It counts the questions that failed in any such run, and
-  in the newest one. With no such run, it prints one line saying to run `make eval-live` first.
-- **The count for the new questions:** it pairs each decision on a new question with its run by
-  the run file's SHA-256. A defect is a claim the documents don't support, or a wrong handoff decision. It
-  counts the questions with a defect in any reading, and in the newest one. Where a decision
-  covers the first draft, the count judges that draft.
-- **Limit:** run files stay out of Git, so the count works only where those runs were saved.
-- **How to run it:**
-  [category count steps](running.md#test-option-7--count-failures-per-question-category).
-
 ### Worked evaluation: score the already loaded index
 
 ```mermaid
@@ -1420,7 +1328,7 @@ sequenceDiagram
   participant Agent as answer.py in the eval process
   participant Model as configured paid provider
   participant Files as results and reports
-  Note over Eval,Files: schema.py defines saved records<br/>tools.py matches saved look-ups with account records<br/>offline/review_sheet.py later shows these files to a person
+  Note over Eval,Files: schema.py defines saved records<br/>tools.py matches saved look-ups with account records
   Developer->>Eval: select product_live and use-loaded-index
   Eval->>Store: check embedding settings against the saved load
   Store-->>Eval: matching load details
@@ -1439,12 +1347,307 @@ sequenceDiagram
   default path, which reloads the index.
 - **One case shown:** a policy question that needs one model draft. The runner repeats this for
   every question in the set. Graph retries can add calls within one question.
-- **Next reader:** a person can open the same JSONL file on the offline review page, without
-  paying for the answers again. Its browser export names the run file's hash and the question
-  id. Replaying decisions against a changed run stops before applying any of them.
+- **What it saves:** the per-question JSONL file first, then the report. A later run may compare
+  with this report, under the rule in step 6 above.
 - **How to run it:**
   [evaluation options](running.md#test-option-4--quality-scores-with-a-real-model) and
   [comparisons of a loaded index](reference.md#using-one-line-chunk-summaries).
+
+## Improving the prompt files
+
+The answer model follows DeployDesk's prompt files: the written instructions in
+`src/deploydesk/prompts/`. One wrong sentence there can make many answers fail in the same way.
+The **prompt loop** finds such failures in saved answers, and asks a language model for a fix. It
+measures the fix, then a person decides whether to keep it. The loop may change only the four
+prompt files.
+
+A **prompt edit** is one exact change to one prompt file: the old text, the new text, and the
+**target questions** it should fix. Two language models besides the answer model do the loop's
+model work:
+
+- the **judge model** grades saved answers, and finds the failures;
+- the **proposer model** suggests prompt edits for those failures.
+
+A person decides at three points, on review pages in a browser:
+
+1. whether each failure is real;
+2. whether each prompt edit is right;
+3. whether to keep a prompt edit after its retest.
+
+No prompt edit reaches a prompt file without the second decision. None stays there without the
+third. [The prompt loop guide](prompt-loop.md) holds the steps.
+[ADR-0043](adr/0043-park-coding-agent-loop-and-improve-prompts.md) explains why the loop edits
+only prompt files.
+
+Where the loop runs:
+
+- **Its own package:** `prompt_loop/`, run as `make loop-*` commands on a developer's machine. The
+  image copies only `pyproject.toml`, `src/` and `data/`, so the deployed service doesn't
+  contain the loop.
+- **One direction of imports:** the loop reuses DeployDesk's settings, model clients, saved-answer
+  records, code checks and grading code. DeployDesk never imports the loop.
+  `tests/test_agentic_flow_has_no_loop_imports.py` fails if it does.
+- **Its own model calls:** the loop's paid steps call the model provider directly. The service
+  never calls the judge model or the proposer model.
+
+### One pass of the prompt loop
+
+```mermaid
+---
+title: One pass of the prompt loop
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 60}}}%%
+flowchart TB
+  accDescr: One pass runs nine steps in order. The loop sends questions to the web service and reads the answers from its log lines. The judge model grades them, and the loop groups the failures. On page 1, a person marks each failure real or not. The loop draws 6 held-out questions. The proposer model suggests prompt edits, and code checks each one. On page 2, a person approves or rejects each prompt edit. A retest measures one approved prompt edit, and applies it to a prompt file. On page 3, a person keeps it or puts the old text back.
+  start["<b>Before and between steps</b><br>prompt_loop/check.py and<br>prompt_loop/settings.py check settings.<br>prompt_loop/next_step.py names<br>the next step."]
+  collect["<b>1. Collect answers</b><br>prompt_loop/send.py sends questions.<br>prompt_loop/read_logs.py reads<br>the answers. Or prompt_loop/answer.py<br>asks the answer model directly."]
+  service["<b>Web service</b><br><i>[Docker or Cloud Run]</i><br>Answers each question,<br>and logs the answer"]
+  grade["<b>2. Grade the answers</b><br>prompt_loop/judge.py, with the judge<br>model, through offline/judge.py<br>and offline/cited_chunks.py"]
+  group["<b>3. Group the failures</b><br>prompt_loop/group.py, by kind and<br>by the category that<br>offline/categories.py reads"]
+  page1["<b>4. Page 1: is each failure real?</b><br>prompt_loop/review.py, served by<br>prompt_loop/review_server.py"]
+  draw["<b>5. Draw 6 held-out questions</b><br>prompt_loop/split.py"]
+  propose["<b>6. Ask for prompt edits</b><br>prompt_loop/propose.py,<br>with the proposer model.<br>prompt_loop/edit_checks.py<br>checks each one."]
+  page2["<b>7. Page 2: is each prompt edit right?</b><br>prompt_loop/review.py"]
+  retest["<b>8. Retest one prompt edit</b><br>prompt_loop/retest.py, with the<br>answer model and the judge model"]
+  page3["<b>9. Page 3: keep it or reject it?</b><br>prompt_loop/result.py"]
+  prompts[("<b>DeployDesk's prompt files</b><br>src/deploydesk/prompts/")]
+  start --> collect
+  collect -- "Sends questions;<br>reads log lines" --> service
+  collect --> grade
+  grade --> group
+  group --> page1
+  page1 --> draw
+  draw --> propose
+  propose --> page2
+  page2 --> retest
+  retest --> page3
+  retest -- "Applies the prompt edit" --> prompts
+  page3 -- "Keeps it, or puts<br>the old text back" --> prompts
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef focus fill:#124E8C,stroke:#7DD3FC,stroke-width:2px,color:#ffffff
+  classDef datastore fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
+  class start,collect,service,grade,group,draw,propose,retest container
+  class page1,page2,page3 focus
+  class prompts datastore
+```
+
+The three darker boxes are the review pages, where a person decides. Each step's box names the
+files that run it.
+
+1. **Collect answers.** `send.py` sends a question set to the service over HTTP, as a support
+   agent would. It saves a receipt with each request id. `read_logs.py` then reads the service's
+   request log lines into saved answers, from Docker or from Cloud Logging. A receipt gives each
+   answer its question id. A question that someone typed in by hand takes its request id as its
+   name instead.
+   `answer.py` can instead ask the answer model directly, through DeployDesk's answering code.
+2. **Grade the answers.** The loop's questions have no answer key, so the code checks can't score
+   them. `judge.py` sends each saved answer to the judge model, through the grading code in
+   `offline/judge.py`. It refuses to start when the judge model is the answer model. The judge
+   model reads each answer beside its saved chunks and look-up results. `offline/cited_chunks.py`
+   gives the judge model the chunk text. For each answer, the judge model decides three things.
+   Should a person have handled the question? Do the chunks support the answer? Do the look-up
+   results support the answer? Code compares the first decision with DeployDesk's own handoff
+   decision. A difference is a missed or an unneeded handoff.
+3. **Group the failures.** `group.py` skips answers from older prompt files or another answer
+   model. A failed answer that code handed off, not the answer model, becomes a flag, such as a
+   reply cut off twice. The loop leaves flags to a person, never to a prompt edit. The rest go
+   into groups by kind of failure and by topic. The topic is the question's category in
+   `evals/datasets/question_categories_v1.jsonl`, which `offline/categories.py` reads. A question
+   missing from that file has no topic.
+4. **Page 1.** A person marks each failure real or not. Only real failures reach the proposer
+   model. The person sees only the answers the judge model failed. So page 1 counts false alarms,
+   but it can't catch a failure that the judge model missed.
+5. **Draw the held-out questions.** `split.py` draws 6 questions whose every answer the judge
+   model passed, with a seed that the person gives. The **held-out questions** stay hidden from
+   the proposer model. So a retest can show whether a prompt edit breaks questions it never saw.
+   [ADR-0050](adr/0050-draw-held-out-questions-from-each-pass.md) says why the draw comes after
+   page 1.
+6. **Ask for prompt edits.** `propose.py` asks the proposer model once for each group with a real
+   failure. It makes one repair call for a reply it can't read, or one cut off. The proposer
+   model sees labels such as `q1`, never the question ids.
+   `edit_checks.py` checks every prompt edit before anyone sees it, and records it as `suggested`
+   or `refused`.
+7. **Page 2.** A person approves or rejects each prompt edit that passed the checks.
+8. **Retest.** `retest.py` measures one approved prompt edit, as
+   [Inside a retest](#inside-a-retest) explains.
+9. **Page 3.** A person accepts the prompt edit, rejects it, or keeps it for a later run. Reject
+   and keep put the old text back.
+
+Between steps, `check.py` lists the settings that each paid step needs, and `settings.py` reads
+the proposer model's settings. `next_step.py` reads the saved files and the history file, and
+prints the next command.
+
+Where the loop keeps its state:
+
+| What | Where | Git | Written by |
+| --- | --- | --- | --- |
+| Receipts, saved answers, verdicts, groups, and the proposer model's replies | `evals/results/loop/` | ignored | steps 1, 2, 3 and 6 |
+| One folder per retest: its answers, verdicts, `make check` output and `summary.json` | `evals/results/loop/retests/` | ignored | step 8 |
+| The history file: one row for each step of a change, each choice on a review page, and each deploy | `prompt_loop/data/history.jsonl` | tracked | steps 4 to 9, and the history commands |
+| DeployDesk's prompt files, and the prompt snapshots that a test compares | `src/deploydesk/prompts/`, `tests/prompt_snapshots.jsonl` | tracked | steps 8 and 9, and the history commands |
+
+The files a step reads must not change under it:
+
+- Each verdict, each groups file and each held-out draw records the SHA-256 of the answers file it
+  came from. A SHA-256 is a fingerprint of a file's bytes.
+- The retest checks that fingerprint before it reads its questions, and refuses if the bytes
+  changed.
+
+### The review pages and the history file
+
+A person decides on browser pages, never by editing a data file. Code that checks each choice is
+the only way a choice reaches the history file.
+
+- **The pages:** `review.py` serves pages 1 and 2, and `result.py` serves page 3. Both run on
+  `review_server.py`, a server on `127.0.0.1` that only the person's own machine can reach. Every
+  address holds a new random token. [ADR-0047](adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md)
+  says why.
+- **What a page shows:** page 1 shows each failure beside its saved evidence: the question, the
+  answer, the chunks, the look-up results and the judge model's reason. Pages 2 and 3 show each
+  prompt edit's old and new text, beside the answers behind it.
+- **Page 3's choices** follow the retest's verdict. After a failed `make check`, it offers only
+  reject. After a failed rule, or with no verdict, a person may still accept. They must then
+  confirm a warning and write a reason.
+  [ADR-0051](adr/0051-the-person-decides-on-page-3-against-the-verdict.md) says why.
+- **The history file:** `history.py` owns it, and only adds rows. Each row holds the SHA-256 of
+  the file's bytes before it. So a changed or deleted row fails the check at the next row.
+- **Replay:** rebuilding the four prompt files from the rows must give back each file, byte for
+  byte. `make check` runs this check. So a prompt file changed without a row fails the gate.
+- **Hand edits, reverts and deploys:** `make loop-record-edit` records a person's own change to a
+  prompt file. `make loop-revert` undoes an accepted change. `make loop-deployed` records a
+  deploy's commit and Cloud Run revision.
+- **Limit:** the last row has no next row, so the fingerprint check can't catch a change to it.
+  Replay catches that change only when the row set prompt text.
+
+### Inside a retest
+
+A prompt edit can fix its target questions and still break the answers to others. So
+`make loop-retest` answers three groups of questions, without the prompt edit and then with it.
+Then it compares the two sides.
+
+```mermaid
+---
+title: Inside a retest
+---
+%%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 50, "rankSpacing": 70}}}%%
+flowchart TB
+  accDescr: The retest first checks the tree and the prompt edit. It answers the questions without the prompt edit, applies it, and runs the repository's checks. If a check fails, the verdict is failed and page 3 offers only reject. Otherwise it answers the same questions with the prompt edit. The judge model grades the target and held-out questions. Code checks score the frozen 53 eval questions. The three rules then give the verdict for page 3.
+  start["<b>1. Check before any model call</b><br>A clean commit holds the approved<br>prompt edit. prompt_loop/edit_checks.py<br>passes it again."]
+  before["<b>2. Answer without the prompt edit</b><br>Each target and held-out question<br>3 times. Each frozen 53 eval<br>question once, or a saved run reused."]
+  apply["<b>3. Apply the prompt edit</b><br>prompt_loop/history.py adds<br>an applied row"]
+  gate["<b>4. Run the repository's checks</b><br>The prompt snapshots, then make check"]
+  after["<b>5. Answer with the prompt edit</b><br>The same questions, the same counts"]
+  target["<b>Target questions</b><br>The judge model grades them.<br>Catches: is the failure fixed?"]
+  heldout["<b>6 held-out questions</b><br>The judge model grades them.<br>Catches: an unsupported statement<br>or a wrong handoff, on questions<br>the proposer model never saw"]
+  frozen["<b>Frozen 53 eval questions</b><br>Code checks score them, with no model.<br>Catches: a changed handoff,<br>citation or look-up.<br>One retry for a new failure."]
+  rules["<b>6. The three rules</b><br>prompt_loop/retest.py adds a<br>retested row with the verdict"]
+  stopped["<b>Verdict: failed</b><br>Nothing more is answered"]
+  page3["<b>Page 3</b><br>A person decides"]
+  start --> before
+  before --> apply
+  apply --> gate
+  gate -- "Both pass" --> after
+  gate -- "One fails" --> stopped
+  after --> target
+  after --> heldout
+  after --> frozen
+  target --> rules
+  heldout --> rules
+  frozen --> rules
+  rules --> page3
+  stopped -- "Reject only" --> page3
+  classDef container fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
+  classDef focus fill:#124E8C,stroke:#7DD3FC,stroke-width:2px,color:#ffffff
+  class start,before,apply,gate,after,target,heldout,frozen,rules,stopped container
+  class page3 focus
+```
+
+Each group catches a different mistake:
+
+- **The target questions** show whether the prompt edit fixes its failures. Each gets 3 answers
+  on each side, and the judge model grades them.
+- **The 6 held-out questions** show whether it breaks questions that the proposer model never saw.
+  The judge model grades their 3 answers on each side. It reads what each answer says. So it can
+  catch a statement that the chunks don't support, or a wrong handoff.
+- **The frozen 53 eval questions** show whether the prompt edit changed what DeployDesk does. Five
+  code checks score each answer against its answer key, with no model. They can catch a changed
+  handoff, citation or look-up that the judge model misses.
+
+The third group matters because one model has been both the judge model and the proposer model.
+A mistake in its own prompt edit could pass its own grading.
+[Why two groups besides the target questions](prompt-loop.md#why-two-groups-besides-the-target-questions)
+explains this in full.
+
+- **The rules:** the verdict is "passed" only if all three hold. The prompt edit fixes more than
+  half the target questions. No held-out question starts failing. No frozen 53 eval question fails
+  twice. [How the retest decides](prompt-loop.md#how-the-retest-decides) says when there is no
+  verdict.
+- **The checks with the prompt edit applied:** if the prompt snapshots or `make check` fail, the
+  verdict is "failed". The loop may change only prompt files, so it can't make that prompt edit
+  pass.
+- **A saved run reused:** without the prompt edit, the retest reuses a saved run of the frozen 53
+  eval questions when one qualifies. It must come from a clean checkout, with today's prompt
+  files, answer model and answer keys.
+  [ADR-0049](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md) says why.
+- **Where it answers:** the retest runs DeployDesk's answering code in its own process, as an
+  evaluation does. It never calls the deployed service.
+- **What it records:** an `applied` row, then a `retested` row with the counts, the cost and the
+  commit it started from. The retest folder holds the rest.
+- **If it stops:** after an error or Ctrl+C with the prompt edit applied, it restores the prompt
+  file and the snapshots, and adds a `deferred` row.
+
+### Worked pass: the proof run
+
+On 2026-11-07, a person ran one pass with DeployDesk in Docker. They used only
+[the prompt loop guide](prompt-loop.md) and the pages it links to. [The proof run's report](../evals/reports/2026-11-07-prompt-loop-proof-run.md)
+records each step, its cost and its files.
+
+```mermaid
+---
+title: The proof run's pass
+---
+sequenceDiagram
+  accDescr: The loop sends the 18 questions to DeployDesk in Docker and reads 18 answers from its log lines. The judge model fails one, fresh_14. The person marks it real on page 1, and the loop draws 6 held-out questions. The proposer model suggests change-0002, which the person approves on page 2. The retest finds that change-0002 fixes fresh_14 but breaks held-out fresh_07. The verdict is failed, and the person rejects it on page 3.
+  actor Person as The person
+  participant Cmds as make loop commands
+  participant Desk as DeployDesk and its answer model
+  participant LoopJudge as Judge model
+  participant Proposer as Proposer model
+  participant History as History file
+  Cmds->>Desk: make loop-send: the 18 questions, over HTTP
+  Desk-->>Cmds: make loop-read-logs: 18 answers from the log lines
+  Cmds->>LoopJudge: make loop-judge: grade each answer
+  LoopJudge-->>Cmds: 17 passed. fresh_14 failed: an unneeded handoff
+  Person->>History: Page 1: the failure is real
+  Cmds->>History: make loop-split SEED=47: 6 held-out questions
+  Cmds->>Proposer: make loop-propose: the failure and answer_draft.txt
+  Proposer-->>Cmds: change-0002: two sentences for answer_draft.txt
+  Cmds->>History: change-0002, as a suggested row
+  Person->>History: Page 2: approve change-0002
+  Cmds->>Desk: make loop-retest: answer without and with change-0002
+  Desk-->>Cmds: 3 answers for each target and held-out question, each side
+  Cmds->>LoopJudge: grade the target and held-out answers
+  LoopJudge-->>Cmds: fresh_14 fixed. fresh_07 started failing
+  Cmds->>History: a retested row. Verdict: failed, rule 2
+  Person->>History: Page 3: reject. answer_draft.txt gets its old text back
+```
+
+- **Starting point:** DeployDesk ran in Docker, with request logging on and answer review off. The
+  answer model was `claude-sonnet-5-5`. The judge model and the proposer model were both
+  `claude-opus-5-5`.
+- **The failure:** the judge model passed 17 of the 18 answers. It failed the answer to
+  `fresh_14` as an unneeded handoff. The current policy answered that question, but DeployDesk
+  handed it off.
+- **The retest:** `change-0002` added two sentences to `answer_draft.txt`. It fixed `fresh_14`,
+  from 1 pass of 3 to 3 of 3. But held-out `fresh_07` went from 3 passes of 3 to none. DeployDesk
+  answered it, where it should have handed it off. Without the prompt edit, the retest reused a
+  saved run of the frozen 53 eval questions. With it, none of them started failing.
+- **Outcome:** rule 2 failed, so the verdict was "failed". The person rejected `change-0002`, and
+  page 3 put the old text back. The pass cost $3.97 in model calls.
+
+The person then sent the same 18 questions to Cloud Run. `make loop-read-logs SOURCE=cloudrun`
+read 19 answers back from Cloud Logging. The 19th was a question the person had typed in while
+checking the service, and it joined the pass under its request id.
 
 ## Preparing data and starting the service
 
@@ -1652,10 +1855,6 @@ module. It follows Python imports from five starting points: the service, the te
 the MCP server, loading and database setup. Those imports must lead to every other module outside
 `offline/`.
 
-Five files belong to the judge model, which this page leaves out: `offline/judge.py`,
-`offline/validation.py` and `offline/cited_chunks.py`, with their commands `src/judge.py` and
-`src/validate.py`. The tables below don't list them.
-
 ### Request code: `src/deploydesk/`
 
 | File | What it does |
@@ -1692,10 +1891,11 @@ Five files belong to the judge model, which this page leaves out: `offline/judge
 | File | What it does |
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
-| [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. It also answers new questions for a person to read, without scoring them. Unscored questions use the paid runner and the same index checks. Scored runs can also use the stand-in answer model or the offline fallback. |
-| [`review_sheet.py`](../src/deploydesk/offline/review_sheet.py) | Builds the offline review page from a saved run, and checks imported decisions against the source hash. With `--fixtures-commit`, it rebuilds missing look-up records from the fixture files at the run's commit. Its [HTML template](../src/deploydesk/offline/review_sheet.html) runs in the browser. |
+| [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
-| [`categories.py`](../src/deploydesk/offline/categories.py) | Checks a person's category choices before it replaces the tags file. It also counts failures and defects per category from saved runs and decision files, without a model call. See [counting failures per question category](#counting-failures-per-question-category). |
+| [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
+| [`judge.py`](../src/deploydesk/offline/judge.py) | Grades saved answers with the judge model, from the saved chunks and look-up records. It never runs DeployDesk again, and never runs a look-up. The prompt loop's `judge.py` calls it. |
+| [`cited_chunks.py`](../src/deploydesk/offline/cited_chunks.py) | Gives the judge model the chunk text saved with each answer. |
 
 ### Command files: `src/`
 
@@ -1707,9 +1907,35 @@ Five files belong to the judge model, which this page leaves out: `offline/judge
 | [`ingest.py`](../src/ingest.py) | `python3 -m src.ingest` |
 | [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
 | [`governance.py`](../src/governance.py) | `python3 -m src.governance`, also through `make migrate-governance` |
-| [`review_sheet.py`](../src/review_sheet.py) | `python3 -m src.review_sheet` |
-| [`categories.py`](../src/categories.py) | `python3 -m src.categories`, through `make category-import` and `make category-rates` |
 | [`mcp_server.py`](../src/mcp_server.py) | `python3 -m src.mcp_server`, also through `make mcp`; an MCP client usually starts it |
+
+### Prompt loop: `prompt_loop/`
+
+The prompt loop's own package. It imports DeployDesk's code, and DeployDesk never imports it.
+Each `make loop-*` command runs one of these modules.
+
+| File | What it does |
+| --- | --- |
+| [`__init__.py`](../prompt_loop/__init__.py) | Marks the package, and says which packages it may import. |
+| [`check.py`](../prompt_loop/check.py) | `make loop-check`: lists the settings that each paid step needs, and says which are missing. It calls no model. |
+| [`settings.py`](../prompt_loop/settings.py) | Reads the proposer model's settings, which `check.py` and `propose.py` share. |
+| [`next_step.py`](../prompt_loop/next_step.py) | `make loop-next`: reads the history file and the saved files, and prints the next command. |
+| [`send.py`](../prompt_loop/send.py) | `make loop-send`: sends a question set to the service after a cost estimate, and saves a receipt for each request. |
+| [`read_logs.py`](../prompt_loop/read_logs.py) | `make loop-read-logs`: turns the service's request log lines, from Docker or Cloud Logging, into saved answers. It calls no model. |
+| [`answer.py`](../prompt_loop/answer.py) | `make loop-answer`: answers a question set several times through DeployDesk's answering code, after a cost estimate. |
+| [`judge.py`](../prompt_loop/judge.py) | `make loop-judge`: grades the newest saved answers with the judge model, through `offline/judge.py`. |
+| [`group.py`](../prompt_loop/group.py) | `make loop-group`: groups the failures by kind and topic. It sets aside flags, and answers it can't use. |
+| [`review.py`](../prompt_loop/review.py) | `make loop-review`: serves pages 1 and 2, and checks each choice before it adds a row to the history file. |
+| [`review_server.py`](../prompt_loop/review_server.py) | The local server under pages 1, 2 and 3: the token in every address, and the limits it sets in the browser. |
+| [`split.py`](../prompt_loop/split.py) | `make loop-split`: draws the 6 held-out questions, and records the draw. |
+| [`propose.py`](../prompt_loop/propose.py) | `make loop-propose`: asks the proposer model for prompt edits, once for each group with a real failure. A reply it can't read gets one repair call. |
+| [`edit_checks.py`](../prompt_loop/edit_checks.py) | Runs the eight checks on each prompt edit, and records it as `suggested` or `refused`. It changes no prompt file. |
+| [`retest.py`](../prompt_loop/retest.py) | `make loop-retest`: answers before and after one approved prompt edit, and applies the three rules. |
+| [`result.py`](../prompt_loop/result.py) | `make loop-result`: serves page 3, and saves the person's decision. |
+| [`history.py`](../prompt_loop/history.py) | Owns the history file: its row checks and its replay. It also runs `make loop-history`, `make loop-record-edit`, `make loop-revert` and `make loop-deployed`. |
+| [`review.js`](../prompt_loop/review.js), [`result.js`](../prompt_loop/result.js), [`review.css`](../prompt_loop/review.css) | The review pages' browser code and styles, which the local server sends. |
+| [`data/history.jsonl`](../prompt_loop/data/history.jsonl) | The history file. |
+| [`tests/`](../prompt_loop/tests/) | The loop's tests. `make check` runs them. |
 
 ## Decision records and further reading
 

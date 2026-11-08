@@ -13,17 +13,14 @@ from deploydesk.answer import _build_answer_graph
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE_DOC = PROJECT_ROOT / "docs" / "ARCHITECTURE.md"
 
-# why: AGENTS.md and ADR-0043 leave loop modules out until their first proof run.
+# why: AGENTS.md leaves out the parked loop and the offline tools that neither an evaluation run
+# nor a pass of the prompt loop uses.
 ARCHITECTURE_OMITTED_MODULES = {
     path.relative_to(PROJECT_ROOT).as_posix()
-    for package in ("improvement_loop", "prompt_loop")
-    for path in (PROJECT_ROOT / package).glob("*.py")
+    for path in (PROJECT_ROOT / "improvement_loop").glob("*.py")
 } | {
-    "src/deploydesk/offline/judge.py",
+    "src/deploydesk/offline/review_sheet.py",
     "src/deploydesk/offline/validation.py",
-    "src/deploydesk/offline/cited_chunks.py",
-    "src/judge.py",
-    "src/validate.py",
 }
 
 # why: The doc draws LangGraph's `__end__` as a readable node; both sides are renamed before
@@ -147,6 +144,7 @@ def test_architecture_doc_follows_required_section_order() -> None:
         "## Answering a question",
         "## Ticket requests and approval",
         "## Running evaluations",
+        "## Improving the prompt files",
         "## Preparing data and starting the service",
         "## Module reference",
         "## Decision records and further reading",
@@ -173,7 +171,7 @@ def test_architecture_doc_separates_running_programs() -> None:
     block = _mermaid_blocks(_section(text, "Running programs"))[0]
     assert _mermaid_blocks(text)[1] == block
     for name in ("Web service", "Terminal program", "Application database",
-                 "Index and database preparation", "Evaluation"):
+                 "Index and database preparation", "Evaluation", "Prompt loop"):
         assert f"<b>{name}</b>" in block
     assert "<b>Improvement loop</b>" not in block
     assert 'subgraph offline ["Developer workstation or CI · separate command runs"]' in block
@@ -196,17 +194,48 @@ def test_architecture_doc_components_share_one_service_process() -> None:
 
 
 def test_architecture_doc_pins_diagrams_per_workflow() -> None:
-    """Keep three C4 views, three flowcharts, and nine worked sequences."""
+    """Keep three C4 views, four flowcharts, and ten worked sequences."""
 
     text = _doc_text()
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
         ("Answering a question", 5), ("Ticket requests and approval", 1),
-        ("Running evaluations", 3),
+        ("Running evaluations", 2), ("Improving the prompt files", 3),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
-    assert len(_mermaid_blocks(text)) == 15
+    assert len(_mermaid_blocks(text)) == 17
+
+
+def _check_retest_question_groups(text: str) -> None:
+    """Require each retest group to name what it catches and who scores it in its own node."""
+    section = _section(text, "Improving the prompt files")
+    blocks = [block for block in _mermaid_blocks(section)
+              if re.search(r"^title: Inside a retest$", block, flags=re.MULTILINE)]
+    assert len(blocks) == 1, "expected one diagram titled Inside a retest"
+    labels = re.findall(r'^\s*\w+\["([^"\n]+)"\]', blocks[0], flags=re.MULTILINE)
+    for name, required in (
+        ("Target questions", ("Catches:", "judge model")),
+        ("6 held-out questions", ("Catches:", "judge model")),
+        ("Frozen 53 eval questions", ("Catches:", "Code checks", "no model")),
+    ):
+        matching = [label for label in labels if f"<b>{name}</b>" in label]
+        assert len(matching) == 1, f"Inside a retest must show one node for {name}"
+        for phrase in required:
+            assert phrase in matching[0], f"Inside a retest: {name} must include {phrase!r}"
+    assert "(prompt-loop.md#why-two-groups-besides-the-target-questions)" in section
+
+
+@pytest.mark.parametrize("name", ["Target questions", "6 held-out questions", "Frozen 53 eval questions"])
+def test_architecture_doc_retest_explains_each_question_group(name: str) -> None:
+    """Check the real diagram, then reject a copy missing one group's explanation."""
+    text = _doc_text()
+    _check_retest_question_groups(text)
+    changed, count = re.subn(r'(<b>' + re.escape(name) + r'</b>[^"\n]*)Catches:', r'\1', text, count=1)
+    assert count == 1
+    message = f"Inside a retest: {name} must include 'Catches:'"
+    with pytest.raises(AssertionError, match=re.escape(message)):
+        _check_retest_question_groups(changed)
 
 
 def test_architecture_doc_grading_answers_keeps_runner_and_report_edges() -> None:
@@ -258,8 +287,8 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
-    assert len(_mermaid_blocks(text)) == 15
-    assert len(scenario_blocks) == 9
+    assert len(_mermaid_blocks(text)) == 17
+    assert len(scenario_blocks) == 10
     for block in scenario_blocks:
         assert "\nsequenceDiagram\n" in block
         assert "alt " not in block
@@ -367,6 +396,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         "### Worked request 4: answer review rejects the draft twice",
         "### Worked request 5: a ticket request and its approval",
         "### Worked evaluation: score the already loaded index",
+        "### Worked pass: the proof run",
         "### Worked preparation: write, load, then measure summaries",
         "### Worked startup: build once, then start the server",
         "### Worked readiness check",
@@ -377,7 +407,8 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
         ("Question", "First attempt", "Second attempt", "Why the test matters"),
         ("Question", "Evidence", "Result"),
         ("Question", "First response", "Later request", "What actually changes"),
-        ("Starting point", "Chosen path", "One case shown", "Next reader"),
+        ("Starting point", "Chosen path", "One case shown", "What it saves"),
+        ("Starting point", "The failure", "The retest", "Outcome"),
         ("First", "Then", "Finally"),
         ("What is reused", "What changes at startup", "What has to exist first"),
         ("Caller", "Work", "Outcome", "Limits"),
@@ -475,6 +506,8 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/deploydesk/chunk_summary_file.py",
         "../src/deploydesk/config.py",
         "../src/deploydesk/offline/eval.py",
+        "../src/deploydesk/offline/judge.py",
+        "../src/deploydesk/offline/cited_chunks.py",
         "../src/deploydesk/embeddings.py",
         "../src/deploydesk/governance.py",
         "../src/deploydesk/ingest.py",
@@ -493,6 +526,8 @@ def test_architecture_doc_links_contracts_instead_of_repeating_them() -> None:
         "../src/governance.py",
         "../src/ingest.py",
         "../src/summarize_chunks.py",
+        *(f"../prompt_loop/{path.name}" for path in sorted((PROJECT_ROOT / "prompt_loop").glob("*.py"))
+          if path.name != "__init__.py"),
     ):
         assert module_path in linked
         assert (ARCHITECTURE_DOC.parent / module_path).is_file()
@@ -564,6 +599,17 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
     assert "../src/deploydesk/reviewer.py" in reference
     assert "answer.py` calls it" in reference
     assert expected - mentioned == set(), f"modules missing from diagrams: {expected - mentioned}"
+
+
+def test_architecture_doc_requires_prompt_loop_split_in_diagrams(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Removing split.py from a temporary copy must fail the module coverage check."""
+    text = _doc_text()
+    assert "prompt_loop/split.py" in text
+    monkeypatch.setattr(__name__ + "._doc_text", lambda: text.replace("prompt_loop/split.py", "split module"))
+    with pytest.raises(AssertionError, match=r"modules missing from diagrams: \{'prompt_loop/split.py'\}"):
+        test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios()
 
 
 def test_architecture_doc_omitted_modules_match_definition_of_done() -> None:

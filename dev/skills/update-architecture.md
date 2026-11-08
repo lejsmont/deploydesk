@@ -12,8 +12,8 @@ rather than copying them as permanent facts.
   explicit request to create, revise, or reorganize architecture documentation.
 - For a code change that triggers none of those conditions, skip the architecture edit
   and do not record a no-op update.
-- Leave out the self-improvement loop and the offline judge until the loop finishes its first
-  full run. AGENTS.md § Definition of done names their files.
+- Leave out the parked self-improvement loop. Also leave out the offline tools that neither an
+  evaluation run nor a pass of the prompt loop uses. AGENTS.md § Definition of done names them.
 - Edit the document named by the user; otherwise update `docs/ARCHITECTURE.md`, the primary
   guide. Earlier versions are available in Git history.
 - Proposal notes explain a draft's status. Remove or revise them when adopting the guide
@@ -56,11 +56,15 @@ only affected sections; do not turn a small code change into a whole-document re
    question meets it. Then answer review, returned data and logs, and worked questions.
 9. **Ticket requests and approval:** how a ticket request is saved and decided, its states, and a
    worked request.
-10. **Running evaluations:** a diagram of one run with its numbered steps, the runners, a diagram
-    of reading saved answers offline, and a worked sequence.
-11. **Preparing data and starting the service:** loading passages, ranking, summaries, database
+10. **Running evaluations:** a diagram of one run with its numbered steps, the code checks, the
+    runners, and a worked sequence. Describe only what that run does.
+11. **Improving the prompt files:** one pass of the prompt loop with its numbered steps, including
+    how the judge model grades. Then where it keeps its state, and the review pages and the history
+    file. Then a retest's three question groups and what each one catches, and a worked pass.
+    Describe only what a pass does.
+12. **Preparing data and starting the service:** loading passages, ranking, summaries, database
     setup, image build and startup, and what the readiness check covers.
-12. **Module reference, then decision records:** tables of files grouped by package, then the
+13. **Module reference, then decision records:** tables of files grouped by package, then the
     ADRs and further reading. Describe a release or deployed version only when the document has
     actually been checked against it.
 

@@ -3175,3 +3175,43 @@ Review found two smaller things. The summary listed a frozen 53 eval question th
 passed its retry as "started failing", beside "Rule 3 held: yes". It now marks how each retry
 went. And when saving an accept failed, the message blamed restoring the prompt file, though an
 accept restores nothing.
+
+## 2026-11-07 — The prompt loop and the grading code join ARCHITECTURE
+
+ARCHITECTURE left out the prompt loop and the grading code until the proof run. It now has a
+section on the prompt loop, as it ran. The section walks through one pass, naming each step's
+module. It says where the loop keeps its state, and covers the review pages and the history file.
+It also shows a retest's three question groups, and a worked pass from the proof run. The
+running-programs diagram gains a prompt loop box.
+
+The first draft put grading with the judge model under Running evaluations, beside the offline
+review page and the category counts. None of them is a step of an evaluation run, and the person
+caught it. Now each section describes only its own flow. The judge model's grading and the
+category tags moved into the loop's steps 2 and 3, which use them. The review page, the label
+checks and the category counts came from earlier tasks, and neither flow uses them. So they left
+ARCHITECTURE, and `docs/running.md` still says how to run them. `AGENTS.md` now leaves out
+`improvement_loop/`, `review_sheet.py` and `validation.py`, and `update-architecture.md` says
+to describe only what each flow does.
+
+Waiting for the run paid off twice. The proof run moved the held-out draw to after page 1, and it
+let page 3 accept against the verdict. A section written from the design would have described both
+wrongly.
+
+The architecture test now expects every `prompt_loop/` module in a diagram. A new test pins the
+retest diagram's three groups, and what each one catches.
+
+Lesson: describe a loop in ARCHITECTURE after its first real run, not from its design.
+
+## 2026-11-07 — Record a deploy from the commit that runs
+
+The milestone's deploy check deployed revision `deploydesk-00007-dr8` from commit `3a6fddb`.
+Readiness, the missing key, the request budget and the logged request all passed. The log line
+held the look-up record, the chunk text and `prompt_version` `cac57924d08b`, with the response's
+request id. [The note](evals/reports/2026-11-07-deployed.md) has the details.
+
+No image file had changed since the proof run's revision, so reusing that revision looked enough.
+But `make loop-deployed` records the local `HEAD` beside the revision name. That revision came
+from an earlier commit, so its row would have named the wrong commit. A fresh deploy from `HEAD`
+fixed that, for less than a cent of database time.
+
+Lesson: before choosing which deploy to record, read what the recording command writes.
