@@ -1,0 +1,461 @@
+# Milestone 10 — Ring 8: The demo site, designed before any of it is built
+
+**Ring / deliverable:** Ring 8 — a design for the whole demo site, approved by the person before any site code is written. The site will show DeployDesk answering a question, step by step, in two modes:
+- a **recorded mode**, which replays real runs;
+- a **live mode**, for visitors who have an access code from the person.
+
+Every step links to a page that explains it in plain words. Corpus and fixtures pages let a visitor check each answer against its sources.
+
+This ring produces:
+- the research behind the design;
+- a brief;
+- a design system;
+- a storyboard of the loop, kept as data;
+- wireframes of every page type, built from *Every Layout*'s layout primitives;
+- two or three throwaway prototypes of the animated loop;
+- one sample explanation page, tested on a reader who doesn't write code;
+- a shortlist of the questions the site will show;
+- a checked hosting setup;
+- an ADR for the front-end tools and the hosting.
+
+Nothing under `src/` or `prompt_loop/` changes.
+
+**What this ring is trying to find out.**
+
+> Before anything is built: which design explains DeployDesk's loop to a stranger best? Can it show every step and branch the code really takes? And is the data to drive each step already saved?
+
+The storyboard test, the step-event draft and the prototypes are where that is checked rather than assumed.
+
+**Why, from evidence rather than intuition.**
+- **Nothing visual exists for a visitor.** The only pages today are local tools: the review sheet and the prompt loop's three review pages. They are built for one person checking answers, not for a stranger.
+- **The loop has more paths than its diagram shows.** The README's diagram "How DeployDesk decides, step by step" has 11 boxes and 15 arrows. Under it, the README lists what the picture leaves out:
+  - answer review's two return arrows;
+  - the check's one repair;
+  - the handoff when a question would need a fourth look-up;
+  - the other questions the first step hands off: blank questions, requests for a tool DeployDesk doesn't have, and requests for a change hidden in encoded text.
+
+  An animation of every step and every branch must cover all of them.
+- **A step can't be animated from data that isn't saved.** `AnswerTrace` in `src/deploydesk/schema.py` records:
+  - each search's chunks;
+  - the look-ups and their outcomes;
+  - why the loop went round again;
+  - model calls, counted by purpose;
+  - answer reviews;
+  - the final decision, with its reason.
+
+  It records no start or finish time for a single step. Which fields exist decides what Ring 10 must add before a recording can drive the animation.
+- **A scored eval run saves less than a saved answer.** It saves each look-up's arguments and outcome, but not the account record it returned (`LEARNINGS.md`, 2026-11-06). The site's fixtures page and its recordings need those records.
+- **Front-end design is new to this repository.** It has no site build, no front-end tests and no design system. The only visual rules so far are the diagrams' colour roles and the contrast and colour-blindness checks in `dev/skills/mermaid-c4/tools/palette.mjs`.
+- **Animations and explanation pages have no natural stopping point.** A design approved before code gives every later task something to be checked against, and a written reason to say no.
+- **Plans that didn't check what already existed caused most of the last ring's misses** (`LEARNINGS.md`, 2026-11-08 process retro). So T0 lists what exists before anything is drawn.
+
+**Exit criteria:**
+- **The research note** scores 10–15 reference sites on one agreed rubric. Each has its link, the date seen, one thing to borrow and one thing to avoid. No screenshot of another site is committed.
+- **The person approves the brief**, which T2 lists section by section.
+- **One visual direction is chosen** from 2–3, with the reasons in the brief.
+- **The design tokens file** holds the colours, fonts, modular scale and measure as CSS custom properties. A test checks every listed text-and-background pair for contrast in light and dark mode, seen failing on a planted low-contrast pair.
+- **The storyboard covers every step and arrow.** A test reads the README's diagram and the list of paths it leaves out. It fails when any step, arrow or left-out path has no storyboard entry, seen failing with one arrow removed.
+- **The step-event draft** maps everything the storyboard moves along an arrow to the saved-answer field that holds it today, or lists it as a gap. A test fails when the draft names a field that `SavedAnswer` doesn't have, seen failing on a misspelled field.
+- **Every page type is wireframed** in plain HTML and CSS, built only from the layout primitives and the tokens, with no width-based media query. A browser check finds no sideways scrolling at the agreed widths.
+- **Two or three prototypes** each play the same saved answer through every step it took, each drawing and animating the loop a different way. Each one's download size, frame rate, reduced-motion version and keyboard use are recorded. The person chooses one.
+- **One sample deep dive, "Search the policies",** follows the template, names no code, and passes a reader test written for a reader who doesn't write code.
+- **The question shortlist** names 5 recorded and 10 live questions, with the paths each one took, read from reference run 1's saved answers by a free script.
+- **The hosting check passes.** A test page loads from the Zenbox preview subdomain over HTTPS, behind a password, with the agreed headers. One command, which the person runs, uploaded it.
+- **ADR-0052** records the front-end tools and where the site runs.
+- `make check` green locally and in CI on the tagged commit, and nothing under `src/` or `prompt_loop/` changed since `m9-ring7`.
+
+**Twelve decisions I pre-made (override at kickoff — you arbitrate):**
+
+1. **No product code in this ring.** Nothing under `src/`, `prompt_loop/` or the container image changes. What this ring adds lives in three places:
+   - design files, wireframes, prototypes and two small scripts under `dev/demo-design/`;
+   - the tests that read them, in `tests/test_demo_design.py`;
+   - one upload command in the `Makefile`.
+
+   Why: the design should be settled before code spends time on it. And DeployDesk's answers must not move while that happens.
+
+2. **The research looks wide.** typesafe.ai's "Don't Call It a Decision Model" is one example the person liked, not the template. The research covers at least three kinds of site:
+   - explorable explanations, which teach by letting the reader play;
+   - product sites known for their motion;
+   - explanations of how an AI system works.
+
+   The direction is chosen from what the research and the prototypes show.
+
+3. **Other sites' screenshots stay out of Git.** This repository will be public, and those images belong to their owners. Screenshots go in `dev/demo-design/research/screenshots/`, which Git ignores. The research note links each page and describes it in our own words.
+
+4. **The person's seven requirements are the brief's fixed points.** A direction that can't meet one of them is dropped.
+   1. Very good design: animated and 3D, but clean, easy to read and not overloaded.
+   2. The whole loop animated, every step and every branch.
+   3. Two modes. Recorded: a choice of 5 questions, replayed with no model or search calls. Live: for access-code holders, one of 10 predefined questions or their own question typed in a chat box.
+   4. Corpus and fixtures pages, so a visitor can check whether an answer is correct.
+   5. A deep-dive page for every box in the animation, explaining its idea visually.
+   6. One design across every page: colour, type, graphics and motion.
+   7. HTML and CSS following *Every Layout* where it applies.
+
+5. **The storyboard is data, and a test holds it to the code's real paths.**
+   - `dev/demo-design/storyboard.toml` lists every step, every arrow, each step's states, and what travels along each arrow.
+   - Drawings of the storyboard are made from it.
+   - A test compares it with the README's diagram and the paths listed under it.
+
+   Why: which steps exist is data, and the rule that checks them is code. A storyboard kept only as drawings could drop a branch without anyone noticing.
+
+6. **The step-event format is drafted from what saved answers hold today.** One format will serve both the recordings and the live stream, so one player can show both modes.
+   - This ring writes the draft and lists its gaps.
+   - Ring 10 changes DeployDesk to emit the events, parity first, with every answer unchanged.
+
+7. **The design tokens follow *Every Layout*'s axioms.**
+   - Colours, fonts, the modular scale (`--ratio` with `--s-5` … `--s5`) and the measure (`--measure`) are CSS custom properties on `:root`.
+   - Every size and space in the wireframes and prototypes comes from them.
+   - Contrast meets WCAG AA in light and dark mode: 4.5:1 for body text, and 3:1 for large text and for the parts of a control.
+   - Step colours keep the diagrams' roles: purple plans, blue does the work, amber checks, green ends. They stay distinct under the three kinds of colour blindness that `palette.mjs` simulates.
+   - The check reuses `palette.mjs`'s maths instead of keeping a second copy.
+   - Fonts carry an open licence and are served from the site itself, not from a font service.
+
+8. **Wireframes are plain HTML and CSS, built from the layout primitives.**
+   - The primitives are Stack, Box, Center, Cluster, Sidebar, Switcher, Cover, Grid, Frame, Reel, Imposter, Icon and Container. Each is named where it is used.
+   - No width-based media query. Media queries remain only for reduced motion, colour scheme and print.
+
+   Why: building the wireframes this way tests whether *Every Layout*'s approach fits these pages before Ring 10 depends on it.
+
+9. **Prototypes are throwaway, and each one draws the loop a different way.**
+   - All use the chosen visual direction and the same saved answer.
+   - Examples of the ways to compare: drawn isometric figures, a WebGL scene, flat 2D.
+   - Third-party libraries load at a pinned version with an integrity hash.
+   - Nothing in a prototype moves into the site without being rewritten.
+
+10. **Deep dives explain business and functional logic, for a reader who doesn't write code.**
+    - No code, file names, module names or ADR numbers appear on the page.
+    - The template, in this order:
+      1. why the step exists;
+      2. what it decides;
+      3. an everyday comparison;
+      4. one worked example from the site's own questions;
+      5. what can go wrong, and what DeployDesk does then.
+    - Before a page ships, a reviewer checks every statement against the code. That check is recorded under `dev/reviews/`, not on the page.
+    - This ring writes one sample, to test the template before Ring 10 writes nine.
+
+11. **The site's pages are static files on the person's existing Zenbox hosting.**
+    - Zenbox is shared hosting for websites. It doesn't run a long-running Python service with a search model.
+    - So live mode's gateway and DeployDesk stay on Cloud Run, and the page calls the gateway directly.
+    - Until the site goes public, it sits on a preview subdomain behind a password, and asks search engines not to index it.
+    - `make demo-upload` copies a folder there. It prints where it will copy and how many files, and copies only with `CONFIRM=1`. The person runs it.
+
+12. **No paid model call, except the reader test.** The prototypes and the shortlist read reference run 1's saved answers, which already exist on the person's machine. The sample deep dive's reader test is the only paid call, and the person runs it.
+
+**Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
+- **[agree]** The research rubric: six questions, each scored 1 to 3. Proposed:
+  1. Does the motion explain something?
+  2. Is the text easy to read?
+  3. Is it obvious where to go next?
+  4. If it uses 3D, does the 3D help a reader understand?
+  5. Does it work on a phone?
+  6. Does it work with reduced motion, and with the keyboard alone?
+- **[agree]** Number of visual directions: 3, cut to 2 if the research points one way clearly.
+- **[agree]** Widths for the layout check: 320, 768 and 1440 pixels.
+- **[agree]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
+- **[agree]** The preview subdomain's name.
+- **[agree]** The storyboard's file format: TOML, which Python's standard library reads.
+- **[set in T7]** The download-size limit for the home page, chosen from the prototypes' measurements.
+
+> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, the README's "How DeployDesk decides what to do", and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** **T1 before T2**, because the brief draws on the research. **T2 before T3, T4 and T6.** **T4 before T5.** **T3, T5, T6 and T9 before T7**, because the prototypes use the tokens, the event draft, the primitives and a shortlisted question. **T8 after T2.** **T10 before T11**, because the ADR's worked example is the upload that T10 builds. **T12 last.** A task that adds a command adds its `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md` requires.
+
+---
+
+## Tasks
+
+### Groundwork
+
+- [ ] **T0 — List what already exists**
+  - Tool: Claude Code reads and writes; Codex reviews the wording.
+  - Why: the 2026-11-08 process retro. Plans that didn't check what existed caused most of the last ring's misses.
+  - Locked:
+    - `dev/demo-design/inventory.md` lists, each fact with the file it came from:
+      - every step and arrow in the README's diagram "How DeployDesk decides, step by step", and every path the README says the diagram leaves out;
+      - for each step, the `AnswerTrace` and `SavedAnswer` fields that record it today, and what neither records, such as a step's start and finish times;
+      - what a scored eval row records that a saved answer doesn't, and the reverse;
+      - the diagrams' colour roles with their hex values, and the checks `palette.mjs` already makes;
+      - what the prompt loop's review pages already do in `prompt_loop/review.css`, and whether any of it is worth keeping;
+      - what the corpus and fixtures hold today: documents, chunks, subscriptions, invoices and tool-failure fixtures, each counted;
+      - the Zenbox plan's facts the hosting depends on: SSH or only SFTP, `.htaccess` support, Let's Encrypt certificates, subdomains.
+  - Done when (each asserted):
+    - [ ] the step and arrow counts match the README's diagram, counted by hand and named in the evidence
+    - [ ] every field the inventory names exists in `src/deploydesk/schema.py`
+    - [ ] the Zenbox facts checked in the hosting panel by you, with the date
+    - [ ] committed
+
+### Research and brief
+
+- [ ] **T1 — Research: reference sites**
+  - Tool: you, with Claude in a browser · Claude Code writes the note; Codex reviews the wording.
+  - Why: decisions 2 and 3.
+  - Locked:
+    - `dev/demo-design/research.md` covers 10–15 sites, with at least 2 of each kind in decision 2.
+    - For each site:
+      - its link, the date seen and its kind;
+      - the six rubric scores;
+      - one thing to borrow and one thing to avoid;
+      - what it does with 3D, if anything.
+    - A closing section names the patterns that scored highest, and which of the seven requirements each one serves.
+    - `.gitignore` gains `dev/demo-design/research/screenshots/`.
+  - Done when (each asserted):
+    - [ ] 10–15 sites, each with all six scores
+    - [ ] `git check-ignore` names the screenshots folder, and no image of another site is tracked
+    - [ ] committed
+
+- [ ] **T2 — The brief**
+  - Tool: you and Claude (claude.ai) · Claude Code writes `dev/demo-design/brief.md`; Codex reviews the wording · you approve.
+  - Why: decisions 4 and 10.
+  - Locked:
+    - The brief holds:
+      - the seven requirements, exactly as decision 4 lists them;
+      - who visits and what each needs: someone with 90 seconds, an engineer with 10 minutes, and someone judging how decisions were made;
+      - the first 90 seconds: what a visitor sees, in order;
+      - the site map, and the navigation model: from any step in the animation to its deep dive, and back to the same step;
+      - the stories the site tells: one failure that the tests caught, and one tradeoff;
+      - the deep-dive template from decision 10;
+      - what the site never shows: the answer to a visitor's own question, to anyone but that visitor; and any claim that the prompt loop improved DeployDesk.
+    - Story candidates, chosen here:
+      - the retest that caught `change-0002` breaking a held-out question;
+      - the 4 answer keys a person corrected after reading the evidence;
+      - answer review, which failed a rule agreed before its paid runs, and is off by default.
+  - Done when (each asserted):
+    - [ ] you approve, and the date is recorded in the brief
+    - [ ] committed
+
+- [ ] **T3 — Visual directions and the design system**
+  - Tool: you and Claude (claude.ai) for the directions · Codex builds the tokens file and its test; Claude Code reviews.
+  - Why: decision 7.
+  - Locked:
+    - 2–3 directions, each one static page in `dev/demo-design/directions/`, filled with DeployDesk's own content: one question, its answer, and the loop's steps.
+    - You choose one. The brief records why, and what the others did better.
+    - `dev/demo-design/tokens.css` holds:
+      - colours for light and dark mode;
+      - the two fonts, each with its licence;
+      - `--ratio` and `--s-5` … `--s5`;
+      - `--measure` and `--border-thin`;
+      - motion durations.
+    - The tokens file lists the text-and-background pairs that pages use, in a form the test reads.
+    - `tests/test_demo_design.py::test_token_colour_pairs_meet_contrast` checks every listed pair, in both modes, against decision 7's ratios.
+    - The same test file checks that the step colours stay distinct under simulated colour blindness, using `palette.mjs`'s maths.
+  - Done when (each asserted):
+    - [ ] your choice and its reasons recorded in the brief
+    - [ ] the contrast test fails on a planted pair below 4.5:1, then passes
+    - [ ] the colour-blindness check fails on two planted step colours that look alike, then passes
+    - [ ] committed
+
+### The loop
+
+- [ ] **T4 — The storyboard, as data**
+  - Tool: Claude Code writes the storyboard; Codex writes the test; Claude Code reviews the test.
+  - Why: decision 5.
+  - Locked:
+    - `dev/demo-design/storyboard.toml` has:
+      - one entry per step: its states (waiting, running, done, skipped), what each state looks like, and its reduced-motion version;
+      - one entry per arrow: what makes it taken, and what travels along it, such as the question, chunk ids, look-up records, the draft or the check's verdict;
+      - one entry for each path the README's diagram leaves out.
+    - Three walked examples, each a list of arrows in order: a cited answer that needed an account look-up; a handoff the answer model chose; a ticket request.
+    - `tests/test_demo_design.py::test_storyboard_covers_every_step_and_arrow` reads the Mermaid diagram from the README, and the list of left-out paths under it. It fails on any step, arrow or path with no storyboard entry, and names it.
+    - The same test fails when a walked example uses an arrow the storyboard doesn't have.
+  - Done when (each asserted):
+    - [ ] the test fails with one arrow removed from the storyboard, naming that arrow, then passes
+    - [ ] the test fails on a walked example that uses an unknown arrow
+    - [ ] committed
+
+- [ ] **T5 — The step-event format, first draft**
+  - Tool: Claude Code writes the draft; Codex writes the test; Claude Code reviews the test.
+  - Why: decision 6.
+  - Locked:
+    - `dev/demo-design/step-events.toml` defines the events: a step started, a step finished, an arrow taken. For each event field, it names the `SavedAnswer` field that holds the value today, or marks it as a gap.
+    - `dev/demo-design/step-events.md` explains the draft in plain words, and lists each gap with what Ring 10 must add.
+    - Gaps to confirm or rule out: each step's start and finish times; each step's cost; which rule sent the loop round again, beyond what `iteration_causes` records.
+    - The draft maps against `SavedAnswer`, the prompt loop's record, because it keeps look-up records. It also notes which fields a scored eval row lacks.
+    - `tests/test_demo_design.py::test_step_event_fields_exist_in_saved_answer` follows each named field through the `SavedAnswer` model. It fails on a field that doesn't exist, and names it.
+  - Done when (each asserted):
+    - [ ] the test fails on a planted misspelled field, then passes
+    - [ ] every gap listed, each with what Ring 10 must add
+    - [ ] committed
+
+- [ ] **T6 — Wireframes of every page type**
+  - Tool: Codex builds; Claude Code reviews against the brief and *Every Layout*.
+  - Why: decision 8.
+  - Locked:
+    - `dev/demo-design/wireframes/` holds one HTML file per page type:
+      - home, with the loop and the mode switch;
+      - a deep dive;
+      - the corpus;
+      - the fixtures;
+      - how DeployDesk is tested;
+      - live mode in each state: entering a code, choosing a question, typing a question, the answer review switch, allowance left, and live mode switched off.
+    - One shared stylesheet: the tokens, then the global styles, then one rule set per layout primitive. No other layout CSS.
+    - An HTML comment beside each block names the primitive it uses.
+    - Grey boxes and real headings; no final text and no images.
+    - `make demo-layout-check` opens each wireframe at the agreed widths and fails on sideways scrolling. It uses the Puppeteer install that the diagram checker already has.
+    - `tests/test_demo_design.py::test_wireframes_use_no_width_media_query` fails on any media query that tests a width.
+  - Done when (each asserted):
+    - [ ] every page type in the brief's site map has a wireframe, listed in the evidence
+    - [ ] the layout check fails on a planted fixed-width box, then passes at every agreed width
+    - [ ] the media-query test fails on a planted `@media (min-width: 40rem)`, then passes
+    - [ ] committed
+
+- [ ] **T7 — Prototypes of the animated loop**
+  - Tool: Codex builds; Claude Code reviews · you choose.
+  - Why: decision 9.
+  - Locked:
+    - One saved answer drives every prototype: a question from T9's shortlist that takes an account look-up and a search.
+    - `dev/demo-design/tools/to_events.py`, a free script, turns that saved answer into the draft step events. Its output is committed as `dev/demo-design/prototypes/sample-run.json`.
+    - Per-step times are a gap (T5), so the script spaces the steps evenly, and the file says so.
+    - 2–3 prototypes in `dev/demo-design/prototypes/<way>/`. Each uses the chosen visual direction, the tokens and the primitives, and draws and animates the loop its own way.
+    - Every prototype:
+      - plays, pauses and steps;
+      - lets each box take keyboard focus, with a placeholder link to its deep dive;
+      - has a reduced-motion version;
+      - works with the keyboard alone.
+    - `dev/demo-design/prototypes/results.md` records, for each prototype:
+      - its compressed download size;
+      - its frame rate on the agreed phone profile;
+      - whether reduced motion and the keyboard work;
+      - what it does better than the others.
+    - You choose one. The brief records the choice, the download-size limit and the frame-rate bar.
+    - Prototypes are never public. They may go to the password-protected preview once T10 is done.
+  - Done when (each asserted):
+    - [ ] each prototype lights up, in order, every arrow the sample run took, as the storyboard lists them — checked by Claude Code, with the arrow list in the evidence
+    - [ ] measurements recorded for every prototype
+    - [ ] your choice, the download-size limit and the frame-rate bar recorded in the brief
+    - [ ] committed
+
+### Pages and questions
+
+- [ ] **T8 — The deep-dive template, tried on one page**
+  - Tool: Claude Code writes the sample; Codex reviews the wording · you run the reader test.
+  - Why: decision 10. Nine pages will follow this template in Ring 10, so it is tested on one first.
+  - Locked:
+    - `dev/demo-design/sample-deep-dive.md`, "Search the policies", follows the template. It explains, in plain words:
+      - why policies are cut into short pieces called chunks, each with a one-line summary;
+      - the two searches, one by meaning and one by rare exact words, and how each ranks the chunks;
+      - how the two rankings are merged into one;
+      - why the archived 2024 refund policy doesn't win over the current one.
+    - Each visual is described in words, in the order it appears.
+    - `tests/test_demo_design.py::test_deep_dive_names_no_code` fails on a backtick, a file name with an extension, an ADR number, or a word joined by underscores.
+    - A reviewer checks every statement against the code. `dev/reviews/<date>-sample-deep-dive.md` lists each statement and where in the code it holds.
+    - The reader test uses `make reader-test` with `claude-haiku-5-5` and 5 questions:
+      1. Why does this step exist?
+      2. What does it decide?
+      3. Why are there two searches?
+      4. What happens to the old refund policy?
+      5. What happens when no chunk fits the question?
+  - Done when (each asserted):
+    - [ ] the reader answers all 5 questions correctly; if not, the page is fixed and tested again. Model, date and the result per question recorded
+    - [ ] the no-code test fails on a planted `retrieve.py`, then passes
+    - [ ] the review record committed
+    - [ ] committed
+
+- [ ] **T9 — The question shortlist**
+  - Tool: Codex writes a free script · you run it on reference run 1's saved answers · Claude Code writes the table.
+  - Why: the site shows real runs of real questions, and a visitor can compare each with its answer key.
+  - Locked:
+    - `dev/demo-design/questions.md` lists 5 recorded and 10 live candidates. The frozen 53 eval questions come first, so the site can show the answer key beside the answer.
+    - For each question: its id, its text, and the paths it took in reference run 1:
+      - answered, with citations;
+      - an account look-up;
+      - a handoff the answer model chose;
+      - a handoff code made;
+      - a decline;
+      - a ticket request;
+      - a chunk from an archived policy among the chunks found.
+    - `dev/demo-design/tools/paths.py`, a free script with no model call, reads the paths from the saved answers. The table names the answers file and its SHA-256.
+    - Together, the 5 recorded questions cover a cited answer, an account look-up, a handoff, a ticket request, and an archived policy among the chunks found.
+    - If no question in reference run 1 declines, the table says so, and the decline is shown in its deep dive instead.
+    - At least one recorded question is one that DeployDesk got wrong, or handed off without need. The site shows failures too.
+  - Done when (each asserted):
+    - [ ] the script's output, with the answers file's SHA-256, committed beside the table
+    - [ ] the coverage rule holds for the 5 recorded questions, or the table says which path is missing and why
+    - [ ] committed
+
+### Hosting and records
+
+- [ ] **T10 — The hosting check on Zenbox**
+  - Tool: you for the hosting panel · Codex writes `make demo-upload` and its test; Claude Code reviews and writes the `docs/running.md` entry.
+  - Why: decision 11.
+  - Locked:
+    - The preview subdomain:
+      - has a Let's Encrypt certificate, and redirects HTTP to HTTPS;
+      - sits behind a password, set in the hosting panel or in `.htaccess`, with any password file outside the web folder;
+      - sends `X-Robots-Tag: noindex`.
+    - `.htaccess` sets caching headers and compression for HTML, CSS, JavaScript, JSON, SVG and fonts. It sets the right types for `.woff2`, `.json` and `.mjs`.
+    - `make demo-upload DIR=<folder>` copies a folder to the preview with `rsync` over SSH, or over SFTP if the plan has no SSH.
+      - It prints the target and the file count first, and copies only with `CONFIRM=1`.
+      - The host, user and path come from `.env`, documented in `.env.example`.
+      - It refuses a folder that doesn't exist.
+    - `curl -I` checks the result: the status, the HTTPS redirect, the password challenge, and the caching, compression and type headers.
+  - Done when (each asserted):
+    - [ ] the test page loads over HTTPS behind the password; the `curl -I` output is in the evidence
+    - [ ] each agreed header is present, with its value
+    - [ ] without `CONFIRM=1`, the upload copies nothing, asserted by its test; a missing folder is refused
+    - [ ] the `docs/running.md` entry and the `.env.example` lines are in the same change
+    - [ ] committed
+
+- [ ] **T11 — ADR-0052: what the demo site is built with, and where it runs**
+  - Tool: Claude Code writes; Codex reviews the wording.
+  - Why: a skeptical engineer will ask three things. Why static files on shared hosting? Why does the live part run somewhere else? Why these front-end tools?
+  - Locked:
+    - Follows `dev/skills/write-adr.md`: before-and-after diagrams, then one worked example with its sequence diagram.
+    - Records:
+      - the front-end tools chosen from T7's prototypes, and what the others would have cost;
+      - the static pages on Zenbox;
+      - live mode's gateway and DeployDesk on Cloud Run, called directly from the page;
+      - what would make us change this.
+    - Worked example: the person publishes a page to the preview with `make demo-upload`, and a visitor's browser loads it over HTTPS. Test: T10's upload test.
+    - Linked from `docs/adr/README.md`.
+    - ARCHITECTURE doesn't change in this ring. It describes the site after the site has run (`LEARNINGS.md`, 2026-11-07).
+  - Done when (each asserted):
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
+    - [ ] committed
+
+- [ ] **T12 — Close**
+  - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex reviews the wording.
+  - Steps:
+    - Run `make review-scan` before the tag, and commit its record in `dev/reviews/`.
+    - `LEARNINGS.md` records:
+      - what the research and the prototypes decided, and why;
+      - what the step-event draft found missing;
+      - what the reader test showed about the template;
+      - the retro.
+    ```bash
+    # Create the annotated tag for this ring on the close commit
+    git tag -a m10-ring8 -m "Ring 8: the demo site, designed"
+    ```
+  - Done when (each asserted):
+    - [ ] the review scan's record committed before the tag
+    - [ ] tagged `m10-ring8` (by you)
+    - [ ] committed
+  - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.
+
+---
+
+## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
+- Carried: **done-when gates the mechanism, not the output shape** — here the storyboard test, the field test, the contrast test and the no-code test, each seen failing.
+- Carried: **read what exists before agreeing a plan's numbers** (2026-11-08 retro). Hence T0.
+- Carried: **describe a flow after its first real run.** Deep dives are written after the step they explain has run, and ARCHITECTURE waits for the site.
+- Carried: **billable commands are human-run.** Here, only the reader test and the upload.
+- Watch: **design sprawl.** The seven requirements are the fixed points. Anything else goes to a list for later, not into this ring.
+- Watch: **a prototype that looks finished.** Prototypes are rewritten for the site, never moved into it.
+- Watch: **3D that impresses but doesn't explain.** Rubric question 4 asks this of every reference site; ask it of every prototype too.
+- Watch: **other people's material.** Links and our own words only; no screenshots in Git, no copied images or text.
+- 2026-__-__: …
+
+## Carried to later rings
+
+- **The question shortlist is confirmed at Ring 10's kickoff.** Ring 9 adds documents that may give better examples, and Ring 10 records the 5 recorded questions again on the grown corpus.
+- **The step events:** Ring 10 adds the gaps T5 lists, parity first, with every answer unchanged.
+- **The nine deep dives:** Ring 10 writes them to the template, each with its review record and a reader test.
+- **Live mode's states:** Ring 11 builds them from T6's wireframes.
+
+## Close checklist
+- [ ] All tasks checked, or marked carried with a reason
+- [ ] Exit criteria met, each with its evidence beside it
+- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
+- [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside this box
+- [ ] Nothing under `src/` or `prompt_loop/` changed since `m9-ring7` — `git diff --stat m9-ring7 -- src prompt_loop` printed nothing
+- [ ] ADR-0052 committed and linked from `docs/adr/README.md`
+- [ ] Durable lessons in `LEARNINGS.md`
+- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
+- [ ] Tagged `m10-ring8`
