@@ -3215,3 +3215,70 @@ from an earlier commit, so its row would have named the wrong commit. A fresh de
 fixed that, for less than a cent of database time.
 
 Lesson: before choosing which deploy to record, read what the recording command writes.
+
+## 2026-11-08 — What parking the coding-agent loop changed
+
+Two stages of work built the coding-agent loop in `improvement_loop/`, and no failed question went
+all the way through it. In this ring, the prompt loop took two failures all the way to a decision.
+`change-0001` reached a paid retest. Rule 3 failed it, on a question whose answer key a person had
+judged wrong, which led to T11a. The person rejected that prompt edit. `change-0002` came from the
+proof run, which a person ran from the guide alone. It fixed its target question but broke a
+held-out one, and the person rejected it too.
+
+So the loop works end to end, but it hasn't yet improved DeployDesk: it has accepted no prompt
+edit. Parking bought a narrower loop. It may change only four prompt files, and it measures each
+prompt edit before a person keeps it.
+
+Lesson: narrow a loop until a person can take one failure all the way round, then widen it.
+
+## 2026-11-08 — Process retro for this ring
+
+Context: the close sorted this ring's misses by who missed them, as step 5 of `AGENTS.md`'s loop
+asks. Each recurring class below names its prevention.
+
+Implementer misses:
+
+- **Counts before nouns in printed lines,** three times by 2026-10-24. Prevention: the rule in
+  `AGENTS.md` § Plain language that a count comes after a label.
+- **Shortened terms:** "answer", then "judge", then "edit", each caught by the person. Prevention,
+  automated for listed phrases: `AGENTS.md` asks for each term in full, and
+  `tests/test_plain_language.py` fails each phrase in the "Don't write" column. The reader test
+  catches the rest.
+- **Command blocks that failed when pasted whole.** In the proof run, a health check ran before
+  the container was ready. A command with a placeholder sat in a block meant for pasting.
+  Milestone 08's comment line in a zsh loop was the same class. Prevention: a new rule in
+  `dev/skills/write-readme.md` says each command block must run correctly when pasted whole.
+- **Plans that didn't check what already existed.** The held-out exclusions missed `fresh_06`. The
+  log line lacked fields a later task needed. A skill draft broke an existing test. And the draw
+  came before any real answers existed. Each has its own entry and lesson. No single rule would
+  have caught all four, so this retro adds none.
+- **One close step skipped.** This ring's close checklist left out the review scan, so it ran only
+  after the tag. Logged in the task guide's learnings, for Ring 8's close checklist.
+
+Reviewer misses, which the person or a later step caught:
+
+- **An edit check that read only the edit's text** (2026-10-23). Claude Code wrote the rule, and
+  its review missed a marker split across the old text. Codex found it later. Prevention,
+  automated: the check counts each marker in the whole file.
+- **A rule that scored against answer keys a person had judged wrong** (2026-10-26). The person
+  found it by reading answers. Prevention, automated: T11a, then T12a's checked answer keys, each
+  with tests.
+- **A run that marked the next one modified** (2026-11-05). The ADR, the task guide and both
+  reviews missed it. Claude Code found it while writing the reference run's report. Prevention,
+  automated: the Git check leaves out `evals/reports/`, tested in a real repository.
+- **Text that was correct but didn't serve its reader.** The guide said what the retest checks,
+  but not why (2026-10-28). ARCHITECTURE described tools outside each section's flow
+  (2026-11-08). Reviews checked correctness, and the person caught both. Prevention:
+  `write-for-readers.md` § 6 asks whether the reason comes before the rule, and
+  `update-architecture.md` now says to describe only what each flow does.
+
+False alarms, which the person overrode: none recorded this ring, in `LEARNINGS.md` or in
+`dev/reviews/`.
+
+Pruned: on 2026-10-27, one rule to write each term in full replaced the word-by-word term rules.
+Writing rules spread across `AGENTS.md` and five skills moved into `write-for-readers.md`. This
+close cut `AGENTS.md`'s ARCHITECTURE exclusion from a paragraph to two sentences.
+
+Lesson: most misses this ring came from plans that didn't check what already existed: data,
+tests, or the order in which real traffic arrives. A run or the person caught each one, and
+review didn't.

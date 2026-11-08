@@ -54,7 +54,7 @@ groups below explain the terms in this table.
 | Ring 7 | A loop that improves the prompt files, and the coding-agent loop parked | [milestone 09](../../dev/milestones/milestone-09-ring7-prompt-loop.md) |
 
 [Milestone 07](../../dev/milestones/milestone-07-close-the-loop.md) belongs to no stage. It
-planned to take one real failure through the self-improvement loop, and was parked on 2026-10-18.
+planned to take one real failure through the self-improvement loop, and the person parked it on 2026-10-18.
 
 ### Answering a question
 
@@ -158,7 +158,7 @@ planned to take one real failure through the self-improvement loop, and was park
 | `pass`, in ADR-0050 | One round of the prompt loop, from one answers file. It covers the judge model's grades of those answers, page 1's choices, the draw and the prompt edits for its failures | |
 | `retest` | The step that measures one approved prompt edit. It answers each target and held-out question 3 times without the prompt edit and 3 times with it. Without the edit, it reuses a saved run of the frozen 53 eval questions, if one used the same prompt files and answer model. That run must come from a checkout with no uncommitted changes. Otherwise it answers each of them once. With the edit, it answers each once, and once more if it newly fails. | |
 | `verdict`, in ADR-0048, and for a retest in ADR-0043 | A retest's result for one prompt edit: "passed" or "failed", decided by code from three rules. If no target question reproduces its failure, there is no verdict. | |
-| `history file`, `history.jsonl` | `prompt_loop/data/history.jsonl`: every change to DeployDesk's prompt files, one row per step. From ADR-0047 on, it also holds each review choice. Rows are only added. | history file |
+| `history file`, `history.jsonl` | `prompt_loop/data/history.jsonl`: every change to DeployDesk's prompt files, one row per step. From ADR-0047 on, it also holds each review choice. Code only adds rows. | history file |
 | `groups file` | The file that sorts the judge model's failures by kind and topic, and lists the flags. `make loop-group` saves it beside the judge model's grades. | |
 | `flag` | A note for a person, which nothing ever applies. In ADR-0043: a prompt edit that code refused, or a suggestion to change a file outside DeployDesk's prompt files. In ADR-0047: a failed answer whose handoff code made, not the answer model. | |
 | `false alarm` | A failure the judge model found, which a person marks not real | |
@@ -182,7 +182,7 @@ instead of these words. ADRs 0001 to 0012 were written before that rule, and sti
 | `attributable` | Traceable to one cause, such as one change |
 | `entailment` | Whether the chunks support each claim in an answer |
 | `replace-on-reingest` | Delete the stored chunks and load them all again |
-| `append-only` | Rows are only added, never changed or deleted |
+| `append-only` | Code only adds rows, and never changes or deletes one |
 
 ## The records
 
@@ -201,11 +201,11 @@ later record will replace it, so its cell says "in full".
 
 The lines at the top of some records use words of their own:
 
-- **"Status:"** is written once, and never updated after the record is committed. So a record
+- **"Status:"** stays as first written: nobody updates it after committing the record. So a record
   that a later one replaces still says "Accepted": ADR-0024 and ADR-0025, which ADR-0043
   replaces in full, are two. The "Replaced by" column tells you whether a record still holds.
 - **"Accepted for attempt 1", "2" and "3"** (ADRs 0017 to 0019) mark three tries at one search
-  problem. ADR-0019 and the Ring 4 task guide call that problem F2. All three were accepted.
+  problem. ADR-0019 and the Ring 4 task guide call that problem F2. All three have the status Accepted.
   ADR-0019 says the first two still hold. ADR-0018 replaces one part of ADR-0017.
 - **"Builds on:"** names earlier records that this one depends on. It replaces nothing.
 - **"Expected to be superseded in Ring 2"**, or Ring 3 (ADRs 0001 and 0002), was a plan when

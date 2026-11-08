@@ -213,7 +213,7 @@ make loop-next
   11. Anything else: collect new answers.
 - **A step that costs money:** the line names the command without `CONFIRM=1` first, which prints
   the cost, then with it.
-- **If it stops:** it prints why a file can't be read, and fails. For example, a line starting
+- **If it stops:** it prints why it can't read a file, and fails. For example, a line starting
   with `History is missing`, or one naming a row number of the history file.
 
 ### Collect answers
@@ -1005,7 +1005,7 @@ make loop-propose CONFIRM=1
   edit. Every prompt edit needs at least one target question. Otherwise code refuses the whole
   reply.
 - **A reply it can't read:** a cut-off reply, or one that isn't the agreed JSON, gets one repair
-  call. If the repair can't be read either, the group gets no prompt edit.
+  call. If code can't read the repair either, the group gets no prompt edit.
 - **Success:** the command exits 0 when every group it sent got a usable reply. After the estimate,
   it prints:
   - one line per group, such as
@@ -1019,8 +1019,8 @@ make loop-propose CONFIRM=1
   `change-0002`. Each group's outcome becomes one line of a `<time>-proposals.jsonl` file beside
   the groups file.
 - **Running it again:** it sends each group with a failure marked real whose outcome is missing,
-  unreadable or refused. An interrupted run can leave a group with no outcome. A group with a
-  usable reply is never sent again, even when code refused all its prompt edits. The estimate
+  unreadable or refused. An interrupted run can leave a group with no outcome. The command
+  never sends a group with a usable reply again, even when code refused all its prompt edits. The estimate
   counts only the groups it will send.
 - **If it stops before any call:**
   - A line starting with `No verdicts file`: grade the answers with `make loop-judge CONFIRM=1`.
@@ -1091,7 +1091,7 @@ make loop-review
 - **Success:** every card has a decision, and the progress line includes
   `Every prompt edit has a decision.` Press Ctrl+C in the terminal. The command prints a line
   starting with `Saved choices:`, then the git commands that commit the history file. Run them.
-  The retest refuses to start until they are committed.
+  The retest refuses to start until you commit them.
 - **If a card says `Not saved:`**, the rest of the line says why:
   - `This prompt edit isn't waiting for a decision. Reload the page.`
   - `This prompt edit has been retested, or is being retested, so its choice can't change here.`
@@ -1511,11 +1511,11 @@ the git commands that commit it.
 - **Deploys:** run `make loop-deployed` after a deploy, with the revision name Cloud Run gave it.
   To see that name, run
   `gcloud run services describe deploydesk --project deploydesk --region europe-central2 --format='value(status.latestReadyRevisionName)'`.
-  - The command refuses while a prompt file or the history file has changes that aren't committed.
+  - The command refuses while a prompt file or the history file has uncommitted changes.
   - It records your local commit at `HEAD`, and can't check that Cloud Run runs that commit. So
     run it from the commit you deployed.
   - The row names that commit, the revision, and the changes accepted since the last such row.
-- **Dates:** each row's `recorded_at` is the time the row was written. For a hand edit, that is
+- **Dates:** each row's `recorded_at` is the time code wrote the row. For a hand edit, that is
   when you recorded it, not when you made it.
 - **If it stops:** the line says why.
   - A line such as `answer_draft.txt differs; run make loop-record-edit …`, from `make check`:
@@ -1524,9 +1524,9 @@ the git commands that commit it.
     that setting.
   - `FILE is unchanged; edit the prompt before running make loop-record-edit.`: the file already
     matches its history, so there is nothing to record.
-  - `Revert only an accepted change or a hand edit; finish its retest first.`: only an accepted
-    change or a recorded hand edit can be reverted. A change still being retested can't be, and
-    neither can one already rejected, deferred or reverted.
+  - `Revert only an accepted change or a hand edit; finish its retest first.`: the command reverts
+    only an accepted change or a recorded hand edit. It can't revert a change still under retest,
+    or one already rejected, deferred or reverted.
   - `Commit prompt files and the history file, then run make loop-deployed again.`: commit first.
   - A line starting with `History is missing`: restore `prompt_loop/data/history.jsonl` from Git.
     The command that line names starts a new history from today's prompt files, without the

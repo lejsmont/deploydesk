@@ -44,6 +44,17 @@ def _apply(path: Path, prompts: Path) -> dict:
                               history_path=path, prompt_dir=prompts)
 
 
+def test_history_lists_deploy_without_prompt_changes(copies, capsys) -> None:
+    """A deploy without an accepted prompt edit still appears after the no-changes message."""
+    path, prompts, recorder = copies
+    row = history.append_row("deployed", history_path=path, commit="abc", revision="test-revision", change_ids=[])
+    assert _command(path, prompts, "history") == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "No changes yet.", f"deployed abc test-revision  {row['recorded_at']}",
+    ]
+    recorder.assert_not_called()
+
+
 def test_real_history_chain_and_replay_match_every_allowed_prompt() -> None:
     """Run both checks on the history and prompt bytes used by the normal quality gate."""
     rows = history.check_chain()

@@ -68,6 +68,9 @@ Rules for the run and test sections in `docs/running.md`:
 9. **Dated output paths use a `YYYY-MM-DD` placeholder, never a real date.** This applies to
    files under `evals/reports/` and `evals/results/`; corpus, dataset, and fixture paths keep
    their real undated names. Point at `LEARNINGS.md` for what a given run produced.
+10. **Each command block runs correctly when pasted whole.** A command that needs a service waits
+    until the service is ready. A command needed only sometimes goes in its own block, after the
+    sentence that says when.
 
 ## Plain language
 - Follow `write-for-readers.md` and the terms table in `AGENTS.md`. Do not restate them here.

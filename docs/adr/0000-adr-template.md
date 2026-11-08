@@ -16,12 +16,12 @@ situation without reading code.>
 ## Decision
 <The rule in one sentence, stated plainly and actively — "We use X." Then, as labelled parts or
 lists: what stays the same, edge cases and safeguards, and what it records.
-Other cases, including the one that made the choice hard and the one the rule stops,
-get one line each under edge cases, with their test.>
+Other cases get one line each under edge cases, with their test. They include the one that
+made the choice hard and the one the rule stops.>
 
 ## Before and after
-<If the decision changes steps, their order, who does them, or what gets stored or shown,
-insert two Mermaid diagrams: the process before the decision, then after it.
+<Insert two Mermaid diagrams when the decision changes steps, their order, who does them, or
+what gets stored or shown. Show the process before the decision, then after it.
 Draw the same process, with the same names and direction, in both diagrams.
 Give changed parts the focus class in both; everything else keeps its usual class.
 Follow dev/skills/mermaid-c4/SKILL.md for every diagram.

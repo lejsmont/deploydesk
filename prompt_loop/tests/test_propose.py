@@ -130,6 +130,23 @@ def test_unanswered_failure_refuses_through_make(files) -> None:
     assert not files.proposals.exists()
 
 
+def test_unanswered_failure_refuses_before_client_or_writes(files, monkeypatch, capsys) -> None:
+    """An unanswered failure stops the in-process command before any paid client or output write."""
+    capsys.readouterr()
+    monkeypatch.setattr(review, "problem_answers", lambda *args: {0: True})
+    factory = Mock(side_effect=AssertionError("must not build a paid client"))
+    monkeypatch.setattr(propose, "build_llm_client", factory)
+    before = files.history_path.read_bytes()
+    assert propose.main(_args(files)) == 1
+    assert capsys.readouterr().out == (
+        "Failures still without an answer on page 1: 1. Answer them with "
+        "make loop-review, then run make loop-propose again.\n"
+    )
+    factory.assert_not_called()
+    assert files.history_path.read_bytes() == before
+    assert not files.proposals.exists()
+
+
 def test_no_real_group_gets_no_call(files, monkeypatch, capsys) -> None:
     """With no real failures, the command creates neither a model client nor a proposals file."""
     for index in range(2):

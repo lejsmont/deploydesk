@@ -470,16 +470,16 @@ To stay readable, the picture leaves out:
 This section follows one question through the answer graph in
 [answer.py](../src/deploydesk/answer.py). Each box in the graph is a node: a Python function that
 reads the request's state and adds to it. The HTTP routes and the terminal program call the graph
-directly. File names in sequence diagrams are relative to `src/deploydesk/`, unless a package or
-`src/` prefix is shown.
+directly. File names in sequence diagrams are relative to `src/deploydesk/`, unless the diagram shows a
+package or `src/` prefix.
 
 ### Graph steps and routing
 
 A question enters at `gate`, bottom left, and leaves at `answer returned`, on the right. On the
 left, `plan` sends work to the boxes above it, and `observe` returns it to `plan` along the
 bottom. In the middle and on the right, `validate`, `review` and `abstain` check the draft and
-finish the request. The picture shows every route in the code, and a test compares the two. One
-drawn route, from `act_retrieve` to `validate`, is never taken; that box explains why.
+finish the request. The picture shows every route in the code, and a test compares the two. No request
+takes one drawn route, from `act_retrieve` to `validate`; that box explains why.
 
 ```mermaid
 ---
@@ -553,7 +553,7 @@ for a billing specialist, and the reply gives its id. "How do I cancel?" doesn't
 can be a policy question. Wording that the rules miss goes on to `plan`. That is safe, because the
 answer model can't change an account.
 
-If the ticket request can't be saved, the request fails instead of handing off. HTTP replies 503,
+If DeployDesk can't save the ticket request, the request fails instead of handing off. HTTP replies 503,
 and the terminal program prints the error and exits with status 2.
 
 The gate also stops three other kinds of question with a handoff, and saves no ticket request.
@@ -592,7 +592,7 @@ These words match inside longer words too, so "explanation" counts because it co
 The planner doesn't judge whether the evidence is good enough. It checks only three facts that
 earlier boxes saved:
 
-- which records were read (`tool_results`);
+- which records the look-ups read (`tool_results`);
 - whether a search has run (`has_retrieved`);
 - how many searches and look-ups have run (`act_observe_iterations`).
 
@@ -636,8 +636,8 @@ does a stale record: one more than 90 days older than the newest date in the sam
 #### `act_retrieve`: search the policies
 
 It searches the policy documents with the planner's search words. It keeps the chunks found,
-with their ids, so that the draft can cite them. It also notes that a search has run, even if
-nothing was found. [How a request ranks those chunks](#how-a-request-ranks-those-chunks) explains
+with their ids, so that the draft can cite them. It also notes that a search has run, even if it
+found nothing. [How a request ranks those chunks](#how-a-request-ranks-those-chunks) explains
 the ranking.
 
 If the search itself fails, the graph stops, and the caller gets an error instead of an answer.
@@ -828,7 +828,7 @@ Code writes a handoff in the cases below, and skips answer review for each. The 
 ### Returned data and logs
 
 - **`Answer`:** what HTTP returns. It holds the answer text, its citations, a confidence value,
-  the handoff flag (`needs_escalation`), and the ticket request's id if one was saved.
+  the handoff flag (`needs_escalation`), and the ticket request's id if DeployDesk saved one.
 - **`AnswerRun`:** the answer and its trace together.
 - **`AnswerTrace`:** what happened on the way. It holds the searches, the account look-ups, each
   retry's cause, the check results, and each review verdict with its reason. It also holds the
@@ -845,7 +845,7 @@ Code writes a handoff in the cases below, and skips answer review for each. The 
   the answer model, and the trace's ids, outcomes, counts and decisions. It also holds the time
   taken, and the question's length and a short hash.
 - **Text in the log line:** only with `LOG_ANSWER_TEXT=true`, `obs.py` adds the question and the
-  answer, with its citations and confidence. It adds the chunks the answer model was given, with
+  answer, with its citations and confidence. It adds the chunks DeployDesk gave the answer model, with
   their text. It adds each look-up's argument values and the account record, which `tools.py` finds
   again when the request ends. Without the setting, the line holds only the look-up arguments'
   names.
@@ -1311,7 +1311,7 @@ grounded check, also counts as hallucinated.
 - **What a run proves:** a passing stand-in run doesn't show that a real model writes correct
   answers. An evaluation calls Python directly, so it doesn't test cloud access or network delay.
 - **A paid run that fails partway:** the command writes no report, and exits with status 1. The
-  failed question and its token counts are lost. With `--report`, it saves the finished answers
+  command loses the failed question and its token counts. With `--report`, it saves the finished answers
   to the file named by `--results-json`, or else to a dated file in `evals/results/` whose name
   contains `incomplete`. Without `--report`, it saves nothing.
 
@@ -1756,8 +1756,8 @@ sequenceDiagram
 
 ### Database setup and image startup
 
-- **Table setup:** `governance.py` creates the ticket request and history tables before any
-  ticket request is saved. Handling a request never creates them.
+- **Table setup:** `governance.py` creates the ticket request and history tables before DeployDesk
+  saves any ticket request. Handling a request never creates them.
 - **Loading the index:** loading replaces the policy contents. It is not a harmless readiness
   check.
 - **Image build:** installs the package, and downloads the bge-small search model to
@@ -1878,7 +1878,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`embeddings.py`](../src/deploydesk/embeddings.py) | The two search models: the hash search model and the bge-small search model, each with a fixed vector length. |
 | [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into chunks, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. |
 | [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record, its lines and their text hashes. It uses no language model. |
-| [`tools.py`](../src/deploydesk/tools.py) | Holds the gate's wording rules, which spot a request for a change, a request for a tool DeployDesk doesn't have, and a change request hidden in Base64. It also holds the rules that pick look-ups from a question. It runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
+| [`tools.py`](../src/deploydesk/tools.py) | Holds the gate's wording rules. They spot a request for a change, a request for a tool DeployDesk doesn't have, and a change request hidden in Base64. It also holds the rules that pick look-ups from a question. It runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
 | [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. |
 | [`audit.py`](../src/deploydesk/audit.py) | Creates the history table, and adds one row per event. No code path updates or deletes a row. |
 | [`governance.py`](../src/deploydesk/governance.py) | The setup command that creates the ticket request and history tables in PostgreSQL. |

@@ -353,3 +353,27 @@ def test_answer_writer_leaves_advice_to_main(answer_runtime, capsys) -> None:
     path.parent.mkdir()
     runtime.module.write_answers([], dataset_path=runtime.source, repeats=3, path=path)
     assert capsys.readouterr().out == ""
+
+
+def test_answer_missing_question_set_refuses_before_estimate(answer_runtime, capsys) -> None:
+    """Name a missing question set and stop before requesting answers or creating a result file."""
+    runtime = answer_runtime
+    runtime.source.unlink()
+    assert runtime.module.main(runtime.argv) == 1
+    assert capsys.readouterr().out == (
+        "Question set not found: evals/datasets/questions.jsonl; "
+        "check SET and restore the question file from Git.\n"
+    )
+    runtime.run.assert_not_called()
+    assert not runtime.module.DEFAULT_RESULTS_DIR.exists()
+
+
+def test_answer_invalid_estimate_setting_refuses_before_work(answer_runtime, monkeypatch, capsys) -> None:
+    """A price error names the missing setting before an estimate, model call or result write."""
+    runtime = answer_runtime
+    monkeypatch.setattr(runtime.module, "configured_live_eval_input_cost_per_mtok",
+                        Mock(side_effect=ValueError("Input price is missing")))
+    assert runtime.module.main(runtime.argv) == 1
+    assert capsys.readouterr().out == "Input price is missing. Run make loop-check to see every missing setting.\n"
+    runtime.run.assert_not_called()
+    assert not runtime.module.DEFAULT_RESULTS_DIR.exists()

@@ -12,6 +12,30 @@ import pytest
 from prompt_loop import history, retest
 
 
+@pytest.mark.parametrize("decision", ["accepted", "rejected"])
+def test_approved_edit_skips_completed_change_despite_later_approval(decision) -> None:
+    """A later approval cannot revive a completed prompt edit ahead of another approved change."""
+    rows = [
+        {"change_id": "change-0001", "kind": "suggested"},
+        {"change_id": "change-0001", "kind": decision},
+        {"change_id": "change-0001", "kind": "fix_decision", "approved": True},
+        {"change_id": "change-0002", "kind": "suggested"},
+        {"change_id": "change-0002", "kind": "fix_decision", "approved": True},
+    ]
+    assert retest.approved_edit(rows) == rows[3]
+
+
+def test_retest_git_reads_checkout_and_propagates_failure(tmp_path) -> None:
+    """The Git helper returns stdout from its selected checkout and preserves a failed command."""
+    import subprocess
+
+    subprocess.run(["git", "init", str(tmp_path)], capture_output=True, check=True)
+    assert retest.git(tmp_path, "rev-parse", "--show-toplevel") == str(tmp_path.resolve())
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        retest.git(tmp_path, "rev-parse", "--verify", "missing-reference")
+    assert raised.value.returncode != 0
+
+
 def _grades(passes: int) -> list[dict[str, object]]:
     return [{"case_id": "example", "source_runner": "product_live", "status": "completed", "checks": {}, "escalation_direction": "none",
              "retrieved_text_supports_answer": "supported" if i < passes else "unsupported",

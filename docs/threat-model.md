@@ -87,7 +87,7 @@ needs it reads it from the `X-API-Key` header.
   never changes. A saved run can stand in for their side without the prompt edit. The loop draws
   the held-out questions after page 1, only from questions the judge model passed.
 - **History file:** `prompt_loop/data/history.jsonl`, with one row for each step of each change to
-  DeployDesk's prompt files. Rows are only added.
+  DeployDesk's prompt files. Code only adds rows.
 
 [ARCHITECTURE](ARCHITECTURE.md#words-and-code-names) explains more of the words.
 
@@ -187,8 +187,8 @@ Controls:
   ([ADR-0046](adr/0046-request-log-carries-the-evidence.md)). The same test checks both settings.
 - **Failures keep no model text.** The log names a failed model call by its error's type:
   [`test_answer_with_trace_client_error_fails_closed_to_escalation`](../tests/test_answer.py). If
-  answer review fails for any reason, the checked draft goes out without review. The failure is
-  recorded as a reply-check name such as `invalid_reply`, the deadline name
+  answer review fails for any reason, the checked draft goes out without review. DeployDesk
+  records the failure as a reply-check name such as `invalid_reply`, the deadline name
   `request_deadline_exhausted`, or the error's type. For `LLMResponseError` and its subclass
   `LLMTruncationError`, it keeps the message too. A model adapter, the code that reads a provider's
   reply, wrote that message. It copies a provider's label, such as why a reply stopped, only if
@@ -279,8 +279,8 @@ Controls:
   request, from the answer model's reply. Only the gate sets it, after saving a ticket request. The
   revision prompt also shows the draft without that field. Tests:
   [`test_post_query_discards_model_proposal_id_without_saving_ticket_request`](../tests/test_app.py)
-  checks the HTTP answer after a draft, a repair and a revision, and that no ticket request is
-  saved. [`test_revise_prompt_omits_proposal_id`](../tests/test_answer_review.py) checks the
+  checks the HTTP answer after a draft, a repair and a revision, and that DeployDesk saves no
+  ticket request. [`test_revise_prompt_omits_proposal_id`](../tests/test_answer_review.py) checks the
   revision prompt.
 - **Protected folders for code changes.** The `ingest` command refuses a returned change under
   `evals/datasets/`, `evals/labels/`, `evals/results/` or `improvement_loop/data/`. Only then does
@@ -327,8 +327,8 @@ Controls:
 What stays open:
 
 - The path check is not a sandbox. It limits which folders a returned change may touch, but
-  `make check` still runs the implementer's source and tests before a person reads the diff. That
-  is accepted for a local contributor on one branch. Use an isolated runner for outside code.
+  `make check` still runs the implementer's source and tests before a person reads the diff. The
+  project accepts that for a local contributor on one branch. Use an isolated runner for outside code.
 - A chunk with instructions can steer the proposer model toward a prompt edit that reads well
   but makes answers worse. The edit checks limit which text it changes, not what it says. It can
   pass its retest; only the person on page 3 stops it.
@@ -474,7 +474,7 @@ Controls:
 
 What stays open:
 
-- A call that has started is not cut off, so a question can run past its time budget.
+- DeployDesk can't stop a call that has started, so a question can run past its time budget.
 - A request with a wrong key gets status 401 before the budget counts it, so guesses at the key
   have no limit.
 - MCP has no request budget, so a local client can create many ticket requests.
@@ -561,7 +561,7 @@ Escaping and the gate are the code checks that meet hostile text directly. This 
 tests that try them, and what those tests don't prove. LLM01 lists the other controls.
 
 **Escaping.** Each of these tests puts section markers, mostly with an instruction, into one
-prompt's inputs, and checks that every copy is escaped:
+prompt's inputs, and checks that the prompt code escapes every copy:
 
 - the answer model's draft prompt, with markers in the question, a chunk and a look-up result:
   [`test_build_prompt_escapes_untrusted_boundary_terminators`](../tests/test_answer.py);

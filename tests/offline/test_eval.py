@@ -2632,6 +2632,23 @@ def test_report_path_rejects_naive_report_time(tmp_path: Path) -> None:
         )
 
 
+def test_previous_report_refuses_note_even_with_matching_saved_results(tmp_path: Path) -> None:
+    """Matching saved answers cannot make a hand-written note an evaluation report."""
+    reports, results = tmp_path / "reports", tmp_path / "results"
+    reports.mkdir()
+    results.mkdir()
+    prior = reports / "2026-08-10T000000.000000Z.md"
+    prior.write_text("# A hand-written note\n")
+    row = _case_result("example", expects_escalation=False, needs_escalation=False)
+    digest = hashlib.sha256(b"question set bytes").hexdigest()
+    row = row.model_copy(update={"dataset_sha256": digest})
+    (results / prior.with_suffix(".jsonl").name).write_text(row.model_dump_json() + "\n")
+    assert eval_module._latest_previous_report(
+        reports, reports / "2026-08-11T000000.000000Z.md", is_live_report=False,
+        results_dir=results, dataset_sha256=digest,
+    ) is None
+
+
 def test_report_writer_keeps_two_runs_with_the_same_timestamp(tmp_path: Path) -> None:
     """Assert a second eval run cannot replace an earlier report from the same day.
 

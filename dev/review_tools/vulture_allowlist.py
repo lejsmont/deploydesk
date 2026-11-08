@@ -48,3 +48,7 @@ note
 score_method
 # why: Pydantic reads this validation trace field from saved JSON.
 revision_requested
+# why: Pydantic reads this category field from evals/datasets/categories_v1.json.
+covers
+# why: prompt_loop/read_logs.py writes this saved-answer field.
+service_revision

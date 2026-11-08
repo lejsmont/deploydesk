@@ -738,7 +738,7 @@ The proof run in T13 is where that is checked rather than assumed.
       - It gives each run's pass count, time and cost.
       - It lists each question that failed, with how many of the 3 runs it failed and which check failed.
       - It says what the reference run can't show: no code check reads whether an answer's claims are true.
-      - With today's prompt files, T13's retest reuses run 1 as its run without the prompt edit. Runs 2 and 3 record `modified`, because each started with the earlier runs' reports uncommitted. On 2026-11-05 you kept all 3 runs, and the summary says why. The check now leaves out `evals/reports/`, so the next reference run won't hit this.
+      - With today's prompt files, T13's retest reuses run 1 as its run without the prompt edit. Runs 2 and 3 record `modified`, because each started with the earlier runs' reports uncommitted. On 2026-11-05 you kept all 3 runs. Corrected on 2026-11-08: this said that the summary says why, but it gives no reason. The check now leaves out `evals/reports/`, so the next reference run won't hit this.
     - **The documents.**
       - The README's results and the discovery brief cite only the reference run for DeployDesk's scores. The 18 new questions get one sentence: they are the prompt loop's questions, graded by the judge model and not scored by code.
       - `docs/running.md`, `docs/reference.md`, `docs/prompt-loop.md`, `docs/threat-model.md`, ARCHITECTURE and `evals/datasets/README.md` name `golden_53.jsonl` wherever they name the question set eval runs score. The retest sections of `docs/prompt-loop.md` lose the judgment rules.
@@ -923,23 +923,27 @@ The proof run in T13 is where that is checked rather than assumed.
       - Evidence: `make check` exit 0 on 2026-11-07, at `de13903` with a clean tree: coverage 99.15%, diagrams 33/33.
     - [x] committed — `de13903`
 
-- [ ] **T14 — Deploy check, ARCHITECTURE, close**
+- [x] **T14 — Deploy check, ARCHITECTURE, close**
   - Tool: you for the deploy and the tag · Claude Code writes the ARCHITECTURE changes, the deploy note and the `LEARNINGS.md` entries; Codex reviews them.
   - Steps:
     - Start the database and deploy the final image, then run `make loop-deployed` with its revision. Check readiness, a missing key rejected, the request budget still refusing, and one logged line carrying `request_id`, `prompt_version`, passage text and look-up results, with the same `request_id` in the response header. Stop the database afterwards.
-    - ARCHITECTURE describes the prompt loop and the grading code as they ran in T13 — not as designed — and the module map gains `prompt_loop/`. `AGENTS.md`'s exclusion sentence then names only `improvement_loop/`.
+    - ARCHITECTURE describes the prompt loop and the grading code as they ran in T13 — not as designed — and the module map gains `prompt_loop/`. `AGENTS.md`'s exclusion sentence then names only `improvement_loop/`. Changed on 2026-11-08: you asked that each section describe only its own flow. So ARCHITECTURE also leaves out `review_sheet.py` and `validation.py`. Neither an evaluation run nor a pass of the prompt loop uses them, and the sentence names them too.
     - ARCHITECTURE's retest flow names the three question groups and what each one catches. The judge model grades the target questions and the 6 held-out questions, so it can see a statement the passages don't support. Code checks score the frozen 53 eval questions with no model. So they can catch a changed handoff, citation or look-up that the judge model misses. It links `docs/prompt-loop.md`'s "Why two groups besides the target questions" instead of repeating it.
     - README: whether it gains a short section linking the T13 report is decided by you at close; the README carries no dates, and each figure links its report.
     ```bash
     git tag -a m9-ring7 -m "Ring 7: prompt loop, log reader, coding-agent loop parked"
     ```
   - Done when (each asserted):
-    - [ ] the deploy check done, the revision named, results in a dated note
-    - [ ] `make check` green locally (command and result beside this box) and in CI on the tagged commit (run URL beside this box)
-    - [ ] ADRs 0043–0051 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
-    - [ ] ARCHITECTURE's retest flow names the target, held-out and frozen 53 eval question groups, and what each one catches
-    - [ ] tagged `m9-ring7` (by you)
-    - [ ] committed
+    - [x] the deploy check done, the revision named, results in a dated note
+      - Evidence: revision `deploydesk-00007-dr8`, deployed from `3a6fddb` on 2026-11-07, with 100% of traffic. `evals/reports/2026-11-07-deployed.md` records readiness, the refused missing key, the request budget's 429, and one logged line whose `request_id` matches the `X-Request-Id` header. That line holds `prompt_version`, the chunk text and the look-up record. `4c23976` adds history row 19, the `deployed` row, and `be39280` adds the note. You stopped the database afterwards.
+    - [x] `make check` green locally (command and result beside this box) and in CI on the tagged commit (run URL beside this box)
+      - Evidence: `make check` exit 0 on 2026-11-08, at `be39280` with a clean tree: coverage 99.15%, diagrams 35/35. CI: [run 42478988717](https://github.com/lejsmont/deploydesk/actions/runs/42478988717) on `be39280`, the tagged commit, passed.
+    - [x] ADRs 0043–0051 contiguous and linked from ARCHITECTURE and `docs/adr/README.md`
+      - Evidence: 0043 in `6473a5c`, 0044 in `518320d`, 0045 in `0c45af6`, 0046 in `1269a1f`, 0047 in `b2c0ccf`, 0048 in `8afafc3`, 0049 in `cd0d215`, 0050 in `d527d8e`, 0051 in `de13903`. At `be39280`, ARCHITECTURE's decision list and `docs/adr/README.md` link all nine.
+    - [x] ARCHITECTURE's retest flow names the target, held-out and frozen 53 eval question groups, and what each one catches
+      - Evidence: "Inside a retest", in `be39280`. `tests/test_architecture_doc.py::test_architecture_doc_retest_explains_each_question_group` requires each group's node to say what it catches and who scores it. It also requires the section to link the guide's "Why two groups besides the target questions". With "Catches:" removed from each node in turn, it failed: `AssertionError: Inside a retest: Target questions must include 'Catches:'`, and the same for the other two groups.
+    - [x] tagged `m9-ring7` (by you) — the annotated tag on `be39280`, pushed to GitHub on 2026-11-08
+    - [x] committed — `4c23976` and `be39280`
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.
 
 ---
@@ -959,6 +963,7 @@ The proof run in T13 is where that is checked rather than assumed.
 - Watch: **a bigger log line holds look-up values.** Keep `LOG_ANSWER_TEXT` on only where the loop reads.
 - Watch: **longer answers end as handoffs.** A draft cut off twice at the reply limit ends as a handoff that code makes. Three of the five defective drafts already needed the larger retry, so page 3 counts cut-off replies.
 - Watch: **credit the step that decided.** Read the trace's reason before saying which model or rule made a handoff. Three answers with answer review on were credited to the answer-review model, but code made those handoffs.
+- 2026-11-08: **Run the review scan before the tag.** `AGENTS.md` asks for `make review-scan` before each milestone's close tag. Milestone 08's close checklist had a line for its review record, and this one didn't. The scan ran only after the tag, and `dev/reviews/2026-11-08-code.md` records its decisions. Ring 8's close checklist carries the line again.
 - 2026-__-__: …
 
 ## Carried to later rings
@@ -972,14 +977,22 @@ The proof run in T13 is where that is checked rather than assumed.
 - **Splitting `src/deploydesk/offline/eval.py`:** T2 moves the saved-answer record out; the full split stays the first task of the ring that next changes that file a lot.
 
 ## Close checklist
-- [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it
-- [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside this box
-- [ ] Every rendered prompt equals its snapshot, and every snapshot change belongs to a change in the history file
-- [ ] The replay test and the chain check green on the tagged commit
-- [ ] ADRs 0043–0051 committed and linked
-- [ ] Durable lessons in `LEARNINGS.md`: what the proof run found in the guide, the first false-alarm count, what the retest rule did, and what parking the coding-agent loop changed
-- [ ] `docs/ARCHITECTURE.md` reflects what ran
-- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
-- [ ] Tagged `m9-ring7`
-- [ ] Kick off Ring 8 in a new planning chat, handing it this milestone's Learnings
+- [x] All tasks checked, or marked carried with a reason — T0 to T14 checked; none carried
+- [x] Exit criteria met, each with its evidence beside it — in the order of the exit criteria. All are met except part of the first: nobody ran two of the proof run's fixes again. You accepted that on 2026-11-08.
+  - The proof run: T13's boxes. History rows 12 to 18 take `fresh_14`'s failure to the rejected `change-0002`. The report, added in `bd46ae0`, lists the 13 places where the guide, the task guide or the code needed fixing. Commits `1009003`, `5d7fda2`, `d527d8e`, `bd46ae0` and `de13903` hold the fixes. The pass ran on after the fixes to `make loop-next` and the draw. Nobody ran two kinds of fix again. T13b's browser test checked page 3's changes, on a summary like the proof run's, not a second paid retest. And T14's deploy check followed commands that Claude Code gave in chat, not the fixed cloud steps in the guide.
+  - The judge model grades saved answers with no answer key: T3's boxes, committed in `53ab91c`. Code compares its handoff decision with DeployDesk's, and its rendered prompt holds no question id. Its prompt text is unchanged: `tests/test_prompt_snapshots.py::test_all_rendered_prompts_match_recorded_bytes` passed at `be39280`.
+  - Every suggested prompt edit is checked by code: T8's boxes, committed in `a3fd7bf`, with one test per check, each seen failing with its check removed. The marker check also counts each marker in the whole file, since the 2026-10-23 fix.
+  - Choices reach data only through code: T9's boxes, committed in `b2c0ccf`. Every choice starts blank, and page 1 shows the fix-the-judge message at 3 "no" answers in the last 20. T10's first box, committed in `9251090`: a failure marked not real never reaches the proposer model, seen failing with the filter removed.
+  - Each retest applies exactly one prompt edit, against the rule agreed at kickoff: the person agreed the rule on 2026-10-19, before any paid run. T11's boxes, committed in `8fb55f3`: each changed snapshot row differs only by the prompt edit, and each rule has its own test. The first paid retest, of `change-0001`, came after the rule, and `1d4e510` rejects it.
+  - The history file is complete: T7's boxes, committed in `007029d`. The replay test failed with one character changed without a row, and the chain check failed with one byte of an earlier row changed.
+  - The log reader works on real lines: T5's Docker capture, committed in `25e199a`, and T13's Cloud Run export, `prompt_loop/tests/fixtures/cloudrun_logs_2026_11_07.json`, committed in `bd46ae0` with its test.
+  - The coding-agent loop is parked: T0's boxes, committed in `6473a5c`. `.github/workflows/ci.yml` runs no `improvement` step at `be39280`, and the no-import test failed on a planted import in each direction.
+  - `make check` green locally and in CI on the tagged commit: see the next box.
+- [x] `make check` green locally — command and result beside this box — and in CI — run URL beside this box — `make check` exit 0 on 2026-11-08, at `be39280` with a clean tree: coverage 99.15%, diagrams 35/35. CI: [run 42478988717](https://github.com/lejsmont/deploydesk/actions/runs/42478988717) on `be39280` passed.
+- [x] Every rendered prompt equals its snapshot, and every snapshot change belongs to a change in the history file — `tests/test_prompt_snapshots.py::test_all_rendered_prompts_match_recorded_bytes` passed at `be39280`. The loop has accepted no prompt edit, so the prompt files and the snapshots hold the starting text. T11's first box checks that a retest's snapshot change differs only by its prompt edit.
+- [x] The replay test and the chain check green on the tagged commit — `prompt_loop/tests/test_history.py::test_real_history_chain_and_replay_match_every_allowed_prompt` runs both on the real files. It passed at `be39280`, locally and in [CI run 42478988717](https://github.com/lejsmont/deploydesk/actions/runs/42478988717).
+- [x] ADRs 0043–0051 committed and linked — see T14's ADR box
+- [x] Durable lessons in `LEARNINGS.md`: what the proof run found in the guide, the first false-alarm count, what the retest rule did, and what parking the coding-agent loop changed — the guide: the 2026-11-07 proof run entry (`bd46ae0`). The first false-alarm count: none in 7, in the 2026-10-21 entry (`0c45af6`). The retest rule: rule 3 on `change-0001` in the 2026-10-26 entry (`c9980ab`), and rule 2 on `change-0002` in the proof run entry. Parking: the 2026-11-08 entry, "What parking the coding-agent loop changed".
+- [x] `docs/ARCHITECTURE.md` reflects what ran — `be39280` adds the prompt loop as it ran in T13, with the proof run as its worked pass
+- [x] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check — the 2026-11-08 entry in `LEARNINGS.md`, "Process retro for this ring"
+- [x] Tagged `m9-ring7` — the annotated tag on `be39280`

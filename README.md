@@ -384,9 +384,9 @@ flowchart LR
   2. If no policy search has run yet, search the policies.
   3. Otherwise, write a draft.
 
-  The planner doesn't judge whether the evidence is good enough. After the draft, the check finds
-  evidence that is missing: an empty search, an answer that cites no chunk, or a citation to a
-  chunk that DeployDesk didn't find. Only answer review, if switched on, reads whether the
+  The planner doesn't judge whether the evidence is good enough. After the draft, the check looks
+  for missing evidence: an empty search, or an answer that cites no chunk. It also looks for a
+  citation to a chunk that DeployDesk didn't find. Only answer review, if switched on, reads whether the
   chunks support each claim.
 - **Look up the account, or search the policies.** Each result goes back to planning. Searches
   and account look-ups share one limit: DeployDesk does **at most three look-ups per question.**
@@ -498,8 +498,8 @@ risks in applications that use language models. The
 names the risks that are still open, and the ones that don't apply.
 
 - `/health` needs no key, so that cloud platforms can check that the service is running.
-  FastAPI's pages that describe the routes, `/docs`, `/redoc` and `/openapi.json`, are turned
-  off and return 404.
+  DeployDesk turns off FastAPI's pages that describe the routes, `/docs`, `/redoc` and
+  `/openapi.json`. They return 404.
 - Every other route needs the `X-API-Key` header: `/query`, approving or rejecting a ticket
   request, and reading one with its history. The service compares keys in a way that does not
   leak the key through timing.
