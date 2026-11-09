@@ -177,9 +177,12 @@ The storyboard test, the step-event draft and the prototypes are where that is c
       - what the corpus and fixtures hold today: documents, chunks, subscriptions, invoices and tool-failure fixtures, each counted;
       - the Zenbox plan's facts the hosting depends on: SSH or only SFTP, `.htaccess` support, Let's Encrypt certificates, subdomains.
   - Done when (each asserted):
-    - [ ] the step and arrow counts match the README's diagram, counted by hand and named in the evidence
-    - [ ] every field the inventory names exists in `src/deploydesk/schema.py`
+    - [x] the step and arrow counts match the README's diagram, counted by hand and named in the evidence
+      - Evidence: counted by hand at `f3aaa0f`. 11 steps: `read`, `plan`, `account`, `search`, `draft`, `check`, `review`, `answer`, `decline`, `handoff`, `ticket`. 15 arrows: 2 solid (`search` to `plan`, `draft` to `check`) and 13 dotted. The list under the diagram names 7 left-out paths. `inventory.md` § 1 lists each one, with the code that takes it.
+    - [x] every field the inventory names exists in `src/deploydesk/schema.py`
+      - Evidence: `tests/test_demo_design.py::test_inventory_fields_exist_in_schema` passes. With `AnswerTrace.final_decision` misspelled in the inventory, it failed: `AnswerTrace.final_decison: AnswerTrace has no field final_decison`. Its helper tests fail when either of its two rules is removed.
     - [ ] the Zenbox facts checked in the hosting panel by you, with the date
+      - Prepared: `inventory.md` § 7 summarises Zenbox's public pages, seen 2026-11-08. Its last table lists the 5 checks for the panel, with a column for the date.
     - [ ] committed
 
 ### Research and brief
@@ -440,6 +443,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 - Watch: **a prototype that looks finished.** Prototypes are rewritten for the site, never moved into it.
 - Watch: **3D that impresses but doesn't explain.** Rubric question 4 asks this of every reference site; ask it of every prototype too.
 - Watch: **other people's material.** Links and our own words only; no screenshots in Git, no copied images or text.
+- 2026-11-08: **Reference run 1 holds scored eval rows, not saved answers.** `make eval-live` wrote it, so its rows have no account records and no ticket request ids. T5, T7 and T9 plan to read saved answers from it, so each must choose a way round this. `inventory.md` § 8 lists the options, and the other findings for T3–T10.
 - 2026-__-__: …
 
 ## Carried to later rings

@@ -3282,3 +3282,25 @@ close cut `AGENTS.md`'s ARCHITECTURE exclusion from a paragraph to two sentences
 Lesson: most misses this ring came from plans that didn't check what already existed: data,
 tests, or the order in which real traffic arrives. A run or the person caught each one, and
 review didn't.
+
+## 2026-11-08 — List what exists before designing the demo site
+
+Before the demo site's design started, `dev/demo-design/inventory.md` listed what DeployDesk
+already saves and draws, each fact with its source file. Three findings change later tasks:
+
+- Reference run 1 holds scored eval rows, which `make eval-live` writes, not saved answers. The
+  task guide planned to read saved answers from it. Its rows have no account record for any
+  look-up, and no ticket request id.
+- The README's diagram, and its list of the paths the diagram leaves out, both miss 2 paths the
+  code takes. One is a decline when no time is left. The other sends a draft out when answer
+  review fails. The README also says the check repairs only unreadable or cut-off output, but
+  the code repairs a draft whose citations fail too.
+- No saved field records a step's start or finish time, or its cost. When the check sends the
+  loop round again, only `validator_rejection` is saved, not which check failed. A search saves
+  only its merged ranking, not the two rankings it merged.
+
+`tests/test_demo_design.py` fails if the inventory names a field that `schema.py` doesn't have.
+The test checks field names against the schema. It doesn't check which values a saved row holds.
+
+Lesson: a diagram drawn for readers leaves paths out on purpose, and its list of what it leaves
+out can miss some too. So to list the paths a loop takes, read its routing code.
