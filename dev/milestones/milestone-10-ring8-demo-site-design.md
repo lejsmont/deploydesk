@@ -257,7 +257,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 
 ### The loop
 
-- [ ] **T4 — The storyboard, as data**
+- [x] **T4 — The storyboard, as data**
   - Tool: Claude Code writes the storyboard; Codex writes the test; Claude Code reviews the test.
   - Why: decision 5.
   - Locked:
@@ -271,7 +271,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
   - Done when (each asserted):
     - [x] the test fails with one arrow removed from the storyboard, naming that arrow, then passes — `pytest tests/test_demo_design.py::test_storyboard_covers_every_step_and_arrow` with the arrow `check-plan` removed from storyboard.toml failed on "arrow check -> plan ('More evidence, look-ups left'): no storyboard arrow with this label", and passed with the file restored (2026-11-11)
     - [x] the test fails on a walked example that uses an unknown arrow — the same test, with `ticket-plan` added to the ticket-request example, failed on "example ticket-request: unknown arrow id 'ticket-plan'" (2026-11-11)
-    - [ ] committed
+    - [x] committed — `54cbc09`, "T4 — The storyboard as data; the README and running guide now list every path the code takes, and every reason for a repair"; `4ba412b`, "T4 — The storyboard test: README and storyboard compared both ways, each seen failing on a removed arrow and an unknown one"
 
 - [ ] **T5 — The step-event format, first draft**
   - Tool: Claude Code writes the draft; Codex writes the test; Claude Code reviews the test.
