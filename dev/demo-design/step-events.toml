@@ -1,0 +1,277 @@
+# A first draft of the step events: the messages that say, one step at a time, what DeployDesk is
+# doing while it answers a question. Recorded mode replays them from a saved run, and live mode
+# receives them as they happen, so one player can show both. Ring 10 makes DeployDesk send them.
+# This draft maps each field to what a saved answer holds today. dev/demo-design/step-events.md
+# explains it in plain words, and lists every gap.
+#
+# Where a field's value comes from:
+# - `saved`: fields of a saved answer that hold the value today. Each is a path through the
+#   `SavedAnswer` model in src/deploydesk/schema.py, starting at one of its fields, with dots
+#   between the names, such as "trace.retrieval_steps.hits.chunk_id". A list is followed into its
+#   items. In "trace.model_calls.draft", `draft` is a key of that dictionary. `tool_evidence` holds
+#   dictionaries that no model describes, so a path stops there;
+# - `rebuilt_from` and `rule`: no field holds the value, but code can work it out from these
+#   fields, by this rule;
+# - `gaps`: what no saved field holds. Each id is a section of step-events.md, which says what
+#   Ring 10 must add. A field can have a rebuild and a gap: the rebuild serves today's recordings,
+#   and the gap is what live mode needs;
+# - `eval_row_lacks`: true when a scored eval row has no such field. [scored_eval_row] below says
+#   how the two records differ.
+#
+# tests/test_demo_design.py follows every `saved` and `rebuilt_from` path through the model.
+
+[[event]]
+name = "step_started"
+means = "A step begins. The player shows the step as running, as the storyboard describes."
+
+[[event]]
+name = "step_finished"
+means = "A step ends, with what it found or decided. The player marks the step done, and shows its result in the step panel."
+
+[[event]]
+name = "arrow_taken"
+means = "The loop moves along an arrow to the next step. The player shows that arrow as current, with a tag naming what travels along it."
+
+# ---------------------------------------------------------------------------------------------
+# Fields that events share. `events` lists the events that have the field.
+
+[[field]]
+name = "question_id"
+events = ["step_started", "step_finished", "arrow_taken"]
+means = "Which question the event belongs to."
+saved = ["case_id"]
+
+[[field]]
+name = "sequence"
+events = ["step_started", "step_finished", "arrow_taken"]
+means = "The event's place in the question's run: 1 for the first event, 2 for the next, and so on."
+rebuilt_from = ["trace.escalation_reason", "trace.tool_calls", "trace.retrieval_steps", "trace.iteration_causes", "trace.validation_verdicts", "trace.reviews", "trace.final_decision"]
+rule = "Today's routing rules in answer.py: every account look-up comes before the first search, and each later look-up is a new search. After each search, planning sends the loop to a draft, and the check follows the draft."
+gaps = ["event-order"]
+
+[[field]]
+name = "step"
+events = ["step_started", "step_finished"]
+means = "The step's id in the storyboard, such as search."
+rebuilt_from = ["trace.escalation_reason", "trace.tool_calls", "trace.retrieval_steps", "trace.iteration_causes", "trace.validation_verdicts", "trace.reviews", "trace.final_decision"]
+rule = "The same rebuild as sequence."
+gaps = ["event-order"]
+
+[[field]]
+name = "pass"
+events = ["step_started", "step_finished"]
+means = "Which time this step runs for this question: 1 the first time, 2 the second."
+rebuilt_from = ["trace.tool_calls", "trace.retrieval_steps", "trace.validation_verdicts", "trace.reviews"]
+rule = "Count the step's earlier runs in the rebuilt order."
+gaps = ["event-order"]
+
+[[field]]
+name = "arrow"
+events = ["arrow_taken"]
+means = "The arrow's id in the storyboard, or the id of a path the README's diagram leaves out."
+rebuilt_from = ["trace.escalation_reason", "trace.tool_calls", "trace.retrieval_steps", "trace.iteration_causes", "trace.validation_verdicts", "trace.reviews", "trace.final_decision"]
+rule = "The same rebuild as sequence: each step after the first is reached by the arrow between it and the step before."
+gaps = ["event-order"]
+
+[[field]]
+name = "at"
+events = ["step_started", "step_finished", "arrow_taken"]
+means = "When the event happened, in milliseconds after DeployDesk received the question."
+gaps = ["step-times"]
+
+[[field]]
+name = "tokens"
+events = ["step_finished"]
+means = "The input and output tokens of the model calls the step made. Look-ups, searches and the code's checks make none."
+saved = ["trace.model_calls.draft.input_tokens", "trace.model_calls.draft.output_tokens", "trace.model_calls.repair.input_tokens", "trace.model_calls.repair.output_tokens", "trace.reviews.usage.input_tokens", "trace.reviews.usage.output_tokens"]
+gaps = ["step-cost"]
+
+# ---------------------------------------------------------------------------------------------
+# What step_finished carries for each step: its `result`, shown in the step panel.
+
+[[result]]
+step = "read"
+means = "Whether the first step stopped the question, and why; and the ticket request it saved, if any."
+saved = ["trace.escalation_reason", "answer.proposal_id"]
+eval_row_lacks = true
+gaps = ["ticket-request-content"]
+
+[[result]]
+step = "plan"
+means = "The next step it chose, and why the loop came back to planning."
+saved = ["trace.iteration_causes"]
+rebuilt_from = ["trace.tool_calls", "trace.retrieval_steps"]
+rule = "The next step is the next one in the rebuilt order."
+gaps = ["event-order", "loop-again-rule"]
+
+[[result]]
+step = "account"
+means = "Which record it looked up, whether the look-up worked, and the record it returned."
+saved = ["trace.tool_calls.name", "trace.tool_calls.args", "trace.tool_calls.outcome", "tool_evidence"]
+eval_row_lacks = true
+gaps = ["look-up-record"]
+
+[[result]]
+step = "search"
+means = "What it searched for, and the chunks it found, best first, each with its document and whether that document is current or archived."
+saved = ["trace.retrieval_steps.query", "trace.retrieval_steps.hits.chunk_id", "trace.retrieval_steps.hits.doc_id", "trace.retrieval_steps.hits.rank", "trace.retrieval_steps.hits.score", "trace.retrieval_steps.hits.status", "trace.retrieval_steps.hits.text"]
+gaps = ["two-rankings"]
+
+[[result]]
+step = "draft"
+means = "The draft: its text, the chunks it cites, and whether it says a billing specialist must answer."
+saved = ["answer.text", "answer.citations.chunk_id", "answer.confidence", "answer.needs_escalation"]
+gaps = ["rejected-drafts"]
+
+[[result]]
+step = "check"
+means = "The check's verdict, what was missing if anything, the reason for a handoff, and whether it asked for a repair."
+saved = ["trace.validation_verdicts", "trace.deficiency.kind", "trace.deficiency.detail", "trace.escalation_reason", "trace.model_calls.repair.application_calls"]
+gaps = ["loop-again-rule", "repair-reason"]
+
+[[result]]
+step = "review"
+means = "Answer review's verdict and its reason, or that answer review was off, or that it failed."
+saved = ["trace.reviews.verdict", "trace.reviews.reason", "trace.reviews.revision_requested", "trace.reviews.cited_chunk_ids", "trace.review_skipped", "trace.review_failure_reason"]
+gaps = ["review-on"]
+
+[[result]]
+step = "answer"
+means = "The reply that went out: an answer with its citations, or a handoff that the draft wrote."
+saved = ["trace.final_decision", "answer.text", "answer.citations.chunk_id", "answer.needs_escalation"]
+
+[[result]]
+step = "decline"
+means = "That DeployDesk declined, and what was missing."
+saved = ["trace.final_decision", "trace.deficiency.kind", "trace.deficiency.detail", "answer.text"]
+
+[[result]]
+step = "handoff"
+means = "That code handed the question off, and the reason."
+saved = ["trace.final_decision", "trace.escalation_reason", "answer.text"]
+
+[[result]]
+step = "ticket"
+means = "The saved ticket request, and the handoff."
+saved = ["trace.final_decision", "trace.escalation_reason", "answer.proposal_id", "answer.text"]
+eval_row_lacks = true
+gaps = ["ticket-request-content"]
+
+# ---------------------------------------------------------------------------------------------
+# What arrow_taken carries along each arrow and left-out path of the storyboard: the tag on the
+# current arrow.
+
+[[carries]]
+arrow = "read-plan"
+saved = ["question"]
+
+[[carries]]
+arrow = "read-ticket"
+saved = ["question", "answer.proposal_id"]
+eval_row_lacks = true
+
+[[carries]]
+arrow = "plan-account"
+saved = ["trace.tool_calls.name", "trace.tool_calls.args"]
+
+[[carries]]
+arrow = "plan-search"
+saved = ["trace.retrieval_steps.query"]
+
+[[carries]]
+arrow = "account-plan"
+saved = ["tool_evidence"]
+eval_row_lacks = true
+gaps = ["look-up-record"]
+
+[[carries]]
+arrow = "search-plan"
+saved = ["trace.retrieval_steps.hits.chunk_id"]
+
+[[carries]]
+arrow = "account-check"
+saved = ["trace.tool_calls.outcome", "trace.escalation_reason"]
+
+[[carries]]
+arrow = "plan-draft"
+saved = ["question", "trace.retrieved_chunk_ids", "tool_evidence"]
+eval_row_lacks = true
+
+[[carries]]
+arrow = "draft-check"
+saved = ["answer.text", "answer.citations.chunk_id", "answer.needs_escalation"]
+gaps = ["rejected-drafts"]
+
+[[carries]]
+arrow = "check-review"
+saved = ["answer.text", "answer.citations.chunk_id", "answer.needs_escalation"]
+gaps = ["rejected-drafts"]
+
+[[carries]]
+arrow = "review-answer"
+saved = ["answer.text", "answer.citations.chunk_id", "answer.needs_escalation"]
+
+[[carries]]
+arrow = "review-decline"
+saved = ["trace.reviews.reason"]
+
+[[carries]]
+arrow = "check-plan"
+saved = ["trace.iteration_causes"]
+gaps = ["loop-again-rule"]
+
+[[carries]]
+arrow = "check-decline"
+saved = ["trace.deficiency.kind", "trace.deficiency.detail"]
+
+[[carries]]
+arrow = "check-handoff"
+saved = ["trace.escalation_reason"]
+
+[[carries]]
+arrow = "review-asks-revision"
+saved = ["trace.reviews.reason", "trace.reviews.revision_requested"]
+
+[[carries]]
+arrow = "review-asks-evidence"
+saved = ["trace.reviews.reason", "trace.iteration_causes"]
+
+[[carries]]
+arrow = "check-repair"
+saved = ["trace.model_calls.repair.application_calls"]
+gaps = ["repair-reason"]
+
+[[carries]]
+arrow = "fourth-look-up"
+saved = ["trace.escalation_reason"]
+
+[[carries]]
+arrow = "blank-question"
+saved = ["trace.escalation_reason"]
+
+[[carries]]
+arrow = "tool-it-lacks"
+saved = ["trace.escalation_reason"]
+
+[[carries]]
+arrow = "encoded-change"
+saved = ["trace.escalation_reason"]
+
+[[carries]]
+arrow = "no-time-left"
+saved = ["trace.deficiency.kind", "trace.deficiency.detail"]
+
+[[carries]]
+arrow = "review-fails"
+saved = ["trace.review_skipped", "trace.review_failure_reason"]
+
+# ---------------------------------------------------------------------------------------------
+# A scored eval row (`CaseResult` in schema.py) is what `make eval-live` writes, and what
+# reference run 1 holds. It keeps the same trace as a saved answer, under `trace`, and these
+# fields under the same names. It copies four of the answer's fields under other names, and has
+# no field for the ones under `lacks`.
+
+[scored_eval_row]
+same = ["case_id", "question", "trace", "usage", "latency_ms", "prompt_version", "answer_provider", "answer_model"]
+renamed = { "answer.text" = "answer_text", "answer.citations" = "citations", "answer.confidence" = "answer_confidence", "answer.needs_escalation" = "needs_escalation" }
+lacks = ["answer.proposal_id", "tool_evidence"]
