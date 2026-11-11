@@ -1,0 +1,243 @@
+# The demo site's brief
+
+The demo site will show strangers how DeployDesk answers a billing question. Before anyone designs
+or builds it, this brief says what the site must do, for whom, and what it must never show. Every
+later design file is checked against it: the visual directions, the storyboard of the loop, the
+wireframes and the prototypes.
+
+**Status: draft, written by Claude Code on 2026-11-11.** The person running this project approves
+it. Until then, the points marked **Proposed** are Claude Code's suggestions.
+
+- Approved by the person on: not yet.
+
+## What the site is for
+
+DeployDesk helps a software company's support team answer billing questions. A **support agent**
+gives it a customer's question. DeployDesk searches the company's policies and looks up the
+customer's account. Then it writes an answer that cites its sources, or it hands the question off.
+To **hand off** a question, DeployDesk says that a **billing specialist** must answer it, and why.
+
+The site shows how that works, on real examples:
+
+- **the whole loop**, step by step, on example questions. The loop is the set of steps DeployDesk
+  takes to answer one question, and the paths between them;
+- **a deep dive into each step**: a page that explains one step's mechanism in plain words, with
+  its own example;
+- **a deep dive into the prompt loop**, the process that may edit only DeployDesk's prompt files,
+  with a person deciding at three points. DeployDesk's prompt files are the written instructions
+  its language models read. Each change the prompt loop suggests is a **prompt edit**: one exact
+  change to one of those files. The prompt loop isn't a step in answering a question, so the
+  animation leaves it out. The person decided this on 2026-11-11.
+
+The site tells no failure or tradeoff stories. It shows how DeployDesk works, not what went wrong
+while it was built. The person decided this on 2026-11-11.
+
+## The seven requirements
+
+The person set these, and a design that can't meet one of them is dropped. They are quoted as the
+milestone guide lists them:
+
+1. Very good design: animated and 3D, but clean, easy to read and not overloaded. 3D is not a hard
+   requirement: readability and ease of understanding come first.
+2. The whole loop animated, every step and every branch.
+3. Two modes. Recorded: a choice of 5 questions, replayed with no model or search calls. Live: for
+   access-code holders, one of 10 predefined questions or their own question typed in a chat box.
+4. Corpus and fixtures pages, so a visitor can check whether an answer is correct.
+5. A deep-dive page for every box in the animation, explaining its idea visually.
+6. One design across every page: colour, type, graphics and motion.
+7. HTML and CSS following *Every Layout* where it applies.
+
+Some words in them need a gloss:
+
+- **recorded mode:** the site replays a run DeployDesk already made, so it costs nothing and works
+  for everyone;
+- **live mode:** DeployDesk answers while the visitor watches. It needs an access code from the
+  person, because each question costs money;
+- **corpus and fixtures:** the policy documents DeployDesk searches, and its sample account
+  records;
+- ***Every Layout*:** a book of CSS layout patterns that fit any screen width without rules for
+  particular widths.
+
+## Who visits, and what each needs
+
+1. **Someone with 90 seconds**, such as a recruiter looking at a portfolio.
+   - Needs: what DeployDesk does, in one line, and one question answered from start to finish.
+   - Must not need: to read a paragraph, or to know what a language model does inside.
+2. **An engineer with 10 minutes.**
+   - Needs: the real data at each step, in the step panel beside the loop: the chunks the search
+     found, each account look-up and what it returned, and why the loop went round again. A
+     **chunk** is one piece of a policy document.
+   - Needs: a way to check an answer against its sources, on the corpus and fixtures pages.
+   - Needs: the deep dives, for the mechanism behind each step.
+   - Needs: a link to the repository, for the code itself.
+3. **Someone who doesn't write code**, who reads the deep dives.
+   - Needs: each step explained in plain words, with an everyday comparison and a worked example.
+   - Must not meet: code, file names, module names or decision-record numbers.
+
+## The first 90 seconds
+
+The person agreed this order on 2026-11-11. What a visitor sees, in order:
+
+1. **One line saying what DeployDesk does:** "DeployDesk is an AI agentic loop that answers
+   billing questions for a fictional company's support team, from the customer's account and the
+   company's policies."
+2. **The loop playing one recorded question.** The visitor sets the pace:
+   - Continue moves the loop on by one step;
+   - a progress bar shows how far through the question it is;
+   - each step lights up as it runs, and each arrow shows what travels along it: the question, the
+     chunks found, the look-up's record, the draft, or the check's verdict;
+   - the step panel beside the loop shows what the step on screen found, such as the chunks or the
+     account record.
+3. **The answer, with its sources.** The answer's citations point to the chunks it used, and to
+   the account record it read.
+4. **A choice of where to go next:**
+   - "Try another question": the other recorded questions, and live mode for access-code holders;
+   - "How does this step work?", in the step panel: the deep dive for the step on screen.
+
+With reduced motion on, the steps still change one by one, but nothing slides or fades. Reduced
+motion is a browser setting that asks sites to limit animation.
+
+## The boxes in the animation
+
+The boxes are the 11 steps in the README's diagram "How DeployDesk decides, step by step":
+
+1. Read the question;
+2. Plan the next step;
+3. Look up the account;
+4. Search the policies;
+5. Write a draft;
+6. Check the result;
+7. Review, if switched on;
+8. Answer, or a handoff that the draft wrote;
+9. Decline;
+10. Hand off;
+11. Hand off, with a saved ticket request.
+
+Three of them need a gloss:
+
+- **answer review**, box 7: the optional step where a second language model, the answer-review
+  model, reads each draft before it goes out;
+- **decline**, box 9: DeployDesk says it can't answer, because it found no evidence, ran out of
+  time before a model call, or answer review didn't accept a draft and no try remains;
+- **ticket request**, box 11: a request to create a ticket, saved until a billing specialist
+  decides.
+
+The milestone guide plans 10 deep dives for the boxes: one sample now, "Search the policies", and
+nine later. The two handoff boxes, 10 and 11, share one deep dive, "Hand off", so the 11 boxes need
+10 pages. It explains each way that code hands a question off, as the README lists them:
+
+- a request for a change that DeployDesk recognizes: it saves a ticket request, which a billing
+  specialist approves or rejects, and hands the question off at once;
+- a blank question, a question that asks for a tool DeployDesk doesn't have, or a request for a
+  change hidden in encoded text, which the first step hands off;
+- a question that would need a fourth look-up;
+- an account look-up that fails;
+- an answer model reply that is still unusable after its repair, or an answer model call that
+  fails.
+
+**Proposed:** "Hand off" links to the deep dive for box 8, where the draft itself writes a
+handoff.
+
+The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
+
+## The site map
+
+| Page | What it holds |
+| --- | --- |
+| Home | The loop, the step panel beside it, the choice between recorded and live mode, and the question picker |
+| A deep dive, one per box | One step's mechanism, on a page of its own, following the template below |
+| The prompt loop's deep dive | How the prompt loop works, and one prompt edit that the person kept, following the same template. The menu leads to it, and so do the deep dives for "Write a draft" and "Review", since those steps read DeployDesk's prompt files |
+| Corpus | Every policy document, cut into its chunks, so a visitor can find any chunk an answer cites |
+| Fixtures | The sample account records: subscriptions, invoices, the ticket template and the records that make a look-up fail |
+| How DeployDesk is tested | How DeployDesk's answers are checked |
+| Live mode | Entering a code, choosing a question, typing a question, the answer review switch, the allowance left, and live mode switched off |
+
+### How a visitor moves around
+
+- Beside the loop, a step panel shows what the step on screen did with this question: the chunks
+  found, the account record, or the check's verdict. Two sentences say what the step does. The
+  panel changes as Continue moves the loop on, and sits below the loop when the screen is narrow.
+- A deep dive is an article with its own pictures, too long for a panel, and a phone has no room
+  for two columns. So the step panel's link opens the step's deep dive on a page of its own. The
+  person chose this on 2026-11-11.
+- The deep dive's back link returns to the same question at the same step, not to the start.
+- Wherever a chunk or an account record appears, it links to its place on the corpus or fixtures
+  page. Each chunk and each record has its own address, so the link lands on it.
+- A menu stays in view on every page, so the next step is always one click away.
+
+## How the site explains DeployDesk
+
+- **The loop, on example questions.** The 5 recorded questions are chosen later, from real runs.
+  Together they show:
+  - an answer with citations;
+  - an account look-up;
+  - a handoff;
+  - a ticket request;
+  - an archived policy among the chunks found.
+- **A deep dive per step, each with its own example.** Each example comes from the site's own
+  questions, so a visitor can see the same step in the loop.
+- **A deep dive into the prompt loop**, with an improvement story as its example: one prompt edit
+  that the person kept. The person decided this on 2026-11-11.
+
+The research note, `dev/demo-design/research.md`, found six patterns that explain well. The design
+uses them:
+
+1. The reader sets the pace, and can see where they are.
+2. Text and graphic side by side, joined by colour.
+3. Open a box to show what's inside.
+4. Real data moving through.
+5. Motion that stops when asked.
+6. Pages that fit a phone's width.
+
+## The deep-dive template
+
+Every deep dive follows these parts, in this order:
+
+1. why the step exists;
+2. what it decides;
+3. an everyday comparison;
+4. one worked example from the site's own questions;
+5. what can go wrong, and what DeployDesk does then.
+
+The last part describes how the step behaves at its edges, such as a decline when no policy fits.
+It isn't a story about the project.
+
+The prompt loop's deep dive follows the same parts, with two differences:
+
+- its worked example follows one prompt edit that the person kept, from its suggestion to the
+  person's decision. The example comes from the history file, `prompt_loop/data/history.jsonl`,
+  which keeps every change to DeployDesk's prompt files;
+- its last part says what can go wrong with a prompt edit, and what the prompt loop does then.
+
+Before a person keeps or rejects a prompt edit, a **retest** asks DeployDesk the same questions
+with and without it. Three rules turn the results into a verdict.
+
+The history file holds no kept prompt edit yet. It holds two prompt edits, and the person rejected
+both after their retests. On 2026-11-11 the person said they would have kept the second, but the
+decision page then offered only reject. Now, when a prompt edit fails the retest's rules or gets
+no verdict, the person may still keep it, after confirming a warning and writing a reason. A
+prompt edit that fails the repository's own checks can still only be rejected.
+
+A pass of the prompt loop before Ring 10 aims to keep a prompt edit for this page. If none is kept
+by then, the page explains how the prompt loop works, and claims no improvement.
+
+**Proposed:** the page reports the kept prompt edit's whole retest: the questions it fixed, and
+any question that started failing.
+
+Rules for every deep dive:
+
+- No code, file names, module names or decision-record numbers appear on the page.
+- Before a page goes out, a reviewer checks every statement against the code. That check is
+  recorded under `dev/reviews/`, not on the page.
+
+## What the site never shows
+
+- The answer to a visitor's own question, to anyone but that visitor.
+- Any claim that the prompt loop improved DeployDesk, beyond what a kept prompt edit's retest
+  measured.
+- Stories of failures or tradeoffs from building DeployDesk.
+
+## Recorded here later
+
+- The chosen visual direction, why it was chosen, and what the others did better.
+- The chosen prototype, the home page's download-size limit, and the frame-rate bar.

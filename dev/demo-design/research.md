@@ -309,7 +309,8 @@ early. The green line, for new examples, stays low and then rises sharply.
 The person set seven requirements for the demo site. They are quoted here as the milestone guide
 lists them:
 
-1. Very good design: animated and 3D, but clean, easy to read and not overloaded.
+1. Very good design: animated and 3D, but clean, easy to read and not overloaded. 3D is not a hard
+   requirement: readability and ease of understanding come first.
 2. The whole loop animated, every step and every branch.
 3. Two modes. Recorded: a choice of 5 questions, replayed with no model or search calls. Live: for
    access-code holders, one of 10 predefined questions or their own question typed in a chat box.

@@ -83,13 +83,15 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 3. **Other sites' screenshots stay out of Git.** This repository will be public, and those images belong to their owners. Screenshots go in `dev/demo-design/research/screenshots/`, which Git ignores. The research note links each page and describes it in our own words.
 
 4. **The person's seven requirements are the brief's fixed points.** A direction that can't meet one of them is dropped.
-   1. Very good design: animated and 3D, but clean, easy to read and not overloaded.
+   1. Very good design: animated and 3D, but clean, easy to read and not overloaded. 3D is not a hard requirement: readability and ease of understanding come first.
    2. The whole loop animated, every step and every branch.
    3. Two modes. Recorded: a choice of 5 questions, replayed with no model or search calls. Live: for access-code holders, one of 10 predefined questions or their own question typed in a chat box.
    4. Corpus and fixtures pages, so a visitor can check whether an answer is correct.
    5. A deep-dive page for every box in the animation, explaining its idea visually.
    6. One design across every page: colour, type, graphics and motion.
    7. HTML and CSS following *Every Layout* where it applies.
+
+   The person added requirement 1's second sentence on 2026-11-11.
 
 5. **The storyboard is data, and a test holds it to the code's real paths.**
    - `dev/demo-design/storyboard.toml` lists every step, every arrow, each step's states, and what travels along each arrow.
@@ -131,7 +133,8 @@ The storyboard test, the step-event draft and the prototypes are where that is c
       4. one worked example from the site's own questions;
       5. what can go wrong, and what DeployDesk does then.
     - Before a page ships, a reviewer checks every statement against the code. That check is recorded under `dev/reviews/`, not on the page.
-    - This ring writes one sample, to test the template before Ring 10 writes nine.
+    - This ring writes one sample, to test the template before Ring 10 writes the other ten: nine for the boxes, and one on the prompt loop.
+    - The prompt loop gets a deep dive, though the animation leaves it out. Its worked example is an improvement story: one prompt edit that the person kept, from the history file. If none has been kept by the time Ring 10 writes the page, it explains how the prompt loop works and claims no improvement. Its last part says what the prompt loop does when a prompt edit goes wrong. The person decided this on 2026-11-11.
 
 11. **The site's pages are static files on Cloudflare Workers' free plan.** On 2026-11-10 the person chose Cloudflare over their Zenbox hosting.
     - Cloudflare serves the files from locations near each visitor. Requests for static files are free and unlimited.
@@ -215,21 +218,18 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] committed — `525713a`, "T1 — First pass of the research: 12 sites scored on the rubric, the scores table's test, screenshots kept out of Git"; `0fa6bbe`, "T1 — Research wording from Codex's review: reason first, terms explained, claims limited to what was checked; product sites fit worst"
 
 - [ ] **T2 — The brief**
-  - Tool: you and Claude (claude.ai) · Claude Code writes `dev/demo-design/brief.md`; Codex reviews the wording · you approve.
+  - Tool: you and Claude Code, in this repository, as you chose on 2026-11-11 · Claude Code writes `dev/demo-design/brief.md`; Codex reviews the wording · you approve.
   - Why: decisions 4 and 10.
   - Locked:
     - The brief holds:
       - the seven requirements, exactly as decision 4 lists them;
-      - who visits and what each needs: someone with 90 seconds, an engineer with 10 minutes, and someone judging how decisions were made;
+      - who visits and what each needs: someone with 90 seconds, an engineer with 10 minutes, and someone who doesn't write code, who reads the deep dives;
       - the first 90 seconds: what a visitor sees, in order;
       - the site map, and the navigation model: from any step in the animation to its deep dive, and back to the same step;
-      - the stories the site tells: one failure that the tests caught, and one tradeoff;
+      - how the site explains DeployDesk: the whole loop, shown on example questions, and a deep dive into each step's mechanism, each with its own example; and a deep dive into the prompt loop;
       - the deep-dive template from decision 10;
-      - what the site never shows: the answer to a visitor's own question, to anyone but that visitor; and any claim that the prompt loop improved DeployDesk.
-    - Story candidates, chosen here:
-      - the retest that caught `change-0002` breaking a held-out question;
-      - the 4 answer keys a person corrected after reading the evidence;
-      - answer review, which failed a rule agreed before its paid runs, and is off by default.
+      - what the site never shows: the answer to a visitor's own question, to anyone but that visitor; and any claim that the prompt loop improved DeployDesk, beyond what a kept prompt edit's retest measured. The person widened this on 2026-11-11, so that the site can tell one improvement story.
+    - The site tells no failure or tradeoff stories. It shows how DeployDesk works, not what went wrong while it was built. The person decided this on 2026-11-11.
   - Done when (each asserted):
     - [ ] you approve, and the date is recorded in the brief
     - [ ] committed
@@ -292,7 +292,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
   - Why: decision 8.
   - Locked:
     - `dev/demo-design/wireframes/` holds one HTML file per page type:
-      - home, with the loop and the mode switch;
+      - home, with the loop, the step panel and the mode switch;
       - a deep dive;
       - the corpus;
       - the fixtures;
@@ -339,7 +339,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 
 - [ ] **T8 — The deep-dive template, tried on one page**
   - Tool: Claude Code writes the sample; Codex reviews the wording · you run the reader test.
-  - Why: decision 10. Nine pages will follow this template in Ring 10, so it is tested on one first.
+  - Why: decision 10. Ten pages will follow this template in Ring 10, so it is tested on one first.
   - Locked:
     - `dev/demo-design/sample-deep-dive.md`, "Search the policies", follows the template. It explains, in plain words:
       - why policies are cut into short pieces called chunks, each with a one-line summary;
@@ -377,7 +377,6 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - `dev/demo-design/tools/paths.py`, a free script with no model call, reads the paths from the saved answers. The table names the answers file and its SHA-256.
     - Together, the 5 recorded questions cover a cited answer, an account look-up, a handoff, a ticket request, and an archived policy among the chunks found.
     - If no question in reference run 1 declines, the table says so, and the decline is shown in its deep dive instead.
-    - At least one recorded question is one that DeployDesk got wrong, or handed off without need. The site shows failures too.
   - Done when (each asserted):
     - [ ] the script's output, with the answers file's SHA-256, committed beside the table
     - [ ] the coverage rule holds for the 5 recorded questions, or the table says which path is missing and why
@@ -463,8 +462,9 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 
 - **The question shortlist is confirmed at Ring 10's kickoff.** Ring 9 adds documents that may give better examples, and Ring 10 records the 5 recorded questions again on the grown corpus.
 - **The step events:** Ring 10 adds the gaps T5 lists, parity first, with every answer unchanged.
-- **The nine deep dives:** Ring 10 writes them to the template, each with its review record and a reader test.
+- **The other ten deep dives,** nine for the boxes and one on the prompt loop: Ring 10 writes them to the template, each with its review record and a reader test.
 - **Live mode's states:** Ring 11 builds them from T6's wireframes.
+- **A kept prompt edit, for the prompt loop's deep dive.** A pass of the prompt loop aims to keep one before Ring 10 writes that page; if none is kept, the page claims no improvement. Keeping a prompt edit changes DeployDesk's prompt files, which this ring leaves untouched.
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason
