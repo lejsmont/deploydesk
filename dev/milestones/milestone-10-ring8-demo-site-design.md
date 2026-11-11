@@ -191,7 +191,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 
 ### Research and brief
 
-- [ ] **T1 — Research: reference sites**
+- [x] **T1 — Research: reference sites**
   - Tool: you, with Claude in a browser · Claude Code writes the note; Codex reviews the wording.
   - Why: decisions 2 and 3.
   - Locked:
@@ -212,7 +212,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
         - With Stripe's first score planted as 4, it failed: `Motion explains is '4', not one of ['1', '2', '3']`.
     - [x] `git check-ignore` names the screenshots folder, and no image of another site is tracked
       - Evidence: `tests/test_demo_design.py::test_research_screenshots_stay_out_of_git` passes. With the folder's line removed from `.gitignore`, it failed: `Git doesn't ignore dev/demo-design/research/screenshots/example.png`.
-    - [ ] committed
+    - [x] committed — `525713a`, "T1 — First pass of the research: 12 sites scored on the rubric, the scores table's test, screenshots kept out of Git"; `0fa6bbe`, "T1 — Research wording from Codex's review: reason first, terms explained, claims limited to what was checked; product sites fit worst"
 
 - [ ] **T2 — The brief**
   - Tool: you and Claude (claude.ai) · Claude Code writes `dev/demo-design/brief.md`; Codex reviews the wording · you approve.
