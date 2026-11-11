@@ -1,0 +1,151 @@
+/*
+ * Colour pairs used by pages. Ratios follow WCAG 2: text needs 4.5:1;
+ * lines, focus indicators and progress indicators need 3:1.
+ * An unqualified pair applies in both modes.
+ * pair: --text on --bg, 4.5
+ * pair: --text on --surface, 4.5
+ * pair: --text on --node-fill, 4.5
+ * pair: --muted on --bg, 4.5
+ * pair: --muted on --surface, 4.5
+ * pair: --on-plan on --plan, 4.5
+ * pair: --on-work on --work, 4.5
+ * pair: --on-check on --check, 4.5
+ * pair: --on-end on --end, 4.5
+ * pair: --line on --surface, 3
+ * pair: --line-soft on --bg, 3
+ * pair: --line-soft on --surface, 3
+ * pair: --edge-taken on --bg, 3
+ * pair: --focus on --bg, 3
+ * pair: --focus on --surface, 3
+ * pair: --text on --track, 3
+ * pair (light): --text on --highlight, 4.5
+ * pair (dark): --highlight on --bg, 4.5
+ */
+
+/* Fraunces: SIL Open Font License 1.1; fonts/fraunces/LICENSE. */
+@font-face {
+  font-family: "Fraunces";
+  src: url("fonts/fraunces/fraunces-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Atkinson Hyperlegible Next: SIL Open Font License 1.1;
+ * fonts/atkinson-hyperlegible-next/LICENSE. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #FBF6EE;
+  --surface: #FFFDF8;
+  --text: #2A2420;
+  --muted: #675C52;
+  --line: #2A2420;
+  --line-soft: #8A7E72;
+  --edge-taken: #2A2420;
+  --node-fill: #FFFDF8;
+  --track: #EADFCF;
+  --focus: #C83514;
+  --highlight: #F1B23E;
+  --plan: #4D2596;
+  --work: #297B8D;
+  --check: #F1B23E;
+  --end: #C83514;
+  --on-plan: #FFFDF8;
+  --on-work: #FFFDF8;
+  --on-check: #2A2420;
+  --on-end: #FFFDF8;
+  --ratio: 1.25;
+  --s0: 1rem;
+  --s1: calc(var(--s0) * var(--ratio));
+  --s2: calc(var(--s1) * var(--ratio));
+  --s3: calc(var(--s2) * var(--ratio));
+  --s4: calc(var(--s3) * var(--ratio));
+  --s5: calc(var(--s4) * var(--ratio));
+  --s-1: calc(var(--s0) / var(--ratio));
+  --s-2: calc(var(--s-1) / var(--ratio));
+  --s-3: calc(var(--s-2) / var(--ratio));
+  --s-4: calc(var(--s-3) / var(--ratio));
+  --s-5: calc(var(--s-4) / var(--ratio));
+  --measure: 65ch;
+  --border-thin: 2px;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-label: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --display-weight: 650;
+  --body-size: 1.0625rem;
+  --leading: 1.55;
+  --h1-size: clamp(1.75rem, 1.1rem + 2.2vw, 2.6rem);
+  --answer-size: var(--s1);
+  --reading-size: 1.125rem;
+  --reading-leading: 1.65;
+  --kicker-spacing: 0.01em;
+  --kicker-case: none;
+  --label-size: 14px;
+  --label-weight: 700;
+  --node-stroke: 2.5px;
+  --node-radius: 14px;
+  --edge-width: 2.2px;
+  --control-border: 2px;
+  --control-radius: 999px;
+  --swatch-radius: 4px;
+  --cite-radius: 999px;
+  --dur-fast: 160ms;
+  --dur-flow: 1200ms;
+  --dur-slow: 1800ms;
+  --current-edge: var(--work);
+  --on-current-edge: var(--on-work);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1E1A17;
+    --surface: #27221E;
+    --text: #F4EDE3;
+    --muted: #BDB1A4;
+    --line: #F4EDE3;
+    --line-soft: #8F8478;
+    --edge-taken: #F4EDE3;
+    --node-fill: #27221E;
+    --track: #3A332D;
+    --focus: #FD7F62;
+    --highlight: #F6C63C;
+    --plan: #A789E7;
+    --work: #71CDE1;
+    --check: #F6C63C;
+    --end: #FD7F62;
+    --on-plan: #1E1A17;
+    --on-work: #1E1A17;
+    --on-check: #1E1A17;
+    --on-end: #1E1A17;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #1E1A17;
+  --surface: #27221E;
+  --text: #F4EDE3;
+  --muted: #BDB1A4;
+  --line: #F4EDE3;
+  --line-soft: #8F8478;
+  --edge-taken: #F4EDE3;
+  --node-fill: #27221E;
+  --track: #3A332D;
+  --focus: #FD7F62;
+  --highlight: #F6C63C;
+  --plan: #A789E7;
+  --work: #71CDE1;
+  --check: #F6C63C;
+  --end: #FD7F62;
+  --on-plan: #1E1A17;
+  --on-work: #1E1A17;
+  --on-check: #1E1A17;
+  --on-end: #1E1A17;
+}

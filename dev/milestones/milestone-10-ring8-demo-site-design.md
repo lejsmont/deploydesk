@@ -251,8 +251,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - The same test file checks that the step colours stay distinct for colour-blind readers. T3 chooses the method and the pass mark, and the brief records why.
   - Done when (each asserted):
     - [x] your choice and its reasons recorded in the brief — Drawn and warm, chosen on 2026-11-11, in the brief's "The visual direction"
-    - [ ] the contrast test fails on a planted pair below 4.5:1, then passes
-    - [ ] the colour-blindness check fails on two planted step colours that look alike, then passes
+    - [x] the contrast test fails on a planted pair below 4.5:1, then passes — `pytest tests/test_demo_design.py::test_token_colour_pairs_meet_contrast` with `--muted: #A39789` planted in tokens.css failed on "light: --muted on --bg: 2.657:1 < 4.5:1", and passed with the file restored (2026-11-11)
+    - [x] the colour-blindness check fails on two planted step colours that look alike, then passes — `pytest tests/test_demo_design.py::test_step_colours_stay_apart_for_colour_blind_readers` with `--check: #D08000` and `--end: #00A000` planted passed in normal vision but failed under protanopia (0.029) and deuteranopia (0.071), and passed with the file restored (2026-11-11)
     - [ ] committed
 
 ### The loop

@@ -11,6 +11,8 @@ import re
 import subprocess
 import types
 from collections.abc import Callable
+from itertools import combinations
+from math import cbrt, dist
 from pathlib import Path
 from typing import Any, Union, get_args, get_origin
 
@@ -43,6 +45,53 @@ SITES_PER_KIND = 2
 SCORE_HEADER = "| Site | Kind | Seen | " + " | ".join(SCORE_COLUMNS) + " |"
 SITE_LINK = re.compile(r"\[[^\]]+\]\(https://[^)\s]+\)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+TOKENS = PROJECT_ROOT / "dev/demo-design/tokens.css"
+STEP_COLOURS = ("--plan", "--work", "--check", "--end")
+# why: The brief's "Telling the step colours apart" records the measured confusing pairs.
+# Re-measure those pairs and review the brief before changing this pass mark.
+MIN_STEP_DISTANCE = 0.12
+# why: Machado, Oliveira and Fernandes (2009) at severity 1.0, the model the brief names. Check the
+# paper's tables before changing any coefficient.
+CVD_MATRICES = {
+    "protanopia": (
+        (0.152286, 1.052583, -0.204868),
+        (0.114503, 0.786281, 0.099216),
+        (-0.003882, -0.048116, 1.051998),
+    ),
+    "deuteranopia": (
+        (0.367322, 0.860646, -0.227968),
+        (0.280085, 0.672501, 0.047413),
+        (-0.011820, 0.042940, 0.968881),
+    ),
+    "tritanopia": (
+        (1.255528, -0.076749, -0.178779),
+        (-0.078411, 0.930809, 0.147602),
+        (0.004733, 0.691367, 0.303900),
+    ),
+}
+Colour = tuple[float, ...]
+Matrix = tuple[Colour, ...]
+# why: Ottosson's linear-sRGB conversion defines these coefficients; recheck his reference
+# implementation at https://bottosson.github.io/posts/oklab/ before changing them.
+LINEAR_RGB_TO_LMS: Matrix = (
+    (0.4122214708, 0.5363325363, 0.0514459929),
+    (0.2119034982, 0.6806995451, 0.1073969566),
+    (0.0883024619, 0.2817188376, 0.6299787005),
+)
+LMS_TO_OKLAB: Matrix = (
+    (0.2104542553, 0.7936177850, -0.0040720468),
+    (1.9779984951, -2.4285922050, 0.4505937099),
+    (0.0259040371, 0.7827717662, -0.8086757660),
+)
+# why: WCAG's relative-luminance formula defines these weights and the contrast offset.
+# Recheck https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html before changing them.
+LUMINANCE_WEIGHTS = (0.2126, 0.7152, 0.0722)
+CONTRAST_OFFSET = 0.05
+PAIR_LINE = re.compile(
+    r"pair(?: \((?P<mode>light|dark)\))?: (?P<foreground>--[\w-]+) on "
+    r"(?P<background>--[\w-]+), (?P<minimum>\d+(?:\.\d+)?)"
+)
 
 
 def _schema_model(name: str) -> type[BaseModel] | None:
@@ -339,3 +388,244 @@ def test_research_screenshots_stay_out_of_git() -> None:
         capture_output=True, text=True,
     ).stdout.split()
     assert not tracked, f"screenshots of other sites are tracked: {tracked}"
+
+
+def _token_modes(css: str) -> dict[str, dict[str, str]]:
+    """Return each mode's tokens: the light ones, and the dark ones laid over the light ones.
+
+    Fails if a token block is missing, repeated or empty, or if the two dark copies differ.
+    """
+
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    patterns = {
+        "light": r":root\s*\{([^{}]*)\}",
+        "automatic dark": (
+            r'@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*'
+            r':root:not\(\[data-theme="light"\]\)\s*\{([^{}]*)\}\s*\}'
+        ),
+        "explicit dark": r':root\[data-theme="dark"\]\s*\{([^{}]*)\}',
+    }
+    blocks = {}
+    for mode, pattern in patterns.items():
+        matches = re.findall(pattern, css)
+        # why: Each selector has one definition; multiple definitions would need CSS cascade handling.
+        assert len(matches) == 1, f"{mode}: expected one token block, found {len(matches)}"
+        block, = matches
+        blocks[mode] = dict(re.findall(r"(--[\w-]+)\s*:\s*([^;{}]+);", block))
+        blocks[mode] = {name: value.strip() for name, value in blocks[mode].items()}
+        assert blocks[mode], f"{mode}: token block is empty"
+    assert blocks["automatic dark"] == blocks["explicit dark"], "dark token blocks differ"
+    return {"light": blocks["light"], "dark": blocks["light"] | blocks["explicit dark"]}
+
+
+def _linear_channel(channel: int) -> float:
+    """Decode an sRGB byte into linear light using WCAG's transfer function."""
+
+    # why: WCAG defines the byte maximum, transfer threshold, divisor, offset and exponent here.
+    # Recheck its relative-luminance definition before changing any of these constants.
+    encoded = channel / 255
+    return encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
+
+
+def _linear_colour(name: str, tokens: dict[str, str]) -> Colour:
+    """Resolve a token or var() alias to linear sRGB; fail on missing, cyclic or non-hex colours."""
+
+    seen = set()
+    while True:
+        assert name not in seen, f"{name}: colour alias cycle"
+        seen.add(name)
+        assert name in tokens, f"{name}: missing colour token"
+        value = tokens[name]
+        alias = re.fullmatch(r"var\((--[\w-]+)\)", value)
+        if alias is None:
+            break
+        name, = alias.groups()
+    # why: The chosen direction uses six-digit sRGB hex colours; revisit the parser if that changes.
+    assert re.fullmatch(r"#[\da-fA-F]{6}", value), f"{name}: unsupported colour {value!r}"
+    return tuple(_linear_channel(channel) for channel in bytes.fromhex(value.removeprefix("#")))
+
+
+def _contrast_problems(css: str) -> list[str]:
+    """Check every pair listed in CSS comments, returning its mode and ratio when below its pass mark."""
+
+    modes = _token_modes(css)
+    comments = "\n".join(re.findall(r"/\*(.*?)\*/", css, flags=re.DOTALL))
+    lines = [line.strip().removeprefix("*").strip() for line in comments.splitlines()]
+    pairs = [line for line in lines if line.startswith("pair")]
+    assert pairs, "tokens.css lists no colour pairs"
+    problems = []
+    for line in pairs:
+        pair = PAIR_LINE.fullmatch(line)
+        assert pair is not None, f"unreadable colour pair: {line}"
+        foreground, background = pair["foreground"], pair["background"]
+        minimum = float(pair["minimum"])
+        for mode, tokens in modes.items():
+            if pair["mode"] and pair["mode"] != mode:
+                continue
+            luminances = [sum(channel * weight for channel, weight in zip(
+                _linear_colour(name, tokens), LUMINANCE_WEIGHTS, strict=True
+            )) for name in (foreground, background)]
+            ratio = ((max(luminances) + CONTRAST_OFFSET)
+                     / (min(luminances) + CONTRAST_OFFSET))
+            if ratio < minimum:
+                problems.append(f"{mode}: {foreground} on {background}: {ratio:.3f}:1 < {minimum:g}:1")
+    return problems
+
+
+def _multiply(matrix: Matrix, colour: Colour) -> Colour:
+    """Multiply a matrix by a colour, one row at a time."""
+
+    return tuple(sum(coefficient * channel for coefficient, channel in zip(row, colour, strict=True))
+                 for row in matrix)
+
+
+def _oklab(colour: Colour) -> Colour:
+    """Convert a linear sRGB colour, or a clamped simulation of one, to OKLab."""
+
+    return _multiply(LMS_TO_OKLAB, tuple(cbrt(channel) for channel in _multiply(LINEAR_RGB_TO_LMS, colour)))
+
+
+def _step_colour_problems(modes: dict[str, dict[str, str]]) -> list[str]:
+    """Return each step pair too close in OKLab, naming the mode, vision, tokens and distance."""
+
+    problems = []
+    visions = {"normal": None} | CVD_MATRICES
+    for mode, tokens in modes.items():
+        for vision, matrix in visions.items():
+            colours = {}
+            for name in STEP_COLOURS:
+                linear = _linear_colour(name, tokens)
+                if matrix is not None:
+                    # why: a simulated colour can fall outside what a screen can show, so each channel
+                    # is clamped to 0–1 before it is measured.
+                    linear = tuple(max(0.0, min(1.0, channel)) for channel in _multiply(matrix, linear))
+                colours[name] = _oklab(linear)
+            for first, second in combinations(STEP_COLOURS, 2):
+                distance = dist(colours[first], colours[second])
+                if distance < MIN_STEP_DISTANCE:
+                    problems.append(f"{mode}, {vision}: {first} and {second}: "
+                                    f"distance {distance:.4f} < {MIN_STEP_DISTANCE}")
+    return problems
+
+
+def test_token_colour_pairs_meet_contrast() -> None:
+    """Every listed pair meets its WCAG ratio, with matching automatic and explicit dark tokens."""
+
+    problems = _contrast_problems(TOKENS.read_text(encoding="utf-8"))
+    assert not problems, "Colour pairs below their contrast pass mark:\n" + "\n".join(problems)
+
+
+def test_step_colours_stay_apart_for_colour_blind_readers() -> None:
+    """All step pairs clear the brief's OKLab distance in both modes and every simulated vision."""
+
+    problems = _step_colour_problems(_token_modes(TOKENS.read_text(encoding="utf-8")))
+    assert not problems, "Step colours too close:\n" + "\n".join(problems)
+
+
+def _planted_tokens(light: str, dark: str, pairs: str) -> str:
+    """Return CSS with the given declarations and pair comments, and matching dark blocks."""
+
+    return (f"/* {pairs} */\n:root {{ {light} }}\n"
+            '@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { '
+            f'{dark} }} }}\n:root[data-theme="dark"] {{ {dark} }}')
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_contrast_check_rejects_planted_faint_text_then_accepts_darker_text(mode: str) -> None:
+    """Reject grey just below the text pass mark, and accept its nearest darker byte in either mode."""
+
+    # why: WCAG gives these adjacent grey bytes on white ratios below and above 4.5:1.
+    # Recompute those ratios before changing the planted colours or expected report.
+    good = "--text: #767676; --bg: #FFFFFF;"
+    bad = good.replace("#767676", "#777777")
+    declarations = {"light": good, "dark": good}
+    declarations[mode] = bad
+    pairs = "pair: --text on --bg, 4.5"
+    problems = _contrast_problems(_planted_tokens(**declarations, pairs=pairs))
+    assert problems == [f"{mode}: --text on --bg: 4.478:1 < 4.5:1"]
+    assert _contrast_problems(_planted_tokens(good, good, pairs)) == []
+
+
+def test_contrast_check_observes_mode_specific_pairs_and_aliases() -> None:
+    """Each highlight rule applies only in its named mode, including a colour reached through var()."""
+
+    # why: Black and white reach WCAG's maximum contrast; reverse them to expose a wrong mode choice.
+    css = _planted_tokens(
+        "--text: #000000; --highlight: #FFFFFF; --bg: var(--highlight);",
+        "--text: #FFFFFF; --highlight: #FFFFFF; --bg: #000000;",
+        "pair (light): --text on --highlight, 4.5\npair (dark): --highlight on --bg, 4.5",
+    )
+    assert _contrast_problems(css) == []
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_step_colour_check_rejects_planted_orange_and_green(mode: str) -> None:
+    """An orange and green pass in normal vision but fail under deuteranopia; restoring the tokens passes."""
+
+    modes = _token_modes(TOKENS.read_text(encoding="utf-8"))
+    # why: Re-measure this orange/green pair's normal and simulated OKLab distances before replacing it.
+    modes[mode] |= {"--check": "#D08000", "--end": "#00A000"}
+    problems = _step_colour_problems(modes)
+    assert any(f"{mode}, deuteranopia: --check and --end: distance" in problem for problem in problems), problems
+    assert not any(f"{mode}, normal: --check and --end:" in problem for problem in problems), problems
+    assert _step_colour_problems(_token_modes(TOKENS.read_text(encoding="utf-8"))) == []
+
+
+@pytest.mark.parametrize("vision", ["normal", *CVD_MATRICES])
+def test_step_colour_check_names_identical_colours_in_every_vision(vision: str) -> None:
+    """Identical step tokens fail every vision check and report which pair collapsed."""
+
+    modes = _token_modes(TOKENS.read_text(encoding="utf-8"))
+    modes["dark"]["--plan"] = modes["dark"]["--work"]
+    problems = _step_colour_problems(modes)
+    assert any(f"dark, {vision}: --plan and --work: distance 0.0000" in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda css: css.replace(':root[data-theme="dark"]', ":root[data-theme=night]"),
+         "explicit dark: expected one token block"),
+        (lambda css: css.replace("prefers-color-scheme: dark", "prefers-color-scheme: light"),
+         "automatic dark: expected one token block"),
+        (lambda css: css + ":root { --bg: #FFFFFF; }", "light: expected one token block"),
+        (lambda css: css.replace("--bg: #000000;", ""), "token block is empty"),
+        (lambda css: css.replace(':root[data-theme="dark"] { --bg: #000000;',
+                                 ':root[data-theme="dark"] { --bg: #FFFFFF;'),
+         "dark token blocks differ"),
+    ],
+)
+def test_token_reader_rejects_missing_empty_duplicate_or_different_blocks(
+    change: Callable[[str], str], reason: str,
+) -> None:
+    """Unreadable or mismatched token blocks fail before any colour checks can silently skip them."""
+
+    css = _planted_tokens("--bg: #FFFFFF;", "--bg: #000000;", "")
+    with pytest.raises(AssertionError, match=reason):
+        _token_modes(change(css))
+
+
+@pytest.mark.parametrize("pairs", ["", "pair: --text against --bg, 4.5"])
+def test_contrast_check_requires_readable_pairs(pairs: str) -> None:
+    """Missing pair comments and malformed pair lines fail instead of silently checking no colours."""
+
+    css = _planted_tokens("--text: #000000; --bg: #FFFFFF;", "--bg: #FFFFFF;", pairs)
+    with pytest.raises(AssertionError, match="lists no colour pairs|unreadable colour pair"):
+        _contrast_problems(css)
+
+
+@pytest.mark.parametrize(
+    ("tokens", "reason"),
+    [
+        ({}, "missing colour token"),
+        ({"--text": "var(--text)"}, "colour alias cycle"),
+        ({"--text": "not-a-colour"}, "unsupported colour"),
+    ],
+)
+def test_colour_reader_names_missing_cyclic_and_unsupported_values(
+    tokens: dict[str, str], reason: str,
+) -> None:
+    """A colour that cannot be resolved fails clearly before either measurement uses it."""
+
+    with pytest.raises(AssertionError, match=f"--text: {reason}"):
+        _linear_colour("--text", tokens)

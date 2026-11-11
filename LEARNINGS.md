@@ -3304,3 +3304,19 @@ The test checks field names against the schema. It doesn't check which values a 
 
 Lesson: a diagram drawn for readers leaves paths out on purpose, and its list of what it leaves
 out can miss some too. So to list the paths a loop takes, read its routing code.
+
+## 2026-11-11 — The colour pairs to check live beside the colours
+
+The demo site's chosen design keeps its colours, fonts and sizes in one file,
+`dev/demo-design/tokens.css`, with values for light and dark mode. A comment in that file lists
+each pair of colours that pages put text or lines on, and the contrast each pair needs. A test
+reads the list and measures every pair in both modes. CSS needs the dark values twice, once for the
+visitor's system setting and once for the page's own switch, so the test also checks that the two
+copies match.
+
+A second test checks that colour-blind readers can tell the four step colours apart, by the method
+the brief records. Both tests also run on planted colours that must fail: text just too faint, and
+an orange and a green that look alike under red–green colour blindness.
+
+Lesson: keep the list of pairs to check in the file that defines the colours, so that a new colour
+and its line in the list arrive in the same change.
