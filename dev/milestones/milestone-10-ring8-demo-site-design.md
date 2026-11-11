@@ -273,7 +273,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] the test fails on a walked example that uses an unknown arrow — the same test, with `ticket-plan` added to the ticket-request example, failed on "example ticket-request: unknown arrow id 'ticket-plan'" (2026-11-11)
     - [x] committed — `54cbc09`, "T4 — The storyboard as data; the README and running guide now list every path the code takes, and every reason for a repair"; `4ba412b`, "T4 — The storyboard test: README and storyboard compared both ways, each seen failing on a removed arrow and an unknown one"
 
-- [ ] **T5 — The step-event format, first draft**
+- [x] **T5 — The step-event format, first draft**
   - Tool: Claude Code writes the draft; Codex writes the test; Claude Code reviews the test.
   - Why: decision 6.
   - Locked:
@@ -283,9 +283,9 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - The draft maps against `SavedAnswer`, the prompt loop's record, because it keeps look-up records. It also notes which fields a scored eval row lacks.
     - `tests/test_demo_design.py::test_step_event_fields_exist_in_saved_answer` follows each named field through the `SavedAnswer` model. It fails on a field that doesn't exist, and names it.
   - Done when (each asserted):
-    - [ ] the test fails on a planted misspelled field, then passes
-    - [ ] every gap listed, each with what Ring 10 must add
-    - [ ] committed
+    - [x] the test fails on a planted misspelled field, then passes — `pytest tests/test_demo_design.py::test_step_event_fields_exist_in_saved_answer` with `trace.retrieval_steps.hits.chunkid` planted in step-events.toml failed on "trace.retrieval_steps.hits.chunkid: RetrievedChunk has no field chunkid", and passed with the file restored; `make check` passed, coverage 99.31%, diagrams 35/35 (2026-11-11)
+    - [x] every gap listed, each with what Ring 10 must add — step-events.md has 10 gap sections, each with a "**Ring 10 adds:**" line: the three gaps this task named, all confirmed, and seven from the inventory. The same test fails on a gap with no section, a section no field names, or a section without that line (2026-11-11)
+    - [x] committed — `65edce2`, "T5 — The step-event format, first draft: three events mapped to the saved answer, ten gaps for Ring 10"; `5050ddb`, "T5 — The step-event test: every field path followed through the saved answer, each seen failing on a planted misspelled field"
 
 - [ ] **T6 — Wireframes of every page type**
   - Tool: Codex builds; Claude Code reviews against the brief and *Every Layout*.
