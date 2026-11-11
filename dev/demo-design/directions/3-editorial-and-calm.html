@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Direction 3: Editorial and calm</title>
+<style>
+@font-face { font-family: "Source Serif 4"; src: url("../fonts/source-serif-4/source-serif-4-latin-wght-normal.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Source Sans 3"; src: url("../fonts/source-sans-3/source-sans-3-latin-wght-normal.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+:root {
+  color-scheme: light;
+  --bg: #F7F5F0;
+  --surface: #FFFFFF;
+  --text: #1C1B19;
+  --muted: #5B5750;
+  --line: #8C857A;
+  --line-soft: #8C857A;
+  --edge-taken: #1C1B19;
+  --node-fill: #FFFFFF;
+  --track: #E6E1D7;
+  --focus: #214E79;
+  --plan: #214E79;
+  --work: #5C957D;
+  --check: #9F5C12;
+  --end: #772928;
+  --on-plan: #FFFFFF;
+  --on-work: #1C1B19;
+  --on-check: #FFFFFF;
+  --on-end: #FFFFFF;
+  --ratio: 1.333;
+  --s0: 1rem;
+  --s1: calc(var(--s0) * var(--ratio));
+  --s2: calc(var(--s1) * var(--ratio));
+  --s3: calc(var(--s2) * var(--ratio));
+  --s4: calc(var(--s3) * var(--ratio));
+  --s5: calc(var(--s4) * var(--ratio));
+  --s-1: calc(var(--s0) / var(--ratio));
+  --s-2: calc(var(--s-1) / var(--ratio));
+  --s-3: calc(var(--s-2) / var(--ratio));
+  --s-4: calc(var(--s-3) / var(--ratio));
+  --s-5: calc(var(--s-4) / var(--ratio));
+  --measure: 65ch;
+  --border-thin: 1px;
+  --font-display: "Source Serif 4", Georgia, serif;
+  --font-body: "Source Serif 4", Georgia, serif;
+  --font-label: "Source Sans 3", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --display-weight: 600;
+  --body-size: 1.125rem;
+  --leading: 1.6;
+  --h1-size: clamp(1.75rem, 1.1rem + 2vw, 2.5rem);
+  --answer-size: var(--s1);
+  --reading-size: 1.1875rem;
+  --reading-leading: 1.7;
+  --kicker-spacing: 0.09em;
+  --kicker-case: uppercase;
+  --label-size: 14.5px;
+  --label-weight: 600;
+  --node-stroke: 1.25px;
+  --node-radius: 8px;
+  --edge-width: 1.3px;
+  --control-border: 1px;
+  --control-radius: 999px;
+  --swatch-radius: 50%;
+  --cite-radius: 999px;
+  --dur-fast: 200ms;
+  --dur-slow: 400ms;
+  --current-edge: var(--work);
+  --on-current-edge: var(--on-work);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #141311;
+    --surface: #1C1A17;
+    --text: #ECE8E1;
+    --muted: #A9A296;
+    --line: #7E776B;
+    --line-soft: #7E776B;
+    --edge-taken: #ECE8E1;
+    --node-fill: #1C1A17;
+    --track: #2E2B26;
+    --focus: #8BA9DF;
+    --plan: #8BA9DF;
+    --work: #9FF1D2;
+    --check: #EAB355;
+    --end: #E27883;
+    --on-plan: #141311;
+    --on-work: #141311;
+    --on-check: #141311;
+    --on-end: #141311;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --bg: #141311;
+    --surface: #1C1A17;
+    --text: #ECE8E1;
+    --muted: #A9A296;
+    --line: #7E776B;
+    --line-soft: #7E776B;
+    --edge-taken: #ECE8E1;
+    --node-fill: #1C1A17;
+    --track: #2E2B26;
+    --focus: #8BA9DF;
+    --plan: #8BA9DF;
+    --work: #9FF1D2;
+    --check: #EAB355;
+    --end: #E27883;
+    --on-plan: #141311;
+    --on-work: #141311;
+    --on-check: #141311;
+    --on-end: #141311;
+}
+
+/* Layout primitives from Every Layout: Stack, Center, Cluster, Sidebar, Box. */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body);
+  font-size: var(--body-size); line-height: var(--leading); }
+.center { box-sizing: content-box; max-inline-size: 74rem; margin-inline: auto; padding-inline: var(--s1); }
+.stack { display: flex; flex-direction: column; justify-content: flex-start; }
+.stack > * { margin-block: 0; }
+.stack > * + * { margin-block-start: var(--space, var(--s1)); }
+.cluster { display: flex; flex-wrap: wrap; gap: var(--gap, var(--s0)); align-items: center; }
+.with-sidebar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-start; }
+.with-sidebar > .not-sidebar { flex-basis: 0; flex-grow: 999; min-inline-size: 55%; }
+.with-sidebar > .sidebar { flex-basis: 21rem; flex-grow: 1; }
+.box { padding: var(--s1); }
+
+/* Shared parts */
+h1, h2, h3 { font-family: var(--font-display); font-weight: var(--display-weight); line-height: 1.15; margin: 0; }
+h1 { font-size: var(--h1-size); max-inline-size: 30ch; }
+h2 { font-size: var(--s2); }
+h3 { font-size: var(--s1); }
+p, li, dd { max-inline-size: var(--measure); }
+a { color: inherit; text-underline-offset: 0.2em; }
+.kicker { font-family: var(--font-label); font-size: var(--s-1); color: var(--muted); letter-spacing: var(--kicker-spacing);
+  text-transform: var(--kicker-case); font-weight: 600; }
+.study { font-family: var(--font-label); font-size: var(--s-1); padding-block: var(--s-2); border-block-end: var(--border-thin) solid var(--line-soft); color: var(--muted); }
+.study .cluster { --gap: var(--s-1) var(--s1); justify-content: space-between; }
+.study a[aria-current] { color: var(--text); font-weight: 700; }
+.site { padding-block: var(--s0); }
+.site .cluster { --gap: var(--s-1) var(--s1); justify-content: space-between; }
+.wordmark { font-family: var(--font-display); font-weight: var(--display-weight); font-size: var(--s1); text-decoration: none; }
+.site nav .cluster { --gap: var(--s-2) var(--s0); font-family: var(--font-label); font-size: var(--s-1); }
+.site nav a { text-decoration: none; color: var(--muted); }
+.site nav a[aria-current] { color: var(--text); font-weight: 700; }
+button, .button { font: inherit; font-family: var(--font-label); font-size: var(--s-1); font-weight: 600; cursor: pointer;
+  padding: var(--s-2) var(--s0); border: var(--control-border) solid var(--line); border-radius: var(--control-radius);
+  background: var(--surface); color: var(--text); text-decoration: none; }
+button.primary, [aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mode { display: inline-flex; gap: 0; }
+.mode button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.mode button:last-child { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start: 0; }
+.question { font-size: var(--s0); }
+.question .label { font-family: var(--font-label); font-size: var(--s-1); color: var(--muted); margin-inline-end: var(--s-2); }
+.figure { margin: 0; }
+svg.loop { display: block; inline-size: 100%; max-inline-size: 34rem; block-size: auto; margin-inline: auto; overflow: visible; }
+.legend { --gap: var(--s-2) var(--s0); justify-content: center; font-family: var(--font-label); font-size: var(--s-1); color: var(--muted); }
+.swatch { display: inline-block; inline-size: 0.9em; block-size: 0.9em; border-radius: var(--swatch-radius);
+  vertical-align: -0.1em; margin-inline-end: 0.35em; border: 1.5px solid var(--line); }
+.swatch.plan { background: var(--plan); } .swatch.work { background: var(--work); }
+.swatch.check { background: var(--check); } .swatch.end { background: var(--end); }
+.controls { --gap: var(--s-1); justify-content: center; }
+.progress { inline-size: 9rem; block-size: 0.5rem; border-radius: 999px; background: var(--track); overflow: hidden; }
+.progress span { display: block; block-size: 100%; inline-size: calc(100% * 5 / 9); background: var(--text); border-radius: inherit; }
+.count { font-family: var(--font-label); font-size: var(--s-1); color: var(--muted); }
+.panel { background: var(--surface); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s-3) var(--s0); margin: 0; font-size: var(--s0); }
+.facts dt { font-family: var(--font-label); font-size: var(--s-1); color: var(--muted); padding-block-start: 0.15em; }
+.facts dd { margin: 0; }
+code, .id { font-family: var(--font-mono); font-size: 0.88em; }
+.id { color: var(--muted); }
+.chunks { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s0); }
+.chunks li { display: flex; gap: var(--s-1); align-items: flex-start; }
+.rank { flex: none; inline-size: 1.7em; block-size: 1.7em; display: grid; place-items: center; border-radius: 50%;
+  font-family: var(--font-label); font-size: var(--s-1); font-weight: 700; background: var(--work); color: var(--on-work); }
+.chunk-name { font-size: var(--s0); }
+.summary { font-size: var(--s-1); color: var(--muted); }
+.tag { align-self: flex-start; font-family: var(--font-label); font-size: var(--s-2); font-weight: 700; letter-spacing: 0.02em;
+  padding: 0.15em 0.6em; border-radius: 999px; border: 1.5px solid var(--work); }
+.more-link { font-family: var(--font-label); font-weight: 700; font-size: var(--s0); }
+.answer-text { font-size: var(--answer-size); margin: 0; }
+.cite { display: inline-grid; place-items: center; min-inline-size: 1.45em; block-size: 1.45em; padding-inline: 0.2em;
+  margin-inline-start: 0.2em; border-radius: var(--cite-radius); font-family: var(--font-label); font-size: 0.62em; font-weight: 700;
+  vertical-align: 0.45em; text-decoration: none; background: var(--work); color: var(--on-work); }
+.cite.account { background: transparent; color: var(--text); border: 1.5px solid var(--work); }
+.sources { padding: 0; margin: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--s-1); }
+.sources li { display: flex; gap: var(--s-2); align-items: baseline; }
+.sources .cite { flex: none; font-size: var(--s-2); vertical-align: 0; }
+.meta { --gap: var(--s-2) var(--s1); font-family: var(--font-label); font-size: var(--s-1); color: var(--muted); }
+.teaser p { font-size: var(--reading-size); line-height: var(--reading-leading); }
+footer { padding-block: var(--s3); font-family: var(--font-label); font-size: var(--s-1); color: var(--muted); }
+mark { color: inherit; }
+.nw { white-space: nowrap; }
+
+/* The loop */
+.node[data-kind="plan"] { --kind: var(--plan); --on-kind: var(--on-plan); }
+.node[data-kind="work"] { --kind: var(--work); --on-kind: var(--on-work); }
+.node[data-kind="check"] { --kind: var(--check); --on-kind: var(--on-check); }
+.node[data-kind="end"] { --kind: var(--end); --on-kind: var(--on-end); }
+.loop .box { fill: var(--node-fill); stroke: var(--line); stroke-width: var(--node-stroke); rx: var(--node-radius); }
+.loop .shadow { display: none; }
+.loop .tab { fill: var(--kind); }
+.loop .label { fill: var(--text); font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); }
+.loop .badge { display: none; }
+.loop .badge circle { fill: var(--kind); stroke: var(--surface); stroke-width: 2; }
+.loop .badge path { fill: none; stroke: var(--on-kind); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.loop .done .badge { display: inline; }
+.loop .done .box { stroke: var(--kind); stroke-width: calc(var(--node-stroke) + 1px); }
+.loop .current .box { fill: var(--kind); stroke: var(--current-stroke, var(--kind)); }
+.loop .current .label { fill: var(--on-kind); }
+.loop .current .tab { fill: var(--on-kind); opacity: 0.55; }
+.loop .optional .box { stroke-dasharray: 6 4; }
+.loop .edge { fill: none; stroke: var(--line-soft); stroke-width: var(--edge-width); stroke-linecap: round; stroke-linejoin: round;
+  marker-end: url(#arrow-neutral); }
+.loop .edge.taken { stroke: var(--edge-taken); marker-end: url(#arrow-taken); }
+.loop .edge.current { stroke: var(--current-edge); stroke-width: calc(var(--edge-width) + 1px); marker-end: url(#arrow-current); }
+#arrow-neutral path { fill: var(--line-soft); } #arrow-taken path { fill: var(--edge-taken); } #arrow-current path { fill: var(--current-edge); }
+.loop .chip rect { fill: var(--current-edge); }
+.loop .chip text { fill: var(--on-current-edge); font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; }
+
+/* This direction */
+mark { background: none; font-style: italic; }
+.panel { border-block-start: 3px solid var(--work); box-shadow: 0 1px 0 var(--line-soft); }
+.teaser { border-block-start: 1px solid var(--line-soft); padding-block-start: var(--s2); }
+.teaser h2 { font-size: var(--s3); font-weight: 500; }
+.answer-text { font-size: var(--s1); line-height: 1.5; max-inline-size: 46ch; }
+h1 { font-weight: 500; }
+@media (prefers-reduced-motion: no-preference) {
+  button, a { transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease; }
+}
+</style>
+</head>
+<body>
+<div class="study"><div class="center"><div class="cluster">
+  <p style="margin:0">Design study, not the site · <b class="nw">Direction 3 of 3</b></p>
+  <div class="cluster" style="--gap: var(--s-1)">
+    <a href="1-drawn-and-warm.html">1. Drawn and warm</a> · <a href="2-technical-and-precise.html">2. Technical and precise</a> · <a href="3-editorial-and-calm.html" aria-current=page>3. Editorial and calm</a>
+    <button type="button" id="theme">Dark mode</button>
+  </div>
+</div></div></div>
+
+<header class="site"><div class="center"><div class="cluster">
+  <a class="wordmark" href="#">DeployDesk</a>
+  <nav aria-label="Site"><div class="cluster">
+    <a href="#" aria-current="page">How it works</a><a href="#">Deep dives</a><a href="#">Corpus</a>
+    <a href="#">Fixtures</a><a href="#">Testing</a><a href="#">Live mode</a><a href="#">Code</a>
+  </div></nav>
+</div></div></header>
+
+<main class="center stack" style="--space: var(--s3)">
+  <section class="stack" style="--space: var(--s0)">
+    <p class="kicker">Billing support, step by step</p>
+    <h1>DeployDesk is an AI agentic loop that <mark>answers billing questions</mark> for a fictional company's support team, from the customer's account and the company's policies.</h1>
+  </section>
+
+  <section class="cluster" style="--gap: var(--s-1) var(--s1)" aria-label="Question">
+    <div class="mode" role="group" aria-label="Mode">
+      <button type="button" aria-pressed="true">Recorded</button><button type="button" aria-pressed="false">Live</button>
+    </div>
+    <p class="question" style="margin:0"><span class="label">Question</span>For customer cus_acme, which feature of their current plan provides service-level agreement tracking?</p>
+    <a class="more-link" href="#">Try another question</a>
+  </section>
+
+  <section class="with-sidebar" aria-label="The loop">
+    <figure class="not-sidebar figure stack loop-area" style="--space: var(--s0)">
+      <svg class="loop" viewBox="0 0 458 592" role="img" aria-labelledby="loop-title loop-desc"><title id="loop-title">How DeployDesk decides, step by step</title><desc id="loop-desc">Done: read the question, plan the next step, look up the account. Running: search the policies, which received the question and the account fact plan=Growth.</desc><defs><marker id="arrow-neutral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z"/></marker><marker id="arrow-taken" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z"/></marker><marker id="arrow-current" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z"/></marker></defs><path class="edge taken" data-edge="read-plan" d="M222,70 V98"/><path class="edge " data-edge="read-ticket" d="M286,42 H318"/><path class="edge taken" data-edge="plan-account" d="M158,134 H84 V182"/><path class="edge taken" data-edge="account-plan" d="M60,182 V118 H158"/><path class="edge current" data-edge="plan-search" d="M286,134 H370 V182"/><path class="edge " data-edge="search-plan" d="M394,182 V118 H286"/><path class="edge " data-edge="account-check" d="M72,238 V370 H158"/><path class="edge " data-edge="plan-draft" d="M222,154 V266"/><path class="edge " data-edge="draft-check" d="M222,322 V350"/><path class="edge " data-edge="check-review" d="M222,406 V434"/><path class="edge " data-edge="review-answer" d="M222,490 V518"/><path class="edge " data-edge="review-decline" d="M158,470 H104 V518"/><path class="edge " data-edge="check-decline" d="M158,386 H40 V518"/><path class="edge " data-edge="check-plan" d="M286,370 H302 V170 H246 V154"/><path class="edge " data-edge="check-handoff" d="M286,386 H318"/><g class="chip"><rect x="292" y="125" width="72" height="18" rx="9"/><text x="328" y="134.5" text-anchor="middle" dominant-baseline="central">plan=Growth</text></g><g class="node done" data-kind="check"><rect class="shadow" x="158" y="14" width="128" height="56"/><rect class="box" x="158" y="14" width="128" height="56"/><rect class="tab" x="172" y="21" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="222" y="36.5">Read the</tspan><tspan x="222" y="53.5">question</tspan></text><g class="badge"><circle cx="283" cy="17" r="9"/><path d="M279,17 L282,20 L287,14"/></g></g><g class="node " data-kind="end"><rect class="shadow" x="318" y="14" width="128" height="64"/><rect class="box" x="318" y="14" width="128" height="64"/><rect class="tab" x="332" y="21" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="382" y="32">Hand off, with a</tspan><tspan x="382" y="49">saved ticket</tspan><tspan x="382" y="66">request</tspan></text><g class="badge"><circle cx="443" cy="17" r="9"/><path d="M439,17 L442,20 L447,14"/></g></g><g class="node done" data-kind="plan"><rect class="shadow" x="158" y="98" width="128" height="56"/><rect class="box" x="158" y="98" width="128" height="56"/><rect class="tab" x="172" y="105" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="222" y="120.5">Plan the</tspan><tspan x="222" y="137.5">next step</tspan></text><g class="badge"><circle cx="283" cy="101" r="9"/><path d="M279,101 L282,104 L287,98"/></g></g><g class="node done" data-kind="work"><rect class="shadow" x="8" y="182" width="128" height="56"/><rect class="box" x="8" y="182" width="128" height="56"/><rect class="tab" x="22" y="189" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="72" y="204.5">Look up the</tspan><tspan x="72" y="221.5">account</tspan></text><g class="badge"><circle cx="133" cy="185" r="9"/><path d="M129,185 L132,188 L137,182"/></g></g><g class="node current" data-kind="work"><rect class="shadow" x="318" y="182" width="128" height="56"/><rect class="box" x="318" y="182" width="128" height="56"/><rect class="tab" x="332" y="189" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="382" y="204.5">Search the</tspan><tspan x="382" y="221.5">policies</tspan></text><g class="badge"><circle cx="443" cy="185" r="9"/><path d="M439,185 L442,188 L447,182"/></g></g><g class="node " data-kind="work"><rect class="shadow" x="158" y="266" width="128" height="56"/><rect class="box" x="158" y="266" width="128" height="56"/><rect class="tab" x="172" y="273" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="222" y="297">Write a draft</tspan></text><g class="badge"><circle cx="283" cy="269" r="9"/><path d="M279,269 L282,272 L287,266"/></g></g><g class="node " data-kind="check"><rect class="shadow" x="158" y="350" width="128" height="56"/><rect class="box" x="158" y="350" width="128" height="56"/><rect class="tab" x="172" y="357" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="222" y="372.5">Check the</tspan><tspan x="222" y="389.5">result</tspan></text><g class="badge"><circle cx="283" cy="353" r="9"/><path d="M279,353 L282,356 L287,350"/></g></g><g class="node " data-kind="end"><rect class="shadow" x="318" y="350" width="128" height="56"/><rect class="box" x="318" y="350" width="128" height="56"/><rect class="tab" x="332" y="357" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="382" y="381">Hand off</tspan></text><g class="badge"><circle cx="443" cy="353" r="9"/><path d="M439,353 L442,356 L447,350"/></g></g><g class="node  optional" data-kind="check"><rect class="shadow" x="158" y="434" width="128" height="56"/><rect class="box" x="158" y="434" width="128" height="56"/><rect class="tab" x="172" y="441" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="222" y="456.5">Review, if</tspan><tspan x="222" y="473.5">switched on</tspan></text><g class="badge"><circle cx="283" cy="437" r="9"/><path d="M279,437 L282,440 L287,434"/></g></g><g class="node " data-kind="end"><rect class="shadow" x="158" y="518" width="128" height="64"/><rect class="box" x="158" y="518" width="128" height="64"/><rect class="tab" x="172" y="525" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="222" y="536">Answer, or a</tspan><tspan x="222" y="553">handoff that</tspan><tspan x="222" y="570">the draft wrote</tspan></text><g class="badge"><circle cx="283" cy="521" r="9"/><path d="M279,521 L282,524 L287,518"/></g></g><g class="node " data-kind="end"><rect class="shadow" x="8" y="518" width="128" height="56"/><rect class="box" x="8" y="518" width="128" height="56"/><rect class="tab" x="22" y="525" width="100" height="3.5" rx="1.75"/><text class="label" text-anchor="middle" dominant-baseline="central"><tspan x="72" y="549">Decline</tspan></text><g class="badge"><circle cx="133" cy="521" r="9"/><path d="M129,521 L132,524 L137,518"/></g></g></svg>
+      <figcaption class="cluster legend">
+        <span><span class="swatch plan"></span>Plans</span>
+        <span><span class="swatch work"></span>Does the work</span>
+        <span><span class="swatch check"></span>Checks</span>
+        <span><span class="swatch end"></span>Ends</span>
+      </figcaption>
+      <div class="cluster controls">
+        <button type="button">◂ Back</button>
+        <div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="9" aria-valuenow="5" aria-label="Steps done"><span></span></div>
+        <span class="count">Step 5 of 9</span>
+        <button type="button" class="primary">Continue ▸</button>
+      </div>
+    </figure>
+
+    <aside class="sidebar panel box stack" aria-label="This step">
+      <p class="kicker"><span class="swatch work"></span>Does the work · step 5 of 9</p>
+      <h2>Search the policies</h2>
+      <p>DeployDesk searches the company's policies two ways, by meaning and by rare exact words, and merges the two rankings. The best chunks become the evidence for the draft.</p>
+      <dl class="facts">
+        <dt>Searched for</dt><dd>The question, and what the account look-up found: <code>plan=Growth</code></dd>
+        <dt>Chunks found</dt><dd>8</dd>
+      </dl>
+      <ol class="chunks"><li><span class="rank">1</span><div class="stack" style="--space: var(--s-3)"><p class="chunk-name"><b>Plans and pricing</b> <span class="id">chunk 1</span></p><p class="summary">DeployDesk's three self-service plans offer different features for varying team sizes, with monthly and annual renewal options…</p><span class="tag">Cited in the answer</span></div></li><li><span class="rank">2</span><div class="stack" style="--space: var(--s-3)"><p class="chunk-name"><b>Plans and pricing</b> <span class="id">chunk 0</span></p><p class="summary">DeployDesk offers three self-service plans — Starter, Growth, and Scale — priced per agent seat with monthly or annual billing options…</p><span class="tag">Cited in the answer</span></div></li><li><span class="rank">3</span><div class="stack" style="--space: var(--s-3)"><p class="chunk-name"><b>Concierge Support plan</b> <span class="id">chunk 0</span></p><p class="summary">Concierge Support is a managed-service add-on for migration partners that includes case-review ledgers, a staging replica…</p></div></li></ol>
+      <p class="summary">Not shown: 5 more chunks, from the Customer Escalation Note, Proration and Service credit redemption.</p>
+      <a class="more-link" href="#">How this step works →</a>
+    </aside>
+  </section>
+
+  <section class="stack answer" aria-label="The answer">
+    <p class="kicker">The answer</p>
+    <p class="answer-text">Acme Support (cus_acme) is on the Growth plan, which is active on monthly <span class="nw">billing.<a class="cite account" href="#src-a">A</a></span> The Growth plan provides service-level agreement (SLA) tracking. The plans documentation says Growth workspaces add operational reporting and service-level agreement <span class="nw">tracking,<a class="cite" href="#src-1">1</a></span> and that Growth adds service-level agreements, customer satisfaction surveys, and standard <span class="nw">reporting.<a class="cite" href="#src-2">2</a></span> The account is not on a signed order <span class="nw">form.<a class="cite account" href="#src-a">A</a></span></p>
+    <ol class="sources">
+      <li id="src-1"><span class="cite">1</span><span><b>Plans and pricing</b>, chunk 1: "Growth workspaces add operational reporting and service-level agreement tracking."</span></li>
+      <li id="src-2"><span class="cite">2</span><span><b>Plans and pricing</b>, chunk 0: "Growth adds service-level agreements, customer satisfaction surveys, and standard reporting."</span></li>
+      <li id="src-a"><span class="cite account">A</span><span><b>Account record, Acme Support</b>: plan Growth, active, billed monthly, no signed order form. As of 2026-07-31.</span></li>
+    </ol>
+    <p class="cluster meta"><span>Handed off: no</span><span>Look-ups: 2 of 3</span><span>Time: 2.4 s</span></p>
+  </section>
+
+  <section class="stack teaser" aria-label="A deep dive">
+    <p class="kicker">Deep dive · Search the policies</p>
+    <h2>Why DeployDesk searches twice</h2>
+    <p>DeployDesk doesn't search whole documents. It cuts each policy into short pieces called chunks, and each chunk starts with a one-line summary of what it covers.</p>
+    <p>Then it searches twice. One search looks for chunks that mean the same as the question, even when they use other words. The other looks for rare words that match exactly, such as a plan's name. Each search ranks the chunks, and DeployDesk merges the two rankings into one.</p>
+    <a class="more-link" href="#">Read the deep dive →</a>
+  </section>
+</main>
+
+<footer><div class="center stack" style="--space: var(--s-2)">
+  <p>Fonts: Source Serif 4 and Source Sans 3, under the SIL Open Font License 1.1, served from the site itself.</p>
+  <p>The question, its answer and the chunks are from reference run 1, replayed. The other pages are placeholders.</p>
+</div></footer>
+
+<script>
+  // why: the person compares both modes; the choice is kept only as a convenience.
+  const root = document.documentElement, button = document.getElementById("theme");
+  const dark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  try { const saved = localStorage.getItem("direction-theme"); if (saved) root.dataset.theme = saved; } catch (e) {}
+  const label = () => { button.textContent = dark() ? "Light mode" : "Dark mode"; };
+  button.addEventListener("click", () => {
+    root.dataset.theme = dark() ? "light" : "dark";
+    try { localStorage.setItem("direction-theme", root.dataset.theme); } catch (e) {}
+    label();
+  });
+  label();
+</script>
+</body>
+</html>

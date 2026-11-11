@@ -233,7 +233,65 @@ Rules for every deep dive:
   measured.
 - Stories of failures or tradeoffs from building DeployDesk.
 
+## The visual direction
+
+The person chose **Drawn and warm** on 2026-11-11, from three directions. Each direction is one page
+in `dev/demo-design/directions/`, showing the same question, answer and steps.
+
+Why the person chose it:
+
+- it stands out from the other two, and catches the eye;
+- the running step moves, and an animated arrow leads to it, so a visitor sees at once where the
+  question is.
+
+With reduced motion on, nothing moves. The running step is still the only filled box, and the arrow
+into it is the only coloured one, so a visitor still sees where the question is.
+
+What the other two directions did better:
+
+- **Technical and precise:** a fixed-width font for data, such as chunk ids and `plan=Growth`, which
+  sets the data apart from the prose; and a frame that groups the loop with its controls.
+- **Editorial and calm:** the long text reads best, in a serif at 19 px with generous line spacing;
+  and a coloured rule ties the step panel to its step's colour.
+
+### Ideas taken from other sites
+
+The page takes two ideas from the research, and nothing else:
+
+- a drawn look, from [The Evolution of Trust](https://ncase.me/trust/) by Nicky Case;
+- one bright colour that marks key words, from TypeSafe's
+  [Don't Call It A Decision Model](https://typesafe.ai/blog/dont-call-it-a-decision-model).
+
+Claude Code wrote the page's code, and its words come from DeployDesk itself. On 2026-11-11
+Claude Code compared the page with both sites. It shares no code, image, text, font or colours with
+either of them:
+
+- TypeSafe's page uses a grey-green background, the Die Grotesk typeface, a black chip drawn in 3D,
+  and blocks of magenta behind key words;
+- The Evolution of Trust uses a white page, the FuturaHandwritten typeface, and drawn characters;
+- this page uses warm paper, Fraunces and Atkinson Hyperlegible Next, four step colours, and a
+  yellow band under key words.
+
+The loop it draws is DeployDesk's own. The README's diagram of its steps was first committed on
+2026-10-08, before the research looked at either site.
+
+### Telling the step colours apart
+
+How the tests check that colour-blind readers can tell the four step colours apart, and the pass
+mark, as the person agreed on 2026-11-11:
+
+- each step colour is simulated for the three common kinds of colour blindness, at full strength,
+  with the model of Machado, Oliveira and Fernandes (2009);
+- the distance between two colours is measured in OKLab, a colour space where equal distances look
+  about equally different;
+- every pair of step colours stays at least 0.12 apart, in normal vision and in each simulation, in
+  light and dark mode.
+
+Why 0.12: the first colours tried had pairs as close as 0.02 to 0.05 in simulation, such as an
+orange and a green under red–green colour blindness. Colour-blind readers are known to confuse such
+pairs. A pass mark of 0.12 leaves more than twice that distance, and all three directions reached it
+in both modes while keeping their hues.
+
 ## Recorded here later
 
-- The chosen visual direction, why it was chosen, and what the others did better.
 - The chosen prototype, the home page's download-size limit, and the frame-rate bar.

@@ -156,7 +156,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
   4. If it uses 3D, does the 3D help a reader understand?
   5. Does it work on a phone?
   6. Does it work with reduced motion, and with the keyboard alone?
-- **[agree before T3]** Number of visual directions: 3, cut to 2 if the research points one way clearly.
+- **[agreed 2026-11-11]** Number of visual directions: 3, cut to 2 if the research points one way clearly. The person chose 3: drawn and warm, technical and precise, and editorial and calm.
 - **[agree before T6]** Widths for the layout check: 320, 768 and 1440 pixels.
 - **[agree before T7]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
 - **[agree before T10]** The Worker's name, which sets the preview's `workers.dev` address.
@@ -235,7 +235,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] committed — `d9ab85b`, "T2 — The brief: deep dives on their own pages, a step panel beside the loop, a deep dive into the prompt loop, and Codex's wording review"
 
 - [ ] **T3 — Visual directions and the design system**
-  - Tool: you and Claude (claude.ai) for the directions · Codex builds the tokens file and its test; Claude Code reviews.
+  - Tool: you and Claude Code, in this repository, for the directions, as you chose on 2026-11-11 · Codex builds the tokens file and its test; Claude Code reviews.
   - Why: decision 7.
   - Locked:
     - 2–3 directions, each one static page in `dev/demo-design/directions/`, filled with DeployDesk's own content: one question, its answer, and the loop's steps.
@@ -250,7 +250,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - `tests/test_demo_design.py::test_token_colour_pairs_meet_contrast` checks every listed pair, in both modes, against decision 7's ratios.
     - The same test file checks that the step colours stay distinct for colour-blind readers. T3 chooses the method and the pass mark, and the brief records why.
   - Done when (each asserted):
-    - [ ] your choice and its reasons recorded in the brief
+    - [x] your choice and its reasons recorded in the brief — Drawn and warm, chosen on 2026-11-11, in the brief's "The visual direction"
     - [ ] the contrast test fails on a planted pair below 4.5:1, then passes
     - [ ] the colour-blindness check fails on two planted step colours that look alike, then passes
     - [ ] committed
