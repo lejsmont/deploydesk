@@ -234,7 +234,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] you approve, and the date is recorded in the brief — approved on 2026-11-11, recorded in the brief's status
     - [x] committed — `d9ab85b`, "T2 — The brief: deep dives on their own pages, a step panel beside the loop, a deep dive into the prompt loop, and Codex's wording review"
 
-- [ ] **T3 — Visual directions and the design system**
+- [x] **T3 — Visual directions and the design system**
   - Tool: you and Claude Code, in this repository, for the directions, as you chose on 2026-11-11 · Codex builds the tokens file and its test; Claude Code reviews.
   - Why: decision 7.
   - Locked:
@@ -253,7 +253,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] your choice and its reasons recorded in the brief — Drawn and warm, chosen on 2026-11-11, in the brief's "The visual direction"
     - [x] the contrast test fails on a planted pair below 4.5:1, then passes — `pytest tests/test_demo_design.py::test_token_colour_pairs_meet_contrast` with `--muted: #A39789` planted in tokens.css failed on "light: --muted on --bg: 2.657:1 < 4.5:1", and passed with the file restored (2026-11-11)
     - [x] the colour-blindness check fails on two planted step colours that look alike, then passes — `pytest tests/test_demo_design.py::test_step_colours_stay_apart_for_colour_blind_readers` with `--check: #D08000` and `--end: #00A000` planted passed in normal vision but failed under protanopia (0.029) and deuteranopia (0.071), and passed with the file restored (2026-11-11)
-    - [ ] committed
+    - [x] committed — `617408b`, "T3 — Three visual directions; the person chose Drawn and warm; fonts in one shared folder; colour-blindness check and ideas from other sites recorded"; `6201ded`, "T3 — The tokens file for Drawn and warm, its contrast and colour-blindness tests, each seen failing on planted colours"
 
 ### The loop
 
