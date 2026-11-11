@@ -1,13 +1,16 @@
-"""Check the demo site's design files against the code they describe.
+"""Check the demo site's design files against the code they describe and the rules their tasks set.
 
 The design lives in `dev/demo-design/`. Later tasks plan the site from these files, so each
-test here fails when a fact a design file names no longer holds in the code.
+test here fails when a fact a design file names no longer holds in the code, or when a file
+breaks a rule its task in the milestone guide sets.
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
 import types
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Union, get_args, get_origin
 
@@ -24,6 +27,22 @@ FIELD_PATH = re.compile(r"`([A-Z][A-Za-z]*[a-z][A-Za-z]*(?:\.[a-z_]+(?:\[\])?)+)
 # why: The inventory exists to compare these three records; finding none of their fields means
 # the pattern stopped matching, not that every field is fine.
 COMPARED_MODELS = ("AnswerTrace", "SavedAnswer", "CaseResult")
+
+RESEARCH = PROJECT_ROOT / "dev/demo-design/research.md"
+SCREENSHOTS = "dev/demo-design/research/screenshots"
+# why: Decision 2 in the milestone guide names the three kinds of site the research must cover.
+RESEARCH_KINDS = ("explorable explanation", "product site", "AI explanation")
+SCORE_COLUMNS = ("Motion explains", "Text reads", "Next step", "3D helps", "Phone",
+                 "Reduced motion and keyboard")
+# why: The rubric asks question 4 only of a site that uses 3D, so only that column may read n/a.
+THREE_D_COLUMN = "3D helps"
+# why: The milestone guide's research task asks for 10 to 15 sites, at least 2 of each kind;
+# change it there first.
+SITE_COUNTS = range(10, 16)
+SITES_PER_KIND = 2
+SCORE_HEADER = "| Site | Kind | Seen | " + " | ".join(SCORE_COLUMNS) + " |"
+SITE_LINK = re.compile(r"\[[^\]]+\]\(https://[^)\s]+\)")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _schema_model(name: str) -> type[BaseModel] | None:
@@ -160,3 +179,163 @@ def test_field_check_follows_lists_dicts_and_optional_fields(path: str) -> None:
     """
 
     assert _missing_field(path) is None
+
+
+def _score_rows(text: str) -> list[list[str]] | None:
+    """Return the cells of each row in the research note's score table, or None without one."""
+
+    lines = text.splitlines()
+    if SCORE_HEADER not in lines:
+        return None
+    rows = []
+    # why: The header is followed by the `| --- |` line, so the rows start two lines below it.
+    for line in lines[lines.index(SCORE_HEADER) + 2:]:
+        if not line.startswith("|"):
+            break
+        rows.append([cell.strip() for cell in line.strip().strip("|").split("|")])
+    return rows
+
+
+def _research_problems(text: str) -> list[str]:
+    """Return each way the research note's score table breaks the research task's rules; empty when none do.
+
+    Args:
+        text: The research note, or a planted table in the same form.
+
+    Returns:
+        One line per problem, naming the site and the cell, or the count that is wrong.
+    """
+
+    rows = _score_rows(text)
+    if rows is None:
+        return [f"research.md has no score table with the header {SCORE_HEADER}"]
+    problems = []
+    for row in rows:
+        if len(row) != 3 + len(SCORE_COLUMNS):
+            problems.append(f"{row[0]}: {len(row)} cells, not {3 + len(SCORE_COLUMNS)}")
+            continue
+        site, kind, seen, *scores = row
+        if not SITE_LINK.fullmatch(site):
+            problems.append(f"{site}: no link to the site over https")
+        if kind not in RESEARCH_KINDS:
+            problems.append(f"{site}: kind {kind!r} is none of {RESEARCH_KINDS}")
+        if not DATE.fullmatch(seen):
+            problems.append(f"{site}: date seen {seen!r} isn't YYYY-MM-DD")
+        for column, score in zip(SCORE_COLUMNS, scores, strict=True):
+            allowed = {"1", "2", "3", "n/a"} if column == THREE_D_COLUMN else {"1", "2", "3"}
+            if score not in allowed:
+                problems.append(f"{site}: {column} is {score!r}, not one of {sorted(allowed)}")
+    if len(rows) not in SITE_COUNTS:
+        problems.append(f"sites: {len(rows)}, where the research task asks for {SITE_COUNTS[0]} to {SITE_COUNTS[-1]}")
+    for kind in RESEARCH_KINDS:
+        count = sum(1 for row in rows if len(row) > 1 and row[1] == kind)
+        if count < SITES_PER_KIND:
+            problems.append(f"{kind}: {count} sites, where the research task asks for at least {SITES_PER_KIND}")
+    return problems
+
+
+def test_research_scores_every_site_on_the_rubric() -> None:
+    """The research note scores 10 to 15 linked sites, at least 2 of each kind, on every question."""
+
+    problems = _research_problems(RESEARCH.read_text(encoding="utf-8"))
+    assert not problems, "The research note's score table breaks the research task's rules:\n" + "\n".join(problems)
+
+
+def _planted_table(rows: list[list[str]]) -> str:
+    """Return a score table in the research note's form, holding the given rows."""
+
+    lines = [SCORE_HEADER, "| " + " | ".join("---" for _ in range(3 + len(SCORE_COLUMNS))) + " |"]
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return "\n".join(lines) + "\n"
+
+
+def _valid_rows() -> list[list[str]]:
+    """Return 12 rows that pass every rule: 4 sites of each kind, one with no 3D."""
+
+    rows = []
+    for number in range(12):
+        kind = RESEARCH_KINDS[number % len(RESEARCH_KINDS)]
+        three_d = "n/a" if number == 0 else "2"
+        rows.append([f"[Site {number}](https://example.org/{number})", kind, "2026-11-11",
+                     "3", "2", "1", three_d, "3", "2"])
+    return rows
+
+
+def _set_cell(row: int, column: int, value: str) -> Callable[[list[list[str]]], None]:
+    """Return a change that puts one value in one cell of the planted rows."""
+
+    def change(rows: list[list[str]]) -> None:
+        rows[row][column] = value
+
+    return change
+
+
+def _keep_rows(count: int) -> Callable[[list[list[str]]], None]:
+    """Return a change that keeps only the first rows of the planted table."""
+
+    def change(rows: list[list[str]]) -> None:
+        del rows[count:]
+
+    return change
+
+
+def _one_product_site(rows: list[list[str]]) -> None:
+    """Change every product site but one into an explorable explanation."""
+
+    product_rows = [row for row in rows if row[1] == "product site"]
+    for row in product_rows[1:]:
+        row[1] = "explorable explanation"
+
+
+def test_research_check_accepts_the_planted_valid_table() -> None:
+    """The planted rows pass, so each failure below comes from its one change."""
+
+    assert _research_problems(_planted_table(_valid_rows())) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (_set_cell(1, 3, "4"), "Motion explains is '4'"),
+        (_set_cell(1, 4, "n/a"), "Text reads is 'n/a'"),
+        (_set_cell(1, 0, "Site 1"), "Site 1: no link to the site over https"),
+        (_set_cell(1, 1, "blog"), "kind 'blog' is none of"),
+        (_set_cell(1, 2, "11 Nov"), "date seen '11 Nov' isn't YYYY-MM-DD"),
+        (_keep_rows(9), "sites: 9, where the research task asks for 10 to 15"),
+        (_one_product_site, "product site: 1 sites, where the research task asks for at least 2"),
+    ],
+)
+def test_research_check_names_each_broken_rule(
+    change: Callable[[list[list[str]]], None], reason: str
+) -> None:
+    """Reject a score out of range, n/a outside the 3D column, a missing link, kind or date, and wrong counts.
+
+    Args:
+        change: One planted error, applied to rows that otherwise pass.
+        reason: The part of the report that names it.
+    """
+
+    rows = _valid_rows()
+    change(rows)
+    problems = _research_problems(_planted_table(rows))
+    assert any(reason in problem for problem in problems), problems
+
+
+def test_research_check_needs_the_score_table() -> None:
+    """Report a note whose table header changed, instead of passing with no rows read."""
+
+    problems = _research_problems(_planted_table(_valid_rows()).replace("| Kind |", "| Type |"))
+    assert problems == [f"research.md has no score table with the header {SCORE_HEADER}"]
+
+
+def test_research_screenshots_stay_out_of_git() -> None:
+    """Other sites' screenshots are ignored by Git, and none is tracked, because they aren't ours."""
+
+    planted = f"{SCREENSHOTS}/example.png"
+    ignored = subprocess.run(["git", "check-ignore", "-q", planted], cwd=PROJECT_ROOT, check=False)
+    assert ignored.returncode == 0, f"Git doesn't ignore {planted}"
+    tracked = subprocess.run(
+        ["git", "ls-files", "--", SCREENSHOTS], cwd=PROJECT_ROOT, check=True,
+        capture_output=True, text=True,
+    ).stdout.split()
+    assert not tracked, f"screenshots of other sites are tracked: {tracked}"

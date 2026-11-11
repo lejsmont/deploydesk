@@ -145,18 +145,19 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 12. **No paid model call, except the reader test.** The prototypes and the shortlist read reference run 1's saved answers, which already exist on the person's machine. The sample deep dive's reader test is the only paid call, and the person runs it.
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
-- **[agree]** The research rubric: six questions, each scored 1 to 3. Proposed:
+On 2026-11-11 the person agreed the rubric, and chose to decide each other item before the task that needs it.
+- **[agreed 2026-11-11]** The research rubric: six questions, each scored 1 to 3:
   1. Does the motion explain something?
   2. Is the text easy to read?
   3. Is it obvious where to go next?
   4. If it uses 3D, does the 3D help a reader understand?
   5. Does it work on a phone?
   6. Does it work with reduced motion, and with the keyboard alone?
-- **[agree]** Number of visual directions: 3, cut to 2 if the research points one way clearly.
-- **[agree]** Widths for the layout check: 320, 768 and 1440 pixels.
-- **[agree]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
-- **[agree]** The Worker's name, which sets the preview's `workers.dev` address.
-- **[agree]** The storyboard's file format: TOML, which Python's standard library reads.
+- **[agree before T3]** Number of visual directions: 3, cut to 2 if the research points one way clearly.
+- **[agree before T6]** Widths for the layout check: 320, 768 and 1440 pixels.
+- **[agree before T7]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
+- **[agree before T10]** The Worker's name, which sets the preview's `workers.dev` address.
+- **[agree before T4]** The storyboard's file format: TOML, which Python's standard library reads.
 - **[set in T7]** The download-size limit for the home page, chosen from the prototypes' measurements.
 
 > Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, the README's "How DeployDesk decides what to do", and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** **T1 before T2**, because the brief draws on the research. **T2 before T3, T4 and T6.** **T4 before T5.** **T3, T5, T6 and T9 before T7**, because the prototypes use the tokens, the event draft, the primitives and a shortlisted question. **T8 after T2.** **T10 before T11**, because the ADR's worked example is the upload that T10 builds. **T12 last.** A task that adds a command adds its `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md` requires.
@@ -204,7 +205,8 @@ The storyboard test, the step-event draft and the prototypes are where that is c
     - `.gitignore` gains `dev/demo-design/research/screenshots/`.
   - Done when (each asserted):
     - [ ] 10–15 sites, each with all six scores
-    - [ ] `git check-ignore` names the screenshots folder, and no image of another site is tracked
+    - [x] `git check-ignore` names the screenshots folder, and no image of another site is tracked
+      - Evidence: `tests/test_demo_design.py::test_research_screenshots_stay_out_of_git` passes. With the folder's line removed from `.gitignore`, it failed: `Git doesn't ignore dev/demo-design/research/screenshots/example.png`.
     - [ ] committed
 
 - [ ] **T2 — The brief**

@@ -22,6 +22,8 @@ dev/skills/mermaid-c4/.chrome/
 .before/
 .after/
 .c4-renders/
+# why: Other sites' screenshots belong to their owners; the research note links and describes them instead.
+dev/demo-design/research/screenshots/
 
 # why: Waiting prompt-history writers must keep using the same lock file.
 prompt_loop/data/*.jsonl.lock
