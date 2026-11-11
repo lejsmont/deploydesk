@@ -196,8 +196,8 @@ rebuilt (`LEARNINGS.md`, 2026-11-06).
 
 ## 4. The diagrams' colour roles, and what `palette.mjs` checks
 
-The site keeps the diagrams' step colours, and its colour check reuses `palette.mjs`'s maths
-(decision 7). So this section lists those colours and what that file already checks.
+The diagrams' colours are the only colour rules in the repository today. This section lists them
+and their checks as facts. It doesn't assume the site uses these colours, or this file.
 
 The README's diagram and the steps diagram in `docs/ARCHITECTURE.md` give the loop's steps four
 colour roles. Each fill is one of the diagram palette's fills in
@@ -253,16 +253,15 @@ node -e 'import("./dev/skills/mermaid-c4/tools/palette.mjs").then(p => {
 - It checks white text on box fills, against GitHub's two page colours. It doesn't check page
   text on a page background, in light and dark mode.
 - It has no 3:1 pass mark for large text, or for the parts of a control.
-- The ending fill is 2.93:1 on the dark page. That is below 3:1, so on a dark page it can't be
-  the only thing that marks a control. In the diagrams, its light border marks the box.
-- Its maths is JavaScript. Its functions `contrast`, `simulateCvd`, `colourDistance` and
-  `worstCvdSeparation` are exported, so a Python test can reuse them only by running Node.
-  `make diagrams` already needs Node.
+- The ending fill is 2.93:1 on the dark page, below WCAG's 3:1 for the parts of a control. In
+  the diagrams, its light border marks the box.
+- Its maths is JavaScript, in the exported functions `contrast`, `simulateCvd`, `colourDistance`
+  and `worstCvdSeparation`. A Python test could call them only by running Node.
 
 ## 5. The prompt loop's review pages: `prompt_loop/review.css`
 
 The prompt loop already has styled review pages. This section lists what their stylesheet does,
-and what the site could reuse.
+as facts. The site's design doesn't start from it.
 
 The prompt loop's three review pages share one 14-line stylesheet, `prompt_loop/review.css`.
 `review_server.py` links it into each page. A person checks failures on page 1, prompt edits on
@@ -291,24 +290,9 @@ page 2, and a retest's result on page 3 (`result.py`).
 | `fieldset` border on white | 4.64:1 |
 | card border on white | 1.79:1 |
 
-**Worth keeping**, as ideas rewritten with the design tokens:
-
-- wrapping long model output instead of scrolling sideways;
-- a whole line as the click target for each choice;
-- space kept for a status message. The page's HTML in `review.py` gives it `role="status"`, so a
-  screen reader announces it;
-- the readable body size and line height.
-
-**Not worth keeping:**
-
-- sizes in pixels, instead of a modular scale;
-- a 960px column. *Every Layout* limits the length of a line instead, with a measure
-  (`--measure`) set in characters;
-- the 640px media query: decision 8 allows no width-based media query;
-- one light theme only, with no dark mode;
-- colours written into each rule, instead of tokens;
-- the card border at 1.79:1. It is fine for decoration, but too faint to mark a control, where WCAG
-  asks for 3:1.
+**Whether any of it is worth keeping:** nothing from it is assumed for the site. On 2026-11-09 the
+person ruled that the demo site takes nothing from the repository by default. The site's design
+starts from its own research and brief.
 
 The offline review sheet, `src/deploydesk/offline/review_sheet.html`, has its own styles. This
 inventory didn't read them.
@@ -383,33 +367,49 @@ A look-up has 6 possible outcomes, `ToolOutcome` in `schema.py`. Fixture files e
 | `unavailable` | a fixture file that is missing or unreadable |
 | `timeout` | a look-up that raises a timeout; no fixture file causes one |
 
-## 7. The Zenbox hosting
+## 7. The hosting: Cloudflare Workers
 
-The site's pages will be static files on the person's Zenbox hosting (decision 11). The facts
-below come from Zenbox's public pages, in Polish, seen on 2026-11-08 and summarised in our own
-words. Nobody has checked them in this account's hosting panel yet.
+The site's pages will be static files on Cloudflare Workers' free plan (decision 11). The person
+chose Cloudflare over their Zenbox hosting on 2026-11-10. The Zenbox facts this section listed
+before, seen 2026-11-08, are in commit `c7c58bc`.
 
-| Fact | What Zenbox's public pages say | Source |
+The facts below come from Cloudflare's own pages, read on 2026-11-10 and summarised in our own
+words. Nobody has checked them in the person's Cloudflare account yet.
+
+| Fact | What Cloudflare's pages say | Source |
 | --- | --- | --- |
-| SSH, or only SFTP | SSH access is listed in every hosting plan. SFTP and `rsync` aren't mentioned | [Hosting plans](https://zenbox.pl/hosting-stron-www/) |
-| File transfer | FTP, over TLS where available, on port 21, or 22 for connections from abroad | [FileZilla guide](https://zenbox.pl/pomoc/artykul/konfiguracja-polaczenia-ftp-w-programie-filezilla/) |
-| Time limit for a process | 300 seconds for PHP, SSH and cron on Hosting Firma 10k; 600 on eBiznes 25k; 900 on Profesjonalny | [Hosting plans](https://zenbox.pl/hosting-stron-www/) |
-| Web server | LiteSpeed, with HTTP/2 | [Hosting plans](https://zenbox.pl/hosting-stron-www/) |
-| `.htaccess` | Supported. The help page on HTTPS gives rewrite rules for `.htaccess` in the domain's `public_html` folder | [HTTPS redirect](https://zenbox.pl/pomoc/artykul/jak-moge-wymusic-przekierowanie-z-http-na-https/) |
-| HTTP to HTTPS | Not automatic. That same help page gives the `.htaccess` rule that redirects | [HTTPS redirect](https://zenbox.pl/pomoc/artykul/jak-moge-wymusic-przekierowanie-z-http-na-https/) |
-| Let's Encrypt | Free in every hosting plan, for domains and subdomains, including wildcard certificates. The domain must point at the hosting with A records | [Let's Encrypt guide](https://zenbox.pl/pomoc/artykul/jak-moge-wlaczyc-certyfikat-lets-encrypt-dla-mojej-domeny/) |
-| Subdomains | Unlimited, in every plan | [Hosting plans](https://zenbox.pl/hosting-stron-www/) |
-| Folder layout | Over FTP, a domain's files sit in `Domains/<domain>/public_html` | [HTTPS redirect](https://zenbox.pl/pomoc/artykul/jak-moge-wymusic-przekierowanie-z-http-na-https/) |
+| What serves the files | Workers static assets: the files are uploaded with the Worker, cached, and served from locations near each visitor | [Static assets](https://developers.cloudflare.com/workers/static-assets/) |
+| Cost | Requests for static files are free and unlimited. Requests that run Worker code count against the free plan's 100,000 a day. The site has no Worker code | [Billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), [Limits](https://developers.cloudflare.com/workers/platform/limits/) |
+| File limits | At most 20,000 files in each deployed version on the free plan, and 25 MiB for one file | [Limits](https://developers.cloudflare.com/workers/platform/limits/) |
+| Uptime | The Business plan and those above it promise uptime, with credits when it fails. The free plan promises none | [Plans FAQ](https://www.cloudflare.com/plans/faq/) |
+| Headers | A `_headers` file in the folder sets headers by address pattern: at most 100 rules, and at most 2,000 characters a line. It doesn't apply to responses from Worker code | [Headers](https://developers.cloudflare.com/workers/static-assets/headers/) |
+| Caching | With no `_headers` rule, a file is sent with `Cache-Control: public, max-age=0, must-revalidate`: the browser keeps it, but asks again before each use | [Headers](https://developers.cloudflare.com/workers/static-assets/headers/) |
+| Search engines | The docs show a `_headers` rule that sends `X-Robots-Tag: noindex` on `workers.dev` addresses. They don't say this header is sent without the rule | [Headers](https://developers.cloudflare.com/workers/static-assets/headers/) |
+| Compression | Cloudflare compresses HTML, CSS, JavaScript, JSON, SVG and some font types itself. On the free plan it uses Zstandard by default, if the browser accepts it | [Compression](https://developers.cloudflare.com/speed/optimization/content/compression/) |
+| The login in front | Cloudflare Access, set on the Worker's Access tab, checks every request before the Worker runs, static files included. It covers every address the Worker has, `workers.dev` included | [Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) |
+| Who gets in | A visitor types an email address that the Access policy lists, and gets a one-time code by email. The code expires after 10 minutes. No other account is needed | [One-time PIN](https://developers.cloudflare.com/cloudflare-one/identity/one-time-pin/) |
+| What Access costs | Zero Trust's free plan, which includes Access: $0, for at most 50 users | [Zero Trust pricing](https://www.cloudflare.com/plans/sase-zero-trust.md) |
+| How users are counted | A person takes a seat at their first login, however often they log in afterwards. Removing them frees the seat. When every seat is taken, more people are blocked from logging in. The page doesn't say whether the free plan differs | [Seats](https://developers.cloudflare.com/cloudflare-one/team-and-resources/users/seat-management/) |
+| A script past the login | An Access service token: the script sends `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The policy that lets it in must use the Service Auth action | [Service tokens](https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/) |
+| The upload | `wrangler deploy` uploads the folder that the Worker's config file names in `assets.directory`. `--dry-run` builds without deploying. Deploying a folder with no config file works only when someone answers Wrangler's questions | [Wrangler commands](https://developers.cloudflare.com/workers/wrangler/commands/workers/), [Assets config](https://developers.cloudflare.com/workers/static-assets/binding/) |
+| The upload's login | Wrangler reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The "Edit Cloudflare Workers" token template can be limited to one account. It can also write KV and R2 storage, which the upload doesn't need | [Wrangler's variables](https://developers.cloudflare.com/workers/wrangler/system-environment-variables/), [Token templates](https://developers.cloudflare.com/fundamentals/api/reference/template/) |
+| Domains for a Worker | Every account has a `workers.dev` address. A Worker can use another domain only when that domain is a zone in the Cloudflare account. A name that another DNS provider points at the Worker can't be used | [Workers domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) |
+| Domains for Pages | Cloudflare Pages, the other product for static sites, can use a subdomain that another DNS provider points at it. A domain without a subdomain must be a zone in the Cloudflare account | [Pages domains](https://developers.cloudflare.com/pages/configuration/custom-domains/) |
+| Buying a domain from Cloudflare | Cloudflare's registrar sells domains at the registry's price, with no markup. Every domain it registers uses Cloudflare's nameservers | [Registrar FAQ](https://developers.cloudflare.com/registrar/faq/) |
 
-**To check in the hosting panel.** The person checks these and writes the date beside each:
+**To check in the Cloudflare account.** The person checks these and writes the date beside each.
+No row records the account id, an address, a token or an email address: those go in `.env` or
+stay in the account.
 
-| Check | Result | Date |
-| --- | --- | --- |
-| Which plan this account has | not checked yet | |
-| SSH logs in for this account, and `rsync --version` runs on the server; if not, whether SFTP works | not checked yet | |
-| A preview subdomain can be made, and gets a Let's Encrypt certificate | not checked yet | |
-| The panel can put a password on a folder, and a password file can sit outside `public_html` | not checked yet | |
-| `.htaccess` accepts a `Header set X-Robots-Tag` line, caching headers, compression and `AddType` | not checked yet | |
+| Check | How | Result | Date |
+| --- | --- | --- | --- |
+| An account on the free plan | Sign up at `dash.cloudflare.com`, or log in | Signed up. The Workers page shows the free plan's 100,000 requests a day | 2026-11-11 |
+| The account's `workers.dev` subdomain is chosen | Workers & Pages, then the account's subdomain setting | Set, and shown under Account details on the Workers page | 2026-11-11 |
+| Zero Trust's free plan is switched on, and whether it asked for a payment card | The Workers page's Cloudflare Access box says to set up Zero Trust first. Its Set up Zero Trust button asks for a team name and a plan: choose Free | Switched on. It asked for a payment card, for charges above the free plan's limits | 2026-11-11 |
+| Whether a domain is bought, and who manages its DNS | Which nameservers the domain uses, in the domain registrar's panel | No domain bought yet. It is chosen when the site goes public | 2026-11-11 |
+
+Whether `_headers` sends each header, and which compression arrives, needs a live page. So the
+hosting check reads them with `curl -I` instead.
 
 ## 8. What this changes for the later tasks
 
@@ -437,13 +437,19 @@ each one, and this inventory changes no locked task.
 
   It finds four more: the order of look-ups and searches as one list, the two search rankings
   before merging, a draft the check rejected, and whether answer review was switched on.
-- **T3, the design tokens.** `palette.mjs` checks box colours on GitHub's page colours, not page
-  text on page backgrounds. It has no 3:1 pass mark, and the ending green is 2.93:1 on the dark
-  page (section 4). A pytest test can reuse its maths only by running Node.
-- **T6, the wireframes.** `review.css` has one width-based media query, the 640px one for
-  `.text-columns`. *Every Layout*'s Switcher primitive does the same job without one. It puts
-  boxes side by side, and stacks them when the space is too narrow.
+- **T3, the design tokens.** The person ruled that T3 chooses the step colours (2026-11-09), and
+  how colour blindness is checked, with its pass mark (2026-11-10). Decision 7 now says both.
+  Section 4 lists what `palette.mjs` checks, as facts only.
 - **T8, the sample deep dive.** No saved answer holds the two rankings that the search merges.
   A worked example that shows both must compute them again.
-- **T10, the hosting check.** SSH is listed in every plan, but `rsync` isn't mentioned. Where a
-  password file can live outside `public_html` is still to check (section 7).
+- **T10, the hosting check.** From section 7:
+  - Behind Access, `curl -I` is sent to the login page, so it can't read the page's own headers.
+    The check needs an Access service token and a policy that uses the Service Auth action.
+  - `wrangler deploy` needs a config file that names the folder. Without one, it asks questions,
+    which a `make` command can't answer.
+  - The "Edit Cloudflare Workers" token template can write more than the upload needs. A token
+    with fewer permissions would do.
+- **T11, the ADR.** If the public site later uses a subdomain of the person's own domain, a
+  Worker needs that domain's DNS on Cloudflare. Cloudflare Pages doesn't (section 7). No domain
+  is bought yet. One bought from Cloudflare's registrar uses Cloudflare's nameservers from the
+  start, so a Worker can use it. The ADR says which way, and why.

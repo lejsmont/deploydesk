@@ -60,7 +60,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 - **Two or three prototypes** each play the same saved answer through every step it took, each drawing and animating the loop a different way. Each one's download size, frame rate, reduced-motion version and keyboard use are recorded. The person chooses one.
 - **One sample deep dive, "Search the policies",** follows the template, names no code, and passes a reader test written for a reader who doesn't write code.
 - **The question shortlist** names 5 recorded and 10 live questions, with the paths each one took, read from reference run 1's saved answers by a free script.
-- **The hosting check passes.** A test page loads from the Zenbox preview subdomain over HTTPS, behind a password, with the agreed headers. One command, which the person runs, uploaded it.
+- **The hosting check passes.** A test page loads from the preview's `workers.dev` address over HTTPS, behind Cloudflare Access, with the agreed headers. One command, which the person runs, uploaded it.
 - **ADR-0052** records the front-end tools and where the site runs.
 - `make check` green locally and in CI on the tagged commit, and nothing under `src/` or `prompt_loop/` changed since `m9-ring7`.
 
@@ -106,8 +106,8 @@ The storyboard test, the step-event draft and the prototypes are where that is c
    - Colours, fonts, the modular scale (`--ratio` with `--s-5` … `--s5`) and the measure (`--measure`) are CSS custom properties on `:root`.
    - Every size and space in the wireframes and prototypes comes from them.
    - Contrast meets WCAG AA in light and dark mode: 4.5:1 for body text, and 3:1 for large text and for the parts of a control.
-   - Step colours keep the diagrams' roles: purple plans, blue does the work, amber checks, green ends. They stay distinct under the three kinds of colour blindness that `palette.mjs` simulates.
-   - The check reuses `palette.mjs`'s maths instead of keeping a second copy.
+   - T3 chooses the step colours, with the visual direction; nothing is carried over from the diagrams' colours. The person decided this on 2026-11-09.
+   - The step colours stay distinct for colour-blind readers. T3 chooses how that is checked, and the pass mark. The person decided this on 2026-11-10.
    - Fonts carry an open licence and are served from the site itself, not from a font service.
 
 8. **Wireframes are plain HTML and CSS, built from the layout primitives.**
@@ -133,11 +133,14 @@ The storyboard test, the step-event draft and the prototypes are where that is c
     - Before a page ships, a reviewer checks every statement against the code. That check is recorded under `dev/reviews/`, not on the page.
     - This ring writes one sample, to test the template before Ring 10 writes nine.
 
-11. **The site's pages are static files on the person's existing Zenbox hosting.**
-    - Zenbox is shared hosting for websites. It doesn't run a long-running Python service with a search model.
-    - So live mode's gateway and DeployDesk stay on Cloud Run, and the page calls the gateway directly.
-    - Until the site goes public, it sits on a preview subdomain behind a password, and asks search engines not to index it.
-    - `make demo-upload` copies a folder there. It prints where it will copy and how many files, and copies only with `CONFIRM=1`. The person runs it.
+11. **The site's pages are static files on Cloudflare Workers' free plan.** On 2026-11-10 the person chose Cloudflare over their Zenbox hosting.
+    - Cloudflare serves the files from locations near each visitor. Requests for static files are free and unlimited.
+    - It doesn't run a long-running Python service with a search model. So live mode's gateway and DeployDesk stay on Cloud Run, and the page calls the gateway directly.
+    - Until the site goes public, it sits on the Worker's `workers.dev` address behind Cloudflare Access, and asks search engines not to index it.
+    - Access lets in only the email addresses the person lists. Each visitor logs in with a one-time code sent to that address.
+    - `make demo-upload` deploys a folder there with Wrangler, Cloudflare's command-line tool. It prints where it will deploy and how many files, and deploys only with `CONFIRM=1`. The person runs it.
+    - The site stays one folder of static files, which any host can serve. Why: an outage across Cloudflare takes the site down too, as on 18 November 2025.
+    - The public site's domain is chosen before it goes public. A Worker can use a domain only when Cloudflare manages that domain's DNS.
 
 12. **No paid model call, except the reader test.** The prototypes and the shortlist read reference run 1's saved answers, which already exist on the person's machine. The sample deep dive's reader test is the only paid call, and the person runs it.
 
@@ -152,7 +155,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 - **[agree]** Number of visual directions: 3, cut to 2 if the research points one way clearly.
 - **[agree]** Widths for the layout check: 320, 768 and 1440 pixels.
 - **[agree]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
-- **[agree]** The preview subdomain's name.
+- **[agree]** The Worker's name, which sets the preview's `workers.dev` address.
 - **[agree]** The storyboard's file format: TOML, which Python's standard library reads.
 - **[set in T7]** The download-size limit for the home page, chosen from the prototypes' measurements.
 
@@ -175,14 +178,14 @@ The storyboard test, the step-event draft and the prototypes are where that is c
       - the diagrams' colour roles with their hex values, and the checks `palette.mjs` already makes;
       - what the prompt loop's review pages already do in `prompt_loop/review.css`, and whether any of it is worth keeping;
       - what the corpus and fixtures hold today: documents, chunks, subscriptions, invoices and tool-failure fixtures, each counted;
-      - the Zenbox plan's facts the hosting depends on: SSH or only SFTP, `.htaccess` support, Let's Encrypt certificates, subdomains.
+      - the hosting's facts the site depends on, from Cloudflare's own docs: costs and file limits, headers, compression, Access, the upload command, and domains.
   - Done when (each asserted):
     - [x] the step and arrow counts match the README's diagram, counted by hand and named in the evidence
       - Evidence: counted by hand at `f3aaa0f`. 11 steps: `read`, `plan`, `account`, `search`, `draft`, `check`, `review`, `answer`, `decline`, `handoff`, `ticket`. 15 arrows: 2 solid (`search` to `plan`, `draft` to `check`) and 13 dotted. The list under the diagram names 7 left-out paths. `inventory.md` § 1 lists each one, with the code that takes it.
     - [x] every field the inventory names exists in `src/deploydesk/schema.py`
       - Evidence: `tests/test_demo_design.py::test_inventory_fields_exist_in_schema` passes. With `AnswerTrace.final_decision` misspelled in the inventory, it failed: `AnswerTrace.final_decison: AnswerTrace has no field final_decison`. Its helper tests fail when either of its two rules is removed.
-    - [ ] the Zenbox facts checked in the hosting panel by you, with the date
-      - Prepared: `inventory.md` § 7 summarises Zenbox's public pages, seen 2026-11-08. Its last table lists the 5 checks for the panel, with a column for the date.
+    - [x] the Cloudflare facts checked in your Cloudflare account by you, with the date
+      - Evidence: `inventory.md` § 7 summarises Cloudflare's docs, read 2026-11-10. Its last table holds the person's 4 checks in the account, each with its result, dated 2026-11-11. The Zenbox facts it listed before the host changed, seen 2026-11-08, are in commit `c7c58bc`.
     - [ ] committed
 
 ### Research and brief
@@ -238,7 +241,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
       - motion durations.
     - The tokens file lists the text-and-background pairs that pages use, in a form the test reads.
     - `tests/test_demo_design.py::test_token_colour_pairs_meet_contrast` checks every listed pair, in both modes, against decision 7's ratios.
-    - The same test file checks that the step colours stay distinct under simulated colour blindness, using `palette.mjs`'s maths.
+    - The same test file checks that the step colours stay distinct for colour-blind readers. T3 chooses the method and the pass mark, and the brief records why.
   - Done when (each asserted):
     - [ ] your choice and its reasons recorded in the brief
     - [ ] the contrast test fails on a planted pair below 4.5:1, then passes
@@ -318,7 +321,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
       - whether reduced motion and the keyboard work;
       - what it does better than the others.
     - You choose one. The brief records the choice, the download-size limit and the frame-rate bar.
-    - Prototypes are never public. They may go to the password-protected preview once T10 is done.
+    - Prototypes are never public. They may go to the preview behind Cloudflare Access once T10 is done.
   - Done when (each asserted):
     - [ ] each prototype lights up, in order, every arrow the sample run took, as the storyboard lists them — checked by Claude Code, with the arrow list in the evidence
     - [ ] measurements recorded for every prototype
@@ -375,38 +378,41 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 
 ### Hosting and records
 
-- [ ] **T10 — The hosting check on Zenbox**
-  - Tool: you for the hosting panel · Codex writes `make demo-upload` and its test; Claude Code reviews and writes the `docs/running.md` entry.
+- [ ] **T10 — The hosting check on Cloudflare**
+  - Tool: you for the Cloudflare account and its Access policy · Codex writes `make demo-upload` and its test; Claude Code reviews and writes the `docs/running.md` entry.
   - Why: decision 11.
   - Locked:
-    - The preview subdomain:
-      - has a Let's Encrypt certificate, and redirects HTTP to HTTPS;
-      - sits behind a password, set in the hosting panel or in `.htaccess`, with any password file outside the web folder;
-      - sends `X-Robots-Tag: noindex`.
-    - `.htaccess` sets caching headers and compression for HTML, CSS, JavaScript, JSON, SVG and fonts. It sets the right types for `.woff2`, `.json` and `.mjs`.
-    - `make demo-upload DIR=<folder>` copies a folder to the preview with `rsync` over SSH, or over SFTP if the plan has no SSH.
-      - It prints the target and the file count first, and copies only with `CONFIRM=1`.
-      - The host, user and path come from `.env`, documented in `.env.example`.
+    - The preview, at the Worker's `workers.dev` address:
+      - loads over HTTPS, and plain HTTP redirects to HTTPS;
+      - sits behind Cloudflare Access, set on the Worker's Access tab, which lets in only the email addresses you list;
+      - sends `X-Robots-Tag: noindex`, set in the folder's `_headers` file.
+    - `_headers` sets caching headers for HTML, CSS, JavaScript, JSON, SVG and fonts.
+    - Cloudflare compresses the files itself, so the check reads which compression each type was sent with. It also reads the types sent for `.woff2`, `.json` and `.mjs`.
+    - `make demo-upload DIR=<folder>` deploys a folder to the preview with `wrangler deploy`, using Wrangler at a pinned version.
+      - It prints the Worker's name and the file count first, and deploys only with `CONFIRM=1`.
+      - The API token and account id come from `.env` as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, documented in `.env.example`. The token can deploy Workers in this one account only.
       - It refuses a folder that doesn't exist.
-    - `curl -I` checks the result: the status, the HTTPS redirect, the password challenge, and the caching, compression and type headers.
+    - `curl -I` checks the result.
+      - Without a login, Access sends it to the login page.
+      - With an Access service token from `.env`, it reads the status and the caching, compression, type and `X-Robots-Tag` headers.
   - Done when (each asserted):
-    - [ ] the test page loads over HTTPS behind the password; the `curl -I` output is in the evidence
+    - [ ] the test page loads over HTTPS behind Access; the `curl -I` output is in the evidence
     - [ ] each agreed header is present, with its value
-    - [ ] without `CONFIRM=1`, the upload copies nothing, asserted by its test; a missing folder is refused
+    - [ ] without `CONFIRM=1`, the upload deploys nothing, asserted by its test; a missing folder is refused
     - [ ] the `docs/running.md` entry and the `.env.example` lines are in the same change
     - [ ] committed
 
 - [ ] **T11 — ADR-0052: what the demo site is built with, and where it runs**
   - Tool: Claude Code writes; Codex reviews the wording.
-  - Why: a skeptical engineer will ask three things. Why static files on shared hosting? Why does the live part run somewhere else? Why these front-end tools?
+  - Why: a skeptical engineer will ask three things. Why static files on Cloudflare, and not on the hosting the person already pays for? Why does the live part run somewhere else? Why these front-end tools?
   - Locked:
     - Follows `dev/skills/write-adr.md`: before-and-after diagrams, then one worked example with its sequence diagram.
     - Records:
       - the front-end tools chosen from T7's prototypes, and what the others would have cost;
-      - the static pages on Zenbox;
+      - the static pages on Cloudflare Workers, and why not Zenbox or Cloudflare Pages;
       - live mode's gateway and DeployDesk on Cloud Run, called directly from the page;
-      - what would make us change this.
-    - Worked example: the person publishes a page to the preview with `make demo-upload`, and a visitor's browser loads it over HTTPS. Test: T10's upload test.
+      - what would make us change this, such as another outage across Cloudflare like the one on 18 November 2025.
+    - Worked example: the person publishes a page to the preview with `make demo-upload`, and a visitor's browser loads it over HTTPS after the Access login. Test: T10's upload test.
     - Linked from `docs/adr/README.md`.
     - ARCHITECTURE doesn't change in this ring. It describes the site after the site has run (`LEARNINGS.md`, 2026-11-07).
   - Done when (each asserted):
