@@ -204,7 +204,12 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - A closing section names the patterns that scored highest, and which of the seven requirements each one serves.
     - `.gitignore` gains `dev/demo-design/research/screenshots/`.
   - Done when (each asserted):
-    - [ ] 10–15 sites, each with all six scores
+    - [x] 10–15 sites, each with all six scores
+      - Evidence:
+        - Sites you reviewed on 2026-11-11: 12. Explorable explanations: 4. Product sites: 3. AI explanations: 5.
+        - A site without 3D scores `n/a` on question 4, which you accepted.
+        - The test that checks every site's scores, `tests/test_demo_design.py::test_research_scores_every_site_on_the_rubric`, passes.
+        - With Stripe's first score planted as 4, it failed: `Motion explains is '4', not one of ['1', '2', '3']`.
     - [x] `git check-ignore` names the screenshots folder, and no image of another site is tracked
       - Evidence: `tests/test_demo_design.py::test_research_screenshots_stay_out_of_git` passes. With the folder's line removed from `.gitignore`, it failed: `Git doesn't ignore dev/demo-design/research/screenshots/example.png`.
     - [ ] committed
