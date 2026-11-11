@@ -393,12 +393,14 @@ flowchart LR
 - **Write a draft.** The answer model writes an answer from the question and the evidence. In
   the draft, it can say that a person must answer.
 - **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
-  must be one that DeployDesk found. If the model's output is unreadable or cut off, the check
-  can ask for one repair. Repairs do not count against the three look-ups.
+  must be one that DeployDesk found. If the model's output is unreadable or cut off, or cites a
+  chunk that DeployDesk didn't find, the check can ask for one repair. Repairs do not count
+  against the three look-ups.
 - **Review, if switched on.** A second model reads every checked draft, including one that hands
   off. It can accept the draft, ask for one revision, or ask for more evidence. A revision goes
   back to drafting, and a request for more evidence goes back to planning. With review off, a
-  checked draft goes straight out.
+  checked draft goes straight out. If answer review fails or can't start, the checked draft goes
+  out without it.
 - **Answer, decline or hand off.**
   - A checked draft that goes out is the answer. If the draft says that a person must answer, the
     answer is a handoff.
@@ -415,6 +417,10 @@ To stay readable, the picture leaves out:
 
 - review's two return arrows, and the check's one repair;
 - the handoff when a question would need a fourth look-up;
+- the decline when no time is left for a model call, which takes the arrow "Evidence still
+  missing";
+- a checked draft that goes out without answer review, because review failed or couldn't start,
+  which takes the arrow "Accepted, or review off";
 - the other questions that the first step hands off:
   - blank questions;
   - questions that ask for a tool DeployDesk doesn't have;

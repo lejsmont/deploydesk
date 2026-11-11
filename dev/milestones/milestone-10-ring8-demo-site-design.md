@@ -160,7 +160,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **[agree before T6]** Widths for the layout check: 320, 768 and 1440 pixels.
 - **[agree before T7]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
 - **[agree before T10]** The Worker's name, which sets the preview's `workers.dev` address.
-- **[agree before T4]** The storyboard's file format: TOML, which Python's standard library reads.
+- **[agreed 2026-11-11]** The storyboard's file format: TOML, which Python's standard library reads.
 - **[set in T7]** The download-size limit for the home page, chosen from the prototypes' measurements.
 
 > Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, the README's "How DeployDesk decides what to do", and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** **T1 before T2**, because the brief draws on the research. **T2 before T3, T4 and T6.** **T4 before T5.** **T3, T5, T6 and T9 before T7**, because the prototypes use the tokens, the event draft, the primitives and a shortlisted question. **T8 after T2.** **T10 before T11**, because the ADR's worked example is the upload that T10 builds. **T12 last.** A task that adds a command adds its `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md` requires.

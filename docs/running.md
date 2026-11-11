@@ -1509,7 +1509,8 @@ What each question costs:
   stops a blank question, a request to change an account, and some hostile questions.
 - Every other question makes from 1 to 6 calls to the answer model. It makes one draft at first.
   If code rejects a draft, DeployDesk searches again and drafts again, up to 3 drafts. Each draft
-  can have one repair call, when code can't read the model's reply, or the reply was cut off.
+  can have one repair call: when code can't read the model's reply, the reply was cut off, or it
+  cites a chunk that DeployDesk didn't find.
 - Account look-ups are code, not model calls, so they cost nothing.
 - If `REVIEWER_MODEL` is set, answer review adds up to two calls to the answer-review model. It is
   off by default.

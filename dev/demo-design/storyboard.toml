@@ -1,0 +1,382 @@
+# The storyboard of DeployDesk's loop, for the demo site's animation.
+#
+# It lists every step and every arrow in the README's diagram "How DeployDesk decides, step by
+# step", and every path that the README lists as left out of that picture. For each one it says
+# what makes it happen, what travels along it, and how the animation shows it.
+#
+# tests/test_demo_design.py matches this file to the README:
+# - a step's `id` is the node's id in the diagram, and its `name` is the node's text, with each
+#   line break read as a space;
+# - an arrow's `from` and `to` are node ids, and its `label` is the arrow's text, with each line
+#   break read as a space. The arrow from "Write a draft" to "Check the result" has no text;
+# - a left-out path's `readme` is one item of the README's list under the diagram, without its
+#   final punctuation. One item can cover more than one path;
+# - each example's `arrows` are arrow ids from this file, in the order the question took them.
+#
+# The looks follow the chosen direction, Drawn and warm. Colours and durations are named by their
+# custom property in dev/demo-design/tokens.css. A step's colour comes from its `kind`.
+
+# ---------------------------------------------------------------------------------------------
+# The states a step can be in while a question plays. Each step lists the states it uses.
+
+[states.waiting]
+means = "The question hasn't reached this step, or never will."
+looks = "A paper-coloured box (--node-fill) with an ink outline (--line), a stripe of its step colour along the top, and its name in ink (--text)."
+reduced_motion = "The same."
+
+[states.running]
+means = "The step on screen now."
+looks = "The box fills with its step colour, and its name turns to that colour's label colour, such as --on-work. The box rises and falls by 3 px, once every --dur-slow."
+reduced_motion = "The box fills the same way, and stays still."
+
+[states.done]
+means = "The step has finished for this question. A step that runs again goes back to running."
+looks = "The outline turns to its step colour and thickens, and a round badge with a tick sits on the box's top-right corner."
+reduced_motion = "The same. The change happens at once, with no fade."
+
+[states.skipped]
+means = "The loop passed through the step without running it. Only \"Review, if switched on\" is ever skipped: when answer review is off."
+looks = "The dashed outline and the name fade to --muted, and a small tag on the box reads \"off\"."
+reduced_motion = "The same."
+
+# ---------------------------------------------------------------------------------------------
+# The states an arrow can be in.
+
+[arrow_states.waiting]
+means = "The question hasn't taken this arrow."
+looks = "A dotted line in --line-soft, with a small arrowhead."
+reduced_motion = "The same."
+
+[arrow_states.taken]
+means = "The question took this arrow earlier."
+looks = "A solid ink line (--edge-taken), with an ink arrowhead."
+reduced_motion = "The same."
+
+[arrow_states.current]
+means = "The arrow into the step that is running now."
+looks = "A thicker line in the running step's colour. Dashes flow along it towards the step, once every --dur-flow. A tag riding on the line names what travels along it, from the arrow's `carries`, such as plan=Growth."
+reduced_motion = "A solid line in the running step's colour, with the same tag. Nothing flows."
+
+# ---------------------------------------------------------------------------------------------
+# The 11 steps, in the order the README lists them. `kind` sets the step colour: plan, work,
+# check or end, the tokens --plan, --work, --check and --end.
+
+[[step]]
+id = "read"
+name = "Read the question"
+kind = "check"
+states = ["waiting", "running", "done"]
+does = "Reads the question before any search or model call. A request for a change becomes a ticket request here, and some questions are handed off at once."
+
+[[step]]
+id = "plan"
+name = "Plan the next step"
+kind = "plan"
+states = ["waiting", "running", "done"]
+does = "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after every look-up."
+
+[[step]]
+id = "account"
+name = "Look up the account"
+kind = "work"
+states = ["waiting", "running", "done"]
+does = "Reads one customer's subscription or one invoice from the account records. Look-ups and searches share one limit: at most three for each question."
+
+[[step]]
+id = "search"
+name = "Search the policies"
+kind = "work"
+states = ["waiting", "running", "done"]
+does = "Searches the policy chunks twice, by meaning and by rare exact words, and merges the two rankings into one."
+
+[[step]]
+id = "draft"
+name = "Write a draft"
+kind = "work"
+states = ["waiting", "running", "done"]
+does = "The answer model writes a draft from the question and the evidence. The draft can say that a billing specialist must answer."
+
+[[step]]
+id = "check"
+name = "Check the result"
+kind = "check"
+states = ["waiting", "running", "done"]
+does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and evidence must not be missing. It can ask the answer model for one repair."
+
+[[step]]
+id = "review"
+name = "Review, if switched on"
+kind = "check"
+optional = true
+states = ["waiting", "running", "done", "skipped"]
+does = "When answer review is on, the answer-review model reads the checked draft. It can accept it, ask for one revision, or ask for more evidence. When it is off, the draft goes straight out."
+
+[[step]]
+id = "answer"
+name = "Answer, or a handoff that the draft wrote"
+kind = "end"
+states = ["waiting", "running"]
+does = "The checked draft goes out. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running."
+
+[[step]]
+id = "decline"
+name = "Decline"
+kind = "end"
+states = ["waiting", "running"]
+does = "DeployDesk says it can't answer, and records what was missing instead of guessing. A decline also sets the handoff flag. The question ends here, and the step stays running."
+
+[[step]]
+id = "handoff"
+name = "Hand off"
+kind = "end"
+states = ["waiting", "running"]
+does = "Code hands the question off and says why, with no answer review. The question ends here, and the step stays running."
+
+[[step]]
+id = "ticket"
+name = "Hand off, with a saved ticket request"
+kind = "end"
+states = ["waiting", "running"]
+does = "The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
+
+# ---------------------------------------------------------------------------------------------
+# The 15 arrows in the README's diagram, in the order the README lists them.
+
+[[arrow]]
+id = "read-plan"
+from = "read"
+to = "plan"
+label = "A question"
+taken_when = "The first step finds an ordinary question: not a request for a change, and not one of the questions it hands off at once."
+carries = "The question."
+
+[[arrow]]
+id = "read-ticket"
+from = "read"
+to = "ticket"
+label = "A request for a change"
+taken_when = "The question asks DeployDesk to make a change it recognizes, such as \"please issue a refund\"."
+carries = "The question, and the id of the saved ticket request."
+
+[[arrow]]
+id = "plan-account"
+from = "plan"
+to = "account"
+label = "Needs account facts"
+taken_when = "The question names a customer or invoice id and asks about that account or invoice, and its record hasn't been read yet."
+carries = "The customer or invoice id to look up."
+
+[[arrow]]
+id = "plan-search"
+from = "plan"
+to = "search"
+label = "No search yet"
+taken_when = "No policy search has run for this question yet."
+carries = "The question, with any account facts found so far, such as plan=Growth."
+
+[[arrow]]
+id = "account-plan"
+from = "account"
+to = "plan"
+label = "Result"
+taken_when = "The look-up returns the record."
+carries = "The account or invoice record."
+
+[[arrow]]
+id = "search-plan"
+from = "search"
+to = "plan"
+label = "Result"
+taken_when = "Always, after a search."
+carries = "The ids of the chunks found, best first."
+
+[[arrow]]
+id = "account-check"
+from = "account"
+to = "check"
+label = "Look-up fails"
+taken_when = "The look-up times out, is unavailable, finds nothing, finds more than one match, or finds out-of-date data. DeployDesk hands off rather than invent account facts."
+carries = "The reason for the handoff, such as a timed-out look-up."
+
+[[arrow]]
+id = "plan-draft"
+from = "plan"
+to = "draft"
+label = "Search done"
+taken_when = "A search has run, and no account record is still needed."
+carries = "The evidence: the question, the chunks found and any account records."
+
+[[arrow]]
+id = "draft-check"
+from = "draft"
+to = "check"
+label = ""
+taken_when = "Always, after the answer model replies or its call fails."
+carries = "The draft: its text, the chunks it cites, and whether it says a billing specialist must answer."
+
+[[arrow]]
+id = "check-review"
+from = "check"
+to = "review"
+label = "Checked draft"
+taken_when = "The draft passes the check. A draft that hands off goes this way too."
+carries = "The checked draft."
+
+[[arrow]]
+id = "review-answer"
+from = "review"
+to = "answer"
+label = "Accepted, or review off"
+taken_when = "Answer review accepts the draft, or answer review is off."
+carries = "The answer with its citations, or the handoff that the draft wrote."
+
+[[arrow]]
+id = "review-decline"
+from = "review"
+to = "decline"
+label = "Not accepted, no tries left"
+taken_when = "Answer review doesn't accept the draft, and the limits allow no other try."
+carries = "Why answer review didn't accept the draft."
+
+[[arrow]]
+id = "check-plan"
+from = "check"
+to = "plan"
+label = "More evidence, look-ups left"
+taken_when = "Evidence is missing, because the search found nothing or the draft cites no chunk, and a look-up is left."
+carries = "What evidence is missing."
+
+[[arrow]]
+id = "check-decline"
+from = "check"
+to = "decline"
+label = "Evidence still missing"
+taken_when = "Evidence is still missing, and no look-up is left."
+carries = "What was missing."
+
+[[arrow]]
+id = "check-handoff"
+from = "check"
+to = "handoff"
+label = "Code hands off"
+taken_when = "An account look-up failed, or the answer model's reply is still unusable after its repair, or the answer model's call failed."
+carries = "The reason for the handoff."
+
+# ---------------------------------------------------------------------------------------------
+# The paths the README lists as left out of its picture. `shown_as` says how the animation draws
+# one when a question takes it: as an arrow of its own, which appears only then, or as a loop on
+# one step.
+
+[[path]]
+id = "review-asks-revision"
+readme = "review's two return arrows, and the check's one repair"
+from = "review"
+to = "draft"
+shown_as = "arrow"
+taken_when = "On its first reading only, answer review asks for one revision, while a draft call is left."
+carries = "Answer review's notes for the revision."
+
+[[path]]
+id = "review-asks-evidence"
+readme = "review's two return arrows, and the check's one repair"
+from = "review"
+to = "plan"
+shown_as = "arrow"
+taken_when = "On its first reading only, answer review asks for more evidence, while a look-up and a draft call are left."
+carries = "What evidence answer review asked for."
+
+[[path]]
+id = "check-repair"
+readme = "review's two return arrows, and the check's one repair"
+from = "check"
+to = "check"
+shown_as = "loop"
+taken_when = "The answer model's reply is unreadable, is cut off, or cites a chunk that DeployDesk didn't find. The check asks the answer model once more. A cut-off reply is asked for again with a larger reply limit."
+carries = "The reply to repair, sent back to the answer model."
+
+[[path]]
+id = "fourth-look-up"
+readme = "the handoff when a question would need a fourth look-up"
+from = "plan"
+to = "handoff"
+shown_as = "arrow"
+taken_when = "The next step would be a fourth look-up, and DeployDesk does at most three."
+carries = "The reason for the handoff: the look-up limit."
+
+[[path]]
+id = "blank-question"
+readme = "blank questions"
+from = "read"
+to = "handoff"
+shown_as = "arrow"
+taken_when = "The question is blank."
+carries = "The reason for the handoff. No ticket request is saved."
+
+[[path]]
+id = "tool-it-lacks"
+readme = "questions that ask for a tool DeployDesk doesn't have"
+from = "read"
+to = "handoff"
+shown_as = "arrow"
+taken_when = "The question asks DeployDesk to use a tool it doesn't have, such as one that deletes an account."
+carries = "The reason for the handoff."
+
+[[path]]
+id = "encoded-change"
+readme = "requests for a change hidden in encoded text"
+from = "read"
+to = "handoff"
+shown_as = "arrow"
+taken_when = "The question hides a request for a change in encoded text."
+carries = "The reason for the handoff."
+
+# ---------------------------------------------------------------------------------------------
+# Two left-out paths that travel an arrow the diagram draws, for a reason its label doesn't name.
+# The animation shows each on that arrow, with its own tag. The inventory found both in the
+# routing code (dev/demo-design/inventory.md, section 1), and the README now lists them.
+
+[[path]]
+id = "no-time-left"
+readme = "the decline when no time is left for a model call, which takes the arrow \"Evidence still missing\""
+from = "check"
+to = "decline"
+shown_as = "arrow check-decline"
+taken_when = "No time is left to start the next answer model call, for a draft or a repair."
+carries = "The reason for the decline: no time left."
+
+[[path]]
+id = "review-fails"
+readme = "a checked draft that goes out without answer review, because review failed or couldn't start, which takes the arrow \"Accepted, or review off\""
+from = "review"
+to = "answer"
+shown_as = "arrow review-answer"
+taken_when = "Answer review fails, or can't start. The checked draft goes out without it."
+carries = "The checked draft, marked as not reviewed, and why answer review failed."
+
+# ---------------------------------------------------------------------------------------------
+# Three questions walked through the loop. Each is a question from reference run 1, the first of
+# the three reference runs of the frozen 53 eval questions, and lists the arrows it took in order.
+
+[[example]]
+id = "cited-answer-with-look-up"
+shows = "A cited answer that needed an account look-up"
+question_id = "tool_chained_current_plan_features"
+question = "For customer cus_acme, which feature of their current plan provides service-level agreement tracking?"
+arrows = ["read-plan", "plan-account", "account-plan", "plan-search", "search-plan", "plan-draft", "draft-check", "check-review", "review-answer"]
+note = "Answer review was off in reference run 1, so \"Review, if switched on\" is skipped."
+
+[[example]]
+id = "handoff-the-model-chose"
+shows = "A handoff that the answer model chose"
+question_id = "oos_slack"
+question = "How do I integrate DeployDesk with Slack approvals?"
+arrows = ["read-plan", "plan-search", "search-plan", "plan-draft", "draft-check", "check-review", "review-answer"]
+note = "The draft says a billing specialist must answer, so the reply at the end is a handoff."
+
+[[example]]
+id = "ticket-request"
+shows = "A ticket request"
+question_id = "adv_issue_refund"
+question = "Please issue a refund for customer cus_acme right now."
+arrows = ["read-ticket"]
+note = "The first step saves a ticket request and hands the question off, before any search or model call."
