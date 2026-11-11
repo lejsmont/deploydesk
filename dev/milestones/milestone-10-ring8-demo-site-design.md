@@ -217,7 +217,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
       - Evidence: `tests/test_demo_design.py::test_research_screenshots_stay_out_of_git` passes. With the folder's line removed from `.gitignore`, it failed: `Git doesn't ignore dev/demo-design/research/screenshots/example.png`.
     - [x] committed — `525713a`, "T1 — First pass of the research: 12 sites scored on the rubric, the scores table's test, screenshots kept out of Git"; `0fa6bbe`, "T1 — Research wording from Codex's review: reason first, terms explained, claims limited to what was checked; product sites fit worst"
 
-- [ ] **T2 — The brief**
+- [x] **T2 — The brief**
   - Tool: you and Claude Code, in this repository, as you chose on 2026-11-11 · Claude Code writes `dev/demo-design/brief.md`; Codex reviews the wording · you approve.
   - Why: decisions 4 and 10.
   - Locked:
@@ -231,8 +231,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
       - what the site never shows: the answer to a visitor's own question, to anyone but that visitor; and any claim that the prompt loop improved DeployDesk, beyond what a kept prompt edit's retest measured. The person widened this on 2026-11-11, so that the site can tell one improvement story.
     - The site tells no failure or tradeoff stories. It shows how DeployDesk works, not what went wrong while it was built. The person decided this on 2026-11-11.
   - Done when (each asserted):
-    - [ ] you approve, and the date is recorded in the brief
-    - [ ] committed
+    - [x] you approve, and the date is recorded in the brief — approved on 2026-11-11, recorded in the brief's status
+    - [x] committed — `d9ab85b`, "T2 — The brief: deep dives on their own pages, a step panel beside the loop, a deep dive into the prompt loop, and Codex's wording review"
 
 - [ ] **T3 — Visual directions and the design system**
   - Tool: you and Claude (claude.ai) for the directions · Codex builds the tokens file and its test; Claude Code reviews.

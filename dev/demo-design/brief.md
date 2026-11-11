@@ -5,10 +5,9 @@ or builds it, this brief says what the site must do, for whom, and what it must 
 later design file is checked against it: the visual directions, the storyboard of the loop, the
 wireframes and the prototypes.
 
-**Status: draft, written by Claude Code on 2026-11-11.** The person running this project approves
-it. Until then, the points marked **Proposed** are Claude Code's suggestions.
+**Status: approved.** Claude Code wrote it on 2026-11-11, and Codex reviewed its wording.
 
-- Approved by the person on: not yet.
+- Approved by the person on: 2026-11-11.
 
 ## What the site is for
 
@@ -135,9 +134,6 @@ nine later. The two handoff boxes, 10 and 11, share one deep dive, "Hand off", s
 - an answer model reply that is still unusable after its repair, or an answer model call that
   fails.
 
-**Proposed:** "Hand off" links to the deep dive for box 8, where the draft itself writes a
-handoff.
-
 The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 
 ## The site map
@@ -221,8 +217,8 @@ prompt edit that fails the repository's own checks can still only be rejected.
 A pass of the prompt loop before Ring 10 aims to keep a prompt edit for this page. If none is kept
 by then, the page explains how the prompt loop works, and claims no improvement.
 
-**Proposed:** the page reports the kept prompt edit's whole retest: the questions it fixed, and
-any question that started failing.
+The page reports the kept prompt edit's whole retest: the questions it fixed, and any question
+that started failing. The person decided this on 2026-11-11.
 
 Rules for every deep dive:
 
