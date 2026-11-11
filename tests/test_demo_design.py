@@ -11,11 +11,13 @@ import re
 import subprocess
 import tomllib
 import types
+from collections import Counter
 from collections.abc import Callable
+from dataclasses import is_dataclass
 from itertools import combinations
 from math import cbrt, dist
 from pathlib import Path
-from typing import Any, Union, get_args, get_origin
+from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 import pytest
 from pydantic import BaseModel
@@ -49,6 +51,8 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 TOKENS = PROJECT_ROOT / "dev/demo-design/tokens.css"
 STORYBOARD = PROJECT_ROOT / "dev/demo-design/storyboard.toml"
+STEP_EVENTS = PROJECT_ROOT / "dev/demo-design/step-events.toml"
+STEP_EVENT_NOTE = PROJECT_ROOT / "dev/demo-design/step-events.md"
 STEP_COLOURS = ("--plan", "--work", "--check", "--end")
 # why: The brief's "Telling the step colours apart" records the measured confusing pairs.
 # Re-measure those pairs and review the brief before changing this pass mark.
@@ -854,3 +858,300 @@ def test_readme_readers_reject_missing_duplicate_or_empty_input(
 
     with pytest.raises(AssertionError, match=reason):
         reader(text)
+
+
+def _missing_record_field(path: str, model: type[BaseModel] = schema.SavedAnswer) -> str | None:
+    """Follow a dotted path through the fields a record declares, and say where it breaks.
+
+    A list leads into its item type, and an optional field into the type it holds besides None.
+    A dictionary can be entered only by one of the keys its Literal type names. Pydantic models
+    and dataclasses declare the fields to follow. A path may end at a dictionary whose keys
+    nothing declares, but can't continue into it.
+
+    Returns:
+        None when every name in the path exists; otherwise a message naming the path and the
+        first name that doesn't.
+    """
+
+    annotation: Any = model
+    for name in path.split("."):
+        while get_origin(annotation) in (list, Union, types.UnionType):
+            choices = tuple(arg for arg in get_args(annotation) if arg is not type(None))
+            # why: a list or an optional field leads to one type. A choice of two types has no
+            # single set of fields to follow, so the path fails instead of picking one.
+            if len(choices) != 1:
+                return f"{path}: cannot choose a field type for {name} from {annotation}"
+            annotation, = choices
+        if get_origin(annotation) is dict:
+            keys, value = get_args(annotation)
+            if get_origin(keys) is not Literal or name not in get_args(keys):
+                return f"{path}: dictionary has no declared key {name}"
+            annotation = value
+        elif isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            field = annotation.model_fields.get(name)
+            if field is None:
+                return f"{path}: {annotation.__name__} has no field {name}"
+            annotation = field.annotation
+        elif isinstance(annotation, type) and is_dataclass(annotation):
+            fields = get_type_hints(annotation)
+            if name not in fields:
+                return f"{path}: {annotation.__name__} has no field {name}"
+            annotation = fields[name]
+        else:
+            return f"{path}: {annotation} has no field {name}"
+    return None
+
+
+def _step_event_problems(
+    draft: dict[str, Any], storyboard: dict[str, Any], note: str,
+) -> list[str]:
+    """Return every problem with the step-event draft, each as a message that names it.
+
+    Args:
+        draft: The parsed step-event draft, or a copy with a planted mistake.
+        storyboard: The parsed storyboard. Each step needs one result in the draft, and each
+            arrow and left-out path needs one entry for what it carries.
+        note: The draft's explanation in Markdown, with one section for each gap.
+
+    Returns:
+        A message for each of these:
+        - a path that doesn't resolve through `SavedAnswer`;
+        - a step, arrow or path with no entry, or with two;
+        - an entry for something the storyboard doesn't have;
+        - a gap with no section, a section no field names, or a section that doesn't say what
+          DeployDesk must record to fill the gap;
+        - a field of a saved answer or a scored eval row that `[scored_eval_row]` names wrongly;
+        - an entry whose `eval_row_lacks` flag disagrees with `[scored_eval_row].lacks`.
+    """
+
+    entries = [entry for table in ("field", "result", "carries") for entry in draft.get(table, [])]
+    paths = {path for entry in entries for source in ("saved", "rebuilt_from")
+             for path in entry.get(source, [])}
+    problems = [problem for path in sorted(paths)
+                if (problem := _missing_record_field(path)) is not None]
+    expected_steps = {step["id"] for step in storyboard["step"]}
+    expected_arrows = {arrow["id"] for table in ("arrow", "path") for arrow in storyboard[table]}
+    for table, key, expected in (
+        ("result", "step", expected_steps), ("carries", "arrow", expected_arrows),
+    ):
+        counts = Counter(entry[key] for entry in draft.get(table, []))
+        for entry_id in sorted(expected):
+            # why: the player shows one result for each step and one tag for each arrow. With
+            # none it has nothing to show, and with two it can't tell which one to show.
+            if counts[entry_id] != 1:
+                problems.append(f"{table} {key} {entry_id}: entries: {counts[entry_id]}; expected one")
+        for entry_id in sorted(counts.keys() - expected):
+            kind = "step" if table == "result" else "arrow or path"
+            problems.append(f"{table} {key} {entry_id}: no storyboard {kind}")
+    used_gaps = {gap for entry in entries for gap in entry.get("gaps", [])}
+    # why: a heading at the same level or higher ends a gap section, but a heading nested
+    # under it belongs to it.
+    sections = list(re.finditer(
+        r"^### `(?P<id>[^`\n]+)`[ \t]*(?:\n|\Z)(?P<body>.*?)(?=^#{1,3} |\Z)",
+        note, re.MULTILINE | re.DOTALL,
+    ))
+    gap_ids = {section["id"] for section in sections}
+    for gap in sorted(used_gaps - gap_ids):
+        problems.append(f"gap {gap}: no section headed ### `{gap}`")
+    for gap in sorted(gap_ids - used_gaps):
+        problems.append(f"gap {gap}: no field uses this section")
+    for section in sections:
+        if not any(line.startswith("**Ring 10 adds:**") for line in section["body"].splitlines()):
+            problems.append(f"gap {section['id']}: no line starting **Ring 10 adds:**")
+    scored = draft["scored_eval_row"]
+    for source, names in (("same", scored["same"]), ("renamed", scored["renamed"])):
+        for path in names:
+            problem = _missing_record_field(path)
+            if problem is not None:
+                problems.append(f"scored_eval_row.{source}: {problem}")
+    for source, names in (("same", scored["same"]), ("renamed", scored["renamed"].values())):
+        for name in names:
+            if name not in schema.CaseResult.model_fields:
+                problems.append(f"scored_eval_row.{source}: CaseResult has no field {name}")
+    for path in scored["lacks"]:
+        problem = _missing_record_field(path)
+        if problem is not None:
+            problems.append(f"scored_eval_row.lacks: {problem}")
+        if _missing_record_field(path, schema.CaseResult) is None:
+            problems.append(f"scored_eval_row.lacks: CaseResult has field {path}")
+    for table, key in (("field", "name"), ("result", "step"), ("carries", "arrow")):
+        for entry in draft.get(table, []):
+            needs_flag = any(
+                path == missing_path or path.startswith(f"{missing_path}.")
+                for source in ("saved", "rebuilt_from") for path in entry.get(source, [])
+                for missing_path in scored["lacks"]
+            )
+            if entry.get("eval_row_lacks", False) is not needs_flag:
+                expected_flag = "true" if needs_flag else "false"
+                problems.append(f"{table} {key} {entry[key]}: eval_row_lacks must be {expected_flag}")
+    return problems
+
+
+def test_step_event_fields_exist_in_saved_answer() -> None:
+    """The step-event draft names only saved fields that exist, has an entry for each step,
+    arrow and path in the storyboard, and explains each gap."""
+
+    draft = tomllib.loads(STEP_EVENTS.read_text(encoding="utf-8"))
+    storyboard = tomllib.loads(STORYBOARD.read_text(encoding="utf-8"))
+    problems = _step_event_problems(draft, storyboard, STEP_EVENT_NOTE.read_text(encoding="utf-8"))
+    assert not problems, "Step-event problems:\n" + "\n".join(problems)
+
+
+@pytest.mark.parametrize("table", ["field", "result", "carries"])
+@pytest.mark.parametrize("source", ["saved", "rebuilt_from"])
+def test_step_event_check_names_a_misspelled_field_in_each_source(table: str, source: str) -> None:
+    """A misspelled field fails in each table and each kind of source, and the message names it."""
+
+    draft = tomllib.loads(STEP_EVENTS.read_text(encoding="utf-8"))
+    next(iter(draft[table])).setdefault(source, []).append("trace.retrieval_steps.hits.chunkid")
+    problems = _step_event_problems(
+        draft, tomllib.loads(STORYBOARD.read_text(encoding="utf-8")),
+        STEP_EVENT_NOTE.read_text(encoding="utf-8"),
+    )
+    assert "trace.retrieval_steps.hits.chunkid: RetrievedChunk has no field chunkid" in problems
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "case_id", "trace.retrieval_steps.hits.chunk_id", "trace.deficiency.kind",
+        "trace.model_calls.draft.input_tokens", "trace.model_calls.repair.application_calls",
+        "trace.model_calls.review.output_tokens", "usage.input_tokens",
+        "trace.reviews.usage.output_tokens", "tool_evidence", "trace.tool_calls.args",
+    ],
+)
+def test_record_field_reader_follows_lists_optional_values_keys_and_dataclasses(path: str) -> None:
+    """Paths resolve through lists, optional fields, declared dictionary keys and the token-count
+    dataclass, and a path may end at the look-up records."""
+
+    assert _missing_record_field(path) is None
+
+
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("questoin", "SavedAnswer has no field questoin"),
+        ("trace.retrieval_steps.hits.chunkid", "RetrievedChunk has no field chunkid"),
+        ("trace.deficiency.unknown", "Deficiency has no field unknown"),
+        ("trace.model_calls.drafft.input_tokens", "dictionary has no declared key drafft"),
+        ("trace.model_calls.input_tokens", "dictionary has no declared key input_tokens"),
+        ("usage.input_toknes", "LLMUsage has no field input_toknes"),
+        ("tool_evidence.plan", "dictionary has no declared key plan"),
+        ("trace.tool_calls.args.plan", "dictionary has no declared key plan"),
+        ("question.text", "has no field text"),
+    ],
+)
+def test_record_field_reader_names_the_path_and_first_missing_name(path: str, reason: str) -> None:
+    """Reject typos, unknown keys, and paths into values with no declared fields."""
+
+    problem = _missing_record_field(path)
+    assert problem is not None, f"{path} should fail"
+    assert problem.startswith(f"{path}: ")
+    assert reason in problem
+
+
+def test_record_field_reader_rejects_a_choice_of_value_types() -> None:
+    """A path through a union of value types must fail rather than choosing one arbitrarily."""
+
+    class Record(BaseModel):
+        """A planted record whose value has no single type to follow."""
+
+        value: schema.Answer | str
+
+    assert "cannot choose a field type for text" in (_missing_record_field("value.text", Record) or "")
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda data: data["result"].remove(next(iter(data["result"]))),
+         "result step read: entries: 0; expected one"),
+        (lambda data: data["result"].append(dict(next(iter(data["result"])))),
+         "result step read: entries: 2; expected one"),
+        (lambda data: data["result"].append({"step": "unknown"}),
+         "result step unknown: no storyboard step"),
+        (lambda data: data["carries"].remove(next(iter(data["carries"]))),
+         "carries arrow read-plan: entries: 0; expected one"),
+        (lambda data: data["carries"].append(dict(next(iter(data["carries"])))),
+         "carries arrow read-plan: entries: 2; expected one"),
+        (lambda data: data["carries"].append({"arrow": "unknown"}),
+         "carries arrow unknown: no storyboard arrow or path"),
+        (lambda data: data.update(carries=[entry for entry in data["carries"]
+                                         if entry["arrow"] != "blank-question"]),
+         "carries arrow blank-question: entries: 0; expected one"),
+        (lambda data: next(iter(data["field"])).update(gaps=["unknown"]),
+         "gap unknown: no section headed ### `unknown`"),
+        (lambda data: data["scored_eval_row"]["same"].append("questoin"),
+         "scored_eval_row.same: CaseResult has no field questoin"),
+        (lambda data: data["scored_eval_row"]["renamed"].update({"answer.text": "answer_txt"}),
+         "scored_eval_row.renamed: CaseResult has no field answer_txt"),
+        (lambda data: data["scored_eval_row"]["renamed"].update(
+            {"answer.txt": data["scored_eval_row"]["renamed"].pop("answer.text")}),
+         "scored_eval_row.renamed: answer.txt: Answer has no field txt"),
+        (lambda data: data["scored_eval_row"]["same"].append("answer_text"),
+         "scored_eval_row.same: answer_text: SavedAnswer has no field answer_text"),
+        (lambda data: next(entry for entry in data["result"] if entry["step"] == "account").pop("eval_row_lacks"),
+         "result step account: eval_row_lacks must be true"),
+        (lambda data: next(entry for entry in data["result"] if entry["step"] == "search").update(eval_row_lacks=True),
+         "result step search: eval_row_lacks must be false"),
+        *[
+            (lambda data, table=table, key=key: data[table].append(
+                {key: "planted", "rebuilt_from": ["tool_evidence"]}),
+             f"{table} {key} planted: eval_row_lacks must be true")
+            for table, key in (("field", "name"), ("result", "step"), ("carries", "arrow"))
+        ],
+        (lambda data: data["scored_eval_row"]["lacks"].append("answer"),
+         "result step draft: eval_row_lacks must be true"),
+        (lambda data: data.update(
+            field=[*data["field"], {"name": "prefix-only", "saved": ["answer_provider"],
+                                    "eval_row_lacks": True}],
+            scored_eval_row=data["scored_eval_row"] | {"lacks": ["answer"]}),
+         "field name prefix-only: eval_row_lacks must be false"),
+        (lambda data: data["scored_eval_row"]["lacks"].append("answer.missing"),
+         "scored_eval_row.lacks: answer.missing: Answer has no field missing"),
+        (lambda data: data["scored_eval_row"]["lacks"].append("question"),
+         "scored_eval_row.lacks: CaseResult has field question"),
+        (lambda data: data["scored_eval_row"]["lacks"].append("trace.final_decision"),
+         "scored_eval_row.lacks: CaseResult has field trace.final_decision"),
+    ],
+)
+def test_step_event_check_names_each_planted_disagreement(
+    change: Callable[[dict[str, Any]], None], reason: str,
+) -> None:
+    """Report a missing, repeated or unknown entry, an unknown gap, a field that
+    `[scored_eval_row]` names wrongly, and a wrong `eval_row_lacks` flag."""
+
+    draft = tomllib.loads(STEP_EVENTS.read_text(encoding="utf-8"))
+    change(draft)
+    problems = _step_event_problems(
+        draft, tomllib.loads(STORYBOARD.read_text(encoding="utf-8")),
+        STEP_EVENT_NOTE.read_text(encoding="utf-8"),
+    )
+    assert reason in problems, problems
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda text: text + "\n### `unused`\n\n**Ring 10 adds:** something.\n",
+         "gap unused: no field uses this section"),
+        (lambda text: text + "\n### `unused`",
+         "gap unused: no line starting **Ring 10 adds:**"),
+        (lambda text: text.replace("**Ring 10 adds:**", "Implementation adds:"),
+         "gap step-times: no line starting **Ring 10 adds:**"),
+        (lambda text: text.replace("### `step-times`", "### step-times"),
+         "gap step-times: no section headed ### `step-times`"),
+    ],
+)
+def test_step_event_check_names_unexplained_or_unused_gap_sections(
+    change: Callable[[str], str], reason: str,
+) -> None:
+    """Each gap a field names needs its own section saying what DeployDesk must record to fill
+    it, and each gap section needs a field that names it."""
+
+    problems = _step_event_problems(
+        tomllib.loads(STEP_EVENTS.read_text(encoding="utf-8")),
+        tomllib.loads(STORYBOARD.read_text(encoding="utf-8")),
+        change(STEP_EVENT_NOTE.read_text(encoding="utf-8")),
+    )
+    assert reason in problems, problems

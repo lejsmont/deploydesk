@@ -15,10 +15,11 @@
 # - `gaps`: what no saved field holds. Each id is a section of step-events.md, which says what
 #   Ring 10 must add. A field can have a rebuild and a gap: the rebuild serves today's recordings,
 #   and the gap is what live mode needs;
-# - `eval_row_lacks`: true when a scored eval row has no such field. [scored_eval_row] below says
-#   how the two records differ.
+# - `eval_row_lacks`: true when one of the entry's paths needs a field that a scored eval row
+#   lacks, as listed under `lacks` in [scored_eval_row] below.
 #
-# tests/test_demo_design.py follows every `saved` and `rebuilt_from` path through the model.
+# tests/test_demo_design.py follows every `saved` and `rebuilt_from` path through the model, and
+# checks every `eval_row_lacks` against that list.
 
 [[event]]
 name = "step_started"

@@ -3334,3 +3334,17 @@ Planted tests cover this for both arrow labels and step names, alongside missing
 broken examples.
 
 Lesson: when comparing records, keep every field whose difference the check must report.
+
+## 2026-11-11 — A field path follows only the names a record declares
+
+For each value the demo site's animation shows, the step-event draft names the field of a saved
+answer that holds it. The test follows each name through the `SavedAnswer` model. It goes into
+list items, past `None`, and into the `LLMUsage` dataclass. It enters `trace.model_calls` only by
+a key that its `Literal` type names.
+
+`tool_evidence` holds dictionaries whose keys no model declares. So a path may end there but not
+continue, because the test can't prove that a look-up record has a `plan`. The draft names the
+whole record instead. The price is that a wrong name inside a record goes unnoticed.
+
+Lesson: check a field path against the names a record declares, and stop it where nothing
+declares them.
