@@ -167,7 +167,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 
 ### Groundwork
 
-- [ ] **T0 — List what already exists**
+- [x] **T0 — List what already exists**
   - Tool: Claude Code reads and writes; Codex reviews the wording.
   - Why: the 2026-11-08 process retro. Plans that didn't check what existed caused most of the last ring's misses.
   - Locked:
@@ -186,7 +186,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
       - Evidence: `tests/test_demo_design.py::test_inventory_fields_exist_in_schema` passes. With `AnswerTrace.final_decision` misspelled in the inventory, it failed: `AnswerTrace.final_decison: AnswerTrace has no field final_decison`. Its helper tests fail when either of its two rules is removed.
     - [x] the Cloudflare facts checked in your Cloudflare account by you, with the date
       - Evidence: `inventory.md` § 7 summarises Cloudflare's docs, read 2026-11-10. Its last table holds the person's 4 checks in the account, each with its result, dated 2026-11-11. The Zenbox facts it listed before the host changed, seen 2026-11-08, are in commit `c7c58bc`.
-    - [ ] committed
+    - [x] committed — `c7c58bc`, "T0 — List what already exists: the inventory, its field test, and the lesson"; `284c4bb`, "T0 — Hosting moves to Cloudflare Workers, the 4 account checks recorded; T3 chooses the step colours and the colour-blindness check"
 
 ### Research and brief
 
