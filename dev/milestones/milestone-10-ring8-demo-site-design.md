@@ -269,8 +269,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - `tests/test_demo_design.py::test_storyboard_covers_every_step_and_arrow` reads the Mermaid diagram from the README, and the list of left-out paths under it. It fails on any step, arrow or path with no storyboard entry, and names it.
     - The same test fails when a walked example uses an arrow the storyboard doesn't have.
   - Done when (each asserted):
-    - [ ] the test fails with one arrow removed from the storyboard, naming that arrow, then passes
-    - [ ] the test fails on a walked example that uses an unknown arrow
+    - [x] the test fails with one arrow removed from the storyboard, naming that arrow, then passes — `pytest tests/test_demo_design.py::test_storyboard_covers_every_step_and_arrow` with the arrow `check-plan` removed from storyboard.toml failed on "arrow check -> plan ('More evidence, look-ups left'): no storyboard arrow with this label", and passed with the file restored (2026-11-11)
+    - [x] the test fails on a walked example that uses an unknown arrow — the same test, with `ticket-plan` added to the ticket-request example, failed on "example ticket-request: unknown arrow id 'ticket-plan'" (2026-11-11)
     - [ ] committed
 
 - [ ] **T5 — The step-event format, first draft**

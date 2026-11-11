@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tomllib
 import types
 from collections.abc import Callable
 from itertools import combinations
@@ -47,6 +48,7 @@ SITE_LINK = re.compile(r"\[[^\]]+\]\(https://[^)\s]+\)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 TOKENS = PROJECT_ROOT / "dev/demo-design/tokens.css"
+STORYBOARD = PROJECT_ROOT / "dev/demo-design/storyboard.toml"
 STEP_COLOURS = ("--plan", "--work", "--check", "--end")
 # why: The brief's "Telling the step colours apart" records the measured confusing pairs.
 # Re-measure those pairs and review the brief before changing this pass mark.
@@ -629,3 +631,226 @@ def test_colour_reader_names_missing_cyclic_and_unsupported_values(
 
     with pytest.raises(AssertionError, match=f"--text: {reason}"):
         _linear_colour("--text", tokens)
+
+
+def _diagram_text(text: str) -> str:
+    """Read a Mermaid line break as a space, joining any other whitespace too."""
+
+    return " ".join(re.sub(r"<br\s*/?>", " ", text).split())
+
+
+def _readme_diagram(readme: str) -> tuple[set[tuple[str, str]], set[tuple[str, str, str]]]:
+    """Read the decision diagram's node names and arrow labels; fail if it is missing or empty."""
+
+    blocks = [block for block in re.findall(r"```mermaid\n(.*?)\n```", readme, re.DOTALL)
+              if re.search(r"^title: How DeployDesk decides, step by step$", block, re.MULTILINE)]
+    # why: Only the titled diagram describes the loop; other README diagrams serve other purposes.
+    assert len(blocks) == 1, "README must have one Mermaid diagram titled How DeployDesk decides, step by step"
+    block, = blocks
+    nodes = {
+        (match["id"], _diagram_text(match["text"]))
+        for match in re.finditer(
+            r'^[ \t]*(?P<id>\w+)\(?\["(?P<text>[^"\n]+)"\]\)?[ \t]*$',
+            block, re.MULTILINE,
+        )
+    }
+    arrows = {
+        (match["from"], match["to"], _diagram_text(match["label"] or ""))
+        for match in re.finditer(
+            r'^[ \t]*(?P<from>\w+)[ \t]+(?:'
+            r'(?:-\.|--)[ \t]+"(?P<label>[^"\n]*)"[ \t]+(?:\.->|-->)'
+            r'|-->)'  # why: The draft-to-check arrow has no label.
+            r'[ \t]+(?P<to>\w+)[ \t]*$', block, re.MULTILINE,
+        )
+    }
+    assert nodes, "README decision diagram has no readable nodes"
+    assert arrows, "README decision diagram has no readable arrows"
+    return nodes, arrows
+
+
+def _readme_left_out(readme: str) -> list[str]:
+    """Read leaf items under the left-out list, joining wrapped lines and dropping final punctuation."""
+
+    _, marker, following = readme.partition("To stay readable, the picture leaves out:")
+    assert marker, "README has no list of paths the picture leaves out"
+    items = []
+    parts: list[str] = []
+    indentation = ""
+    for line in following.splitlines():
+        bullet = re.fullmatch(r"(?P<indent>[ \t]*)- (?P<text>.*)", line)
+        if bullet:
+            next_indentation = bullet["indent"]
+            # why: An item followed by a deeper list is a heading, rather than a path to match.
+            if parts and len(next_indentation) <= len(indentation):
+                items.append(" ".join(parts).rstrip(".;:"))
+            indentation = next_indentation
+            parts = [bullet["text"].strip()]
+        elif line.strip():
+            if not line.startswith((" ", "\t")):
+                break
+            if parts:
+                parts.append(line.strip())
+    if parts:
+        items.append(" ".join(parts).rstrip(".;:"))
+    assert items, "README left-out list has no readable items"
+    return items
+
+
+def _storyboard_problems(storyboard: dict[str, Any], readme: str) -> list[str]:
+    """Return every mismatch with the README and every broken example, naming the entries involved.
+
+    Args:
+        storyboard: Parsed TOML, either the design file or a copy with a planted error.
+        readme: Markdown containing the titled diagram and its list of left-out paths.
+
+    Returns:
+        One message per missing entry, changed name or label, extra entry, or broken example link.
+    """
+
+    nodes, arrows = _readme_diagram(readme)
+    steps = {(step["id"], step["name"]) for step in storyboard.get("step", [])}
+    # why: Keep labels in the comparison so an extra arrow with the same endpoints cannot disappear.
+    drawn = {(arrow["from"], arrow["to"], arrow["label"])
+             for arrow in storyboard.get("arrow", [])}
+    problems = []
+    for node, text in sorted(nodes - steps):
+        problems.append(f"node {node} ({text!r}): no storyboard step with this id and name")
+    for node, text in sorted(steps - nodes):
+        problems.append(f"step {node} ({text!r}): no README node with this id and name")
+    for start, end, label in sorted(arrows - drawn):
+        problems.append(f"arrow {start} -> {end} ({label!r}): no storyboard arrow with this label")
+    for start, end, label in sorted(drawn - arrows):
+        problems.append(f"arrow {start} -> {end} ({label!r}): no README arrow with this label")
+    covered_paths = {path["readme"] for path in storyboard.get("path", [])}
+    for item in _readme_left_out(readme):
+        if item not in covered_paths:
+            problems.append(f"left-out item {item!r}: no storyboard path")
+    by_id = {arrow["id"]: arrow for arrow in storyboard.get("arrow", [])}
+    for example in storyboard["example"]:
+        previous = None
+        for arrow_id in example["arrows"]:
+            arrow = by_id.get(arrow_id)
+            if arrow is None:
+                problems.append(f"example {example['id']}: unknown arrow id {arrow_id!r}")
+            elif previous is not None and arrow["from"] != previous["to"]:
+                problems.append(
+                    f"example {example['id']}: arrow {previous['id']} ends at {previous['to']}, "
+                    f"but arrow {arrow_id} starts at {arrow['from']}"
+                )
+            previous = arrow
+    return problems
+
+
+def test_storyboard_covers_every_step_and_arrow() -> None:
+    """The storyboard matches the README's diagram and left-out paths, and its examples join up."""
+
+    storyboard = tomllib.loads(STORYBOARD.read_text(encoding="utf-8"))
+    problems = _storyboard_problems(storyboard, (PROJECT_ROOT / "README.md").read_text(encoding="utf-8"))
+    assert not problems, "Storyboard problems:\n" + "\n".join(problems)
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda data: data["arrow"].remove(next(iter(data["arrow"]))),
+         "arrow read -> plan ('A question'): no storyboard arrow with this label"),
+        (lambda data: next(iter(data["example"]))["arrows"].append("unknown-arrow"),
+         "example cited-answer-with-look-up: unknown arrow id 'unknown-arrow'"),
+        (lambda data: data["step"].remove(next(iter(data["step"]))),
+         "node read ('Read the question'): no storyboard step with this id and name"),
+        (lambda data: next(iter(data["step"])).update(name="Changed name"),
+         "step read ('Changed name'): no README node with this id and name"),
+        (lambda data: data["step"].append({"id": "extra", "name": "Extra step"}),
+         "step extra ('Extra step'): no README node with this id and name"),
+        (lambda data: data["step"].insert(
+            # why: Inserting before the correct entry exposes comparisons that silently keep only the last name.
+            0, {"id": "read", "name": "Extra name"}),
+         "step read ('Extra name'): no README node with this id and name"),
+        (lambda data: next(iter(data["arrow"])).update(label="Changed label"),
+         "arrow read -> plan ('Changed label'): no README arrow with this label"),
+        (lambda data: data["arrow"].append(
+            {"id": "extra", "from": "read", "to": "answer", "label": "Extra arrow"}),
+         "arrow read -> answer ('Extra arrow'): no README arrow with this label"),
+        (lambda data: data["arrow"].insert(
+            # why: The wrong label must remain visible when a later arrow uses the same endpoints correctly.
+            0, {"id": "extra", "from": "read", "to": "plan", "label": "Extra label"}),
+         "arrow read -> plan ('Extra label'): no README arrow with this label"),
+        (lambda data: data.update(path=[path for path in data["path"]
+                                       if path["id"] != "no-time-left"]),
+         'left-out item \'the decline when no time is left for a model call, which takes the arrow "Evidence still missing"\': no storyboard path'),
+        (lambda data: next(iter(data["example"])).update(arrows=["read-plan", "draft-check"]),
+         "example cited-answer-with-look-up: arrow read-plan ends at plan, but arrow draft-check starts at draft"),
+    ],
+)
+def test_storyboard_check_names_each_planted_problem(
+    change: Callable[[dict[str, Any]], None], reason: str,
+) -> None:
+    """Each planted change fails with the missing entry or the example and broken arrow named.
+
+    Args:
+        change: An error to plant in a fresh copy of the storyboard.
+        reason: The message that must identify that error.
+    """
+
+    storyboard = tomllib.loads(STORYBOARD.read_text(encoding="utf-8"))
+    change(storyboard)
+    problems = _storyboard_problems(storyboard, (PROJECT_ROOT / "README.md").read_text(encoding="utf-8"))
+    assert reason in problems, problems
+
+
+def test_readme_left_out_reader_joins_lines_and_skips_list_headings() -> None:
+    """Wrapped items match as whole sentences, and only leaves count even when several share a heading."""
+
+    readme = """To stay readable, the picture leaves out:
+
+- a path that wraps
+  onto another line;
+- the other questions that the first step hands off:
+  - blank questions;
+  - questions that ask for a tool
+    DeployDesk doesn't have;
+  - requests for a change hidden in encoded text.
+
+## Next section
+- unrelated item.
+"""
+    assert _readme_left_out(readme) == [
+        "a path that wraps onto another line",
+        "blank questions",
+        "questions that ask for a tool DeployDesk doesn't have",
+        "requests for a change hidden in encoded text",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("reader", "text", "reason"),
+    [
+        (_readme_diagram, "No diagram here.", "must have one Mermaid diagram titled"),
+        (_readme_diagram,
+         "```mermaid\ntitle: How DeployDesk decides, step by step\nread --> plan\n```\n"
+         "```mermaid\ntitle: How DeployDesk decides, step by step\nread --> plan\n```",
+         "must have one Mermaid diagram titled"),
+        (_readme_diagram,
+         "```mermaid\ntitle: How DeployDesk decides, step by step\nread --> plan\n```",
+         "decision diagram has no readable nodes"),
+        (_readme_diagram,
+         '```mermaid\ntitle: How DeployDesk decides, step by step\nread["Read the question"]\n```',
+         "decision diagram has no readable arrows"),
+        (_readme_left_out, "No left-out list here.", "has no list of paths the picture leaves out"),
+        (_readme_left_out, "To stay readable, the picture leaves out:\n\n## Next section",
+         "left-out list has no readable items"),
+    ],
+)
+def test_readme_readers_reject_missing_duplicate_or_empty_input(
+    reader: Callable[[str], Any], text: str, reason: str,
+) -> None:
+    """A missing or unreadable source fails clearly instead of silently skipping part of the comparison.
+
+    Args:
+        reader: The diagram or left-out list reader to exercise.
+        text: A README fragment that cannot supply the required records.
+        reason: The diagnostic that must identify the missing source.
+    """
+
+    with pytest.raises(AssertionError, match=reason):
+        reader(text)

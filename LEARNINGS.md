@@ -3320,3 +3320,17 @@ an orange and a green that look alike under red–green colour blindness.
 
 Lesson: keep the list of pairs to check in the file that defines the colours, so that a new colour
 and its line in the list arrive in the same change.
+
+## 2026-11-11 — Compare the storyboard with the README in both directions
+
+The demo site's storyboard lists the steps and arrows its animation will show. Its test reads
+the README's diagram and compares node ids and names, and arrow endpoints and labels, in both
+directions. It also reads the list of paths the picture leaves out. Wrapped lines form one item,
+and an item with a nested list is a heading. Each example must use known arrows that join up.
+
+Model review caught a gap in the first comparison: a dictionary keyed by endpoints could hide an
+extra arrow with a different label. The comparison now keeps the full arrow, including its label.
+Planted tests cover this for both arrow labels and step names, alongside missing entries and
+broken examples.
+
+Lesson: when comparing records, keep every field whose difference the check must report.
