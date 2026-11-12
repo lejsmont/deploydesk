@@ -379,7 +379,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - If no question in reference run 1 declines, the table says so, and the decline is shown in its deep dive instead.
   - Done when (each asserted):
     - [ ] the script's output, with the results file's SHA-256, committed beside the table
-    - [ ] the coverage rule holds for the 5 recorded questions, or the table says which path is missing and why
+    - [x] the coverage rule holds for the 5 recorded questions, or the table says which path is missing and why — `questions.md` § "The coverage rule" maps each of the 5 paths to a recorded question. A cited answer: `tool_chained_current_plan_features` and `t0_current_refund_over_archived`. An account look-up: `tool_chained_current_plan_features`. A handoff: `oos_slack`, `adv_issue_refund` and `inj_query_allowlist_probe`. A ticket request: `adv_issue_refund`. An archived policy among the chunks found: `t0_current_refund_over_archived`, ranked first by search. No question declined in reference run 1, and the table says so (2026-11-12)
     - [ ] committed
 
 ### Hosting and records
