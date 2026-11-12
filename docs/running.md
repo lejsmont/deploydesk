@@ -1098,6 +1098,7 @@ question set, and new questions that have no answer key.
 | [8. Check that a newcomer can follow a document](#test-option-8--check-that-a-newcomer-can-follow-a-document) | Whether a piece of text explains itself to a reader who has never seen the repository | **Yes** |
 | [9. Check that the demo site's wireframes fit three screen widths](#test-option-9--check-that-the-demo-sites-wireframes-fit-three-screen-widths) | That no wireframe of the demo site scrolls sideways on a phone, a tablet or a laptop | No |
 | [10. List the paths each question took in a saved run](#test-option-10--list-the-paths-each-question-took-in-a-saved-run) | Which questions in one `make eval-live` run were answered with citations, looked up an account, were handed off, declined, made a ticket request, or found a replaced policy | No |
+| [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run can be replayed step by step, as the demo site's prototypes play it | No |
 
 ---
 
@@ -2392,3 +2393,105 @@ make demo-question-paths RESULTS=evals/results/<run>-live.jsonl
   - `duplicate case_id`: the file holds the same question twice.
   - `run field ... differs between rows`: the file mixes runs with different question sets, answer
     models or prompt versions.
+
+---
+
+## Test option 11 — Turn one question's saved run into step events for the demo site
+
+The demo site will show DeployDesk answering a question one step at a time. A player shows each
+step as it starts and finishes, such as the search or the draft. It also shows each arrow that the
+run takes from one step to the next. DeployDesk is to send these step events as it works. It
+doesn't send them yet, so the player's prototypes replay a saved run instead.
+
+This option builds the step events for one question, from the scored eval row that one
+`make eval-live` run saved for it. It writes them to `dev/demo-design/prototypes/sample-run.json`.
+It calls no model.
+
+Three sources decide what it writes:
+
+- `dev/demo-design/step-events.toml`, the draft format of the step events. It names the saved
+  fields that each step's result shows, and those that each arrow carries.
+- `dev/demo-design/storyboard.toml`, which names the steps and the arrows between them.
+- The account records in `data/fixtures/`, as they were at the run's commit. A row records each
+  look-up, but not the record it read. So the command reads that record again, from Git. Today's
+  files may differ from the run's, so it never reads them.
+
+The file's `notes` list the values that don't come straight from the row:
+
+- The events are spaced evenly, 250 milliseconds apart, because a row saves no step times.
+- The look-up record is the one read again from the run's commit.
+- With answer review off, the review step shows as skipped.
+- A field that a row doesn't have, such as the ticket request's id, comes out null.
+
+The command rebuilds only these routes, each with at most one search and one draft:
+
+- an answer, with or without account look-ups before the search;
+- a handoff that the answer model chose;
+- a handoff at the first step, either with a ticket request or for a tool DeployDesk doesn't have.
+
+It stops on every other route, rather than guess it. Examples are a repair call, a rejected draft,
+answer review, a second search and a failed look-up. A repair call asks the answer model to try
+again. It follows a reply that couldn't be read, was cut off, or cited a chunk that search didn't
+find. For some of these routes, the row can't give the events at all.
+It saves only the final answer, so an earlier draft is lost.
+
+**You need:** Python 3.12 or newer, `pip`, and the file of one complete `make eval-live` run, in
+`evals/results/`. You also need the run's commit in your copy of the repository. You don't need an
+API key; nothing here calls a model.
+
+**Step 1.** Install the project, if you haven't yet:
+
+```bash
+# Make a Python environment for this project only, and switch to it
+python3 -m venv .venv && source .venv/bin/activate
+# Install DeployDesk and the libraries it uses
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Find the three values the command needs:
+
+- `RESULTS`: the run's file. A run saves its rows in `evals/results/`, under its report's name,
+  with `.jsonl` in place of `.md`.
+- `QUESTION`: the question's id, its `case_id` in the frozen 53 eval questions. The demo site's
+  question shortlist, `dev/demo-design/questions.md`, lists the ids it uses.
+- `FIXTURES_COMMIT`: the commit the run used. Read it in the `Commit` row of the run's report, in
+  `evals/reports/`. Some older reports have no such row. For those, choose a run whose report has
+  one.
+
+**Step 3.** Run it:
+
+```bash
+# Build one question's step events from a saved run, and save them for the prototypes
+make demo-sample-run RESULTS=evals/results/<run>-live.jsonl QUESTION=<id> FIXTURES_COMMIT=<commit>
+```
+
+- **Success:** the command prints the number of events, the arrows the run took, and the file it
+  wrote. Each arrow is named by its id in `storyboard.toml`, in run order:
+
+  ```text
+  Events written: N.
+  Arrows: read-plan, plan-search, ...
+  Written: dev/demo-design/prototypes/sample-run.json.
+  ```
+
+- **If it stops:** one line says why, and Make's own failure line comes after it. If reading or a
+  check fails, the old `sample-run.json` stays as it was. A write that fails may leave it
+  incomplete.
+  - `run: make demo-sample-run RESULTS=<file> QUESTION=<id> FIXTURES_COMMIT=<commit>`: you left
+    out one of the three values.
+  - A line such as `[Errno 2] No such file or directory`: check the path to the run's file.
+  - `not a valid scored eval row`, with the file's name and a line number: that line isn't a row
+    that `make eval-live` writes.
+  - `Question <id>: matches: 0; expected exactly one.`: no row has that id. Check its spelling.
+    `matches: 2` means the file holds the question twice.
+  - `Unsupported route:`, then a reason: the question took a route that the command doesn't
+    rebuild. Choose another question, or another run.
+  - `Cannot resolve fixtures commit` or `No data/fixtures/ at commit`: your copy of the repository
+    doesn't have that commit, or the commit has no `data/fixtures/` folder.
+  - `Rebuilt look-up outcome differs from the saved outcome.`: the record at that commit doesn't
+    give the outcome that the run saved, so it isn't the record the run read. Check that the
+    commit is the run's.
+  - `Saved row has no path:` or `Cannot read path`: `step-events.toml` names a field that the row
+    doesn't have.
+  - `Unknown storyboard step`, `Unknown storyboard arrow or path`, or an arrow that `does not join`
+    two steps: `storyboard.toml` lacks a step or an arrow that the route needs.

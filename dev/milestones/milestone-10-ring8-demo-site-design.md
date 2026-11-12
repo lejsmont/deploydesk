@@ -158,7 +158,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
   6. Does it work with reduced motion, and with the keyboard alone?
 - **[agreed 2026-11-11]** Number of visual directions: 3, cut to 2 if the research points one way clearly. The person chose 3: drawn and warm, technical and precise, and editorial and calm.
 - **[agreed 2026-11-11]** Widths for the layout check: 320, 768 and 1440 pixels. Why: 320 is the width that WCAG's reflow rule says a page must fit without sideways scrolling; 768 is a tablet held upright; 1440 is a common laptop screen.
-- **[agree before T7]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
+- **[agreed 2026-11-12]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. The bar: the loop animation stays at 50 frames per second or more. Why: Lighthouse, Chrome's page-speed test, slows the CPU 4 times to stand in for a mid-range phone; 50 leaves some slack below a 60 Hz screen's 60. Frames are counted with Chrome's graphics on, because the layout check's Chrome turns them off.
+- **[agreed 2026-11-12]** T7's sample run: `tool_chained_current_plan_features` in reference run 1, the storyboard's walked example `cited-answer-with-look-up`. Its rows don't keep the record that the look-up returned, so the record is rebuilt from `data/fixtures/` as Git holds it at the run's commit, `cd0d215`. The review sheet rebuilds look-up records the same way. Why: it's free, and the prototypes play the run that the shortlist names; a new paid run would be a different run.
 - **[agree before T10]** The Worker's name, which sets the preview's `workers.dev` address.
 - **[agreed 2026-11-11]** The storyboard's file format: TOML, which Python's standard library reads.
 - **[set in T7]** The download-size limit for the home page, chosen from the prototypes' measurements.
@@ -313,8 +314,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
   - Tool: Codex builds; Claude Code reviews · you choose.
   - Why: decision 9.
   - Locked:
-    - One saved answer drives every prototype: a question from T9's shortlist that takes an account look-up and a search.
-    - `dev/demo-design/tools/to_events.py`, a free script, turns that saved answer into the draft step events. Its output is committed as `dev/demo-design/prototypes/sample-run.json`.
+    - One run drives every prototype: a question from T9's shortlist that takes an account look-up and a search, as the kickoff list says.
+    - `dev/demo-design/tools/to_events.py`, a free script, turns that question's scored eval row, with its rebuilt look-up record, into the draft step events. Its output is committed as `dev/demo-design/prototypes/sample-run.json`.
     - Per-step times are a gap (T5), so the script spaces the steps evenly, and the file says so.
     - 2–3 prototypes in `dev/demo-design/prototypes/<way>/`. Each uses the chosen visual direction, the tokens and the primitives, and draws and animates the loop its own way.
     - Every prototype:
@@ -457,6 +458,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - Watch: **other people's material.** Links and our own words only; no screenshots in Git, no copied images or text.
 - 2026-11-08: **Reference run 1 holds scored eval rows, not saved answers.** `make eval-live` wrote it, so its rows have no account records and no ticket request ids. T5, T7 and T9 plan to read saved answers from it, so each must choose a way round this. `inventory.md` § 8 lists the options, and the other findings for T3–T10.
 - 2026-11-12: **T9 reads the scored eval rows as they are, and needs none of the three options in `inventory.md` § 8.** Every path comes from fields the rows hold. Two are worked out, each by a rule from the code. A ticket request is a handoff with the reason `gate` and a question that isn't blank. A replaced chunk is a search rank missing among the 8 chunks kept. `docs/running.md` test option 10 explains both. T7 still needs a way round: its sample run needs the account records a look-up returned, and the rows don't hold them.
+- 2026-11-12: **T7's event script handles only the routes its prompt listed, and the prompt listed them from the storyboard's examples.** It missed one that a recorded question took: in run 1, `t0_current_refund_over_archived` made a repair call. The script stops on that row with a clear message, which is enough for prototypes that play one run. Ring 10 records the 5 questions again, with real step events. Lesson: before listing the routes a script must handle, read `trace.model_calls` for every question it may replay, in each run.
 - 2026-__-__: …
 
 ## Carried to later rings

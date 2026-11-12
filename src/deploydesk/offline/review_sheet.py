@@ -170,7 +170,22 @@ def _git(*args: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(["git", *args], cwd=PROJECT_ROOT, capture_output=True, check=False)
 
 
-def _rebuild_tool_evidence(cases: list[dict[str, Any]], commit: str) -> None:
+def rebuild_tool_evidence(cases: list[dict[str, Any]], commit: str) -> str:
+    """Rebuild the look-up records that saved cases lack, from data/fixtures/ at `commit`.
+
+    Returns the commit's full hash. Each case is a dictionary with `tool_calls` and
+    `tool_evidence`. A case that made a look-up and whose `tool_evidence` is None gets:
+    - `tool_evidence`: one record for each look-up, in order, read from the files at `commit`;
+    - `fixtures_commit`: the full hash.
+
+    Other cases stay as they are. If a look-up's rebuilt outcome differs from the saved one,
+    its record holds `rebuilt_outcome` and no data, so the caller can show the difference or
+    stop.
+
+    Raises ValueError if `commit` names no commit, or that commit has no data/fixtures/ folder.
+    An OSError from starting Git or writing a temporary fixture file isn't caught.
+    """
+
     resolved = _git("rev-parse", "--verify", "--end-of-options", f"{commit}^{{commit}}")
     if resolved.returncode:
         raise ValueError(f"Cannot resolve fixtures commit: {commit}")
@@ -215,6 +230,7 @@ def _rebuild_tool_evidence(cases: list[dict[str, Any]], commit: str) -> None:
                 evidence.append(record)
             case["tool_evidence"] = evidence
             case["fixtures_commit"] = sha
+    return sha
 
 
 def write_review_sheet(
@@ -261,7 +277,7 @@ def write_review_sheet(
     if not cases or (repeated and not all("defect_class" in row for row in rows)):
         raise ValueError("review artifact is empty or repeats a case id")
     if fixtures_commit is not None:
-        _rebuild_tool_evidence(cases, fixtures_commit)
+        rebuild_tool_evidence(cases, fixtures_commit)
     if repeated:
         # why: A question can have three saved answers. Its file position keeps review choices
         # and judge verdicts attached to the answer the person actually read.

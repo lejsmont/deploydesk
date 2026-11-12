@@ -38,6 +38,12 @@ Every question below passed in all 3 runs; the reference run's record lists the 
 failed in any run. The 15 also took the same path in all 3 runs: the same final decision, the
 same handoff reason and the same look-ups. That was checked from the 3 results files.
 
+A repair call isn't one of those paths, and one question differs in it. In run 1,
+`t0_current_refund_over_archived` made one repair call: the answer model's first reply was cut
+off, so the check step asked it once more, with a larger reply limit. In runs 2 and 3, it made
+none. So a replay of its run 1 includes the check step's repair loop, `check-repair` in the
+storyboard.
+
 ## Recorded mode: 5 questions
 
 | Question id | Question | Paths in run 1 | What it shows a visitor |
