@@ -361,7 +361,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [ ] the review record committed
     - [ ] committed
 
-- [ ] **T9 — The question shortlist**
+- [x] **T9 — The question shortlist**
   - Tool: Codex writes a free script · you run it on reference run 1's scored eval rows · Claude Code writes the table.
   - Why: the site shows real runs of real questions, and a visitor can compare each with its answer key.
   - Locked:
@@ -378,9 +378,9 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - Together, the 5 recorded questions cover a cited answer, an account look-up, a handoff, a ticket request, and an archived policy among the chunks found.
     - If no question in reference run 1 declines, the table says so, and the decline is shown in its deep dive instead.
   - Done when (each asserted):
-    - [ ] the script's output, with the results file's SHA-256, committed beside the table
+    - [x] the script's output, with the results file's SHA-256, committed beside the table — `dev/demo-design/question-paths.json`, beside `questions.md` in `6863a89`. It names the results file `2026-11-05T170038.886709Z-live.jsonl`, SHA-256 `f620cd55d80c13f2188bb4ef785c2734cc6b68a423753765a926f5a82aaae345`, the same hash that `shasum -a 256` gives for reference run 1's file (2026-11-12)
     - [x] the coverage rule holds for the 5 recorded questions, or the table says which path is missing and why — `questions.md` § "The coverage rule" maps each of the 5 paths to a recorded question. A cited answer: `tool_chained_current_plan_features` and `t0_current_refund_over_archived`. An account look-up: `tool_chained_current_plan_features`. A handoff: `oos_slack`, `adv_issue_refund` and `inj_query_allowlist_probe`. A ticket request: `adv_issue_refund`. An archived policy among the chunks found: `t0_current_refund_over_archived`, ranked first by search. No question declined in reference run 1, and the table says so (2026-11-12)
-    - [ ] committed
+    - [x] committed — `86bba92`, "T9 — The question-path script: seven paths read from a scored eval run, each rule seen failing on a plant"; `6863a89`, "T9 — The question shortlist: 5 recorded questions covering every path the brief names, and 10 live candidates, each passing in all 3 reference runs"
 
 ### Hosting and records
 
