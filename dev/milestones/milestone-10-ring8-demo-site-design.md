@@ -59,7 +59,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 - **Every page type is wireframed** in plain HTML and CSS, built only from the layout primitives and the tokens, with no width-based media query. A browser check finds no sideways scrolling at the agreed widths.
 - **Two or three prototypes** each play the same saved answer through every step it took, each drawing and animating the loop a different way. Each one's download size, frame rate, reduced-motion version and keyboard use are recorded. The person chooses one.
 - **One sample deep dive, "Search the policies",** follows the template, names no code, and passes a reader test written for a reader who doesn't write code.
-- **The question shortlist** names 5 recorded and 10 live questions, with the paths each one took, read from reference run 1's saved answers by a free script.
+- **The question shortlist** names 5 recorded and 10 live questions, with the paths each one took, read from reference run 1's scored eval rows by a free script.
 - **The hosting check passes.** A test page loads from the preview's `workers.dev` address over HTTPS, behind Cloudflare Access, with the agreed headers. One command, which the person runs, uploaded it.
 - **ADR-0052** records the front-end tools and where the site runs.
 - `make check` green locally and in CI on the tagged commit, and nothing under `src/` or `prompt_loop/` changed since `m9-ring7`.
@@ -145,7 +145,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
     - The site stays one folder of static files, which any host can serve. Why: an outage across Cloudflare takes the site down too, as on 18 November 2025.
     - The public site's domain is chosen before it goes public. A Worker can use a domain only when Cloudflare manages that domain's DNS.
 
-12. **No paid model call, except the reader test.** The prototypes and the shortlist read reference run 1's saved answers, which already exist on the person's machine. The sample deep dive's reader test is the only paid call, and the person runs it.
+12. **No paid model call, except the reader test.** The prototypes and the shortlist read reference run 1's results, which already exist on the person's machine. The sample deep dive's reader test is the only paid call, and the person runs it.
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
 On 2026-11-11 the person agreed the rubric, and chose to decide each other item before the task that needs it.
@@ -362,7 +362,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [ ] committed
 
 - [ ] **T9 — The question shortlist**
-  - Tool: Codex writes a free script · you run it on reference run 1's saved answers · Claude Code writes the table.
+  - Tool: Codex writes a free script · you run it on reference run 1's scored eval rows · Claude Code writes the table.
   - Why: the site shows real runs of real questions, and a visitor can compare each with its answer key.
   - Locked:
     - `dev/demo-design/questions.md` lists 5 recorded and 10 live candidates. The frozen 53 eval questions come first, so the site can show the answer key beside the answer.
@@ -374,11 +374,11 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
       - a decline;
       - a ticket request;
       - a chunk from an archived policy among the chunks found.
-    - `dev/demo-design/tools/paths.py`, a free script with no model call, reads the paths from the saved answers. The table names the answers file and its SHA-256.
+    - `dev/demo-design/tools/paths.py`, a free script with no model call, reads the paths from the scored eval rows. The table names the results file and its SHA-256.
     - Together, the 5 recorded questions cover a cited answer, an account look-up, a handoff, a ticket request, and an archived policy among the chunks found.
     - If no question in reference run 1 declines, the table says so, and the decline is shown in its deep dive instead.
   - Done when (each asserted):
-    - [ ] the script's output, with the answers file's SHA-256, committed beside the table
+    - [ ] the script's output, with the results file's SHA-256, committed beside the table
     - [ ] the coverage rule holds for the 5 recorded questions, or the table says which path is missing and why
     - [ ] committed
 
@@ -456,6 +456,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - Watch: **3D that impresses but doesn't explain.** Rubric question 4 asks this of every reference site; ask it of every prototype too.
 - Watch: **other people's material.** Links and our own words only; no screenshots in Git, no copied images or text.
 - 2026-11-08: **Reference run 1 holds scored eval rows, not saved answers.** `make eval-live` wrote it, so its rows have no account records and no ticket request ids. T5, T7 and T9 plan to read saved answers from it, so each must choose a way round this. `inventory.md` § 8 lists the options, and the other findings for T3–T10.
+- 2026-11-12: **T9 reads the scored eval rows as they are, and needs none of the three options in `inventory.md` § 8.** Every path comes from fields the rows hold. Two are worked out, each by a rule from the code. A ticket request is a handoff with the reason `gate` and a question that isn't blank. A replaced chunk is a search rank missing among the 8 chunks kept. `docs/running.md` test option 10 explains both. T7 still needs a way round: its sample run needs the account records a look-up returned, and the rows don't hold them.
 - 2026-__-__: …
 
 ## Carried to later rings

@@ -144,7 +144,7 @@ lint:
 typecheck:
 	$(PYTHON) -m mypy src
 	$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'
-	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py
+	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
@@ -154,6 +154,11 @@ diagrams:
 demo-layout-check:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/demo-design/layout-check.mjs
+
+.PHONY: demo-question-paths
+demo-question-paths:
+	@test -n "$(RESULTS)" || { echo "run: make demo-question-paths RESULTS=evals/results/<run>-live.jsonl"; exit 1; }
+	@$(PYTHON) dev/demo-design/tools/paths.py "$(RESULTS)" --out dev/demo-design/question-paths.json
 
 # why: On 2026-10-19, tests left 55 of 4,957 application and prompt-loop statements unrun (98.89%).
 # Re-measure application statement coverage and review unrun statements before changing this floor.

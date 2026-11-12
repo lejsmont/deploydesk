@@ -1097,6 +1097,7 @@ question set, and new questions that have no answer key.
 | [7. Count failures per question category](#test-option-7--count-failures-per-question-category) | Which kinds of question fail, from saved runs and your recorded judgments | No |
 | [8. Check that a newcomer can follow a document](#test-option-8--check-that-a-newcomer-can-follow-a-document) | Whether a piece of text explains itself to a reader who has never seen the repository | **Yes** |
 | [9. Check that the demo site's wireframes fit three screen widths](#test-option-9--check-that-the-demo-sites-wireframes-fit-three-screen-widths) | That no wireframe of the demo site scrolls sideways on a phone, a tablet or a laptop | No |
+| [10. List the paths each question took in a saved run](#test-option-10--list-the-paths-each-question-took-in-a-saved-run) | Which questions in one `make eval-live` run were answered with citations, looked up an account, were handed off, declined, made a ticket request, or found a replaced policy | No |
 
 ---
 
@@ -2300,3 +2301,94 @@ make demo-layout-check
   - `run: npm ci --prefix dev/skills/mermaid-c4`: the diagram checker isn't installed. Do step 1.
   - `Wireframes found: none.`: the folder holds no HTML page.
   - A line with `Layout check failed:` and an error: Chrome couldn't open or measure that page.
+
+---
+
+## Test option 10 — List the paths each question took in a saved run
+
+The demo site replays real runs of the frozen 53 eval questions. Its question shortlist comes from
+those runs, so that the questions shown cover the main paths through DeployDesk. This option
+reads the scored eval rows that one `make eval-live` run saved: one row per question, with its
+answer, its trace and its scores. For each question, it lists which of these paths it took:
+
+- **Cited answer:** DeployDesk answered, and cited at least one chunk.
+- **Account look-up:** DeployDesk tried to read a customer's or an invoice's record. A look-up
+  that failed counts too.
+- **Handoff the answer model chose:** the draft that went out said a billing specialist must
+  answer, and no rule in code had handed the question off first.
+- **Handoff code made:** a rule in code handed the question off, for example at the first step,
+  or after a look-up failed.
+- **Decline:** DeployDesk said it can't answer.
+- **Ticket request:** DeployDesk saved a request to create a ticket, for a billing specialist to
+  approve or reject.
+- **Replaced chunk found:** search found a chunk of a policy that a newer policy replaced, such as
+  the archived 2024 refund policy.
+
+A question can take more than one path. A request for a change, for example, makes a ticket request,
+and code hands it off. The list goes to `dev/demo-design/question-paths.json`, with the name
+and the SHA-256 of the file it read.
+
+Two of the paths aren't saved in the row, so the command works them out from what is:
+
+- **Ticket request.** A row doesn't keep the ticket request's id. But the first step, "Read the
+  question", can hand a question off with the reason `gate`. Unless the question is blank, it
+  saves a ticket request each time. So a row with that reason and a question made a ticket
+  request.
+- **Replaced chunk found.** A row keeps only the 8 chunks that the answer model reads. Before that
+  cut, DeployDesk moves each replaced chunk below the others, if search also found the policy
+  that replaced it. So a replaced chunk often falls out of the 8. Each chunk kept records its rank
+  from before the move. Take the largest of those ranks among the kept chunks that aren't
+  replaced. Any smaller rank that no kept chunk has belonged to a replaced chunk, moved out of
+  the 8.
+
+**You need:** Python 3.12 or newer, `pip`, and the file of one complete `make eval-live` run, in
+`evals/results/`. Saved runs exist only on the machine that made them, because Git doesn't keep
+`evals/results/`. You don't need an API key; nothing here calls a model.
+
+**Step 1.** Install the project, if you haven't yet:
+
+```bash
+# Make a Python environment for this project only, and switch to it
+python3 -m venv .venv && source .venv/bin/activate
+# Install DeployDesk and the libraries it uses
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Run it on the run's file. The demo site uses the reference run: the 3 `make eval-live`
+runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a
+change. It uses the first of the 3. The reference run's record,
+`evals/reports/<date>-reference-run.md`, links each run's report. A run saves its rows in
+`evals/results/`, under its report's name, with `.jsonl` in place of `.md`.
+
+```bash
+# List the paths each question took, and save the list for the demo site
+make demo-question-paths RESULTS=evals/results/<run>-live.jsonl
+```
+
+- **Success:** the command prints the number of questions it read, the number that took each
+  path, and the file it wrote:
+
+  ```text
+  Questions read: N.
+  Questions per path:
+  - Cited answer: N.
+  - Account look-up: N.
+  - Handoff the answer model chose: N.
+  - Handoff code made: N.
+  - Decline: N.
+  - Ticket request: N.
+  - Replaced chunk found: N.
+  Written: dev/demo-design/question-paths.json.
+  ```
+
+- **If it stops:** one line says why, and names the file. For a problem with one row, it names the
+  line too. Make's own failure line comes after it. Each check stops rather than guess a path:
+  - `run: make demo-question-paths RESULTS=...`: you didn't give `RESULTS`.
+  - `cannot read results file` or `empty results file`: check the path, and that the run finished.
+  - `not a valid scored eval row`: the line isn't a row that `make eval-live` writes.
+  - `blank question` or `hit has no base_rank`: the row lacks the question's text, or a chunk's rank
+    before the move. Older runs may lack them; use a newer run.
+  - `escalated row has no escalation_reason`: the row says it was handed off, but not why.
+  - `duplicate case_id`: the file holds the same question twice.
+  - `run field ... differs between rows`: the file mixes runs with different question sets, answer
+    models or prompt versions.
