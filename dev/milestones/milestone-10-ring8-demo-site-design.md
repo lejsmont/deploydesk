@@ -287,7 +287,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] every gap listed, each with what Ring 10 must add — step-events.md has 10 gap sections, each with a "**Ring 10 adds:**" line: the three gaps this task named, all confirmed, and seven from the inventory. The same test fails on a gap with no section, a section no field names, or a section without that line (2026-11-11)
     - [x] committed — `65edce2`, "T5 — The step-event format, first draft: three events mapped to the saved answer, ten gaps for Ring 10"; `5050ddb`, "T5 — The step-event test: every field path followed through the saved answer, each seen failing on a planted misspelled field"
 
-- [ ] **T6 — Wireframes of every page type**
+- [x] **T6 — Wireframes of every page type**
   - Tool: Codex builds; Claude Code reviews against the brief and *Every Layout*.
   - Why: decision 8.
   - Locked:
@@ -307,7 +307,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] every page type in the brief's site map has a wireframe, listed in the evidence — in `dev/demo-design/wireframes/`: Home, `home.html`; a deep dive, `deep-dive.html`; the prompt loop's deep dive, `prompt-loop.html`; Corpus, `corpus.html`; Fixtures, `fixtures.html`; How DeployDesk is tested, `testing.html`; Live mode in its six states, `live.html` (2026-11-11)
     - [x] the layout check fails on a planted fixed-width box, then passes at every agreed width — `make demo-layout-check` with a 400px box planted in `fixtures.html` failed on "fixtures.html: width: 320px. Sideways overflow: 116px.", and with the files restored passed "Wireframes checked: 7. Viewport checks: 21." (2026-11-11)
     - [x] the media-query test fails on a planted `@media (min-width: 40rem)`, then passes — `pytest tests/test_demo_design.py::test_wireframes_use_no_width_media_query` with the query planted in `wireframes.css` failed on "width media query '(min-width: 40rem)'", and passed with the file restored; `make check` passed, coverage 99.31%, diagrams 35/35 (2026-11-11)
-    - [ ] committed
+    - [x] committed — `8517526`, "T6 — Wireframes of every page type, built from the layout primitives; the layout check and the media-query test, each seen failing on a plant"
 
 - [ ] **T7 — Prototypes of the animated loop**
   - Tool: Codex builds; Claude Code reviews · you choose.
