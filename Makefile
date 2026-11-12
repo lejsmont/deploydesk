@@ -150,6 +150,11 @@ diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
 
+.PHONY: demo-layout-check
+demo-layout-check:
+	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
+	@node dev/demo-design/layout-check.mjs
+
 # why: On 2026-10-19, tests left 55 of 4,957 application and prompt-loop statements unrun (98.89%).
 # Re-measure application statement coverage and review unrun statements before changing this floor.
 # `check` holds the coverage floor; `test` alone stays a quick run without Coverage.

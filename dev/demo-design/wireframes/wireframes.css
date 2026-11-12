@@ -1,0 +1,114 @@
+@import "../tokens.css";
+
+/* why: a custom property passes to every element inside the one that sets it, so a setting on one
+ * block would reach every primitive nested in it. Registered with inherits: false, each setting
+ * stays on the block that sets it, and an unset one falls back to the primitive's default. The
+ * tokens aren't registered, so they still reach every element. */
+@property --stack-space { syntax: "*"; inherits: false; }
+@property --box-padding { syntax: "*"; inherits: false; }
+@property --center-width { syntax: "*"; inherits: false; }
+@property --cluster-space { syntax: "*"; inherits: false; }
+@property --sidebar-width { syntax: "*"; inherits: false; }
+@property --sidebar-content-min { syntax: "*"; inherits: false; }
+
+/* Global styles keep text readable and controls visible in these unfinished pages. */
+* { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font-body);
+  font-size: var(--body-size);
+  line-height: var(--leading);
+  overflow-wrap: anywhere;
+}
+header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-block-end: var(--border-thin) solid var(--line-soft);
+}
+h1, h2, h3, h4, p, ul, fieldset { margin: 0; }
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  line-height: var(--ratio);
+}
+h1 { font-size: var(--h1-size); }
+h2 { font-size: var(--s2); }
+h3, h4 { font-size: var(--s1); }
+a { color: inherit; text-underline-offset: var(--s-5); }
+button, input, select, textarea {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line-soft);
+  padding: var(--s-3);
+}
+button, summary { cursor: pointer; }
+fieldset { min-inline-size: 0; }
+legend { font-weight: var(--label-weight); }
+:focus-visible { outline: var(--border-thin) solid var(--focus); outline-offset: var(--s-5); }
+[id] { scroll-margin-block-start: calc(var(--s5) + var(--s5) + var(--s5)); }
+.placeholder { background: var(--track); }
+.skip-link { position: absolute; opacity: 0; pointer-events: none; }
+.skip-link:focus { position: static; opacity: 1; pointer-events: auto; }
+
+/* Stack: each child follows the previous one with the same vertical space. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stack-space, var(--s1));
+}
+
+/* Box: an outline and padding separate one block from its neighbours. */
+.box {
+  padding: var(--box-padding, var(--s0));
+  border: var(--border-thin) solid var(--line-soft);
+}
+
+/* Center: a readable maximum width with equal gutters on either side. */
+.center {
+  max-inline-size: var(--center-width, calc(var(--measure) + var(--measure)));
+  margin-inline: auto;
+  padding-inline: var(--s0);
+}
+
+/* Cluster: controls share a row until the next one needs a new line. */
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cluster-space, var(--s-1));
+}
+
+/* Sidebar: the panel has its own width, and the loop fills the rest. The two wrap onto separate
+ * rows when the loop would get less than half of the row. Each setting goes on the child that
+ * reads it, not on .sidebar: --sidebar-width on the panel, --sidebar-content-min on the loop. */
+.sidebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  & > :first-child {
+    /* why: The loop takes almost all spare width while the panel may still grow. */
+    flex-basis: 0;
+    flex-grow: 999;
+    min-inline-size: var(--sidebar-content-min, 50%);
+  }
+  & > :last-child {
+    flex-basis: var(--sidebar-width, calc(var(--measure) / 2));
+    flex-grow: 1;
+    min-inline-size: 0;
+  }
+}
+
+/* Grid: blocks fill equal columns, and a column never exceeds the space available. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--measure) / 3)), 1fr));
+  gap: var(--s0);
+}

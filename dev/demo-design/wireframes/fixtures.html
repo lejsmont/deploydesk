@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Fixtures — DeployDesk wireframe</title>
+    <link rel="stylesheet" href="wireframes.css">
+  </head>
+  <body>
+    <header>
+      <!-- Center, Box, Stack -->
+      <div class="center box stack" style="--stack-space: var(--s-2); --box-padding: var(--s-2)">
+        <a class="skip-link" href="#main">Skip to content</a>
+        <!-- Cluster -->
+        <nav class="cluster" aria-label="Main menu">
+          <a href="home.html">Home</a>
+          <a href="deep-dive.html?question=recorded-example&amp;step=search">Deep dive</a>
+          <a href="prompt-loop.html">Prompt loop</a>
+          <a href="corpus.html">Corpus</a>
+          <a href="fixtures.html">Fixtures</a>
+          <a href="testing.html">Testing</a>
+          <a href="live.html">Live mode</a>
+        </nav>
+      </div>
+    </header>
+    <!-- Center, Box, Stack -->
+    <main id="main" tabindex="-1" class="center box stack" style="--stack-space: var(--s2); --box-padding: var(--s2)">
+      <h1>Fixtures</h1>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Subscriptions</h2>
+        <!-- Grid -->
+        <div class="grid">
+          <!-- Box -->
+          <div id="subscription-cus_acme" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="subscription-cus_globex" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="subscription-cus_injection" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="subscription-cus_lumen" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="subscription-cus_solace" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="subscription-cus_nimbus" class="box placeholder">account record</div>
+        </div>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Invoices</h2>
+        <!-- Grid -->
+        <div class="grid">
+          <!-- Box -->
+          <div id="invoice-inv_acme_2026_07" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="invoice-inv_globex_2026_01" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="invoice-inv_aster_2026_07" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="invoice-inv_briar_2026_07" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="invoice-inv_cobalt_2026_07" class="box placeholder">account record</div>
+          <!-- Box -->
+          <div id="invoice-inv_morrow_2026_07" class="box placeholder">account record</div>
+        </div>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Ticket template</h2>
+        <!-- Box -->
+        <div id="ticket-template" class="box placeholder">ticket request</div>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Records that make a look-up fail</h2>
+        <!-- Stack -->
+        <section class="stack">
+          <h3>More than one match</h3>
+          <!-- Grid -->
+          <div class="grid">
+            <!-- Box -->
+            <div id="ambiguous-subscriptions-cus_ambiguous-0" class="box placeholder">account record</div>
+            <!-- Box -->
+            <div id="ambiguous-subscriptions-cus_ambiguous-1" class="box placeholder">account record</div>
+            <!-- Box -->
+            <div id="ambiguous-invoices-inv_ambiguous-0" class="box placeholder">account record</div>
+            <!-- Box -->
+            <div id="ambiguous-invoices-inv_ambiguous-1" class="box placeholder">account record</div>
+          </div>
+        </section>
+        <!-- Stack -->
+        <section class="stack">
+          <h3>Out-of-date records</h3>
+          <!-- Grid -->
+          <div class="grid">
+            <!-- Box -->
+            <div id="stale-subscriptions-cus_stale-0" class="box placeholder">account record</div>
+            <!-- Box -->
+            <div id="stale-subscriptions-cus_stale_reference-1" class="box placeholder">account record</div>
+            <!-- Box -->
+            <div id="stale-invoices-inv_stale-0" class="box placeholder">account record</div>
+            <!-- Box -->
+            <div id="stale-invoices-inv_stale_reference-1" class="box placeholder">account record</div>
+          </div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

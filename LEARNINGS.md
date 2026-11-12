@@ -3348,3 +3348,24 @@ whole record instead. The price is that a wrong name inside a record goes unnoti
 
 Lesson: check a field path against the names a record declares, and stop it where nothing
 declares them.
+
+## 2026-11-11 — Keep each layout setting on its own block
+
+The wireframes' layout styles first used one custom property, `--space`, for three settings: the
+gap in a Stack, the gap in a Cluster and the padding of a Box. A custom property passes to every element inside the one that sets it. So the `main`
+element's setting reached every primitive nested in it: the step panel's gaps were 25 px instead
+of 12.8 px. The page still fitted every width, so `make demo-layout-check` couldn't see it.
+Measuring the gaps in the browser did.
+
+Each primitive's setting now has its own name, registered with `@property` and
+`inherits: false`. An unset setting then falls back to the primitive's default. The cost is
+where a setting goes: on the element that reads it. The Sidebar's two settings go on its
+children, not on the `.sidebar` block.
+
+Further measurements in the browser found two more problems. Headings used the body font, so the check never
+measured the wider display font. The Sidebar also dropped the step panel below the loop at
+768 px. It now follows *Every Layout*'s rule instead: it wraps only when the loop would get less
+than half the row.
+
+Lesson: a page can fit every width while its spacing and fonts are wrong. Measure them in the
+browser, as well as checking that the page fits.

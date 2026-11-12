@@ -14,6 +14,7 @@ import types
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import is_dataclass
+from html.parser import HTMLParser
 from itertools import combinations
 from math import cbrt, dist
 from pathlib import Path
@@ -53,6 +54,7 @@ TOKENS = PROJECT_ROOT / "dev/demo-design/tokens.css"
 STORYBOARD = PROJECT_ROOT / "dev/demo-design/storyboard.toml"
 STEP_EVENTS = PROJECT_ROOT / "dev/demo-design/step-events.toml"
 STEP_EVENT_NOTE = PROJECT_ROOT / "dev/demo-design/step-events.md"
+WIREFRAMES = PROJECT_ROOT / "dev/demo-design/wireframes"
 STEP_COLOURS = ("--plan", "--work", "--check", "--end")
 # why: The brief's "Telling the step colours apart" records the measured confusing pairs.
 # Re-measure those pairs and review the brief before changing this pass mark.
@@ -1155,3 +1157,151 @@ def test_step_event_check_names_unexplained_or_unused_gap_sections(
         change(STEP_EVENT_NOTE.read_text(encoding="utf-8")),
     )
     assert reason in problems, problems
+
+
+class _WireframeMarkup(HTMLParser):
+    """Collect style elements, inline declarations, shared stylesheet links and link media queries."""
+
+    def __init__(self) -> None:
+        """Start with no styles or links so a missing shared stylesheet is reported."""
+
+        super().__init__()
+        self.has_style = False
+        self.inline_styles: list[str] = []
+        self.links_shared_stylesheet = False
+        self.media_queries: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Keep each declaration and link attribute the wireframe checks need."""
+
+        attributes = dict(attrs)
+        if tag == "style":
+            self.has_style = True
+        if "style" in attributes:
+            self.inline_styles.append(attributes["style"] or "")
+        if tag == "link":
+            if ("stylesheet" in (attributes.get("rel") or "").lower().split()
+                    and attributes.get("href") in {"wireframes.css", "./wireframes.css"}):
+                self.links_shared_stylesheet = True
+            if attributes.get("media"):
+                self.media_queries.append(attributes["media"] or "")
+
+
+def _width_media_problems(file: str, text: str) -> list[str]:
+    """Name every width test in a media rule, import media list or HTML link's media attribute."""
+
+    css = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    queries = re.findall(r"@media\b([^{};]+)\{", css, flags=re.IGNORECASE)
+    # why: A filename can contain 'width'; only the media list after the import's URL is a query.
+    queries += re.findall(
+        r'''@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')([^;]*);''',
+        css, flags=re.IGNORECASE,
+    )
+    if file.endswith(".html"):
+        markup = _WireframeMarkup()
+        markup.feed(text)
+        queries += markup.media_queries
+    width = re.compile(r"(?<![\w-])(?:min-|max-)?(?:device-)?width(?![\w-])", re.IGNORECASE)
+    return [f"{file}: width media query {query.strip()!r}" for query in queries if width.search(query)]
+
+
+def _wireframe_style_problems(file: str, html: str) -> list[str]:
+    """Name page styles that escape the shared stylesheet, allowing only custom properties inline."""
+
+    markup = _WireframeMarkup()
+    markup.feed(html)
+    problems = []
+    if markup.has_style:
+        problems.append(f"{file}: has a <style> element")
+    for style in markup.inline_styles:
+        declarations = re.sub(r"/\*.*?\*/", "", style, flags=re.DOTALL).split(";")
+        for declaration in filter(str.strip, declarations):
+            name, colon, _ = declaration.partition(":")
+            if not colon or not re.fullmatch(r"--[\w-]+", name.strip()):
+                problems.append(f"{file}: inline style sets more than custom properties: {style!r}")
+                break
+    if not markup.links_shared_stylesheet:
+        problems.append(f"{file}: does not link wireframes.css")
+    return problems
+
+
+def test_wireframes_use_no_width_media_query() -> None:
+    """Every wireframe and the imported tokens let content decide when the layout wraps."""
+
+    files = sorted(file for file in WIREFRAMES.rglob("*") if file.suffix in {".css", ".html"})
+    assert files, "No wireframe HTML or CSS files found"
+    problems = [problem for file in [*files, TOKENS]
+                for problem in _width_media_problems(str(file), file.read_text(encoding="utf-8"))]
+    assert not problems, "Width media queries:\n" + "\n".join(problems)
+
+
+def test_wireframes_keep_layout_in_the_shared_stylesheet() -> None:
+    """Every page links the shared stylesheet and leaves layout declarations there."""
+
+    files = sorted(WIREFRAMES.rglob("*.html"))
+    assert files, "No wireframe HTML files found"
+    problems = [problem for file in files
+                for problem in _wireframe_style_problems(str(file), file.read_text(encoding="utf-8"))]
+    assert not problems, "Page styles outside the shared stylesheet:\n" + "\n".join(problems)
+
+
+@pytest.mark.parametrize(
+    ("file", "text", "query"),
+    [
+        ("planted.css", "@media (min-width: 40rem) { .box { display: block; } }", "(min-width: 40rem)"),
+        ("planted.css", "@media (width >= 40rem) {}", "(width >= 40rem)"),
+        ("planted.css", "@media (20rem < width < 40rem) {}", "(20rem < width < 40rem)"),
+        ("planted.css", '@import "tokens.css" screen and (max-width: 40rem);', "screen and (max-width: 40rem)"),
+        ("planted.css", "@import url('tokens.css') (min-device-width: 40rem);", "(min-device-width: 40rem)"),
+        ("planted.css", "@media (device-width: 40rem) {}", "(device-width: 40rem)"),
+        ("planted.css", "@media (max-device-width: 40rem) {}", "(max-device-width: 40rem)"),
+        ("planted.html", '<link rel="stylesheet" href="wireframes.css" media="(width: 40rem)">', "(width: 40rem)"),
+    ],
+)
+def test_width_media_check_names_each_planted_query(file: str, text: str, query: str) -> None:
+    """Reject width features and ranges in every place a page can choose a stylesheet by width."""
+
+    assert _width_media_problems(file, text) == [f"{file}: width media query {query!r}"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@media (prefers-reduced-motion: reduce) {}",
+        "@media (prefers-color-scheme: dark) {}",
+        "@media print {}",
+        '@import url("min-width.css") print;',
+        '<link rel="stylesheet" href="wireframes.css" media="print">',
+        "/* @media (min-width: 40rem) {} */",
+    ],
+)
+def test_width_media_check_accepts_other_media_and_ignores_comments(text: str) -> None:
+    """Motion, colour scheme and print queries pass, as do filenames and comments that mention width."""
+
+    assert _width_media_problems("planted.html", text) == []
+
+
+@pytest.mark.parametrize(
+    ("html", "reason"),
+    [
+        ('<link rel="stylesheet" href="wireframes.css"><style>.box { width: 4rem; }</style>', "has a <style> element"),
+        ('<link rel="stylesheet" href="wireframes.css"><div style="--space: 1rem; width: 4rem"></div>',
+         "inline style sets more than custom properties"),
+        ('<link rel="stylesheet" href="other.css">', "does not link wireframes.css"),
+        ('<link rel="preload" href="wireframes.css">', "does not link wireframes.css"),
+        ('<link rel="stylesheet" href="wireframes.css"><div style="--space"></div>',
+         "inline style sets more than custom properties"),
+    ],
+)
+def test_wireframe_style_check_names_each_planted_page_style(html: str, reason: str) -> None:
+    """Inline rules, non-custom declarations and missing stylesheet links all identify the page."""
+
+    problems = _wireframe_style_problems("planted.html", html)
+    assert any(problem.startswith("planted.html: ") and reason in problem for problem in problems), problems
+
+
+def test_wireframe_style_check_accepts_custom_properties() -> None:
+    """A page can select primitive settings with custom properties and use the shared stylesheet."""
+
+    html = '<link rel="stylesheet" href="./wireframes.css"><div style="--space: var(--s2); --measure: 60ch;"></div>'
+    assert _wireframe_style_problems("planted.html", html) == []

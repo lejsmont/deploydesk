@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Live mode — DeployDesk wireframe</title>
+    <link rel="stylesheet" href="wireframes.css">
+  </head>
+  <body>
+    <header>
+      <!-- Center, Box, Stack -->
+      <div class="center box stack" style="--stack-space: var(--s-2); --box-padding: var(--s-2)">
+        <a class="skip-link" href="#main">Skip to content</a>
+        <!-- Cluster -->
+        <nav class="cluster" aria-label="Main menu">
+          <a href="home.html">Home</a>
+          <a href="deep-dive.html?question=recorded-example&amp;step=search">Deep dive</a>
+          <a href="prompt-loop.html">Prompt loop</a>
+          <a href="corpus.html">Corpus</a>
+          <a href="fixtures.html">Fixtures</a>
+          <a href="testing.html">Testing</a>
+          <a href="live.html">Live mode</a>
+        </nav>
+      </div>
+    </header>
+    <!-- Center, Box, Stack -->
+    <main id="main" tabindex="-1" class="center box stack" style="--stack-space: var(--s2); --box-padding: var(--s2)">
+      <h1>Live mode</h1>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Entering a code</h2>
+        <!-- Box, Stack -->
+        <form class="stack box">
+          <label for="access-code">Access code</label>
+          <input id="access-code" name="access-code" type="password" autocomplete="off">
+          <button type="button">Use code</button>
+        </form>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Choosing a question</h2>
+        <!-- Box, Stack -->
+        <form class="stack box">
+          <label for="live-question">Question</label>
+          <select id="live-question" name="question">
+            <option>Account look-up</option>
+            <option>Handoff</option>
+            <option>Ticket request</option>
+          </select>
+          <button type="button">Choose question</button>
+        </form>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Typing a question</h2>
+        <!-- Box, Stack -->
+        <form class="stack box">
+          <label for="typed-question">Your question</label>
+          <textarea id="typed-question" name="question"></textarea>
+          <button type="button">Ask DeployDesk</button>
+        </form>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>The answer review switch</h2>
+        <!-- Box, Cluster -->
+        <fieldset class="box cluster">
+          <legend>Answer review</legend>
+          <label>
+            <input type="checkbox" name="answer-review">
+            Answer review on
+          </label>
+        </fieldset>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>The allowance left</h2>
+        <!-- Box, Stack -->
+        <div class="stack box">
+          <label for="allowance">Allowance left</label>
+          <meter id="allowance" min="0" max="10" value="5">Allowance left</meter>
+          <!-- Box -->
+          <div class="box placeholder">allowance</div>
+        </div>
+      </section>
+      <!-- Stack -->
+      <section class="stack">
+        <h2>Live mode switched off</h2>
+        <!-- Box, Stack -->
+        <fieldset class="box stack" disabled>
+          <legend>Live mode switched off</legend>
+          <label for="disabled-question">Your question</label>
+          <textarea id="disabled-question" name="question"></textarea>
+          <button type="button">Ask DeployDesk</button>
+        </fieldset>
+        <a href="home.html">Use a recorded question</a>
+      </section>
+    </main>
+  </body>
+</html>

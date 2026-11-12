@@ -1096,6 +1096,7 @@ question set, and new questions that have no answer key.
 | [6. Review saved answers offline](#test-option-6--review-saved-answers-offline) | Each saved answer next to its evidence, with two judgments that you record | No |
 | [7. Count failures per question category](#test-option-7--count-failures-per-question-category) | Which kinds of question fail, from saved runs and your recorded judgments | No |
 | [8. Check that a newcomer can follow a document](#test-option-8--check-that-a-newcomer-can-follow-a-document) | Whether a piece of text explains itself to a reader who has never seen the repository | **Yes** |
+| [9. Check that the demo site's wireframes fit three screen widths](#test-option-9--check-that-the-demo-sites-wireframes-fit-three-screen-widths) | That no wireframe of the demo site scrolls sideways on a phone, a tablet or a laptop | No |
 
 ---
 
@@ -2254,3 +2255,48 @@ make reader-test TEST=adr-0045 CONFIRM=1
   - A line naming a setting: add it to `.env`, as in step 2.
   - `Reader test provider error:` and an error name: the call failed, or the reply was cut off or
     didn't finish. The command saved nothing. Run it again later.
+
+---
+
+## Test option 9 — Check that the demo site's wireframes fit three screen widths
+
+The demo site's wireframes are grey-box drafts of its pages, in `dev/demo-design/wireframes/`.
+This option opens each one in Chrome at three widths: 320, 768 and 1440 pixels. That's a phone, a
+tablet held upright and a laptop. It fails when a page scrolls sideways at any of them. 320 pixels
+is the width that a rule of the Web Content Accessibility Guidelines (WCAG) names: a page must
+fit it without sideways scrolling.
+
+`make check` doesn't run this option. Run it after you change a wireframe, or the shared
+stylesheet, `wireframes.css`. `make check` does run the wireframes' two other checks. No media
+query may test a width. And no page may set styles of its own, except a primitive's settings,
+such as `--sidebar-width`; all other styles live in `wireframes.css`.
+
+**You need:** Node.js 22.12 or newer. You don't need Python, an API key, Docker or a database.
+
+**Step 1.** Install the diagram checker, if you haven't yet. This check uses its copy of Chrome:
+
+```bash
+# Install the diagram checker's libraries, and the Chrome browser that it uses
+npm ci --prefix dev/skills/mermaid-c4
+```
+
+On Linux, Chrome also needs system libraries. Step 2 of
+[test option 1](#test-option-1--the-standard-check) shows the command that installs them.
+
+**Step 2.** Run the check:
+
+```bash
+# Open each wireframe at 320, 768 and 1440 pixels wide, and fail on sideways scrolling
+make demo-layout-check
+```
+
+- **Success:** the last line gives the counts, such as `Wireframes checked: 7. Viewport checks: 21.`
+  Each wireframe is checked once at each width.
+- **A page that doesn't fit:** a line names the page, the width and how far the page overflows,
+  such as `fixtures.html: width: 320px. Sideways overflow: 116px.` Then the check fails. Look for
+  a box with a fixed width: the layout styles in `wireframes.css` size each box from the space
+  available instead.
+- **If it stops:** look for one of these messages. Make's own failure line comes after it.
+  - `run: npm ci --prefix dev/skills/mermaid-c4`: the diagram checker isn't installed. Do step 1.
+  - `Wireframes found: none.`: the folder holds no HTML page.
+  - A line with `Layout check failed:` and an error: Chrome couldn't open or measure that page.

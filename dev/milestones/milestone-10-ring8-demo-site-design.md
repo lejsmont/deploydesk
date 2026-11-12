@@ -157,7 +157,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
   5. Does it work on a phone?
   6. Does it work with reduced motion, and with the keyboard alone?
 - **[agreed 2026-11-11]** Number of visual directions: 3, cut to 2 if the research points one way clearly. The person chose 3: drawn and warm, technical and precise, and editorial and calm.
-- **[agree before T6]** Widths for the layout check: 320, 768 and 1440 pixels.
+- **[agreed 2026-11-11]** Widths for the layout check: 320, 768 and 1440 pixels. Why: 320 is the width that WCAG's reflow rule says a page must fit without sideways scrolling; 768 is a tablet held upright; 1440 is a common laptop screen.
 - **[agree before T7]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. Proposed bar: the loop animation stays at 50 frames per second or more.
 - **[agree before T10]** The Worker's name, which sets the preview's `workers.dev` address.
 - **[agreed 2026-11-11]** The storyboard's file format: TOML, which Python's standard library reads.
@@ -304,9 +304,9 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - `make demo-layout-check` opens each wireframe at the agreed widths and fails on sideways scrolling. It uses the Puppeteer install that the diagram checker already has.
     - `tests/test_demo_design.py::test_wireframes_use_no_width_media_query` fails on any media query that tests a width.
   - Done when (each asserted):
-    - [ ] every page type in the brief's site map has a wireframe, listed in the evidence
-    - [ ] the layout check fails on a planted fixed-width box, then passes at every agreed width
-    - [ ] the media-query test fails on a planted `@media (min-width: 40rem)`, then passes
+    - [x] every page type in the brief's site map has a wireframe, listed in the evidence — in `dev/demo-design/wireframes/`: Home, `home.html`; a deep dive, `deep-dive.html`; the prompt loop's deep dive, `prompt-loop.html`; Corpus, `corpus.html`; Fixtures, `fixtures.html`; How DeployDesk is tested, `testing.html`; Live mode in its six states, `live.html` (2026-11-11)
+    - [x] the layout check fails on a planted fixed-width box, then passes at every agreed width — `make demo-layout-check` with a 400px box planted in `fixtures.html` failed on "fixtures.html: width: 320px. Sideways overflow: 116px.", and with the files restored passed "Wireframes checked: 7. Viewport checks: 21." (2026-11-11)
+    - [x] the media-query test fails on a planted `@media (min-width: 40rem)`, then passes — `pytest tests/test_demo_design.py::test_wireframes_use_no_width_media_query` with the query planted in `wireframes.css` failed on "width media query '(min-width: 40rem)'", and passed with the file restored; `make check` passed, coverage 99.31%, diagrams 35/35 (2026-11-11)
     - [ ] committed
 
 - [ ] **T7 — Prototypes of the animated loop**

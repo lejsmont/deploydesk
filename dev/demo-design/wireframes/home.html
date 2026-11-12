@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>How DeployDesk answers a question — DeployDesk wireframe</title>
+    <link rel="stylesheet" href="wireframes.css">
+  </head>
+  <body>
+    <header>
+      <!-- Center, Box, Stack -->
+      <div class="center box stack" style="--stack-space: var(--s-2); --box-padding: var(--s-2)">
+        <a class="skip-link" href="#main">Skip to content</a>
+        <!-- Cluster -->
+        <nav class="cluster" aria-label="Main menu">
+          <a href="home.html">Home</a>
+          <a href="deep-dive.html?question=recorded-example&amp;step=search">Deep dive</a>
+          <a href="prompt-loop.html">Prompt loop</a>
+          <a href="corpus.html">Corpus</a>
+          <a href="fixtures.html">Fixtures</a>
+          <a href="testing.html">Testing</a>
+          <a href="live.html">Live mode</a>
+        </nav>
+      </div>
+    </header>
+    <!-- Center, Box, Stack -->
+    <main id="main" tabindex="-1" class="center box stack" style="--stack-space: var(--s2); --box-padding: var(--s2)">
+      <h1>How DeployDesk answers a question</h1>
+      <!-- Box, Cluster -->
+      <fieldset class="cluster box">
+        <legend>Mode</legend>
+        <label>
+          <input type="radio" name="mode" value="recorded" checked>
+          Recorded
+        </label>
+        <label>
+          <input type="radio" name="mode" value="live">
+          Live
+        </label>
+        <a href="live.html">Open live mode</a>
+      </fieldset>
+      <!-- Stack -->
+      <div class="stack">
+        <label for="recorded-question">Recorded question</label>
+        <select id="recorded-question" name="question">
+          <option value="recorded-example" selected>Account look-up</option>
+          <option value="recorded-handoff">Handoff</option>
+          <option value="recorded-ticket">Ticket request</option>
+        </select>
+      </div>
+      <!-- Box -->
+      <div class="box placeholder">question</div>
+      <!-- Sidebar -->
+      <div class="sidebar">
+        <!-- Stack -->
+        <section class="stack" aria-labelledby="loop-heading">
+          <h2 id="loop-heading">DeployDesk's loop</h2>
+          <!-- Grid -->
+          <div class="grid">
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Read the question</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Plan the next step</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Look up the account</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Search the policies</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Write a draft</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Check the result</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Review, if switched on</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Answer, or a handoff that the draft wrote</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Decline</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Hand off</h3>
+              <p>step</p>
+            </section>
+            <!-- Box, Stack -->
+            <section class="box placeholder stack">
+              <h3>Hand off, with a saved ticket request</h3>
+              <p>step</p>
+            </section>
+          </div>
+          <!-- Cluster -->
+          <div class="cluster">
+            <button type="button">Continue</button>
+          </div>
+        </section>
+        <!-- Box, Stack -->
+        <!-- why: The panel's half-measure allowance includes the row gap. -->
+        <aside id="step-panel" class="box stack" aria-labelledby="step-heading" style="--sidebar-width: calc(var(--measure) / 2 - var(--s1))">
+          <h2 id="step-heading">Search the policies</h2>
+          <!-- Box -->
+          <div class="box placeholder">explanation</div>
+          <!-- Box -->
+          <div class="box placeholder">result</div>
+          <!-- Cluster -->
+          <div class="cluster">
+            <a href="corpus.html#plans-and-pricing.md::chunk-0">Chunk</a>
+            <a href="fixtures.html#subscription-cus_acme">Account record</a>
+          </div>
+          <a href="deep-dive.html?question=recorded-example&amp;step=search">How this step works</a>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>

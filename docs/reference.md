@@ -639,6 +639,7 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 | `make lock-check` | Fails when `uv.lock` no longer matches `pyproject.toml`. | no |
 | `make lock` | Refreshes `uv.lock`, the Python dependency lock file, after a dependency change. | no |
 | `make diagrams` | Checks the Mermaid diagrams in `README.md`, the Markdown files under `docs/`, and tracked `.mmd` files. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`. | no |
+| `make demo-layout-check` | Opens each wireframe of the demo site, in `dev/demo-design/wireframes/`, at 320, 768 and 1440 pixels wide. Fails when a page scrolls sideways at any of them. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`. `make check` doesn't run it. | no |
 | `make record-prompts` | Rewrites `tests/prompt_snapshots.jsonl`, the saved prompt text, for review, after a prompt change that you intend. | no |
 | `make test-mcp` | Checks the MCP tool list, the tool calls, their failure reasons, and a real launch, without opening a network port. | no |
 | `make test-pgvector` | Needs Docker running. Starts a separate Postgres container, and runs the tests that need a real database. Then it loads the documents with the bge-small search model, and scores every question with the stand-in answer model. Writes its report under `/tmp/deploydesk-pgvector-reports/`; `PGVECTOR_REPORT_DIR=<folder>` picks another. `make stop-pgvector` removes its container afterwards. | no |
