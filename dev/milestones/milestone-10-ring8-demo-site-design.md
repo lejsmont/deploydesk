@@ -58,7 +58,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 - **The step-event draft** maps everything the storyboard moves along an arrow to the saved-answer field that holds it today, or lists it as a gap. A test fails when the draft names a field that `SavedAnswer` doesn't have, seen failing on a misspelled field.
 - **Every page type is wireframed** in plain HTML and CSS, built only from the layout primitives and the tokens, with no width-based media query. A browser check finds no sideways scrolling at the agreed widths.
 - **Two or three prototypes** each play the same saved answer through every step it took, each drawing and animating the loop a different way. Each one's download size, frame rate, reduced-motion version and keyboard use are recorded. The person chooses one.
-- **One sample deep dive, "Search the policies",** follows the template, names no code, and passes a reader test written for a reader who doesn't write code.
+- **One sample deep dive, "Search the policies",** follows the template, names no code, and passes a reader test written for a reader who doesn't write code. It is a webpage, mostly pictures that explain the step on its worked example, and the person accepts it by eye.
 - **The question shortlist** names 5 recorded and 10 live questions, with the paths each one took, read from reference run 1's scored eval rows by a free script.
 - **The hosting check passes.** A test page loads from the preview's `workers.dev` address over HTTPS, behind Cloudflare Access, with the agreed headers. One command, which the person runs, uploaded it.
 - **ADR-0052** records the front-end tools and where the site runs.
@@ -132,6 +132,7 @@ The storyboard test, the step-event draft and the prototypes are where that is c
       3. an everyday comparison;
       4. one worked example from the site's own questions;
       5. what can go wrong, and what DeployDesk does then.
+    - Each page is mostly pictures: 70–90% of it is visualization that explains the step on one example or a few, and the text is short captions. Requirement 5 asks for a page that explains its idea visually. On 2026-11-13 the person set the share, and judges it by eye.
     - Before a page ships, a reviewer checks every statement against the code. That check is recorded under `dev/reviews/`, not on the page.
     - This ring writes one sample, to test the template before Ring 10 writes the other ten: nine for the boxes, and one on the prompt loop.
     - The prompt loop gets a deep dive, though the animation leaves it out. Its worked example is an improvement story: one prompt edit that the person kept, from the history file. If none has been kept by the time Ring 10 writes the page, it explains how the prompt loop works and claims no improvement. Its last part says what the prompt loop does when a prompt edit goes wrong. The person decided this on 2026-11-11.
@@ -356,12 +357,13 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 ### Pages and questions
 
 - [ ] **T8 — The deep-dive template, tried on one page**
-  - Tool: Claude Code writes the sample; Codex reviews the wording · you run the reader test.
+  - Tool: Claude Code writes the sample; Codex reviews the wording · you run the reader test. Fable 5.2 builds the webpage and its rankings script; Claude Code reviews them and writes the captions · you accept the webpage by eye.
   - Why: decision 10. Ten pages will follow this template in Ring 10, so it is tested on one first.
   - Locked:
     - `dev/demo-design/sample-deep-dive.md`, "Search the policies", follows the template. It explains, in plain words:
       - why policies are cut into short pieces called chunks, each with a one-line summary;
-      - the two searches, one by meaning and one by rare exact words, and how each ranks the chunks;
+      - the search by meaning that finds the chunks;
+      - the two rankings of those chunks, one by meaning and one by rare matching words, and how each ranks them;
       - how the two rankings are merged into one;
       - why the archived 2024 refund policy doesn't win over the current one.
     - Each visual is described in words, in the order it appears.
@@ -370,12 +372,21 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - The reader test uses `make reader-test` with `claude-haiku-5-5` and 5 questions:
       1. Why does this step exist?
       2. What does it decide?
-      3. Why are there two searches?
+      3. Why does DeployDesk rank the chunks in two ways?
       4. What happens to the old refund policy?
       5. What happens when no chunk fits the question?
+    - **Added on 2026-11-13:** the sample is also a webpage. Requirement 5 asks each deep dive to explain its idea visually, and the Markdown page is only its checked words.
+      - `dev/demo-design/deep-dive/search/index.html`, in the transit-map look, with the template's parts in order. 70–90% of the page is pictures that explain the step on the worked example.
+      - Its text is short captions taken from the Markdown page, whose statements are checked. A caption adds no claim the review record doesn't hold.
+      - The main picture shows the refund question's real rankings. A free script reruns that question's search on the local index, with no paid call, and saves both rankings. It stops unless it reproduces run 1's recorded order.
+      - Every picture has a text alternative. The keyboard and reduced motion work, as in the prototypes.
   - Done when (each asserted):
-    - [ ] the reader answers all 5 questions correctly; if not, the page is fixed and tested again. Model, date and the result per question recorded
-    - [ ] the no-code test fails on a planted `retrieve.py`, then passes
+    - [x] the reader answers all 5 questions correctly; if not, the page is fixed and tested again. Model, date and the result per question recorded — `claude-haiku-5-5`, the default, on 2026-11-13, on the page as committed: questions 1, 2, 3, 4 and 5 each answered correctly, on the first run. The reader read 4 sentences twice: the points for each place; the condition for moving an old policy down; the archived chunk coming first; and what the check doesn't test.
+    - [x] the no-code test fails on a planted `retrieve.py`, then passes — 2026-11-13: `test_deep_dive_names_no_code` passed, failed on `retrieve.py` planted at line 159, and passed once it was removed. Codex saw the same, and saw each of the four kinds of code mention fail on a synthetic plant.
+    - [ ] the rankings script reproduces run 1's recorded order, and stops on a planted mismatch
+    - [ ] the no-code test also reads the webpage, and fails on a planted `retrieve.py` in it
+    - [ ] Claude Code looked at the webpage at 320 and 1440 px, in light and dark mode
+    - [ ] you accept the webpage by eye, as 70–90% pictures
     - [ ] the review record committed
     - [ ] committed
 
@@ -477,13 +488,14 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - 2026-11-12: **T9 reads the scored eval rows as they are, and needs none of the three options in `inventory.md` § 8.** Every path comes from fields the rows hold. Two are worked out, each by a rule from the code. A ticket request is a handoff with the reason `gate` and a question that isn't blank. A replaced chunk is a search rank missing among the 8 chunks kept. `docs/running.md` test option 10 explains both. T7 still needs a way round: its sample run needs the account records a look-up returned, and the rows don't hold them.
 - 2026-11-12: **T7's event script handles only the routes its prompt listed, and the prompt listed them from the storyboard's examples.** It missed one that a recorded question took: in run 1, `t0_current_refund_over_archived` made a repair call. The script stops on that row with a clear message, which is enough for prototypes that play one run. Ring 10 records the 5 questions again, with real step events. Lesson: before listing the routes a script must handle, read `trace.model_calls` for every question it may replay, in each run.
 - 2026-11-13: **T7's prototypes took four fix rounds, and several times the checks passed while the drawing was wrong.** First, all three drew one grid three times. The prompt had said "take its look, not its layout rules", which read as "not its shape". Then, fitting names inside tilted boxes crowded out the arrows. Each time, the script measured only what it was asked to, and Claude Code found the fault in screenshots. The person then found one more that no check covered: the paper's dots hid the waiting arrows. Lesson: in a prompt for a drawing, name the shape it must keep. Review screenshots at each width before trusting the script's verdict.
+- 2026-11-13: **T8's statement check found 6 claims on the sample page that went further than the code.** Examples: "always 8 chunks" where the search returns up to 8, and "exact words" where capitals are ignored and a final "s" is dropped. The guide's own "two searches" was wrong too: the code runs one search, then ranks the results two ways. All were fixed before the reader test. For Ring 10's ten pages: check each page's statements against the code before its reader test, and check the task's own wording too.
 - 2026-__-__: …
 
 ## Carried to later rings
 
 - **The question shortlist is confirmed at Ring 10's kickoff.** Ring 9 adds documents that may give better examples, and Ring 10 records the 5 recorded questions again on the grown corpus.
 - **The step events:** Ring 10 adds the gaps T5 lists, parity first, with every answer unchanged.
-- **The other ten deep dives,** nine for the boxes and one on the prompt loop: Ring 10 writes them to the template, each with its review record and a reader test.
+- **The other ten deep dives,** nine for the boxes and one on the prompt loop: Ring 10 writes them to the template, each a webpage that is mostly pictures, with its review record and a reader test. Ring 10 also rewords the 4 sentences that T8's reader read twice, before the sample page goes on the site.
 - **Live mode's states:** Ring 11 builds them from T6's wireframes.
 - **The loop on the home page:** the ring that builds the home page rewrites the flat prototype, on plain paper, in the transit-map look that T7b chose (`flat-transit/`). It also updates `storyboard.toml` where that look differs: the stripe, the arrow not yet taken and the current arrow. The Overpass files give the middle dot "·" no width, and the prototype draws it in the computer's own font instead, which differs between computers. The site ships a font for the dot, so it looks the same everywhere. `dev/demo-design/prototypes/results.md` recommends building it in Every Layout's way: the boxes in HTML, the arrows on an SVG layer over them. That ring also decides how arrow tags show on a phone, where at most one fits beside its arrow: shorter tags, or the caption below the loop.
 - **The site's keyboard check:** in T7b, Keycaps' buttons always had a shadow, the key's lip. So the prototypes' check passed them without showing that focus was visible, and only a look by hand found the focus ring. The site's check counts a box shadow as a focus ring only when focus changes the shadow. The prototypes' script stays as it is, because the transit map's buttons have no shadow.

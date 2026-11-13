@@ -87,7 +87,7 @@ id = "search"
 name = "Search the policies"
 kind = "work"
 states = ["waiting", "running", "done"]
-does = "Searches the policy chunks twice, by meaning and by rare exact words, and merges the two rankings into one."
+does = "Finds policy chunks by meaning. Ranks them by meaning and by rare matching words, and merges the two rankings into one."
 
 [[step]]
 id = "draft"

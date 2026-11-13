@@ -1340,3 +1340,64 @@ def test_wireframe_style_check_accepts_custom_properties() -> None:
 
     html = '<link rel="stylesheet" href="./wireframes.css"><div style="--space: var(--s2); --measure: 60ch;"></div>'
     assert _wireframe_style_problems("planted.html", html) == []
+
+
+def _deep_dive_code_problems(file: str, text: str) -> list[str]:
+    """Return each code mention with its page, line number, kind and matched text."""
+
+    patterns = {
+        "backtick": r"`",
+        "file name": r"\b[\w-]+\.[A-Za-z]+(?!\w)",
+        "decision-record number": r"\bADR(?:-|\s+)\d+\b",
+        "word joined by underscores": r"\b[^\W_]+(?:_[^\W_]+)+\b",
+    }
+    return [
+        f"{file}:{number}: {kind} {match.group()!r}"
+        for number, line in enumerate(text.splitlines(), start=1)
+        for kind, pattern in patterns.items()
+        for match in re.finditer(pattern, line)
+    ]
+
+
+def test_deep_dive_names_no_code() -> None:
+    """Every deep-dive page names no code; failures identify the page and line."""
+
+    # why: Discover deep-dive Markdown pages by name, including subfolders, so the ten later
+    # pages join this check without adding their names to a list in code.
+    pages = sorted((PROJECT_ROOT / "dev/demo-design").rglob("*deep-dive*.md"))
+    assert pages, "No deep-dive Markdown pages found"
+    problems = [
+        problem
+        for page in pages
+        for problem in _deep_dive_code_problems(
+            str(page.relative_to(PROJECT_ROOT)), page.read_text(encoding="utf-8"),
+        )
+    ]
+    assert not problems, "Code mentions in deep dives:\n" + "\n".join(problems)
+
+
+@pytest.mark.parametrize(
+    ("plant", "kind"),
+    [
+        ("`", "backtick"),
+        ("retrieve.py", "file name"),
+        ("refunds-policy.md", "file name"),
+        ("ADR-0018", "decision-record number"),
+        ("ADR 18", "decision-record number"),
+        ("chunk_id", "word joined by underscores"),
+    ],
+)
+def test_deep_dive_code_check_names_each_plant(plant: str, kind: str) -> None:
+    """Each forbidden form reports its kind and exact text on the planted line."""
+
+    assert _deep_dive_code_problems("page.md", f"Plain first line.\nSee {plant} here.\n") == [
+        f"page.md:2: {kind} {plant!r}",
+    ]
+
+
+def test_deep_dive_code_check_accepts_plain_text() -> None:
+    """Ordinary policy prose, including numbers and punctuation, has no code mentions."""
+
+    assert _deep_dive_code_problems(
+        "page.md", "DeployDesk finds policy chunks.\nRefunds: 14 days, fewer than 25 tickets.\n",
+    ) == []

@@ -153,8 +153,8 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 - Beside the loop, a step panel shows what the step on screen did with this question: the chunks
   found, the account record, or the check's verdict. Two sentences say what the step does. The
   panel changes as Continue moves the loop on, and sits below the loop when the screen is narrow.
-- A deep dive is an article with its own pictures, too long for a panel, and a phone has no room
-  for two columns. So the step panel's link opens the step's deep dive on a page of its own. The
+- A deep dive is a page of pictures with short captions, too long for a panel, and a phone has no
+  room for two columns. So the step panel's link opens the step's deep dive on a page of its own. The
   person chose this on 2026-11-11.
 - The deep dive's back link returns to the same question at the same step, not to the start.
 - Wherever a chunk or an account record appears, it links to its place on the corpus or fixtures
@@ -186,6 +186,10 @@ uses them:
 6. Pages that fit a phone's width.
 
 ## The deep-dive template
+
+The person's requirement 5 asks each deep dive to explain its idea visually. So a deep dive is
+mostly pictures: 70–90% of the page explains the step on one example or a few, and the text is
+short captions. On 2026-11-13 the person set that share, and judges it by eye.
 
 Every deep dive follows these parts, in this order:
 
