@@ -336,7 +336,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] your choice, the download-size limit and the frame-rate bar recorded in the brief — `brief.md` § Recorded here later: flat, on plain paper; 150 kB with Brotli; 50 frames a second in the slowest second (2026-11-13)
     - [x] committed — `7f71601`, "T7 — The sample run: one question's step events from reference run 1, with its look-up record read again from the run's commit, each stop seen failing on a plant"; `3abb6f5`, "T7 — Three prototypes of the animated loop, each lighting the sample run's 9 arrows in order; the person chose flat, on plain paper, with a 150 kB limit for the home page; the measuring script, each check seen failing on a plant"
 
-- [ ] **T7b — More looks for the flat loop**
+- [x] **T7b — More looks for the flat loop**
   - Tool: Fable 5.2 builds; Claude Code reviews · you choose.
   - Why: on 2026-11-13 the person chose the flat prototype. The direction is right, but the person wants to see a few more looks before the site is built.
   - Locked:
@@ -351,7 +351,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] every variation's colours pass the contrast and colour-blindness tests in `make check` — `make check` exit 0, 2026-11-13, coverage 99.31%: the contrast, colour-blindness and listed-pairs tests pass for flat-keycap, flat-receipt and flat-transit. Sketchbook's passed too, in the run before it left the repository.
     - [x] Claude Code looked at each one at 320 and 1440 px, in light and dark mode — 2026-11-13, at step 7 and the last step: no console errors, and every name and arrow readable. One flaw, in Transit map: a middle dot with no width, which hid the space after it. Fable 5.2 fixed it, and Claude Code looked again at the search step, at 1440 px in light mode and 320 px in dark mode.
     - [x] your choice recorded in the brief: keep flat as it is, take one variation, or take parts of several — the transit map, in `brief.md` under "The chosen look"
-    - [ ] committed
+    - [x] committed — `942088a`, "T7b — Four more looks for the flat loop, built by Fable 5.2; three kept, the pencil sketch left out at the person's choice; the person chose the transit map, its middle dot now drawn in the system font; variations.md compares them"
 
 ### Pages and questions
 
