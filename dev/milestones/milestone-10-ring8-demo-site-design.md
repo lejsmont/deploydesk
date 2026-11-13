@@ -164,7 +164,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **[agreed 2026-11-11]** The storyboard's file format: TOML, which Python's standard library reads.
 - **[set 2026-11-13 in T7]** The download-size limit for the home page. The chosen flat prototype downloads 95 kB, and the home page adds the 4 other recorded questions and needs room to spare. So the limit is 150 kB, compressed with Brotli. The brief records it.
 
-> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, the README's "How DeployDesk decides what to do", and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** **T1 before T2**, because the brief draws on the research. **T2 before T3, T4 and T6.** **T4 before T5.** **T3, T5, T6 and T9 before T7**, because the prototypes use the tokens, the event draft, the primitives and a shortlisted question. **T8 after T2.** **T10 before T11**, because the ADR's worked example is the upload that T10 builds. **T12 last.** A task that adds a command adds its `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md` requires.
+> Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, the README's "How DeployDesk decides what to do", and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** **T1 before T2**, because the brief draws on the research. **T2 before T3, T4 and T6.** **T4 before T5.** **T3, T5, T6 and T9 before T7**, because the prototypes use the tokens, the event draft, the primitives and a shortlisted question. **T7b after T7**, because it starts from the chosen prototype. **T8 after T2.** **T10 before T11**, because the ADR's worked example is the upload that T10 builds. **T12 last.** A task that adds a command adds its `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md` requires.
 
 ---
 
@@ -335,6 +335,23 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] measurements recorded for every prototype — `dev/demo-design/prototypes/results.md`, from three runs of `make demo-prototype-measure`, two by Codex and one by Claude Code, all exit 0 (2026-11-13)
     - [x] your choice, the download-size limit and the frame-rate bar recorded in the brief — `brief.md` § Recorded here later: flat, on plain paper; 150 kB with Brotli; 50 frames a second in the slowest second (2026-11-13)
     - [x] committed — `7f71601`, "T7 — The sample run: one question's step events from reference run 1, with its look-up record read again from the run's commit, each stop seen failing on a plant"; `3abb6f5`, "T7 — Three prototypes of the animated loop, each lighting the sample run's 9 arrows in order; the person chose flat, on plain paper, with a 150 kB limit for the home page; the measuring script, each check seen failing on a plant"
+
+- [ ] **T7b — More looks for the flat loop**
+  - Tool: Fable 5.2 builds; Claude Code reviews · you choose.
+  - Why: on 2026-11-13 the person chose the flat prototype. The direction is right, but the person wants to see a few more looks before the site is built.
+  - Locked:
+    - 3 or 4 variations of the flat prototype, each in `dev/demo-design/prototypes/flat-<name>/`. Each plays the same sample run with the shared player, on plain paper, and keeps the loop's shape.
+    - A variation may change the colours, the fonts, the shape of the boxes and the shape of the arrows.
+    - Every variation keeps what the checks hold: names at 14 px inside their boxes, visible arrows, the keyboard, reduced motion, and gold always with an ink edge. Its colours pass the same contrast and colour-blindness checks as `tokens.css`.
+    - Fonts are self-hosted, under a licence that allows it, such as the SIL Open Font License.
+    - Each variation stays under the home page's limit: 150 kB with Brotli.
+    - `dev/demo-design/prototypes/variations.md` records, for each one: what it changes, its download and frame rate, and what it does better.
+  - Done when (each asserted):
+    - [ ] every variation passes `make demo-prototype-measure`, with its download under 150 kB
+    - [ ] every variation's colours pass the contrast and colour-blindness tests in `make check`
+    - [ ] Claude Code looked at each one at 320 and 1440 px, in light and dark mode
+    - [ ] your choice recorded in the brief: keep flat as it is, take one variation, or take parts of several
+    - [ ] committed
 
 ### Pages and questions
 
