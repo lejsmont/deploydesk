@@ -1,0 +1,14 @@
+/* The WebGL prototype's HTML layer: the step links over the canvas, and the arrow tags.
+   draw.js places each link on its block's top face, below the stripe. */
+.webgl-scene { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.gl-node { position: absolute; display: block; padding: 0; text-align: center; font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); color: var(--text); text-decoration: none; }
+.gl-node .step-name { display: block; white-space: pre; font-size: var(--label-size); }
+.gl-node[data-state="running"] { color: var(--on-kind); }
+.gl-node[data-state="skipped"] { color: var(--muted); }
+.gl-node .badge { position: absolute; inset-block-start: 0; inset-inline-end: auto; transform: translate(-50%, -50%); display: none; border: var(--border-thin) solid var(--line); border-radius: var(--control-radius); background: var(--surface); color: var(--text); padding-inline: var(--s-5); }
+.gl-node[data-state="done"] .badge { display: block; }
+.gl-node .off { display: none; font-size: var(--label-size); }
+.gl-node[data-state="skipped"] .off { display: block; }
+.gl-arrow { position: absolute; inset: 0; pointer-events: none; text-align: center; font-family: var(--font-mono); font-size: var(--label-size); }
+.gl-arrow .arrow-tag { position: absolute; display: none; box-sizing: border-box; background: var(--bg); color: var(--text); border: var(--border-thin) solid var(--line); border-radius: var(--swatch-radius); padding-inline: var(--s-4); }
+.gl-arrow[data-state="current"] .arrow-tag { display: block; }

@@ -162,7 +162,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **[agreed 2026-11-12]** T7's sample run: `tool_chained_current_plan_features` in reference run 1, the storyboard's walked example `cited-answer-with-look-up`. Its rows don't keep the record that the look-up returned, so the record is rebuilt from `data/fixtures/` as Git holds it at the run's commit, `cd0d215`. The review sheet rebuilds look-up records the same way. Why: it's free, and the prototypes play the run that the shortlist names; a new paid run would be a different run.
 - **[agree before T10]** The Worker's name, which sets the preview's `workers.dev` address.
 - **[agreed 2026-11-11]** The storyboard's file format: TOML, which Python's standard library reads.
-- **[set in T7]** The download-size limit for the home page, chosen from the prototypes' measurements.
+- **[set 2026-11-13 in T7]** The download-size limit for the home page. The chosen flat prototype downloads 95 kB, and the home page adds the 4 other recorded questions and needs room to spare. So the limit is 150 kB, compressed with Brotli. The brief records it.
 
 > Read `AGENTS.md`, `LEARNINGS.md`, `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`, the README's "How DeployDesk decides what to do", and this file before starting any task, whether you are Claude Code or Codex. One task = one coherent unit. **T0 first.** **T1 before T2**, because the brief draws on the research. **T2 before T3, T4 and T6.** **T4 before T5.** **T3, T5, T6 and T9 before T7**, because the prototypes use the tokens, the event draft, the primitives and a shortlisted question. **T8 after T2.** **T10 before T11**, because the ADR's worked example is the upload that T10 builds. **T12 last.** A task that adds a command adds its `docs/running.md` entry and its `.env.example` lines in the same change, as `AGENTS.md` requires.
 
@@ -331,9 +331,9 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - You choose one. The brief records the choice, the download-size limit and the frame-rate bar.
     - Prototypes are never public. They may go to the preview behind Cloudflare Access once T10 is done.
   - Done when (each asserted):
-    - [ ] each prototype lights up, in order, every arrow the sample run took, as the storyboard lists them — checked by Claude Code, with the arrow list in the evidence
-    - [ ] measurements recorded for every prototype
-    - [ ] your choice, the download-size limit and the frame-rate bar recorded in the brief
+    - [x] each prototype lights up, in order, every arrow the sample run took, as the storyboard lists them — checked by Claude Code, with the arrow list in the evidence — Claude Code pressed Continue through `flat`, `isometric` and `webgl`, at 1440 and 320 pixels wide. Each lit `read-plan, plan-account, account-plan, plan-search, search-plan, plan-draft, draft-check, check-review, review-answer`, the storyboard example `cited-answer-with-look-up`. `make demo-prototype-measure` printed the same list for each, and exited 0 (2026-11-13)
+    - [x] measurements recorded for every prototype — `dev/demo-design/prototypes/results.md`, from three runs of `make demo-prototype-measure`, two by Codex and one by Claude Code, all exit 0 (2026-11-13)
+    - [x] your choice, the download-size limit and the frame-rate bar recorded in the brief — `brief.md` § Recorded here later: flat, on plain paper; 150 kB with Brotli; 50 frames a second in the slowest second (2026-11-13)
     - [ ] committed
 
 ### Pages and questions
@@ -459,6 +459,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - 2026-11-08: **Reference run 1 holds scored eval rows, not saved answers.** `make eval-live` wrote it, so its rows have no account records and no ticket request ids. T5, T7 and T9 plan to read saved answers from it, so each must choose a way round this. `inventory.md` § 8 lists the options, and the other findings for T3–T10.
 - 2026-11-12: **T9 reads the scored eval rows as they are, and needs none of the three options in `inventory.md` § 8.** Every path comes from fields the rows hold. Two are worked out, each by a rule from the code. A ticket request is a handoff with the reason `gate` and a question that isn't blank. A replaced chunk is a search rank missing among the 8 chunks kept. `docs/running.md` test option 10 explains both. T7 still needs a way round: its sample run needs the account records a look-up returned, and the rows don't hold them.
 - 2026-11-12: **T7's event script handles only the routes its prompt listed, and the prompt listed them from the storyboard's examples.** It missed one that a recorded question took: in run 1, `t0_current_refund_over_archived` made a repair call. The script stops on that row with a clear message, which is enough for prototypes that play one run. Ring 10 records the 5 questions again, with real step events. Lesson: before listing the routes a script must handle, read `trace.model_calls` for every question it may replay, in each run.
+- 2026-11-13: **T7's prototypes took four fix rounds, and several times the checks passed while the drawing was wrong.** First, all three drew one grid three times. The prompt had said "take its look, not its layout rules", which read as "not its shape". Then, fitting names inside tilted boxes crowded out the arrows. Each time, the script measured only what it was asked to, and Claude Code found the fault in screenshots. The person then found one more that no check covered: the paper's dots hid the waiting arrows. Lesson: in a prompt for a drawing, name the shape it must keep. Review screenshots at each width before trusting the script's verdict.
 - 2026-__-__: …
 
 ## Carried to later rings
@@ -467,6 +468,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **The step events:** Ring 10 adds the gaps T5 lists, parity first, with every answer unchanged.
 - **The other ten deep dives,** nine for the boxes and one on the prompt loop: Ring 10 writes them to the template, each with its review record and a reader test.
 - **Live mode's states:** Ring 11 builds them from T6's wireframes.
+- **The loop on the home page:** the ring that builds the home page rewrites the flat prototype, on plain paper. `dev/demo-design/prototypes/results.md` recommends building it in Every Layout's way: the boxes in HTML, the arrows on an SVG layer over them. That ring also decides how arrow tags show on a phone, where at most one fits beside its arrow: shorter tags, or the caption below the loop.
 - **A kept prompt edit, for the prompt loop's deep dive.** A pass of the prompt loop aims to keep one before Ring 10 writes that page; if none is kept, the page claims no improvement. Keeping a prompt edit changes DeployDesk's prompt files, which this ring leaves untouched.
 
 ## Close checklist

@@ -294,4 +294,32 @@ in both modes while keeping their hues.
 
 ## Recorded here later
 
-- The chosen prototype, the home page's download-size limit, and the frame-rate bar.
+### The chosen prototype
+
+Three prototypes of the animated loop, in `dev/demo-design/prototypes/`, all play the same
+recorded question. `results.md` in that folder compares them. The flat one looks the best of the
+three. It also measured the steadiest frame rate, and the smallest download, though only 0.5 kB
+below the isometric one. So on 2026-11-13 the person chose **the flat prototype**. The site
+rewrites it; none of its code moves into the site as it is.
+
+The paper's dots and an arrow the question hasn't taken share one colour, `--line-soft`, and both
+are dotted. Against the dots, the person found those arrows hard to read. So **the loop sits on
+plain paper, with no dots behind it.**
+
+### The home page's download-size limit
+
+A limit keeps the first page quick to load on a phone. A change that pushes the page over it
+fails the check, so the page only grows when someone decides it should.
+
+The flat prototype downloads 95 kB, and 71 kB of that is the two fonts. The home page adds the 4
+other recorded questions, about 4 kB each, and needs some room to spare. So on 2026-11-13 the
+person agreed **a limit of 150 kB, compressed with Brotli**, which leaves about 40 kB. The site is
+checked against it when it is built.
+
+### The frame-rate bar
+
+Lighthouse, Chrome's page-speed test, slows the CPU 4 times to stand in for a mid-range phone. A
+60 Hz screen shows 60 frames a second, and 50 leaves some slack below that. So at the kickoff, on
+2026-11-12, the person agreed that **the loop's animation stays at 50 frames a second or more, in
+its slowest second, with Chrome's CPU slowed 4 times.** The flat prototype measured 59 or 60 frames
+in its slowest second, in each of three runs.

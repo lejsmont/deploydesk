@@ -1,0 +1,162 @@
+{
+  "step": [
+    {
+      "id": "read",
+      "name": "Read the question",
+      "kind": "check",
+      "does": "Reads the question before any search or model call. A request for a change becomes a ticket request here, and some questions are handed off at once."
+    },
+    {
+      "id": "plan",
+      "name": "Plan the next step",
+      "kind": "plan",
+      "does": "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after every look-up."
+    },
+    {
+      "id": "account",
+      "name": "Look up the account",
+      "kind": "work",
+      "does": "Reads one customer's subscription or one invoice from the account records. Look-ups and searches share one limit: at most three for each question."
+    },
+    {
+      "id": "search",
+      "name": "Search the policies",
+      "kind": "work",
+      "does": "Searches the policy chunks twice, by meaning and by rare exact words, and merges the two rankings into one."
+    },
+    {
+      "id": "draft",
+      "name": "Write a draft",
+      "kind": "work",
+      "does": "The answer model writes a draft from the question and the evidence. The draft can say that a billing specialist must answer."
+    },
+    {
+      "id": "check",
+      "name": "Check the result",
+      "kind": "check",
+      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and evidence must not be missing. It can ask the answer model for one repair."
+    },
+    {
+      "id": "review",
+      "name": "Review, if switched on",
+      "kind": "check",
+      "does": "When answer review is on, the answer-review model reads the checked draft. It can accept it, ask for one revision, or ask for more evidence. When it is off, the draft goes straight out."
+    },
+    {
+      "id": "answer",
+      "name": "Answer, or a handoff that the draft wrote",
+      "kind": "end",
+      "does": "The checked draft goes out. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running."
+    },
+    {
+      "id": "decline",
+      "name": "Decline",
+      "kind": "end",
+      "does": "DeployDesk says it can't answer, and records what was missing instead of guessing. A decline also sets the handoff flag. The question ends here, and the step stays running."
+    },
+    {
+      "id": "handoff",
+      "name": "Hand off",
+      "kind": "end",
+      "does": "Code hands the question off and says why, with no answer review. The question ends here, and the step stays running."
+    },
+    {
+      "id": "ticket",
+      "name": "Hand off, with a saved ticket request",
+      "kind": "end",
+      "does": "The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running."
+    }
+  ],
+  "arrow": [
+    {
+      "id": "read-plan",
+      "from": "read",
+      "to": "plan",
+      "label": "A question"
+    },
+    {
+      "id": "read-ticket",
+      "from": "read",
+      "to": "ticket",
+      "label": "A request for a change"
+    },
+    {
+      "id": "plan-account",
+      "from": "plan",
+      "to": "account",
+      "label": "Needs account facts"
+    },
+    {
+      "id": "plan-search",
+      "from": "plan",
+      "to": "search",
+      "label": "No search yet"
+    },
+    {
+      "id": "account-plan",
+      "from": "account",
+      "to": "plan",
+      "label": "Result"
+    },
+    {
+      "id": "search-plan",
+      "from": "search",
+      "to": "plan",
+      "label": "Result"
+    },
+    {
+      "id": "account-check",
+      "from": "account",
+      "to": "check",
+      "label": "Look-up fails"
+    },
+    {
+      "id": "plan-draft",
+      "from": "plan",
+      "to": "draft",
+      "label": "Search done"
+    },
+    {
+      "id": "draft-check",
+      "from": "draft",
+      "to": "check",
+      "label": ""
+    },
+    {
+      "id": "check-review",
+      "from": "check",
+      "to": "review",
+      "label": "Checked draft"
+    },
+    {
+      "id": "review-answer",
+      "from": "review",
+      "to": "answer",
+      "label": "Accepted, or review off"
+    },
+    {
+      "id": "review-decline",
+      "from": "review",
+      "to": "decline",
+      "label": "Not accepted, no tries left"
+    },
+    {
+      "id": "check-plan",
+      "from": "check",
+      "to": "plan",
+      "label": "More evidence, look-ups left"
+    },
+    {
+      "id": "check-decline",
+      "from": "check",
+      "to": "decline",
+      "label": "Evidence still missing"
+    },
+    {
+      "id": "check-handoff",
+      "from": "check",
+      "to": "handoff",
+      "label": "Code hands off"
+    }
+  ]
+}

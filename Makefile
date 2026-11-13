@@ -165,6 +165,16 @@ demo-sample-run:
 	@test -n "$(RESULTS)" && test -n "$(QUESTION)" && test -n "$(FIXTURES_COMMIT)" || { echo "run: make demo-sample-run RESULTS=<file> QUESTION=<id> FIXTURES_COMMIT=<commit>"; exit 1; }
 	@$(PYTHON) dev/demo-design/tools/to_events.py "$(RESULTS)" --question "$(QUESTION)" --fixtures-commit "$(FIXTURES_COMMIT)" --out dev/demo-design/prototypes/sample-run.json
 
+.PHONY: demo-serve demo-prototype-measure
+PORT ?= 8000
+demo-serve:
+	$(PYTHON) -m http.server $(PORT) --bind 127.0.0.1 --directory dev/demo-design
+
+demo-prototype-measure:
+	@test -d dev/skills/mermaid-c4/node_modules/puppeteer || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
+	@node dev/demo-design/tools/test-prototype-tags.mjs
+	@node dev/demo-design/tools/measure-prototypes.mjs
+
 # why: On 2026-10-19, tests left 55 of 4,957 application and prompt-loop statements unrun (98.89%).
 # Re-measure application statement coverage and review unrun statements before changing this floor.
 # `check` holds the coverage floor; `test` alone stays a quick run without Coverage.

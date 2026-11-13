@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-playback="loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../wireframes/wireframes.css">
+  <link rel="stylesheet" href="../prototypes.css">
+  
+  <title>Flat paper · DeployDesk prototype</title>
+</head>
+<body>
+  <!-- Center and Cluster keep the name and theme switch together until they need to wrap. -->
+  <header><div class="center cluster masthead"><span class="brand">DeployDesk</span><button id="theme" type="button">Dark mode</button></div></header>
+  <!-- Center and Stack give the question, controls and loop one shared reading order. -->
+  <main class="center stack" style="--stack-space: var(--s2)">
+    <section class="stack intro" style="--stack-space: var(--s-2)">
+      <p class="kicker">Prototype · Flat paper</p>
+      <h1>Watch an answer <span>take shape.</span></h1>
+      <p class="lede">DeployDesk answers billing questions for a fictional support team, from account records and company policies.</p>
+      <p class="prototype-note">A drawn map. Follow the ink from one step to the next.</p>
+      <p id="question">Loading the recorded question…</p>
+    </section>
+    <!-- Cluster wraps the native buttons and progress display without a width rule. -->
+    <div class="cluster controls" aria-label="Playback controls">
+      <button id="play" type="button" disabled>Play</button><button id="back" type="button" disabled>Back</button><button id="continue" type="button">Continue</button>
+      <div role="progressbar" aria-label="Question progress" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></div><span id="count">Loading</span>
+    </div>
+    <!-- Sidebar settings belong on the two children that read them. -->
+    <section class="sidebar" aria-label="The recorded run">
+      <figure class="drawing stack" style="--sidebar-content-min: 50%; --stack-space: var(--s-1)">
+        <div class="loop" id="loop" aria-label="DeployDesk's decision loop"></div>
+        <figcaption class="stack" style="--stack-space: var(--s-2)"><p id="arrow-caption">The question arrives</p>
+          <!-- Cluster lets the colour key wrap with its text. -->
+          <div class="cluster legend"><span class="plan">Plans</span><span class="work">Does the work</span><span class="check">Checks</span><span class="end">Ends</span></div>
+        </figcaption>
+      </figure>
+      <!-- Box separates the evidence; Stack gives each part of the result its own space. -->
+      <aside class="panel box stack" style="--sidebar-width: calc(var(--measure) / 2); --stack-space: var(--s-1)" aria-label="This step">
+        <p class="kicker">This step</p><h2 id="step-name" aria-live="polite">Loading the run</h2><p id="step-does"></p><div class="stack" id="step-result"></div><a id="deep-dive" href="../../wireframes/deep-dive.html">How this step works →</a>
+      </aside>
+    </section>
+    <p class="prototype-note">Recorded playback · This is a design comparison. The deep dives are placeholders. The times are spaced evenly; they are not measured step times.</p>
+    <!-- Cluster provides a quick way to compare the same run in the three drawings. -->
+    <nav class="cluster" aria-label="Compare prototypes"><a href="../flat/">Flat paper</a><a href="../isometric/">Paper in perspective</a><a href="../webgl/">Paper in WebGL</a></nav>
+  </main>
+  <script type="module" src="../player.js"></script>
+  <script type="module" src="draw.js"></script>
+</body>
+</html>

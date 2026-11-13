@@ -1,0 +1,95 @@
+/* Styles shared by the three prototypes: the paper, the controls, the step panel, and each
+   step and arrow state's look from storyboard.toml. Page layout comes from wireframes.css: its
+   layout primitives are reusable CSS layout patterns, such as Stack and Cluster. */
+:root { --bob-distance: calc(var(--border-thin) * 1.5); }
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+header { position: static; }
+main { padding-block: var(--s2); }
+.masthead { padding-block: var(--s-1); justify-content: space-between; }
+.brand { font-family: var(--font-display); font-size: var(--s1); font-weight: var(--display-weight); }
+.kicker { color: var(--muted); font-size: var(--label-size); font-weight: var(--label-weight); }
+.lede { max-inline-size: var(--measure); }
+.intro h1 span { background: var(--highlight); color: var(--on-check); padding-inline: var(--s-5); }
+.drawing { position: relative; min-inline-size: 0; margin: 0; }
+.loop { position: relative; inline-size: 100%; background: radial-gradient(circle, var(--line-soft) calc(var(--border-thin) / 2), var(--bg) calc(var(--border-thin) * .7)); background-size: var(--s0) var(--s0); }
+.loop svg { display: block; inline-size: 100%; overflow: visible; }
+.panel { background: var(--surface); border-color: var(--line); align-self: flex-start; }
+.panel h2 { font-size: var(--s2); }
+.panel #step-result { --stack-space: var(--s-1); max-block-size: calc(var(--s5) * 12); overflow-y: auto; padding-inline-end: var(--s-3); }
+.chunks summary { font-size: var(--label-size); text-decoration: underline; margin-block-start: var(--s-3); }
+.facts { margin: 0; }
+.facts dt { color: var(--muted); font-size: var(--label-size); }
+.facts dd { margin: 0 0 var(--s-2); font-family: var(--font-mono); font-size: var(--label-size); }
+.chunks { padding-inline-start: var(--s1); --stack-space: var(--s0); }
+.chunks li p:first-child { font-weight: var(--label-weight); }
+.chunks li p + p { font-size: var(--label-size); margin-block-start: var(--s-3); }
+.controls { padding-block: var(--s-1); }
+button { border-radius: var(--control-radius); padding: var(--s-3) var(--s0); border-color: var(--line); }
+button:disabled { opacity: .45; cursor: default; }
+#continue { background: var(--highlight); color: var(--on-check); }
+[role="progressbar"] { flex: 1; min-inline-size: var(--s4); block-size: var(--s-2); background: var(--track); border: var(--border-thin) solid var(--line); border-radius: var(--control-radius); }
+[role="progressbar"]::before { content: ""; display: block; inline-size: var(--progress, 0%); block-size: 100%; background: var(--work); border-radius: inherit; }
+#count { font-size: var(--label-size); }
+#arrow-caption { font-family: var(--font-mono); font-size: var(--label-size); min-block-size: var(--s3); }
+.legend { color: var(--muted); font-size: var(--label-size); }
+.legend span::before { content: ""; display: inline-block; inline-size: var(--s-2); block-size: var(--s-2); margin-inline-end: var(--s-4); background: var(--kind); border: var(--border-thin) solid var(--line); border-radius: var(--swatch-radius); }
+[data-kind="plan"], .legend .plan { --kind: var(--plan); --on-kind: var(--on-plan); }
+[data-kind="work"], .legend .work { --kind: var(--work); --on-kind: var(--on-work); }
+[data-kind="check"], .legend .check { --kind: var(--check); --on-kind: var(--on-check); }
+[data-kind="end"], .legend .end { --kind: var(--end); --on-kind: var(--on-end); }
+.node { text-decoration: none; outline: none; }
+.node-shadow { fill: var(--line); stroke: var(--line); stroke-width: var(--border-thin); }
+.node .stripe-line { fill: none; stroke: var(--kind); stroke-width: calc(var(--border-thin) * 2); }
+.node .stripe-ink { fill: none; stroke: var(--line); stroke-width: calc(var(--border-thin) * 3); }
+.node .front-side { fill: var(--surface); }
+.tag-box { pointer-events: none; }
+.edge .tag-box .arrow-tag { color: var(--text); background: var(--bg); font-family: var(--font-mono); font-size: var(--label-size); line-height: var(--ratio); text-align: center; border: var(--border-thin) solid var(--line); border-radius: var(--swatch-radius); padding-inline: var(--s-4); }
+.node .paper { fill: var(--node-fill); stroke: var(--line); stroke-width: var(--node-stroke); }
+.node .ink-edge { fill: var(--node-fill); stroke: var(--line); stroke-width: calc(var(--node-stroke) * 3); }
+.node .stripe { fill: var(--kind); stroke: var(--line); stroke-width: var(--border-thin); }
+.node .step-name { fill: var(--text); font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); }
+.node .side { fill: var(--track); stroke: var(--line); stroke-width: var(--node-stroke); }
+.node .tick { opacity: 0; fill: var(--surface); stroke: var(--line); stroke-width: var(--border-thin); }
+.node .tick text { fill: var(--text); stroke: none; font-size: var(--label-size); }
+.node .off { opacity: 0; fill: var(--muted); font-size: var(--label-size); }
+.node[data-state="running"] .paper { fill: var(--kind); }
+.node[data-state="running"] .step-name { fill: var(--on-kind); }
+.node[data-state="running"] .node-body { animation: bob var(--dur-slow) ease-in-out infinite; }
+.node[data-state="done"] .paper { stroke: var(--kind); stroke-width: calc(var(--node-stroke) * 2); }
+.node[data-state="done"] .tick { opacity: 1; }
+.node[data-state="skipped"] .paper { stroke: var(--muted); stroke-dasharray: var(--s-3) var(--s-4); }
+.node[data-state="skipped"] .step-name { fill: var(--muted); }
+.node[data-state="skipped"] .off { opacity: 1; }
+.node:focus-visible { outline: var(--border-thin) solid var(--focus); outline-offset: var(--s-5); }
+.node:focus-visible .ink-edge { stroke: var(--focus); stroke-width: calc(var(--node-stroke) * 4); }
+.edge .ink { fill: none; stroke: var(--line); stroke-width: calc(var(--edge-width) * 3); opacity: 0; }
+.edge .route { fill: none; stroke: var(--line-soft); stroke-width: var(--edge-width); stroke-dasharray: var(--s-4) var(--s-3); }
+.edge polygon { fill: var(--line-soft); stroke: var(--line); stroke-width: var(--border-thin); }
+.edge .arrow-tag { display: none; fill: var(--text); font-family: var(--font-mono); font-size: var(--label-size); paint-order: stroke; stroke: var(--bg); stroke-width: calc(var(--border-thin) * 3); }
+.edge[data-state="taken"] .route { stroke: var(--edge-taken); stroke-dasharray: none; }
+.edge[data-state="taken"] polygon { fill: var(--edge-taken); }
+.edge[data-state="current"] .ink { opacity: 1; }
+.edge[data-state="current"] .route { stroke: var(--current-edge); stroke-width: calc(var(--edge-width) * 1.5); stroke-dasharray: var(--s-2) var(--s-3); animation: flow var(--dur-flow) linear infinite; }
+.edge[data-state="current"] polygon { fill: var(--current-edge); }
+.edge[data-state="current"] .arrow-tag { display: block; }
+.prototype-note { font-size: var(--label-size); color: var(--muted); }
+@keyframes bob { 50% { transform: translateY(calc(var(--bob-distance) * -1)); } }
+@keyframes flow { to { stroke-dashoffset: calc(var(--s0) * -4); } }
+/* storyboard.toml's reduced-motion looks: nothing rises, falls or flows, and the current arrow
+   is a solid line. Every change happens at once. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .edge[data-state="current"] .route { stroke-dasharray: none; }
+}
+
+.face-text { overflow: visible; font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); text-align: center; }
+.face-text .step-name { white-space: pre; color: var(--text); }
+.node[data-state="running"] .face-text .step-name { color: var(--on-kind); }
+.node[data-state="skipped"] .face-text .step-name { color: var(--muted); }
+.face-text .off { color: var(--muted); }
+.edge .tag-box .arrow-tag { box-sizing: border-box; }
+
+/* A bordered chip keeps the skipped state separate from the step's name. */
+.face-text .off, .gl-node .off { display: none; inline-size: max-content; border: var(--border-thin) solid var(--line); border-radius: var(--swatch-radius); padding-inline: var(--s-5); background: var(--surface); color: var(--muted); margin-inline-start: auto; margin-inline-end: 0; opacity: 1; }
+.node[data-state="skipped"] .off, .gl-node[data-state="skipped"] .off { display: block; }

@@ -1099,6 +1099,7 @@ question set, and new questions that have no answer key.
 | [9. Check that the demo site's wireframes fit three screen widths](#test-option-9--check-that-the-demo-sites-wireframes-fit-three-screen-widths) | That no wireframe of the demo site scrolls sideways on a phone, a tablet or a laptop | No |
 | [10. List the paths each question took in a saved run](#test-option-10--list-the-paths-each-question-took-in-a-saved-run) | Which questions in one `make eval-live` run were answered with citations, looked up an account, were handed off, declined, made a ticket request, or found a replaced policy | No |
 | [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run can be replayed step by step, as the demo site's prototypes play it | No |
+| [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion; and how large and how smooth each one is | No |
 
 ---
 
@@ -2495,3 +2496,128 @@ make demo-sample-run RESULTS=evals/results/<run>-live.jsonl QUESTION=<id> FIXTUR
     doesn't have.
   - `Unknown storyboard step`, `Unknown storyboard arrow or path`, or an arrow that `does not join`
     two steps: `storyboard.toml` lacks a step or an arrow that the route needs.
+
+---
+
+## Test option 12 — Compare the demo site's prototypes in a browser
+
+The demo site will show DeployDesk's loop: the steps it takes to answer a question. Each step
+lights up in turn as one recorded question moves through the loop. Before the site is built,
+three prototypes draw that loop in three ways, in `dev/demo-design/prototypes/`:
+
+- `flat/`: flat, in SVG;
+- `isometric/`: as paper blocks on a plane seen from above;
+- `webgl/`: as paper blocks in a 3D scene, drawn with WebGL by the three.js library.
+
+All three play the same recorded question, from `sample-run.json`, which
+[test option 11](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site)
+makes. You press Play, or move one step at a time with Continue and Back. A panel beside the
+loop shows what each step found. A person compares the three and chooses one. The comparison is
+in `dev/demo-design/prototypes/results.md`. The site rewrites the chosen one; no prototype code
+goes into it as it is.
+
+This option has two parts: looking at the prototypes yourself, and checking and measuring them in
+Chrome. `make check` doesn't run either part. Run them after you change a prototype, the shared
+player in `prototypes/player.js`, or `sample-run.json`. `make check` does run the prototypes'
+file checks. One of them, for example, fails when a library from another site has no pinned
+version or no integrity hash.
+
+**You need:**
+
+- Python 3, for step 2. Step 2 uses only Python's own web server, so you don't need to install
+  the project.
+- Node.js 22.12 or newer, for step 3.
+- Internet access: the WebGL prototype loads three.js from jsDelivr, a public CDN.
+- For step 3, a computer whose Chrome can use a graphics card. Step 3 stops if Chrome draws WebGL
+  in software, because a frame rate measured that way says nothing about a phone.
+
+You don't need an API key, Docker or a database.
+
+**Step 1.** Install the diagram checker, if you haven't yet. Step 3 uses its copy of Chrome:
+
+```bash
+# Install the diagram checker's libraries, and the Chrome browser that it uses
+npm ci --prefix dev/skills/mermaid-c4
+```
+
+On Linux, Chrome also needs system libraries. Step 2 of
+[test option 1](#test-option-1--the-standard-check) shows the command that installs them.
+
+**Step 2.** Serve the design folder, so that a browser can open the prototypes:
+
+```bash
+# Serve dev/demo-design to this computer only, at http://127.0.0.1:8000
+make demo-serve
+```
+
+Then open each prototype in a browser:
+
+- `http://127.0.0.1:8000/prototypes/flat/`
+- `http://127.0.0.1:8000/prototypes/isometric/`
+- `http://127.0.0.1:8000/prototypes/webgl/`
+
+Each page links to the other two. The pages need a server because they read JSON files, and a
+browser won't read them for a page opened from disk. To stop the server, press Ctrl+C in its
+terminal.
+
+- **If port 8000 is taken:** the server stops with `Address already in use`. Choose another port,
+  such as `make demo-serve PORT=8001`, and use that number in each address.
+
+**Step 3.** Check and measure the three prototypes:
+
+```bash
+# Check each prototype in Chrome, and measure its download size and frame rate
+make demo-prototype-measure
+```
+
+The command serves the folder itself, on a free port, so step 2's server doesn't need to run.
+First it checks, without a browser, that each arrow's tag shows everything the arrow carries.
+Then it opens each prototype in Chrome and checks:
+
+- that the arrows light up in the order the recorded question took them;
+- that, at 320, 768 and 1440 pixels wide:
+  - nothing scrolls sideways;
+  - every step name is at least 14 pixels tall, and inside its box;
+  - the boxes keep apart, and enough of every arrow shows;
+- that the Tab key reaches every step and the Play, Back and Continue buttons, each with a
+  visible focus ring;
+- that pressing Enter on Continue moves one step on;
+- that nothing moves when the computer asks for reduced motion.
+
+It also measures each prototype. A large download or a low frame rate never fails the command,
+but an error while measuring does:
+
+- the download: every file the page loads, and how much of it comes from other sites. CSS,
+  JavaScript and JSON files count compressed, with Brotli and with gzip. Other files count as
+  stored;
+- the frame rate: Chrome plays the whole question on a phone-sized screen, with its CPU slowed 4
+  times. It counts the frames in each second, and the bar is 50 in the slowest second. It counts
+  the times the page's code got to draw, not the frames that reached the screen;
+- the loop's height at each width, and how many arrow tags fit beside their arrow. A tag that
+  doesn't fit shows in the caption below the loop instead.
+
+- **Success:** the command prints one block for each prototype and exits without an error. Each
+  block looks like this, with the measured values in place of `N`:
+
+  ```text
+  Prototype: flat.
+  Responses: N. Download, Brotli: N kB. Download, gzip: N kB.
+  Other sites, Brotli: N kB. Other sites, gzip: N kB.
+  ...
+  Arrows lit: read-plan, plan-account, ...
+  Steps: 11. Reached by Tab: 11. Controls reached: 3.
+  ...
+  Frame rate, average: N. Frame rate, slowest second: N. Reaches 50: yes.
+  ```
+
+- **A failed check:** a line names the prototype and the problem, such as
+  `flat: Arrow order differs: expected ...; saw ...`. The other prototypes are still checked, and
+  the command fails at the end.
+- **If it stops before any prototype:** look for one of these messages. Make's own failure line
+  comes after it.
+  - `run: npm ci --prefix dev/skills/mermaid-c4`: the diagram checker isn't installed. Do step 1.
+  - An `AssertionError` such as `Tag omitted carried field`: an arrow's tag leaves out something
+    that the arrow carries.
+  - `Graphics check failed:`: Chrome has no WebGL, draws it in software, or was started with
+    `--disable-gpu`.
+  - `Prototypes found: none.`: no folder under `prototypes/` holds an `index.html`.
