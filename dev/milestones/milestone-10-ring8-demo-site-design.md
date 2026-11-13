@@ -310,7 +310,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] the media-query test fails on a planted `@media (min-width: 40rem)`, then passes — `pytest tests/test_demo_design.py::test_wireframes_use_no_width_media_query` with the query planted in `wireframes.css` failed on "width media query '(min-width: 40rem)'", and passed with the file restored; `make check` passed, coverage 99.31%, diagrams 35/35 (2026-11-11)
     - [x] committed — `8517526`, "T6 — Wireframes of every page type, built from the layout primitives; the layout check and the media-query test, each seen failing on a plant"
 
-- [ ] **T7 — Prototypes of the animated loop**
+- [x] **T7 — Prototypes of the animated loop**
   - Tool: Codex builds; Claude Code reviews · you choose.
   - Why: decision 9.
   - Locked:
@@ -334,7 +334,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] each prototype lights up, in order, every arrow the sample run took, as the storyboard lists them — checked by Claude Code, with the arrow list in the evidence — Claude Code pressed Continue through `flat`, `isometric` and `webgl`, at 1440 and 320 pixels wide. Each lit `read-plan, plan-account, account-plan, plan-search, search-plan, plan-draft, draft-check, check-review, review-answer`, the storyboard example `cited-answer-with-look-up`. `make demo-prototype-measure` printed the same list for each, and exited 0 (2026-11-13)
     - [x] measurements recorded for every prototype — `dev/demo-design/prototypes/results.md`, from three runs of `make demo-prototype-measure`, two by Codex and one by Claude Code, all exit 0 (2026-11-13)
     - [x] your choice, the download-size limit and the frame-rate bar recorded in the brief — `brief.md` § Recorded here later: flat, on plain paper; 150 kB with Brotli; 50 frames a second in the slowest second (2026-11-13)
-    - [ ] committed
+    - [x] committed — `7f71601`, "T7 — The sample run: one question's step events from reference run 1, with its look-up record read again from the run's commit, each stop seen failing on a plant"; `3abb6f5`, "T7 — Three prototypes of the animated loop, each lighting the sample run's 9 arrows in order; the person chose flat, on plain paper, with a 150 kB limit for the home page; the measuring script, each check seen failing on a plant"
 
 ### Pages and questions
 
