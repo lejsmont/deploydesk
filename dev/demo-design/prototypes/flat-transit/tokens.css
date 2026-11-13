@@ -1,0 +1,135 @@
+/*
+ * The transit map look's tokens. They replace the colours, fonts and line widths of ../../tokens.css,
+ * which the page loads first. tests/test_demo_design.py checks every pair below, and checks
+ * that colour-blind readers can tell the four step colours apart.
+ * Ratios follow WCAG 2: text needs 4.5:1; lines, focus indicators and progress indicators
+ * need 3:1. An unqualified pair applies in both modes.
+ * pair: --text on --bg, 4.5
+ * pair: --text on --surface, 4.5
+ * pair: --text on --node-fill, 4.5
+ * pair: --muted on --bg, 4.5
+ * pair: --muted on --surface, 4.5
+ * pair: --on-plan on --plan, 4.5
+ * pair: --on-work on --work, 4.5
+ * pair: --on-check on --check, 4.5
+ * pair: --on-end on --end, 4.5
+ * pair: --line on --surface, 3
+ * pair: --line-soft on --bg, 3
+ * pair: --line-soft on --surface, 3
+ * pair: --edge-taken on --bg, 3
+ * pair: --focus on --bg, 3
+ * pair: --focus on --surface, 3
+ * pair: --text on --track, 3
+ * pair (light): --text on --highlight, 4.5
+ * pair (dark): --highlight on --bg, 4.5
+ *
+ * In light mode the amber is too pale to show on the paper alone: under 3:1. look.css gives
+ * every amber line and fill an ink edge.
+ */
+
+/*
+ * why: Both Overpass files give the middle dot "·" (U+00B7) no width, so the browser paints it
+ * over the space that follows: "flat ·Transit map". The dot is in this page's small heading
+ * and its note, and in the search results that ../player.js writes, which this look can't
+ * change. Each unicode-range below is every character but U+00B7. The browser then draws the dot
+ * in the next font of the stack, system-ui, which gives it a width, and downloads nothing more.
+ * Remove both ranges once the Overpass files give the dot a width.
+ */
+
+/* Overpass: SIL Open Font License 1.1; ../../fonts/overpass/LICENSE. */
+@font-face {
+  font-family: "Overpass";
+  src: url("../../fonts/overpass/overpass-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00B6, U+00B8-10FFFF;
+}
+
+/* Overpass: SIL Open Font License 1.1; ../../fonts/overpass/LICENSE. */
+@font-face {
+  font-family: "Overpass";
+  src: url("../../fonts/overpass/overpass-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00B6, U+00B8-10FFFF;
+}
+
+:root {
+  --bg: #F4F5F2;
+  --surface: #FFFFFF;
+  --text: #14171A;
+  --muted: #555B62;
+  --line: #14171A;
+  --line-soft: #7E858C;
+  --edge-taken: #14171A;
+  --node-fill: #FFFFFF;
+  --track: #E2E4DF;
+  --focus: #D32F5E;
+  --highlight: #FFB81C;
+  --plan: #1E3A8A;
+  --work: #107CB4;
+  --check: #FFB81C;
+  --end: #D32F5E;
+  --on-plan: #FFFFFF;
+  --on-work: #FFFFFF;
+  --on-check: #14171A;
+  --on-end: #FFFFFF;
+  --measure: 68ch;
+  --font-display: "Overpass", system-ui, sans-serif;
+  --font-body: "Overpass", system-ui, sans-serif;
+  --font-label: "Overpass", system-ui, sans-serif;
+  --display-weight: 700;
+  --label-weight: 700;
+  --node-stroke: 2.5px;
+  --edge-width: 4.5px;
+  --control-radius: 4px;
+  --swatch-radius: 999px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101418;
+    --surface: #1A2026;
+    --text: #EEF1F3;
+    --muted: #A9B1B9;
+    --line: #EEF1F3;
+    --line-soft: #7F8891;
+    --edge-taken: #EEF1F3;
+    --node-fill: #1A2026;
+    --track: #2B333B;
+    --focus: #FF7E9D;
+    --highlight: #FFC94A;
+    --plan: #839CF9;
+    --work: #6ED7FF;
+    --check: #FFC94A;
+    --end: #FF7E9D;
+    --on-plan: #101418;
+    --on-work: #101418;
+    --on-check: #101418;
+    --on-end: #101418;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #101418;
+  --surface: #1A2026;
+  --text: #EEF1F3;
+  --muted: #A9B1B9;
+  --line: #EEF1F3;
+  --line-soft: #7F8891;
+  --edge-taken: #EEF1F3;
+  --node-fill: #1A2026;
+  --track: #2B333B;
+  --focus: #FF7E9D;
+  --highlight: #FFC94A;
+  --plan: #839CF9;
+  --work: #6ED7FF;
+  --check: #FFC94A;
+  --end: #FF7E9D;
+  --on-plan: #101418;
+  --on-work: #101418;
+  --on-check: #101418;
+  --on-end: #101418;
+}

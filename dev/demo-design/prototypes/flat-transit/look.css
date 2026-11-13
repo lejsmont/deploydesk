@@ -1,0 +1,39 @@
+/* The transit-map look: station signs with cut corners and a header band, joined by thick lines
+   that turn at 45°. It restyles the classes that ../flat-looks.js and draw.js put on the
+   drawing. Every colour is a token from tokens.css. */
+.loop { background: var(--bg); }
+button, .panel { border-color: var(--line); }
+.kicker { text-transform: uppercase; letter-spacing: .06em; }
+
+/* The sign. .rim draws the outline again over the band, so the band never covers it. */
+.node .ink-edge { stroke: none; }
+.node .rim { fill: none; stroke: var(--line); stroke-width: var(--node-stroke); }
+.node .band { fill: var(--kind); }
+.node .band-rule { fill: none; stroke: var(--line); stroke-width: calc(var(--node-stroke) * .6); }
+.node .tick path { fill: none; stroke: var(--text); stroke-width: var(--border-thin); stroke-linecap: round; stroke-linejoin: round; }
+.node[data-state="running"] .band { fill: var(--on-kind); }
+.node[data-state="done"] .ink-edge { stroke: var(--line); stroke-width: calc(var(--node-stroke) * 3); }
+.node[data-state="done"] .rim { stroke: var(--kind); stroke-width: calc(var(--node-stroke) * 1.8); }
+.node[data-state="done"] .paper { stroke: none; }
+.node[data-state="skipped"] .band { fill: var(--track); }
+.node[data-state="skipped"] .rim { stroke: var(--muted); stroke-dasharray: var(--s-3) var(--s-4); }
+.node[data-state="skipped"] .paper { stroke: none; }
+.node:focus-visible .ink-edge { stroke: var(--focus); stroke-width: calc(var(--node-stroke) * 4); }
+
+/* Lines: two thin rails while waiting, as a map draws a line not yet open; solid ink once
+   taken; the step colour inside an ink casing when current, with dashes running along it. */
+.edge .route, .edge .ink, .edge .core { fill: none; stroke-linejoin: round; }
+.edge .route { stroke: var(--line-soft); stroke-width: var(--edge-width); stroke-dasharray: none; }
+.edge .core { stroke: var(--bg); stroke-width: calc(var(--edge-width) * .45); }
+.edge .ink { stroke-width: calc(var(--edge-width) * 1.7); }
+.edge polygon { fill: var(--bg); stroke: var(--line-soft); stroke-linejoin: round; }
+.edge[data-state="taken"] .core { opacity: 0; }
+.edge[data-state="taken"] polygon { stroke: var(--edge-taken); }
+.edge[data-state="current"] .route { stroke-width: var(--edge-width); stroke-dasharray: none; animation: none; }
+.edge[data-state="current"] .core { stroke: var(--on-current-edge); stroke-width: calc(var(--edge-width) * .35); stroke-dasharray: var(--s-3) var(--s-3); animation: run var(--dur-flow) linear infinite; }
+.edge[data-state="current"] polygon { stroke: var(--line); }
+/* why: 3 dash spacings, so the last frame matches the first and the dashes never jump. */
+@keyframes run { to { stroke-dashoffset: calc(var(--s-3) * -6); } }
+@media (prefers-reduced-motion: reduce) {
+  .edge[data-state="current"] .core { opacity: 0; }
+}

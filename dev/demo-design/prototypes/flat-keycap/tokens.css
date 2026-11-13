@@ -1,0 +1,117 @@
+/*
+ * The keycap look's tokens. They replace the colours, fonts and line widths of ../../tokens.css,
+ * which the page loads first. tests/test_demo_design.py checks every pair below, and checks
+ * that colour-blind readers can tell the four step colours apart.
+ * Ratios follow WCAG 2: text needs 4.5:1; lines, focus indicators and progress indicators
+ * need 3:1. An unqualified pair applies in both modes.
+ * pair: --text on --bg, 4.5
+ * pair: --text on --surface, 4.5
+ * pair: --text on --node-fill, 4.5
+ * pair: --muted on --bg, 4.5
+ * pair: --muted on --surface, 4.5
+ * pair: --on-plan on --plan, 4.5
+ * pair: --on-work on --work, 4.5
+ * pair: --on-check on --check, 4.5
+ * pair: --on-end on --end, 4.5
+ * pair: --line on --surface, 3
+ * pair: --line-soft on --bg, 3
+ * pair: --line-soft on --surface, 3
+ * pair: --edge-taken on --bg, 3
+ * pair: --focus on --bg, 3
+ * pair: --focus on --surface, 3
+ * pair: --text on --track, 3
+ * pair (light): --text on --highlight, 4.5
+ * pair (dark): --highlight on --bg, 4.5
+ *
+ * In light mode the pink and the lime are too pale to show on the paper alone: under 3:1.
+ * look.css gives every pink or lime line and fill an ink edge.
+ */
+
+/* Familjen Grotesk: SIL Open Font License 1.1; ../../fonts/familjen-grotesk/LICENSE. */
+@font-face {
+  font-family: "Familjen Grotesk";
+  src: url("../../fonts/familjen-grotesk/familjen-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #F6F1E7;
+  --surface: #FFFCF5;
+  --text: #1F1B2E;
+  --muted: #5E5870;
+  --line: #1F1B2E;
+  --line-soft: #827C92;
+  --edge-taken: #1F1B2E;
+  --node-fill: #FFFCF5;
+  --track: #E7DFD0;
+  --focus: #DE3201;
+  --highlight: #C6F049;
+  --plan: #2D69FD;
+  --work: #FF7EB6;
+  --check: #C6F049;
+  --end: #DE3201;
+  --on-plan: #FFFFFF;
+  --on-work: #1F1B2E;
+  --on-check: #1F1B2E;
+  --on-end: #FFFFFF;
+  --measure: 74ch;
+  --font-display: "Familjen Grotesk", system-ui, sans-serif;
+  --font-body: "Familjen Grotesk", system-ui, sans-serif;
+  --font-label: "Familjen Grotesk", system-ui, sans-serif;
+  --display-weight: 700;
+  --label-weight: 700;
+  --node-stroke: 2px;
+  --edge-width: 3px;
+  --control-radius: 14px;
+  --swatch-radius: 6px;
+  --lip: 7px;
+  --bob-distance: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1A1726;
+    --surface: #242034;
+    --text: #F3EEFA;
+    --muted: #B7AFC8;
+    --line: #F3EEFA;
+    --line-soft: #8E87A3;
+    --edge-taken: #F3EEFA;
+    --node-fill: #242034;
+    --track: #37314B;
+    --focus: #FF7A52;
+    --highlight: #D2F26A;
+    --plan: #7F9BFD;
+    --work: #FFA8C2;
+    --check: #D2F26A;
+    --end: #FF7A52;
+    --on-plan: #1A1726;
+    --on-work: #1A1726;
+    --on-check: #1A1726;
+    --on-end: #1A1726;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #1A1726;
+  --surface: #242034;
+  --text: #F3EEFA;
+  --muted: #B7AFC8;
+  --line: #F3EEFA;
+  --line-soft: #8E87A3;
+  --edge-taken: #F3EEFA;
+  --node-fill: #242034;
+  --track: #37314B;
+  --focus: #FF7A52;
+  --highlight: #D2F26A;
+  --plan: #7F9BFD;
+  --work: #FFA8C2;
+  --check: #D2F26A;
+  --end: #FF7A52;
+  --on-plan: #1A1726;
+  --on-work: #1A1726;
+  --on-check: #1A1726;
+  --on-end: #1A1726;
+}

@@ -1,0 +1,135 @@
+/*
+ * The receipt look's tokens. They replace the colours, fonts and line widths of ../../tokens.css,
+ * which the page loads first. tests/test_demo_design.py checks every pair below, and checks
+ * that colour-blind readers can tell the four step colours apart.
+ * Ratios follow WCAG 2: text needs 4.5:1; lines, focus indicators and progress indicators
+ * need 3:1. An unqualified pair applies in both modes.
+ * pair: --text on --bg, 4.5
+ * pair: --text on --surface, 4.5
+ * pair: --text on --node-fill, 4.5
+ * pair: --muted on --bg, 4.5
+ * pair: --muted on --surface, 4.5
+ * pair: --on-plan on --plan, 4.5
+ * pair: --on-work on --work, 4.5
+ * pair: --on-check on --check, 4.5
+ * pair: --on-end on --end, 4.5
+ * pair: --line on --surface, 3
+ * pair: --line-soft on --bg, 3
+ * pair: --line-soft on --surface, 3
+ * pair: --edge-taken on --bg, 3
+ * pair: --focus on --bg, 3
+ * pair: --focus on --surface, 3
+ * pair: --text on --track, 3
+ * pair (light): --text on --highlight, 4.5
+ * pair (dark): --highlight on --bg, 4.5
+ *
+ * In light mode the pink is too pale to show on the paper alone: under 3:1. look.css gives
+ * every pink line and fill an ink edge.
+ */
+
+/* Zilla Slab: SIL Open Font License 1.1; ../../fonts/zilla-slab/LICENSE. */
+@font-face {
+  font-family: "Zilla Slab";
+  src: url("../../fonts/zilla-slab/zilla-slab-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Zilla Slab: SIL Open Font License 1.1; ../../fonts/zilla-slab/LICENSE. */
+@font-face {
+  font-family: "Zilla Slab";
+  src: url("../../fonts/zilla-slab/zilla-slab-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* IBM Plex Mono: SIL Open Font License 1.1; ../../fonts/ibm-plex-mono/LICENSE. */
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../../fonts/ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #F3F5EC;
+  --surface: #FBFCF7;
+  --text: #1C2541;
+  --muted: #525A70;
+  --line: #1C2541;
+  --line-soft: #7C8496;
+  --edge-taken: #1C2541;
+  --node-fill: #FBFCF7;
+  --track: #E1E5D6;
+  --focus: #B92915;
+  --highlight: #F7B5C8;
+  --plan: #027F76;
+  --work: #2E4895;
+  --check: #F7B5C8;
+  --end: #B92915;
+  --on-plan: #FFFFFF;
+  --on-work: #FFFFFF;
+  --on-check: #1C2541;
+  --on-end: #FFFFFF;
+  --measure: 70ch;
+  --font-display: "Zilla Slab", Georgia, serif;
+  --font-body: "Zilla Slab", Georgia, serif;
+  --font-label: "Zilla Slab", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --display-weight: 700;
+  --label-weight: 700;
+  --body-size: 1.125rem;
+  --node-stroke: 1.5px;
+  --edge-width: 1.6px;
+  --control-radius: 2px;
+  --swatch-radius: 0px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141A20;
+    --surface: #1D252D;
+    --text: #EDF0E8;
+    --muted: #A8B0B4;
+    --line: #EDF0E8;
+    --line-soft: #7E8890;
+    --edge-taken: #EDF0E8;
+    --node-fill: #1D252D;
+    --track: #2C3640;
+    --focus: #EA6832;
+    --highlight: #FBD0DC;
+    --plan: #36A58C;
+    --work: #9FB2F4;
+    --check: #FBD0DC;
+    --end: #EA6832;
+    --on-plan: #141A20;
+    --on-work: #141A20;
+    --on-check: #141A20;
+    --on-end: #141A20;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #141A20;
+  --surface: #1D252D;
+  --text: #EDF0E8;
+  --muted: #A8B0B4;
+  --line: #EDF0E8;
+  --line-soft: #7E8890;
+  --edge-taken: #EDF0E8;
+  --node-fill: #1D252D;
+  --track: #2C3640;
+  --focus: #EA6832;
+  --highlight: #FBD0DC;
+  --plan: #36A58C;
+  --work: #9FB2F4;
+  --check: #FBD0DC;
+  --end: #EA6832;
+  --on-plan: #141A20;
+  --on-work: #141A20;
+  --on-check: #141A20;
+  --on-end: #141A20;
+}

@@ -1,0 +1,33 @@
+/* The keycap look: each step is a rounded key on a base of its step colour, and each arrow is a
+   string of beads. It restyles the classes that ../flat-looks.js and draw.js put on the drawing.
+   Every colour is a token from tokens.css. */
+.loop { background: var(--bg); }
+.panel { border-radius: var(--control-radius); box-shadow: 0 var(--lip) 0 var(--line); }
+button { border-color: var(--line); box-shadow: 0 var(--lip) 0 var(--line); font-weight: var(--label-weight); }
+button:active:not(:disabled) { transform: translateY(var(--lip)); box-shadow: none; }
+[role="progressbar"] { block-size: var(--s-1); }
+
+/* The key and its base. The base's ink outline is the ink edge for a pink or lime base. */
+.node .base { fill: var(--kind); stroke: var(--line); stroke-width: var(--node-stroke); stroke-linejoin: round; }
+.node .paper, .node .ink-edge { stroke-linejoin: round; }
+.node .ink-edge { stroke: none; }
+.node[data-state="done"] .ink-edge { stroke: var(--line); stroke-width: calc(var(--node-stroke) * 3.5); }
+.node[data-state="skipped"] .base { fill: var(--track); stroke: var(--muted); }
+.node:focus-visible .ink-edge { stroke: var(--focus); stroke-width: calc(var(--node-stroke) * 4); }
+.node .tick path { fill: none; stroke: var(--text); stroke-width: var(--border-thin); stroke-linecap: round; stroke-linejoin: round; }
+/* The running key is pressed and let go, instead of the whole box rising. Its base stays still. */
+.node[data-state="running"] .node-body { animation: none; }
+.node[data-state="running"] .node-card { animation: press var(--dur-slow) ease-in-out infinite; }
+
+/* Arrows: beads while waiting, a solid cord once taken, beads rolling on an ink cord when current. */
+.edge .route, .edge .ink { stroke-linecap: round; stroke-linejoin: round; }
+.edge .route { stroke-width: calc(var(--edge-width) * 1.1); stroke-dasharray: 0 calc(var(--edge-width) * 2.5); }
+.edge polygon { stroke-linejoin: round; }
+.edge[data-state="taken"] .route { stroke-width: var(--edge-width); stroke-dasharray: none; }
+.edge[data-state="current"] .route { stroke-width: calc(var(--edge-width) * 1.5); stroke-dasharray: 0 calc(var(--edge-width) * 3); animation: roll var(--dur-flow) linear infinite; }
+@keyframes press { 50% { transform: translateY(var(--bob-distance)); } }
+/* why: 6 bead spacings, so the last frame matches the first and the beads never jump. */
+@keyframes roll { to { stroke-dashoffset: calc(var(--edge-width) * -18); } }
+@media (prefers-reduced-motion: reduce) {
+  .edge[data-state="current"] .route { stroke-dasharray: none; }
+}

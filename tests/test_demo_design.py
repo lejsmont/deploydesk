@@ -51,6 +51,9 @@ SITE_LINK = re.compile(r"\[[^\]]+\]\(https://[^)\s]+\)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 TOKENS = PROJECT_ROOT / "dev/demo-design/tokens.css"
+# Each variation of the flat prototype has its own colours, in a token file of its own.
+VARIATION_TOKENS = sorted((PROJECT_ROOT / "dev/demo-design/prototypes").glob("flat-*/tokens.css"))
+TOKEN_FILES = [TOKENS, *VARIATION_TOKENS]
 STORYBOARD = PROJECT_ROOT / "dev/demo-design/storyboard.toml"
 STEP_EVENTS = PROJECT_ROOT / "dev/demo-design/step-events.toml"
 STEP_EVENT_NOTE = PROJECT_ROOT / "dev/demo-design/step-events.md"
@@ -516,18 +519,50 @@ def _step_colour_problems(modes: dict[str, dict[str, str]]) -> list[str]:
     return problems
 
 
-def test_token_colour_pairs_meet_contrast() -> None:
+def _token_file_id(file: Path) -> str:
+    """Name a token file in a test's id by its folder, such as demo-design or flat-transit."""
+
+    return file.parent.name
+
+
+def _pair_lines(css: str) -> set[str]:
+    """Return the colour-pair lines that a token file lists in its comments."""
+
+    comments = "\n".join(re.findall(r"/\*(.*?)\*/", css, flags=re.DOTALL))
+    lines = (line.strip().removeprefix("*").strip() for line in comments.splitlines())
+    return {line for line in lines if line.startswith("pair")}
+
+
+@pytest.mark.parametrize("tokens", TOKEN_FILES, ids=_token_file_id)
+def test_token_colour_pairs_meet_contrast(tokens: Path) -> None:
     """Every listed pair meets its WCAG ratio, with matching automatic and explicit dark tokens."""
 
-    problems = _contrast_problems(TOKENS.read_text(encoding="utf-8"))
-    assert not problems, "Colour pairs below their contrast pass mark:\n" + "\n".join(problems)
+    problems = _contrast_problems(tokens.read_text(encoding="utf-8"))
+    assert not problems, f"{tokens}: colour pairs below their contrast pass mark:\n" + "\n".join(problems)
 
 
-def test_step_colours_stay_apart_for_colour_blind_readers() -> None:
+@pytest.mark.parametrize("tokens", TOKEN_FILES, ids=_token_file_id)
+def test_step_colours_stay_apart_for_colour_blind_readers(tokens: Path) -> None:
     """All step pairs clear the brief's OKLab distance in both modes and every simulated vision."""
 
-    problems = _step_colour_problems(_token_modes(TOKENS.read_text(encoding="utf-8")))
-    assert not problems, "Step colours too close:\n" + "\n".join(problems)
+    problems = _step_colour_problems(_token_modes(tokens.read_text(encoding="utf-8")))
+    assert not problems, f"{tokens}: step colours too close:\n" + "\n".join(problems)
+
+
+@pytest.mark.parametrize("tokens", VARIATION_TOKENS, ids=_token_file_id)
+def test_variation_tokens_list_every_pair_of_the_shared_tokens(tokens: Path) -> None:
+    """A variation is held to every colour pair that tokens.css lists; it may add pairs of its own."""
+
+    missing = _pair_lines(TOKENS.read_text(encoding="utf-8")) - _pair_lines(tokens.read_text(encoding="utf-8"))
+    assert not missing, f"{tokens}: colour pairs from tokens.css that this file leaves out:\n" + "\n".join(sorted(missing))
+
+
+def test_pair_reader_finds_each_pair_line_and_nothing_else() -> None:
+    """The pair reader returns the pair lines of a comment, with or without a mode, and skips prose."""
+
+    css = _planted_tokens("--bg: #FFFFFF;", "--bg: #000000;",
+                          "Ratios follow WCAG 2.\n * pair: --text on --bg, 4.5\n * pair (dark): --highlight on --bg, 4.5")
+    assert _pair_lines(css) == {"pair: --text on --bg, 4.5", "pair (dark): --highlight on --bg, 4.5"}
 
 
 def _planted_tokens(light: str, dark: str, pairs: str) -> str:

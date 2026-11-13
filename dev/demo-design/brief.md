@@ -306,6 +306,27 @@ The paper's dots and an arrow the question hasn't taken share one colour, `--lin
 are dotted. Against the dots, the person found those arrows hard to read. So **the loop sits on
 plain paper, with no dots behind it.**
 
+### The chosen look
+
+The person then wanted to see a few more looks for the flat loop before the site is built. Four
+variations of it tried other colours, fonts, box shapes and arrow shapes. `variations.md` in the
+prototypes folder compares them, and three are kept in its `flat-<name>/` folders. Of the four,
+the transit map is the easiest to read: its lines are the boldest, so the question's path stands
+out the most. So on 2026-11-13 the person chose **the transit-map look, in `flat-transit/`**:
+
+- each step is a station sign with cut corners, under a header band of its step colour;
+- each arrow is a thick line whose bends are cut at 45°. A line the question hasn't taken is two
+  thin rails; a taken line is solid ink; the current line is the running step's colour inside an
+  ink casing;
+- the main font is Overpass, under the SIL Open Font License, for the headings, the step names
+  and the body text.
+
+The loop stays as flat draws it, on plain paper. The transit-map look differs from
+`storyboard.toml` in three places: the stripe, the arrow not yet taken and the current arrow.
+`variations.md` lists them, and the storyboard changes to match when the site is built. The transit map
+downloads 65.5 kB with Brotli, 29.6 kB less than flat, so the home page's limit leaves more to
+spare.
+
 ### The home page's download-size limit
 
 A limit keeps the first page quick to load on a phone. A change that pushes the page over it

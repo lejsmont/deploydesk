@@ -347,10 +347,10 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - Each variation stays under the home page's limit: 150 kB with Brotli.
     - `dev/demo-design/prototypes/variations.md` records, for each one: what it changes, its download and frame rate, and what it does better.
   - Done when (each asserted):
-    - [ ] every variation passes `make demo-prototype-measure`, with its download under 150 kB
-    - [ ] every variation's colours pass the contrast and colour-blindness tests in `make check`
-    - [ ] Claude Code looked at each one at 320 and 1440 px, in light and dark mode
-    - [ ] your choice recorded in the brief: keep flat as it is, take one variation, or take parts of several
+    - [x] every variation passes `make demo-prototype-measure`, with its download under 150 kB — exit 0, 2026-11-13, in Claude Code's final run. With Brotli: Keycaps 49.6 kB, Receipts 98.4 kB, Transit map 65.5 kB. Sketchbook measured 88.0 kB in the run before, then left the repository at the person's choice.
+    - [x] every variation's colours pass the contrast and colour-blindness tests in `make check` — `make check` exit 0, 2026-11-13, coverage 99.31%: the contrast, colour-blindness and listed-pairs tests pass for flat-keycap, flat-receipt and flat-transit. Sketchbook's passed too, in the run before it left the repository.
+    - [x] Claude Code looked at each one at 320 and 1440 px, in light and dark mode — 2026-11-13, at step 7 and the last step: no console errors, and every name and arrow readable. One flaw, in Transit map: a middle dot with no width, which hid the space after it. Fable 5.2 fixed it, and Claude Code looked again at the search step, at 1440 px in light mode and 320 px in dark mode.
+    - [x] your choice recorded in the brief: keep flat as it is, take one variation, or take parts of several — the transit map, in `brief.md` under "The chosen look"
     - [ ] committed
 
 ### Pages and questions
@@ -485,7 +485,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **The step events:** Ring 10 adds the gaps T5 lists, parity first, with every answer unchanged.
 - **The other ten deep dives,** nine for the boxes and one on the prompt loop: Ring 10 writes them to the template, each with its review record and a reader test.
 - **Live mode's states:** Ring 11 builds them from T6's wireframes.
-- **The loop on the home page:** the ring that builds the home page rewrites the flat prototype, on plain paper. `dev/demo-design/prototypes/results.md` recommends building it in Every Layout's way: the boxes in HTML, the arrows on an SVG layer over them. That ring also decides how arrow tags show on a phone, where at most one fits beside its arrow: shorter tags, or the caption below the loop.
+- **The loop on the home page:** the ring that builds the home page rewrites the flat prototype, on plain paper, in the transit-map look that T7b chose (`flat-transit/`). It also updates `storyboard.toml` where that look differs: the stripe, the arrow not yet taken and the current arrow. The Overpass files give the middle dot "·" no width, and the prototype draws it in the computer's own font instead, which differs between computers. The site ships a font for the dot, so it looks the same everywhere. `dev/demo-design/prototypes/results.md` recommends building it in Every Layout's way: the boxes in HTML, the arrows on an SVG layer over them. That ring also decides how arrow tags show on a phone, where at most one fits beside its arrow: shorter tags, or the caption below the loop.
+- **The site's keyboard check:** in T7b, Keycaps' buttons always had a shadow, the key's lip. So the prototypes' check passed them without showing that focus was visible, and only a look by hand found the focus ring. The site's check counts a box shadow as a focus ring only when focus changes the shadow. The prototypes' script stays as it is, because the transit map's buttons have no shadow.
 - **A kept prompt edit, for the prompt loop's deep dive.** A pass of the prompt loop aims to keep one before Ring 10 writes that page; if none is kept, the page claims no improvement. Keeping a prompt edit changes DeployDesk's prompt files, which this ring leaves untouched.
 
 ## Close checklist

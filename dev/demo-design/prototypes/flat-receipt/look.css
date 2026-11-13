@@ -1,0 +1,44 @@
+/* The receipt look: till receipts with a torn bottom edge, a header band and a rubber stamp for
+   a done step, joined by fine lines. It restyles the classes that ../flat-looks.js and draw.js
+   put on the drawing. Every colour is a token from tokens.css. */
+.loop { background: var(--bg); }
+button, .panel { border-color: var(--line); border-width: var(--node-stroke); }
+.panel { border-style: dashed; }
+.kicker, #count, .legend { font-family: var(--font-mono); }
+
+/* The receipt. .rim draws the outline again over the band, so the band never covers it. */
+.ground .sheet { fill: var(--track); stroke: var(--line-soft); stroke-width: calc(var(--node-stroke) / 1.5); stroke-linejoin: round; }
+.ground [data-state="skipped"] .sheet { opacity: 0; }
+.node .ink-edge { stroke: none; }
+.node .paper { stroke: none; }
+.node .rim { fill: none; stroke: var(--line); stroke-width: var(--node-stroke); stroke-linejoin: round; }
+/* The band's own ink line is the ink edge for a pink band. */
+.node .band { fill: var(--kind); stroke: var(--line); stroke-width: calc(var(--node-stroke) / 1.5); }
+.node .tear { fill: none; stroke: var(--line); stroke-width: calc(var(--node-stroke) / 1.5); stroke-dasharray: var(--s-5) var(--s-5); }
+.node .tick .stamp-ink { fill: var(--surface); stroke: var(--line); stroke-width: calc(var(--border-thin) * 2.25); }
+.node .tick .stamp { fill: none; stroke: var(--kind); stroke-width: calc(var(--border-thin) * 1.25); }
+.node .tick path { fill: none; stroke: var(--text); stroke-width: var(--border-thin); stroke-linecap: round; stroke-linejoin: round; }
+.node[data-state="running"] .band { fill: var(--on-kind); }
+.node[data-state="running"] .tear { stroke: var(--on-kind); }
+.node[data-state="done"] .ink-edge { stroke: var(--line); stroke-width: calc(var(--node-stroke) * 4); stroke-linejoin: round; }
+.node[data-state="done"] .rim { stroke: var(--kind); stroke-width: calc(var(--node-stroke) * 2.4); }
+.node[data-state="skipped"] .band { fill: var(--track); }
+.node[data-state="skipped"] .rim { stroke: var(--muted); stroke-dasharray: var(--s-3) var(--s-4); }
+.node[data-state="skipped"] .tear { opacity: 0; }
+.node:focus-visible .ink-edge { stroke: var(--focus); stroke-width: calc(var(--node-stroke) * 5); }
+
+/* Lines: fine dashes while waiting, a fine ink line once taken, and a thicker line of the step
+   colour on ink when current, with dashes that run along it. */
+.edge .route, .edge .ink { fill: none; stroke-linejoin: round; }
+.edge .route { stroke-dasharray: var(--s-4) var(--s-4); }
+.edge .origin { fill: var(--bg); stroke: var(--line-soft); stroke-width: var(--edge-width); }
+.edge polygon { stroke-width: calc(var(--border-thin) / 2); stroke-linejoin: round; }
+.edge[data-state="taken"] .origin { fill: var(--edge-taken); stroke: var(--edge-taken); }
+.edge[data-state="current"] .route { stroke-width: calc(var(--edge-width) * 1.75); stroke-dasharray: var(--s-3) var(--s-4); animation: feed var(--dur-flow) linear infinite; }
+.edge[data-state="current"] .ink { stroke-width: calc(var(--edge-width) * 3.5); }
+.edge[data-state="current"] .origin { fill: var(--current-edge); stroke: var(--line); }
+/* why: 4 dash spacings, so the last frame matches the first and the dashes never jump. */
+@keyframes feed { to { stroke-dashoffset: calc((var(--s-3) + var(--s-4)) * -4); } }
+@media (prefers-reduced-motion: reduce) {
+  .edge[data-state="current"] .route { stroke-dasharray: none; }
+}

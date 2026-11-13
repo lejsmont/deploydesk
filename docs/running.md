@@ -2509,18 +2509,29 @@ three prototypes draw that loop in three ways, in `dev/demo-design/prototypes/`:
 - `isometric/`: as paper blocks on a plane seen from above;
 - `webgl/`: as paper blocks in a 3D scene, drawn with WebGL by the three.js library.
 
-All three play the same recorded question, from `sample-run.json`, which
+A person compared the three and chose `flat/`. The comparison is in
+`dev/demo-design/prototypes/results.md`. Variations of flat then tried other colours, fonts, box
+shapes and arrow shapes. Each keeps flat's loop, in a folder of its own:
+
+- `flat-keycap/`: keycaps;
+- `flat-receipt/`: till receipts;
+- `flat-transit/`: a transit map, the look the person chose.
+
+`dev/demo-design/prototypes/variations.md` compares them with flat. Below, "the prototypes"
+means all six.
+
+All of them play the same recorded question, from `sample-run.json`, which
 [test option 11](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site)
 makes. You press Play, or move one step at a time with Continue and Back. A panel beside the
-loop shows what each step found. A person compares the three and chooses one. The comparison is
-in `dev/demo-design/prototypes/results.md`. The site rewrites the chosen one; no prototype code
-goes into it as it is.
+loop shows what each step found. The site rewrites the chosen look; no prototype code goes into
+it as it is.
 
 This option has two parts: looking at the prototypes yourself, and checking and measuring them in
 Chrome. `make check` doesn't run either part. Run them after you change a prototype, the shared
 player in `prototypes/player.js`, or `sample-run.json`. `make check` does run the prototypes'
 file checks. One of them, for example, fails when a library from another site has no pinned
-version or no integrity hash.
+version or no integrity hash. Another fails when a variation's font has no licence file beside
+it. `make check` also checks each variation's colours, for contrast and for colour-blind readers.
 
 **You need:**
 
@@ -2555,15 +2566,19 @@ Then open each prototype in a browser:
 - `http://127.0.0.1:8000/prototypes/flat/`
 - `http://127.0.0.1:8000/prototypes/isometric/`
 - `http://127.0.0.1:8000/prototypes/webgl/`
+- `http://127.0.0.1:8000/prototypes/flat-keycap/`
+- `http://127.0.0.1:8000/prototypes/flat-receipt/`
+- `http://127.0.0.1:8000/prototypes/flat-transit/`
 
-Each page links to the other two. The pages need a server because they read JSON files, and a
-browser won't read them for a page opened from disk. To stop the server, press Ctrl+C in its
+Flat, isometric and WebGL each link to the other two. Each variation links to flat and to the
+other variations, but flat's page doesn't link to the variations. The pages need a server
+because they read JSON files, and a browser won't read them for a page opened from disk. To stop the server, press Ctrl+C in its
 terminal.
 
 - **If port 8000 is taken:** the server stops with `Address already in use`. Choose another port,
   such as `make demo-serve PORT=8001`, and use that number in each address.
 
-**Step 3.** Check and measure the three prototypes:
+**Step 3.** Check and measure the prototypes:
 
 ```bash
 # Check each prototype in Chrome, and measure its download size and frame rate
