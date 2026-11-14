@@ -420,13 +420,13 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 
 ### Hosting and records
 
-- [ ] **T10 — The hosting check on Cloudflare**
+- [x] **T10 — The hosting check on Cloudflare**
   - Tool: you for the Cloudflare account and its Access policy · Codex writes `make demo-upload` and its test; Claude Code reviews and writes the `docs/running.md` entry.
   - Why: decision 11.
   - Locked:
     - The preview, at the Worker's `workers.dev` address:
       - loads over HTTPS, and plain HTTP redirects to HTTPS;
-      - sits behind Cloudflare Access, set for all the account's Workers before the first upload, which lets in only the email addresses you list;
+      - sits behind Cloudflare Access, set for all the account's Workers before the first upload, which lets in only the email addresses you list and the hosting check's service token;
       - sends `X-Robots-Tag: noindex`, set in the folder's `_headers` file.
     - `_headers` sets caching headers for HTML, CSS, JavaScript, JSON, SVG and fonts.
     - Cloudflare compresses the files itself, so the check reads which compression each type was sent with. It also reads the types sent for `.woff2`, `.json` and `.mjs`.
@@ -439,15 +439,15 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
       - With an Access service token from `.env`, it reads the status and the caching, compression, type and `X-Robots-Tag` headers.
     - **Agreed on 2026-11-14:**
       - The test page is a folder made for the check, `dev/demo-design/hosting-check/`. It holds one file of each type the check reads, one of the repository's fonts with its licence, and `_headers`. None of it is part of the site. Why: the site isn't built yet, and the sample deep dive has no font or `.mjs` file of its own.
-      - Caching: HTML, CSS, JavaScript, JSON and SVG send `Cache-Control: public, max-age=0, must-revalidate`, so an upload shows at once. Fonts send `public, max-age=31536000`, a year. Why: the site's file names don't change when their contents do, so a longer time could show an old file after an upload. A font file never changes. Ring 10 can lengthen the time once file names carry a hash.
+      - Caching: HTML, CSS, JavaScript, JSON and SVG send `Cache-Control: public, max-age=0, must-revalidate`, so a browser checks for a newer copy before it reuses one. Fonts send `public, max-age=31536000`, a year. Why: the site's file names don't change when their contents do, so a longer time could show an old file after an upload. A font file never changes. Ring 10 can lengthen the time once file names carry a hash.
       - `make demo-hosting-check` runs the `curl -I` checks. It reads the address and the service token from `.env`, prints no secret and no address, and fails when a header differs from what `_headers` sets.
       - Access is set on the Workers & Pages page's "Protect all Workers" card, for all traffic, before the first upload, instead of on the Worker's own Access tab. Why: the Worker's tab exists only once the Worker does, so the first upload would be open without a login for a few minutes. Cloudflare's docs say the card covers every Worker, including new ones. The account has no other Workers for it to affect.
   - Done when (each asserted):
-    - [ ] the test page loads over HTTPS behind Access; the `curl -I` output is in the evidence
-    - [ ] each agreed header is present, with its value
-    - [ ] without `CONFIRM=1`, the upload deploys nothing, asserted by its test; a missing folder is refused
-    - [ ] the `docs/running.md` entry and the `.env.example` lines are in the same change
-    - [ ] committed
+    - [x] the test page loads over HTTPS behind Access; the `curl -I` output is in the evidence — `make demo-hosting-check`, exit 0, 2026-11-14, with the code in `b6b8781`: `Checks failed: 0.` Plain HTTP was redirected to HTTPS, a request without a login to the Access login page, and every file came back with status 200 with the service token. The output is in `dev/reviews/2026-11-14-hosting-check.md`.
+    - [x] each agreed header is present, with its value — the same run. The check compares each file's `Cache-Control` and `X-Robots-Tag` with the exact text `_headers` sets: `public, max-age=31536000` for the font, `public, max-age=0, must-revalidate` for the 7 other files, and `noindex` for all 8. `.woff2`, `.json` and `.mjs` came as `font/woff2`, `application/json` and `text/javascript`. The 7 text files came compressed with Zstandard, and the font uncompressed.
+    - [x] without `CONFIRM=1`, the upload deploys nothing, asserted by its test; a missing folder is refused — `tests/test_demo_upload.py`: `test_upload_without_confirmation_only_prints_plan` asserts that no process starts, and `test_upload_refuses_bad_folder` refuses a missing folder, among others. `make check` passes them, 2026-11-14.
+    - [x] the `docs/running.md` entry and the `.env.example` lines are in the same change — both in `b6b8781`: test option 14, and the five Cloudflare lines.
+    - [x] committed — `b6b8781`, "T10 — The hosting check on Cloudflare". Codex's wording fixes and this record are in the commit that ticks these boxes.
 
 - [ ] **T11 — ADR-0052: what the demo site is built with, and where it runs**
   - Tool: Claude Code writes; Codex reviews the wording.

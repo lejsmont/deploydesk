@@ -2789,7 +2789,8 @@ you commit the file.
 
 The demo site will be static files on Cloudflare Workers' free plan. Until it goes public, it sits
 on a preview: the Worker's `workers.dev` address, behind Cloudflare Access. Access lets in only
-the email addresses you list. Each visitor logs in with a one-time code sent to that address.
+the email addresses you list, and the service token that the check uses. Each visitor logs in
+with a one-time code sent to their address.
 
 This option puts a small check folder, `dev/demo-design/hosting-check/`, on the preview. Then it
 checks how Cloudflare sends each file back. The folder holds one file of each type the site will
@@ -2808,7 +2809,7 @@ with each file. None of the folder is part of the site.
 It prints no address and no secret, so its output can go in a record.
 
 **What costs money:** nothing, on Cloudflare's free plans. Zero Trust's free plan, which includes
-Access, asks for a payment card, for charges above its limits. It allows at most 50 users.
+Access, asks for a payment card when you switch it on. It allows at most 50 users.
 
 **You need:**
 
@@ -2868,6 +2869,9 @@ dev/demo-design/hosting/node_modules/.bin/wrangler --version
      in;
    - one for the check: action **Service Auth**, then **Include** › **Service Token**, with the
      token from step 4.1. Any other action would ask the check to log in.
+3. Let visitors log in with a code sent by email. Cloudflare no longer adds this login method to
+   a new account by itself. Go to **Zero Trust** › **Integrations** › **Identity providers** ›
+   **Add new identity provider**, and select **One-time PIN**.
 
 Check that `.env` now has all five values, without showing them:
 
@@ -2883,8 +2887,10 @@ doesn't exist until then, so its own Access tab can't be used yet. The account-w
 new Workers too, so the check folder is never open without a login.
 
 1. On the **Workers & Pages** page, turn on the switch in the **Cloudflare Access** box.
+   Cloudflare's docs call it **Protect all Workers**, with an **Enable Access** button.
 2. Choose **All traffic**, then both rules from step 4.
-3. If it lets you choose only one rule, choose the people's rule. Then go to **Zero Trust** ›
+3. Select **Enable Access**, then **Apply Access**.
+4. If it let you choose only one rule, you chose the people's rule. Then go to **Zero Trust** ›
    **Access controls** › **Applications**, select **Edit** on the application this created, and
    add the check's rule under **Policies**.
 
@@ -2945,21 +2951,24 @@ make demo-hosting-check DIR=dev/demo-design/hosting-check
   Content-Encoding: zstd.
   ```
 
-  `Content-Encoding` shows how Cloudflare compressed the file: `zstd`, `br`, `gzip`, or `absent`
-  for none. A `.woff2` font arrives uncompressed: Cloudflare doesn't compress that type, whose
-  files are compressed already.
+  `Content-Encoding` shows how Cloudflare compressed the file: `zstd`, `br`, `gzip` or
+  `identity`. `absent` means the file came with no `Content-Encoding` header, and `other` means a
+  value the check doesn't print. A `.woff2` font arrives uncompressed: Cloudflare doesn't compress
+  that type, whose files are compressed already.
 - **A failed check** shows `FAILED` on its line. The command runs every check, then fails:
-  - `Redirect to https://<preview>/: FAILED.`: plain HTTP isn't sent to HTTPS.
-  - `Redirect to <access login>: FAILED.`: a request without a login reaches the files. Check
-    step 5.
-  - `Status 200: FAILED.` on every file: Access doesn't let the service token in. Check that the
-    check's rule uses **Service Auth**, that it is on the application, and that `.env` holds that
-    rule's token.
+  - `Redirect to https://<preview>/: FAILED.`: the plain HTTP request wasn't redirected to the
+    same address over HTTPS.
+  - `Redirect to <access login>: FAILED.`: the request without a login wasn't redirected to the
+    Access login page. Check step 5.
+  - `Status 200: FAILED.`: the file didn't come back with status 200. Check that the upload passed,
+    and step 4: the check's rule uses **Service Auth**, it is on the application, and `.env` holds
+    that rule's token.
   - `Cache-Control: FAILED.` or `X-Robots-Tag: FAILED.`: Cloudflare didn't send what `_headers`
     sets for that file.
   - `Content-Type: FAILED.`: the file came back with another type than its extension needs.
-  - `HTTP request: FAILED.`, `Login request: FAILED.` or `File request: FAILED.`: curl couldn't
-    reach the preview. Check the address in `.env`, and your connection.
+  - `HTTP request: FAILED.`, `Login request: FAILED.` or `File request: FAILED.`: curl failed,
+    took too long, or got headers the check couldn't read. Check the address in `.env`, and your
+    connection.
 - **If it stops before any check:** one line says why.
   - `... is missing; set it in .env`: do step 3 or step 4.
   - `DEMO_PREVIEW_URL must be an HTTPS workers.dev origin`: the address must be

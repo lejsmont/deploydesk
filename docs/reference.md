@@ -201,8 +201,8 @@ follow it. It needs a key and both prices, even when it only prints the cost.
 
 ### Demo site's preview
 
-`make demo-upload` puts a folder on the demo site's preview on Cloudflare, and
-`make demo-hosting-check` checks it there. Test option 14 in `docs/running.md` says where in
+`make demo-upload` prints what it would upload. With `CONFIRM=1`, it puts the folder on the demo
+site's preview on Cloudflare. `make demo-hosting-check` checks the files there. Test option 14 in `docs/running.md` says where in
 Cloudflare each value comes from.
 
 | Setting | Required? | Default | What it does |
