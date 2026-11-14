@@ -1,0 +1,258 @@
+"""Check preview redirects and static-file headers without printing private response details.
+
+The human-run command loads its URL and Access service token from .env. Each request uses
+curl without following redirects. Only paths and selected check results reach the output.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+
+from deploydesk.config import load_local_env
+
+# why: This check accepts only the file types in the hosting sample, including its font licence.
+CONTENT_TYPES = {
+    ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
+    ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
+    ".woff2": "font/woff2", "": "text/plain",
+}
+Rule = tuple[str, list[tuple[str, str | None]]]
+
+
+def read_rules(file: Path) -> list[Rule]:
+    """Read exact paths, single-star path patterns, header pairs and header removals.
+
+    Rules keep file order. Raises ValueError for any other syntax, or OSError on read failure.
+    This deliberately supports only the forms used by the check folder's _headers file.
+    """
+    rules: list[Rule] = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        value = line.strip()
+        if not value or value.startswith("#"):
+            continue
+        if not line[0].isspace():
+            if not re.fullmatch(r"/[A-Za-z0-9_./*\-]*", value) or value.count("*") > 1:
+                raise ValueError("Unsupported _headers path; use an exact path or one * per path.")
+            rules.append((value, []))
+            continue
+        if not rules:
+            raise ValueError("_headers has a header without a path; add its path first.")
+        if value.startswith("! "):
+            name, content = value[2:], None
+        else:
+            name, separator, content = value.partition(": ")
+            if not separator or not content or ":" in content:
+                raise ValueError("Unsupported _headers value; use a plain header value.")
+        if name.lower() not in {"cache-control", "x-robots-tag", "content-type"}:
+            raise ValueError("Unsupported _headers header; use Cache-Control, X-Robots-Tag or Content-Type.")
+        rules[-1][1].append((name.lower(), content))
+    if not rules or any(not operations for _, operations in rules):
+        raise ValueError("_headers has an empty rule; add its headers.")
+    return rules
+
+
+def expected_headers(rules: list[Rule], path: str) -> dict[str, str]:
+    """Return headers for a path using Cloudflare's ordered joining and removal rules.
+
+    A star matches any characters, including slashes and an empty string. Repeated header
+    values join with comma-space. A removal deletes only the values set before it.
+    """
+    headers: dict[str, str] = {}
+    for pattern, operations in rules:
+        expression = re.escape(pattern).replace(r"\*", ".*")
+        if re.fullmatch(expression, path) is None:
+            continue
+        for name, value in operations:
+            if value is None:
+                headers.pop(name, None)
+            else:
+                headers[name] = f"{headers[name]}, {value}" if name in headers else value
+    return headers
+
+
+def parse_response(raw: str) -> tuple[int, dict[str, str]]:
+    """Return the final HTTP header block, ignoring proxy and informational header blocks.
+
+    Raises ValueError if curl returned no complete HTTP status line. Repeated header values
+    are joined so duplicate Cache-Control or X-Robots-Tag headers cannot silently pass.
+    """
+    status = 0
+    headers: dict[str, str] = {}
+    for line in raw.splitlines():
+        if line.startswith("HTTP/"):
+            match = re.fullmatch(r"HTTP/\S+ (\d{3})(?: .*)?", line)
+            if match is None:
+                raise ValueError("Invalid HTTP status.")
+            status, headers = int(match[1]), {}
+        elif ":" in line and status:
+            name, value = line.split(":", 1)
+            name, value = name.lower(), value.strip()
+            headers[name] = f"{headers[name]}, {value}" if name in headers else value
+    if not status:
+        raise ValueError("Missing HTTP status.")
+    return status, headers
+
+
+def request(url: str, token: str = "", *, get: bool = False) -> tuple[int, dict[str, str]]:
+    """Read HEAD headers, or GET headers with the body discarded, without following redirects.
+
+    `token` holds header lines passed only on stdin. Raises ValueError on curl failure,
+    timeout, missing curl, or malformed headers. Process errors never reach printed output.
+    """
+    # why: -q ignores local curl settings that could add cookies, logs or redirect following.
+    args = [
+        "curl", "-q", "--silent", "--show-error", "--max-time", "30",
+        "--connect-timeout", "10", "--proto", "=http,https",
+        "-H", "Accept-Encoding: zstd, br, gzip",
+    ]
+    args += ["--dump-header", "-", "--output", os.devnull] if get else ["-I"]
+    if token:
+        args += ["-H", "@-"]
+    args += ["--url", url]
+    try:
+        result = subprocess.run(
+            args, input=token, capture_output=True, text=True, check=False, timeout=35,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("Request failed; check curl and the preview's Access settings.") from exc
+    if result.returncode:
+        raise ValueError("Request failed; check the connection and the preview's Access settings.")
+    return parse_response(result.stdout)
+
+
+def preview_settings() -> tuple[str, str]:
+    """Return the HTTPS workers.dev origin and service-token headers from the environment.
+
+    Raises ValueError for missing settings, a URL with extra parts, or newline-bearing tokens.
+    Only an origin is accepted so redirects and paths can be checked against one known address.
+    """
+    names = ("DEMO_PREVIEW_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
+    for name in names:
+        if not os.environ.get(name, "").strip():
+            raise ValueError(f"{name} is missing; set it in .env and run make demo-hosting-check again.")
+    url = os.environ["DEMO_PREVIEW_URL"].strip().rstrip("/")
+    message = "DEMO_PREVIEW_URL must be an HTTPS workers.dev origin; correct it in .env."
+    try:
+        parsed = urlsplit(url)
+    except ValueError as exc:
+        # why: URL-parser errors can include the private hostname in their text.
+        raise ValueError(message) from exc
+    if (parsed.scheme != "https" or not parsed.hostname
+            or not re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev", parsed.netloc)
+            or parsed.path or parsed.query or parsed.fragment):
+        raise ValueError(message)
+    values = [os.environ[name].strip() for name in names[1:]]
+    if any("\n" in value or "\r" in value for value in values):
+        raise ValueError("The Access service token contains a line break; copy it again into .env.")
+    return url, f"CF-Access-Client-Id: {values[0]}\nCF-Access-Client-Secret: {values[1]}\n"
+
+
+def _login_redirect(status: int, headers: dict[str, str]) -> bool:
+    location = urlsplit(headers.get("location", ""))
+    hostname = location.hostname
+    return (
+        status in {301, 302, 303, 307, 308} and location.scheme == "https"
+        and hostname is not None and hostname.endswith(".cloudflareaccess.com")
+        and location.path.startswith("/cdn-cgi/access/login/")
+        and location.username is None and location.password is None
+    )
+
+
+def _asset_path(relative: Path) -> str:
+    # why: Workers' default HTML handling redirects /index.html to /; check the served page there.
+    path = relative.as_posix()
+    if relative.name == "index.html":
+        path = path.removesuffix("index.html")
+    elif relative.suffix == ".html":
+        path = path.removesuffix(".html")
+    return "/" + path
+
+
+def _print_result(label: str, passed: bool) -> None:
+    print(f"{label}: {'passed' if passed else 'FAILED'}.")
+
+
+def main() -> int:
+    """Run every redirect and file check, printing safe blocks; return 1 if any check fails.
+
+    Setup errors print one repair instruction and return 1 before requesting anything.
+    Each file except _headers must have a known type and both expected headers.
+    """
+    try:
+        load_local_env()
+        raw = os.environ.get("DIR", "")
+        if not raw.strip() or not Path(raw).is_dir():
+            raise ValueError("DIR isn't a folder; run make demo-hosting-check DIR=<existing folder>.")
+        folder = Path(raw)
+        files = sorted(path for path in folder.rglob("*") if path.is_file() and path.name != "_headers")
+        if not files:
+            raise ValueError("DIR holds no files to check; choose the hosting-check folder.")
+        url, token = preview_settings()
+        rules = read_rules(folder / "_headers")
+        for file in files:
+            expected = expected_headers(rules, _asset_path(file.relative_to(folder)))
+            if not {"cache-control", "x-robots-tag"} <= expected.keys():
+                raise ValueError("_headers leaves a file without required headers; add a matching rule.")
+            if file.suffix not in CONTENT_TYPES:
+                raise ValueError("DIR holds an unsupported file type; add its type to the hosting check.")
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except OSError:
+        print("The check folder can't be read; check DIR and its _headers file.", file=sys.stderr)
+        return 1
+    failed = 0
+    print("Check: http://<preview>/.")
+    try:
+        status, headers = request("http://" + urlsplit(url).netloc + "/")
+        passed = status in {301, 302, 303, 307, 308} and headers.get("location") == url + "/"
+        _print_result("Redirect to https://<preview>/", passed)
+    except ValueError:
+        passed = False
+        _print_result("HTTP request", False)
+    failed += not passed
+    print("\nCheck: https://<preview>/ without service token.")
+    try:
+        status, headers = request(url + "/")
+        passed = _login_redirect(status, headers)
+        _print_result("Redirect to <access login>", passed)
+    except ValueError:
+        passed = False
+        _print_result("Login request", False)
+    failed += not passed
+    for file in files:
+        path = _asset_path(file.relative_to(folder))
+        print(f"\nCheck: <preview>{quote(path, safe='/')}.")
+        try:
+            status, headers = request(url + quote(path, safe="/"), token)
+            if status == 200 and not headers.get("content-encoding"):
+                # why: HEAD can omit compression metadata; GET shows how the file body is sent.
+                status, headers = request(url + quote(path, safe="/"), token, get=True)
+            expected = expected_headers(rules, path)
+            checks = {
+                "Status 200": status == 200,
+                "Cache-Control": headers.get("cache-control") == expected["cache-control"],
+                "X-Robots-Tag": headers.get("x-robots-tag") == expected["x-robots-tag"],
+                "Content-Type": headers.get("content-type", "").split(";", 1)[0].strip() == CONTENT_TYPES[file.suffix],
+            }
+            for label, passed in checks.items():
+                _print_result(label, passed)
+            encoding = headers.get("content-encoding", "absent")
+            # why: Unexpected header values can contain private details; never echo them.
+            shown = encoding if encoding in {"zstd", "br", "gzip", "identity", "absent"} else "other"
+            print(f"Content-Encoding: {shown}.")
+            failed += not all(checks.values())
+        except ValueError:
+            _print_result("File request", False)
+            failed += 1
+    print(f"\nChecks failed: {failed}.")
+    return int(failed > 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

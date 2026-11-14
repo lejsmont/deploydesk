@@ -162,7 +162,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **[agreed 2026-11-11]** Widths for the layout check: 320, 768 and 1440 pixels. Why: 320 is the width that WCAG's reflow rule says a page must fit without sideways scrolling; 768 is a tablet held upright; 1440 is a common laptop screen.
 - **[agreed 2026-11-12]** The phone profile for measuring prototypes: Chrome with its CPU slowed 4 times. The bar: the loop animation stays at 50 frames per second or more. Why: Lighthouse, Chrome's page-speed test, slows the CPU 4 times to stand in for a mid-range phone; 50 leaves some slack below a 60 Hz screen's 60. Frames are counted with Chrome's graphics on, because the layout check's Chrome turns them off.
 - **[agreed 2026-11-12]** T7's sample run: `tool_chained_current_plan_features` in reference run 1, the storyboard's walked example `cited-answer-with-look-up`. Its rows don't keep the record that the look-up returned, so the record is rebuilt from `data/fixtures/` as Git holds it at the run's commit, `cd0d215`. The review sheet rebuilds look-up records the same way. Why: it's free, and the prototypes play the run that the shortlist names; a new paid run would be a different run.
-- **[agree before T10]** The Worker's name, which sets the preview's `workers.dev` address.
+- **[agreed 2026-11-14]** The Worker's name: `deploydesk-demo`, which sets the preview's `workers.dev` address. Why: the name still fits once the same Worker serves the public site. The account's own `workers.dev` subdomain stays in `.env`.
 - **[agreed 2026-11-11]** The storyboard's file format: TOML, which Python's standard library reads.
 - **[set 2026-11-13 in T7]** The download-size limit for the home page. The chosen flat prototype downloads 95 kB, and the home page adds the 4 other recorded questions and needs room to spare. So the limit is 150 kB, compressed with Brotli. The brief records it.
 
@@ -426,7 +426,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
   - Locked:
     - The preview, at the Worker's `workers.dev` address:
       - loads over HTTPS, and plain HTTP redirects to HTTPS;
-      - sits behind Cloudflare Access, set on the Worker's Access tab, which lets in only the email addresses you list;
+      - sits behind Cloudflare Access, set for all the account's Workers before the first upload, which lets in only the email addresses you list;
       - sends `X-Robots-Tag: noindex`, set in the folder's `_headers` file.
     - `_headers` sets caching headers for HTML, CSS, JavaScript, JSON, SVG and fonts.
     - Cloudflare compresses the files itself, so the check reads which compression each type was sent with. It also reads the types sent for `.woff2`, `.json` and `.mjs`.
@@ -437,6 +437,11 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - `curl -I` checks the result.
       - Without a login, Access sends it to the login page.
       - With an Access service token from `.env`, it reads the status and the caching, compression, type and `X-Robots-Tag` headers.
+    - **Agreed on 2026-11-14:**
+      - The test page is a folder made for the check, `dev/demo-design/hosting-check/`. It holds one file of each type the check reads, one of the repository's fonts with its licence, and `_headers`. None of it is part of the site. Why: the site isn't built yet, and the sample deep dive has no font or `.mjs` file of its own.
+      - Caching: HTML, CSS, JavaScript, JSON and SVG send `Cache-Control: public, max-age=0, must-revalidate`, so an upload shows at once. Fonts send `public, max-age=31536000`, a year. Why: the site's file names don't change when their contents do, so a longer time could show an old file after an upload. A font file never changes. Ring 10 can lengthen the time once file names carry a hash.
+      - `make demo-hosting-check` runs the `curl -I` checks. It reads the address and the service token from `.env`, prints no secret and no address, and fails when a header differs from what `_headers` sets.
+      - Access is set on the Workers & Pages page's "Protect all Workers" card, for all traffic, before the first upload, instead of on the Worker's own Access tab. Why: the Worker's tab exists only once the Worker does, so the first upload would be open without a login for a few minutes. Cloudflare's docs say the card covers every Worker, including new ones. The account has no other Workers for it to affect.
   - Done when (each asserted):
     - [ ] the test page loads over HTTPS behind Access; the `curl -I` output is in the evidence
     - [ ] each agreed header is present, with its value

@@ -16,6 +16,8 @@ notes/
 dev/reader-tests/
 improvement_loop/data/loop/briefs/
 dev/skills/mermaid-c4/node_modules/
+dev/demo-design/hosting/node_modules/
+dev/demo-design/hosting/.wrangler/
 .chrome/
 dev/skills/mermaid-c4/.chrome/
 .diagram-renders/

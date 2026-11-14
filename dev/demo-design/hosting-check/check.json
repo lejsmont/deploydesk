@@ -1,0 +1,4 @@
+{
+  "status": "loaded",
+  "purpose": "Check that the preview serves JSON to the page's JavaScript module."
+}

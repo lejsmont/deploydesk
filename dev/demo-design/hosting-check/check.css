@@ -1,0 +1,14 @@
+@font-face {
+  font-family: Overpass;
+  src: url("fonts/overpass-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+body {
+  font-family: Overpass, sans-serif;
+  color: #17352a;
+  background: #f5f8f6;
+  margin: 3rem;
+}
+main { max-width: 40rem; }

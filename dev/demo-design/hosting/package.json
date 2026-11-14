@@ -1,0 +1,7 @@
+{
+  "name": "deploydesk-demo-hosting",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.153.0"
+  }
+}

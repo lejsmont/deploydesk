@@ -1101,6 +1101,7 @@ question set, and new questions that have no answer key.
 | [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run can be replayed step by step, as the demo site's prototypes play it | No |
 | [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion; and how large and how smooth each one is | No |
 | [13. Look at the sample deep dive, and rebuild its rankings](#test-option-13--look-at-the-sample-deep-dive-and-rebuild-its-rankings) | How the demo site's sample deep dive looks in a browser, and that the rankings it draws still match the recorded run it explains | No |
+| [14. Put the check folder on the demo site's preview, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-sites-preview-and-check-its-hosting) | That the preview sits behind its login, sends HTTPS only, and sends each kind of file with the agreed caching, type and "don't index" headers | No, on Cloudflare's free plans |
 
 ---
 
@@ -2781,3 +2782,190 @@ git diff --exit-code --stat -- dev/demo-design/deep-dive/search/rankings.json
 If it lists the file, something saved in it has changed: a place, a summary line, or other words
 the page shows. Look at the change with `git diff`, and check the page's words against it before
 you commit the file.
+
+---
+
+## Test option 14 — Put the check folder on the demo site's preview, and check its hosting
+
+The demo site will be static files on Cloudflare Workers' free plan. Until it goes public, it sits
+on a preview: the Worker's `workers.dev` address, behind Cloudflare Access. Access lets in only
+the email addresses you list. Each visitor logs in with a one-time code sent to that address.
+
+This option puts a small check folder, `dev/demo-design/hosting-check/`, on the preview. Then it
+checks how Cloudflare sends each file back. The folder holds one file of each type the site will
+use, a font with its licence, and `_headers`. That file tells Cloudflare which headers to send
+with each file. None of the folder is part of the site.
+
+`make demo-hosting-check` checks three things:
+
+- that plain HTTP is sent to HTTPS;
+- that a request without a login is sent to the Access login page;
+- that each file comes back with status 200 when the check sends an Access service token. That
+  token is a key that lets a script past the login. Each file must also have the `Cache-Control` and
+  `X-Robots-Tag` headers that `_headers` sets, and the right type for its extension. The check
+  also prints how Cloudflare compressed each file.
+
+It prints no address and no secret, so its output can go in a record.
+
+**What costs money:** nothing, on Cloudflare's free plans. Zero Trust's free plan, which includes
+Access, asks for a payment card, for charges above its limits. It allows at most 50 users.
+
+**You need:**
+
+- Python 3.12 or newer, and `pip`;
+- Node.js 22 or newer, for Wrangler, Cloudflare's command-line tool;
+- curl;
+- a Cloudflare account on the free plan, with Zero Trust's free plan switched on. The Cloudflare
+  Access box on the Workers & Pages page asks you to set up Zero Trust first. Choose the free
+  plan.
+
+You don't need a domain, Docker, a database or a model's API key.
+
+Steps 3 and 4 put five values in `.env`, which Git doesn't keep. Don't put any of them in a file
+that Git keeps. Cloudflare's dashboard may label things slightly differently from these steps.
+
+**Step 1.** Install the project, if you haven't yet:
+
+```bash
+# Make a Python environment for this project only, and switch to it
+python3 -m venv .venv && source .venv/bin/activate
+# Install DeployDesk and the libraries it uses
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Install Wrangler, at the version that `dev/demo-design/hosting/package.json` pins:
+
+```bash
+# Install the pinned Wrangler for the upload
+npm ci --prefix dev/demo-design/hosting
+# Print the installed version; expect the one in dev/demo-design/hosting/package.json
+dev/demo-design/hosting/node_modules/.bin/wrangler --version
+```
+
+**Step 3.** Put your account's details and an upload token in `.env`:
+
+1. On the **Workers & Pages** page, under **Account details**, copy the **Account ID**. Add
+   `CLOUDFLARE_ACCOUNT_ID=<the id>` to `.env`.
+2. On the same page, find your **Subdomain**. Add
+   `DEMO_PREVIEW_URL=https://deploydesk-demo.<your subdomain>.workers.dev` to `.env`.
+   `deploydesk-demo` is the Worker's name, which `dev/demo-design/hosting/wrangler.json` sets.
+3. Create an API token that can only edit Workers, in this account only:
+   - Go to **My Profile** › **API Tokens** › **Create Token**, and create a custom token.
+   - Add one permission row: **Account** · **Workers Scripts** · **Edit**.
+   - Under **Account Resources**, choose **Include**, then your account.
+   - Select **Continue to summary**, then **Create Token**. Cloudflare shows the token only once.
+   - Add `CLOUDFLARE_API_TOKEN=<the token>` to `.env`.
+
+**Step 4.** Create the service token, and the two rules that decide who Access lets in:
+
+1. Go to **Zero Trust** › **Access controls** › **Service credentials** › **Service Tokens** ›
+   **Create Service Token**. Name it, choose a duration such as 1 year, and select
+   **Generate token**. Cloudflare shows the **Client Secret** only once. Add
+   `CF_ACCESS_CLIENT_ID=<the Client ID>` and `CF_ACCESS_CLIENT_SECRET=<the Client Secret>` to
+   `.env`.
+2. Make two rules under **Zero Trust** › **Access controls** › **Policies** › **Add a policy**:
+   - one for people: action **Allow**, then **Include** › **Emails**, with each address you let
+     in;
+   - one for the check: action **Service Auth**, then **Include** › **Service Token**, with the
+     token from step 4.1. Any other action would ask the check to log in.
+
+Check that `.env` now has all five values, without showing them:
+
+```bash
+# Print the names of the five settings that have a value in .env; shows no values
+grep -o -E '^(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|DEMO_PREVIEW_URL|CF_ACCESS_CLIENT_ID|CF_ACCESS_CLIENT_SECRET)=.' .env | cut -d= -f1
+```
+
+You should see all five names.
+
+**Step 5.** Put every Worker in the account behind Access, before the first upload. The Worker
+doesn't exist until then, so its own Access tab can't be used yet. The account-wide setting covers
+new Workers too, so the check folder is never open without a login.
+
+1. On the **Workers & Pages** page, turn on the switch in the **Cloudflare Access** box.
+2. Choose **All traffic**, then both rules from step 4.
+3. If it lets you choose only one rule, choose the people's rule. Then go to **Zero Trust** ›
+   **Access controls** › **Applications**, select **Edit** on the application this created, and
+   add the check's rule under **Policies**.
+
+**Step 6.** See what the upload would send, without uploading anything:
+
+```bash
+# Print the Worker's name and the number of files; uploads nothing
+make demo-upload DIR=dev/demo-design/hosting-check
+```
+
+It prints these lines, with the number of files in place of `N`:
+
+```text
+Worker: deploydesk-demo.
+Files: N.
+CONFIRM=1 deploys; run make demo-upload DIR=<folder> CONFIRM=1.
+```
+
+**Step 7.** Upload the folder. The first upload creates the Worker, and a later one replaces its
+files:
+
+```bash
+# Upload the check folder to the preview
+make demo-upload DIR=dev/demo-design/hosting-check CONFIRM=1
+```
+
+- **Success:** the two lines from step 6, then `Deploy: passed.`
+- **If it stops:** one line says why, and Make's own failure line comes after it.
+  - `DIR is missing` or `DIR isn't a folder`: give the folder as above.
+  - `DIR is the repository's top folder`, `DIR is outside the repository`, `DIR holds an .env file`
+    or `DIR holds a symbolic link`: the command uploads only a folder inside the repository that
+    holds no `.env` file and no link.
+  - `CLOUDFLARE_API_TOKEN is missing` or `CLOUDFLARE_ACCOUNT_ID is missing`: do step 3.
+  - `Wrangler isn't installed` or `Wrangler couldn't start`: do step 2.
+  - `Deploy: failed.`, after Wrangler's own output: Wrangler's lines say why. For example, a
+    token without a permission the upload needs names that permission. Wrangler doesn't print the
+    token.
+
+**Step 8.** Open the preview's address in a private browser window. Cloudflare should ask for an
+email address, and send a one-time code to an address that the people's rule lists.
+
+**Step 9.** Check the hosting:
+
+```bash
+# Check the redirects, the login, and each file's headers
+make demo-hosting-check DIR=dev/demo-design/hosting-check
+```
+
+- **Success:** one block for each check, then `Checks failed: 0.` In each block, `<preview>`
+  stands for your address. A file's block looks like this:
+
+  ```text
+  Check: <preview>/check.css.
+  Status 200: passed.
+  Cache-Control: passed.
+  X-Robots-Tag: passed.
+  Content-Type: passed.
+  Content-Encoding: zstd.
+  ```
+
+  `Content-Encoding` shows how Cloudflare compressed the file: `zstd`, `br`, `gzip`, or `absent`
+  for none. A `.woff2` font arrives uncompressed: Cloudflare doesn't compress that type, whose
+  files are compressed already.
+- **A failed check** shows `FAILED` on its line. The command runs every check, then fails:
+  - `Redirect to https://<preview>/: FAILED.`: plain HTTP isn't sent to HTTPS.
+  - `Redirect to <access login>: FAILED.`: a request without a login reaches the files. Check
+    step 5.
+  - `Status 200: FAILED.` on every file: Access doesn't let the service token in. Check that the
+    check's rule uses **Service Auth**, that it is on the application, and that `.env` holds that
+    rule's token.
+  - `Cache-Control: FAILED.` or `X-Robots-Tag: FAILED.`: Cloudflare didn't send what `_headers`
+    sets for that file.
+  - `Content-Type: FAILED.`: the file came back with another type than its extension needs.
+  - `HTTP request: FAILED.`, `Login request: FAILED.` or `File request: FAILED.`: curl couldn't
+    reach the preview. Check the address in `.env`, and your connection.
+- **If it stops before any check:** one line says why.
+  - `... is missing; set it in .env`: do step 3 or step 4.
+  - `DEMO_PREVIEW_URL must be an HTTPS workers.dev origin`: the address must be
+    `https://<name>.<subdomain>.workers.dev`, with nothing after it.
+  - `The Access service token contains a line break`: copy the token into `.env` again.
+  - A line that starts `Unsupported _headers`, or `_headers leaves a file without required
+    headers`: `_headers` uses a form the check doesn't read, or misses a file.
+  - `DIR holds an unsupported file type`: the check knows HTML, CSS, JavaScript, JSON, SVG,
+    `.woff2` fonts, and files with no extension.

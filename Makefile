@@ -144,11 +144,21 @@ lint:
 typecheck:
 	$(PYTHON) -m mypy src
 	$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'
-	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py dev/demo-design/tools/rankings.py
+	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py dev/demo-design/tools/rankings.py dev/demo-design/tools/upload.py dev/demo-design/tools/hosting_check.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
+
+.PHONY: demo-upload demo-hosting-check
+# why: Export the folder so shell characters in its name stay data.
+demo-upload demo-hosting-check: export DIR := $(DIR)
+demo-upload: export CONFIRM := $(CONFIRM)
+demo-upload:
+	@$(PYTHON) dev/demo-design/tools/upload.py
+
+demo-hosting-check:
+	@$(PYTHON) dev/demo-design/tools/hosting_check.py
 
 .PHONY: demo-layout-check
 demo-layout-check:

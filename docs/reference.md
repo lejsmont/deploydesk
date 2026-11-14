@@ -199,6 +199,20 @@ follow it. It needs a key and both prices, even when it only prints the cost.
 | `READER_TEST_INPUT_USD_PER_MTOK` | for `make reader-test` | none | The model's current price for a million input tokens, in dollars. |
 | `READER_TEST_OUTPUT_USD_PER_MTOK` | for `make reader-test` | none | The model's current price for a million output tokens, in dollars. |
 
+### Demo site's preview
+
+`make demo-upload` puts a folder on the demo site's preview on Cloudflare, and
+`make demo-hosting-check` checks it there. Test option 14 in `docs/running.md` says where in
+Cloudflare each value comes from.
+
+| Setting | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | for `make demo-upload CONFIRM=1` | none | The token Wrangler uploads with. It can only edit Workers, in this one account. |
+| `CLOUDFLARE_ACCOUNT_ID` | for `make demo-upload CONFIRM=1` | none | The Cloudflare account that holds the Worker. |
+| `DEMO_PREVIEW_URL` | for `make demo-hosting-check` | none | The preview's address, `https://<Worker name>.<your subdomain>.workers.dev`, with nothing after it. |
+| `CF_ACCESS_CLIENT_ID` | for `make demo-hosting-check` | none | The Client ID of the Access service token that lets the check past the login. |
+| `CF_ACCESS_CLIENT_SECRET` | for `make demo-hosting-check` | none | That service token's Client Secret. The check sends it to curl on its standard input, and never prints it. |
+
 ### Parked self-improvement loop
 
 | Setting | Required? | Default | What it does |
@@ -643,6 +657,8 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 | `make demo-question-paths RESULTS=<file>` | Reads the scored eval rows of one `make eval-live` run, and lists the paths each question took. A path is, for example, a cited answer, a handoff or a ticket request. Writes the list to `dev/demo-design/question-paths.json`, with the file's name and SHA-256. Calls no model. | no |
 | `make demo-sample-run RESULTS=<file> QUESTION=<id> FIXTURES_COMMIT=<commit>` | Turns one question's scored eval row into the step events that the demo site's prototypes play back. Reads each look-up's account record again from `data/fixtures/` at the run's commit. Writes `dev/demo-design/prototypes/sample-run.json`. Stops on a route it can't rebuild from the row. Calls no model. | no |
 | `make demo-rankings` | Runs the search again for the question that the sample deep dive, "Search the policies", explains. Saves every chunk's place in each ranking to `dev/demo-design/deep-dive/search/rankings.json`, for the page to draw. Reads the file of the first of the reference run's 3 runs, which the target names with its SHA-256. Writes nothing unless that hash matches, and the first chunks found match the ones the run handed over: ids, places, scores and text. Needs the local index loaded with the bge-small search model and the summary lines. Runs the bge-small search model on this computer, and calls no language model. `make check` doesn't run it. | no |
+| `make demo-upload DIR=<folder>` | Prints the Worker's name and the number of files in a folder inside the repository. With `CONFIRM=1`, uploads the folder to the demo site's preview on Cloudflare, with the Wrangler version that `dev/demo-design/hosting/package.json` pins. Refuses the repository's top folder, a folder outside it, and a folder that holds a `.env` file or a link. Shows Wrangler's output only when the upload fails. | no, on Cloudflare's free plan |
+| `make demo-hosting-check DIR=<folder>` | Checks the preview with curl. Plain HTTP must be sent to HTTPS, and a request without a login to the Access login page. With the Access service token, each file must have status 200, and the `Cache-Control` and `X-Robots-Tag` that the folder's `_headers` sets. Its type must suit its extension. Prints how each file was compressed, and no address or secret. | no |
 | `make demo-serve` | Serves `dev/demo-design/` at `http://127.0.0.1:8000`, to this machine only, so that a browser can open the prototypes and the sample deep dive. They read JSON files, which a page opened from disk can't. Set `PORT=<number>` for another port. Stop it with Ctrl+C. | no |
 | `make demo-prototype-measure` | Checks each prototype of the demo site, in `dev/demo-design/prototypes/`, in Chrome: the order its arrows light up, whether it stays readable at 320, 768 and 1440 pixels wide, the keyboard, and reduced motion. Also measures each one's compressed download and its frame rate on a slowed phone. A large download or a low frame rate never fails it, but an error while measuring does. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`, and a graphics card. `make check` doesn't run it. | no |
 | `make record-prompts` | Rewrites `tests/prompt_snapshots.jsonl`, the saved prompt text, for review, after a prompt change that you intend. | no |

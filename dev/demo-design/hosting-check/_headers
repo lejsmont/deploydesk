@@ -1,0 +1,12 @@
+/*
+  X-Robots-Tag: noindex
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.woff2
+  # why: Matching rules join values, so replace the earlier cache header.
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000
+
+/fonts/LICENSE
+  # why: The licence has no file extension for Wrangler to use when choosing its type.
+  Content-Type: text/plain
