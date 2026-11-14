@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../wireframes/wireframes.css">
+  <link rel="stylesheet" href="../../prototypes/flat-transit/tokens.css">
+  <link rel="stylesheet" href="page.css">
+  <title>Search the policies · DeployDesk deep dive</title>
+</head>
+<body>
+  <header>
+    <!-- Center and Cluster: the name, the menu and the theme switch share a row until they wrap. -->
+    <div class="center cluster masthead">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <a class="brand" href="../../wireframes/home.html">DeployDesk</a>
+      <!-- Cluster -->
+      <nav class="cluster menu" aria-label="Main menu">
+        <a href="../../wireframes/home.html">Home</a>
+        <a href="./" aria-current="page">Deep dive</a>
+        <a href="../../wireframes/prompt-loop.html">Prompt loop</a>
+        <a href="../../wireframes/corpus.html">Corpus</a>
+        <a href="../../wireframes/fixtures.html">Fixtures</a>
+        <a href="../../wireframes/testing.html">Testing</a>
+        <a href="../../wireframes/live.html">Live mode</a>
+      </nav>
+      <button id="theme" type="button"><span data-theme-is="light">Dark mode</span><span data-theme-is="dark" hidden>Light mode</span></button>
+    </div>
+  </header>
+
+  <!-- Center and Stack give the four parts one reading order. -->
+  <main id="main" tabindex="-1" class="center stack">
+    <!-- Stack -->
+    <div class="hero stack">
+      <p class="kicker">Deep dive</p>
+      <h1 class="sign title-sign"><span class="face"><span class="body">Search the policies</span></span></h1>
+      <p><a href="../../wireframes/home.html?question=recorded-example&amp;step=search#step-panel">Back to the same question and step</a></p>
+    </div>
+
+    <!-- Stack -->
+    <section class="part stack" id="why" data-part="why" aria-labelledby="why-title">
+      <h2 id="why-title">Why the step exists</h2>
+
+      <figure class="picture stack">
+        <figcaption class="stack">
+          <p class="tag">Illustration</p>
+          <h3>This step finds relevant information that is used by the answer model to produce the answer</h3>
+          <p>An answer must come from the company's written policies, and must cite the policy text it used.</p>
+        </figcaption>
+        <ol class="route" style="--threshold: 44rem">
+          <li class="stop">
+            <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with a question mark.">
+              <path class="page" d="M40 18h80v44H86L72 78V62H40z"/>
+              <text class="big" x="80" y="50">?</text>
+            </svg>
+            <div class="stop-text">
+              <h4>A billing question</h4>
+              <p>DeployDesk answers billing questions for a fictional software company's support team.</p>
+            </div>
+          </li>
+          <li class="stop is-here">
+            <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A pile of policy pages, an arrow, and 8 small pieces of them.">
+              <rect class="page" x="22" y="14" width="34" height="46"/><rect class="page" x="16" y="20" width="34" height="46"/><rect class="page" x="10" y="26" width="34" height="46"/>
+              <path class="soft" d="M15 34h24v3H15zM15 42h24v3H15zM15 50h24v3H15zM15 58h16v3H15z"/>
+              <path class="thick" d="M64 48h30"/><path class="solid" d="M92 40l12 8-12 8z"/>
+              <rect class="tile" x="112" y="22" width="18" height="10"/><rect class="new" x="134" y="22" width="18" height="10"/>
+              <rect class="tile" x="112" y="36" width="18" height="10"/><rect class="tile" x="134" y="36" width="18" height="10"/>
+              <rect class="new" x="112" y="50" width="18" height="10"/><rect class="tile" x="134" y="50" width="18" height="10"/>
+              <rect class="tile" x="112" y="64" width="18" height="10"/><rect class="tile" x="134" y="64" width="18" height="10"/>
+            </svg>
+            <div class="stop-text">
+              <h4>Search the policies</h4>
+              <p>This step hands over only the few pieces of policy that matter.</p>
+            </div>
+          </li>
+          <li class="stop">
+            <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="The 8 pieces inside a frame, an arrow, and a page being written.">
+              <rect class="faint" x="8" y="12" width="58" height="72"/>
+              <rect class="tile" x="16" y="20" width="18" height="10"/><rect class="new" x="40" y="20" width="18" height="10"/>
+              <rect class="tile" x="16" y="36" width="18" height="10"/><rect class="tile" x="40" y="36" width="18" height="10"/>
+              <rect class="new" x="16" y="52" width="18" height="10"/><rect class="tile" x="40" y="52" width="18" height="10"/>
+              <rect class="tile" x="16" y="68" width="18" height="10"/><rect class="tile" x="40" y="68" width="18" height="10"/>
+              <path class="thick" d="M72 48h18"/><path class="solid" d="M88 40l12 8-12 8z"/>
+              <rect class="page" x="106" y="14" width="44" height="68"/>
+              <path class="soft" d="M112 24h32v4h-32zM112 34h32v4h-32zM112 44h32v4h-32zM112 54h18v4h-18z"/>
+              <path class="gold" d="M130 78l15-15 6 6-15 15-8 2z"/>
+            </svg>
+            <div class="stop-text">
+              <h4>The answer model writes a draft</h4>
+              <p>It sees only the policy text that this step hands it. Fewer pieces keep its reading short.</p>
+            </div>
+          </li>
+          <li class="stop">
+            <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="An answer with two marks. A line joins each mark to the piece of policy it cites.">
+              <rect class="page" x="10" y="14" width="64" height="68"/>
+              <path class="soft" d="M18 24h48v4H18zM18 39h30v4H18zM18 51h30v4H18zM18 63h30v4H18z"/>
+              <rect class="new" x="56" y="36" width="10" height="10"/><rect class="new" x="56" y="60" width="10" height="10"/>
+              <path class="thick" d="M66 41h46M66 65h46"/>
+              <rect class="new" x="112" y="34" width="38" height="14"/><rect class="new" x="112" y="58" width="38" height="14"/>
+            </svg>
+            <div class="stop-text">
+              <h4>An answer that cites its sources</h4>
+              <p>The answer points to the exact pieces it used. A question DeployDesk can't answer that way goes to a billing specialist: a person who answers the questions DeployDesk hands off.</p>
+            </div>
+          </li>
+        </ol>
+      </figure>
+    </section>
+
+    <!-- Stack: what the step works from, made ready before any question arrives. -->
+    <section class="part stack" id="loading" data-part="works-from" aria-labelledby="loading-title">
+      <h2 id="loading-title">How a policy is loaded</h2>
+
+      <figure class="picture stack">
+        <figcaption class="stack">
+          <p class="tag real">Real data</p>
+          <p>DeployDesk keeps its policies cut into chunks. A chunk is a short piece of one policy: a few whole paragraphs, usually 140 words or fewer. A paragraph is never split.</p>
+        </figcaption>
+        <!-- The four things that happen to a policy, in order, as stops down one line. The script
+             draws the first two from the run's data, with the templates below. -->
+        <ol class="route down loading" style="--threshold: 999rem">
+          <li class="stop">
+            <div class="stop-text">
+              <h3>The policy is cut into chunks</h3>
+              <p>It is split where a blank line ends a paragraph. A chunk collects whole paragraphs. A new chunk starts when the next paragraph would take it over 140 words.</p>
+            </div>
+            <div class="stop-draw cut" id="cut-picture">
+              <p class="fallback">The current refund policy, drawn as one page. Beside it, the same page is cut into its 3 chunks.</p>
+            </div>
+          </li>
+          <li class="stop">
+            <div class="stop-text">
+              <h3>Each chunk is given a summary line</h3>
+              <p>Why: the step hands over only the first 8 chunks. Before summary lines, some chunks that DeployDesk's test questions needed ranked close to 8th. With a summary line in front, they ranked higher on average. On this page's question, the chunk the test expects moved from 5th to 2nd.</p>
+              <p>Summary lines were generated by Claude Haiku 4.5. For each chunk Claude Haiku 4.5 was given the whole policy with that chunk marked. It was asked for one plain sentence saying what the chunk covers, using only facts in the policy.</p>
+            </div>
+            <div class="stop-draw stack" id="chunk-picture">
+              <p class="fallback">One chunk of the current refund policy, in full. It carries its summary line above its paragraphs.</p>
+            </div>
+          </li>
+          <li class="stop">
+            <div class="stop-text">
+              <h3>The chunk's text is turned into numbers</h3>
+              <p>The bge-small search model, BAAI's bge-small-en-v1.5, turns the summary line and the paragraphs into one list of 384 numbers.</p>
+            </div>
+            <div class="stop-draw">
+              <svg class="pict wide" viewBox="0 0 240 96" role="img" aria-label="A chunk with its summary line on top, an arrow into a box marked Aa, and an arrow out to a row of bars. After the last bar come a short gap and three dots. The row is marked: 384 in all.">
+                <rect class="page" x="6" y="12" width="42" height="72"/>
+                <rect class="gold" x="11" y="18" width="32" height="11"/>
+                <path class="soft" d="M11 35h32v4H11zM11 44h32v4H11zM11 53h32v4H11zM11 62h32v4H11zM11 71h19v4H11z"/>
+                <path class="thick" d="M53 48h8"/><path class="solid" d="M60 41l11 7-11 7z"/>
+                <path class="alt" d="M85 24h28l8 8v32l-8 8H85l-8-8V32z"/>
+                <text class="mid" x="99" y="54">Aa</text>
+                <path class="thick" d="M126 48h8"/><path class="solid" d="M133 41l11 7-11 7z"/>
+                <path class="bar" d="M150 32h4v38h-4zM156 56h4v14h-4zM162 46h4v24h-4zM168 28h4v42h-4zM174 60h4v10h-4zM180 42h4v28h-4zM186 52h4v18h-4zM192 36h4v34h-4zM198 62h4v8h-4zM204 48h4v22h-4zM210 26h4v44h-4zM216 54h4v16h-4z"/>
+                <circle class="dot" cx="226" cy="67" r="1.4"/><circle class="dot" cx="231" cy="67" r="1.4"/><circle class="dot" cx="236" cy="67" r="1.4"/>
+                <text x="193" y="88">384 in all</text>
+              </svg>
+            </div>
+          </li>
+          <li class="stop">
+            <div class="stop-text">
+              <h3>The chunk is stored in the search index</h3>
+              <p>It goes in with its text, its 384 numbers, its policy's name, and whether a newer policy replaced it. Each load replaces everything in the search index.</p>
+            </div>
+            <div class="stop-draw stack">
+              <svg class="pict wide" viewBox="0 0 240 108" role="img" aria-label="The search index, drawn as three rows. Each row holds a chunk's text, a row of bars for its numbers, a label for its policy's name, and a mark. After each row's last bar come a short gap and three dots, and the bars are marked: 384 in all. The mark is filled in the third row: a newer policy replaced that chunk.">
+                <rect class="faint" x="2" y="2" width="236" height="104"/>
+                <text x="110" y="15">384 in all</text>
+                <rect class="page" x="8" y="20" width="58" height="22"/><rect class="gold" x="12" y="24" width="50" height="5"/><path class="soft" d="M12 32h50v3H12zM12 37h30v3H12z"/>
+                <path class="bar" d="M74 26h3.4v14h-3.4zM79 34h3.4v6h-3.4zM84 30h3.4v10h-3.4zM89 23h3.4v17h-3.4zM94 36h3.4v4h-3.4zM99 28h3.4v12h-3.4zM104 32h3.4v8h-3.4zM109 25h3.4v15h-3.4zM114 35h3.4v5h-3.4zM119 29h3.4v11h-3.4zM124 24h3.4v16h-3.4zM129 33h3.4v7h-3.4z"/>
+                <circle class="dot" cx="139" cy="38" r="1.1"/><circle class="dot" cx="143" cy="38" r="1.1"/><circle class="dot" cx="147" cy="38" r="1.1"/>
+                <rect class="alt" x="156" y="25" width="46" height="12" rx="6"/><rect class="tile" x="214" y="24" width="14" height="14"/>
+                <rect class="page" x="8" y="49" width="58" height="22"/><rect class="gold" x="12" y="53" width="50" height="5"/><path class="soft" d="M12 61h50v3H12zM12 66h30v3H12z"/>
+                <path class="bar" d="M74 61h3.4v8h-3.4zM79 53h3.4v16h-3.4zM84 64h3.4v5h-3.4zM89 57h3.4v12h-3.4zM94 55h3.4v14h-3.4zM99 65h3.4v4h-3.4zM104 59h3.4v10h-3.4zM109 63h3.4v6h-3.4zM114 52h3.4v17h-3.4zM119 60h3.4v9h-3.4zM124 56h3.4v13h-3.4zM129 62h3.4v7h-3.4z"/>
+                <circle class="dot" cx="139" cy="67" r="1.1"/><circle class="dot" cx="143" cy="67" r="1.1"/><circle class="dot" cx="147" cy="67" r="1.1"/>
+                <rect class="alt" x="156" y="54" width="46" height="12" rx="6"/><rect class="tile" x="214" y="53" width="14" height="14"/>
+                <rect class="page" x="8" y="78" width="58" height="22"/><rect class="gold" x="12" y="82" width="50" height="5"/><path class="soft" d="M12 90h50v3H12zM12 95h30v3H12z"/>
+                <path class="bar" d="M74 88h3.4v10h-3.4zM79 92h3.4v6h-3.4zM84 82h3.4v16h-3.4zM89 90h3.4v8h-3.4zM94 85h3.4v13h-3.4zM99 94h3.4v4h-3.4zM104 81h3.4v17h-3.4zM109 89h3.4v9h-3.4zM114 93h3.4v5h-3.4zM119 84h3.4v14h-3.4zM124 91h3.4v7h-3.4zM129 86h3.4v12h-3.4z"/>
+                <circle class="dot" cx="139" cy="96" r="1.1"/><circle class="dot" cx="143" cy="96" r="1.1"/><circle class="dot" cx="147" cy="96" r="1.1"/>
+                <rect class="alt" x="156" y="83" width="46" height="12" rx="6"/><rect class="old" x="214" y="82" width="14" height="14"/>
+              </svg>
+              <p class="homes-says">The search index lives in a vector database: a store that finds the lists of numbers nearest to a given list. DeployDesk can use either of two.</p>
+              <!-- Cluster -->
+              <ul class="cluster homes">
+                <li class="home is-used">
+                  <svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8h10l3 4h13v14H3z"/></svg>
+                  <span class="home-text"><b>Chroma</b>, kept in a folder. <span class="home-used">The recorded run on this page used Chroma.</span></span>
+                </li>
+                <li class="home">
+                  <svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8c0-4 22-4 22 0v16c0 4-22 4-22 0z"/><path d="M5 8c0 4 22 4 22 0M5 16c0 4 22 4 22 0"/></svg>
+                  <span class="home-text"><b>pgvector</b>, an add-on to the PostgreSQL database.</span>
+                </li>
+              </ul>
+            </div>
+          </li>
+        </ol>
+        <template id="cut-template">
+          <div class="sign cut-page"><div class="face"><div class="body">
+            <p class="cut-label">One policy, as one page</p>
+            <p class="cut-title" data-field="title"></p>
+            <div class="paras" data-slot="page" role="img" aria-label="The policy's paragraphs, drawn as blocks of lines. A dashed line marks each place where the page is cut. Every cut falls between two paragraphs."></div>
+          </div></div></div>
+          <div class="stack cut-pieces">
+            <p class="cut-label">The same page, cut into chunks</p>
+            <ol class="cut-chunks" data-slot="chunks"></ol>
+          </div>
+        </template>
+        <template id="cut-chunk-template">
+          <li class="piece">
+            <p class="chunk-label">Chunk <span data-field="chunk"></span></p>
+            <div class="paras" data-slot="paragraphs" role="img" aria-label="This chunk's whole paragraphs, drawn as blocks of lines."></div>
+          </li>
+        </template>
+        <template id="cut-line-template"><p class="cut-line">Cut here</p></template>
+        <template id="chunk-template">
+          <div class="sign chunk-card" data-kind="new"><div class="face"><div class="body">
+            <p class="chunk-label" data-slot="name"></p>
+            <div class="zone by-model">
+              <p class="zone-label">Summary line, written by a language model</p>
+              <p data-field="summary"></p>
+            </div>
+            <div class="zone own-words">
+              <p class="zone-label">The policy's own words</p>
+              <div class="stack" data-slot="paragraphs"></div>
+            </div>
+          </div></div></div>
+          <p class="note">The summary line is stored first, then the chunk's paragraphs. Both rankings read the summary line too, and so does the answer model.</p>
+        </template>
+      </figure>
+    </section>
+
+    <!-- Stack -->
+    <section class="part stack" id="decides" data-part="how" aria-labelledby="decides-title">
+      <h2 id="decides-title">How it finds relevant information, on one real question</h2>
+      <!-- Stack -->
+      <div class="stack leads">
+        <p class="lead">This step decides which 8 chunks the answer model reads, and in what order. It doesn't write the answer. The answer model decides, when it writes the draft, whether those chunks answer the question.</p>
+        <p class="lead">This step makes no judgement of its own. It compares the numbers and counts the words.</p>
+      </div>
+      <!-- Stack -->
+      <div class="stack asked-question">
+        <p>This question is one of the questions the site replays from a recorded run:</p>
+        <!-- Box -->
+        <blockquote class="box question">A tenant's <mark>inaugural payment</mark> happened eleven calendar days ago, with two dozen <mark>resolved conversations</mark>. Does <mark>reimbursement</mark> remain available?</blockquote>
+      </div>
+
+      <!-- Stack: the five steps as one short line of stops. Each stop is a link to its step below. -->
+      <nav class="stack map" aria-labelledby="map-title">
+        <h3 id="map-title">It works in five parts, in this order</h3>
+        <ol class="route" id="map" style="--threshold: 58rem">
+          <li class="stop"><a href="#step-a"><b class="letter">Step A</b> Find and rank 32 chunks by meaning</a></li>
+          <li class="stop"><a href="#step-b"><b class="letter">Step B</b> Rank the same 32 by rare matching words</a></li>
+          <li class="stop"><a href="#step-c"><b class="letter">Step C</b> Merge the two rankings by place</a></li>
+          <li class="stop"><a href="#step-d"><b class="letter">Step D</b> Move replaced policies down</a></li>
+          <li class="stop"><a href="#step-e"><b class="letter">Step E</b> Hand over the top 8</a></li>
+        </ol>
+      </nav>
+
+      <!-- The five steps, one under another, all on show. Each explains its part of the search.
+           The board after Step E plays the five on this page's question. -->
+      <div class="stack steps" id="steps">
+        <!-- Stack -->
+        <section class="step stack" id="step-a" aria-labelledby="step-a-title">
+          <h3 class="step-title" id="step-a-title"><span class="letter">Step A</span> Find and rank 32 chunks by meaning</h3>
+          <!-- Stack -->
+          <div class="stack leads">
+            <p class="step-says">The step turns the question into numbers. Then it finds the 32 chunks closest to the question in meaning. That is 4 times more than is later provided to the answer model (8 chunks). The reason for that is to ensure there are enough chunks for later reordering - see Steps B to E.</p>
+          </div>
+
+          <figure class="picture stack">
+            <figcaption class="stack">
+              <p class="tag">Step A · Illustration</p>
+              <h4>What it searches with</h4>
+              <p>The step searches using words from the question. When the question asks about the customer's current plan, it looks up the plan, such as Growth, and includes it in the search.</p>
+            </figcaption>
+            <!-- Grid -->
+            <div class="cards">
+              <div class="box card stack">
+                <h5>Every question</h5>
+                <p class="search-field"><span class="chip">The question's own words</span></p>
+              </div>
+              <div class="box card stack">
+                <h5>A question about the customer's current plan</h5>
+                <p class="search-field"><span class="chip">The question's own words</span><span class="sign-mark" aria-hidden="true">+</span><span class="sr-only">and</span><span class="chip plan">Growth</span></p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack">
+            <figcaption class="stack">
+              <p class="tag">Step A · Illustration</p>
+              <h4>How the search reaches the search index</h4>
+            </figcaption>
+            <ol class="route" style="--threshold: 62rem">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with lines of words. A plus sign joins it to a small label with a dashed edge.">
+                  <path class="gold" d="M10 14h92v48H56L42 76V62H10z"/>
+                  <path class="ink-on-gold" d="M20 27h72M20 38h72M20 49h40"/>
+                  <path class="ink" d="M112 38h12M118 32v12"/>
+                  <rect class="plan dashed" x="131" y="28" width="24" height="20"/>
+                </svg>
+                <div class="stop-text">
+                  <h5>The question's words</h5>
+                  <p>And the plan, when the question asks about it.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Lines of words go into a box marked Aa, and an arrow comes out.">
+                  <rect class="gold" x="8" y="31" width="40" height="34"/>
+                  <path class="ink-on-gold" d="M15 42h26M15 50h26M15 58h15"/>
+                  <path class="thick" d="M54 48h8"/><path class="solid" d="M61 41l11 7-11 7z"/>
+                  <path class="alt" d="M86 24h30l8 8v32l-8 8H86l-8-8V32z"/>
+                  <text class="mid" x="101" y="54">Aa</text>
+                  <path class="thick" d="M130 48h12"/><path class="solid" d="M141 41l11 7-11 7z"/>
+                </svg>
+                <div class="stop-text">
+                  <h5>The bge-small search model</h5>
+                  <p>It turns the question into numbers, the same way it turned each chunk.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A row of bars of different heights. After the last bar come a short gap and three dots. The row is marked: 384 in all.">
+                  <path class="gold-bar" d="M12 26h7v44h-7zM22 52h7v18h-7zM32 40h7v30h-7zM42 18h7v52h-7zM52 58h7v12h-7zM62 34h7v36h-7zM72 48h7v22h-7zM82 28h7v42h-7zM92 60h7v10h-7zM102 42h7v28h-7zM112 14h7v56h-7zM122 50h7v20h-7z"/>
+                  <circle class="dot" cx="137" cy="67" r="1.8"/><circle class="dot" cx="143" cy="67" r="1.8"/><circle class="dot" cx="149" cy="67" r="1.8"/>
+                  <text class="mid" x="80" y="91">384 in all</text>
+                </svg>
+                <div class="stop-text">
+                  <h5>A list of 384 numbers</h5>
+                  <p>It represents the question's meaning, the same way each chunk's 384 numbers represent its meaning.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="The question's row of bars, marked: 384 in all. An arrow leads down to the search index: three rows, each with one chunk and its own row of bars. After each row's last bar come a short gap and three dots.">
+                  <circle class="gold" cx="18" cy="13" r="9"/><text class="on-gold" x="18" y="17.5">?</text>
+                  <path class="gold-bar" d="M40 8h4.6v14h-4.6zM47 16h4.6v6h-4.6zM54 12h4.6v10h-4.6zM61 4h4.6v18h-4.6zM68 18h4.6v4h-4.6zM75 10h4.6v12h-4.6zM82 14h4.6v8h-4.6zM89 7h4.6v15h-4.6zM96 17h4.6v5h-4.6zM103 12h4.6v10h-4.6zM110 5h4.6v17h-4.6zM117 15h4.6v7h-4.6z"/>
+                  <circle class="dot" cx="127" cy="20" r="1.3"/><circle class="dot" cx="132" cy="20" r="1.3"/><circle class="dot" cx="137" cy="20" r="1.3"/>
+                  <text x="83" y="35">384 in all</text>
+                  <path class="thick" d="M18 25v5"/><path class="solid" d="M12 29l6 9 6-9z"/>
+                  <rect class="page" x="4" y="40" width="152" height="54"/>
+                  <rect class="tile" x="12" y="44" width="20" height="12"/><path class="bar" d="M40 47h4.6v9h-4.6zM47 52h4.6v4h-4.6zM54 49h4.6v7h-4.6zM61 45h4.6v11h-4.6zM68 53h4.6v3h-4.6zM75 48h4.6v8h-4.6zM82 51h4.6v5h-4.6zM89 46h4.6v10h-4.6zM96 52h4.6v4h-4.6zM103 49h4.6v7h-4.6zM110 45h4.6v11h-4.6zM117 51h4.6v5h-4.6z"/>
+                  <circle class="dot" cx="127" cy="54" r="1.3"/><circle class="dot" cx="132" cy="54" r="1.3"/><circle class="dot" cx="137" cy="54" r="1.3"/>
+                  <rect class="new" x="12" y="61" width="20" height="12"/><path class="bar" d="M40 68h4.6v5h-4.6zM47 62h4.6v11h-4.6zM54 70h4.6v3h-4.6zM61 65h4.6v8h-4.6zM68 63h4.6v10h-4.6zM75 70h4.6v3h-4.6zM82 66h4.6v7h-4.6zM89 69h4.6v4h-4.6zM96 62h4.6v11h-4.6zM103 67h4.6v6h-4.6zM110 64h4.6v9h-4.6zM117 68h4.6v5h-4.6z"/>
+                  <circle class="dot" cx="127" cy="71" r="1.3"/><circle class="dot" cx="132" cy="71" r="1.3"/><circle class="dot" cx="137" cy="71" r="1.3"/>
+                  <rect class="old" x="12" y="78" width="20" height="12"/><path class="bar" d="M40 83h4.6v7h-4.6zM47 86h4.6v4h-4.6zM54 79h4.6v11h-4.6zM61 85h4.6v5h-4.6zM68 81h4.6v9h-4.6zM75 87h4.6v3h-4.6zM82 79h4.6v11h-4.6zM89 84h4.6v6h-4.6zM96 86h4.6v4h-4.6zM103 80h4.6v10h-4.6zM110 85h4.6v5h-4.6zM117 82h4.6v8h-4.6z"/>
+                  <circle class="dot" cx="127" cy="88" r="1.3"/><circle class="dot" cx="132" cy="88" r="1.3"/><circle class="dot" cx="137" cy="88" r="1.3"/>
+                </svg>
+                <div class="stop-text">
+                  <h5>The search index</h5>
+                  <p>It measures how far the question's numbers are from each chunk's numbers.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A question mark with chunks around it. The chunks closest in meaning sit nearest.">
+                  <ellipse class="faint" cx="80" cy="48" rx="34" ry="24"/><ellipse class="faint" cx="80" cy="48" rx="66" ry="40"/>
+                  <rect class="new" x="106" y="43" width="16" height="10"/><rect class="tile" x="89" y="64" width="16" height="10"/><rect class="new" x="55" y="64" width="16" height="10"/>
+                  <rect class="tile" x="38" y="43" width="16" height="10"/><rect class="tile" x="55" y="22" width="16" height="10"/><rect class="old" x="89" y="22" width="16" height="10"/>
+                  <rect class="tile" x="135" y="55" width="16" height="10"/><rect class="tile" x="111" y="75" width="16" height="10"/><rect class="tile" x="72" y="83" width="16" height="10"/>
+                  <rect class="tile" x="33" y="75" width="16" height="10"/><rect class="tile" x="9" y="55" width="16" height="10"/><rect class="tile" x="9" y="31" width="16" height="10"/>
+                  <rect class="tile" x="33" y="11" width="16" height="10"/><rect class="tile" x="72" y="3" width="16" height="10"/><rect class="tile" x="111" y="11" width="16" height="10"/>
+                  <rect class="tile" x="135" y="31" width="16" height="10"/>
+                  <circle class="gold" cx="80" cy="48" r="11"/><text class="on-gold" x="80" y="52.5">?</text>
+                </svg>
+                <div class="stop-text">
+                  <h5>The 32 nearest chunks</h5>
+                  <p>They come back nearest first.</p>
+                </div>
+              </li>
+            </ol>
+          </figure>
+
+          <figure class="picture stack">
+            <figcaption class="stack">
+              <p class="tag">Step A · Illustration</p>
+              <h4>By meaning: text becomes numbers</h4>
+              <p>The bge-small search model is a small open model. It turns a piece of text into a list of numbers, so that texts with a similar meaning get similar numbers. The step turns the question into numbers the same way. The search index compares two lists by how far apart they are. The model gives every list the same overall size, so the nearest list is also the most alike by cosine similarity.</p>
+              <p>Chroma measures the squared straight-line distance between two lists. pgvector measures the straight-line distance, and DeployDesk squares it to match. The lower the distance, the more similar the lists are and the higher the score.</p>
+            </figcaption>
+            <div class="numbers">
+              <div class="number-row asks">
+                <p>The question</p>
+                <div class="list-drawn" role="img" aria-label="A row of bars of different heights. After the last bar come a short gap and three dots. The row is marked: 384 in all."><div class="bars"><i style="--h: .8"></i><i style="--h: .3"></i><i style="--h: .55"></i><i style="--h: .9"></i><i style="--h: .2"></i><i style="--h: .65"></i><i style="--h: .4"></i><i style="--h: .75"></i><i style="--h: .15"></i><i style="--h: .5"></i><i style="--h: .95"></i><i style="--h: .35"></i></div><span class="in-all">384 in all</span></div>
+              </div>
+              <div class="number-row">
+                <p>A chunk with a similar meaning</p>
+                <div class="list-drawn" role="img" aria-label="A row of bars. Their heights are close to the question's. After the last bar come a short gap and three dots. The row is marked: 384 in all."><div class="bars"><i style="--h: .75"></i><i style="--h: .35"></i><i style="--h: .5"></i><i style="--h: .95"></i><i style="--h: .25"></i><i style="--h: .6"></i><i style="--h: .45"></i><i style="--h: .7"></i><i style="--h: .2"></i><i style="--h: .55"></i><i style="--h: .85"></i><i style="--h: .3"></i></div><span class="in-all">384 in all</span></div>
+              </div>
+              <div class="number-row far">
+                <p>A chunk with another meaning</p>
+                <div class="list-drawn" role="img" aria-label="A row of bars. Their heights differ from the question's. After the last bar come a short gap and three dots. The row is marked: 384 in all."><div class="bars"><i style="--h: .2"></i><i style="--h: .85"></i><i style="--h: .95"></i><i style="--h: .15"></i><i style="--h: .7"></i><i style="--h: .1"></i><i style="--h: .9"></i><i style="--h: .25"></i><i style="--h: .8"></i><i style="--h: .1"></i><i style="--h: .3"></i><i style="--h: .9"></i></div><span class="in-all">384 in all</span></div>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <!-- Stack -->
+        <section class="step stack" id="step-b" aria-labelledby="step-b-title">
+          <h3 class="step-title" id="step-b-title"><span class="letter">Step B</span> Rank the same 32 by rare matching words</h3>
+          <p class="step-says">Meaning alone can rank a needed chunk too low. So the step also looks for each of the question's words in each chunk, and rare words count most. Chunks with equal scores share one place. The idea is that if a word is rare among the 32 chunks, it is more likely to be informative about the question's intent.</p>
+
+          <figure class="picture stack">
+            <figcaption class="stack">
+              <p class="tag">Step B · Illustration</p>
+              <h4>By rare matching words: four rules</h4>
+            </figcaption>
+            <!-- Grid -->
+            <div class="cards">
+              <div class="box card stack">
+                <h5>It skips small words</h5>
+                <p class="chips"><span class="chip skipped">the</span><span class="chip skipped">of</span><span class="chip skipped">is</span></p>
+              </div>
+              <div class="box card stack">
+                <h5>It ignores capital letters, and drops a final “s” from longer words</h5>
+                <p class="chips"><span class="chip">Tickets</span><span class="sign-mark" aria-hidden="true">=</span><span class="sr-only">matches</span><span class="chip">ticket</span></p>
+              </div>
+              <div class="box card stack">
+                <h5>A word found in only a few of the 32 chunks counts for more than a word found in many</h5>
+                <div class="weigh" role="img" aria-label="Two grids of 32 dots. In the first, 2 dots are lit, and the bar beside it is long. In the second, 20 dots are lit, and its bar is short.">
+                  <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="weight" style="--share: 1"></div>
+                  <div class="dots"><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i></div>
+                  <div class="weight" style="--share: .43"></div>
+                </div>
+              </div>
+              <div class="box card stack">
+                <h5>A word used twice in a chunk counts for more than once, but not twice as much</h5>
+                <div class="weigh" role="img" aria-label="Two bars. The bar for a word used twice is longer than the bar for a word used once. A dashed outline shows twice the first bar, and the second bar stops short of it.">
+                  <span>Once</span><div class="weight" style="--share: .5"></div>
+                  <span>Twice</span><div class="weight ghost" style="--share: 1"><div class="weight" style="--share: .79"></div></div>
+                </div>
+              </div>
+            </div>
+            <p class="note">On DeployDesk's test questions, letting this ranking count moved the needed chunks higher on average on the set of 53 questions. For 8 questions, some needed chunks moved lower.</p>
+          </figure>
+        </section>
+
+        <!-- Stack -->
+        <section class="step stack" id="step-c" aria-labelledby="step-c-title">
+          <h3 class="step-title" id="step-c-title"><span class="letter">Step C</span> Merge the two rankings by place</h3>
+
+          <figure class="picture stack">
+            <figcaption class="stack">
+              <p class="tag">Step C · Illustration</p>
+              <h4>Merged by place, not by score</h4>
+              <p>The two rankings score chunks on different scales. When DeployDesk added the two scores together, the meaning score was so much larger that it decided alone. So instead, each chunk earns points for its place in each ranking.</p>
+            </figcaption>
+            <!-- Grid -->
+            <div class="cards">
+              <div class="box card stack">
+                <h5>The higher the place, the more points, but neighbouring places earn nearly the same</h5>
+                <div class="points" role="img" aria-label="32 bars, one for each place. The bar for place 1 is the tallest. Each next bar is only a little shorter, and the bar for place 32 is about two thirds as tall.">
+                  <i style="--place: 1"></i><i style="--place: 2"></i><i style="--place: 3"></i><i style="--place: 4"></i><i style="--place: 5"></i><i style="--place: 6"></i><i style="--place: 7"></i><i style="--place: 8"></i><i style="--place: 9"></i><i style="--place: 10"></i><i style="--place: 11"></i><i style="--place: 12"></i><i style="--place: 13"></i><i style="--place: 14"></i><i style="--place: 15"></i><i style="--place: 16"></i><i style="--place: 17"></i><i style="--place: 18"></i><i style="--place: 19"></i><i style="--place: 20"></i><i style="--place: 21"></i><i style="--place: 22"></i><i style="--place: 23"></i><i style="--place: 24"></i><i style="--place: 25"></i><i style="--place: 26"></i><i style="--place: 27"></i><i style="--place: 28"></i><i style="--place: 29"></i><i style="--place: 30"></i><i style="--place: 31"></i><i style="--place: 32"></i>
+                </div>
+                <p class="points-ends"><span>Place 1</span><span>Place 32</span></p>
+              </div>
+              <div class="box card stack">
+                <h5>A chunk high in both rankings can beat a chunk that is first in one but low in the other</h5>
+                <div class="sums" role="img" aria-label="Two bars, each made of two parts. The bar for places 5 and 5 is longer than the bar for places 1 and 32.">
+                  <div class="sum"><p>Place 5 by meaning, and place 5 by words</p><div class="sum-bar"><i style="--place: 5"></i><i style="--place: 5"></i></div></div>
+                  <div class="sum"><p>Place 1 by meaning, and place 32 by words</p><div class="sum-bar"><i style="--place: 1"></i><i style="--place: 32"></i></div></div>
+                </div>
+                <p class="note">When two chunks tie, the same one always goes first.</p>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <!-- Stack -->
+        <section class="step stack" id="step-d" aria-labelledby="step-d-title">
+          <h3 class="step-title" id="step-d-title"><span class="letter">Step D</span> Move replaced policies down</h3>
+
+          <figure class="picture small-picture">
+            <figcaption class="stack">
+              <p class="tag">Step D · Illustration</p>
+              <p>When a chunk of the newer policy is among the 32, the old policy's chunks move to the bottom of the list.</p>
+            </figcaption>
+            <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A list before and after. The old policy's chunk, first in the merged list, moves to the bottom. The other chunks move up.">
+              <path class="casing" d="M62 15h12l6 6v52l6 6h8"/><path class="core-old" d="M62 15h12l6 6v52l6 6h8"/>
+              <rect class="old" x="12" y="10" width="50" height="10"/><rect class="new" x="12" y="26" width="50" height="10"/><rect class="tile" x="12" y="42" width="50" height="10"/><rect class="tile" x="12" y="58" width="50" height="10"/><rect class="tile" x="12" y="74" width="50" height="10"/>
+              <rect class="new" x="98" y="10" width="50" height="10"/><rect class="tile" x="98" y="26" width="50" height="10"/><rect class="tile" x="98" y="42" width="50" height="10"/><rect class="tile" x="98" y="58" width="50" height="10"/><rect class="old" x="98" y="74" width="50" height="10"/>
+            </svg>
+          </figure>
+
+          <figure class="picture stack">
+            <figcaption class="stack">
+              <p class="tag real">Step D · Real data</p>
+              <h4>Example why it matters: The question uses an old policy's words</h4>
+            </figcaption>
+            <!-- One point in three stops down one line: the question's words, so the archived
+                 chunk's places, so what Step D did. The script draws the last two from the
+                 run's data, with the templates below. -->
+            <ol class="route down chain" style="--threshold: 999rem">
+              <li class="stop">
+                <div class="stop-text">
+                  <p>The question uses old words. The archived 2024 refund policy uses those same words. The current refund policy says other words. The word ranking matches one word at a time, so “inaugural payment” matches “inaugural platform payment”.</p>
+                </div>
+                <div class="stop-draw stack">
+                  <!-- Cluster -->
+                  <ul class="cluster legend" aria-label="What the colours mean">
+                    <li><span class="swatch hit" aria-hidden="true"></span> The question's words</li>
+                    <li><span class="swatch" data-kind="old" aria-hidden="true"></span> The archived 2024 refund policy's words</li>
+                    <li><span class="swatch" data-kind="new" aria-hidden="true"></span> The current refund policy's words</li>
+                  </ul>
+                  <!-- Grid: in each block, a solid line joins the question's words to the same words, and two thin rails lead to the other words. -->
+                  <div class="cards words">
+                    <p class="fork"><span class="fork-said"><span class="chip hit">inaugural payment</span></span><span class="fork-same"><span class="sr-only">The archived policy says:</span> <span class="chip same">inaugural platform payment</span></span><span class="fork-other"><span class="sr-only">The current policy says:</span> <span class="chip other">first paid subscription charge</span></span></p>
+                    <p class="fork"><span class="fork-said"><span class="chip hit">reimbursement</span></span><span class="fork-same"><span class="sr-only">The archived policy says:</span> <span class="chip same">reimbursement</span></span><span class="fork-other"><span class="sr-only">The current policy says:</span> <span class="chip other">refund</span></span></p>
+                    <p class="fork"><span class="fork-said"><span class="chip hit">resolved conversations</span></span><span class="fork-same"><span class="sr-only">The archived policy says:</span> <span class="chip same">resolved conversations</span></span><span class="fork-other"><span class="sr-only">The current policy says:</span> <span class="chip other">resolved tickets</span></span></p>
+                  </div>
+                </div>
+              </li>
+              <li class="stop">
+                <div class="stop-text">
+                  <p>So a chunk of the archived policy came first by meaning and first by rare matching words, and first after merging.</p>
+                </div>
+                <div class="stop-draw" id="firsts-picture">
+                  <p class="fallback">This drawing needs the page's script. It shows the archived chunk's three places: first by meaning, first by rare matching words, and first after merging.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <div class="stop-text">
+                  <p>Chunks of the current refund policy are among the 32. So Step D moves the archived policy's 2 chunks to places 31 and 32, and the next 8 chunks each move up one place.</p>
+                </div>
+                <div class="stop-draw" id="move-picture">
+                  <p class="fallback">This drawing needs the page's script. It shows the merged list's first places and its last two, before and after the move.</p>
+                </div>
+              </li>
+            </ol>
+            <template id="firsts-template">
+              <div class="stack firsts">
+                <p class="mini" data-kind="old"><span class="mini-name" data-slot="name"></span></p>
+                <p class="first-places">
+                  <span class="first-item"><span class="first"><span class="first-label">By meaning</span><span class="sr-only">: place</span> <b data-field="place_by_meaning"></b></span><span class="sign-mark" aria-hidden="true">+</span><span class="sr-only">and</span></span>
+                  <span class="first-item"><span class="first"><span class="first-label">By rare matching words</span><span class="sr-only">: place</span> <b data-field="place_by_words"></b></span><span class="sign-mark" aria-hidden="true">→</span><span class="sr-only">so</span></span>
+                  <span class="first-item"><span class="first"><span class="first-label">Merged</span><span class="sr-only">: place</span> <b data-field="merged_place"></b></span><span class="sign-mark" aria-hidden="true"></span></span>
+                </p>
+              </div>
+            </template>
+            <template id="move-template">
+              <div class="move">
+                <div class="stack move-list">
+                  <p class="cut-label">Merged</p>
+                  <ul class="move-rows" data-slot="before"></ul>
+                </div>
+                <div class="stack move-list">
+                  <p class="cut-label">After the move</p>
+                  <ul class="move-rows" data-slot="after"></ul>
+                </div>
+              </div>
+            </template>
+            <template id="move-row-template">
+              <li class="mini"><b class="place"><span class="sr-only">Place</span> <span data-field="place"></span></b> <span class="mini-name" data-slot="name"></span> <span class="moved" data-way="up" hidden><span aria-hidden="true">▲</span><span class="sr-only">Places moved up:</span> <span data-field="by"></span></span><span class="moved" data-way="down" hidden><span aria-hidden="true">▼</span><span class="sr-only">Places moved down:</span> <span data-field="by"></span></span></li>
+            </template>
+            <template id="move-skip-template"><li class="skip">Chunks not drawn: <span data-field="count"></span></li></template>
+          </figure>
+        </section>
+
+        <!-- Stack -->
+        <section class="step stack" id="step-e" aria-labelledby="step-e-title">
+          <h3 class="step-title" id="step-e-title"><span class="letter">Step E</span> Hand over the top 8</h3>
+          <p class="step-says">The first 8 chunks go to the answer model, in this order.</p>
+
+          <figure class="picture stack">
+            <figcaption class="stack">
+              <p class="tag real">Step E · Real data</p>
+              <h4>The 8 chunks the answer model read, in order</h4>
+            </figcaption>
+            <!-- Grid -->
+            <ol class="cards handover">
+              <li><span class="doc">Dunning and failed payments · chunk 1</span> How failed payments are retried over 14 days.</li>
+              <li data-kind="new"><span class="doc">Refunds policy · chunk 1</span> Who can get a refund, and when. <span class="marks"><span><span class="mark-cited" aria-hidden="true"></span> Cited by the answer</span><span><span class="mark-expected" aria-hidden="true"></span> The chunk the test expects</span></span></li>
+              <li data-kind="new"><span class="doc">Refunds policy · chunk 3</span> Duplicate charges, account credits, and a note that it replaces the 2024 policy.</li>
+              <li><span class="doc">Dunning and failed payments · chunk 2</span> Updating a payment method, invoices, and what a read-only workspace can't do.</li>
+              <li data-kind="new"><span class="doc">Refunds policy · chunk 2</span> How eligibility is measured, and which charges are never refunded. <span class="marks"><span><span class="mark-cited" aria-hidden="true"></span> Cited by the answer</span></span></li>
+              <li><span class="doc">Service credit redemption · chunk 1</span> How credits given after an outage are used.</li>
+              <li><span class="doc">Cancellation · chunk 2</span> What cancelling stops, and what keeps working until the paid period ends.</li>
+              <li><span class="doc">Proration · chunk 2</span> How charges are worked out for part of a billing period.</li>
+            </ol>
+          </figure>
+        </section>
+      </div>
+
+      <!-- Stack: the five steps played on this page's question, on one board of 32 tiles. Back
+           and Continue step through its 7 views. -->
+      <figure class="picture stack played" id="played">
+        <figcaption class="stack">
+          <p class="tag real">Real data</p>
+          <h3>The five steps on this page's question</h3>
+          <p class="needs-script">Each tile is one of the 32 chunks. Press Continue to follow them through the five parts. Choose a tile to see what its chunk covers.</p>
+        </figcaption>
+        <!-- Cluster -->
+        <ul class="cluster legend" aria-label="What the marks mean">
+          <li><span class="swatch" data-kind="old" data-letter aria-hidden="true"></span> The archived 2024 refund policy</li>
+          <li><span class="swatch" data-kind="new" data-letter aria-hidden="true"></span> The current refund policy</li>
+          <li><span class="swatch" aria-hidden="true"></span> Another policy</li>
+          <li data-from="3" hidden><span class="swatch tie" aria-hidden="true"></span> Chunks that share a place</li>
+          <li data-from="4" data-until="6" hidden><span class="key-places" aria-hidden="true"><b data-field="place_by_meaning"></b><span class="swatch"></span><b data-field="place_by_words"></b></span> The small numbers beside a tile are its two places</li>
+          <li data-from="6" hidden><span class="swatch handed" aria-hidden="true"></span> Handed to the answer model</li>
+          <li data-from="7" hidden><span class="mark-cited" aria-hidden="true"></span> Cited by the answer</li>
+          <li data-from="7" hidden><span class="mark-expected" aria-hidden="true"></span> The chunk the test expects</li>
+        </ul>
+        <!-- Stack: the board, then its bar. The bar stays at the bottom of the screen only
+             while this block is in view. -->
+        <div class="stack stage" id="stage">
+          <div class="board" id="board" role="group" aria-label="The 32 chunks as tiles. Use the arrow keys to move between tiles.">
+            <p class="fallback">This picture needs the page's script. It shows the 32 chunks the search found for this question, as tiles: ranked by meaning on the left, by rare matching words on the right, and merged in the middle. A chunk of the archived 2024 refund policy comes first in the merged list. Then the archived policy's chunks move to the bottom, and the first 8 chunks are handed over.</p>
+            <p class="col-head is-off" data-column="meaning" data-from="2">By meaning</p>
+            <p class="col-head is-off" data-column="merged" data-from="4"><span data-until="4">Merged</span><span data-from="5" hidden>After the move</span></p>
+            <p class="col-head is-off" data-column="words" data-from="3">By rare matching words</p>
+            <p class="asked is-off"><span aria-hidden="true">?</span><span class="sr-only">The question</span></p>
+            <!-- Stack: what the chosen tile's chunk covers, shown beside that tile. -->
+            <div class="stack chosen" id="chosen" aria-live="polite" hidden>
+              <p class="chosen-name"><span data-slot="name"></span> <span class="badge" data-kind="old" data-if="replaced" hidden>Archived</span></p>
+              <dl class="places">
+                <div data-from="2"><dt>By meaning:</dt><dd data-field="place_by_meaning"></dd></div>
+                <div data-from="3"><dt>By words:</dt><dd data-field="place_by_words"></dd></div>
+                <div data-from="4"><dt>Merged:</dt><dd data-field="merged_place"></dd></div>
+                <div data-from="5"><dt>After the move:</dt><dd data-field="place_after_move"></dd></div>
+              </dl>
+              <p><span class="summary-label">Summary line</span> <span data-field="summary"></span></p>
+              <button class="chosen-close" id="chosen-close" type="button" tabindex="-1" aria-label="Close">×</button>
+            </div>
+          </div>
+          <!-- Box: what the view on show found on this page's question, then Back and
+               Continue. Without the script, the seven views' words show as a list. -->
+          <div class="box dock">
+            <ol class="views" id="views">
+              <li><b class="view-name">Step A</b> <span class="view-says">DeployDesk's policies have only 32 chunks today, so it finds all of them. Here, a tile nearer the question is closer in meaning.</span></li>
+              <li><b class="view-name">Step A</b> <span class="view-says">A chunk of the archived 2024 refund policy is closest in meaning, so it comes first. The chunk the test expects comes second.</span></li>
+              <li><b class="view-name">Step B</b> <span class="view-says">Here, 6 chunks hold none of the question's words, so all 6 share place 27, and places 28 to 32 stay empty.</span></li>
+              <li><b class="view-name">Step C</b> <span class="view-says">After merging, a chunk of the archived 2024 refund policy came first. It was first in both rankings.</span></li>
+              <li><b class="view-name">Step D</b> <span class="view-says">The archived policy's 2 chunks moved to the bottom, and the next 8 chunks each moved up one place.</span></li>
+              <li><b class="view-name">Step E</b> <span class="view-says">Of the 8 chunks handed over, 3 are chunks of the current refund policy, in places 2, 3 and 5. No chunk of the archived policy is among them.</span></li>
+              <li><b class="view-name">What the answer used</b> <span class="view-says">The test for this question expects the chunk in place 2. The answer cites the chunks in places 2 and 5, both from the current refund policy.</span></li>
+            </ol>
+            <!-- Cluster -->
+            <div class="cluster controls">
+              <button id="back" type="button" disabled>Back</button>
+              <button id="continue" type="button" disabled>Continue</button>
+              <span id="count"><span data-count="now">1</span> of <span data-count="all">7</span></span>
+              <div role="progressbar" aria-label="Views shown" aria-valuemin="1" aria-valuemax="7" aria-valuenow="1"></div>
+            </div>
+            <p class="sr-only" id="view-live" aria-live="polite"></p>
+          </div>
+        </div>
+        <p class="hint" id="load-error" hidden>The run's data could not load, so the pictures that need it are described in words.</p>
+        <details class="as-table">
+          <summary>Read this picture as a table</summary>
+          <table>
+            <caption>The 32 chunks, in their order after replaced policies moved down</caption>
+            <thead><tr><th scope="col">Chunk</th><th scope="col">By meaning</th><th scope="col">By words</th><th scope="col">Merged</th><th scope="col">After the move</th></tr></thead>
+            <tbody id="ranking-rows"></tbody>
+          </table>
+        </details>
+      </figure>
+
+      <figure class="picture stack">
+        <figcaption class="stack">
+          <p class="tag real">Real data</p>
+          <h3>The answer uses the limits as per the current policy</h3>
+          <p>It uses the current limits, not the archived policy's 30 days and 40 conversations.</p>
+        </figcaption>
+        <div class="limits">
+          <div class="limit">
+            <p>Days since the first payment</p>
+            <div class="scale" style="--max: 30" role="img" aria-label="A scale from 0 to 30 days. The current window covers the first 14 days. The archived policy's window covered 30 days. The question's 11 days falls inside the current window.">
+              <i class="then" style="--to: 30"></i><i class="now" style="--to: 14"></i><i class="here" style="--to: 11"><b>11 days</b></i>
+            </div>
+            <p class="keys"><span><i></i> The current window: 14 days</span><span><i class="then"></i> The archived policy: 30 days</span></p>
+          </div>
+          <div class="limit">
+            <p>Resolved tickets</p>
+            <div class="scale" style="--max: 40" role="img" aria-label="A scale from 0 to 40 resolved tickets. The current limit is 25. The archived policy's limit was 40 conversations. The question's 24 falls under the current limit.">
+              <i class="then" style="--to: 40"></i><i class="now" style="--to: 25"></i><i class="here" style="--to: 24"><b>24 tickets</b></i>
+            </div>
+            <p class="keys"><span><i></i> The current limit: 25</span><span><i class="then"></i> The archived policy: 40 conversations</span></p>
+          </div>
+        </div>
+        <p class="verdict">The answer says yes, for a new self-service customer, if “resolved conversations” means resolved tickets.</p>
+      </figure>
+
+      <!-- What a tile says to a screen reader, and the name the page writes for a chunk. The
+           script shows the parts that fit the tile's column and the view, and fills the numbers. -->
+      <template id="token-template">
+        <button class="token" type="button" tabindex="-1"><span class="sr-only"><span data-says="meaning">Place <span data-field="place_by_meaning"></span> by meaning:</span> <span data-says="words">Place <span data-field="place_by_words"></span> by rare matching words:</span> <span data-says="merged">Merged place <span data-field="merged_place"></span>:</span> <span data-says="moved">Place <span data-field="place_after_move"></span> after the move:</span> <span data-slot="name"></span>. <span data-says="both">Its two places: <span data-field="place_by_meaning"></span> by meaning, and <span data-field="place_by_words"></span> by rare matching words.</span> <span data-says="handed">Handed to the answer model.</span> <span data-says="cited">Cited by the answer.</span> <span data-says="expected">The chunk the test expects.</span></span><span class="from" data-side="meaning" aria-hidden="true"><b data-field="place_by_meaning"></b><span class="mark-expected"></span></span><span class="tile" aria-hidden="true"><span class="place"></span><span class="code"></span><span class="name" data-slot="name"></span></span><span class="from" data-side="words" aria-hidden="true"><b data-field="place_by_words"></b><span class="mark-cited"></span></span></button>
+      </template>
+      <template id="name-template"><span data-field="title"></span> · chunk <span data-field="chunk"></span></template>
+    </section>
+
+    <!-- Stack -->
+    <section class="part stack" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
+      <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
+      <div class="stack cases">
+        <article class="stack case">
+          <h3>An old policy matches the question best</h3>
+          <!-- Stack -->
+          <div class="stack response">
+            <p class="response-label">What DeployDesk does then</p>
+            <!-- Grid -->
+            <div class="cards pair">
+              <figure class="box card stack">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A list before and after. The old policy's chunk moves from first place to the bottom, below a chunk of the newer policy.">
+                  <path class="casing" d="M62 15h12l6 6v52l6 6h8"/><path class="core-old" d="M62 15h12l6 6v52l6 6h8"/>
+                  <rect class="old" x="12" y="10" width="50" height="10"/><rect class="new" x="12" y="26" width="50" height="10"/><rect class="tile" x="12" y="42" width="50" height="10"/><rect class="tile" x="12" y="58" width="50" height="10"/><rect class="tile" x="12" y="74" width="50" height="10"/>
+                  <rect class="new" x="98" y="10" width="50" height="10"/><rect class="tile" x="98" y="26" width="50" height="10"/><rect class="tile" x="98" y="42" width="50" height="10"/><rect class="tile" x="98" y="58" width="50" height="10"/><rect class="old" x="98" y="74" width="50" height="10"/>
+                </svg>
+                <figcaption class="stack"><h4>A chunk of the policy that replaced it is among the 32</h4><p>The old policy's chunks move to the bottom. Step D shows this on this page's question.</p></figcaption>
+              </figure>
+              <figure class="box card stack">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A list before and after. No chunk of the newer policy is in it, and the old policy's chunk stays in first place.">
+                  <path class="casing" d="M62 15h32"/><path class="core-old" d="M62 15h32"/>
+                  <rect class="old" x="12" y="10" width="50" height="10"/><rect class="tile" x="12" y="26" width="50" height="10"/><rect class="tile" x="12" y="42" width="50" height="10"/><rect class="tile" x="12" y="58" width="50" height="10"/><rect class="tile" x="12" y="74" width="50" height="10"/>
+                  <rect class="old" x="98" y="10" width="50" height="10"/><rect class="tile" x="98" y="26" width="50" height="10"/><rect class="tile" x="98" y="42" width="50" height="10"/><rect class="tile" x="98" y="58" width="50" height="10"/><rect class="tile" x="98" y="74" width="50" height="10"/>
+                </svg>
+                <figcaption class="stack"><h4>The newer policy has no chunk among the 32</h4><p>The old chunk keeps its place. The answer model then reads it if it is among the first 8.</p></figcaption>
+              </figure>
+            </div>
+          </div>
+        </article>
+
+        <article class="stack case">
+          <h3>No chunk fits the question</h3>
+          <svg class="pict" viewBox="0 0 160 60" role="img" aria-label="A question mark, an arrow, and 8 chunks handed over. None of them is marked as fitting the question.">
+            <circle class="gold" cx="20" cy="30" r="12"/><text class="on-gold" x="20" y="34.5">?</text>
+            <path class="thick" d="M38 30h16"/><path class="solid" d="M52 22l12 8-12 8z"/>
+            <rect class="gold" x="72" y="4" width="82" height="52"/>
+            <rect class="tile" x="78" y="10" width="32" height="8"/><rect class="tile" x="116" y="10" width="32" height="8"/><rect class="tile" x="78" y="22" width="32" height="8"/><rect class="tile" x="116" y="22" width="32" height="8"/>
+            <rect class="tile" x="78" y="34" width="32" height="8"/><rect class="tile" x="116" y="34" width="32" height="8"/><rect class="tile" x="78" y="46" width="32" height="8"/><rect class="tile" x="116" y="46" width="32" height="8"/>
+          </svg>
+          <p>The search has no cut-off. It hands over up to 8 chunks, the best it found, even when none of them answers the question.</p>
+          <!-- Stack -->
+          <div class="stack response">
+            <p class="response-label">What DeployDesk does then</p>
+            <ol class="route plain" style="--threshold: 66rem">
+              <li class="stop"><div class="stop-text"><p>The answer model is told to answer only from those chunks. When they don't cover the question, it is told to hand the question off to a billing specialist instead of guessing.</p></div></li>
+              <li class="stop"><div class="stop-text"><p>A later step, Check the result, makes sure an answer cites at least one chunk, unless it hands off. Every chunk it cites must be one the search handed over. The check doesn't test whether a cited chunk supports the claim.</p></div></li>
+              <li class="stop"><div class="stop-text"><p>If a draft fails that check, the answer model is asked once to fix it.</p></div></li>
+              <li class="stop"><div class="stop-text"><p>If the draft still fails, DeployDesk plans again, and can search again. A question gets at most 3 searches and look-ups in all.</p></div></li>
+              <li class="stop"><div class="stop-text"><p>When no try is left, DeployDesk declines, and asks a billing specialist to handle the question. The reason it gives depends on which check failed.</p></div></li>
+            </ol>
+          </div>
+        </article>
+
+        <article class="stack case">
+          <h3>The right chunk ranks ninth or lower</h3>
+          <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A list. Its first 8 chunks are shaded and handed over. The right chunk is ninth, just below the shaded part.">
+            <rect class="gold" x="40" y="3" width="80" height="68"/>
+            <path class="solid" d="M48 8h64v4H48zM48 16h64v4H48zM48 24h64v4H48zM48 32h64v4H48zM48 40h64v4H48zM48 48h64v4H48zM48 56h64v4H48zM48 64h64v4H48z"/>
+            <rect class="new" x="48" y="76" width="64" height="8"/><path class="soft" d="M48 89h64v4H48z"/>
+            <text x="30" y="84">9</text>
+          </svg>
+          <p>The answer model never sees it.</p>
+          <!-- Stack -->
+          <div class="stack response">
+            <p class="response-label">What DeployDesk does then</p>
+            <p>It is told to hand off rather than guess. The check also refuses a citation of any chunk the model wasn't given.</p>
+          </div>
+        </article>
+
+        <article class="stack case">
+          <h3>A policy changed after its summary lines were written</h3>
+          <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A chunk with its summary line on top. One of its paragraphs has changed, so the chunk no longer matches, and a stop sign follows.">
+            <rect class="page" x="10" y="10" width="70" height="76"/>
+            <rect class="gold" x="16" y="16" width="58" height="14"/>
+            <path class="soft" d="M16 38h58v4H16zM16 48h58v4H16zM16 72h40v4H16z"/>
+            <rect class="changed" x="16" y="57" width="58" height="9"/>
+            <text class="mid" x="96" y="54">≠</text>
+            <path class="stop-sign" d="M122 30h16l10 10v16l-10 10h-16l-10-10V40z"/>
+            <path class="cross" d="M123 41l14 14M137 41l-14 14"/>
+          </svg>
+          <!-- Stack -->
+          <div class="stack response">
+            <p class="response-label">What DeployDesk does then</p>
+            <p>When the policies are loaded, DeployDesk checks that each chunk's text is the same as when its summary line was written. If it isn't, loading stops with an error. This check doesn't test whether a summary is right.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="page.js"></script>
+</body>
+</html>

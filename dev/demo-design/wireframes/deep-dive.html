@@ -28,35 +28,35 @@
     <main id="main" tabindex="-1" class="center box stack" style="--stack-space: var(--s2); --box-padding: var(--s2)">
       <h1>Search the policies</h1>
       <a href="home.html?question=recorded-example&amp;step=search#step-panel">Back to the same question and step</a>
+      <!-- The template's parts, in order. data-part names each part's role, and every deep dive
+           names its parts the same way. Each page words the headings for its own step. -->
       <!-- Stack -->
-      <section class="stack">
+      <section class="stack" data-part="why">
         <h2>Why the step exists</h2>
         <!-- Box -->
         <div class="box placeholder">explanation</div>
       </section>
+      <!-- data-optional: a step with nothing made ready before a question arrives leaves this part out. -->
       <!-- Stack -->
-      <section class="stack">
-        <h2>What it decides</h2>
+      <section class="stack" data-part="works-from" data-optional>
+        <h2>What the step works from</h2>
         <!-- Box -->
         <div class="box placeholder">explanation</div>
       </section>
       <!-- Stack -->
-      <section class="stack">
-        <h2>An everyday comparison</h2>
-        <!-- Box -->
-        <div class="box placeholder">explanation</div>
-      </section>
-      <!-- Stack -->
-      <section class="stack">
-        <h2>A worked example</h2>
+      <section class="stack" data-part="how">
+        <h2>How the step works, on one real question</h2>
         <!-- Box -->
         <div class="box placeholder">question</div>
+        <!-- Each part of the step is explained, then shown on the question straight away. -->
+        <!-- Box -->
+        <div class="box placeholder">explanation</div>
         <!-- Box -->
         <div class="box placeholder">example</div>
         <a href="corpus.html#plans-and-pricing.md::chunk-0">Chunk</a>
       </section>
       <!-- Stack -->
-      <section class="stack">
+      <section class="stack" data-part="wrong">
         <h2>What can go wrong, and what DeployDesk does then</h2>
         <!-- Box -->
         <div class="box placeholder">explanation</div>

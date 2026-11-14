@@ -70,7 +70,7 @@ Some words in them need a gloss:
    - Needs: the deep dives, for the mechanism behind each step.
    - Needs: a link to the repository, for the code itself.
 3. **Someone who doesn't write code**, who reads the deep dives.
-   - Needs: each step explained in plain words, with an everyday comparison and a worked example.
+   - Needs: each step explained in plain words, on a worked example.
    - Must not meet: code, file names, module names or decision-record numbers.
 
 ## The first 90 seconds
@@ -191,13 +191,19 @@ The person's requirement 5 asks each deep dive to explain its idea visually. So 
 mostly pictures: 70–90% of the page explains the step on one example or a few, and the text is
 short captions. On 2026-11-13 the person set that share, and judges it by eye.
 
-Every deep dive follows these parts, in this order:
+Every deep dive follows these parts, in this order. Each page words the headings for its own step.
 
 1. why the step exists;
-2. what it decides;
-3. an everyday comparison;
-4. one worked example from the site's own questions;
-5. what can go wrong, and what DeployDesk does then.
+2. what the step works from, made ready before any question arrives, such as the policies the
+   search reads. A step with nothing made ready leaves this part out;
+3. how the step works, on one worked example from the site's own questions: each part of the
+   step is explained, then shown on the example straight away;
+4. what can go wrong, and what DeployDesk does then.
+
+On 2026-11-13 the person cut the template from five parts to three, after looking at the sample
+page. Its everyday comparison said nothing the pictures didn't. And its worked example walked
+through the same parts a second time. On 2026-11-14 the person gave the sample page's policy
+loading a part of its own, and worded its headings for the search step.
 
 The last part describes how the step behaves at its edges, such as a decline when no policy fits.
 It isn't a story about the project.

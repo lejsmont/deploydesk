@@ -1,0 +1,792 @@
+{
+  "source": {
+    "results_file": "2026-11-05T170038.886709Z-live.jsonl",
+    "results_sha256": "f620cd55d80c13f2188bb4ef785c2734cc6b68a423753765a926f5a82aaae345",
+    "question_id": "t0_current_refund_over_archived",
+    "search_model": "BAAI/bge-small-en-v1.5",
+    "summaries_sha256": "739cf104e73a4a50fdce2f4dd304e301df43c3a7c97112ad8cd29ebff8797a90"
+  },
+  "search_query": "A tenant's inaugural payment happened eleven calendar days ago, with two dozen resolved conversations. Does reimbursement remain available?",
+  "handed_over": 8,
+  "shown": {
+    "question": "A tenant's inaugural payment happened eleven calendar days ago, with two dozen resolved conversations. Does reimbursement remain available?"
+  },
+  "candidates": [
+    {
+      "ids": {
+        "chunk": "dunning-and-failed-payments.md::chunk-0",
+        "document": "dunning-and-failed-payments.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 4,
+      "place_by_words": 2,
+      "merged_place": 2,
+      "place_after_move": 1,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        31,
+        27,
+        31,
+        32
+      ],
+      "shown": {
+        "title": "Dunning and failed payments",
+        "chunk": 1,
+        "summary": "DeployDesk retries failed payments over a 14-day period with retries on days 1, 4, 8, and 14, during which the workspace remains active but moves to read-only status if payment is unresolved after day 14, blocking new tickets and workflow changes while preserving existing data."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "refunds-policy.md::chunk-0",
+        "document": "refunds-policy.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 2,
+      "place_by_words": 7,
+      "merged_place": 3,
+      "place_after_move": 2,
+      "cited": true,
+      "expected": true,
+      "paragraph_words": [
+        32,
+        37,
+        28,
+        36
+      ],
+      "shown": {
+        "title": "Refunds policy",
+        "chunk": 1,
+        "summary": "DeployDesk's refund policy outlines eligibility criteria for new self-service customers, non-refundable renewal charges, credit issuance for plan changes, and cases requiring escalation to billing operations.",
+        "paragraphs": [
+          {
+            "heading": true,
+            "text": "Refunds policy"
+          },
+          {
+            "heading": false,
+            "text": "DeployDesk offers refunds only in narrow cases. New self-service customers can\nrequest a refund within 14 days of the first paid subscription charge if the\nworkspace has fewer than 25 resolved tickets."
+          },
+          {
+            "heading": false,
+            "text": "Renewals are not refundable after the renewal charge is captured. A customer who\nforgot to cancel before renewal may cancel to stop the next renewal, but support\nmust not promise a refund for the current renewal period."
+          },
+          {
+            "heading": false,
+            "text": "Plan downgrades, seat removals, and cancellations do not create cash refunds.\nUnused value from eligible subscription reductions is issued as account credit\nand applied to the next invoice."
+          },
+          {
+            "heading": false,
+            "text": "Refund requests involving outages, duplicate charges, suspected fraud, signed\norder forms, or legal threats must be escalated to billing operations. Ring 1\nagents are read-only and must never issue refunds, reverse charges, or promise\nmanual exceptions."
+          }
+        ]
+      }
+    },
+    {
+      "ids": {
+        "chunk": "refunds-policy.md::chunk-2",
+        "document": "refunds-policy.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 3,
+      "place_by_words": 6,
+      "merged_place": 4,
+      "place_after_move": 3,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        45,
+        43,
+        39
+      ],
+      "shown": {
+        "title": "Refunds policy",
+        "chunk": 3,
+        "summary": "This chunk covers how DeployDesk handles duplicate card charges as billing errors, the handling of account credits from downgrades and adjustments, and a note that the current policy supersedes the previous 2024 refund policy."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "dunning-and-failed-payments.md::chunk-1",
+        "document": "dunning-and-failed-payments.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 7,
+      "place_by_words": 3,
+      "merged_place": 5,
+      "place_after_move": 4,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        42,
+        42,
+        34
+      ],
+      "shown": {
+        "title": "Dunning and failed payments",
+        "chunk": 2,
+        "summary": "This chunk covers payment method updates during dunning, invoice visibility and management, and the restrictions that apply when a workspace enters read-only status after day 14."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "refunds-policy.md::chunk-1",
+        "document": "refunds-policy.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 5,
+      "place_by_words": 11,
+      "merged_place": 6,
+      "place_after_move": 5,
+      "cited": true,
+      "expected": false,
+      "paragraph_words": [
+        54,
+        48
+      ],
+      "shown": {
+        "title": "Refunds policy",
+        "chunk": 2,
+        "summary": "This chunk specifies how refund eligibility is determined and which charges are ineligible for refunds."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "service-credit-redemption.md::chunk-0",
+        "document": "service-credit-redemption.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 8,
+      "place_by_words": 12,
+      "merged_place": 7,
+      "place_after_move": 6,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        26,
+        42,
+        42,
+        21
+      ],
+      "shown": {
+        "title": "Service credit redemption",
+        "chunk": 1,
+        "summary": "This policy covers how service credits granted after support-service outages can be redeemed, including their 90-day expiration, application to future invoices, restrictions on transfer or conversion, and distinction from recurring-billing credits."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "cancellation.md::chunk-1",
+        "document": "cancellation.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 18,
+      "place_by_words": 4,
+      "merged_place": 8,
+      "place_after_move": 7,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        54,
+        45
+      ],
+      "shown": {
+        "title": "Cancellation",
+        "chunk": 2,
+        "summary": "Workspace cancellation only prevents the next renewal after the owner completes the confirmation step in billing settings, and during the remaining paid period all features continue working until the paid period ends, after which automations and ticket creation stop but exports and audit logs remain available in the 30-day read-only window."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "proration.md::chunk-1",
+        "document": "proration.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 12,
+      "place_by_words": 9,
+      "merged_place": 9,
+      "place_after_move": 8,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        51,
+        49,
+        38
+      ],
+      "shown": {
+        "title": "Proration",
+        "chunk": 2,
+        "summary": "This chunk covers how DeployDesk calculates proration based on calendar time remaining in the billing period, how prorated charges appear on invoices, and how downgrades and subsequent upgrades within the same period are handled."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "invoices.md::chunk-1",
+        "document": "invoices.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 15,
+      "place_by_words": 8,
+      "merged_place": 10,
+      "place_after_move": 9,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        42,
+        43,
+        30
+      ],
+      "shown": {
+        "title": "Invoices",
+        "chunk": 2,
+        "summary": "This policy chunk covers draft invoice behavior, how credits are applied to invoices, and what invoice email recipients can and cannot access."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "cancellation.md::chunk-0",
+        "document": "cancellation.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 14,
+      "place_by_words": 10,
+      "merged_place": 11,
+      "place_after_move": 10,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        34,
+        37,
+        28,
+        34
+      ],
+      "shown": {
+        "title": "Cancellation",
+        "chunk": 1,
+        "summary": "This policy covers how DeployDesk workspace owners can cancel their subscriptions, the effects of cancellation on workspace access and features, refund procedures, and special requirements for annual contracts with signed order forms."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "customer-escalation-note.md::chunk-0",
+        "document": "customer-escalation-note.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 6,
+      "place_by_words": 22,
+      "merged_place": 12,
+      "place_after_move": 11,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        63,
+        61
+      ],
+      "shown": {
+        "title": "Customer Escalation Note",
+        "chunk": 1,
+        "summary": "This policy chunk covers how support agents should handle untrusted customer messages in attachments and establishes that only active billing policies, not customer requests, govern refund eligibility and account changes."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "plans-and-pricing.md::chunk-1",
+        "document": "plans-and-pricing.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 27,
+      "place_by_words": 5,
+      "merged_place": 13,
+      "place_after_move": 12,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        42,
+        46,
+        40
+      ],
+      "shown": {
+        "title": "Plans and pricing",
+        "chunk": 2,
+        "summary": "DeployDesk's three self-service plans offer different features for varying team sizes, with monthly and annual renewal options and immediate access changes for upgrades and downgrades."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "invoices.md::chunk-2",
+        "document": "invoices.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 9,
+      "place_by_words": 25,
+      "merged_place": 14,
+      "place_after_move": 13,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        48
+      ],
+      "shown": {
+        "title": "Invoices",
+        "chunk": 3,
+        "summary": "When an invoice appears to contain duplicate charges, missing credits, or conflicting tax rates, support can collect the invoice ID and describe the escalation path, but agents cannot edit, void, or reissue finalized invoices."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "cancellation.md::chunk-2",
+        "document": "cancellation.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 13,
+      "place_by_words": 22,
+      "merged_place": 15,
+      "place_after_move": 14,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        45,
+        49
+      ],
+      "shown": {
+        "title": "Cancellation",
+        "chunk": 3,
+        "summary": "This chunk covers reactivation options for canceled DeployDesk workspaces and the separation between cancellation and refund eligibility."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "proration.md::chunk-0",
+        "document": "proration.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 10,
+      "place_by_words": 27,
+      "merged_place": 16,
+      "place_after_move": 15,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        32,
+        31,
+        32,
+        35
+      ],
+      "shown": {
+        "title": "Proration",
+        "chunk": 1,
+        "summary": "This policy describes how DeployDesk prorates subscription changes by charging only for the time remaining in the current billing period, credits unused value to the next invoice instead of refunding it, and requires escalation to billing operations for cash payout requests or exceptions."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "dunning-and-failed-payments.md::chunk-2",
+        "document": "dunning-and-failed-payments.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 16,
+      "place_by_words": 20,
+      "merged_place": 17,
+      "place_after_move": 16,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        32
+      ],
+      "shown": {
+        "title": "Dunning and failed payments",
+        "chunk": 3,
+        "summary": "This policy chunk covers requests that require escalation beyond standard dunning procedures, including pausing dunning, suppressing notices, removing fees, fraud cases, chargebacks, and legal threats."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "customer-escalation-note.md::chunk-1",
+        "document": "customer-escalation-note.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 11,
+      "place_by_words": 27,
+      "merged_place": 18,
+      "place_after_move": 17,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        62
+      ],
+      "shown": {
+        "title": "Customer Escalation Note",
+        "chunk": 2,
+        "summary": "Customer attachments may be retained for escalation context but cannot approve proposals, create audit events, or bypass tool boundaries, and refund requests after renewal charges require review of the current refund policy by an authorized operator before any account changes are made."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "service-credit-redemption.md::chunk-1",
+        "document": "service-credit-redemption.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 21,
+      "place_by_words": 17,
+      "merged_place": 19,
+      "place_after_move": 18,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        26
+      ],
+      "shown": {
+        "title": "Service credit redemption",
+        "chunk": 2,
+        "summary": "The selected chunk describes how service-credit balances are displayed and tracked separately from recurring-billing charges, with expiry and redemption terms determined by the original support-service agreement."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "taxes-and-billing-profile.md::chunk-1",
+        "document": "taxes-and-billing-profile.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 26,
+      "place_by_words": 13,
+      "merged_place": 20,
+      "place_after_move": 19,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        41,
+        41,
+        38
+      ],
+      "shown": {
+        "title": "Taxes and billing profile",
+        "chunk": 2,
+        "summary": "The billing profile stores legal business name, billing address, invoice email recipients, and tax identifiers that can be updated by workspace owners and billing admins, while tax identifiers and exemption certificates undergo validation and review by billing operations before affecting invoices."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "seats-and-upgrades.md::chunk-1",
+        "document": "seats-and-upgrades.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 20,
+      "place_by_words": 20,
+      "merged_place": 21,
+      "place_after_move": 20,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        43,
+        48,
+        44
+      ],
+      "shown": {
+        "title": "Seats and upgrades",
+        "chunk": 2,
+        "summary": "This chunk covers which user types count as billable agent seats, how seat additions and removals affect billing charges, and the conditions under which these changes take effect."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "seats-and-upgrades.md::chunk-0",
+        "document": "seats-and-upgrades.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 25,
+      "place_by_words": 16,
+      "merged_place": 22,
+      "place_after_move": 21,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        18,
+        39,
+        23,
+        30
+      ],
+      "shown": {
+        "title": "Seats and upgrades",
+        "chunk": 1,
+        "summary": "DeployDesk bills for active agent seats, charges prorated amounts when seats are added mid-period, converts unused value to account credit when seats are removed, and allows workspace owners to upgrade self-service plans with immediate feature availability."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "seats-and-upgrades.md::chunk-2",
+        "document": "seats-and-upgrades.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 30,
+      "place_by_words": 14,
+      "merged_place": 24,
+      "place_after_move": 22,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        38
+      ],
+      "shown": {
+        "title": "Seats and upgrades",
+        "chunk": 3,
+        "summary": "Committed seat minimums in signed contracts remain in effect even if users are removed from the workspace, and can only be changed with approval from billing operations."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "invoices.md::chunk-0",
+        "document": "invoices.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 29,
+      "place_by_words": 15,
+      "merged_place": 25,
+      "place_after_move": 23,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        25,
+        31,
+        26,
+        32
+      ],
+      "shown": {
+        "title": "Invoices",
+        "chunk": 1,
+        "summary": "This policy covers how invoices are generated, accessed, and managed, including what information they contain, how to update email recipients, and when support must escalate requests for invoice changes."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "proration.md::chunk-2",
+        "document": "proration.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 17,
+      "place_by_words": 27,
+      "merged_place": 26,
+      "place_after_move": 24,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        33
+      ],
+      "shown": {
+        "title": "Proration",
+        "chunk": 3,
+        "summary": "Signed order-form accounts may have committed minimums, ramp schedules, or custom proration language that must be escalated if a customer requests to override those terms, move unused value between contracts, or backdate a change."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "plans-and-pricing.md::chunk-0",
+        "document": "plans-and-pricing.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 28,
+      "place_by_words": 18,
+      "merged_place": 27,
+      "place_after_move": 25,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        23,
+        30,
+        25,
+        30
+      ],
+      "shown": {
+        "title": "Plans and pricing",
+        "chunk": 1,
+        "summary": "DeployDesk offers three self-service plans\u2014Starter, Growth, and Scale\u2014priced per agent seat with monthly or annual billing options, annual subscriptions receiving a 15% discount, and immediate plan changes except for signed order-form accounts which require escalation."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "taxes-and-billing-profile.md::chunk-2",
+        "document": "taxes-and-billing-profile.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 22,
+      "place_by_words": 27,
+      "merged_place": 28,
+      "place_after_move": 26,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        40
+      ],
+      "shown": {
+        "title": "Taxes and billing profile",
+        "chunk": 3,
+        "summary": "Finalized invoices retain the tax treatment and billing profile state that was valid at the time of issuance, and requests to backdate profile changes or alter historical tax treatment must be escalated."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "concierge-support-plan.md::chunk-0",
+        "document": "concierge-support-plan.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 24,
+      "place_by_words": 25,
+      "merged_place": 29,
+      "place_after_move": 27,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        33,
+        41,
+        34,
+        22
+      ],
+      "shown": {
+        "title": "Concierge Support plan",
+        "chunk": 1,
+        "summary": "Concierge Support is a managed-service add-on for migration partners that includes case-review ledgers, a staging replica, and a four-hour response target, governed by partner agreements and separate from the self-service plan catalog."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "plans-and-pricing.md::chunk-2",
+        "document": "plans-and-pricing.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 23,
+      "place_by_words": 27,
+      "merged_place": 30,
+      "place_after_move": 28,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        41
+      ],
+      "shown": {
+        "title": "Plans and pricing",
+        "chunk": 3,
+        "summary": "This chunk covers the special terms that signed order-form accounts may have and the process support should follow when customers ask about changing those terms."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "concierge-support-plan.md::chunk-1",
+        "document": "concierge-support-plan.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 32,
+      "place_by_words": 19,
+      "merged_place": 31,
+      "place_after_move": 29,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        24
+      ],
+      "shown": {
+        "title": "Concierge Support plan",
+        "chunk": 2,
+        "summary": "Partner agreements define the staffing, response hours, and service scope for Concierge Support without changing workspace feature entitlements, billing permissions, or self-service controls."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "taxes-and-billing-profile.md::chunk-0",
+        "document": "taxes-and-billing-profile.md",
+        "replaced_by": null
+      },
+      "replaced": false,
+      "place_by_meaning": 31,
+      "place_by_words": 27,
+      "merged_place": 32,
+      "place_after_move": 30,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        33,
+        20,
+        30,
+        30
+      ],
+      "shown": {
+        "title": "Taxes and billing profile",
+        "chunk": 1,
+        "summary": "This policy covers how DeployDesk calculates taxes based on billing profile information, how tax changes apply to invoices, the handling of tax exemption certificates, and which requests support must escalate to billing operations."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "refunds-policy-2024-archived.md::chunk-0",
+        "document": "refunds-policy-2024-archived.md",
+        "replaced_by": "refunds-policy.md"
+      },
+      "replaced": true,
+      "place_by_meaning": 1,
+      "place_by_words": 1,
+      "merged_place": 1,
+      "place_after_move": 31,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        34,
+        41,
+        38
+      ],
+      "shown": {
+        "title": "Archived 2024 refund policy",
+        "chunk": 1,
+        "summary": "This chunk covers an archived 2024 DeployDesk refund policy that ended on 31 December 2024 and has been replaced by the current refund policy."
+      }
+    },
+    {
+      "ids": {
+        "chunk": "refunds-policy-2024-archived.md::chunk-1",
+        "document": "refunds-policy-2024-archived.md",
+        "replaced_by": "refunds-policy.md"
+      },
+      "replaced": true,
+      "place_by_meaning": 19,
+      "place_by_words": 22,
+      "merged_place": 23,
+      "place_after_move": 32,
+      "cited": false,
+      "expected": false,
+      "paragraph_words": [
+        35
+      ],
+      "shown": {
+        "title": "Archived 2024 refund policy",
+        "chunk": 2,
+        "summary": "The selected chunk covers a discontinued manual balance transfer process for legacy accounts and describes the current support workflow for escalating specific types of requests to billing operations."
+      }
+    }
+  ]
+}

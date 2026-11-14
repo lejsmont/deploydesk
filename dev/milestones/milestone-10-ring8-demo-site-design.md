@@ -126,12 +126,13 @@ The storyboard test, the step-event draft and the prototypes are where that is c
 
 10. **Deep dives explain business and functional logic, for a reader who doesn't write code.**
     - No code, file names, module names or ADR numbers appear on the page.
-    - The template, in this order:
+    - The template, in this order, with headings worded for each page's step:
       1. why the step exists;
-      2. what it decides;
-      3. an everyday comparison;
-      4. one worked example from the site's own questions;
-      5. what can go wrong, and what DeployDesk does then.
+      2. what the step works from, made ready before any question arrives; a step with nothing made ready leaves this part out;
+      3. how the step works, on one worked example from the site's own questions: each part of the step is explained, then shown on the example straight away;
+      4. what can go wrong, and what DeployDesk does then.
+
+      On 2026-11-13 the person cut it from five parts to three, and on 2026-11-14 gave the sample page's policy loading a part of its own; the brief says why.
     - Each page is mostly pictures: 70–90% of it is visualization that explains the step on one example or a few, and the text is short captions. Requirement 5 asks for a page that explains its idea visually. On 2026-11-13 the person set the share, and judges it by eye.
     - Before a page ships, a reviewer checks every statement against the code. That check is recorded under `dev/reviews/`, not on the page.
     - This ring writes one sample, to test the template before Ring 10 writes the other ten: nine for the boxes, and one on the prompt loop.
@@ -380,6 +381,12 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
       - Its text is short captions taken from the Markdown page, whose statements are checked. A caption adds no claim the review record doesn't hold.
       - The main picture shows the refund question's real rankings. A free script reruns that question's search on the local index, with no paid call, and saves both rankings. It stops unless it reproduces run 1's recorded order.
       - Every picture has a text alternative. The keyboard and reduced motion work, as in the prototypes.
+    - **Added on 2026-11-13, after the person looked at the webpage:**
+      - The page follows the template's four parts. The search's five parts are lettered Step A to Step E, and each picture that belongs to one part is tagged with its letter.
+      - A picture shows how a policy is loaded: cut into chunks, given summary lines, turned into numbers, and stored in the search index. Policy words and summary lines look different.
+      - Step A's picture shows the question's numbers going to the search index, and the nearest chunks coming back.
+      - The page names the search model and the vector databases DeployDesk can keep the index in.
+      - In "What can go wrong", a label marks where DeployDesk's response starts.
   - Done when (each asserted):
     - [x] the reader answers all 5 questions correctly; if not, the page is fixed and tested again. Model, date and the result per question recorded — `claude-haiku-5-5`, the default, on 2026-11-13, on the page as committed: questions 1, 2, 3, 4 and 5 each answered correctly, on the first run. The reader read 4 sentences twice: the points for each place; the condition for moving an old policy down; the archived chunk coming first; and what the check doesn't test.
     - [x] the no-code test fails on a planted `retrieve.py`, then passes — 2026-11-13: `test_deep_dive_names_no_code` passed, failed on `retrieve.py` planted at line 159, and passed once it was removed. Codex saw the same, and saw each of the four kinds of code mention fail on a synthetic plant.
@@ -496,6 +503,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **The question shortlist is confirmed at Ring 10's kickoff.** Ring 9 adds documents that may give better examples, and Ring 10 records the 5 recorded questions again on the grown corpus.
 - **The step events:** Ring 10 adds the gaps T5 lists, parity first, with every answer unchanged.
 - **The other ten deep dives,** nine for the boxes and one on the prompt loop: Ring 10 writes them to the template, each a webpage that is mostly pictures, with its review record and a reader test. Ring 10 also rewords the 4 sentences that T8's reader read twice, before the sample page goes on the site.
+- **Code changes that the deep dives find.** Writing a page about one step can show behaviour worth changing. Each finding goes on this list, and a later ring fixes it. Until then, the page describes the code as it is, or leaves the case out. Ring 10 adds what its ten pages find.
+  - 2026-11-14, T8: when a search finds no chunks, the answer model still writes a draft, and the check always rejects it. Each retry repeats the same search, so up to 3 paid drafts are thrown away before DeployDesk declines. A draft cut off for length can even make the reason "reply too long". The fix: decline straight away, with "missing evidence". The sample page leaves this case out until then.
 - **Live mode's states:** Ring 11 builds them from T6's wireframes.
 - **The loop on the home page:** the ring that builds the home page rewrites the flat prototype, on plain paper, in the transit-map look that T7b chose (`flat-transit/`). It also updates `storyboard.toml` where that look differs: the stripe, the arrow not yet taken and the current arrow. The Overpass files give the middle dot "·" no width, and the prototype draws it in the computer's own font instead, which differs between computers. The site ships a font for the dot, so it looks the same everywhere. `dev/demo-design/prototypes/results.md` recommends building it in Every Layout's way: the boxes in HTML, the arrows on an SVG layer over them. That ring also decides how arrow tags show on a phone, where at most one fits beside its arrow: shorter tags, or the caption below the loop.
 - **The site's keyboard check:** in T7b, Keycaps' buttons always had a shadow, the key's lip. So the prototypes' check passed them without showing that focus was visible, and only a look by hand found the focus ring. The site's check counts a box shadow as a focus ring only when focus changes the shadow. The prototypes' script stays as it is, because the transit map's buttons have no shadow.

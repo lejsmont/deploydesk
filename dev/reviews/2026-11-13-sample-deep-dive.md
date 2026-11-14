@@ -114,3 +114,37 @@ SHA-256 matched. These rows didn't hold, and the page now says the corrected ver
 Codex also found statements with no row: the fictional company, the room 32 chunks give, the
 comparison's steps, Picture 3's full list and a chunk below eighth place. Each now has a row,
 and Picture 3 now shows only the 9 chunks the run supports. Every other row held.
+
+## The webpage
+
+The webpage `dev/demo-design/deep-dive/search/index.html` shows the page in pictures. Its
+captions come from the page above, and the rows below hold the statements it adds. Codex hasn't
+checked these rows yet.
+
+The webpage's pictures differ from Pictures 1 to 3 above:
+- Pictures 2 and 3 draw the run's real places, not made-up chunks or only the top 9.
+- `make demo-rankings` gives those places. It reruns the row's search query on the local index,
+  through the search's own code.
+- It stops unless its first 8 chunks match the run's 8 hits: ids, order, base ranks and scores.
+  On 2026-11-13 it found 32 chunks, matched all 8, and left `rankings.json` unchanged.
+
+| Statement | Where it holds |
+| --- | --- |
+| DeployDesk's policies have only 32 chunks today, so the search finds all of them. | `data/chunk-summaries.jsonl` holds 32 chunk rows. `ingest.py:298` stops a load when a chunk has no row, or a row has no chunk. `retrieve.py:219-221` asks for `candidate_count(8)`, which is 32. |
+| The archived chunk was first in both rankings. | `rankings.json`: `refunds-policy-2024-archived.md::chunk-0` has place 1 by meaning and place 1 by words. |
+| Equal scores share one place. Here 6 chunks hold none of the question's words: all 6 share place 27, and places 28 to 32 stay empty. | `retrieve.py:381`, `_rank_positions`, gives equal scores one place and leaves the next ones out. `rankings.json` gives the 6 places. Each of the 6 scores 0 in `_lexical_scores`, rerun on 2026-11-13. |
+| The archived policy's 2 chunks moved to the bottom, and the next 8 moved up one place. | `rankings.json`: merged places 1 and 23 become 31 and 32; merged places 2 to 9 become 1 to 8. The rerun replaces the inference in the worked example's row. |
+| The word ranking matches one word at a time, so "inaugural payment" matches "inaugural platform payment". | `embeddings.py:141`, `tokenize`, splits text into words, and `retrieve.py:334` scores each word on its own. The phrase is on `data/corpus/refunds-policy-2024-archived.md:8`. |
+| A chunk's name, such as "Dunning and failed payments · chunk 1", is its policy's title and its number, counted from 1. | The title is each policy's first heading, such as `data/corpus/dunning-and-failed-payments.md:1`. Chunk ids count from 0, as in `chunk-0`, and `rankings.py` adds 1. |
+| The rules pictures' bars: a word in 2 of 32 chunks against 20; twice against once; place 32's points against place 1's. | `retrieve.py:372`: (ln(33/21) + 1) / (ln(33/3) + 1) = 0.43. `retrieve.py:361`: ln 3 / ln 2 = 1.58. `retrieve.py:310`: 61/92 = 0.66, about two thirds. |
+| The limits pictures: 11 days in a 14-day window, not 30 days; 24 tickets under a limit of 25, not 40 conversations. | The worked example's row on the answer's citations and text. |
+| Summary lines exist because some chunks the test questions needed ranked close to 8th. With summary lines, they ranked higher on average. | ADR-0019, Context and Decision: the mean rank of the needed chunks went from 1.987179 to 1.653846. |
+| On this page's question, the chunk the test expects moved from 5th to 2nd with summary lines. | `evals/rag-optimization/2026-08-16-t4-attempt-3.md:14`: `t0_current_refund_over_archived`, 5 to 2, the largest gain. |
+| The search index compares two lists by how far apart they are. The model gives every list the same overall size, so the nearest list is also the most alike by cosine similarity. | FastEmbed 0.8.0, which runs the bge-small search model, scales each list to length 1 after the model runs: `fastembed/text/onnx_embedding.py:322`, `normalize`. On 2026-11-14 all 32 stored lists, and the question's, had length 1.0. For lists of length 1, squared distance is 2 minus twice the cosine similarity, so both give the same order. |
+| Chroma measures the squared straight-line distance. pgvector measures the straight-line distance, and DeployDesk squares it to match. The lower the distance, the higher the score. | Chroma's collection uses distance `l2`, as its configuration showed on 2026-11-14, and `pgvector_store.py:120` says it reports squared L2. `pgvector_store.py:100` uses `<->`, and line 121 squares it. `retrieve.py:327-331`, `_vector_score`, gives 1 / (1 + distance). |
+| The chunk the test expects is second by meaning. | `rankings.json`: `refunds-policy.md::chunk-0`, the answer key's chunk, has place 2 by meaning. |
+| After the move, the current refund policy's 3 chunks are in places 2, 3 and 5. | `rankings.json`: `refunds-policy.md` chunks 0, 2 and 1 have places 2, 3 and 5 after the move. |
+
+On 2026-11-14 the person removed "The search finds no chunks at all" from the webpage. Its row in
+"What can go wrong" still holds for the code. But the code there wastes up to 3 paid drafts, and
+the guide's "Carried to later rings" lists the fix. The page gets the case back once the fix lands.

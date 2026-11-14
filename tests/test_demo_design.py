@@ -7,6 +7,7 @@ breaks a rule its task in the milestone guide sets.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import tomllib
@@ -1342,30 +1343,117 @@ def test_wireframe_style_check_accepts_custom_properties() -> None:
     assert _wireframe_style_problems("planted.html", html) == []
 
 
+# The four ways a page can name code. A deep dive is written for a reader who doesn't write code.
+CODE_MENTIONS = {
+    "backtick": r"`",
+    "file name": r"\b[\w-]+\.[A-Za-z]+(?!\w)",
+    "decision-record number": r"\bADR(?:-|\s+)\d+\b",
+    "word joined by underscores": r"\b[^\W_]+(?:_[^\W_]+)+\b",
+}
+# The attributes that hold a picture's text alternative, or other words a visitor can meet.
+TEXT_ATTRIBUTES = ("alt", "aria-label", "title", "placeholder")
+# In a deep dive's data file, code names sit under these keys, and the page never prints them.
+CODE_NAME_KEYS = ("ids", "source")
+
+
 def _deep_dive_code_problems(file: str, text: str) -> list[str]:
     """Return each code mention with its page, line number, kind and matched text."""
 
-    patterns = {
-        "backtick": r"`",
-        "file name": r"\b[\w-]+\.[A-Za-z]+(?!\w)",
-        "decision-record number": r"\bADR(?:-|\s+)\d+\b",
-        "word joined by underscores": r"\b[^\W_]+(?:_[^\W_]+)+\b",
-    }
     return [
         f"{file}:{number}: {kind} {match.group()!r}"
         for number, line in enumerate(text.splitlines(), start=1)
-        for kind, pattern in patterns.items()
+        for kind, pattern in CODE_MENTIONS.items()
         for match in re.finditer(pattern, line)
     ]
 
 
-def test_deep_dive_names_no_code() -> None:
-    """Every deep-dive page names no code; failures identify the page and line."""
+class _PageText(HTMLParser):
+    """Collect the words a visitor can meet on a web page, each on its line of the source.
 
-    # why: Discover deep-dive Markdown pages by name, including subfolders, so the ten later
-    # pages join this check without adding their names to a list in code.
-    pages = sorted((PROJECT_ROOT / "dev/demo-design").rglob("*deep-dive*.md"))
+    That is the text between tags, and the attributes in `TEXT_ATTRIBUTES`. The contents of
+    `script` and `style` elements are left out: a visitor never reads them.
+    """
+
+    def __init__(self, line_count: int) -> None:
+        """Start with one empty list of words for each line of the page's source."""
+
+        super().__init__()
+        self.lines: list[list[str]] = [[] for _ in range(line_count)]
+        self._unread: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Keep a tag's text attributes, and note when a script or style element opens."""
+
+        if tag in {"script", "style"}:
+            self._unread.append(tag)
+        line = self.getpos()[0]
+        # why: an attribute may run over several lines. Its words go on the tag's first line,
+        # so every later line keeps its number.
+        self.lines[line - 1] += [" ".join(value.split()) for name, value in attrs
+                                 if name in TEXT_ATTRIBUTES and value]
+
+    def handle_endtag(self, tag: str) -> None:
+        """Note when a script or style element closes."""
+
+        if self._unread and self._unread[-1] == tag:
+            self._unread.pop()
+
+    def handle_data(self, data: str) -> None:
+        """Keep text on the lines it spans, unless it sits in a script or style element."""
+
+        if self._unread:
+            return
+        first = self.getpos()[0]
+        for offset, piece in enumerate(data.split("\n")):
+            self.lines[first - 1 + offset].append(piece)
+
+
+def _page_text(html: str) -> str:
+    """Return a web page's words, with each kept on the line it has in `html`.
+
+    Pieces from one line are joined by a space, so the end of one element and the start of
+    the next can't read as a file name.
+    """
+
+    reader = _PageText(html.count("\n") + 1)
+    reader.feed(html)
+    reader.close()
+    return "\n".join(" ".join(pieces) for pieces in reader.lines)
+
+
+def _data_code_problems(file: str, value: Any) -> list[str]:
+    """Return each code mention among the strings of a parsed JSON value.
+
+    Strings under a key in `CODE_NAME_KEYS` are left out. Each problem names the file, the
+    kind, the matched text, and the start of the string that holds it.
+    """
+
+    if isinstance(value, dict):
+        return [problem for key, item in value.items() if key not in CODE_NAME_KEYS
+                for problem in _data_code_problems(file, item)]
+    if isinstance(value, list):
+        return [problem for item in value for problem in _data_code_problems(file, item)]
+    if not isinstance(value, str):
+        return []
+    return [f"{file}: {kind} {match.group()!r} in {value[:40]!r}"
+            for kind, pattern in CODE_MENTIONS.items() for match in re.finditer(pattern, value)]
+
+
+def test_deep_dive_names_no_code() -> None:
+    """Every deep-dive page names no code; failures identify the page and line.
+
+    A Markdown page is read as it is written. A web page is read as a visitor meets it: its
+    text, its pictures' text alternatives, and the words its script takes from a data file
+    beside it.
+    """
+
+    design = PROJECT_ROOT / "dev/demo-design"
+    # why: Discover deep-dive pages by name and folder, so the ten later pages join this
+    # check without adding their names to a list in code.
+    pages = sorted(design.rglob("*deep-dive*.md"))
     assert pages, "No deep-dive Markdown pages found"
+    web_pages = sorted((design / "deep-dive").rglob("*.html"))
+    assert web_pages, "No deep-dive web pages found"
     problems = [
         problem
         for page in pages
@@ -1373,6 +1461,14 @@ def test_deep_dive_names_no_code() -> None:
             str(page.relative_to(PROJECT_ROOT)), page.read_text(encoding="utf-8"),
         )
     ]
+    for page in web_pages:
+        problems += _deep_dive_code_problems(
+            str(page.relative_to(PROJECT_ROOT)), _page_text(page.read_text(encoding="utf-8")),
+        )
+        for data in sorted(page.parent.glob("*.json")):
+            problems += _data_code_problems(
+                str(data.relative_to(PROJECT_ROOT)), json.loads(data.read_text(encoding="utf-8")),
+            )
     assert not problems, "Code mentions in deep dives:\n" + "\n".join(problems)
 
 
@@ -1401,3 +1497,65 @@ def test_deep_dive_code_check_accepts_plain_text() -> None:
     assert _deep_dive_code_problems(
         "page.md", "DeployDesk finds policy chunks.\nRefunds: 14 days, fewer than 25 tickets.\n",
     ) == []
+
+
+def test_page_text_keeps_words_and_text_alternatives_on_their_lines() -> None:
+    """A page's text and its text alternatives stay on their source lines; code doesn't count.
+
+    Two elements on one line are read with a space between them, so "ends." and "Next" don't
+    join into something that looks like a file name.
+    """
+
+    html = (
+        "<title>Search the policies</title>\n"
+        "<style>.box { color: red; }</style><p>It ends.</p><p>Next</p>\n"
+        '<svg role="img" aria-label="A page with\n'
+        'a note."><text>32</text></svg>\n'
+        '<script src="page.js">const file = "retrieve.py";</script>\n'
+        '<img alt="A pile of pages." title="The pile"><a href="corpus.html">Corpus</a>\n'
+    )
+    assert [line.strip() for line in _page_text(html).splitlines()] == [
+        "Search the policies",
+        "It ends. Next",
+        "A page with a note.",
+        "32",
+        "",
+        "A pile of pages. The pile Corpus",
+    ]
+    assert _deep_dive_code_problems("page.html", _page_text(html)) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "html"),
+    [
+        (2, "<p>Plain first line.</p>\n<p>See retrieve.py here.</p>\n"),
+        (3, '<p>Plain.</p>\n<figure>\n<svg role="img" aria-label="Drawn by retrieve.py."></svg>\n</figure>\n'),
+        (1, '<template><span data-field="summary">From retrieve.py</span></template>\n'),
+    ],
+)
+def test_page_text_check_names_a_planted_file_name(line: int, html: str) -> None:
+    """A file name in a page's text, in a text alternative or in a template is reported."""
+
+    assert _deep_dive_code_problems("page.html", _page_text(html)) == [
+        f"page.html:{line}: file name 'retrieve.py'",
+    ]
+
+
+def test_data_check_reads_every_string_outside_the_code_name_keys() -> None:
+    """A code name in a data file's words is reported; the ids and the source are skipped."""
+
+    data = {
+        "source": {"results_file": "run-live.jsonl"},
+        "shown": {"question": "Is a refund available?"},
+        "candidates": [
+            {"ids": {"chunk": "refunds-policy.md::chunk-0"}, "shown": {"summary": "From chunk_id here."}},
+            {"ids": {"document": "invoices.md"}, "shown": {"title": "Invoices", "chunk": 2}},
+        ],
+    }
+    assert _data_code_problems("rankings.json", data) == [
+        "rankings.json: word joined by underscores 'chunk_id' in 'From chunk_id here.'",
+    ]
+    data["candidates"][1]["document"] = "invoices.md"
+    assert _data_code_problems("rankings.json", data)[1:] == [
+        "rankings.json: file name 'invoices.md' in 'invoices.md'",
+    ]

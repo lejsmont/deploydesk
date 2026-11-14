@@ -144,7 +144,7 @@ lint:
 typecheck:
 	$(PYTHON) -m mypy src
 	$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'
-	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py
+	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py dev/demo-design/tools/rankings.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
@@ -164,6 +164,17 @@ demo-question-paths:
 demo-sample-run:
 	@test -n "$(RESULTS)" && test -n "$(QUESTION)" && test -n "$(FIXTURES_COMMIT)" || { echo "run: make demo-sample-run RESULTS=<file> QUESTION=<id> FIXTURES_COMMIT=<commit>"; exit 1; }
 	@$(PYTHON) dev/demo-design/tools/to_events.py "$(RESULTS)" --question "$(QUESTION)" --fixtures-commit "$(FIXTURES_COMMIT)" --out dev/demo-design/prototypes/sample-run.json
+
+.PHONY: demo-rankings
+# why: the deep dive "Search the policies" explains its step on one recorded question of
+# reference run 1. The script stops unless the results file has this SHA-256, which
+# dev/demo-design/questions.md records for that run. Change the three values together with
+# the page's words, which describe this run.
+demo-rankings: RESULTS ?= evals/results/2026-11-05T170038.886709Z-live.jsonl
+demo-rankings: SHA256 ?= f620cd55d80c13f2188bb4ef785c2734cc6b68a423753765a926f5a82aaae345
+demo-rankings: QUESTION ?= t0_current_refund_over_archived
+demo-rankings:
+	@EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) dev/demo-design/tools/rankings.py "$(RESULTS)" --sha256 "$(SHA256)" --question "$(QUESTION)" --out dev/demo-design/deep-dive/search/rankings.json
 
 .PHONY: demo-serve demo-prototype-measure
 PORT ?= 8000

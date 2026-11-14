@@ -1,5 +1,10 @@
 # Search the policies
 
+> **The webpage replaces this page.** The sample deep dive is now the webpage in the deep-dive
+> folder beside this file, and its words have changed since. This page keeps the words that were
+> checked against the code, and that the reader test passed, on 2026-11-13. Its headings follow
+> the template's five parts as they were then. The brief now gives the template four parts.
+
 ## Why the step exists
 
 DeployDesk answers billing questions for a fictional software company's support team. An answer

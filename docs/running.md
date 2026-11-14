@@ -1100,6 +1100,7 @@ question set, and new questions that have no answer key.
 | [10. List the paths each question took in a saved run](#test-option-10--list-the-paths-each-question-took-in-a-saved-run) | Which questions in one `make eval-live` run were answered with citations, looked up an account, were handed off, declined, made a ticket request, or found a replaced policy | No |
 | [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run can be replayed step by step, as the demo site's prototypes play it | No |
 | [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion; and how large and how smooth each one is | No |
+| [13. Look at the sample deep dive, and rebuild its rankings](#test-option-13--look-at-the-sample-deep-dive-and-rebuild-its-rankings) | How the demo site's sample deep dive looks in a browser, and that the rankings it draws still match the recorded run it explains | No |
 
 ---
 
@@ -2636,3 +2637,143 @@ but an error while measuring does:
   - `Graphics check failed:`: Chrome has no WebGL, draws it in software, or was started with
     `--disable-gpu`.
   - `Prototypes found: none.`: no folder under `prototypes/` holds an `index.html`.
+
+---
+
+## Test option 13 — Look at the sample deep dive, and rebuild its rankings
+
+The demo site will have a deep dive for each step of DeployDesk's loop. A deep dive is a page that
+explains one step in pictures, on one real question. The first one, "Search the policies", is a
+sample that tests the deep dives' template. It is in `dev/demo-design/deep-dive/search/`.
+
+The page explains the search on one question from the reference run: the 3 `make eval-live` runs
+of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a change. It
+uses the first of the 3, called the recorded run below. Its main picture draws every chunk that
+the search found, with the chunk's place in each ranking. The page reads those places from
+`rankings.json`, in the same folder. The recorded run saved only the chunks that the answer model
+read, so `make demo-rankings` runs the search again to find the others.
+
+`make check` runs the page's file checks. For example, they fail when a picture has no text
+alternative, a template part is missing or out of order, or the page names code. They don't open
+the page in a browser. This option has two parts: 13a opens it, and 13b rebuilds
+`rankings.json`.
+
+### 13a. Look at the page
+
+**You need:** Python 3. The command uses only Python's own web server, so you don't need to
+install the project. You don't need an API key, Docker, a database or the search model.
+
+**Step 1.** Serve the design folder, so that a browser can open the page:
+
+```bash
+# Serve dev/demo-design to this computer only, at http://127.0.0.1:8000
+make demo-serve
+```
+
+- **If port 8000 is taken:** the server stops with `Address already in use`. Choose another port,
+  such as `make demo-serve PORT=8001`, and use that number in each address below.
+
+**Step 2.** Open `http://127.0.0.1:8000/deep-dive/search/` in a browser. The page needs the
+server, because it reads `rankings.json`, and a browser won't read it for a page opened from disk.
+Look at the page:
+
+- at a phone's width and at a laptop's width, where nothing should scroll sideways;
+- in light and dark mode, with the button at the top of the page;
+- with the keyboard: Tab reaches the main picture's tiles and its Back and Continue buttons, and
+  the arrow keys move between tiles.
+
+If the page says "The run's data could not load", it couldn't read `rankings.json`. Check that
+you opened it at the server's address.
+
+**Step 3.** In another terminal, check that the server hands out the page and its rankings:
+
+```bash
+# Ask for the page; expect 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/deep-dive/search/
+# Ask for its rankings; expect 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/deep-dive/search/rankings.json
+```
+
+To stop the server, press Ctrl+C in its terminal.
+
+### 13b. Rebuild its rankings
+
+Run this after a change to the search's code, to the policies or to their summary lines. It
+checks that the page still draws what the recorded run did. It writes `rankings.json` only when
+every check passes, so a stop leaves the old file as it was.
+
+The `demo-rankings` target in the `Makefile` names the recorded run's file, its SHA-256 and the
+question. The page's words describe that run, so change those values only together with the page.
+
+**You need:** Python 3.12 or newer, `pip`, and the recorded run's file in `evals/results/`.
+That file exists only on the machine that made the run, because Git doesn't keep
+`evals/results/`. You don't need an API key, Docker or a database. Nothing here calls a language
+model.
+
+**Step 1.** Install the project, if you haven't yet:
+
+```bash
+# Make a Python environment for this project only, and switch to it
+python3 -m venv .venv && source .venv/bin/activate
+# Install DeployDesk and the libraries it uses
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Load the policies into the local search index, with the bge-small search model and
+the summary lines. The run searched an index loaded this way. The first load downloads the model,
+about 65 MB, into a `.fastembed` folder in the project. A load replaces whatever the index held.
+
+```bash
+# Load the policies with the bge-small search model and the summary lines
+EMBEDDINGS=local python3 -m src.ingest
+```
+
+The load prints `Ingested N chunks into chroma.`, with the number of chunks in place of `N`.
+
+**Step 3.** Rebuild the rankings:
+
+```bash
+# Run the page's question's search again, check it against the recorded run, and save every chunk's places
+make demo-rankings
+```
+
+- **Success:** the command prints four counts and the file it wrote, with the counts in place of
+  `N`. The second count is the number of chunks the run handed to the answer model. The command
+  checked each of them against the run: its id, its place, its score and its text.
+
+  ```text
+  Chunks found: N.
+  Chunks matching the run's recorded order: N.
+  Replaced chunks moved down: N.
+  Chunks the answer cites: N.
+  Written: dev/demo-design/deep-dive/search/rankings.json.
+  ```
+
+- **If it stops:** one line says why, and Make's own failure line comes after it.
+  - `SHA-256 differs`, with both hashes: the file in `evals/results/` isn't the recorded run's, or
+    it has changed since the run.
+  - `[Errno 2] No such file or directory`: this machine doesn't have the recorded run's file.
+  - `the index has no load record; load the policies first.`: do step 2.
+  - `the index was loaded with ..., not the bge-small search model.`: the index was last loaded
+    with another search model, such as the hash search model that `.env.example` sets. Do step 2.
+  - `the index was loaded without the summary lines.`: do step 2.
+  - `Could not load model BAAI/bge-small-en-v1.5 from any source.`, after lines marked `ERROR`:
+    the search model isn't in `.fastembed`, or in the folder that `EMBEDDING_MODEL_CACHE` names.
+    Do step 2, which downloads it.
+  - `Place N: ... differs`, or `Chunks found: N. Chunks the run recorded: N.`: this index doesn't
+    give the chunks the run handed over. A policy or a summary line has changed since the run, or
+    the search's code ranks chunks in another way. Compare them with the run's commit, which the
+    `Commit` row of the run's report names.
+  - `The search and this script found different chunks.`, or `its two places don't give the score
+    the search returned`: the search's code now finds or ranks chunks in a way that
+    `dev/demo-design/tools/rankings.py` doesn't follow. That script must change to match.
+
+**Step 4.** Check that the rebuilt file is the same as the committed one:
+
+```bash
+# Compare the rebuilt rankings with the committed file; expect no output
+git diff --exit-code --stat -- dev/demo-design/deep-dive/search/rankings.json
+```
+
+If it lists the file, the chunks after those the run handed over now have other places. The page's
+words about those places may no longer hold. Check them against the new file before you commit it.
