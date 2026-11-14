@@ -195,7 +195,8 @@ def test_compare_with_run_accepts_the_recorded_chunks(index, tmp_path):
 ])
 def test_compare_with_run_names_the_first_difference(index, tmp_path, hits, message):
     """A swapped order, another base rank, another score, or a missing chunk stops the
-    script. The message names the place and both values."""
+    script. For a changed value, the message names the place and both values. For a missing
+    chunk, it gives both counts."""
     ranked = rankings.rank_candidates(QUERY, 2, tmp_path)
     with pytest.raises(ValueError) as stopped:
         rankings.compare_with_run(ranked, _row(hits).trace.retrieval_steps[0].hits)
@@ -291,8 +292,9 @@ def test_check_index_returns_the_load_record(tmp_path, monkeypatch):
     ("no summaries", "the index was loaded without the summary lines"),
 ])
 def test_check_index_stops_on_each_wrong_set_up(tmp_path, monkeypatch, fault, message):
-    """Each set-up the recorded run didn't use stops the script: the hash search model for
-    the question or for the index, no load record, and an index without summary lines."""
+    """Each set-up the recorded run didn't use stops the script. One is the hash search model,
+    for the question or for the index. The others are no load record, and an index without
+    summary lines."""
     if fault != "no record":
         _load_record(tmp_path, monkeypatch, mode="hash" if fault == "hash index" else "local",
                      summaries=fault != "no summaries")
@@ -422,7 +424,7 @@ def test_make_target_passes_the_kept_run_and_uses_the_local_search_model(tmp_pat
 
 
 def test_kept_rankings_hold_whole_rankings():
-    """In the kept file, the places after the move count from 1 with none missing, the merged
+    """In the kept file, the places after the move count from 1, with none missing. The merged
     places are the same numbers in another order, and every chunk has its shown words. One
     chunk is the expected one, and it alone has its paragraphs."""
     report = json.loads(KEPT.read_text())

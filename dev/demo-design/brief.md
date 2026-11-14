@@ -196,8 +196,8 @@ Every deep dive follows these parts, in this order. Each page words the headings
 1. why the step exists;
 2. what the step works from, made ready before any question arrives, such as the policies the
    search reads. A step with nothing made ready leaves this part out;
-3. how the step works, on one worked example from the site's own questions: each part of the
-   step is explained, then shown on the example straight away;
+3. how the step works, on one worked example from the site's own questions: each part is
+   explained, then shown on the example straight away;
 4. what can go wrong, and what DeployDesk does then.
 
 On 2026-11-13 the person cut the template from five parts to three, after looking at the sample

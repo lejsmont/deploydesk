@@ -1,7 +1,7 @@
 """Rerun one recorded question's search on the local index, and save every chunk's places.
 
-The deep dive "Search the policies" shows one real search: the chunks it found, the two ways
-it ranked them, the merged list, and the chunks it moved down. A scored eval row is the line
+The deep dive "Search the policies" shows one real search. It shows the chunks found, the two
+ways they were ranked, the merged list, and the chunks moved down. A scored eval row is the line
 that `make eval-live` saves for each question. It keeps only the chunks the search handed
 over, so this script runs the same search again and saves each chunk's place at every stage.
 
@@ -11,8 +11,8 @@ search model. It reads three things:
 - the local index in `.chroma`, loaded with the bge-small search model and the summary lines;
 - the search's own code in `deploydesk.retrieve`.
 
-It stops, rather than save a ranking the run didn't make, unless the first chunks it finds
-match the run's recorded ones exactly: chunk ids, order, base ranks, scores and text.
+The first chunks it finds must match the run's recorded ones exactly: chunk ids, order, base
+ranks, scores and text. Otherwise it stops, rather than save a ranking the run didn't make.
 
 For the chunk that the question's answer key names, it also saves the chunk's paragraphs. The
 page shows that one chunk in full, so it types no policy text in.
@@ -140,7 +140,7 @@ def check_index(chroma_dir: Path) -> IndexLoadRecord:
 def rank_candidates(query: str, window: int, chroma_dir: Path) -> list[dict[str, Any]]:
     """Return every chunk the search found for `query`, with its place at each stage.
 
-    `window` is how many chunks the search hands over; it finds `candidate_count(window)`.
+    `window` is the most chunks the search hands over; it asks for `candidate_count(window)`.
     The chunks come in the order the search gives them, after replaced policies moved down.
     Each one holds:
     - `ids`: the code names the search returns, which the page never prints. They are the

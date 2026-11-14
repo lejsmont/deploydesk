@@ -2646,9 +2646,9 @@ The demo site will have a deep dive for each step of DeployDesk's loop. A deep d
 explains one step in pictures, on one real question. The first one, "Search the policies", is a
 sample that tests the deep dives' template. It is in `dev/demo-design/deep-dive/search/`.
 
-The page explains the search on one question from the reference run: the 3 `make eval-live` runs
-of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a change. It
-uses the first of the 3, called the recorded run below. Its main picture draws every chunk that
+The page explains the search on one question from the reference run. The reference run is the 3
+`make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before
+and after a change. The page uses the first of the 3, called the recorded run below. Its main picture draws every chunk that
 the search found, with the chunk's place in each ranking. The page reads those places from
 `rankings.json`, in the same folder. The recorded run saved only the chunks that the answer model
 read, so `make demo-rankings` runs the search again to find the others.
@@ -2699,11 +2699,13 @@ To stop the server, press Ctrl+C in its terminal.
 ### 13b. Rebuild its rankings
 
 Run this after a change to the search's code, to the policies or to their summary lines. It
-checks that the page still draws what the recorded run did. It writes `rankings.json` only when
-every check passes, so a stop leaves the old file as it was.
+checks that the page still draws what the recorded run did. It writes `rankings.json` only after
+every check passes. If a check fails, the old file stays as it was. A write that fails may leave
+it incomplete.
 
 The `demo-rankings` target in the `Makefile` names the recorded run's file, its SHA-256 and the
-question. The page's words describe that run, so change those values only together with the page.
+question. A SHA-256 is a value worked out from a file's exact bytes, so any change to the file
+changes it. The page's words describe that run, so change those values only together with the page.
 
 **You need:** Python 3.12 or newer, `pip`, and the recorded run's file in `evals/results/`.
 That file exists only on the machine that made the run, because Git doesn't keep
@@ -2722,10 +2724,11 @@ python3 -m pip install -e ".[dev]"
 **Step 2.** Load the policies into the local search index, with the bge-small search model and
 the summary lines. The run searched an index loaded this way. The first load downloads the model,
 about 65 MB, into a `.fastembed` folder in the project. A load replaces whatever the index held.
+`VECTOR_STORE=chroma` sends the load to the local index, even when `.env` chooses PostgreSQL.
 
 ```bash
-# Load the policies with the bge-small search model and the summary lines
-EMBEDDINGS=local python3 -m src.ingest
+# Load the policies into the local index, with the bge-small search model and the summary lines
+EMBEDDINGS=local VECTOR_STORE=chroma python3 -m src.ingest
 ```
 
 The load prints `Ingested N chunks into chroma.`, with the number of chunks in place of `N`.
@@ -2775,5 +2778,6 @@ make demo-rankings
 git diff --exit-code --stat -- dev/demo-design/deep-dive/search/rankings.json
 ```
 
-If it lists the file, the chunks after those the run handed over now have other places. The page's
-words about those places may no longer hold. Check them against the new file before you commit it.
+If it lists the file, something saved in it has changed: a place, a summary line, or other words
+the page shows. Look at the change with `git diff`, and check the page's words against it before
+you commit the file.

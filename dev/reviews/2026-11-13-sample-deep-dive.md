@@ -118,8 +118,8 @@ and Picture 3 now shows only the 9 chunks the run supports. Every other row held
 ## The webpage
 
 The webpage `dev/demo-design/deep-dive/search/index.html` shows the page in pictures. Its
-captions come from the page above, and the rows below hold the statements it adds. Codex hasn't
-checked these rows yet.
+captions come from the page above, and the rows below hold the statements it adds. Codex
+checked these rows on 2026-11-14, and each one holds.
 
 The webpage's pictures differ from Pictures 1 to 3 above:
 - Pictures 2 and 3 draw the run's real places, not made-up chunks or only the top 9.
@@ -146,5 +146,6 @@ The webpage's pictures differ from Pictures 1 to 3 above:
 | After the move, the current refund policy's 3 chunks are in places 2, 3 and 5. | `rankings.json`: `refunds-policy.md` chunks 0, 2 and 1 have places 2, 3 and 5 after the move. |
 
 On 2026-11-14 the person removed "The search finds no chunks at all" from the webpage. Its row in
-"What can go wrong" still holds for the code. But the code there wastes up to 3 paid drafts, and
-the guide's "Carried to later rings" lists the fix. The page gets the case back once the fix lands.
+"What can go wrong" still holds for the code. But with ordinary replies, the code there throws
+away up to 3 paid drafts before it declines, each perhaps with a repair call. The guide's
+"Carried to later rings" lists the fix. The page gets the case back once the fix lands.

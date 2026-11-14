@@ -56,7 +56,7 @@ SHARED_TOKENS = DESIGN / "tokens.css"
 LAYOUT_PATTERNS = DESIGN / "wireframes/wireframes.css"
 # The most characters one view's name and words may have, together, in the bar under the board.
 # why: measured in a browser at 320 × 640 pixels. Five lines of words make the bar 153 pixels
-# tall, under a quarter of that screen, and a sixth line makes it 170, which is over. 170
+# tall, under a quarter of that screen. A sixth line makes it 170, which is over. 170
 # characters stayed within five lines, even with long words and the longest view name; 175 did
 # not. Measure again when the bar's type, padding or buttons change.
 VIEW_WORDS_LIMIT = 170
@@ -562,7 +562,8 @@ def test_every_page_links_the_chosen_look_and_the_layout_patterns() -> None:
 
 
 def test_every_picture_has_a_text_alternative() -> None:
-    """Every svg, img and role=img element has a label, and every figure has a caption."""
+    """Every svg has role=img and a label, unless it is marked aria-hidden. Every img has alt
+    text, every role=img element has a label, and every figure has a caption."""
     problems = [f"{page}: {problem}" for page in _pages()
                 for problem in _read(page.read_text()).problems]
     assert not problems, "Pictures without a text alternative:\n" + "\n".join(problems)
@@ -584,7 +585,8 @@ def test_step_letters_run_in_order_and_match_everywhere() -> None:
 
 
 def test_no_step_block_is_hidden_in_the_markup() -> None:
-    """Every step block shows without a press: none is hidden, itself or through an element around it."""
+    """No step block is hidden by a `hidden` attribute or an inline style, on itself or on an
+    element around it. A stylesheet or a script could still hide one: this reads the markup only."""
     problems = [f"{page}: {problem}" for page in _pages()
                 for problem in _hidden_step_problems(page.read_text())]
     assert not problems, "Hidden step blocks:\n" + "\n".join(problems)
@@ -711,8 +713,8 @@ def test_part_check_names_each_planted_part(html: str, problems: list[str]) -> N
      ["line 3: a picture in Step C needs a tag"]),
 ])
 def test_step_tag_check_names_each_planted_tag(html: str, problems: list[str]) -> None:
-    """A tag without its step's letter, with another step's, with a bare letter, or a picture
-    with no tag at all, is reported with its line."""
+    """A tag without its step's letter, with another step's, or with a bare letter is reported
+    with its line. So is a picture with no tag at all."""
     assert _step_tag_problems(html) == problems
 
 
@@ -778,8 +780,8 @@ def test_step_letter_check_accepts_letters_in_order() -> None:
       'line 8: "Step D" is named, and no step block has that letter']),
 ])
 def test_step_letter_check_names_each_planted_letter(page: str, problems: list[str]) -> None:
-    """A skipped, repeated or late first letter, a route or a board that disagrees with the
-    step blocks, and an old letter left anywhere are each reported."""
+    """A skipped, repeated or late first letter is reported. So is a route or a board that
+    disagrees with the step blocks, and an old letter left anywhere."""
     assert _step_letter_problems(page) == problems
 
 
@@ -861,6 +863,6 @@ def test_page_colour_check_accepts_colours_that_pass_and_a_stylesheet_with_none(
      ["page.css: --on-old: no pair or apart line checks this colour"]),
 ])
 def test_page_colour_check_names_each_planted_colour(dark: str, lines: str, problems: list[str]) -> None:
-    """A colour too close to another, text too faint on its fill, or a colour with no check
-    is reported with its mode and its measure."""
+    """A colour too close to another, or text too faint on its fill, is reported with its mode
+    and its measure. A colour with no check is reported by its name."""
     assert _page_colour_problems("page.css", _planted_colours(dark, lines)) == problems
