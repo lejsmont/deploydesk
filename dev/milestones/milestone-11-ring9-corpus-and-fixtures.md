@@ -341,13 +341,15 @@ suggested value below.
 ### The prompt loop
 
 - [ ] **T1 — One pass of the prompt loop, on today's corpus**
-  - Tool: you run every step from `docs/prompt-loop.md` · Claude Code writes the report, and fixes
-    the guide or the code where a step fails; Codex reviews.
+  - Tool: you run every step from `docs/prompt-loop.md` · Claude Code writes the report and fixes
+    the guide where a step fails · Codex fixes the code where a step fails, and reviews.
   - Why: decisions 1 to 3. The demo site's deep dive into the prompt loop needs a prompt edit that
     the person kept. With none kept, it explains how the loop works and claims no improvement.
   - Locked:
     - The pass starts from a clean, committed tree after T0, checked as in T0. It follows the
       guide's steps in order, with `make loop-next` between them.
+    - The answers come from `make loop-answer`: 3 for each of the 18 questions, way a in
+      `docs/prompt-loop.md`. The person chose it on 2026-11-15.
     - Each paid step prints its estimate, and calls a model only with `CONFIRM=1`.
     - A step that doesn't work as the guide says is fixed in the guide or the code. Then the step
       runs again.
