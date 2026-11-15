@@ -28,12 +28,12 @@ docs/discovery-brief.md	215	$0.0086	Source: evals/reports/2026-09-20-t12-reviewe
 docs/discovery-brief.md	215	$0.063	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	216	3.3 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
 docs/discovery-brief.md	216	16.0 s	Source: evals/reports/2026-09-20-t12-reviewer-comparison.md
-docs/reference.md	354	40 days	Decision: synthetic renewal question used to show the answer path
-docs/reference.md	659	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/reference.md	368	40 days	Decision: synthetic renewal question used to show the answer path
+docs/reference.md	681	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 docs/running.md	101	40 days	Decision: synthetic renewal question used to show the answer path
 docs/running.md	776	120s	Decision: documented Cloud Run request timeout in the prepared deploy command
 docs/running.md	791	120s	Decision: explanation of the prepared deploy command's request timeout
-docs/running.md	1182	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
+docs/running.md	1188	99%	Decision: loop gate floor after 13 of 1,514 statements remained unrun in the 2026-09-30 loop review
 docs/threat-model.md	446	3 of 25	Source: evals/reports/2026-08-07-judge.md
 docs/threat-model.md	446	12%	Source: evals/reports/2026-08-07-judge.md
 docs/threat-model.md	460	60 seconds	Source: src/deploydesk/config.py
@@ -75,3 +75,5 @@ docs/adr/0045-hold-out-only-questions-the-judge-passes.md	32	1 of 3	Decision: re
 docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	51	0 of 4	Decision: worked example of a review with 4 failures, in ADR-0047
 docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	59	1 of 4	Decision: worked example of a review with 4 failures, in ADR-0047
 docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	75	2 of 4	Decision: worked example of a review with 4 failures, in ADR-0047
+docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md	77	10 ms	Decision: Cloudflare Workers free-plan limit, CPU time per HTTP request, from Cloudflare's Workers limits page, read 2026-11-14
+docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md	208	10 ms	Decision: Cloudflare Workers free-plan limit, CPU time per HTTP request, from Cloudflare's Workers limits page, read 2026-11-14

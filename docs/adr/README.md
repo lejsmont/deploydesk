@@ -266,6 +266,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0049](0049-measure-on-the-frozen-53-against-a-reference-run.md) | `Measure DeployDesk on the frozen 53 eval questions, against a reference run` | Score every run against `golden_53.jsonl`, which never changes, and compare later results with a reference run of 3 `make eval-live` runs on it. |  |
 | [ADR-0050](0050-draw-held-out-questions-from-each-pass.md) | `Draw the held-out questions from each pass's answers, after page 1` | Draw the 6 held-out questions from each pass's answers after page 1, from the questions whose every answer the judge model passed. |  |
 | [ADR-0051](0051-the-person-decides-on-page-3-against-the-verdict.md) | `The person decides on page 3, even against the retest's verdict` | Let the person accept against a failed or absent verdict, after a warning and with a reason, but not after a failed `make check`. Page 3 also sums up the retest. |  |
+| [ADR-0052](0052-demo-site-static-pages-on-cloudflare-workers.md) | `The demo site is plain static files on a Cloudflare Worker, and live mode calls Cloud Run` | Serve the demo site as plain HTML, CSS and JavaScript from a Cloudflare Worker, behind Cloudflare Access until it goes public. Live mode's page calls Cloud Run directly. |  |
 
 ADR-0029 has no Status or Date line. A `LEARNINGS.md` entry dated 2026-09-06 records the same
 decision and links to it.

@@ -2003,5 +2003,7 @@ design.
 - **Scoring the frozen 53 eval questions:**
   [one fixed question set, against a reference run](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md),
   which replaced [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
+- **The demo site, before it is built:**
+  [plain static files on a Cloudflare Worker, and live mode on Cloud Run](adr/0052-demo-site-static-pages-on-cloudflare-workers.md).
 - **Risks and limits:** [threat model](threat-model.md) and
   [what to improve next](../README.md#what-id-improve-next).

@@ -451,16 +451,20 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 
 - [ ] **T11 — ADR-0052: what the demo site is built with, and where it runs**
   - Tool: Claude Code writes; Codex reviews the wording.
-  - Why: a skeptical engineer will ask three things. Why static files on Cloudflare, and not on the hosting the person already pays for? Why does the live part run somewhere else? Why these front-end tools?
+  - Why: a skeptical engineer will ask three things. Why static files on Cloudflare Workers? Why does the live part run somewhere else? Why these front-end tools?
   - Locked:
     - Follows `dev/skills/write-adr.md`: before-and-after diagrams, then one worked example with its sequence diagram.
     - Records:
       - the front-end tools chosen from T7's prototypes, and what the others would have cost;
-      - the static pages on Cloudflare Workers, and why not Zenbox or Cloudflare Pages;
+      - the static pages on Cloudflare Workers, and why not Cloudflare Pages;
       - live mode's gateway and DeployDesk on Cloud Run, called directly from the page;
       - what would make us change this, such as another outage across Cloudflare like the one on 18 November 2025.
     - Worked example: the person publishes a page to the preview with `make demo-upload`, and a visitor's browser loads it over HTTPS after the Access login. Test: T10's upload test.
     - Linked from `docs/adr/README.md`.
+    - **Agreed on 2026-11-14:**
+      - The ADR leaves out the person's own Zenbox hosting. The person ruled it not relevant to the record.
+      - The site stays on Workers. Before it goes public, its domain is bought from Cloudflare's registrar, or its DNS moves to Cloudflare, because a Worker can use only a domain whose DNS Cloudflare manages.
+      - The site's pages are plain HTML, CSS and JavaScript, with no framework and no build step, as the prototypes are.
     - ARCHITECTURE doesn't change in this ring. It describes the site after the site has run (`LEARNINGS.md`, 2026-11-07).
   - Done when (each asserted):
     - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
