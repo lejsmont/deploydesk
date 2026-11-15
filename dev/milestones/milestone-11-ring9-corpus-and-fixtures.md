@@ -231,6 +231,11 @@ rather than assumed.
 11. **The topic list stays at version 1.** `evals/datasets/categories_v1.json` maps each topic to
     its documents, and a change needs a new version. New documents get topics when Ring 12 writes
     version 2.
+    - Today, `test_real_category_list_covers_corpus_once_and_rule_proposes_36_tags` needs every
+      document in `data/corpus/` in version 1. So the first new document would fail it.
+    - In T4, the test changes to check version 1 against the 12 documents it was written for. T4
+      commits those 12 documents' names and SHA-256 hashes. The person agreed on 2026-11-15.
+    - No frozen 53 eval question names a new document, so no question's category changes.
 
 12. **The new text is written in batches, and the person reads each batch.**
     - Claude Code writes the documents and records to the approved plan.
@@ -250,6 +255,9 @@ rather than assumed.
     ADR-0049 in part, where that record says which run a report compares with. If the kickoff
     drops the eval report's part of decision 4, ADR-0053 builds on ADR-0049 and supersedes
     nothing.
+
+**Agreed at kickoff, 2026-11-15:** the person accepted the fourteen decisions above and every
+suggested value below.
 
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
 - **New documents:** how many, and on which topics. Suggested: 48, for 60 in all. Every one stays
@@ -441,6 +449,8 @@ rather than assumed.
   - Locked:
     - A committed list holds the SHA-256 of each existing document, each existing record and each
       of the 32 summary lines. It names the commit it was taken from. A test checks each one.
+    - The topic-list test compares the document names in version 1 of the topic list with the
+      document names in that SHA-256 list, not with the files in `data/corpus/` (decision 11).
     - A document with a replacement link says that it is superseded and must not be applied. The
       document it names says which one it supersedes. The test accepts the wording that the two
       refund documents use today.
@@ -457,7 +467,9 @@ rather than assumed.
       - one field changed in an existing record;
       - an archived document without its sentence;
       - a repeated id outside `tool-failures/ambiguous/`;
-      - a record whose `as_of` is 2026-08-01
+      - a record whose `as_of` is 2026-08-01;
+      - a pinned document left out of version 1 of the topic list. The test still passes with a
+        new document in `data/corpus/` that version 1 doesn't name
     - [ ] committed
 
 ### The new text
@@ -510,8 +522,18 @@ rather than assumed.
       agreed at kickoff. The batch, its summary lines and the updated corpus SHA-256 go into one
       commit.
     - A test that reads the real corpus and fails after a batch is read before anything changes.
-      It may pin a rank or a text that the new documents moved. The usual fix is the new text. A
-      change to the test needs your approval, and its reason goes in the commit message.
+      `dev/corpus-growth/inventory.md` § 2 sorts these tests by kind. One test can check both
+      kinds, so each failing assert is read on its own. The person agreed on 2026-11-15 how each
+      kind is handled:
+      - **A result of the hash search model (§ 2b).** The tests search with this model, which
+        matches words, not meanings. A new document can change its scores, ranks, chunks found,
+        citations or answer text. You approve the new expected value once the failure shows which
+        questions moved, and the commit message lists them. The new text isn't reworded to keep
+        an old value.
+      - **A requirement (§ 2c):** the two stores return the same chunks, and a log line fits. A
+        failure is a real problem. The assert stays as it is, and the cause is fixed.
+      - **Any other assert.** The usual fix is the new text. A change to the test needs your
+        approval, and its reason goes in the commit message.
     - `data/data-sources.md` describes the new documents, as it describes the existing ones.
       `data/discovery-brief.md` gains any new topic.
     - Once, on purpose: a word from the list in `tests/retrievable_text.py`, planted in a new
