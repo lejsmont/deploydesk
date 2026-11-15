@@ -22,7 +22,7 @@ A list of banned words did not fix this; an unreadable ADR passed it. What worke
 
 Unless the task names someone else, the reader is **an engineer, junior or senior, who has never opened this repo**. Readers who don't write code read `docs/discovery-brief.md` instead.
 
-- **They know**, in general terms: Python, Docker, web services, Google Cloud Run, CI, ADRs, and what an LLM is.
+- **They know**, in general terms: Python, Docker, web services, DNS, HTTPS, Google Cloud Run, CI, ADRs, and what an LLM is.
 - **They may not know** a specialist term such as embeddings, retrieval ranking, eval metrics, C4 or MCP. Explain each one in the sentence that first uses it.
 - **They do not know** anything this repo named or numbered itself. Examples: "the 53", the five code checks, the handoff check, the proposer model, the judge model, ring numbers, ADR numbers and file names. Say what changed instead of naming a ring or task number.
 - **They may not follow a complex mechanism in one pass.** Build it up one step at a time: one part per sentence or list item.

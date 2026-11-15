@@ -1097,9 +1097,9 @@ question set, and new questions that have no answer key.
 | [7. Count failures per question category](#test-option-7--count-failures-per-question-category) | Which kinds of question fail, from saved runs and your recorded judgments | No |
 | [8. Check that a newcomer can follow a document](#test-option-8--check-that-a-newcomer-can-follow-a-document) | Whether a piece of text explains itself to a reader who has never seen the repository | **Yes** |
 | [9. Check that the demo site's wireframes fit three screen widths](#test-option-9--check-that-the-demo-sites-wireframes-fit-three-screen-widths) | That no wireframe of the demo site scrolls sideways on a phone, a tablet or a laptop | No |
-| [10. List the paths each question took in a saved run](#test-option-10--list-the-paths-each-question-took-in-a-saved-run) | Which questions in one `make eval-live` run were answered with citations, looked up an account, were handed off, declined, made a ticket request, or found a replaced policy | No |
-| [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run can be replayed step by step, as the demo site's prototypes play it | No |
-| [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion; and how large and how smooth each one is | No |
+| [10. List the paths each question took in a saved run](#test-option-10--list-the-paths-each-question-took-in-a-saved-run) | Which of seven paths each question took in one `make eval-live` run, such as a handoff or a ticket request | No |
+| [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run turns into step events, which the demo site's prototypes play step by step | No |
+| [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion. And how large and how smooth each one is | No |
 | [13. Look at the sample deep dive, and rebuild its rankings](#test-option-13--look-at-the-sample-deep-dive-and-rebuild-its-rankings) | How the demo site's sample deep dive looks in a browser, and that the rankings it draws still match the recorded run it explains | No |
 | [14. Put the check folder on the demo site's preview, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-sites-preview-and-check-its-hosting) | That the preview sits behind its login, sends HTTPS only, and sends each kind of file with the agreed caching, type and "don't index" headers | No, on Cloudflare's free plans |
 
@@ -1515,8 +1515,8 @@ What each question costs:
   stops a blank question, a request to change an account, and some hostile questions.
 - Every other question makes from 1 to 6 calls to the answer model. It makes one draft at first.
   If code rejects a draft, DeployDesk searches again and drafts again, up to 3 drafts. Each draft
-  can have one repair call: when code can't read the model's reply, the reply was cut off, or it
-  cites a chunk that DeployDesk didn't find.
+  can have one repair call. It follows a reply that code can't read, that was cut off, or that
+  cites a chunk DeployDesk didn't find.
 - Account look-ups are code, not model calls, so they cost nothing.
 - If `REVIEWER_MODEL` is set, answer review adds up to two calls to the answer-review model. It is
   off by default.
@@ -2358,9 +2358,9 @@ python3 -m venv .venv && source .venv/bin/activate
 python3 -m pip install -e ".[dev]"
 ```
 
-**Step 2.** Run it on the run's file. The demo site uses the reference run: the 3 `make eval-live`
-runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a
-change. It uses the first of the 3. The reference run's record,
+**Step 2.** Run it on the run's file. The demo site uses the reference run. That is the 3
+`make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before
+and after a change. It uses the first of the 3. The reference run's record,
 `evals/reports/<date>-reference-run.md`, links each run's report. A run saves its rows in
 `evals/results/`, under its report's name, with `.jsonl` in place of `.md`.
 
@@ -2392,7 +2392,8 @@ make demo-question-paths RESULTS=evals/results/<run>-live.jsonl
   - `not a valid scored eval row`: the line isn't a row that `make eval-live` writes.
   - `blank question` or `hit has no base_rank`: the row lacks the question's text, or a chunk's rank
     before the move. Older runs may lack them; use a newer run.
-  - `escalated row has no escalation_reason`: the row says it was handed off, but not why.
+  - `escalated row has no escalation_reason`: the row says DeployDesk handed the question off,
+    but not why.
   - `duplicate case_id`: the file holds the same question twice.
   - `run field ... differs between rows`: the file mixes runs with different question sets, answer
     models or prompt versions.
@@ -2421,7 +2422,7 @@ Three sources decide what it writes:
 
 The file's `notes` list the values that don't come straight from the row:
 
-- The events are spaced evenly, 250 milliseconds apart, because a row saves no step times.
+- The command spaces the events evenly, 250 milliseconds apart, because a row saves no step times.
 - The look-up record is the one read again from the run's commit.
 - With answer review off, the review step shows as skipped.
 - A field that a row doesn't have, such as the ticket request's id, comes out null.
@@ -2434,8 +2435,8 @@ The command rebuilds only these routes, each with at most one search and one dra
 
 It stops on every other route, rather than guess it. Examples are a repair call, a rejected draft,
 answer review, a second search and a failed look-up. A repair call asks the answer model to try
-again. It follows a reply that couldn't be read, was cut off, or cited a chunk that search didn't
-find. For some of these routes, the row can't give the events at all.
+again. It follows a reply that code couldn't read, that was cut off, or that cited a chunk the
+search didn't find. For some of these routes, the row can't give the events at all.
 It saves only the final answer, so an earlier draft is lost.
 
 **You need:** Python 3.12 or newer, `pip`, and the file of one complete `make eval-live` run, in
@@ -2469,7 +2470,7 @@ make demo-sample-run RESULTS=evals/results/<run>-live.jsonl QUESTION=<id> FIXTUR
 ```
 
 - **Success:** the command prints the number of events, the arrows the run took, and the file it
-  wrote. Each arrow is named by its id in `storyboard.toml`, in run order:
+  wrote. It names each arrow by its id in `storyboard.toml`, in run order:
 
   ```text
   Events written: N.
@@ -2799,8 +2800,8 @@ with each file. None of the folder is part of the site.
 
 `make demo-hosting-check` checks three things:
 
-- that plain HTTP is sent to HTTPS;
-- that a request without a login is sent to the Access login page;
+- that Cloudflare redirects plain HTTP to HTTPS;
+- that Access sends a request without a login to its login page;
 - that each file comes back with status 200 when the check sends an Access service token. That
   token is a key that lets a script past the login. Each file must also have the `Cache-Control` and
   `X-Robots-Tag` headers that `_headers` sets, and the right type for its extension. The check
@@ -2883,7 +2884,7 @@ grep -o -E '^(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|DEMO_PREVIEW_URL|CF_ACC
 You should see all five names.
 
 **Step 5.** Put every Worker in the account behind Access, before the first upload. The Worker
-doesn't exist until then, so its own Access tab can't be used yet. The account-wide setting covers
+doesn't exist until then, so you can't use its own Access tab yet. The account-wide setting covers
 new Workers too, so the check folder is never open without a login.
 
 1. On the **Workers & Pages** page, turn on the switch in the **Cloudflare Access** box.
@@ -2956,9 +2957,9 @@ make demo-hosting-check DIR=dev/demo-design/hosting-check
   value the check doesn't print. A `.woff2` font arrives uncompressed: Cloudflare doesn't compress
   that type, whose files are compressed already.
 - **A failed check** shows `FAILED` on its line. The command runs every check, then fails:
-  - `Redirect to https://<preview>/: FAILED.`: the plain HTTP request wasn't redirected to the
+  - `Redirect to https://<preview>/: FAILED.`: the plain HTTP request got no redirect to the
     same address over HTTPS.
-  - `Redirect to <access login>: FAILED.`: the request without a login wasn't redirected to the
+  - `Redirect to <access login>: FAILED.`: the request without a login got no redirect to the
     Access login page. Check step 5.
   - `Status 200: FAILED.`: the file didn't come back with status 200. Check that the upload passed,
     and step 4: the check's rule uses **Service Auth**, it is on the application, and `.env` holds

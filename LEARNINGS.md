@@ -3369,3 +3369,169 @@ than half the row.
 
 Lesson: a page can fit every width while its spacing and fonts are wrong. Measure them in the
 browser, as well as checking that the page fits.
+
+## 2026-11-15 — What the research and the prototypes decided
+
+The demo site's design started from 12 reference sites, scored on one rubric. These patterns
+scored highest:
+
+- the reader sets the pace, and can see where they are;
+- text and picture side by side, joined by colour;
+- opening a box to show what's inside;
+- real data moving through;
+- motion that stops when asked;
+- pages that fit a phone's width.
+
+The product sites fit worst. Their motion sets a mood instead of explaining a step.
+
+The person then made three choices by looking at the candidates side by side:
+
+- **The visual direction:** Drawn and warm, from three. It stands out, and its moving arrow shows
+  at once where the question is.
+- **The loop:** flat, in SVG, from three throwaway prototypes. The other two drew it as tilted
+  paper blocks and as a 3D scene in WebGL. All three passed every check and reached the
+  frame-rate bar. The flat one read the most easily. With Brotli it downloads 95.0 kB, against
+  236.3 kB for WebGL.
+- **The look:** the transit map, from four variations of the flat loop. Its bold lines make the
+  question's path the easiest to follow.
+
+The person also found that the paper's dots hid the arrows the question hadn't taken yet. So the
+loop sits on plain paper.
+
+[ADR-0052](docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md) records the front-end
+tools and where the site runs. The pages are plain HTML, CSS and JavaScript, with no build step.
+They run on a Cloudflare Worker, behind Cloudflare Access until the site goes public. Live mode's
+page calls Cloud Run.
+
+Lesson: the measurements ruled out none of the three prototypes, and looking at them decided. Build
+throwaway versions to look at side by side, not only to measure.
+
+## 2026-11-15 — What the step-event draft found missing
+
+The demo site's animation plays a list of events: a step started, a step finished, an arrow
+taken. The step-event draft, `dev/demo-design/step-events.md`, maps each value an event shows to
+the saved answer's field that holds it. Ten values have no field. Ring 10 adds each one parity
+first: it records the value, and every answer stays the same.
+
+The task expected three gaps, and all three are real:
+
+- no step has a start or finish time;
+- no step has a cost of its own;
+- when the check sends the loop round again, nothing says which check failed.
+
+The inventory's table of what each step records gave seven more:
+
+- the order in which the events happened;
+- each chunk's place in each of the two rankings, before the merge;
+- the drafts that the check rejected, or that answer review sent back;
+- the reason for each repair call;
+- whether answer review was on;
+- the account record that each look-up returned;
+- what a ticket request asks for.
+
+Reference run 1 holds scored eval rows, which also lack the look-up records and the ticket request
+ids. The sample run for the prototypes worked round the two gaps it met. It read the look-up record
+again from the run's commit, and it spaced the events 250 milliseconds apart.
+
+Lesson: before drawing an animation, map every value it shows to a saved field. A recording can
+show only what the run saved, and here 10 values had no field.
+
+## 2026-11-15 — What the reader test showed about the deep-dive template
+
+This ring tried the deep-dive template on one page, "Search the policies", before Ring 10 writes
+ten more. Three checks ran on the page, and each found something the others couldn't.
+
+- **The statement check** listed every statement beside the code that shows it. Codex found 6
+  that went further than the code. For example, the page said "always 8 chunks", but the search
+  hands over up to 8. One more got past both Codex and Claude Code. "The 32 chunks closest in
+  meaning" holds in the code, but the policies have only 32 chunks. Fable 5.2 found it while
+  building the webpage.
+- **The reader test** gave `claude-haiku-5-5` only the page and 5 questions. It answered all 5
+  correctly, on its first run. It read 4 sentences twice, and Ring 10 rewords them.
+- **The person** found what neither check could see. The page was text only, but requirement 5
+  asks each deep dive to explain its idea visually. So the sample became a webpage, mostly
+  pictures, with the checked text as its captions.
+
+The template now has four parts. Its test finds each part by its role, not by its heading, so a
+person can reword the headings.
+
+Lesson: a reader test shows whether a page is clear, not whether it is true or complete. Before
+it, check each statement against the code and today's data, and check the page against its
+requirements.
+
+## 2026-11-15 — Process retro for this ring
+
+Context: the close sorted this ring's misses by who missed them, as step 5 of `AGENTS.md`'s loop
+asks. Each recurring class below names its prevention.
+
+Implementer misses, which review or a gate caught before a commit:
+
+- **Claims that went further than what was checked,** in five tasks. Examples are the research's
+  claims about the sites, and "no run with answer review on exists". Others are 6 statements on
+  the sample deep dive, and ADR-0052's lines on Workers' limits, compression and the outage.
+  Claude Code wrote most of them, and Codex's review caught each one. `write-for-readers.md`
+  already says "Claim only what was checked", so this retro adds no rule. The statement check
+  caught the most, and Ring 8's task guide carries it to Ring 10.
+- **Prompts that told a builder the wrong thing,** four times, each written by Claude Code:
+  - "Take its look, not its layout rules" produced a grid instead of the loop.
+  - A why comment on every number produced constants named `ZERO` and `ONE`.
+  - Routes listed from the storyboard's examples missed a repair call that a recorded question
+    made.
+  - "The path as given" could have put a home folder's user name into a committed file.
+
+  Screenshots, review and the script's own stop caught them. The task guide's learnings hold the
+  lessons on the loop's shape and the script's routes, and this entry logs the other two. No
+  single rule covers all four, so this retro adds none.
+- **Checks that passed without showing that the page looked right,** three times. The wireframes
+  fitted every width while their spacing was wrong. Names spilled off the tilted boxes, and boxes
+  crowded out the arrows. A button's built-in shadow passed the keyboard check, so the check
+  couldn't show whether focus was visible. Claude Code found the drawing problems in the browser
+  and in screenshots, and checked the button's focus ring by hand. Prevention, added partway through
+  this ring: a box for looking at the result at 320 and 1440 px, in light and dark mode. The four
+  extra looks and the sample webpage each had one.
+- **Steps for Cloudflare's dashboard, written from its docs.** The person, following the steps,
+  found Access's switch on the Workers & Pages page, for every Worker, not on the Worker's tab.
+  Codex's review found that the person must add the One-time PIN login method. The person ran
+  every step before the commit, so the guide matched the dashboard when it went in. Logged here,
+  no rule.
+- **Work that didn't match the gate's tests.** The ADR's task said ARCHITECTURE wouldn't change,
+  but a test asks for a link there to every ADR. The `.env.example` test read the Worker's name as
+  a key, because it contains "sk-". And a figure's source has to be a file in the repository, not
+  a web address. Each gate failed, and the fix took minutes. The gates are the prevention.
+- **A command that `.env` overrides.** The sample deep dive's load command needed
+  `VECTOR_STORE=chroma`, because `.env` may set pgvector. Codex's review caught it, and the person
+  ruled that it needs no rule.
+
+Reviewer misses, which the person, a builder or the close caught:
+
+- **The paper's dots hid the arrows not yet taken.** Claude Code's screenshot reviews passed them,
+  and the person found it. The loop now sits on plain paper.
+- **The sample deep dive was text only,** though requirement 5 asks each deep dive to explain its
+  idea visually. The task guide's plan missed it, no review of the page caught it, and the person
+  found it. The sample became a webpage. Ring 8's task guide carries the same to Ring 10: a
+  webpage, mostly pictures, for each page.
+- **"The 32 chunks closest in meaning."** It held in the code, but the policies have only 32
+  chunks, so the search finds them all. Codex and Claude Code both checked it, and Fable 5.2 found
+  it. Prevention, in "Carried to later rings": Ring 10's statement check tests each number on
+  today's data, as well as in the code.
+- **A change under `src/` in a ring that changes nothing there.** For the sample-run script, the
+  prototypes' task made a function in `offline/review_sheet.py` public. Claude Code's review didn't
+  hold the diff against the ring's first decision. The close checklist's `git diff` found it. The
+  person kept the change, and `dev/reviews/2026-11-15-code.md` records why. Logged, no rule: the
+  checklist caught it before the tag.
+
+False alarms, which the person overrode:
+
+- **DNS in ADR-0052.** Claude Code flagged it as a term the ADR must explain, and the person ruled
+  that an engineer knows it. Softened: the list of what the reader knows, in
+  `write-for-readers.md`, now names DNS and HTTPS.
+
+Pruned and softened: no loop prototype fitted a phone's screen height of 640 px, and the person
+chose readability over fitting. So the prototypes' check prints the loop's height instead of
+failing on it. This ring added no rule to `AGENTS.md` or to any skill, and the softening adds two
+words.
+
+Lesson: review caught the claims that went too far. Three things got past it, because a check
+can't see them. They were how a page looks, what it leaves out, and what a number comes to on
+today's data. A person, a
+builder or a look at the page found each of those.
