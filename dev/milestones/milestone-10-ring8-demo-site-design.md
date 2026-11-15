@@ -449,7 +449,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] the `docs/running.md` entry and the `.env.example` lines are in the same change — both in `b6b8781`: test option 14, and the five Cloudflare lines.
     - [x] committed — `b6b8781`, "T10 — The hosting check on Cloudflare". Codex's wording fixes and this record are in the commit that ticks these boxes.
 
-- [ ] **T11 — ADR-0052: what the demo site is built with, and where it runs**
+- [x] **T11 — ADR-0052: what the demo site is built with, and where it runs**
   - Tool: Claude Code writes; Codex reviews the wording.
   - Why: a skeptical engineer will ask three things. Why static files on Cloudflare Workers? Why does the live part run somewhere else? Why these front-end tools?
   - Locked:
@@ -467,8 +467,8 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
       - The site's pages are plain HTML, CSS and JavaScript, with no framework and no build step, as the prototypes are.
     - ARCHITECTURE doesn't change in this ring. It describes the site after the site has run (`LEARNINGS.md`, 2026-11-07).
   - Done when (each asserted):
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
-    - [ ] committed
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place — 2026-11-15, after `629f2a5`: `make diagrams` printed `38/38 diagrams pass.`, 3 more than before the ADR, and `tests/test_adr_structure.py` printed `65 passed`.
+    - [x] committed — `629f2a5`, "T11 — ADR-0052: the demo site is plain static files on a Cloudflare Worker behind Access, and live mode calls Cloud Run". ARCHITECTURE gets only the ADR's link in its further-reading list, because `tests/test_architecture_doc.py` asks for a link to every ADR. This tick is in the commit that follows.
 
 - [ ] **T12 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex reviews the wording.
