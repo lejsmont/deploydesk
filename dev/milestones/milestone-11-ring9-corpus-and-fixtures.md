@@ -304,7 +304,7 @@ suggested value below.
 
 ### Groundwork
 
-- [ ] **T0 — List what this ring touches, and record today's ranks**
+- [x] **T0 — List what this ring touches, and record today's ranks**
   - Tool: Claude Code reads and writes; Codex reviews the wording · you run the stand-in eval.
   - Why: the last two rings' retros. Read what exists before agreeing a plan's numbers, and test
     each number on today's data. The rank check also needs a before-run on today's corpus, made
@@ -330,9 +330,13 @@ suggested value below.
     - The inventory names the report and its results file, with the results file's SHA-256. Git
       doesn't keep `evals/results/`, so T8 reads that file from your machine.
   - Done when (each asserted):
-    - [ ] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide
-    - [ ] the before-run's report committed, and its results file's SHA-256 in the inventory
-    - [ ] committed
+    - [x] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide —
+      `dev/corpus-growth/inventory.md` § 1: 19 confirmed, 4 corrected in `045ab2b`
+    - [x] the before-run's report committed, and its results file's SHA-256 in the inventory —
+      `evals/reports/2026-11-15T162444.175391Z.md`, run at `045ab2b` with a clean tree; the SHA-256
+      is in § 7
+    - [x] committed — `f42361c`, "T0 — What growing the corpus touches". This tick is in the
+      commit that follows.
 
 ### The prompt loop
 
