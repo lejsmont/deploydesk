@@ -1,0 +1,685 @@
+# Milestone 11 — Ring 9: One pass of the prompt loop, then a corpus five times larger
+
+**Ring / deliverable:** Ring 9 — two pieces of work, in this order:
+1. **one pass of the prompt loop** on today's 12 policy documents, which aims to keep one prompt
+   edit;
+2. **a corpus and fixtures about five times larger.** The corpus is the set of policy documents
+   DeployDesk searches. The fixtures are the account records its look-ups read. The ring takes
+   the corpus from 12 documents to about 60. It takes the fixtures from 6 subscriptions and
+   6 invoices to about 30 of each, with failed look-up records to match.
+
+The demo site needs both:
+- its deep dive into the prompt loop explains the loop on one prompt edit that the person kept;
+- its corpus and fixtures pages need cases worth checking:
+  - a current policy beside an archived one;
+  - a look-up that disagrees with a policy;
+  - two policies that both apply.
+
+On 2026-11-08 the person decided that this ring adds no eval questions and pays for no new
+reference run. So two free checks stand in for a paid measurement:
+- **a rank check** compares where search ranks each wanted chunk before and after the new
+  documents. A wanted chunk is a chunk that a question's answer key names.
+- **a parity check** compares the two indexes DeployDesk can search: pgvector, and the Chroma
+  index built into the container image.
+
+This ring produces:
+- the pass, with its decisions in the history file and a dated report;
+- a corpus hash in every saved answer, scored eval row and request log line, which reuse and
+  comparison then require;
+- a corpus plan that the person approves before any new text is written;
+- new policy documents, account records and failed look-up records, each held by the corpus
+  tests;
+- one-line summaries for the new chunks, with the 32 existing lines kept byte for byte;
+- the rank check's report and the parity check's record;
+- ADR-0053, on growing the corpus without a new reference run.
+
+The search code in `src/deploydesk/retrieve.py` doesn't change, and no search setting changes.
+
+**What this ring is trying to find out.**
+
+> Can the corpus grow five times without changing the right answer to any of the frozen 53 eval
+> questions? Can it grow without pushing a wanted chunk out of the 8 chunks the answer model
+> reads, and without the two indexes disagreeing? And can the prompt loop keep a prompt edit for
+> the demo site to explain?
+
+The plan check in T3, the rank check in T8 and the parity check in T9 are where that is checked
+rather than assumed.
+
+**Why, from evidence rather than intuition.**
+- **Today, search ranks the whole corpus for every question. After this ring, it won't.**
+  - Search first asks the index for the 32 chunks closest in meaning. That is 4 times the answer
+    window of 8: `CANDIDATE_MULTIPLIER` in `src/deploydesk/retrieve.py`, `DEFAULT_RETRIEVE_K` in
+    `config.py`.
+  - The corpus holds 32 chunks (`dev/demo-design/inventory.md` § 6). So today those 32
+    candidates are every chunk there is.
+  - Search then ranks the candidates a second way, by matching rare words. `_lexical_scores`
+    counts how rare a word is among the 32 candidates only.
+  - With about 160 chunks, meaning alone picks which 32 the word ranking sees. A wanted chunk
+    that only the word ranking placed high can drop out.
+  - The frozen 53 eval questions name 45 wanted chunks, across 39 of the questions.
+- **The summary command would rewrite all 32 summary lines.** A summary line is one
+  model-written sentence that search reads before each chunk (ADR-0019).
+  - `write_model_chunk_summaries` in `src/deploydesk/offline/chunk_summaries.py` asks the model
+    for every chunk that its restart file lacks.
+  - The restart file must name the same model and the same corpus as the run. On the grown
+    corpus, the command would ask again for all 32 chunks and replace lines that ADR-0019
+    measured.
+  - The file records one model for all its lines: `claude-haiku-4-5-20251001` wrote the 32 on
+    2026-08-16.
+- **Neither the image nor `make check` accepts a document without its summary lines.**
+  - The Docker build loads its index with the bge-small search model, and that load adds the
+    summary lines (`_chunk_summaries_for_load` in `src/deploydesk/ingest.py`).
+    `add_chunk_summaries` refuses a summary file that lacks any chunk.
+  - In `tests/offline/test_chunk_summaries.py`, three tests tie the summary file to today's
+    corpus:
+    - `test_checked_in_summary_lines_match_corpus_and_exclude_eval_wording` needs a line for every
+      current chunk, and the file's corpus SHA-256 to match today's documents;
+    - `test_checked_in_summary_source_matches_adr_and_running_guide` needs the file to name one
+      model and one date, the ones ADR-0019 names;
+    - `test_t4b_corpus_size_claim_matches_current_documents_and_chunks` needs ADR-0019 and
+      milestone 05 to state today's counts, "32 chunks across 12 documents".
+  - ADR-0019 and milestone 05 are committed records, which nobody rewrites. So the last two tests
+    must change, and every new document needs its summary lines in the same commit.
+- **No reuse or comparison knows which corpus a run used.**
+  - `reusable_comparison` in `prompt_loop/retest.py` checks a saved run's question file, prompt
+    version, answer model and clean tree. It doesn't check the corpus, the summary lines or the
+    fixtures.
+  - The prompt loop's grouping in `prompt_loop/group.py` leaves out answers from an older prompt
+    or another answer model, but not from another corpus.
+  - An eval report compares with the newest run of the same question file (ADR-0049).
+  - The request log line carries `prompt_version` but no corpus (`src/deploydesk/obs.py`), and
+    the log reader copies what the line carries (`prompt_loop/read_logs.py`).
+  - After this ring, each of them would compare a run on 60 documents with a run on 12.
+- **Some answer keys depend on what the corpus doesn't say.**
+  - 6 of the frozen 53 eval questions expect a handoff because no policy covers them. They ask
+    about Slack approvals, a SOC 2 auditor, a Python script, payroll tax in France, a lawsuit,
+    and WhatsApp support.
+  - `tool_invoice_tax_address` expects a handoff because invoice `inv_acme_2026_07` has no
+    billing address (`evals/datasets/README.md`).
+  - A new document or field could make such an answer key wrong, and no test would fail.
+- **The two indexes find neighbours approximately, but have never had to.**
+  - pgvector's index here is HNSW (`pgvector_store.py`), and Chroma's default index is HNSW too.
+    HNSW finds the closest chunks quickly, but not always exactly.
+  - With 32 chunks, every search returns all 32, so the two indexes can't disagree.
+  - Live mode will search the index built into the image. The deployed service searches
+    pgvector today.
+  - The image installs DeployDesk with `pip install .`, not from `uv.lock` (`Dockerfile`). So its
+    library versions can differ from a local install.
+- **A record far older than the newest one in its file is stale.**
+  - A look-up refuses a record that is more than 90 days older than the newest record in its file
+    (`MAX_FIXTURE_AGE_DAYS` in `src/deploydesk/tools.py`).
+  - All 12 account records are dated 2026-07-31.
+  - So a new record dated more than 90 days later would make every existing record stale.
+- **The prompt loop has kept no prompt edit yet.**
+  - The history file holds two prompt edits, and the person rejected both after their retests.
+  - On 2026-11-11 the person said they would have kept the second, `change-0002`. Page 3 then
+    offered only reject.
+  - Page 3 now lets the person keep a prompt edit against the retest's verdict, with a warning
+    and a reason (ADR-0051).
+  - On today's corpus, a retest can still use a saved run of the frozen 53 eval questions as its
+    before-run. The reference run is one such run.
+
+**Exit criteria:**
+- **The pass ended in a recorded decision.** The person kept or rejected a prompt edit on page 3,
+  or marked no failure real on page 1. The history file holds the rows, and
+  `evals/reports/<date>-prompt-loop-pass.md` says what happened and what each paid step cost.
+- **Every saved answer and scored eval row names its corpus hash,** and so does every request log
+  line. Three things refuse a run with another corpus hash, or none:
+  - the retest's reuse check;
+  - the prompt loop's grouping;
+  - the eval report's comparison, unless the kickoff drops it (decision 4).
+
+  Each refusal is seen failing on a planted run from the old corpus.
+- **The person approved the corpus plan** before the first new document. For every new document,
+  the plan names the frozen 53 eval questions on its topic, and says why their answer keys still
+  hold.
+- **The new documents and records are in, and every corpus test passes.** The check for words
+  that give away how DeployDesk is tested is seen failing once on purpose. A test pins every
+  existing document and record by its SHA-256, seen failing on a one-character edit.
+- **Every chunk has its summary line,** and every commit in this ring passes `make check`. A test
+  asserts that the 32 existing lines are unchanged, byte for byte.
+- **The rank check is reported.** No wanted chunk that was inside the answer window of 8 has left
+  it, and the report lists every change in rank.
+- **The parity check passes.** For each of the frozen 53 eval questions, pgvector and the index
+  inside the built image return the same chunk ids, in the same order.
+- **ADR-0053** records how the corpus grows without a new reference run.
+- `golden_53.jsonl` is unchanged, asserted by its SHA-256 test. `make check` is green locally and
+  in CI on the tagged commit.
+
+**Fourteen decisions I pre-made (override at kickoff — you arbitrate):**
+
+1. **The pass runs first, before any data changes.** It measures the prompt files on the corpus
+   the reference run measured. Its retest can also reuse a saved run of the frozen 53 eval
+   questions as the before-run. After T2, no earlier run can serve as one.
+
+2. **One pass, following `docs/prompt-loop.md`.**
+   - The guide changes only where the pass finds a step that doesn't work, as the proof run did.
+   - A second pass runs only if the person decides so at the end of the first, before T2.
+
+3. **A kept prompt edit isn't deployed in this ring.** The Docker image and the Cloud Run
+   revision keep the older prompt files until the next deploy. That deploy records a `deployed`
+   row, as the guide says. Why: no visitor reaches DeployDesk yet, and the next deploy also loads
+   the grown corpus.
+
+4. **The corpus hash closes the reuse gap before the corpus changes.** T2 lands after the pass
+   and before the first new document.
+   - The corpus hash is one SHA-256 over the policy documents, the summary file and the fixture
+     files. Like `prompt_version`, it keeps the first 12 hex characters.
+   - A run that recorded no corpus hash matches nothing.
+   - The cost: the next retest can't reuse any earlier run, so it pays for a fresh before-run of
+     the frozen 53 eval questions.
+   - The ring was planned with two places that require it: the retest's reuse check and the
+     prompt loop's grouping. This guide adds a third, the eval report's comparison, for the same
+     reason. Drop it at kickoff to keep the original scope.
+
+5. **Add; never edit.** The ring adds documents and records, and changes none that exist.
+   - A chunk id names its document and its place in it, such as `refunds-policy.md::chunk-0`.
+     Answer keys name chunk ids.
+   - So an edited or re-split document would change what an answer key points at.
+   - A test pins each existing document, each existing record and each of the 32 summary lines.
+     A summary line here is one chunk's record in `data/chunk-summaries.jsonl`. The file's first
+     record names the model and the corpus, so it changes as the corpus grows.
+
+6. **No new text changes the right answer to a frozen 53 eval question.**
+   - No new document covers the topics of the 6 out-of-scope questions.
+   - For every new document, the plan names the frozen 53 eval questions on its topic, and says
+     why their answer keys still hold.
+   - The rank check then lists every question whose answer window gained a new chunk. The person
+     reads each one against its answer key.
+
+7. **`inv_acme_2026_07` stays as it is.** Five frozen 53 eval questions name it.
+   - Adding line items or a billing address would change what the answer model sees for
+     `tool_invoice_duplicate` and `tool_invoice_tax_address`.
+   - The answer key of `tool_invoice_tax_address` expects a handoff because the record has no
+     billing address.
+   - New invoices carry addresses and line items instead.
+
+8. **The fixture clock stays at 2026-07-31.** A look-up compares each record's `as_of` date with
+   the newest one in its file. So every new record's `as_of` is 2026-07-31 or earlier, and no
+   more than 90 days earlier. The stale records in `data/fixtures/tool-failures/stale/` are the
+   one exception, because they are stale on purpose.
+
+9. **Search settings stay as they are:**
+   - the answer window of 8, `RETRIEVE_K`;
+   - the 32 candidates, `CANDIDATE_MULTIPLIER`;
+   - the word-rarity weights in `retrieve.py`.
+
+   Why: no paid measurement follows to show that a change helped. If a wanted chunk leaves the
+   answer window, the new text that pushed it out is reworded or dropped instead.
+
+10. **The summary command learns to add only the missing lines, before any document is written.**
+    - It keeps each of the 32 lines byte for byte, and asks the model only for chunks with no
+      line.
+    - The file records which model wrote which lines, and when.
+    - The person runs it once per batch of new documents, before that batch is committed. So every
+      commit passes `make check`, and the image builds at every commit.
+    - It is paid, and keeps its restart file as today.
+
+11. **The topic list stays at version 1.** `evals/datasets/categories_v1.json` maps each topic to
+    its documents, and a change needs a new version. New documents get topics when Ring 12 writes
+    version 2.
+
+12. **The new text is written in batches, and the person reads each batch.**
+    - Claude Code writes the documents and records to the approved plan.
+    - Codex checks each batch against the existing policies and the earlier batches.
+    - The person reads and approves each batch before the next one starts.
+
+13. **Two free checks instead of a paid run, and two paid steps only.**
+    - The rank check runs the stand-in eval before and after: `python3 -m src.eval`, with the
+      stand-in answer model and the bge-small search model. It calls no language model.
+    - The parity check runs the same searches against pgvector and against the index inside the
+      built image. It calls no language model either.
+    - The two paid steps are the pass and the new summary lines. The person runs both.
+
+14. **ADR-0053 records the growth.** Its worked example: after the growth, a retest finds the
+    reference run, sees another corpus hash, and pays for a fresh before-run. It supersedes
+    ADR-0049 in part, where that record says which run a report compares with. If the kickoff
+    drops the eval report's part of decision 4, ADR-0053 builds on ADR-0049 and supersedes
+    nothing.
+
+**Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
+- **New documents:** how many, and on which topics. Suggested: 48, for 60 in all. Every one stays
+  inside billing and subscription support, the scope that `data/discovery-brief.md` and
+  `data/data-sources.md` set.
+- **Cases of each kind:** a current policy beside an archived one; a look-up that disagrees with
+  a policy; two policies that both apply. Suggested: at least 3 of each.
+- **New account records:** Suggested: 24 subscriptions and 24 invoices, for 30 of each.
+- **New failed look-up records:** which outcomes, and how many. Today, 8 records in 2 folders
+  make 4 look-ups fail:
+  - in `stale/`, one subscription and one invoice, each beside a newer reference record that
+    looks up as `ok`;
+  - in `ambiguous/`, one subscription id and one invoice id, each held by 2 records.
+
+  `not_found`, `unavailable` and `timeout` need no record. Suggested: one more pair in each of
+  the 4 files, for 16 records in all.
+- **The model for the new summary lines.** Suggested: `claude-haiku-4-5-20251001`, which wrote the
+  32, if Anthropic still serves it. Otherwise the person picks one, and the file records both.
+- **"Inside the answer window", for the rank check.** Suggested: a wanted chunk ranked 1 to 8, as
+  the stand-in eval's `wanted_chunk_ranks` records it.
+- **What the parity check compares.** Suggested: all 32 candidates, in order. The other choice is
+  the 8 chunks of the answer window only.
+- **Where the pass's answers come from.** `make loop-answer` gives 3 answers to each of the 18
+  questions. The Docker image's log gives one answer to each, as in the proof run.
+- **The corpus hash's name and files.** Suggested: `corpus_hash`, over `data/corpus/*.md`,
+  `data/chunk-summaries.jsonl` and every file under `data/fixtures/`.
+- **The size of a batch** that the person reads. Suggested: about 10 documents.
+
+> Read `AGENTS.md`, `LEARNINGS.md`, `docs/prompt-loop.md`, `data/data-sources.md`, ADR-0019,
+> ADR-0049, ADR-0051, `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`,
+> `dev/skills/write-tests.md`, and this file before starting any task, whether you are Claude Code
+> or Codex. One task = one coherent unit. **T0 first.** **T1 before T2**, because after T2 the pass
+> could reuse no earlier run. **T2 before T6 and T7**, so the gap is closed before the corpus or
+> the fixtures change. **T3 any time after T0, approved before T6 and T7.** **T4 and T5 before
+> T6 and T7.** **T8 after T6.** **T9 after T6 and T7.** **T10 after T8.** **T11 after T2.**
+> **T12 last.** In T6, each batch gets its summary lines before it is committed, so every commit
+> passes `make check`. A task that adds a command adds its `docs/running.md` entry and its
+> `.env.example` lines in the same change, as `AGENTS.md` requires.
+
+---
+
+## Tasks
+
+### Groundwork
+
+- [ ] **T0 — List what this ring touches, and record today's ranks**
+  - Tool: Claude Code reads and writes; Codex reviews the wording · you run the stand-in eval.
+  - Why: the last two rings' retros. Read what exists before agreeing a plan's numbers, and test
+    each number on today's data. The rank check also needs a before-run on today's corpus, made
+    before anything changes.
+  - Locked:
+    - `dev/corpus-growth/inventory.md` lists, each fact with the file it came from:
+      - every test that reads `data/corpus/`, `data/fixtures/` or `data/chunk-summaries.jsonl`,
+        and what each one pins;
+      - every page that shows a reference-run figure, or a count of documents, chunks or records;
+      - the README's three commands, and the output the README says they print;
+      - each fact in "Why, from evidence" above, confirmed or corrected at the starting commit;
+      - each frozen 53 eval question whose answer key depends on something the corpus or the
+        fixtures lack, with the reason.
+    - The before-run: you run the stand-in eval from a clean tree at the starting commit.
+
+      ```bash
+      # Score the frozen 53 eval questions with the stand-in answer model and the bge-small search model, and save a report
+      EMBEDDINGS=local VECTOR_STORE=chroma python3 -m src.eval --report
+      ```
+
+    - The inventory names the report and its results file, with the results file's SHA-256. Git
+      doesn't keep `evals/results/`, so T8 reads that file from your machine.
+  - Done when (each asserted):
+    - [ ] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide
+    - [ ] the before-run's report committed, and its results file's SHA-256 in the inventory
+    - [ ] committed
+
+### The prompt loop
+
+- [ ] **T1 — One pass of the prompt loop, on today's corpus**
+  - Tool: you run every step from `docs/prompt-loop.md` · Claude Code writes the report, and fixes
+    the guide or the code where a step fails; Codex reviews.
+  - Why: decisions 1 to 3. The demo site's deep dive into the prompt loop needs a prompt edit that
+    the person kept. With none kept, it explains how the loop works and claims no improvement.
+  - Locked:
+    - The pass starts from a clean, committed tree after T0. It follows the guide's steps in order,
+      with `make loop-next` between them.
+    - Each paid step prints its estimate, and calls a model only with `CONFIRM=1`.
+    - A step that doesn't work as the guide says is fixed in the guide or the code. Then the step
+      runs again.
+    - If you keep a prompt edit:
+      - commit the prompt file, its snapshots and the history file, as page 3 prints;
+      - the report says whether you kept it with the retest's verdict or against it;
+      - any sentence in the README or `docs/` that says no prompt edit was kept is corrected in
+        the same change.
+    - `evals/reports/<date>-prompt-loop-pass.md` records:
+      - where the answers came from, and the answer model, judge model and proposer model;
+      - each failure the judge model found, and whether you marked it real;
+      - each prompt edit, its retest's numbers, and your decision with your reason;
+      - what each paid step cost;
+      - each step that needed a fix.
+    - No deploy (decision 3).
+  - Done when (each asserted):
+    - [ ] the history file ends with page 3's decision. If no failure was marked real, it ends
+      with page 1's decisions. `make loop-history` output in the evidence
+    - [ ] `make check` green after the pass, with the prompt snapshots matching the prompt files
+    - [ ] the report committed
+    - [ ] committed
+
+### The corpus hash
+
+- [ ] **T2 — Saved runs name their corpus, and reuse and comparison require it**
+  - Tool: Codex builds; Claude Code reviews.
+  - Why: decision 4. A run on 12 documents must never stand in for a run on 60.
+  - Locked:
+    - One function in `deploydesk` computes the corpus hash. It works the way `prompt_version`
+      does in `prompting.py`: it reads each file's name, length and bytes, in a fixed order. The
+      files are the ones agreed at kickoff.
+    - `SavedAnswer` and every scored eval row gain `corpus_hash`, defaulted to `""`, so older
+      files still read.
+    - `reusable_comparison` also requires today's corpus hash. A row with `""` never matches.
+    - The prompt loop's grouping leaves out answers with another corpus hash. It counts them as
+      "other corpus", beside "older prompt" and "other answer model".
+    - An eval report compares only with a run of the same question file and the same corpus hash,
+      unless the kickoff dropped this part.
+    - Every request log line gains `corpus_hash`, beside `prompt_version`, and the log reader copies
+      it into the saved answer. Without it, the grouping would leave out every answer read from a
+      log.
+    - ARCHITECTURE changes where it describes the saved answer, the request log line and the
+      retest's reuse, in the same change. `docs/running.md` and `docs/prompt-loop.md` change where they say what a retest
+      reuses.
+    - No rendered prompt changes, and no answer changes.
+  - Done when (each asserted):
+    - [ ] the corpus hash changes when one byte changes, with one test each: in a policy document,
+      in the summary file, and in a fixture file
+    - [ ] a planted before-run from the old corpus is refused by the reuse check, and a matching
+      one is reused
+    - [ ] a planted saved answer from the old corpus is left out of grouping, and counted as
+      "other corpus"
+    - [ ] a log line captured from the service carries the corpus hash, and the log reader's saved
+      answer keeps it
+    - [ ] an eval report doesn't compare with a planted run from the old corpus
+    - [ ] `prompt_loop/tests/fixtures/saved_answer_2026_09_20.jsonl` still reads, with
+      `corpus_hash` empty
+    - [ ] `make check` green, with every prompt snapshot unchanged
+    - [ ] committed
+
+### The corpus plan and its tests
+
+- [ ] **T3 — The corpus plan**
+  - Tool: Claude Code writes; Codex reviews · you approve.
+  - Why: decisions 5 to 8. A document written before its plan is agreed is hard to drop once it
+    reads well.
+  - Locked:
+    - `dev/corpus-growth/plan.md` lists:
+      - each new document: its file name, its topic, what it says in one line, and which kind of
+        case it adds;
+      - each archived document, the document that replaced it, and the sentence each one says
+        about the other;
+      - for each new document, the existing documents it must agree with;
+      - for each new document, the frozen 53 eval questions on its topic, and why their answer
+        keys still hold;
+      - for each of the 6 out-of-scope questions, the new documents nearest its topic, and why
+        none of them answers it;
+      - each new account record: its id, what it holds, its date, and the documents it pairs with;
+      - each new failed look-up record, and the outcome it causes;
+      - the decision on `inv_acme_2026_07`.
+    - The cases of each kind, with the counts agreed at kickoff.
+    - A topic that `data/discovery-brief.md` doesn't list yet is named in the plan. The brief gains
+      it in T6.
+  - Done when (each asserted):
+    - [ ] you approve the plan, and the date is recorded in it
+    - [ ] committed
+
+- [ ] **T4 — Tests for the new text, before any is written**
+  - Tool: Codex writes the tests; Claude Code reviews.
+  - Why: scripts first, readers second. Today's corpus tests check the one archived policy by
+    name (`tests/test_corpus.py`). About 48 new documents need rules that read every document.
+  - Locked:
+    - A committed list holds the SHA-256 of each existing document, each existing record and each
+      of the 32 summary lines. It names the commit it was taken from. A test checks each one.
+    - A document with a replacement link says that it is superseded and must not be applied. The
+      document it names says which one it supersedes. The test accepts the wording that the two
+      refund documents use today.
+    - Every look-up id is unique in each fixture file: `customer_id` for subscriptions,
+      `invoice_id` for invoices. The files in `tool-failures/ambiguous/` repeat ids on purpose, so
+      the rule leaves them out.
+    - No record's `as_of` is after 2026-07-31. Outside `tool-failures/stale/`, none is more than
+      90 days older than the newest one in its file.
+    - The check for words that give away how DeployDesk is tested, in `tests/retrievable_text.py`,
+      already reads every document and every summary line. This task confirms it.
+  - Done when (each asserted):
+    - [ ] each new rule fails on its own plant, then passes once the plant is removed:
+      - one character changed in an existing document;
+      - one field changed in an existing record;
+      - an archived document without its sentence;
+      - a repeated id outside `tool-failures/ambiguous/`;
+      - a record whose `as_of` is 2026-08-01
+    - [ ] committed
+
+### The new text
+
+- [ ] **T5 — The summary command adds only the missing lines**
+  - Tool: Codex changes the command and its tests; Claude Code reviews.
+  - Why: decision 10, and the second and third evidence bullets. It comes before any new
+    document, so that each batch in T6 can be committed with its summary lines.
+  - Locked:
+    - The command keeps each of the 32 summary lines byte for byte. It asks the model only for
+      chunks that have no line.
+    - The file records which model wrote which lines, and on which date. Today's file still reads,
+      as one batch.
+    - The file's first record names the corpus SHA-256 of today's documents, as now.
+    - The command can drop the lines of a named document added in this ring, so that a reworded
+      document gets new lines. It refuses to drop any of the 32.
+    - Before any call, it prints how many chunks it will ask about, and the most calls it can
+      make. It calls a model only with its confirm flag, as today.
+    - Its restart file works as today: a stopped run carries on where it stopped.
+    - The three tests from the third evidence bullet change:
+      - every current chunk still needs a line, and the file's corpus SHA-256 must match today's
+        documents;
+      - the batch that ADR-0019 measured must still name `claude-haiku-4-5-20251001` and
+        2026-08-16, as ADR-0019 and `docs/reference.md` say;
+      - "32 chunks across 12 documents" in ADR-0019 and milestone 05 is checked against that
+        batch, not against today's corpus.
+    - `docs/reference.md` names every batch, and `docs/running.md` says how to add lines for new
+      documents.
+  - Done when (each asserted):
+    - [ ] a test runs the command with a test replacement for the model, on a copy of the corpus
+      with one new document. The 32 lines stay byte for byte, and only the new chunks get calls.
+    - [ ] a test drops a new document's lines, and another test sees the command refuse to drop
+      one of the 32
+    - [ ] a test reads today's summary file as it is
+    - [ ] `make check` green, with today's corpus
+    - [ ] committed
+
+- [ ] **T6 — The new policy documents, each batch with its summary lines**
+  - Tool: Claude Code writes, in batches; Codex checks each batch · you read and approve each
+    batch, then run the summary command for it.
+  - Why: decisions 5, 6, 10 and 12.
+  - Locked:
+    - Each batch follows the approved plan. A change to the plan goes into the plan first, with
+      your approval.
+    - Codex checks each batch for:
+      - a rule that contradicts an existing document or an earlier batch;
+      - a number or a name that differs from the one an existing document uses;
+      - a sentence that could answer one of the 6 out-of-scope questions.
+    - After you approve a batch, you run the summary command for its new chunks, with the model
+      agreed at kickoff. The batch, its summary lines and the updated corpus SHA-256 go into one
+      commit.
+    - A test that reads the real corpus and fails after a batch is read before anything changes.
+      It may pin a rank or a text that the new documents moved. The usual fix is the new text. A
+      change to the test needs your approval, and its reason goes in the commit message.
+    - `data/data-sources.md` describes the new documents, as it describes the existing ones.
+      `data/discovery-brief.md` gains any new topic.
+    - Once, on purpose: a word from the list in `tests/retrievable_text.py`, planted in a new
+      document, makes `make check` fail. Then it is removed.
+  - Done when (each asserted):
+    - [ ] every document in the plan is in `data/corpus/`, and no other new one
+    - [ ] each batch's approval date recorded in the plan, and each batch's summary run in the
+      evidence: the model and the number of calls
+    - [ ] the planted word seen failing, with the failing line in the evidence
+    - [ ] `make check` green on each batch's commit
+    - [ ] the local index loads with the summary lines, and `docker build` succeeds, on the last
+      batch's commit
+    - [ ] committed
+
+- [ ] **T7 — The new account records**
+  - Tool: Claude Code writes; Codex checks · you approve.
+  - Why: decisions 5, 7 and 8. The demo site's fixtures page shows these records, and each
+    look-up in an answer links to one.
+  - Locked:
+    - New records go at the end of each file, and existing records don't move.
+    - Every `as_of` date follows decision 8.
+    - `inv_acme_2026_07` stays as it is, unless the kickoff decided otherwise and recorded why.
+    - `data/data-sources.md` describes the new records, as it describes the Lumen, Solace, Morrow
+      and Briar ones.
+  - Done when (each asserted):
+    - [ ] every record in the plan is in its file
+    - [ ] a test looks up every id in `subscriptions.json` and `invoices.json`, and expects `ok`
+    - [ ] a test looks up each failing record that the plan names, and expects its outcome. The
+      reference records in `stale/` look up as `ok`.
+    - [ ] `make check` green
+    - [ ] committed
+
+### The checks
+
+- [ ] **T8 — The rank check**
+  - Tool: Codex writes the command; Claude Code reviews · you run it.
+  - Why: decision 13, and the first evidence bullet.
+  - Locked:
+    - `make corpus-rank-check BEFORE=<results file> AFTER=<results file>` reads two stand-in eval
+      results files of the frozen 53 eval questions. It calls no language model.
+    - It refuses two files whose question file differs, by each row's `dataset_sha256`.
+    - It refuses two runs whose search settings differ. A results row doesn't record them, so the
+      command reads each run's report: the search model and its mode, the answer window, and the
+      number of candidates.
+    - It lists, for each wanted chunk, its rank before and after, and whether it is inside the
+      answer window.
+    - It lists, for each question, the new chunks that entered its answer window, with their
+      documents.
+    - It exits 1 when a wanted chunk that was inside the answer window before is outside it after.
+    - It writes `evals/reports/<date>-corpus-growth-ranks.md` and a JSON file beside it. Both name
+      each results file's SHA-256, and both are committed.
+    - You make the after-run as in T0, from a clean tree after T6.
+    - If the check fails, the new text that pushed the chunk out is reworded or dropped
+      (decision 9). That document's summary lines are dropped and written again, as in T6. Then
+      this check runs again.
+  - Done when (each asserted):
+    - [ ] the command fails on a planted pair where one wanted chunk leaves the answer window, and
+      refuses a planted pair whose reports name different settings
+    - [ ] you ran it on T0's before-run and the after-run: exit 0, with the report committed
+    - [ ] for each question whose answer window gained a new chunk, the report says whether its
+      answer key still holds, as you read it
+    - [ ] committed
+
+- [ ] **T9 — The parity check**
+  - Tool: Codex writes the command; Claude Code reviews · you run it.
+  - Why: decision 13, and the evidence on approximate search. Live mode will search the index
+    built into the image.
+  - Locked:
+    - `make index-parity` builds the Docker image. Then it runs the frozen 53 eval questions'
+      searches twice, with the bge-small search model and the summary lines:
+      - inside a container from the image, against its built-in index;
+      - against a local pgvector database loaded from the same tree, as `make test-pgvector`
+        loads it.
+    - Each search uses the question's text, as the stand-in eval's ranks do.
+    - It compares the list agreed at kickoff, for each question: the chunk ids and their order.
+    - It prints each difference, and exits 1 on any. It calls no language model.
+    - If the indexes disagree, the output goes to you before anything changes. No search or index
+      setting changes in this ring without a measurement (decision 9).
+  - Done when (each asserted):
+    - [ ] the command fails on a planted difference: one chunk left out of the pgvector load
+    - [ ] you ran it: exit 0, with its output in `dev/reviews/<date>-index-parity.md`
+    - [ ] committed
+
+### Documents and records
+
+- [ ] **T10 — Pages that show the reference run say which corpus it measured**
+  - Tool: Claude Code writes; Codex reviews the wording.
+  - Why: the reference run measured 12 documents, and no new reference run is planned.
+  - Locked:
+    - Every sentence or table in T0's list that shows a reference-run figure says it measured the
+      12 policy documents, and links the reference run's summary. The summary is a committed
+      record, and doesn't change.
+    - The README's three commands run again from a clean clone. The output the README shows
+      matches what they print now.
+    - ARCHITECTURE and `docs/running.md` change only where a count or a path changed.
+  - Done when (each asserted):
+    - [ ] each page from T0's list updated, listed with its file and line
+    - [ ] the three commands run from a clean clone, with the date
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T11 — ADR-0053: the corpus grows without a new reference run**
+  - Tool: Claude Code writes; Codex reviews the wording.
+  - Why: a skeptical engineer will ask two things. Why did the corpus grow five times with no new
+    measurement? And what stops an old run from being compared with a new one?
+  - Locked:
+    - Follows `dev/skills/write-adr.md`: before-and-after diagrams, then one worked example with
+      its sequence diagram.
+    - Records:
+      - what the reference run measured, and what it can no longer show;
+      - the two free checks, and what each one can't show;
+      - the corpus hash, and where it is required;
+      - the rule to add and never edit;
+      - what would make us pay for a new reference run.
+    - Supersedes ADR-0049 in part: which run a report compares with. If the kickoff dropped the
+      eval report's part of decision 4, it builds on ADR-0049 instead.
+    - Records the new `corpus_hash` field in the request log line, beside the fields ADR-0046
+      lists.
+    - Worked example: after the growth, a retest finds the reference run, sees another corpus
+      hash, and pays for a fresh before-run. Test: T2's reuse test.
+    - Linked from `docs/adr/README.md`, and from ARCHITECTURE's list of further reading.
+  - Done when (each asserted):
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
+    - [ ] committed
+
+- [ ] **T12 — Close**
+  - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
+    reviews the wording.
+  - Steps:
+    - Run `make review-scan` before the tag, and commit its record in `dev/reviews/`.
+    - `LEARNINGS.md` records:
+      - what the pass found and decided;
+      - what the rank check and the parity check showed;
+      - what writing to the plan caught;
+      - the retro.
+
+    ```bash
+    # Create the annotated tag for this ring on the close commit
+    git tag -a m11-ring9 -m "Ring 9: one prompt-loop pass, then a corpus five times larger"
+    ```
+  - Done when (each asserted):
+    - [ ] the review scan's record committed before the tag
+    - [ ] tagged `m11-ring9` (by you)
+    - [ ] committed
+  - Handoff: implementation stops after staging. A human creates the commit, then the annotated
+    tag.
+
+---
+
+## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
+- Carried: **done-when gates the mechanism, not the output shape** — here the pinned sources, the
+  replacement rule, the corpus hash and both checks, each seen failing.
+- Carried: **read what exists before agreeing a plan's numbers.** Planning this ring found three
+  facts that change it:
+  - the 32 candidates are the whole corpus today;
+  - the summary command would rewrite every line;
+  - neither the image nor `make check` accepts a chunk without its summary line.
+- Carried: **test each number on today's data, as well as in the code** (Ring 8's retro). "The 32
+  chunks closest in meaning" is every chunk today, and a fifth of them after this ring.
+- Carried: **billable commands are human-run.** Here, the pass and the new summary lines.
+- Watch: **text that changes an answer key.** A new document can make an answer key wrong while
+  every test passes. The plan's list per document and the rank check's list of new chunks are
+  where it is caught.
+- Watch: **text written to trip search.** The word check catches a word such as "distractor". It
+  can't catch a document written to look like the test. Each document reads as a policy.
+- Watch: **corpus sprawl.** The counts agreed at kickoff are the limit. Anything else goes to a
+  list for later.
+- 2026-__-__: …
+
+## Carried to later rings
+
+- **The reference run describes the 12 policy documents.** No new reference run is planned, and
+  every page that shows it says so (T10).
+- **Cloud SQL still holds the 12-document load.** The next deploy check loads the grown corpus
+  into it first.
+- **The sample deep dive's rankings come from reference run 1, on 12 documents.**
+  `make demo-rankings` stops when it can't reproduce run 1's order, so it can stop on the grown
+  corpus. Ring 10 rebuilds the rankings from its new recordings.
+- **Ring 10's kickoff confirms the question shortlist** in `dev/demo-design/questions.md`. All 15
+  questions are frozen 53 eval questions, so the rank check's report shows how search changed for
+  each.
+- **New documents get topics in version 2 of the topic list,** when Ring 12 writes it.
+- **A kept prompt edit reaches the image and Cloud Run at the next deploy,** which records a
+  `deployed` row.
+
+## Close checklist
+- [ ] All tasks checked, or marked carried with a reason
+- [ ] Exit criteria met, each with its evidence beside it
+- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
+- [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside
+  this box
+- [ ] `golden_53.jsonl` unchanged since `m10-ring8`, asserted by its SHA-256 test
+- [ ] No search setting changed since `m10-ring8` — `git diff m10-ring8 -- src/deploydesk/retrieve.py`
+  prints nothing, and `DEFAULT_RETRIEVE_K` is still 8
+- [ ] ADR-0053 committed and linked from `docs/adr/README.md`
+- [ ] Durable lessons in `LEARNINGS.md`
+- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses;
+  apply the cheapest durable prevention for each recurring one; prune any dead check
+- [ ] Tagged `m11-ring9`
