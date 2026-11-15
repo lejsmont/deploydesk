@@ -470,7 +470,7 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     - [x] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place — 2026-11-15, after `629f2a5`: `make diagrams` printed `38/38 diagrams pass.`, 3 more than before the ADR, and `tests/test_adr_structure.py` printed `65 passed`.
     - [x] committed — `629f2a5`, "T11 — ADR-0052: the demo site is plain static files on a Cloudflare Worker behind Access, and live mode calls Cloud Run". ARCHITECTURE gets only the ADR's link in its further-reading list, because `tests/test_architecture_doc.py` asks for a link to every ADR. This tick is in the commit that follows.
 
-- [ ] **T12 — Close**
+- [x] **T12 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex reviews the wording.
   - Steps:
     - Run `make review-scan` before the tag, and commit its record in `dev/reviews/`.
@@ -484,9 +484,9 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
     git tag -a m10-ring8 -m "Ring 8: the demo site, designed"
     ```
   - Done when (each asserted):
-    - [ ] the review scan's record committed before the tag
-    - [ ] tagged `m10-ring8` (by you)
-    - [ ] committed
+    - [x] the review scan's record committed before the tag — `dev/reviews/2026-11-15-code.md`, in `724f0e2`. The scan ran on `f077bbc`, and the tag went on `724f0e2` after that commit.
+    - [x] tagged `m10-ring8` (by you) — the annotated tag on `724f0e2`, pushed to GitHub on 2026-11-15, after [CI run 43707918282](https://github.com/lejsmont/deploydesk/actions/runs/43707918282) passed on that commit
+    - [x] committed — `724f0e2`, "T12 — Close: the review scan before the tag, its record and 19 wording fixes". This tick is in the commit that follows.
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated tag.
 
 ---
@@ -521,12 +521,29 @@ On 2026-11-11 the person agreed the rubric, and chose to decide each other item 
 - **A kept prompt edit, for the prompt loop's deep dive.** A pass of the prompt loop aims to keep one before Ring 10 writes that page; if none is kept, the page claims no improvement. Keeping a prompt edit changes DeployDesk's prompt files, which this ring leaves untouched.
 
 ## Close checklist
-- [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it
-- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
-- [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside this box
-- [ ] Nothing under `src/` or `prompt_loop/` changed since `m9-ring7` — `git diff --stat m9-ring7 -- src prompt_loop` printed nothing
-- [ ] ADR-0052 committed and linked from `docs/adr/README.md`
-- [ ] Durable lessons in `LEARNINGS.md`
-- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check
-- [ ] Tagged `m10-ring8`
+- [x] All tasks checked, or marked carried with a reason — T0 to T12 checked, with T7b; none carried
+- [x] Exit criteria met, each with its evidence beside it — in the order of the exit criteria. All are met except half of the last one: the code under `src/` and `prompt_loop/` changed. The box for that, below, says how, and that you kept the change.
+  - The research note: T1's boxes, committed in `525713a` and `0fa6bbe`. It scores 12 sites on the six questions, and its test checks each site's link and date seen. Each site's section has one "Borrow" line and one "Avoid" line, counted on 2026-11-15. The screenshots test shows that Git ignores the screenshots folder and tracks no file in it.
+  - The brief: you approved it on 2026-11-11. T2's box, committed in `d9ab85b`.
+  - The visual direction: you chose Drawn and warm from 3, and the brief gives the reasons. T3's box, committed in `617408b`.
+  - The design tokens: `tokens.css` holds the colours, the fonts, `--ratio` with the scale from `--s-5` to `--s5`, and `--measure`. The contrast test failed on a planted pair at 2.657:1. T3's boxes, committed in `6201ded`.
+  - The storyboard: the test failed with the arrow `check-plan` removed. T4's boxes, committed in `54cbc09` and `4ba412b`.
+  - The step-event draft: the test failed on a planted misspelled field, and the draft lists 10 gaps. T5's boxes, committed in `65edce2` and `5050ddb`.
+  - The wireframes: 7, one for each page type in the brief's site map. The layout check passed at 320, 768 and 1440 pixels, and the media-query test failed on a planted query. T6's boxes, committed in `8517526`.
+  - The prototypes: `results.md` records each one's download size, frame rate, reduced-motion version and keyboard use, and you chose flat. T7's boxes, committed in `7f71601` and `3abb6f5`.
+  - The sample deep dive: `claude-haiku-5-5` answered all 5 questions correctly, and the no-code test failed on a planted file name. You accepted the webpage by eye on 2026-11-14. T8's boxes, committed in `b6f8a16` and `7f7cf76`.
+  - The question shortlist: 5 recorded and 10 live questions, read from reference run 1 by `make demo-question-paths`. T9's boxes, committed in `86bba92` and `6863a89`.
+  - The hosting check: you ran `make demo-upload DIR=dev/demo-design/hosting-check CONFIRM=1`, then `make demo-hosting-check`, which printed `Checks failed: 0.` T10's boxes, committed in `b6b8781`, with the output in `dev/reviews/2026-11-14-hosting-check.md`.
+  - ADR-0052: T11's boxes, committed in `629f2a5`.
+  - `make check`, and the code under `src/` and `prompt_loop/`: see the boxes below.
+- [x] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — the scan ran on 2026-11-15, on `f077bbc`. `dev/reviews/2026-11-15-code.md` records it, in `724f0e2`, the tagged commit.
+- [x] `make check` green locally — command and result beside this box — and in CI — run URL beside this box — `make check` exit 0 on 2026-11-15, at `724f0e2`, with this file's ticks as the only change: coverage 99.31%, diagrams 38/38. CI: [run 43707918282](https://github.com/lejsmont/deploydesk/actions/runs/43707918282) on `724f0e2`, the tagged commit, passed.
+- [x] Nothing under `src/` or `prompt_loop/` changed since `m9-ring7` — not met as written, and you kept the change on 2026-11-15. `git diff --stat m9-ring7 -- src prompt_loop` lists 5 files:
+  - 4 test files in `prompt_loop/tests/`, from `0f3c431`. That is the last ring's close commit, made after its tag.
+  - `src/deploydesk/offline/review_sheet.py`, from `7f71601` in T7. It made one function public, so that the sample-run script could rebuild a look-up record the same way.
+
+  `dev/reviews/2026-11-15-code.md` says why each one stays.
+- [x] ADR-0052 committed and linked from `docs/adr/README.md` — committed in `629f2a5`, with its row in that file's list of ADRs
+- [x] Durable lessons in `LEARNINGS.md` — three 2026-11-15 entries, in `724f0e2`: "What the research and the prototypes decided", "What the step-event draft found missing" and "What the reader test showed about the deep-dive template"
+- [x] Process retro: classify this ring's reviewer misses, false positives and implementer misses; apply the cheapest durable prevention for each recurring one; prune any dead check — the 2026-11-15 entry in `LEARNINGS.md`, "Process retro for this ring", in `724f0e2`
+- [x] Tagged `m10-ring8` — the annotated tag on `724f0e2`
