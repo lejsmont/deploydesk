@@ -24,8 +24,9 @@ reference run. So two free checks stand in for a paid measurement:
 
 This ring produces:
 - the pass, with its decisions in the history file and a dated report;
-- a corpus hash in every saved answer, scored eval row and request log line, which reuse and
-  comparison then require;
+- a data version in every saved answer, scored eval row and request log line, which reuse and
+  comparison then require. The data version is one hash over the policy documents, their summary
+  lines and the account records;
 - a corpus plan that the person approves before any new text is written;
 - new policy documents, account records and failed look-up records, each held by the corpus
   tests;
@@ -56,7 +57,8 @@ rather than assumed.
     counts how rare a word is among the 32 candidates only.
   - With about 160 chunks, meaning alone picks which 32 the word ranking sees. A wanted chunk
     that only the word ranking placed high can drop out.
-  - The frozen 53 eval questions name 45 wanted chunks, across 39 of the questions.
+  - 39 of the frozen 53 eval questions name wanted chunks: 45 in all, but only 21 different
+    ones, because some questions want the same chunk.
 - **The summary command would rewrite all 32 summary lines.** A summary line is one
   model-written sentence that search reads before each chunk (ADR-0019).
   - `write_model_chunk_summaries` in `src/deploydesk/offline/chunk_summaries.py` asks the model
@@ -98,11 +100,15 @@ rather than assumed.
     billing address (`evals/datasets/README.md`).
   - A new document or field could make such an answer key wrong, and no test would fail.
 - **The two indexes find neighbours approximately, but have never had to.**
-  - pgvector's index here is HNSW (`pgvector_store.py`), and Chroma's default index is HNSW too.
-    HNSW finds the closest chunks quickly, but not always exactly.
+  - pgvector's index here is HNSW (`src/deploydesk/retrieval/pgvector_store.py`), and Chroma's
+    default index is HNSW too. HNSW finds the closest chunks quickly, but not always exactly.
   - With 32 chunks, every search returns all 32, so the two indexes can't disagree.
-  - Live mode will search the index built into the image. The deployed service searches
-    pgvector today.
+  - Different runs search different indexes:
+    - `make eval-live`, `make loop-answer` and T0's stand-in eval search a local Chroma index;
+    - the prompt loop's Docker path searches the Chroma index built into the image
+      (`docs/prompt-loop.md`, its `docker run` command);
+    - the deployed service searches pgvector (`docs/running.md`, the Cloud Run deploy command).
+      Live mode will call that service (ADR-0052).
   - The image installs DeployDesk with `pip install .`, not from `uv.lock` (`Dockerfile`). So its
     library versions can differ from a local install.
 - **A record far older than the newest one in its file is stale.**
@@ -112,19 +118,22 @@ rather than assumed.
   - So a new record dated more than 90 days later would make every existing record stale.
 - **The prompt loop has kept no prompt edit yet.**
   - The history file holds two prompt edits, and the person rejected both after their retests.
-  - On 2026-11-11 the person said they would have kept the second, `change-0002`. Page 3 then
+  - On 2026-11-07 the person said they would have kept the second, `change-0002`. Page 3 then
     offered only reject.
   - Page 3 now lets the person keep a prompt edit against the retest's verdict, with a warning
     and a reason (ADR-0051).
   - On today's corpus, a retest can still use a saved run of the frozen 53 eval questions as its
-    before-run. The reference run is one such run.
+    before-run. Git doesn't keep saved runs. On 2026-11-15, the person's machine holds two that
+    qualify:
+    - run 1 of the reference run. Runs 2 and 3 started from a modified tree, so they don't;
+    - `change-0002`'s before-run, from 2026-11-07. It is the newer, so a retest picks it.
 
 **Exit criteria:**
 - **The pass ended in a recorded decision.** The person kept or rejected a prompt edit on page 3,
   or marked no failure real on page 1. The history file holds the rows, and
   `evals/reports/<date>-prompt-loop-pass.md` says what happened and what each paid step cost.
-- **Every saved answer and scored eval row names its corpus hash,** and so does every request log
-  line. Three things refuse a run with another corpus hash, or none:
+- **Every saved answer and scored eval row names its data version,** and so does every request
+  log line. Three things refuse a run with another data version, or none:
   - the retest's reuse check;
   - the prompt loop's grouping;
   - the eval report's comparison, unless the kickoff drops it (decision 4).
@@ -161,11 +170,15 @@ rather than assumed.
    row, as the guide says. Why: no visitor reaches DeployDesk yet, and the next deploy also loads
    the grown corpus.
 
-4. **The corpus hash closes the reuse gap before the corpus changes.** T2 lands after the pass
+4. **The data version closes the reuse gap before the corpus changes.** T2 lands after the pass
    and before the first new document.
-   - The corpus hash is one SHA-256 over the policy documents, the summary file and the fixture
+   - The data version is one SHA-256 over the policy documents, the summary file and the fixture
      files. Like `prompt_version`, it keeps the first 12 hex characters.
-   - A run that recorded no corpus hash matches nothing.
+   - It is not the summary file's `corpus_sha256`. That one covers the documents only, and proves
+     that the summary lines were written for today's text. It can't cover the file it sits in.
+   - A run records the data version that its index was loaded from. A person loads Cloud SQL
+     separately, so the deployed service can search older data than its image holds.
+   - A run that recorded no data version matches nothing.
    - The cost: the next retest can't reuse any earlier run, so it pays for a fresh before-run of
      the frozen 53 eval questions.
    - The ring was planned with two places that require it: the retest's reuse check and the
@@ -231,8 +244,9 @@ rather than assumed.
       built image. It calls no language model either.
     - The two paid steps are the pass and the new summary lines. The person runs both.
 
-14. **ADR-0053 records the growth.** Its worked example: after the growth, a retest finds the
-    reference run, sees another corpus hash, and pays for a fresh before-run. It supersedes
+14. **ADR-0053 records the growth.** Its worked example: after the growth, a retest finds a saved
+    run of the frozen 53 eval questions, sees another data version, and pays for a fresh
+    before-run. It supersedes
     ADR-0049 in part, where that record says which run a report compares with. If the kickoff
     drops the eval report's part of decision 4, ADR-0053 builds on ADR-0049 and supersedes
     nothing.
@@ -260,8 +274,9 @@ rather than assumed.
   the 8 chunks of the answer window only.
 - **Where the pass's answers come from.** `make loop-answer` gives 3 answers to each of the 18
   questions. The Docker image's log gives one answer to each, as in the proof run.
-- **The corpus hash's name and files.** Suggested: `corpus_hash`, over `data/corpus/*.md`,
-  `data/chunk-summaries.jsonl` and every file under `data/fixtures/`.
+- **The data version's name and files.** Suggested: `data_version`, beside `prompt_version`, over
+  `data/corpus/*.md`, `data/chunk-summaries.jsonl` and every file under `data/fixtures/`. A name
+  with "corpus" in it would be confused with the summary file's `corpus_sha256` (decision 4).
 - **The size of a batch** that the person reads. Suggested: about 10 documents.
 
 > Read `AGENTS.md`, `LEARNINGS.md`, `docs/prompt-loop.md`, `data/data-sources.md`, ADR-0019,
@@ -295,10 +310,12 @@ rather than assumed.
       - each fact in "Why, from evidence" above, confirmed or corrected at the starting commit;
       - each frozen 53 eval question whose answer key depends on something the corpus or the
         fixtures lack, with the reason.
-    - The before-run: you run the stand-in eval from a clean tree at the starting commit.
+    - The before-run: you run the stand-in eval from a clean tree at the starting commit. The eval
+      counts an untracked file as a change (`_worktree_state` in `src/deploydesk/offline/eval.py`),
+      so `git status --porcelain --untracked-files=all` must print nothing.
 
       ```bash
-      # Score the frozen 53 eval questions with the stand-in answer model and the bge-small search model, and save a report
+      # Score the frozen 53 eval questions with the stand-in answer model and the offline fallback, on the bge-small search model, and save a report
       EMBEDDINGS=local VECTOR_STORE=chroma python3 -m src.eval --report
       ```
 
@@ -317,8 +334,8 @@ rather than assumed.
   - Why: decisions 1 to 3. The demo site's deep dive into the prompt loop needs a prompt edit that
     the person kept. With none kept, it explains how the loop works and claims no improvement.
   - Locked:
-    - The pass starts from a clean, committed tree after T0. It follows the guide's steps in order,
-      with `make loop-next` between them.
+    - The pass starts from a clean, committed tree after T0, checked as in T0. It follows the
+      guide's steps in order, with `make loop-next` between them.
     - Each paid step prints its estimate, and calls a model only with `CONFIRM=1`.
     - A step that doesn't work as the guide says is fixed in the guide or the code. Then the step
       runs again.
@@ -341,41 +358,52 @@ rather than assumed.
     - [ ] the report committed
     - [ ] committed
 
-### The corpus hash
+### The data version
 
-- [ ] **T2 — Saved runs name their corpus, and reuse and comparison require it**
+- [ ] **T2 — Saved runs name their data version, and reuse and comparison require it**
   - Tool: Codex builds; Claude Code reviews.
   - Why: decision 4. A run on 12 documents must never stand in for a run on 60.
   - Locked:
-    - One function in `deploydesk` computes the corpus hash. It works the way `prompt_version`
+    - One function in `deploydesk` computes the data version. It works the way `prompt_version`
       does in `prompting.py`: it reads each file's name, length and bytes, in a fixed order. The
       files are the ones agreed at kickoff.
-    - `SavedAnswer` and every scored eval row gain `corpus_hash`, defaulted to `""`, so older
+    - `SavedAnswer` and every scored eval row gain `data_version`, defaulted to `""`, so older
       files still read.
-    - `reusable_comparison` also requires today's corpus hash. A row with `""` never matches.
-    - The prompt loop's grouping leaves out answers with another corpus hash. It counts them as
-      "other corpus", beside "older prompt" and "other answer model".
-    - An eval report compares only with a run of the same question file and the same corpus hash,
-      unless the kickoff dropped this part.
-    - Every request log line gains `corpus_hash`, beside `prompt_version`, and the log reader copies
-      it into the saved answer. Without it, the grouping would leave out every answer read from a
-      log.
+    - `reusable_comparison` also requires today's data version. A row with `""` never matches.
+    - The prompt loop's grouping leaves out answers with another data version. It counts them as
+      "other data", beside "older prompt" and "other answer model".
+    - An eval report compares only with a run of the same question file and the same data
+      version, unless the kickoff dropped this part.
+    - Every request log line gains `data_version`, beside `prompt_version`, and the log reader
+      copies it into the saved answer. Without it, the grouping would leave out every answer read
+      from a log.
+    - Each index load writes the data version into its load record: `IndexLoadRecord` in
+      `src/deploydesk/retrieval/store.py`, which both stores keep. Why: the deployed service
+      searches Cloud SQL, which a person loads separately. So it can search older data than its
+      image holds.
+    - A run records the data version only when its index's load record names the same one as its
+      own files. Otherwise it records `""`, which matches nothing, and logs a warning. The load
+      record alone isn't enough, because the look-ups read the account records from the run's own
+      files.
+    - `AGENTS.md`'s terms table gains a row for the data version, with its code name.
     - ARCHITECTURE changes where it describes the saved answer, the request log line and the
       retest's reuse, in the same change. `docs/running.md` and `docs/prompt-loop.md` change where they say what a retest
       reuses.
     - No rendered prompt changes, and no answer changes.
   - Done when (each asserted):
-    - [ ] the corpus hash changes when one byte changes, with one test each: in a policy document,
-      in the summary file, and in a fixture file
+    - [ ] the data version changes when one byte changes, with one test each: in a policy
+      document, in the summary file, and in a fixture file
+    - [ ] a run whose index's load record names another data version records `""`, seen with a
+      planted load record
     - [ ] a planted before-run from the old corpus is refused by the reuse check, and a matching
       one is reused
     - [ ] a planted saved answer from the old corpus is left out of grouping, and counted as
-      "other corpus"
-    - [ ] a log line captured from the service carries the corpus hash, and the log reader's saved
-      answer keeps it
+      "other data"
+    - [ ] a log line captured from the service carries the data version, and the log reader's
+      saved answer keeps it
     - [ ] an eval report doesn't compare with a planted run from the old corpus
     - [ ] `prompt_loop/tests/fixtures/saved_answer_2026_09_20.jsonl` still reads, with
-      `corpus_hash` empty
+      `data_version` empty
     - [ ] `make check` green, with every prompt snapshot unchanged
     - [ ] committed
 
@@ -524,6 +552,11 @@ rather than assumed.
   - Locked:
     - `make corpus-rank-check BEFORE=<results file> AFTER=<results file>` reads two stand-in eval
       results files of the frozen 53 eval questions. It calls no language model.
+    - It reuses the comparison that the stand-in eval report already makes, in its "Per-case rank
+      movement" section (`_wanted_rank_shape_lines` in `src/deploydesk/offline/eval.py`). It
+      doesn't write a second copy. Why a separate command: after T2, a report compares only runs
+      with the same data version, so it can't compare before and after the growth. This command
+      does that on purpose.
     - It refuses two files whose question file differs, by each row's `dataset_sha256`.
     - It refuses two runs whose search settings differ. A results row doesn't record them, so the
       command reads each run's report: the search model and its mode, the answer window, and the
@@ -549,8 +582,8 @@ rather than assumed.
 
 - [ ] **T9 — The parity check**
   - Tool: Codex writes the command; Claude Code reviews · you run it.
-  - Why: decision 13, and the evidence on approximate search. Live mode will search the index
-    built into the image.
+  - Why: decision 13, and the evidence on approximate search. The prompt loop's Docker path
+    searches the index built into the image, and the deployed service searches pgvector.
   - Locked:
     - `make index-parity` builds the Docker image. Then it runs the frozen 53 eval questions'
       searches twice, with the bge-small search model and the summary lines:
@@ -558,6 +591,10 @@ rather than assumed.
       - against a local pgvector database loaded from the same tree, as `make test-pgvector`
         loads it.
     - Each search uses the question's text, as the stand-in eval's ranks do.
+    - It builds on `test_pgvector_store_matches_chroma_top_k_with_live_postgres` in
+      `tests/test_retrieve.py`, which `make test-pgvector` runs. That test already loads both stores
+      from the same tree, and compares the top 8 for 3 questions. The new parts are the image's own
+      index, all 53 questions, and the list agreed at kickoff.
     - It compares the list agreed at kickoff, for each question: the chunk ids and their order.
     - It prints each difference, and exits 1 on any. It calls no language model.
     - If the indexes disagree, the output goes to you before anything changes. No search or index
@@ -595,15 +632,16 @@ rather than assumed.
     - Records:
       - what the reference run measured, and what it can no longer show;
       - the two free checks, and what each one can't show;
-      - the corpus hash, and where it is required;
+      - the data version, and where it is required;
       - the rule to add and never edit;
       - what would make us pay for a new reference run.
     - Supersedes ADR-0049 in part: which run a report compares with. If the kickoff dropped the
       eval report's part of decision 4, it builds on ADR-0049 instead.
-    - Records the new `corpus_hash` field in the request log line, beside the fields ADR-0046
+    - Records the new `data_version` field in the request log line, beside the fields ADR-0046
       lists.
-    - Worked example: after the growth, a retest finds the reference run, sees another corpus
-      hash, and pays for a fresh before-run. Test: T2's reuse test.
+    - Worked example: after the growth, a retest finds a saved run of the frozen 53 eval
+      questions, sees another data version, and pays for a fresh before-run. Test: T2's reuse
+      test.
     - Linked from `docs/adr/README.md`, and from ARCHITECTURE's list of further reading.
   - Done when (each asserted):
     - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
@@ -635,7 +673,7 @@ rather than assumed.
 
 ## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
 - Carried: **done-when gates the mechanism, not the output shape** — here the pinned sources, the
-  replacement rule, the corpus hash and both checks, each seen failing.
+  replacement rule, the data version and both checks, each seen failing.
 - Carried: **read what exists before agreeing a plan's numbers.** Planning this ring found three
   facts that change it:
   - the 32 candidates are the whole corpus today;
