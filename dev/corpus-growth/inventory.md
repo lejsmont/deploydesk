@@ -49,7 +49,7 @@ Each bullet under "Why, from evidence rather than intuition" in the task guide, 
 | All 12 account records are dated 2026-07-31 | Confirmed | `data/fixtures/subscriptions.json` and `invoices.json`: 6 records each |
 | The history file holds two prompt edits, both rejected | Confirmed | `prompt_loop/data/history.jsonl`: `change-0001` and `change-0002`, each with a `rejected` row |
 | The person would have kept `change-0002`, on 2026-11-11 | Corrected: 2026-11-07 | ADR-0051; `LEARNINGS.md`, the 2026-11-07 entry |
-| A retest can reuse a saved run as its before-run; the reference run is one | Corrected: run 1 of the reference run, and `change-0002`'s before-run, which a retest picks | Saved runs in `evals/results/` on the person's machine |
+| A retest can reuse a saved run as its before-run; the reference run is one | Corrected: run 1 of the reference run, and `change-0002`'s before-run, which is a copy of run 1. A retest picks the copy | Saved runs in `evals/results/` on the person's machine |
 
 ## 2. Tests that pin something in today's corpus or fixtures
 

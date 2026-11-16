@@ -126,7 +126,8 @@ rather than assumed.
     before-run. Git doesn't keep saved runs. On 2026-11-15, the person's machine holds two that
     qualify:
     - run 1 of the reference run. Runs 2 and 3 started from a modified tree, so they don't;
-    - `change-0002`'s before-run, from 2026-11-07. It is the newer, so a retest picks it.
+    - `change-0002`'s before-run, from 2026-11-07. It is a copy of run 1, so it holds the same
+      answers. It is the newer file, so a retest picks it.
 
 **Exit criteria:**
 - **The pass ended in a recorded decision.** The person kept or rejected a prompt edit on page 3,
@@ -634,16 +635,18 @@ suggested value below.
 
 ### Documents and records
 
-- [ ] **T10 — Pages that show the reference run say which corpus it measured**
+- [ ] **T10 — Pages that show the reference run say which corpus and prompt files it measured**
   - Tool: Claude Code writes; Codex reviews the wording.
-  - Why: the reference run measured 12 documents, and no new reference run is planned.
+  - Why: the reference run measured 12 documents and the prompt files before `change-0003`, and
+    no new reference run is planned.
   - Locked:
-    - Every sentence or table in T0's list that shows a reference-run figure says it measured the
-      12 policy documents, and links the reference run's summary. The summary is a committed
-      record, and doesn't change.
+    - Every sentence or table in T0's list that shows a reference-run figure says what it
+      measured: the 12 policy documents and the prompt files before `change-0003`. It links the
+      reference run's summary. The summary is a committed record, and doesn't change.
     - The README's three commands run again from a clean clone. The output the README shows
       matches what they print now.
-    - ARCHITECTURE and `docs/running.md` change only where a count or a path changed.
+    - ARCHITECTURE and `docs/running.md` change only where a count or a path changed, or where a
+      sentence must say what the reference run measured.
   - Done when (each asserted):
     - [ ] each page from T0's list updated, listed with its file and line
     - [ ] the three commands run from a clean clone, with the date
@@ -652,13 +655,17 @@ suggested value below.
 
 - [ ] **T11 — ADR-0053: the corpus grows without a new reference run**
   - Tool: Claude Code writes; Codex reviews the wording.
-  - Why: a skeptical engineer will ask two things. Why did the corpus grow five times with no new
-    measurement? And what stops an old run from being compared with a new one?
+  - Why: a skeptical engineer will ask two things. Why did the corpus grow five times, and a
+    prompt file change, with no new measurement? And what stops an old run from being compared
+    with a new one?
   - Locked:
     - Follows `dev/skills/write-adr.md`: before-and-after diagrams, then one worked example with
       its sequence diagram.
     - Records:
-      - what the reference run measured, and what it can no longer show;
+      - what the reference run measured, and what it can no longer show. It measured the 12
+        policy documents and the prompt files before `change-0003`;
+      - that a retest reuses a saved run only at today's prompt version. No saved run is at
+        `cebc4c01a272`, so the next retest pays for its run without the prompt edit;
       - the two free checks, and what each one can't show;
       - the data version, and where it is required;
       - the rule to add and never edit;
@@ -717,12 +724,15 @@ suggested value below.
   can't catch a document written to look like the test. Each document reads as a policy.
 - Watch: **corpus sprawl.** The counts agreed at kickoff are the limit. Anything else goes to a
   list for later.
+- 2026-11-15: **compare SHA-256 before counting saved runs.** `change-0002`'s before-run is a
+  byte-for-byte copy of reference run 1. Counted as two runs, it made `tool_signed_order` look like
+  2 passes in 4 without the prompt edit. It was 1 pass in 3.
 - 2026-__-__: …
 
 ## Carried to later rings
 
-- **The reference run describes the 12 policy documents.** No new reference run is planned, and
-  every page that shows it says so (T10).
+- **The reference run describes the 12 policy documents and the prompt files before
+  `change-0003`.** No new reference run is planned, and every page that shows it says so (T10).
 - **Cloud SQL still holds the 12-document load.** The next deploy check loads the grown corpus
   into it first.
 - **The sample deep dive's rankings come from reference run 1, on 12 documents.**

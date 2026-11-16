@@ -11,6 +11,7 @@ README.md	295	51/53	Source: evals/reports/2026-11-05T171255.736064Z-live.md
 README.md	295	2.7 s	Source: evals/reports/2026-11-05T171255.736064Z-live.md
 README.md	295	$0.4539	Source: evals/reports/2026-11-05T171255.736064Z-live.md
 docs/ARCHITECTURE.md	157	120 seconds	Decision: default request time budget, default_seconds in configured_request_deadline_seconds() in src/deploydesk/config.py
+docs/ARCHITECTURE.md	162	2 of 3	Source: evals/reports/2026-11-15-prompt-loop-pass.md
 docs/ARCHITECTURE.md	624	90 days	Decision: fixture staleness threshold established by ADR-0014, MAX_FIXTURE_AGE_DAYS in src/deploydesk/tools.py
 docs/ARCHITECTURE.md	888	1 of 3	Decision: worked example of the configured three-action limit
 docs/ARCHITECTURE.md	900	40 days	Decision: synthetic renewal question used in the worked request
