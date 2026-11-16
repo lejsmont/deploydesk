@@ -341,7 +341,7 @@ suggested value below.
 
 ### The prompt loop
 
-- [ ] **T1 — One pass of the prompt loop, on today's corpus**
+- [x] **T1 — One pass of the prompt loop, on today's corpus**
   - Tool: you run every step from `docs/prompt-loop.md` · Claude Code writes the report and fixes
     the guide where a step fails · Codex fixes the code where a step fails, and reviews.
   - Why: decisions 1 to 3. The demo site's deep dive into the prompt loop needs a prompt edit that
@@ -367,11 +367,16 @@ suggested value below.
       - each step that needed a fix.
     - No deploy (decision 3).
   - Done when (each asserted):
-    - [ ] the history file ends with page 3's decision. If no failure was marked real, it ends
-      with page 1's decisions. `make loop-history` output in the evidence
-    - [ ] `make check` green after the pass, with the prompt snapshots matching the prompt files
-    - [ ] the report committed
-    - [ ] committed
+    - [x] the history file ends with page 3's decision. If no failure was marked real, it ends
+      with page 1's decisions. `make loop-history` output in the evidence — row 27 is
+      `accepted` for `change-0003`. On 2026-11-16, `make loop-history` printed
+      `change-0003 answer_draft.txt suggested,fix_decision,applied,retested,accepted`
+    - [x] `make check` green after the pass, with the prompt snapshots matching the prompt files —
+      `make check` on 2026-11-16 at `cc02841`, clean tree: exit 0, coverage 99.31%, 38/38
+      diagrams
+    - [x] the report committed — `evals/reports/2026-11-15-prompt-loop-pass.md` in `707bf63`
+    - [x] committed — `0ecbf3f`, `7cee2f4`, `ebad829`, `3bdba14`, `707bf63` and `cc02841`. This
+      tick is in the commit that follows.
 
 ### The data version
 
