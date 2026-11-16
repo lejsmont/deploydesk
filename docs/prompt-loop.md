@@ -1374,7 +1374,10 @@ make loop-result
     reason;
   - for the frozen 53 eval questions: their passes without and with the prompt edit, and the run
     the retest used without it. Then each question whose result changed, with both answers and the
-    code checks that failed;
+    code checks that failed. That list doesn't say whether a handoff was missed or unneeded. So
+    after a failed handoff check, the next line says which, from the saved row's
+    `escalation_error`. It starts `Unneeded handoff:` or `Missed handoff:`. If the row records
+    neither, no such line appears;
   - the cut-off replies, without and with the prompt edit. The answer model may write up to 700
     tokens per reply, unless `LLM_MAX_OUTPUT_TOKENS` changes it. When a reply runs into that limit,
     DeployDesk asks once more, with a larger limit: 1,400 tokens unless

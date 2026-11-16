@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from html import escape
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -524,6 +525,45 @@ def test_accept_refuses_unrecorded_prompt_change(result_files) -> None:
         'answer_draft.txt differs; run make loop-record-edit FILE=answer_draft.txt REASON="explain the hand edit".'
     )
     assert files.history.read_bytes() == before
+
+
+@pytest.mark.parametrize("error, message, other", [
+    ("over", "Unneeded handoff: DeployDesk handed off this question, but its answer key expects no handoff.", "Missed handoff:"),
+    ("missed", "Missed handoff: DeployDesk didn't hand off this question, but its answer key expects a handoff.", "Unneeded handoff:"),
+])
+def test_comparison_failed_handoff_shows_saved_direction(result_files, error, message, other) -> None:
+    """A failed handoff check shows its saved direction once, right after the failed checks."""
+    files = result_files
+    files.summary["comparison"]["changed"] = {"comparison": {"before": False, "after": True, "retry": None}}
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+    row = {"case_id": "comparison", "question": "Question?", "answer_text": "Answer.",
+           "checks": {"escalation_accuracy": False}, "escalation_error": error}
+    (files.folder / "comparison-before.jsonl").write_text(json.dumps(row) + "\n")
+    page = _client(files).get("/token/").text
+    assert page.count(escape(message)) == 1
+    assert f"<p>Code checks failed: escalation_accuracy.</p><p>{escape(message)}</p>" in page
+    assert other not in page
+
+
+@pytest.mark.parametrize("checks, fields", [
+    ({"escalation_accuracy": False}, {}),
+    ({"escalation_accuracy": False}, {"escalation_error": "none"}),
+    ({"escalation_accuracy": False}, {"escalation_error": "unknown"}),
+    ({"escalation_accuracy": False}, {"escalation_error": None}),
+    ({"grounded": False}, {"escalation_error": "over"}),
+    ({"escalation_accuracy": True, "grounded": False}, {"escalation_error": "missed"}),
+    ({"escalation_accuracy": True}, {"escalation_error": "over"}),
+])
+def test_comparison_without_failed_handoff_direction_shows_no_explanation(result_files, checks, fields) -> None:
+    """Only a failed handoff check with a recorded mismatch gets an explanation."""
+    files = result_files
+    files.summary["comparison"]["changed"] = {"comparison": {"before": False, "after": True, "retry": None}}
+    (files.folder / "summary.json").write_text(json.dumps(files.summary))
+    row = {"case_id": "comparison", "question": "Question?", "answer_text": "Answer.", "checks": checks, **fields}
+    (files.folder / "comparison-before.jsonl").write_text(json.dumps(row) + "\n")
+    page = _client(files).get("/token/").text
+    assert "Unneeded handoff:" not in page
+    assert "Missed handoff:" not in page
 
 
 @pytest.mark.parametrize("needed, expected", [(True, False), (False, True), (True, True), (False, False)])

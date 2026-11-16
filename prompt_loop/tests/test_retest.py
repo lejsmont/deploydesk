@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from deploydesk.schema import escalation_direction
 from prompt_loop import history, retest
 
 
@@ -835,6 +836,7 @@ def _handoff_scenario(runtime, monkeypatch, *, expected, before, after, retry, c
             if row["case_id"] == case.id:
                 row["needs_escalation"] = (retry if len(cases) == 1 else after) if applied else before
                 row["checks"]["escalation_accuracy"] = row["needs_escalation"] is expected
+                row["escalation_error"] = escalation_direction(expects_escalation=expected, needs_escalation=row["needs_escalation"])
                 row["passed"] = all(row["checks"].values())
         return report
     monkeypatch.setattr(evaluation, "run_evaluations", run)
@@ -879,6 +881,7 @@ def test_invoice_duplicate_handoff_fails_despite_older_label(runtime, monkeypatc
     assert len(runtime.comparison_calls) == 2
     assert "judgment scored this handoff" not in page
     assert page.count("Code checks failed: escalation_accuracy.") == 1
+    assert page.count("Unneeded handoff: DeployDesk handed off this question, but its answer key expects no handoff.") == page.count("Code checks failed: escalation_accuracy.")
     assert all(path.read_bytes() == data for path, data in originals.items())
 
 
@@ -895,6 +898,7 @@ def test_new_unneeded_handoff_breaks_rule_three(runtime, monkeypatch):
     assert all(f'value="{value}"' in page for value in ("accept", "reject", "keep"))
     assert f"Rule 3: frozen 53 eval questions failed twice: {case_id}." in page
     assert page.count("Code checks failed: escalation_accuracy.") == 2
+    assert page.count("Unneeded handoff: DeployDesk handed off this question, but its answer key expects no handoff.") == page.count("Code checks failed: escalation_accuracy.")
 
 
 def test_disagreeing_judgments_do_not_stop_retest(runtime):

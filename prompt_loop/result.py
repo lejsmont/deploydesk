@@ -94,6 +94,13 @@ def _evidence(folder: Path, side: str, case_id: str, *, comparison: bool = False
         failed = [name for name, passed in checks.items() if passed is False]
         if comparison and failed:
             parts.append(f'<p>Code checks failed: {escape(", ".join(failed))}.</p>')
+            # why: The failed-check line doesn't say whether a handoff was missed or unneeded.
+            # escalation_error does. Any value but "over" or "missed" adds no line, not a guess.
+            if "escalation_accuracy" in failed:
+                if row.get("escalation_error") == "over":
+                    parts.append(f'<p>{escape("Unneeded handoff: DeployDesk handed off this question, but its answer key expects no handoff.")}</p>')
+                elif row.get("escalation_error") == "missed":
+                    parts.append(f'<p>{escape("Missed handoff: DeployDesk didn\'t hand off this question, but its answer key expects a handoff.")}</p>')
         if index in judges:
             parts.append(f'<h5>The judge model&#x27;s reason</h5><pre>{escape(judges[index]["reason"])}</pre>')
     return "".join(parts)
