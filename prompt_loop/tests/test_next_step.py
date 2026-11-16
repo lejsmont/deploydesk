@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from deploydesk.data_version import data_version
 from prompt_loop import history, next_step
 
 
@@ -30,7 +31,7 @@ def next_files(tmp_path: Path, monkeypatch) -> SimpleNamespace:
     judge.write_text(json.dumps({"artifact_sha256": hashlib.sha256(answers.read_bytes()).hexdigest()}) + "\n")
     groups = directory / "b-groups.json"
     saved = {"judge_file": str(judge), "judge_sha256": "sha", "answers_file": str(answers),
-             "answers_sha256": hashlib.sha256(answers.read_bytes()).hexdigest(), "prompt_version": "v", "answer_provider": "p", "answer_model": "a",
+             "answers_sha256": hashlib.sha256(answers.read_bytes()).hexdigest(), "prompt_version": "v", "data_version": data_version(), "answer_provider": "p", "answer_model": "a",
              "judge_provider": "p", "judge_model": "j", "judge_prompt_version": "v", "counts": {},
              "failures": [{"answer_index": 0, "question_id": "target", "kinds": ["missed handoff"],
                            "prompt_files": ["answer_draft.txt"]}], "flags": [],

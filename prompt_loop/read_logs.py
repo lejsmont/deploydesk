@@ -147,6 +147,7 @@ def _saved_answer(payload: dict[str, Any], revision: str) -> SavedAnswer:
         "usage": LLMUsage(input_tokens=sum(call.input_tokens for call in trace.model_calls.values()),
                           output_tokens=sum(call.output_tokens for call in trace.model_calls.values())),
         **{field: payload[field] for field in ("latency_ms", "prompt_version", "answer_provider", "answer_model")},
+        "data_version": payload.get("data_version", ""),
         "service_revision": revision,
     }, strict=True)
 

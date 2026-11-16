@@ -47,6 +47,55 @@ TEST_LLM_SETTINGS = LLMSettings(
 )
 
 
+@pytest.mark.parametrize("store", ["chroma", "pgvector"])
+@pytest.mark.parametrize("matching", [False, True])
+def test_service_data_version_reaches_log_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog, store: str, matching: bool,
+) -> None:
+    """Capture a real service line and retain its verified data version in a saved answer."""
+    from deploydesk.data_version import data_version
+    from deploydesk.ingest import build_load_record
+    from prompt_loop.read_logs import _saved_answer
+
+    local = data_version()
+    record = build_load_record(load_name="plain", extra_file=None, vector_store=store)
+    record = record.model_copy(update={"data_version": local if matching else "old-data"})
+    monkeypatch.setenv("VECTOR_STORE", store)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
+    monkeypatch.setattr(app_module, "read_index_load_record", lambda _: record)
+    monkeypatch.setattr(PgvectorVectorStore, "read_load_record", lambda _: record)
+    app.dependency_overrides[app_module.get_chroma_dir] = lambda: tmp_path
+    caplog.set_level(logging.INFO, logger="deploydesk.obs")
+    response = TestClient(app).post("/query", json={"question": "Please issue a refund for customer cus_acme."},
+                                    headers=API_KEY_HEADERS)
+    assert response.status_code == 200
+    line = next(row.message for row in caplog.records if row.name == "deploydesk.obs")
+    payload = json.loads(line)
+    assert payload["data_version"] == (local if matching else "")
+    assert _saved_answer(payload, "").data_version == payload["data_version"]
+    if not matching:
+        warning = next(row for row in caplog.records if row.message == "data_version_mismatch")
+        assert (warning.index_data_version, warning.local_data_version) == ("old-data", local)
+
+
+@pytest.mark.parametrize("failure", [OSError("unreadable"), RuntimeError("database unavailable")])
+def test_service_unavailable_load_record_keeps_gate_answer(monkeypatch, caplog, failure) -> None:
+    """Optional run metadata cannot break a response that needs no search or model call."""
+    def unavailable(_):
+        raise failure
+
+    monkeypatch.setattr(app_module, "read_index_load_record", unavailable)
+    caplog.set_level(logging.INFO, logger="deploydesk.obs")
+    response = TestClient(app).post("/query", json={"question": "Please issue a refund for customer cus_acme."},
+                                    headers=API_KEY_HEADERS)
+    assert response.status_code == 200
+    payload = json.loads(next(row.message for row in caplog.records if row.name == "deploydesk.obs"))
+    assert payload["data_version"] == ""
+    warning = next(row for row in caplog.records if row.message == "request_data_version_unavailable")
+    assert warning.error_type == type(failure).__name__
+
+
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 @pytest.mark.parametrize("headers", [{}, API_KEY_HEADERS], ids=["without-key", "with-key"])
 def test_get_api_pages_return_404(path: str, headers: dict[str, str]) -> None:
@@ -62,6 +111,10 @@ def test_http_startup_emits_plain_request_json(
 ) -> None:
     """Start with no logging setup and assert the request JSON reaches stderr."""
 
+    from deploydesk.ingest import build_load_record
+
+    record = build_load_record(load_name="plain", extra_file=None, vector_store="chroma")
+    monkeypatch.setattr(app_module, "read_index_load_record", lambda _: record)
     monkeypatch.setenv("LOG_ANSWER_TEXT", "true")
     root = logging.getLogger()
     obs = logging.getLogger("deploydesk.obs")

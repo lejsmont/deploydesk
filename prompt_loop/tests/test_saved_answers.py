@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import deploydesk.offline.eval as evaluation
+from deploydesk.data_version import data_version
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "saved_answer_2026_09_20.jsonl"
@@ -23,11 +24,12 @@ def test_real_old_answer_keeps_evidence_and_defaults() -> None:
     original = json.loads(FIXTURE.read_text())
     answer = SavedAnswer.model_validate(original)
     assert answer.prompt_version == ""
+    assert answer.data_version == ""
     assert answer.source == "eval"
     assert answer.answer_provider == ""
     assert answer.answer_model == ""
     assert answer.service_revision == ""
-    expected = original | {"prompt_version": "", "source": "eval", "answer_provider": "", "answer_model": "", "service_revision": ""}
+    expected = original | {"data_version": "", "prompt_version": "", "source": "eval", "answer_provider": "", "answer_model": "", "service_revision": ""}
     assert answer.model_dump(mode="json") == expected
     assert answer.tool_evidence
     assert any(hit.text for step in answer.trace.retrieval_steps for hit in step.hits)
@@ -72,6 +74,7 @@ def test_scored_run_file_carries_prompt_and_worktree(
     row = json.loads(path.read_text())
     assert len(row["prompt_version"]) == 12
     assert row["prompt_version"] == report.run_details.prompt_version
+    assert row["data_version"] == report.run_details.data_version == data_version()
     assert row["worktree_state"] == state == report.run_details.worktree_state
     assert row["answer_provider"] == ""
     assert row["answer_model"] == ""

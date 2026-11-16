@@ -40,6 +40,7 @@ from deploydesk.config import (
     project_root_from,
     safe_evidence_path,
 )
+from deploydesk.data_version import verified_data_version
 from deploydesk.embeddings import configured_embedding_model
 from deploydesk.ingest import (
     DEFAULT_CHROMA_DIR,
@@ -288,6 +289,7 @@ class EvalRunDetails(BaseModel):
         source_commit: Git commit checked out while the eval ran, when available.
         worktree_state: Whether source files matched that commit while the eval ran.
         prompt_version: ``prompting.prompt_version()`` when the run started.
+        data_version: Matching local and indexed data files, or empty when they differ or are unknown.
         vector_store: Store selected for the run.
         chroma_dir: Local Chroma directory passed to the eval runner.
         load_record: Completed load details, or ``None`` when unavailable.
@@ -302,6 +304,7 @@ class EvalRunDetails(BaseModel):
     source_commit: str | None = None
     worktree_state: str | None = None
     prompt_version: str = ""
+    data_version: str = ""
     vector_store: str
     chroma_dir: Path
     load_record: IndexLoadRecord | None = None
@@ -513,6 +516,7 @@ def run_adjudication(
             case_id=case.id, defect_class=case.defect_class, question=case.question,
             answer=run.answer, trace=run.trace,
             prompt_version=details.prompt_version,
+            data_version=details.data_version,
             answer_provider=configuration.provider,
             answer_model=configuration.model,
             # why: Fixtures are static during an eval; save their joined values before later edits.
@@ -791,6 +795,7 @@ def run_evaluations(
                 update={"wanted_chunk_ranks": wanted_chunk_ranks[case.id],
                         "dataset_sha256": dataset_sha256,
                         "prompt_version": run_details.prompt_version,
+                        "data_version": run_details.data_version,
                         "worktree_state": run_details.worktree_state,
                         "answer_provider": (
                             live_configuration.provider
@@ -838,7 +843,13 @@ def _run_details(cases: Sequence[EvalCase], *, chroma_dir: Path) -> EvalRunDetai
 
     chunk_labeled_cases = [case for case in cases if case.expected_chunk_ids]
     vector_store = configured_vector_store()
+    load_record = (
+        read_index_load_record(chroma_dir)
+        if vector_store == "chroma"
+        else PgvectorVectorStore(configured_database_url()).read_load_record()
+    )
     return EvalRunDetails(
+        data_version=verified_data_version(load_record),
         embedding_model=configured_embedding_model(),
         embedding_mode=configured_embedding_mode(),
         answer_window=EVAL_RETRIEVE_K,
@@ -850,11 +861,7 @@ def _run_details(cases: Sequence[EvalCase], *, chroma_dir: Path) -> EvalRunDetai
         prompt_version=prompt_version(),
         vector_store=vector_store,
         chroma_dir=chroma_dir,
-        load_record=(
-            read_index_load_record(chroma_dir)
-            if vector_store == "chroma"
-            else PgvectorVectorStore(configured_database_url()).read_load_record()
-        ),
+        load_record=load_record,
     )
 
 
@@ -1054,12 +1061,17 @@ def _write_report_at_path(
     hashes = {row.dataset_sha256 for runner in report.reports for row in runner.results}
     # why: Compare the hash saved at scoring time, even if the question set file changed afterwards.
     dataset_sha256 = next(iter(hashes)) if len(hashes) == 1 and "" not in hashes else None
+    versions = {row.data_version for runner in report.reports for row in runner.results}
+    # why: Mixing data versions could make a policy or account change look like a change in
+    # answer quality.
+    version = next(iter(versions)) if len(versions) == 1 and "" not in versions else None
     previous_report = _latest_previous_report(
         report_path.parent,
         report_path,
         is_live_report=_has_live_runner(report),
         results_dir=results_dir,
         dataset_sha256=dataset_sha256,
+        data_version=version,
     )
     previous_rank_evidence = _load_previous_rank_evidence(previous_report, results_dir)
     report_path.write_text(
@@ -1926,7 +1938,7 @@ def _mean_or_unavailable(value: float | None) -> str:
 
 def _regression_note(metrics: Sequence[EvalMetrics], previous_report: Path | None) -> str:
     if previous_report is None:
-        return "No earlier report scored the same question set file; no comparison was made."
+        return "No earlier report scored the same question set file and data version; no comparison was made."
     previous_rows = _parse_metric_rows(previous_report)
     drops = []
     skipped = []
@@ -1967,9 +1979,10 @@ def _latest_previous_report(
     is_live_report: bool,
     results_dir: Path,
     dataset_sha256: str | None,
+    data_version: str | None,
 ) -> Path | None:
     current_sort_key = _report_sort_key(current_report)
-    if current_sort_key is None or not dataset_sha256:
+    if current_sort_key is None or not dataset_sha256 or not data_version:
         return None
     candidates: list[tuple[tuple[str, int], Path]] = []
     for path in report_dir.glob("*.md"):
@@ -1980,7 +1993,8 @@ def _latest_previous_report(
             candidates.append((path_sort_key, path))
     for _, path in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
         evidence = _load_previous_rank_evidence(path, results_dir)
-        if evidence.results and all(row.dataset_sha256 == dataset_sha256 for row in evidence.results):
+        if evidence.results and all(row.dataset_sha256 == dataset_sha256
+                                    and row.data_version == data_version for row in evidence.results):
             return path
     return None
 

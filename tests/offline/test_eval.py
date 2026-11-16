@@ -344,11 +344,58 @@ def _ranked_case_result(
         update={
             "expected_chunk_ids": [wanted_chunk_id],
             "dataset_sha256": hashlib.sha256(DEFAULT_DATASET_PATH.read_bytes()).hexdigest(),
+            "data_version": "test-data",
             "wanted_chunk_ranks": [
                 WantedChunkRank(chunk_id=wanted_chunk_id, rank=rank)
             ],
         }
     )
+
+
+@pytest.mark.parametrize("prior_version,current_versions", [
+    ("old-data", ["today", "today"]), ("", ["today", "today"]),
+    ("today", ["", ""]), ("today", ["today", "other"]),
+    ("today", ["today", "today"]),
+])
+def test_eval_report_compares_only_one_matching_data_version(
+    tmp_path: Path, prior_version: str, current_versions: list[str],
+) -> None:
+    """A planted run from older data supplies neither pass-rate nor chunk-rank comparisons."""
+    rows = [_ranked_case_result(f"q{index}", rank=1).model_copy(update={"data_version": version})
+            for index, version in enumerate(current_versions)]
+    report = EvalReport(dataset_path=DEFAULT_DATASET_PATH, reports=[RunnerReport(
+        metrics=eval_module._summarize("unit", rows), results=rows)])
+    reports, results = tmp_path / "reports", tmp_path / "results"
+    reports.mkdir()
+    previous = reports / "2026-11-01T000000.000000Z.md"
+    previous.write_text(eval_module.REPORT_MARKER + "\n| unit | 2 | 1.00 |\n")
+    prior = report.model_copy(update={"reports": [RunnerReport(
+        metrics=report.reports[0].metrics,
+        results=[row.model_copy(update={"data_version": prior_version}) for row in rows])]})
+    write_results(prior, results_path=results / previous.with_suffix(".jsonl").name)
+    current = reports / "2026-11-04T000000.000000Z.md"
+    eval_module._write_report_at_path(report, current, results_dir=results)
+    matching = prior_version == "today" and current_versions == ["today", "today"]
+    assert (f"Compared with `{previous.name}`" in current.read_text()) is matching
+
+
+@pytest.mark.parametrize("loaded_version", ["old-data", "", "same"])
+def test_eval_records_only_data_version_matching_loaded_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog, loaded_version: str,
+) -> None:
+    """A planted load record must match local account files as well as policy documents."""
+    from deploydesk.data_version import data_version
+
+    record = ingest_module.build_load_record(load_name="plain", extra_file=None, vector_store="chroma")
+    local = data_version()
+    record = record.model_copy(update={"data_version": local if loaded_version == "same" else loaded_version})
+    monkeypatch.setattr(eval_module, "read_index_load_record", lambda _: record)
+    details = eval_module._run_details([], chroma_dir=tmp_path)
+    assert details.data_version == (local if loaded_version == "same" else "")
+    if loaded_version != "same":
+        warning = next(row for row in caplog.records if row.message == "data_version_mismatch")
+        assert warning.local_data_version == local
+        assert warning.index_data_version == loaded_version
 
 
 @pytest.mark.parametrize("prior_hash", ["same", "different", "missing", "one-row",
@@ -411,7 +458,7 @@ def test_live_report_compares_only_results_with_same_question_set_hash(
         assert f"Compared with `{previous.name}`; no pass-rate drop detected." in rendered
         assert "| Got worse | 53 |" in rendered
     else:
-        assert "No earlier report scored the same question set file; no comparison was made." in rendered
+        assert "No earlier report scored the same question set file and data version; no comparison was made." in rendered
         assert "no pass-rate drop detected" not in rendered
         assert "Regression flagged" not in rendered
         assert "| Got worse |" not in rendered
@@ -2645,7 +2692,7 @@ def test_previous_report_refuses_note_even_with_matching_saved_results(tmp_path:
     (results / prior.with_suffix(".jsonl").name).write_text(row.model_dump_json() + "\n")
     assert eval_module._latest_previous_report(
         reports, reports / "2026-08-11T000000.000000Z.md", is_live_report=False,
-        results_dir=results, dataset_sha256=digest,
+        results_dir=results, dataset_sha256=digest, data_version="test-data",
     ) is None
 
 
@@ -2676,7 +2723,7 @@ def test_report_writer_keeps_two_runs_with_the_same_timestamp(tmp_path: Path) ->
     assert second_path.name == "2026-08-11T091011.000012Z-2.md"
     assert first_path.exists()
     assert second_path.exists()
-    assert "No earlier report scored the same question set file; no comparison was made." in second_path.read_text(
+    assert "No earlier report scored the same question set file and data version; no comparison was made." in second_path.read_text(
         encoding="utf-8"
     )
 
@@ -2705,7 +2752,7 @@ def test_report_writer_ignores_hand_written_file_when_no_prior_eval_report_exist
     rendered = report_path.read_text(encoding="utf-8")
 
     assert (
-        "No earlier report scored the same question set file; no comparison was made."
+        "No earlier report scored the same question set file and data version; no comparison was made."
     ) in rendered
 
 
@@ -2740,7 +2787,7 @@ def test_report_writer_ignores_generated_report_from_a_later_time(tmp_path: Path
     rendered = report_path.read_text(encoding="utf-8")
 
     assert (
-        "No earlier report scored the same question set file; no comparison was made."
+        "No earlier report scored the same question set file and data version; no comparison was made."
     ) in rendered
 
 

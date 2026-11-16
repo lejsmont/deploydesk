@@ -33,8 +33,9 @@ from deploydesk.config import (
     configured_vector_store,
     load_local_env,
 )
+from deploydesk.data_version import verified_data_version
 from deploydesk.embeddings import configured_embedder, configured_embedding_model
-from deploydesk.ingest import DEFAULT_CHROMA_DIR
+from deploydesk.ingest import DEFAULT_CHROMA_DIR, read_index_load_record
 from deploydesk.llm import LLMClient, build_llm_client
 from deploydesk.obs import log_request_trace
 from deploydesk.proposals import (
@@ -263,6 +264,9 @@ def post_query(
         started = time.perf_counter()
         request_id = uuid4().hex
         prompt_version = prompting.prompt_version()
+        # why: A person can reload Cloud SQL while this revision runs, so each request reads the
+        # load record again instead of keeping the value from startup.
+        data_version = _request_data_version(chroma_dir)
         # why: Every gate-terminal request finishes before generation, so model configuration is unnecessary.
         client = None
         answer_provider = answer_model = ""
@@ -284,6 +288,7 @@ def post_query(
             latency_ms=(time.perf_counter() - started) * 1000,
             request_id=request_id,
             prompt_version=prompt_version,
+            data_version=data_version,
             answer_provider=answer_provider,
             answer_model=answer_model,
         )
@@ -295,6 +300,20 @@ def post_query(
             extra={"reason": "answer_dependency_failed", "error_type": type(exc).__name__},
         )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _request_data_version(chroma_dir: Path) -> str:
+    """Return verified run metadata, or an unknown version if its files or store cannot be read."""
+    try:
+        load_record = (
+            read_index_load_record(chroma_dir) if configured_vector_store() == "chroma"
+            else PgvectorVectorStore(configured_database_url()).read_load_record()
+        )
+        return verified_data_version(load_record)
+    except Exception as exc:
+        # why: Metadata cannot change an answer, including a gate response that needs no search.
+        logger.warning("request_data_version_unavailable", extra={"error_type": type(exc).__name__})
+        return ""
 
 
 @app.post(

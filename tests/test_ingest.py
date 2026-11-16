@@ -225,6 +225,13 @@ def test_index_load_record_hashes_an_added_file_and_keeps_its_utc_time(tmp_path:
     assert written.loaded_at == loaded_at
 
 
+def test_old_chroma_load_record_reads_with_empty_data_version(tmp_path: Path) -> None:
+    """A sidecar written before data versions existed still opens."""
+    record = write_index_load_record(tmp_path, load_name="plain", extra_file=None, vector_store="chroma")
+    index_load_record_path(tmp_path).write_text(record.model_dump_json(exclude={"data_version"}))
+    assert read_index_load_record(tmp_path).data_version == ""
+
+
 def test_index_load_record_rejects_blank_load_name(tmp_path: Path) -> None:
     """Assert an index load record names the material that was loaded.
 

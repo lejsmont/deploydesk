@@ -91,7 +91,7 @@ def test_log_request_trace_adds_only_opted_in_evidence(
             "citations": [citation.model_dump() for citation in run.answer.citations],
             "confidence": run.answer.confidence} if enabled else {}),
         "event": "request_completed",
-        "request_id": "test-request", "prompt_version": "test-version",
+        "request_id": "test-request", "prompt_version": "test-version", "data_version": "",
         "answer_provider": "test-provider", "answer_model": "test-model",
         "query": {"length": len(normalized_query), "sha256_16": payload["query"]["sha256_16"]},
         "retrieved_chunk_ids": ["subscriptions.md::chunk-0"],

@@ -34,6 +34,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any
 
 from deploydesk.config import load_local_env
+from deploydesk.data_version import data_version
 from deploydesk.offline import FROZEN_QUESTIONS_PATH
 from deploydesk.offline import eval as evaluation
 from deploydesk.offline.judge import JudgeConfiguration, judge_configuration, judge_failure_kinds
@@ -195,10 +196,13 @@ def reusable_comparison(root: Path, ids: set[str], version: str, provider: str, 
     """Return the newest saved run that may serve as the before-run, or ``None``.
 
     Every row must be a ``product_live`` answer from a clean tree, with today's prompt version,
-    answer provider and answer model, scored against today's ``golden_53.jsonl`` bytes.
+    data version, answer provider and answer model, scored against today's ``golden_53.jsonl`` bytes.
     The run must hold each of the frozen 53 eval questions once. It searches
     ``make eval-live`` runs and earlier retests' before-runs, and skips files it can't read.
     """
+    current_data = data_version(root / "data")
+    if not current_data:
+        return None
     results = root / "evals/results"
     dataset_sha256 = hashlib.sha256((root / FROZEN_QUESTIONS_PATH).read_bytes()).hexdigest()
     paths = [*results.glob("*.jsonl"), *(results / "loop/retests").glob("*/comparison-before.jsonl")]
@@ -209,6 +213,7 @@ def reusable_comparison(root: Path, ids: set[str], version: str, provider: str, 
             if (len(rows) == len(ids) and {row["case_id"] for row in rows} == ids
                     and all(row.get("runner") == "product_live" and row.get("worktree_state") == "clean"
                             and row.get("dataset_sha256") == dataset_sha256
+                            and row.get("data_version") == current_data
                             and row.get("prompt_version") == version and row.get("answer_provider") == provider
                             and row.get("answer_model") == model and type(row.get("passed")) is bool
                             and type(row.get("needs_escalation")) is bool

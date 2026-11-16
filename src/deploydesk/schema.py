@@ -371,6 +371,7 @@ class SavedAnswer(BaseModel):
 
     ``answer_provider`` and ``answer_model`` name the provider and the answer model that wrote
     the answer, such as ``anthropic`` and ``claude-sonnet-5-5``. Older records read as ``""``.
+    ``data_version`` names matching local and indexed data; missing or mismatched versions read as ``""``.
     ``service_revision`` names the Cloud Run revision; Docker and older records read as ``""``.
     """
 
@@ -384,6 +385,7 @@ class SavedAnswer(BaseModel):
     usage: LLMUsage
     latency_ms: float
     prompt_version: str = ""
+    data_version: str = ""
     source: Literal["eval", "log"] = "eval"
     answer_provider: str = ""
     answer_model: str = ""
@@ -443,6 +445,7 @@ class CaseResult(BaseModel):
         answer_provider: The answer model's provider in a ``product_live`` row; ``""`` for
             ``product_mock`` and ``baseline_extract``, and in older files.
         answer_model: The answer model's name in a ``product_live`` row; ``""`` otherwise.
+        data_version: Matching local and indexed data files; empty for unknown or different versions.
         dataset_sha256: SHA-256 of the question set's bytes when scoring started; empty in older files.
     """
 
@@ -469,6 +472,7 @@ class CaseResult(BaseModel):
     usage: LLMUsage | None
     latency_ms: float
     prompt_version: str = ""
+    data_version: str = ""
     worktree_state: str | None = None
     answer_provider: str = ""
     answer_model: str = ""

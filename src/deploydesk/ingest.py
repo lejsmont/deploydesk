@@ -39,6 +39,7 @@ from deploydesk.config import (
     project_root_from,
     suppress_chroma_telemetry_logging,
 )
+from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
 from deploydesk.embeddings import configured_embedder, configured_embedding_model
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import ChunkRecord, DocumentStatus, IndexLoadRecord
@@ -220,6 +221,9 @@ def ingest_corpus(
             load_name="chunk summaries" if selected_summaries is not None else "plain",
             extra_file=selected_summaries,
             vector_store=selected_store,
+            # why: The hash reads corpus/ and the files beside it. Under another folder name,
+            # it could describe documents this load didn't use.
+            data_dir=corpus_dir.parent if corpus_dir.name == "corpus" else None,
         )
         chunk_count = PgvectorVectorStore(database_url or configured_database_url()).replace_chunks(
             indexed_chunks,
@@ -252,6 +256,7 @@ def ingest_corpus(
         load_name="chunk summaries" if selected_summaries is not None else "plain",
         extra_file=selected_summaries,
         vector_store=selected_store,
+        data_dir=corpus_dir.parent if corpus_dir.name == "corpus" else None,
     )
     logger.info(
         "corpus_ingested",
@@ -376,6 +381,7 @@ def write_index_load_record(
     extra_file: Path | None,
     vector_store: VectorStoreName,
     loaded_at: datetime | None = None,
+    data_dir: Path | None = DEFAULT_DATA_DIR,
 ) -> IndexLoadRecord:
     """Write the local-index load details after chunks have been persisted.
 
@@ -385,6 +391,7 @@ def write_index_load_record(
         extra_file: Optional added file whose SHA-256 identifies its bytes.
         vector_store: Store that received the chunks.
         loaded_at: UTC timestamp override used by tests.
+        data_dir: Folder holding the policy, summary and account files; None for an alternate corpus folder.
 
     Returns:
         The record written beside the index.
@@ -399,6 +406,7 @@ def write_index_load_record(
         extra_file=extra_file,
         vector_store=vector_store,
         loaded_at=loaded_at,
+        data_dir=data_dir,
     )
     record_path = index_load_record_path(chroma_dir)
     record_path.parent.mkdir(parents=True, exist_ok=True)
@@ -422,6 +430,7 @@ def build_load_record(
     extra_file: Path | None,
     vector_store: VectorStoreName,
     loaded_at: datetime | None = None,
+    data_dir: Path | None = DEFAULT_DATA_DIR,
 ) -> IndexLoadRecord:
     """Build the details that identify a completed corpus load.
 
@@ -431,6 +440,7 @@ def build_load_record(
         vector_store: Store that received the chunks.
         loaded_at: UTC time for a local-index record or tests. PostgreSQL
             replaces it with the time when its chunk write finishes.
+        data_dir: Folder holding the policy, summary and account files; None for an alternate corpus folder.
 
     Returns:
         Validated completed-load details for either vector store.
@@ -444,6 +454,12 @@ def build_load_record(
     completed_at = loaded_at or datetime.now(UTC)
     if completed_at.tzinfo is None:
         raise ValueError("loaded_at must include a timezone")
+    # why: The agreed hash excludes alternate folders and summary files, so those loads match no run.
+    version = (
+        data_version(data_dir) if data_dir is not None and (
+            extra_file is None or extra_file.resolve() == (data_dir / "chunk-summaries.jsonl").resolve()
+        ) else ""
+    )
     return IndexLoadRecord(
         load_name=load_name,
         extra_file_path=str(extra_file) if extra_file is not None else None,
@@ -454,6 +470,7 @@ def build_load_record(
         embedding_mode=configured_embedding_mode(),
         vector_store=vector_store,
         loaded_at=completed_at.astimezone(UTC),
+        data_version=version,
     )
 
 

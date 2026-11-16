@@ -166,6 +166,8 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     datasets = root / "evals/datasets"
     datasets.mkdir(parents=True)
     shutil.copy(history.ROOT / "evals/datasets/golden_53.jsonl", datasets / "golden_53.jsonl")
+    (root / "data").mkdir()
+    (root / "data/chunk-summaries.jsonl").write_text("summary")
     (root / "tests").mkdir()
     snapshots = root / "tests/prompt_snapshots.jsonl"
     snapshots.write_text(json.dumps({"case": "draft", "prompt": (prompts / edit["file"]).read_text()}) + "\n")
@@ -196,6 +198,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     comparison_calls: list[list[str]] = []
 
     def evaluations(cases, **kwargs):
+        from deploydesk.data_version import data_version
         assert kwargs["dataset_path"] == datasets / "golden_53.jsonl"
         comparison_calls.append([case.id for case in cases])
         applied = edit["new_text"] in (prompts / edit["file"]).read_text()
@@ -210,6 +213,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                                    case.id == comparison[0].id and (not retry or mode["twice"])),
                     "worktree_state": "modified" if applied else "clean", "prompt_version": prompting.prompt_version(prompts),
                     "dataset_sha256": hashlib.sha256((datasets / "golden_53.jsonl").read_bytes()).hexdigest(),
+                    "data_version": data_version(root / "data"),
                     "answer_provider": "anthropic", "answer_model": "answer", "usage": {"input_tokens": 100, "output_tokens": 20},
                     "trace": {"model_calls": {"draft": {"expanded_reply_calls": 0, "unknown_usage_calls": 0}}}}
                    for case in cases]
@@ -348,7 +352,7 @@ def test_refusal_precedes_estimate_and_client(runtime, refusal, monkeypatch, cap
     assert not runtime.calls
 
 
-@pytest.mark.parametrize("mismatch", ["dataset_sha256", "missing_dataset_sha256", "worktree_state", "prompt_version", "answer_provider", "answer_model", "runner", "passed", "checks", "needs_escalation", "missing", "duplicate", "invalid", "missing_checks", "missing_handoff", "incomplete_checks", "non_bool_check", "missing_answer_key", "expects_escalation"])
+@pytest.mark.parametrize("mismatch", ["data_version", "missing_data_version", "empty_data_version", "dataset_sha256", "missing_dataset_sha256", "worktree_state", "prompt_version", "answer_provider", "answer_model", "runner", "passed", "checks", "needs_escalation", "missing", "duplicate", "invalid", "missing_checks", "missing_handoff", "incomplete_checks", "non_bool_check", "missing_answer_key", "expects_escalation"])
 def test_comparison_reuse_requires_complete_clean_matching_run(runtime, mismatch) -> None:
     """Only the newest complete comparison file with matching model and prompt bytes can be reused."""
     from deploydesk.prompting import prompt_version
@@ -369,8 +373,10 @@ def test_comparison_reuse_requires_complete_clean_matching_run(runtime, mismatch
         records[0]["case_id"] = records[1]["case_id"]
     elif mismatch in {"missing_checks", "missing_handoff"}:
         records[0].pop("checks" if mismatch == "missing_checks" else "needs_escalation")
-    elif mismatch == "missing_dataset_sha256":
-        records[0].pop("dataset_sha256")
+    elif mismatch in {"missing_dataset_sha256", "missing_data_version"}:
+        records[0].pop(mismatch.removeprefix("missing_"), None)
+    elif mismatch == "empty_data_version":
+        records[0]["data_version"] = ""
     elif mismatch == "missing_answer_key":
         records[0].pop("expects_escalation")
     elif mismatch == "incomplete_checks":

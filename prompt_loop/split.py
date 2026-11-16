@@ -13,6 +13,7 @@ import shlex
 from pathlib import Path
 
 from deploydesk.config import configured_answerer_llm_provider, configured_llm_model, load_local_env
+from deploydesk.data_version import data_version
 from deploydesk.prompting import prompt_version
 from prompt_loop import group, history, review
 from prompt_loop.history import HELD_OUT_COUNT as HELD_OUT_COUNT
@@ -46,6 +47,7 @@ def split_questions(results: Path, history_path: Path, *, seed: int) -> tuple[hi
         load_local_env()
         provider, model = configured_answerer_llm_provider(), configured_llm_model()
         version = prompt_version()
+        current_data = data_version()
         ids_by_text: dict[str, set[str]] = {}
         failed_ids: set[str] = set()
         failed_texts: set[str] = set()
@@ -53,7 +55,8 @@ def split_questions(results: Path, history_path: Path, *, seed: int) -> tuple[hi
             text_key = group.question_hash(answer.question)
             ids_by_text.setdefault(text_key, set()).add(answer.case_id)
             # why: A failed copy excludes its id and text, even when a person calls it a false alarm.
-            if group.answer_bucket(answer, judges.get(index), version=version, provider=provider, model=model) != "passed":
+            if group.answer_bucket(answer, judges.get(index), version=version, provider=provider, model=model,
+                                   current_data_version=current_data) != "passed":
                 failed_ids.add(answer.case_id)
                 failed_texts.add(text_key)
         # why: Taking each text's smallest id means neither answer order nor extra copies change the draw.

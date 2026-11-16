@@ -35,6 +35,7 @@ class IndexLoadRecord(BaseModel):
         embedding_mode: Configured hash or local embedding mode.
         vector_store: Store that received the chunks.
         loaded_at: UTC time when the store write completed.
+        data_version: Hash of the load's policy, summary and account files; empty in older records.
     """
 
     load_name: str
@@ -44,6 +45,7 @@ class IndexLoadRecord(BaseModel):
     embedding_mode: EmbeddingMode
     vector_store: VectorStoreName
     loaded_at: datetime
+    data_version: str = ""
 
 
 class EmbeddingDimensionMismatchError(ValueError):

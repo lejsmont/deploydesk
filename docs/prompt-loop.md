@@ -295,6 +295,11 @@ because the service calls its answer model for each question. Reading the log co
   [option 3](running.md#option-3--run-it-in-docker).
 - Build the image again after any change to the prompt files, such as an accepted prompt edit.
   Grouping, a later step, leaves out answers that came from older prompt files.
+- Build it again, too, after any change to the policy documents in `data/corpus/`, to
+  `data/chunk-summaries.jsonl`, or to any file under `data/fixtures/`. Changed policy documents or
+  account records can change answers. So DeployDesk hashes those files into a data version. The
+  build reloads the policy chunks and records the data version. Grouping leaves out answers whose
+  data version differs from today's.
 - `.env` itself must hold `DEPLOYDESK_LLM_MODEL`, `LLM_API_KEY` and `API_KEY`. The container
   reads only `.env`, not your shell. Without them, the service answers each question with status
   503.
@@ -494,6 +499,11 @@ Cloud Logging.
   service uses the same prompt files.
 - Deploy again after any change to the prompt files, such as an accepted prompt edit. Grouping, a
   later step, leaves out answers that came from older prompt files.
+- After any change to the policy documents, `data/chunk-summaries.jsonl` or the files under
+  `data/fixtures/`, deploy again. Then load Cloud SQL from the same files, as in step 4 of
+  option 4. The service hashes those files into a data version. It records it only when Cloud
+  SQL's load names the same one as its image. Otherwise grouping counts its answers as
+  `other data`.
 - The service's answer model and provider must match your local `DEPLOYDESK_LLM_MODEL` and
   `LLM_PROVIDER`. A value set in your shell wins over `.env`. Option 4's deploy command sets
   `DEPLOYDESK_LLM_MODEL=claude-sonnet-5-5`, and leaves the provider at `anthropic`. If they differ,
@@ -770,6 +780,9 @@ make loop-group
   - **Other answer model:** the provider or model that wrote it differs from the current settings.
     Those come from `.env`, or from your shell, which wins. A blank `LLM_PROVIDER` means
     `anthropic`.
+  - **Other data:** the answer's data version differs from today's, or it has none. The data
+    version is a hash of the policy documents, their summary file and the files in
+    `data/fixtures/`. An answer saved before the data version existed has none.
   - **Not judged:** the verdicts file has no row for it, as when a judge model run stops early.
   - **No verdict:** the judge model gave no usable reply.
   - **Passed:** the judge model found nothing wrong.
@@ -798,6 +811,9 @@ make loop-group
   - one line starting with `Not grouped:`, with the count for each rule above.
 - **Running it again:** for the same verdicts file, it prints the saved groups after a line starting
   with `These groups were saved earlier`, and rewrites nothing. A new verdicts file gets new groups.
+- **Saved groups from other data:** if the saved groups have another data version, or none, it
+  stops. The message says `These groups use other data`, and names the file to move out of
+  `evals/results/loop/`. Move it, then run `make loop-group` again.
 - **What the file holds:**
   - the paths of both input files, each with its SHA-256, and the prompt version;
   - the answer model and the judge model, each with its provider, and the judge model's prompt
@@ -1265,6 +1281,8 @@ that meets all of these conditions:
 - the run answered each of the frozen 53 eval questions once, with a real answer model;
 - every answer came from a checkout with no uncommitted changes outside `evals/reports/`;
 - the run used today's prompt files;
+- the run recorded today's data version. A run saved before the data version existed has none,
+  so it never qualifies;
 - the run used today's answer provider and answer model;
 - code checks scored every answer against today's `golden_53.jsonl`.
 

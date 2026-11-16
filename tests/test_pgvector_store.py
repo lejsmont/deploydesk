@@ -190,6 +190,35 @@ def _load_record() -> IndexLoadRecord:
     )
 
 
+@pytest.mark.requires_database_url
+def test_pgvector_old_load_record_reads_empty_version_and_next_load_adds_column() -> None:
+    """Read the pre-version table, then upgrade it while replacing its chunks."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        pytest.skip("DATABASE_URL not configured")
+    table = "test_old_data_version"
+    store = PgvectorVectorStore(database_url, table_name=table)
+    with psycopg.connect(database_url) as connection:
+        connection.execute(f"DROP TABLE IF EXISTS {table}_load_record")
+        connection.execute(f"""CREATE TABLE {table}_load_record (
+            load_key boolean PRIMARY KEY CHECK (load_key), load_name text NOT NULL,
+            extra_file_path text, extra_file_sha256 text, embedding_model text NOT NULL,
+            embedding_mode text NOT NULL, vector_store text NOT NULL, loaded_at timestamptz NOT NULL
+        )""")
+        connection.execute(f"""INSERT INTO {table}_load_record VALUES
+            (TRUE, 'old', NULL, NULL, 'deploydesk-token-hash-v1', 'hash', 'pgvector', now())""")
+    try:
+        assert store.read_load_record().data_version == ""
+        record = _load_record().model_copy(update={"data_version": "today"})
+        store.replace_chunks([{"doc_id": "p", "chunk_id": "p::0", "text": "Policy"}],
+                             [[1.0]], embedding_dimension=1, load_record=record)
+        assert store.read_load_record().data_version == "today"
+    finally:
+        with psycopg.connect(database_url) as connection:
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
+            connection.execute(f"DROP TABLE IF EXISTS {table}_load_record")
+
+
 def test_pgvector_query_uses_l2_operator_and_squares_distance(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -540,6 +569,7 @@ def test_pgvector_chunk_table_uses_matching_completed_load_and_index_names(
                     expected.embedding_mode,
                     expected.vector_store,
                     expected.loaded_at,
+                    expected.data_version,
                 )
             )
 

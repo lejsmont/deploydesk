@@ -869,6 +869,12 @@ EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL="postgresql://postgres:${DB_
   search model.
 - **Later:** you can run both commands again. The table command is safe to repeat. Loading
   replaces the documents, which is what you want when the policies change.
+- **Data version:** changed policy documents or account records can change answers. So the load
+  also records a data version: a hash of the policy documents in `data/corpus/`,
+  `data/chunk-summaries.jsonl` and every file under `data/fixtures/`. The service writes it into
+  each request log line only when it matches the files in its image. After deploying changed
+  files, load Cloud SQL again from those same files. While the image and the load record differ,
+  request log lines hold `""`.
 
 **Step 5.** Check the deployed service. Anyone with the right cloud permissions can do this,
 without opening the service to the public:
@@ -1616,6 +1622,9 @@ its bytes. A prompt-loop retest can reuse this run as its run without the prompt
 - Leave the question set at its default, `golden_53.jsonl`.
 - Leave `REVIEWER_MODEL` blank, because a retest always runs with answer review off. The reuse
   check can't see this setting, so it's up to you.
+- Nothing to do for the data version: `make eval-live` loads the index from today's files first,
+  so each record holds today's data version. A run saved before the data version existed holds
+  `""`, and no retest reuses it.
 
 The prompt loop guide's [Run it](prompt-loop.md#run-it) section lists every condition the retest
 checks.

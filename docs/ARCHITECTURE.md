@@ -107,7 +107,8 @@ it.
 | bge-small search model | A small open model that turns text into numbers, so that chunks with a similar meaning can be found | `EMBEDDINGS=local`, `BAAI/bge-small-en-v1.5` |
 | hash search model | Turns each word into numbers with a hash function, so it matches words, not meanings. Free and fast, for tests. | `EMBEDDINGS=hash`, `deploydesk-token-hash-v1` |
 | DeployDesk's prompt files | The 4 prompt files DeployDesk uses to answer a question: `answer_draft.txt`, `answer_repair.txt` and `answer_revision.txt` for the answer model, and `reviewer.txt` for the answer-review model | `ANSWER_PROMPT_FILES`, in `prompts/` |
-| saved answer | One answer DeployDesk gave, saved with its chunks, look-ups, prompt version and answer model, for the judge model to grade or a person to read | `SavedAnswer` |
+| saved answer | One answer DeployDesk gave, saved with its chunks, look-ups, prompt version, data version and answer model. The judge model grades it, and a person can read it | `SavedAnswer` |
+| data version | A 12-character hash of the policy documents, their summary file and every file in `data/fixtures/`, where the account records are. A run records it only when its search index was loaded from the same files. Otherwise it records `""`, which matches no run | `data_version`, `data_version.py` |
 | prompt loop | The loop that may edit only DeployDesk's prompt files, with a person deciding at three points | `prompt_loop` |
 | prompt edit | One exact change to one of DeployDesk's prompt files: the file, the old and new text, and the target questions it should fix | the `suggested` row, `change_id` |
 | target question | A question that a prompt edit aims to fix | `targets` |
@@ -841,9 +842,13 @@ Code writes a handoff in the cases below, and skips answer review for each. The 
   them, read through the `/proposals/` route.
 - **Log line:** `obs.py` writes one JSON line for each `/query` request that returns an answer,
   with status 200. It holds a random request id, which the response also returns in its
-  `X-Request-Id` header. A refused or failed request writes no such line. It holds the prompt version and
-  the answer model, and the trace's ids, outcomes, counts and decisions. It also holds the time
-  taken, and the question's length and a short hash.
+  `X-Request-Id` header. A refused or failed request writes no such line. It holds the prompt version,
+  the data version and the answer model, and the trace's ids, outcomes, counts and decisions. It
+  also holds the time taken, and the question's length and a short hash.
+- **Data version in the log line:** `app.py` records it only when the index's load record names
+  the same data version as the files in the image. Otherwise it records `""` and logs a warning.
+  It reads the load record for each request, because a person can reload Cloud SQL while a
+  revision runs.
 - **Text in the log line:** only with `LOG_ANSWER_TEXT=true`, `obs.py` adds the question and the
   answer, with its citations and confidence. It adds the chunks DeployDesk gave the answer model, with
   their text. It adds each look-up's argument values and the account record, which `tools.py` finds
@@ -1223,7 +1228,7 @@ title: One evaluation run
 ---
 %%{init: {"flowchart": {"wrappingWidth": 320, "curve": "basis", "nodeSpacing": 70, "rankSpacing": 70}}}%%
 flowchart TB
-  accDescr: A developer runs the evaluation command. It prepares the index, measures search, answers every question with each selected runner, and scores each answer against its answer key. With the report option, it saves per-question results first, then a report that compares them with the latest earlier run of the same question set file.
+  accDescr: A developer runs the evaluation command. It prepares the index, measures search, answers every question with each selected runner, and scores each answer against its answer key. With the report option, it saves per-question results first, then a report that compares them with the latest earlier run of the same question set file and data version.
   developer(["<b>Developer</b><br><i>[Person]</i>"])
   dataset[("<b>Question set</b><br>evals/datasets/")]
   prep["<b>1. Prepare the index</b><br>Reload it, or check<br>its load record"]
@@ -1233,7 +1238,7 @@ flowchart TB
   score["<b>4. Score each answer</b><br>Against its answer key"]
   results[("<b>5. Per-question JSONL</b><br>evals/results/")]
   report[("<b>6. Markdown report</b><br>evals/reports/")]
-  earlier[("<b>Earlier run's JSONL</b><br>Same question set file")]
+  earlier[("<b>Earlier run's JSONL</b><br>Same question set file<br>and data version")]
   developer -- "python3 -m src.eval" --> prep
   prep --> rank
   rank --> answer
@@ -1257,7 +1262,9 @@ flowchart TB
 
 1. **Prepare the index:** by default, evaluation refreshes the selected index from the policy
    documents. With `--use-loaded-index`, it keeps the index already loaded, after checking its load
-   record. The record's search store, search model and mode must match today's settings.
+   record. The record's search store, search model and mode must match today's settings. A load
+   record written before the data version existed holds none. So the run records `""` until the
+   index is loaded again.
 2. **Measure search:** for each question, it records where each wanted chunk ranks among the
    candidates. That includes chunks ranked too low for the answer model to see.
 3. **Answer each question:** each selected runner answers every question. `offline/eval.py`
@@ -1270,19 +1277,22 @@ flowchart TB
 5. **Save the answers:** with `--report`, the command writes the per-question JSONL file first, so a
    failed report can't lose paid answers. Each record keeps the question, the answer and its
    citations. It also keeps the exact retrieved text, the look-up trace, the check result, the
-   handoff reason and the token counts. Three more fields describe the run's start. `prompt_version`
+   handoff reason and the token counts. Four more fields describe the run's start. `prompt_version`
    is a 12-character hash of DeployDesk's prompt files. These are the four files that instruct the
    answer model and the answer-review model. Records with different values used different prompt
    text. `worktree_state` says whether the files matched the Git commit. Run reports in
    `evals/reports/` don't count, because DeployDesk never reads them. `dataset_sha256` is the
    SHA-256 of the question set file, a fingerprint of its bytes. Records with different values came
-   from files with different bytes, so their answer keys may differ. In files saved before a field existed, `prompt_version`
-   and `dataset_sha256` read as `""`, and `worktree_state` as unknown.
+   from files with different bytes, so their answer keys may differ. `data_version` is the data
+   version, which the run records only when the index's load record names the same one. In files
+   saved before a field existed, `prompt_version`, `data_version` and `dataset_sha256` read as
+   `""`, and `worktree_state` as unknown.
 6. **Write the report:** a later report uses the earlier paired results to count rank movement and
    changed cases, and compares pass rates with the same earlier report. The paired results are the
    JSONL file in the results folder that has that report's name. The command takes the latest
    earlier report of the same kind, paid or free, whose paired rows all hold this run's
-   `dataset_sha256`. With none, the report says so and compares nothing. The report also lists the
+   `dataset_sha256` and `data_version`. With none, the report says so and compares nothing. A run
+   whose rows hold `""`, or more than one data version, compares with nothing. The report also lists the
    run details: the question set, the search settings, the Git commit, the working-tree state and
    the time.
 
@@ -1332,6 +1342,7 @@ sequenceDiagram
   Developer->>Eval: select product_live and use-loaded-index
   Eval->>Store: check embedding settings against the saved load
   Store-->>Eval: matching load details
+  Note over Eval: data_version.py hashes today's data files<br/>and keeps the version only if the load names it
   Eval->>Agent: run one question from the question set
   Agent->>Store: retrieve policy evidence
   Agent->>Model: draft from gathered evidence
@@ -1347,6 +1358,8 @@ sequenceDiagram
   default path, which reloads the index.
 - **One case shown:** a policy question that needs one model draft. The runner repeats this for
   every question in the set. Graph retries can add calls within one question.
+- **Data version:** each saved row holds the load's data version only when today's files give the
+  same one. An index loaded before the data version existed gives `""`, so load it again first.
 - **What it saves:** the per-question JSONL file first, then the report. A later run may compare
   with this report, under the rule in step 6 above.
 - **How to run it:**
@@ -1449,7 +1462,7 @@ files that run it.
    results support the answer? Code compares the first decision with DeployDesk's own handoff
    decision. A difference is a missed or an unneeded handoff.
 3. **Group the failures.** `group.py` skips answers from older prompt files or another answer
-   model. A failed answer that code handed off, not the answer model, becomes a flag, such as a
+   model. It also skips answers with another data version or none. A failed answer that code handed off, not the answer model, becomes a flag, such as a
    reply cut off twice. The loop leaves flags to a person, never to a prompt edit. The rest go
    into groups by kind of failure and by topic. The topic is the question's category in
    `evals/datasets/question_categories_v1.jsonl`, which `offline/categories.py` reads. A question
@@ -1587,7 +1600,7 @@ explains this in full.
   pass.
 - **A saved run reused:** without the prompt edit, the retest reuses a saved run of the frozen 53
   eval questions when one qualifies. It must come from a clean checkout, with today's prompt
-  files, answer model and answer keys.
+  files, data version, answer model and answer keys. A run that recorded `""` never qualifies.
   [ADR-0049](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md) says why.
 - **Where it answers:** the retest runs DeployDesk's answering code in its own process, as an
   evaluation does. It never calls the deployed service.
@@ -1679,6 +1692,10 @@ rebuilds it.
 - **Load record:** the load saves the mode, model, time, optional summary file and its hash beside
   the Chroma index or in the PostgreSQL one-row load table. Beside Chroma, it is the file
   `deploydesk-load.json`; in PostgreSQL, the table `deploydesk_corpus_chunks_load_record`.
+- **Data version in the load record:** the load also saves the data version of the files it
+  loaded. A load whose documents aren't in a folder named `corpus`, or that uses another summary
+  file, saves `""`. A
+  PostgreSQL table made before the field existed reads as `""`. The next load adds the column.
 - **Matching settings:** a new search model needs a new index, and the same setting at request
   time. With PostgreSQL and the bge-small search model, the readiness check also requires the
   current hash of the adopted summary file. Chroma files are not shared between machines.
@@ -1867,6 +1884,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limit of three searches or look-ups, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. |
 | [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every chunk and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited chunk ids and token counts, and returns the critique, cut to a set length, with those counts. See [answer review](#review-optional-answer-review). |
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
+| [`data_version.py`](../src/deploydesk/data_version.py) | `data_version()` hashes the policy documents, their summary file and the files in `data/fixtures/` into the data version. Load records, saved answers, scored rows and request log lines carry it. `verified_data_version()` keeps it only when the index's load record names the same one, and gives `""` otherwise. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
 | [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. |
 | [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and review calls in one request, with their tokens and the calls that used a larger output limit. Before each call, it refuses one that might not finish within the request's time budget. The graph passes it through drafting, repair and answer review. |

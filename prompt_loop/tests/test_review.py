@@ -19,6 +19,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
+from deploydesk.data_version import data_version
 from deploydesk.schema import SavedAnswer
 from prompt_loop import group, history, review_server
 from prompt_loop.tests._commands import ROOT, _make
@@ -52,6 +53,7 @@ def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         answer.case_id = "q0" if index < 2 else "flag"
         answer.question = "What is the refund policy?"
         answer.prompt_version = "current"
+        answer.data_version = data_version()
         answer.answer_provider, answer.answer_model = "anthropic", "test-answer"
         answer.answer.needs_escalation = index == 2
         answer.trace.escalation_reason = "answer_truncated" if index == 2 else None

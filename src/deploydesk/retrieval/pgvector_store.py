@@ -212,11 +212,13 @@ class PgvectorVectorStore:
             ).fetchone()
             if table is None or table[0] is None:
                 return None
+            # why: Reading the row as JSON also works before the next load adds data_version.
             row = connection.execute(
                 f"""
                 SELECT load_name, extra_file_path, extra_file_sha256,
-                       embedding_model, embedding_mode, vector_store, loaded_at
-                FROM {self._load_record_table_name}
+                       embedding_model, embedding_mode, vector_store, loaded_at,
+                       COALESCE(to_jsonb(record)->>'data_version', '')
+                FROM {self._load_record_table_name} AS record
                 WHERE load_key = TRUE
                 """
             ).fetchone()
@@ -231,6 +233,8 @@ class PgvectorVectorStore:
             embedding_mode=cast(EmbeddingMode, str(row[4])),
             vector_store=cast(VectorStoreName, str(row[5])),
             loaded_at=row[6],
+            # why: This field follows seven existing columns; re-check SELECT order if it changes.
+            data_version=str(row[7]),
         )
 
     def _ensure_schema(self, connection: PsycopgConnection, embedding_dimension: int) -> None:
@@ -269,6 +273,11 @@ class PgvectorVectorStore:
             )
             """
         )
+        # why: CREATE TABLE IF NOT EXISTS leaves older Cloud SQL tables without new columns.
+        connection.execute(
+            f"ALTER TABLE {self._load_record_table_name} "
+            "ADD COLUMN IF NOT EXISTS data_version text NOT NULL DEFAULT ''"
+        )
         connection.execute(
             f"""
             CREATE INDEX IF NOT EXISTS {self._index_name}
@@ -293,9 +302,9 @@ class PgvectorVectorStore:
             f"""
             INSERT INTO {self._load_record_table_name} (
                 load_key, load_name, extra_file_path, extra_file_sha256,
-                embedding_model, embedding_mode, vector_store, loaded_at
+                embedding_model, embedding_mode, vector_store, data_version, loaded_at
             )
-            VALUES (TRUE, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (TRUE, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (load_key) DO UPDATE SET
                 load_name = EXCLUDED.load_name,
                 extra_file_path = EXCLUDED.extra_file_path,
@@ -303,6 +312,7 @@ class PgvectorVectorStore:
                 embedding_model = EXCLUDED.embedding_model,
                 embedding_mode = EXCLUDED.embedding_mode,
                 vector_store = EXCLUDED.vector_store,
+                data_version = EXCLUDED.data_version,
                 loaded_at = EXCLUDED.loaded_at
             """,
             (
@@ -312,6 +322,7 @@ class PgvectorVectorStore:
                 load_record.embedding_model,
                 load_record.embedding_mode,
                 load_record.vector_store,
+                load_record.data_version,
                 load_record.loaded_at,
             ),
         )

@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 def log_request_trace(
     *, query: str, run: AnswerRun, latency_ms: float, request_id: str,
-    prompt_version: str, answer_provider: str, answer_model: str,
+    prompt_version: str, answer_provider: str, answer_model: str, data_version: str = "",
 ) -> None:
     """Emit one JSON log line for a completed support request.
 
@@ -37,6 +37,7 @@ def log_request_trace(
         prompt_version: ``prompting.prompt_version()``, read when the request started.
         answer_provider: Provider from the settings that built this request's model client;
             ``""`` when the request built none.
+        data_version: Verified match between local files and the index load, or ``""``.
         answer_model: Model from those same settings; ``""`` when the request built none.
     """
 
@@ -64,6 +65,7 @@ def log_request_trace(
                 "event": "request_completed",
                 "request_id": request_id,
                 "prompt_version": prompt_version,
+                "data_version": data_version,
                 "answer_provider": answer_provider,
                 "answer_model": answer_model,
                 **text_fields,

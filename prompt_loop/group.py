@@ -1,7 +1,7 @@
 """Group the judge's failures by kind and topic, for a person to review. Calls no model.
 
 ``make loop-group`` reads the newest judge file and the answers file it graded. Each answer counts
-once, under the first rule that applies: older prompt, other answer model, not judged,
+once, under the first rule that applies: older prompt, other answer model, other data, not judged,
 no verdict, passed, or flag. Every other answer is a failure, listed in one group for each of its
 kinds of failure. The command saves the result as ``<time>-groups.json`` beside the judge file.
 """
@@ -19,6 +19,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, StrictInt
 
 from deploydesk.config import configured_answerer_llm_provider, configured_llm_model, load_local_env
+from deploydesk.data_version import data_version
 from deploydesk.offline.categories import question_tags
 from deploydesk.offline.judge import FAILURE_KINDS, judge_failure_kinds
 from deploydesk.prompting import prompt_version
@@ -69,7 +70,7 @@ class Group(BaseModel):
 class GroupsFile(BaseModel):
     """Everything ``make loop-group`` saves.
 
-    That is the paths of both input files with their SHA-256 values, and the prompt version. Then
+    That is the paths of both input files with their SHA-256 values, and the prompt and data versions. Then
     the answer and judge models with their providers, each count, the failures, the flags and the
     groups.
     """
@@ -79,6 +80,7 @@ class GroupsFile(BaseModel):
     answers_file: str
     answers_sha256: str
     prompt_version: str
+    data_version: str = ""
     answer_provider: str
     answer_model: str
     judge_provider: str
@@ -106,15 +108,17 @@ def question_hash(question: str) -> str:
 
 
 def answer_bucket(answer: SavedAnswer, row: JudgeCaseResult | None, *,
-                  version: str, provider: str, model: str) -> str:
+                  version: str, provider: str, model: str, current_data_version: str) -> str:
     """Return the first matching bucket for an answer and its optional judge-model verdict.
 
-    Only today's prompt files and answer model can pass. A missing or failed verdict never passes.
+    Only today's prompt files, answer model and data can pass. A missing or failed verdict never passes.
     """
     if answer.prompt_version != version:
         return "older_prompt"
     if (answer.answer_provider, answer.answer_model) != (provider, model):
         return "other_answer_model"
+    if not answer.data_version or answer.data_version != current_data_version:
+        return "other_data"
     if row is None:
         return "not_judged"
     if row.status == "failed":
@@ -152,10 +156,18 @@ def newest_groups(results: Path) -> tuple[GroupsFile, Path]:
     if not path.exists():
         raise GroupingError("No groups for the newest verdicts file; run make loop-review first.")
     saved = GroupsFile.model_validate_json(path.read_bytes())
+    _require_current_data(saved, path)
     if ((ROOT / saved.answers_file).resolve() != answers.resolve()
             or (ROOT / saved.judge_file).resolve() != judge_path.resolve()):
         raise GroupingError("The groups file names different input files; run make loop-review again.")
     return saved, path
+
+
+def _require_current_data(saved: GroupsFile, path: Path) -> None:
+    """Refuse old groups without rewriting them or the decisions that name their bytes."""
+    if not saved.data_version or saved.data_version != data_version():
+        raise GroupingError(f"These groups use other data; move {os.path.relpath(path, ROOT)} "
+                            "out of evals/results/loop/, then run make loop-group again.")
 
 
 def _prompt_files(answer: SavedAnswer) -> list[str]:
@@ -252,11 +264,12 @@ def _build(judge_path: Path) -> GroupsFile:
     except ValueError as exc:
         raise GroupingError("Answer model settings are missing or invalid; run make loop-check.") from exc
     version = prompt_version()
+    current_data = data_version()
     try:
         tags = question_tags()
     except (OSError, ValueError) as exc:
         raise GroupingError("Cannot read evals/datasets/question_categories_v1.jsonl; restore it from Git.") from exc
-    counts = dict.fromkeys(("older_prompt", "other_answer_model", "not_judged",
+    counts = dict.fromkeys(("older_prompt", "other_answer_model", "other_data", "not_judged",
                             "no_verdict", "passed", "flag", "grouped"), 0)
     indexed = {row.answer_index: row for row in rows}
     failures: list[Failure] = []
@@ -264,7 +277,8 @@ def _build(judge_path: Path) -> GroupsFile:
     for index, answer in enumerate(answers):
         row = indexed.get(index)
         kinds = judge_failure_kinds(row) if row is not None else []
-        bucket = answer_bucket(answer, row, version=version, provider=provider, model=model)
+        bucket = answer_bucket(answer, row, version=version, provider=provider, model=model,
+                               current_data_version=current_data)
         if bucket == "flag":
             flags.append(Flag(answer_index=index, question_id=answer.case_id, kinds=kinds,
                               reason=answer.trace.escalation_reason or "decline"))
@@ -275,7 +289,7 @@ def _build(judge_path: Path) -> GroupsFile:
     return GroupsFile(
         judge_file=os.path.relpath(judge_path, ROOT), judge_sha256=hashlib.sha256(data).hexdigest(),
         answers_file=os.path.relpath(answers_path, ROOT), answers_sha256=hashlib.sha256(answers_data).hexdigest(),
-        prompt_version=version, answer_provider=provider, answer_model=model,
+        data_version=current_data, prompt_version=version, answer_provider=provider, answer_model=model,
         judge_provider=rows[0].judge_provider, judge_model=rows[0].judge_model,
         judge_prompt_version=rows[0].judge_prompt_version, counts=counts,
         failures=failures, flags=flags, groups=_groups(failures, tags))
@@ -291,9 +305,9 @@ def print_summary(saved: GroupsFile, path: Path) -> None:
         print("No failures to group.")
     for flag in saved.flags:
         print(f"Flag: {flag.question_id}: {flag.reason}")
-    print("Not grouped: " + ", ".join(f"{label} {saved.counts[key]}" for key, label in (
+    print("Not grouped: " + ", ".join(f"{label} {saved.counts.get(key, 0)}" for key, label in (
         ("older_prompt", "older prompt"), ("other_answer_model", "other answer model"),
-        ("not_judged", "not judged"), ("no_verdict", "no verdict"), ("passed", "passed"), ("flag", "flags"))) + ".")
+        ("other_data", "other data"), ("not_judged", "not judged"), ("no_verdict", "no verdict"), ("passed", "passed"), ("flag", "flags"))) + ".")
     print(f"Groups file: {path}")
 
 
@@ -310,6 +324,7 @@ def saved_groups(judge_path: Path) -> tuple[GroupsFile, Path, bool]:
         except (OSError, ValueError) as exc:
             raise GroupingError(f"Cannot read {os.path.relpath(path, ROOT)}; "
                                 "move it out of evals/results/loop/, then run make loop-group again.") from exc
+        _require_current_data(saved, path)
     else:
         saved = _build(judge_path)
         with path.open("x", encoding="utf-8") as stream:
@@ -322,8 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run ``make loop-group``: save the groups for the newest judge file, or print the saved ones.
 
     Returns 0 after printing the groups, and 1 after a one-line refusal that names the fix. Calls
-    no model. When the groups file exists, it prints that file again, without reading the settings
-    or the input files.
+    no model. When the groups file exists, it checks today's data version before printing it.
+    It refuses groups from other data without rewriting them or reading model settings.
     """
     argparse.ArgumentParser(description=__doc__).parse_args(argv)
     try:

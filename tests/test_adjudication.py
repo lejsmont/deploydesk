@@ -173,6 +173,7 @@ def adjudication_runtime(monkeypatch: pytest.MonkeyPatch) -> _SpyClient:
         candidate_fetch_count=8, chunk_labeled_case_count=0, wanted_chunk_count=0,
         source_commit=None, worktree_state="dirty", vector_store="chroma",
         prompt_version=prompt_version(),
+        data_version="test-data",
         chroma_dir=kwargs["chroma_dir"],
     ))
 
@@ -214,9 +215,10 @@ def test_fresh_run_saves_unscored_evidence_without_changing_comparison(
     assert [case.id for case in cases] == [row["id"] for row in input_rows]
     assert [row["case_id"] for row in rows] == [case.id for case in cases]
     assert all(set(row) == {"case_id", "defect_class", "runner", "question", "answer", "trace",
-                            "tool_evidence", "usage", "latency_ms", "prompt_version", "source",
+                            "tool_evidence", "usage", "latency_ms", "prompt_version", "data_version", "source",
                             "answer_provider", "answer_model", "service_revision"} for row in rows)
     assert all(len(row["prompt_version"]) == 12 and row["source"] == "eval" for row in rows)
+    assert all(row["data_version"] == "test-data" for row in rows)
     assert all(row["answer_provider"] == "openai" and row["answer_model"] == "stand-in" for row in rows)
     assert all(row["trace"]["retrieval_steps"] for row in rows)
     assert any(call["data"].get("invoice_id") == "inv_aster_2026_07"

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from deploydesk.data_version import data_version
 from deploydesk.offline.categories import question_tags
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import ModelCallTotals, SavedAnswer
@@ -34,6 +35,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     saved.case_id = "q0"
     saved.question = "Working question?"
     saved.prompt_version = prompt_version()
+    saved.data_version = data_version()
     saved.answer_provider, saved.answer_model = "anthropic", "test-answer"
     saved.answer.needs_escalation = False
     saved.trace.escalation_reason = None
@@ -60,6 +62,32 @@ def _run(runtime: SimpleNamespace) -> dict:
     _save(runtime)
     assert group.main([]) == 0
     return json.loads(runtime.output.read_bytes())
+
+
+@pytest.mark.parametrize("version", ["old-data", ""])
+def test_other_data_is_not_grouped_and_is_counted(runtime, capsys, version) -> None:
+    """Old and unknown data versions never become prompt-edit targets."""
+    runtime.answers[0] = runtime.answers[0].model_copy(update={"data_version": version})
+    saved = _run(runtime)
+    assert saved["counts"]["other_data"] == 1
+    assert saved["counts"]["grouped"] == 0
+    assert not saved["failures"] and not saved["groups"]
+    assert "other data 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("version", ["old-data", ""])
+@pytest.mark.parametrize("reader", ["saved_groups", "newest_groups"])
+def test_cached_groups_with_other_data_are_refused_without_rewriting(runtime, version, reader) -> None:
+    """A saved groups file must not bypass the data check after files change."""
+    _run(runtime)
+    saved = json.loads(runtime.output.read_bytes())
+    saved["data_version"] = version
+    runtime.output.write_text(json.dumps(saved))
+    before = runtime.output.read_bytes()
+    argument = runtime.judge_path if reader == "saved_groups" else runtime.directory
+    with pytest.raises(group.GroupingError, match="groups use other data"):
+        getattr(group, reader)(argument)
+    assert runtime.output.read_bytes() == before
 
 
 @pytest.mark.parametrize(("field", "value", "bucket"), [
@@ -195,12 +223,13 @@ def test_prompt_files_follow_trace_rules(
 def test_buckets_count_each_answer_once_in_priority_order(runtime: SimpleNamespace) -> None:
     """Earlier exclusions win even when an answer also meets later rules."""
     base_answer, base_judge = runtime.answers[0], runtime.judges[0]
-    runtime.answers = [base_answer.model_copy(deep=True) for _ in range(7)]
-    runtime.judges = [dict(base_judge) for _ in range(7)]
+    runtime.answers = [base_answer.model_copy(deep=True) for _ in range(8)]
+    runtime.judges = [dict(base_judge) for _ in range(8)]
     runtime.answers[0].prompt_version = "old"
     runtime.answers[0].answer_model = "other"
     runtime.answers[1].answer_model = "other"
     runtime.judges[1] = None
+    runtime.answers[7].data_version = "old-data"
     runtime.judges[2] = None
     runtime.judges[3]["status"] = "failed"
     runtime.judges[4]["escalation_direction"] = "none"
@@ -210,7 +239,7 @@ def test_buckets_count_each_answer_once_in_priority_order(runtime: SimpleNamespa
     assert all(value == 1 for value in saved["counts"].values())
     assert sum(saved["counts"].values()) == len(runtime.answers)
     assert sum(value for name, value in saved["counts"].items() if name not in {"flag", "grouped"}) + len(
-        saved["flags"]) + len(saved["failures"]) == 7
+        saved["flags"]) + len(saved["failures"]) == 8
 
 
 def test_model_chosen_handoff_can_be_grouped(runtime: SimpleNamespace) -> None:
@@ -239,7 +268,7 @@ def test_sources_metadata_summary_and_structured_counts(
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "missed handoff / refunds. Failed answers: 1 (q0).",
-        "Not grouped: older prompt 0, other answer model 0, not judged 0, no verdict 0, passed 0, flags 0.",
+        "Not grouped: older prompt 0, other answer model 0, other data 0, not judged 0, no verdict 0, passed 0, flags 0.",
         f"Groups file: {runtime.output}"]
     records = [r for r in caplog.records if r.name == group.__name__]
     assert len(records) == 1 and records[0].counts == saved["counts"]
@@ -446,5 +475,5 @@ def test_summary_without_topic_or_groups(
     _run(runtime)
     assert capsys.readouterr().out.splitlines() == [
         "No failures to group.",
-        "Not grouped: older prompt 0, other answer model 0, not judged 0, no verdict 0, passed 1, flags 0.",
+        "Not grouped: older prompt 0, other answer model 0, other data 0, not judged 0, no verdict 0, passed 1, flags 0.",
         f"Groups file: {runtime.output}"]

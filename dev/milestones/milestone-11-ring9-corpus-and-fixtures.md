@@ -749,6 +749,11 @@ suggested value below.
 - **New documents get topics in version 2 of the topic list,** when Ring 12 writes it.
 - **A kept prompt edit reaches the image and Cloud Run at the next deploy,** which records a
   `deployed` row.
+- **`make category-rates` counts failures across every saved run of the frozen 53 eval
+  questions,** whatever data version or prompt version each run recorded. Once the corpus grows,
+  its rates can mix runs on 12 documents with runs on more. Every run saved before T2 records
+  `""`, so requiring today's data version now would leave it no run to read. A later ring decides
+  which runs it may count together, once saved runs record a data version.
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason
