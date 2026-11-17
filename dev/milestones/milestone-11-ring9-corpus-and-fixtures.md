@@ -380,7 +380,7 @@ suggested value below.
 
 ### The data version
 
-- [ ] **T2 — Saved runs name their data version, and reuse and comparison require it**
+- [x] **T2 — Saved runs name their data version, and reuse and comparison require it**
   - Tool: Codex builds; Claude Code reviews.
   - Why: decision 4. A run on 12 documents must never stand in for a run on 60.
   - Locked:
@@ -411,21 +411,32 @@ suggested value below.
       reuses.
     - No rendered prompt changes, and no answer changes.
   - Done when (each asserted):
-    - [ ] the data version changes when one byte changes, with one test each: in a policy
-      document, in the summary file, and in a fixture file
-    - [ ] a run whose index's load record names another data version records `""`, seen with a
-      planted load record
-    - [ ] a planted before-run from the old corpus is refused by the reuse check, and a matching
-      one is reused
-    - [ ] a planted saved answer from the old corpus is left out of grouping, and counted as
-      "other data"
-    - [ ] a log line captured from the service carries the data version, and the log reader's
-      saved answer keeps it
-    - [ ] an eval report doesn't compare with a planted run from the old corpus
-    - [ ] `prompt_loop/tests/fixtures/saved_answer_2026_09_20.jsonl` still reads, with
-      `data_version` empty
-    - [ ] `make check` green, with every prompt snapshot unchanged
-    - [ ] committed
+    - [x] the data version changes when one byte changes, with one test each: in a policy
+      document, in the summary file, and in a fixture file —
+      `test_data_version_changes_with_one_byte` in `tests/test_data_version.py`, with one case
+      for each of the three
+    - [x] a run whose index's load record names another data version records `""`, seen with a
+      planted load record — `test_eval_records_only_data_version_matching_loaded_index` in
+      `tests/offline/test_eval.py`
+    - [x] a planted before-run from the old corpus is refused by the reuse check, and a matching
+      one is reused — `test_comparison_reuse_requires_complete_clean_matching_run` in
+      `prompt_loop/tests/test_retest.py`
+    - [x] a planted saved answer from the old corpus is left out of grouping, and counted as
+      "other data" — `test_other_data_is_not_grouped_and_is_counted` in
+      `prompt_loop/tests/test_group.py`
+    - [x] a log line captured from the service carries the data version, and the log reader's
+      saved answer keeps it — `test_service_data_version_reaches_log_reader` in
+      `tests/test_app.py`
+    - [x] an eval report doesn't compare with a planted run from the old corpus —
+      `test_eval_report_compares_only_one_matching_data_version` in `tests/offline/test_eval.py`
+    - [x] `prompt_loop/tests/fixtures/saved_answer_2026_09_20.jsonl` still reads, with
+      `data_version` empty — `test_old_saved_answer_reads_with_empty_data_version` in
+      `tests/test_data_version.py`
+    - [x] `make check` green, with every prompt snapshot unchanged — `make check` on 2026-11-16
+      on the tree committed as `a9800e7`: exit 0, coverage 99.30%, 38/38 diagrams.
+      `test_all_rendered_prompts_match_recorded_bytes` passed, and `a9800e7` changes neither
+      `tests/prompt_snapshots.jsonl` nor any file in `src/deploydesk/prompts/`
+    - [x] committed — `a9800e7`. This tick is in the commit that follows.
 
 ### The corpus plan and its tests
 
