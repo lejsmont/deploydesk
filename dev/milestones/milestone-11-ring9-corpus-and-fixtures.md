@@ -444,7 +444,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
 
 ### The corpus plan and its tests
 
-- [ ] **T3 — The corpus plan**
+- [x] **T3 — The corpus plan**
   - Tool: Claude Code writes; Codex reviews · you approve.
   - Why: decisions 5 to 8. A document written before its plan is agreed is hard to drop once it
     reads well.
@@ -466,8 +466,9 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - A topic that `data/discovery-brief.md` doesn't list yet is named in the plan. The brief gains
       it in T6.
   - Done when (each asserted):
-    - [ ] you approve the plan, and the date is recorded in it
-    - [ ] committed
+    - [x] you approve the plan, and the date is recorded in it — its "Approved:" line reads
+      2026-11-18
+    - [x] committed — `c6e076b`. This tick is in the commit that follows.
 
 - [ ] **T4 — Tests for the new text, before any is written**
   - Tool: Codex writes the tests; Claude Code reviews.
