@@ -470,7 +470,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       2026-11-18
     - [x] committed — `c6e076b`. This tick is in the commit that follows.
 
-- [ ] **T4 — Tests for the new text, before any is written**
+- [x] **T4 — Tests for the new text, before any is written**
   - Tool: Codex writes the tests; Claude Code reviews.
   - Why: scripts first, readers second. Today's corpus tests check the one archived policy by
     name (`tests/test_corpus.py`). 18 new documents need rules that read every document.
@@ -490,15 +490,22 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - The check for words that give away how DeployDesk is tested, in `tests/retrievable_text.py`,
       already reads every document and every summary line. This task confirms it.
   - Done when (each asserted):
-    - [ ] each new rule fails on its own plant, then passes once the plant is removed:
-      - one character changed in an existing document;
-      - one field changed in an existing record;
-      - an archived document without its sentence;
-      - a repeated id outside `tool-failures/ambiguous/`;
-      - a record whose `as_of` is 2026-08-01;
+    - [x] each new rule fails on its own plant, then passes once the plant is removed:
+      - one character changed in an existing document —
+        `tests/test_existing_data.py::test_pins_reject_one_changed_document_character`;
+      - one field changed in an existing record —
+        `tests/test_existing_data.py::test_pins_reject_one_changed_field_in_a_record_with_a_repeated_id`;
+      - an archived document without its sentence —
+        `tests/test_corpus.py::test_archived_pairs_reject_missing_replacement_or_required_wording[no-warning]`;
+      - a repeated id outside `tool-failures/ambiguous/` —
+        `tests/test_existing_data.py::test_lookup_ids_reject_repeats_outside_ambiguous_files`;
+      - a record whose `as_of` is 2026-08-01 —
+        `tests/test_existing_data.py::test_lookup_dates_reject_a_record_after_july_even_in_a_stale_file`;
       - a pinned document left out of version 1 of the topic list. The test still passes with a
-        new document in `data/corpus/` that version 1 doesn't name
-    - [ ] committed
+        new document in `data/corpus/` that version 1 doesn't name —
+        `tests/offline/test_categories.py::test_v1_category_list_rejects_a_missing_pinned_document`
+        and `tests/offline/test_categories.py::test_v1_category_list_and_pins_allow_a_new_corpus_document`
+    - [x] committed — `f05ed8b`. This tick is in the commit that follows.
 
 ### The new text
 
