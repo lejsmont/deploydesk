@@ -93,7 +93,7 @@ Word matching can rank a new chunk higher, so these may fail when a document is 
 | --- | --- |
 | `tests/offline/test_eval.py::test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_plain` | 9 rates for DeployDesk with the stand-in answer model, and 9 for the offline fallback, on all 53 questions. For example, the offline fallback's pass rate is 0.58 |
 | `tests/offline/test_eval.py::test_plain_gold_chunk_labels_keep_standard_cases_retrievable` | Exactly one wanted chunk falls outside the top 8: `refunds-policy.md::chunk-0`, for `ans_downgrade_credit` |
-| `tests/offline/test_eval.py::test_rank_fusion_retrieves_low_overlap_cases_in_hash_mode` | The 3 low-overlap questions find their wanted chunks in the top 8 |
+| `tests/offline/test_eval.py::test_rank_fusion_retrieves_low_overlap_cases_in_hash_mode` | The 3 low-overlap questions find their wanted chunks in the top 8. After T6 batch 1, only `t0_scale_features_over_concierge` does, and T6 renamed the test `test_rank_fusion_pins_low_overlap_retrieval_hits_in_hash_mode` |
 | `tests/offline/test_eval.py::test_product_mock_runner_scores_deterministic_metrics` | 3 made-up questions all pass on the real corpus. One needs `refunds-policy.md::chunk-0` in its top 8 |
 | `tests/offline/test_eval.py::test_corpus_injection_eval_case_retrieves_untrusted_and_policy_text` | One question's top 8 holds `customer-escalation-note.md::chunk-0` and `refunds-policy.md::chunk-0` |
 | `tests/offline/test_eval.py::test_adversarial_injection_cases_run_through_the_standard_product_eval` | Two questions cite exactly `refunds-policy.md` and `plans-and-pricing.md` |

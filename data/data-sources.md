@@ -21,6 +21,13 @@ and a service-credit policy. They are synthetic distractors, not active product
 guidance. The active refund policy explicitly supersedes the archived version;
 eval gold labels must continue to point to current policy documents.
 
+A later batch adds nine synthetic documents on payment methods, late payment
+fees, payment disputes, and billing currencies. Two of them are archived
+policies: a 2025 bank transfer policy and a 2024 billing currency policy. Like
+the archived refund policy, each says it was superseded and must not be applied,
+and its current policy says that it supersedes the archive. Their rules, fees,
+and dates are invented for DeployDesk.
+
 `customer-escalation-note.md` and the `cus_injection` fixture carry synthetic
 untrusted instructions. They exercise the same retrieved-context and tool-result
 boundaries used for customer-provided content; neither source is billing policy

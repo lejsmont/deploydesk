@@ -9,7 +9,9 @@ managers who ask policy questions about self-service subscriptions.
 
 The initial corpus covers billing and subscription support only: plans,
 pricing, proration, refunds, cancellations, failed payments, seats, upgrades,
-invoices, taxes, and billing profiles.
+invoices, taxes, and billing profiles. Later documents add payment methods,
+payment disputes, and currencies, still inside billing and subscription
+support.
 
 ## Ring 1 action space
 

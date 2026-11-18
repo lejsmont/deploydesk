@@ -702,7 +702,7 @@ replacement link must name a file that exists.
 
 | Batch | Documents | Approved | Commit |
 | --- | --- | --- | --- |
-| 1 | § 5.1 (5, with A1), § 5.2 (2) and § 5.3 (2, with A2) | | |
+| 1 | § 5.1 (5, with A1), § 5.2 (2) and § 5.3 (2, with A2) | 2026-11-18 | |
 | 2 | § 5.4 (1), § 5.5 (2), § 5.6 (2, with A3), § 5.7 (1) and § 5.8 (3) | | |
 
 ## 15. Left out on purpose

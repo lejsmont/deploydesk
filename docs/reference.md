@@ -400,6 +400,7 @@ file, `data/chunk-summaries.jsonl`, records each batch's model and UTC date. It 
 truth for both. Its batches, by model:
 
 - Batch 1. `claude-haiku-4-5-20251001` wrote the summary lines.
+- Batch 2. `claude-haiku-4-5-20251001` wrote the summary lines.
 
 When a run adds a batch, add its line to this list. `make check` fails until the list names every
 batch in the file.
