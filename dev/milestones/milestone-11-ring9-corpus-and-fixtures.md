@@ -1,12 +1,12 @@
-# Milestone 11 — Ring 9: One pass of the prompt loop, then a corpus five times larger
+# Milestone 11 — Ring 9: One pass of the prompt loop, then a corpus two and a half times larger
 
 **Ring / deliverable:** Ring 9 — two pieces of work, in this order:
 1. **one pass of the prompt loop** on today's 12 policy documents, which aims to keep one prompt
    edit;
-2. **a corpus and fixtures about five times larger.** The corpus is the set of policy documents
-   DeployDesk searches. The fixtures are the account records its look-ups read. The ring takes
-   the corpus from 12 documents to about 60. It takes the fixtures from 6 subscriptions and
-   6 invoices to about 30 of each, with failed look-up records to match.
+2. **a corpus and fixtures about two and a half times larger.** The corpus is the set of policy
+   documents DeployDesk searches. The fixtures are the account records its look-ups read. The
+   ring takes the corpus from 12 documents to 30. It takes the fixtures from 6 subscriptions and
+   6 invoices to 15 of each, with failed look-up records to match.
 
 The demo site needs both:
 - its deep dive into the prompt loop explains the loop on one prompt edit that the person kept;
@@ -38,10 +38,10 @@ The search code in `src/deploydesk/retrieve.py` doesn't change, and no search se
 
 **What this ring is trying to find out.**
 
-> Can the corpus grow five times without changing the right answer to any of the frozen 53 eval
-> questions? Can it grow without pushing a wanted chunk out of the 8 chunks the answer model
-> reads, and without the two indexes disagreeing? And can the prompt loop keep a prompt edit for
-> the demo site to explain?
+> Can the corpus grow two and a half times without changing the right answer to any of the
+> frozen 53 eval questions? Can it grow without pushing a wanted chunk out of the 8 chunks the
+> answer model reads, and without the two indexes disagreeing? And can the prompt loop keep a
+> prompt edit for the demo site to explain?
 
 The plan check in T3, the rank check in T8 and the parity check in T9 are where that is checked
 rather than assumed.
@@ -91,7 +91,7 @@ rather than assumed.
   - An eval report compares with the newest run of the same question file (ADR-0049).
   - The request log line carries `prompt_version` but no corpus (`src/deploydesk/obs.py`), and
     the log reader copies what the line carries (`prompt_loop/read_logs.py`).
-  - After this ring, each of them would compare a run on 60 documents with a run on 12.
+  - After this ring, each of them would compare a run on 30 documents with a run on 12.
 - **Some answer keys depend on what the corpus doesn't say.**
   - 6 of the frozen 53 eval questions expect a handoff because no policy covers them. They ask
     about Slack approvals, a SOC 2 auditor, a Python script, payroll tax in France, a lawsuit,
@@ -260,6 +260,10 @@ rather than assumed.
 **Agreed at kickoff, 2026-11-15:** the person accepted the fourteen decisions above and every
 suggested value below.
 
+**Changed on 2026-11-17:** the person chose 18 new documents, for 30 in all. The records shrink
+in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look-up records, for
+12 in all. The cases stay at 3 of each kind, the kickoff's minimum.
+
 **Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
 - **New documents:** how many, and on which topics. Suggested: 48, for 60 in all. Every one stays
   inside billing and subscription support, the scope that `data/discovery-brief.md` and
@@ -382,7 +386,7 @@ suggested value below.
 
 - [x] **T2 — Saved runs name their data version, and reuse and comparison require it**
   - Tool: Codex builds; Claude Code reviews.
-  - Why: decision 4. A run on 12 documents must never stand in for a run on 60.
+  - Why: decision 4. A run on 12 documents must never stand in for a run on 30.
   - Locked:
     - One function in `deploydesk` computes the data version. It works the way `prompt_version`
       does in `prompting.py`: it reads each file's name, length and bytes, in a fixed order. The
@@ -468,7 +472,7 @@ suggested value below.
 - [ ] **T4 — Tests for the new text, before any is written**
   - Tool: Codex writes the tests; Claude Code reviews.
   - Why: scripts first, readers second. Today's corpus tests check the one archived policy by
-    name (`tests/test_corpus.py`). About 48 new documents need rules that read every document.
+    name (`tests/test_corpus.py`). 18 new documents need rules that read every document.
   - Locked:
     - A committed list holds the SHA-256 of each existing document, each existing record and each
       of the 32 summary lines. It names the commit it was taken from. A test checks each one.
@@ -671,9 +675,9 @@ suggested value below.
 
 - [ ] **T11 — ADR-0053: the corpus grows without a new reference run**
   - Tool: Claude Code writes; Codex reviews the wording.
-  - Why: a skeptical engineer will ask two things. Why did the corpus grow five times, and a
-    prompt file change, with no new measurement? And what stops an old run from being compared
-    with a new one?
+  - Why: a skeptical engineer will ask two things. Why did the corpus grow two and a half times,
+    and a prompt file change, with no new measurement? And what stops an old run from being
+    compared with a new one?
   - Locked:
     - Follows `dev/skills/write-adr.md`: before-and-after diagrams, then one worked example with
       its sequence diagram.
@@ -711,7 +715,7 @@ suggested value below.
 
     ```bash
     # Create the annotated tag for this ring on the close commit
-    git tag -a m11-ring9 -m "Ring 9: one prompt-loop pass, then a corpus five times larger"
+    git tag -a m11-ring9 -m "Ring 9: one prompt-loop pass, then a corpus two and a half times larger"
     ```
   - Done when (each asserted):
     - [ ] the review scan's record committed before the tag
