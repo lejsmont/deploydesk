@@ -509,7 +509,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
 
 ### The new text
 
-- [ ] **T5 — The summary command adds only the missing lines**
+- [x] **T5 — The summary command adds only the missing lines**
   - Tool: Codex changes the command and its tests; Claude Code reviews.
   - Why: decision 10, and the second and third evidence bullets. It comes before any new
     document, so that each batch in T6 can be committed with its summary lines.
@@ -534,13 +534,19 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - `docs/reference.md` names every batch, and `docs/running.md` says how to add lines for new
       documents.
   - Done when (each asserted):
-    - [ ] a test runs the command with a test replacement for the model, on a copy of the corpus
-      with one new document. The 32 lines stay byte for byte, and only the new chunks get calls.
-    - [ ] a test drops a new document's lines, and another test sees the command refuse to drop
-      one of the 32
-    - [ ] a test reads today's summary file as it is
-    - [ ] `make check` green, with today's corpus
-    - [ ] committed
+    - [x] a test runs the command with a test replacement for the model, on a copy of the corpus
+      with one new document. The 32 lines stay byte for byte, and only the new chunks get calls —
+      `tests/offline/test_chunk_summaries.py::test_summary_command_adds_only_new_document_chunks`
+    - [x] a test drops a new document's lines, and another test sees the command refuse to drop
+      one of the 32 —
+      `tests/offline/test_chunk_summaries.py::test_summary_command_previews_drops_and_rewrites_a_later_document`
+      and
+      `tests/offline/test_chunk_summaries.py::test_summary_command_refuses_to_drop_a_first_batch_or_unknown_document`
+    - [x] a test reads today's summary file as it is —
+      `tests/offline/test_chunk_summaries.py::test_checked_in_summary_batches_match_adr_and_reference`
+    - [x] `make check` green, with today's corpus — `make check` on 2026-11-18 exited 0, coverage
+      99.27%, 38/38 diagrams, on the tree committed as `5704673`
+    - [x] committed — `5704673`. This tick is in the commit that follows.
 
 - [ ] **T6 — The new policy documents, each batch with its summary lines**
   - Tool: Claude Code writes, in batches; Codex checks each batch · you read and approve each
