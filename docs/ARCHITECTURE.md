@@ -1723,12 +1723,19 @@ rebuilds it.
 
 - **Writer:** `offline/chunk_summaries.py` sends the whole source document and one chunk to the
   model in the answer model's settings, and gets back one short summary line.
-- **A person decides:** with `--count`, the writer prints the number of model calls, and the most
-  it could take with retries. It reads no key and calls no model. It refuses to make any paid call
-  without `--confirm-paid-api`. The loader uses no model client, and doesn't write these lines
-  while loading.
-- **Restart:** the writer saves each finished call to a `.partial` file. Restart checks the model
-  and full-corpus hash before reusing completed work.
+- **Keeps saved lines:** the writer reads the adopted file first, and copies each saved line byte
+  for byte. It asks the model only for chunks that have no line. The lines one run adds are a
+  batch, and the file's first record names each batch's model and UTC date.
+- **A changed document:** a saved line that no longer matches its chunk stops the writer before
+  any call. A document with lines in batch 1 must be restored. A later document's lines can be
+  dropped with `--drop-document`, and written again in the same run.
+- **A person decides:** with `--count`, the writer prints how many chunks have no line, and the
+  most calls writing them could take. It reads no key and calls no model. It refuses to make any
+  paid call without `--confirm-paid-api`. The loader uses no model client, and doesn't write these
+  lines while loading.
+- **Restart:** the writer saves the batch's finished lines to a `.partial` file. Restart checks the
+  model and full-corpus hash before reusing completed work. It also checks the `--drop-document`
+  value, and never replaces a saved line.
 - **Cut-off summary:** the writer repeats the prompt once, with the larger output limit. If that
   call is cut off too, or any call fails, the writer stops, and keeps the chunks already done.
 - **Final file:** the writer replaces the adopted file only after every chunk succeeds. Each
@@ -1753,11 +1760,12 @@ sequenceDiagram
   participant Ingest as ingest.py
   participant Eval as offline/eval.py
 
-  Developer->>Writer: confirm the paid calls, one per chunk, plus any retry
+  Developer->>Writer: confirm the paid calls, one per chunk without a line, plus any retry
+  Writer->>Files: read the saved lines, and keep each one byte for byte
   Writer->>Model: whole document and one chunk
   Model-->>Writer: one summary line
   Writer->>Files: save each finished paid call with the full-corpus hash
-  Writer->>Files: replace the final file after every chunk succeeds
+  Writer->>Files: write the final file, with the new lines as one batch
   Developer->>Ingest: load either store with the bge-small search model
   Note over Ingest: chunk_summary_file.py<br/>checks coverage and hashes
   Ingest->>Files: read the checked lines, write chunks and a load record
@@ -1895,7 +1903,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`retrieval/pgvector_store.py`](../src/deploydesk/retrieval/pgvector_store.py) | Creates the PostgreSQL chunk table and its one-row load table, and replaces both on each load. It returns each candidate's distance, squared to match the distances Chroma reports. |
 | [`embeddings.py`](../src/deploydesk/embeddings.py) | The two search models: the hash search model and the bge-small search model, each with a fixed vector length. |
 | [`ingest.py`](../src/deploydesk/ingest.py) | Reads the documents, splits them into chunks, and adds the adopted summary lines to bge-small loads unless asked not to. Then it writes the selected store and records the load. Hash loads stay plain unless a person names a summary file. |
-| [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record, its lines and their text hashes. It uses no language model. |
+| [`chunk_summary_file.py`](../src/deploydesk/chunk_summary_file.py) | Owns the adopted summary file: its path, its source record with each batch's model and date, its lines and their text hashes. It writes saved lines back byte for byte. It uses no language model. |
 | [`tools.py`](../src/deploydesk/tools.py) | Holds the gate's wording rules. They spot a request for a change, a request for a tool DeployDesk doesn't have, and a change request hidden in Base64. It also holds the rules that pick look-ups from a question. It runs the two read-only look-ups, checks their record dates, and names each read failure. It also finds a saved look-up's account record again, without running the look-up, for the request log and the offline commands. It holds the ticket function too, which only an approval can run. |
 | [`proposals.py`](../src/deploydesk/proposals.py) | Moves a saved ticket request between states in PostgreSQL, runs its approved action once, and reads back its history. |
 | [`audit.py`](../src/deploydesk/audit.py) | Creates the history table, and adds one row per event. No code path updates or deletes a row. |

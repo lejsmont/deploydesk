@@ -311,7 +311,7 @@ def test_running_documents_cli_and_summary_commands() -> None:
     ):
         assert command in text
     for fact in (
-        "one call per current chunk",
+        "one call for each chunk without a line",
         "`.partial` file",
         "SHA-256",
         "Chroma",

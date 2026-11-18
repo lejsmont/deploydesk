@@ -3535,3 +3535,31 @@ Lesson: review caught the claims that went too far. Three things got past it, be
 can't see them. They were how a page looks, what it leaves out, and what a number comes to on
 today's data. A person, a
 builder or a look at the page found each of those.
+
+## 2026-11-18 — The summary file keeps its lines and records batches
+
+The corpus now grows in batches, and a local load needs a summary line for every chunk. Until now
+the writer asked the model for every chunk. So one new document would have meant new lines for
+all 32 existing chunks. Those 32 lines are the ones ADR-0019 measured, and a test pins them byte
+for byte.
+
+What changed:
+
+- The writer reads the saved file and copies each saved line byte for byte. It asks the model only
+  for chunks that have no line.
+- The file's first record still names batch 1's model and date, so today's file reads as it is. A
+  `later_batches` field lists each later batch's model, date and chunk ids. A line that no later
+  batch lists belongs to batch 1.
+- The writer finds batch 1 from the file, not from a list in the code. It refuses to drop a batch 1
+  line, and stops if a batch 1 document has changed.
+- `docs/reference.md` lists each batch by its model, without its date. The guides may not carry
+  dates, so the file and ADR-0019 keep them.
+
+What review found:
+
+- Codex's first version added a lock against a second run at the same time, which no rule asked
+  for. It also filled a missing line in a batch 1 document, a state the loader refuses. Claude
+  Code's review asked to remove both, and the person agreed.
+- Claude Code passed Codex's dated batch line on, without checking it against the rule that the
+  guides carry no dates. `tests/test_readme.py` caught the conflict. Logged, no rule: the gate
+  caught it.

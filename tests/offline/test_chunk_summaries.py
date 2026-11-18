@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 from datetime import UTC, date, datetime
 from io import StringIO
 from pathlib import Path
+from stat import S_IMODE
 from unittest.mock import Mock
 
 import pytest
@@ -14,6 +16,7 @@ from pydantic import ValidationError
 
 import deploydesk.offline.chunk_summaries as summary_module
 from deploydesk.chunk_summary_file import (
+    ChunkSummaryBatch,
     ChunkSummaryFileError,
     ChunkSummaryRecord,
     ChunkSummarySource,
@@ -81,13 +84,13 @@ class _ScriptedSummaryClient:
         return outcome
 
 
-def _write_test_corpus(corpus_dir: Path) -> None:
+def _write_test_corpus(corpus_dir: Path, filename: str = "policy.md") -> None:
     """Write one document that the production splitter turns into two chunks."""
 
-    corpus_dir.mkdir()
+    corpus_dir.mkdir(exist_ok=True)
     first_paragraph = " ".join(f"alpha{i}" for i in range(80))
     second_paragraph = " ".join(f"beta{i}" for i in range(80))
-    (corpus_dir / "policy.md").write_text(
+    (corpus_dir / filename).write_text(
         f"# Example policy\n\n{first_paragraph}\n\n{second_paragraph}",
         encoding="utf-8",
     )
@@ -177,13 +180,15 @@ def test_summary_command_counts_calls_without_paid_marker(tmp_path: Path) -> Non
     output = StringIO()
 
     exit_code = main(
-        ["--corpus-dir", str(corpus_dir), "--count"],
+        ["--corpus-dir", str(corpus_dir), "--output", str(tmp_path / "summaries.jsonl"), "--count"],
         output=output,
         error=StringIO(),
     )
 
     assert exit_code == 0
-    assert output.getvalue() == "Model calls: 2. Documents: 1.\nMaximum model calls with cut-off retries: 4.\n"
+    assert output.getvalue() == (
+        "Chunks without a summary line: 2.\nMaximum model calls with cut-off retries: 4.\n"
+    )
 
 
 def test_writer_missing_paid_marker_makes_no_model_call(tmp_path: Path) -> None:
@@ -231,6 +236,7 @@ def test_writer_gives_each_request_the_whole_document_and_selected_chunk(
     saved = load_chunk_summary_file(output_path)
     whole_document = (corpus_dir / "policy.md").read_text(encoding="utf-8").strip()
 
+    assert S_IMODE(output_path.stat().st_mode) == 0o644
     assert len(client.prompts) == len(chunks) == 2
     assert all(whole_document in prompt for prompt in client.prompts)
     assert all(chunk["text"] in prompt for chunk, prompt in zip(chunks, client.prompts, strict=True))
@@ -350,7 +356,8 @@ def test_summary_call_allowance_controls_both_paid_calls_and_preview(
     assert len(client.prompts) == allowance
     assert client.limits == [None] + [1400] * (allowance - 1)
     output = StringIO()
-    assert main(["--corpus-dir", str(corpus_dir), "--count"], output=output, error=StringIO()) == 0
+    args = ["--corpus-dir", str(corpus_dir), "--output", str(tmp_path / "preview.jsonl"), "--count"]
+    assert main(args, output=output, error=StringIO()) == 0
     assert f"Maximum model calls with cut-off retries: {2 * allowance}." in output.getvalue()
 
 
@@ -366,7 +373,8 @@ def test_writer_checkpoints_each_paid_result_and_resumes_after_provider_failure(
     corpus_dir = tmp_path / "corpus"
     _write_test_corpus(corpus_dir)
     output_path = tmp_path / "summaries.jsonl"
-    output_path.write_text("previous reviewed file\n", encoding="utf-8")
+    _write_summary_records(output_path, chunks=[])
+    previous_output = output_path.read_bytes()
     failed_client = _ScriptedSummaryClient(
         ["First completed summary.", RuntimeError("provider stopped")]
     )
@@ -384,7 +392,7 @@ def test_writer_checkpoints_each_paid_result_and_resumes_after_provider_failure(
 
     checkpoint_path = chunk_summary_checkpoint_path(output_path)
     checkpoint = load_chunk_summary_file(checkpoint_path)
-    assert output_path.read_text(encoding="utf-8") == "previous reviewed file\n"
+    assert output_path.read_bytes() == previous_output
     assert len(checkpoint.summaries) == 1
     assert checkpoint.summaries[0].summary == "First completed summary."
 
@@ -632,7 +640,10 @@ def test_summary_command_hides_unexpected_client_setup_error_text(
     error = StringIO()
 
     exit_code = main(
-        ["--corpus-dir", str(corpus_dir), "--confirm-paid-api"],
+        [
+            "--corpus-dir", str(corpus_dir), "--output", str(tmp_path / "summaries.jsonl"),
+            "--confirm-paid-api",
+        ],
         output=StringIO(),
         error=error,
     )
@@ -683,35 +694,53 @@ def test_checked_in_summary_lines_match_corpus_and_exclude_eval_wording() -> Non
 
     assert saved.source.corpus_sha256 == summary_module._corpus_sha256(load_corpus_docs())
     assert len(prefixed) == len(chunks) == len(saved.summaries)
+    assert {chunk_id for batch in saved.batches for chunk_id in batch.chunk_ids} == {
+        chunk["chunk_id"] for chunk in chunks
+    }
     assert_no_editorial_metadata(summary_text, label=DEFAULT_CHUNK_SUMMARIES_PATH.name)
     assert all(record["id"].lower() not in summary_text for record in eval_records)
     assert all(record["question"].lower() not in summary_text for record in eval_records)
 
 
-def test_checked_in_summary_source_matches_adr_and_running_guide() -> None:
-    """Assert the data file, decision record, and operating guide name one source."""
+def test_checked_in_summary_batches_match_adr_and_reference() -> None:
+    """Check the measured batch against the ADR and require a reference entry for each batch."""
 
-    source = load_chunk_summary_file(DEFAULT_CHUNK_SUMMARIES_PATH).source
+    saved = load_chunk_summary_file(DEFAULT_CHUNK_SUMMARIES_PATH)
+    batches = saved.batches
+    first = batches[0]
     adr = SUMMARY_ADR.read_text(encoding="utf-8")
-    running = REFERENCE.read_text(encoding="utf-8")
+    reference = REFERENCE.read_text(encoding="utf-8")
 
-    assert (source.written_by, source.model, source.written_on) == (
+    assert (first.written_by, first.model, first.written_on) == (
         "model",
         "claude-haiku-4-5-20251001",
         date(2026, 8, 16),
     )
-    assert f"`{source.model}`" in adr
-    assert f"`{source.written_on.isoformat()}`" in adr
-    assert f"The checked-in file says `{source.model}` wrote these lines." in running
-    assert "data/chunk-summaries.jsonl" in running
-    assert "source of truth for the exact model and the UTC date" in running
-    assert "[ADR-0019](adr/0019-chunk-summary-retrieval.md)" in running
+    assert f"`{first.model}`" in adr
+    assert f"`{first.written_on.isoformat()}`" in adr
+    assert "data/chunk-summaries.jsonl" in reference
+    assert "[ADR-0019](adr/0019-chunk-summary-retrieval.md)" in reference
+    if not saved.source.later_batches:
+        assert batches == [
+            ChunkSummaryBatch(
+                written_by="model", model="claude-haiku-4-5-20251001", written_on=date(2026, 8, 16),
+                chunk_ids=[record.chunk_id for record in saved.summaries],
+            ),
+        ]
+    lines = reference.splitlines()
+    for number, batch in enumerate(batches, start=1):
+        writer = "A person" if batch.written_by == "person" else f"`{batch.model}`"
+        entry = f"- Batch {number}. {writer} wrote the summary lines."
+        assert entry in lines, f"Missing batch entry in {REFERENCE.name}: {entry}"
 
 
-def test_t4b_corpus_size_claim_matches_current_documents_and_chunks() -> None:
-    """Assert the recorded chunk-summary corpus size is derived from the current corpus."""
+def test_t4b_corpus_size_claim_matches_first_batch_documents_and_chunks() -> None:
+    """Check both recorded counts against the summary lines the first batch wrote."""
 
-    expected = f"{len(load_corpus_chunks())} chunks across {len(load_corpus_docs())} documents"
+    saved = load_chunk_summary_file(DEFAULT_CHUNK_SUMMARIES_PATH)
+    first_ids = set(saved.batches[0].chunk_ids)
+    documents = {record.doc_id for record in saved.summaries if record.chunk_id in first_ids}
+    expected = f"{len(first_ids)} chunks across {len(documents)} documents"
     adr = " ".join(SUMMARY_ADR.read_text(encoding="utf-8").split())
     milestone = " ".join(T4B_MILESTONE.read_text(encoding="utf-8").split())
 
@@ -960,7 +989,395 @@ def test_summary_command_prints_completed_file(tmp_path: Path, monkeypatch: pyte
     path = tmp_path / "summary.jsonl"
     assert summary_module.main(["--confirm-paid-api", "--corpus-dir", str(corpus), "--output", str(path)],
                                output=output, error=error) == 0
-    assert output.getvalue() == f"Wrote chunk summaries to {path}.\n"
+    assert output.getvalue() == (
+        "Chunks without a summary line: 2.\n"
+        "Maximum model calls with cut-off retries: 4.\n"
+        f"Wrote chunk summaries to {path}.\n"
+    )
     assert error.getvalue() == ""
     assert len(client.prompts) == 2
     assert len(load_chunk_summary_file(path).summaries) == 2
+
+
+def _use_summary_client(
+    monkeypatch: pytest.MonkeyPatch,
+    client: _RecordingSummaryClient | _ScriptedSummaryClient | Mock,
+) -> None:
+    """Route confirmed command tests to the supplied stand-in and give the preview its model."""
+
+    settings = LLMSettings(
+        provider="anthropic", model="stand-in", api_key="test-key", base_url=None,
+        max_output_tokens=700, extra_params={},
+    )
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
+    monkeypatch.setattr(summary_module, "configured_llm_model", lambda: settings.model)
+    monkeypatch.setattr(summary_module, "build_llm_client", lambda _settings: client)
+
+
+def test_summary_command_adds_only_new_document_chunks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Add a policy to the checked-in corpus and keep every original summary line byte for byte."""
+
+    corpus = tmp_path / "corpus"
+    shutil.copytree(DEFAULT_CHUNK_SUMMARIES_PATH.parent / "corpus", corpus)
+    path = tmp_path / "summaries.jsonl"
+    shutil.copyfile(DEFAULT_CHUNK_SUMMARIES_PATH, path)
+    original = load_chunk_summary_file(path)
+    filename = "zz-test-summary-extra.md"
+    _write_test_corpus(corpus, filename)
+    extra_chunks = [chunk for chunk in load_corpus_chunks(corpus) if chunk["doc_id"] == filename]
+    output, error = StringIO(), StringIO()
+    counts = "Chunks without a summary line: 2.\nMaximum model calls with cut-off retries: 4.\n"
+
+    def respond(prompt: str) -> str:
+        """Check that the counts reached the output stream before the call."""
+
+        assert output.getvalue() == counts
+        assert (corpus / filename).read_text(encoding="utf-8") in prompt
+        return "The added policy covers billing."
+
+    client = Mock()
+    client.generate.side_effect = respond
+    _use_summary_client(monkeypatch, client)
+    args = ["--corpus-dir", str(corpus), "--output", str(path), "--confirm-paid-api"]
+
+    assert main(args, output=output, error=error) == 0, error.getvalue()
+    assert client.generate.call_count == len(extra_chunks) == 2
+    for call, chunk in zip(client.generate.call_args_list, extra_chunks, strict=True):
+        assert chunk["text"] in call.args[0]
+    grown = load_chunk_summary_file(path)
+    for chunk_id, line in original.summary_lines.items():
+        assert grown.summary_lines[chunk_id].encode("utf-8") == line.encode("utf-8")
+    assert grown.batches[:-1] == original.batches
+    assert grown.batches[-1].model == "stand-in"
+    assert grown.batches[-1].chunk_ids == [chunk["chunk_id"] for chunk in extra_chunks]
+    assert grown.source.corpus_sha256 == summary_module._corpus_sha256(load_corpus_docs(corpus))
+    assert len(add_chunk_summaries(load_corpus_chunks(corpus), path)) == len(grown.summaries)
+
+
+def test_current_summary_command_leaves_entire_checked_in_file_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Check that a complete file needs neither a model client nor a write."""
+
+    path = tmp_path / "summaries.jsonl"
+    shutil.copyfile(DEFAULT_CHUNK_SUMMARIES_PATH, path)
+    original = path.read_bytes()
+    load_settings = Mock(side_effect=AssertionError("no client is needed"))
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", load_settings)
+    output, error = StringIO(), StringIO()
+
+    assert main(["--output", str(path), "--confirm-paid-api"], output=output, error=error) == 0
+    assert output.getvalue() == (
+        "Chunks without a summary line: 0.\n"
+        "Maximum model calls with cut-off retries: 0.\n"
+        f"Chunk summaries already match the corpus at {path}.\n"
+    )
+    assert path.read_bytes() == original
+    assert not chunk_summary_checkpoint_path(path).exists()
+    load_settings.assert_not_called()
+
+
+def test_summary_command_previews_drops_and_rewrites_a_later_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A drop changes only the selected document's lines after confirmation."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    _write_summary_records(path, chunks=load_corpus_chunks(corpus))
+    filename = "new-policy.md"
+    _write_test_corpus(corpus, filename)
+    _write_test_corpus(corpus, "another-policy.md")
+    args = ["--corpus-dir", str(corpus), "--output", str(path)]
+    _use_summary_client(monkeypatch, _RecordingSummaryClient())
+    assert main([*args, "--confirm-paid-api"], output=StringIO(), error=StringIO()) == 0
+    original = path.read_bytes()
+    saved = load_chunk_summary_file(path)
+
+    (corpus / filename).write_text("# Revised policy\n\nReview the invoice.", encoding="utf-8")
+    error, preview = StringIO(), StringIO()
+    assert main([*args, "--count"], output=StringIO(), error=error) == 1
+    assert "Use --drop-document 'new-policy.md' to drop those lines." in error.getvalue()
+    args += ["--drop-document", filename]
+    assert main([*args, "--count"], output=preview, error=StringIO()) == 0
+    assert preview.getvalue() == (
+        "Chunks without a summary line: 1.\nMaximum model calls with cut-off retries: 2.\n"
+    )
+    assert main(args, output=StringIO(), error=StringIO()) == 1
+    assert path.read_bytes() == original
+    assert not chunk_summary_checkpoint_path(path).exists()
+
+    client = _ScriptedSummaryClient(["Check the invoice."])
+    _use_summary_client(monkeypatch, client)
+    assert main([*args, "--confirm-paid-api"], output=StringIO(), error=StringIO()) == 0
+    assert len(client.prompts) == 1
+    assert "Review the invoice." in client.prompts[0]
+    updated = load_chunk_summary_file(path)
+    [rewritten] = [record for record in updated.summaries if record.doc_id == filename]
+    assert rewritten.summary == "Check the invoice."
+    assert updated.batches[-1].chunk_ids == [rewritten.chunk_id]
+    assert updated.batches[0] == saved.batches[0]
+    assert updated.batches[1].chunk_ids == [
+        record.chunk_id for record in saved.summaries if record.doc_id == "another-policy.md"
+    ]
+    for record in saved.summaries:
+        if record.doc_id != filename:
+            assert updated.summary_lines[record.chunk_id] == saved.summary_lines[record.chunk_id]
+
+
+@pytest.mark.parametrize(
+    ("filename", "message"),
+    [
+        ("policy.md", "Cannot drop summary lines for 'policy.md'. The first batch names this document."),
+        ("unknown.md", "No saved summary lines for document 'unknown.md'."),
+    ],
+)
+def test_summary_command_refuses_to_drop_a_first_batch_or_unknown_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, filename: str, message: str,
+) -> None:
+    """Refuse an invalid drop before credentials or calls are needed."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    _write_summary_records(path, chunks=load_corpus_chunks(corpus))
+    original = path.read_bytes()
+    setup = Mock(side_effect=AssertionError("the drop must stop before model setup"))
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", setup)
+    error = StringIO()
+    args = ["--corpus-dir", str(corpus), "--output", str(path), "--drop-document", filename]
+
+    assert main([*args, "--confirm-paid-api"], output=StringIO(), error=error) == 1
+    assert error.getvalue() == message + "\n"
+    assert path.read_bytes() == original
+    assert not chunk_summary_checkpoint_path(path).exists()
+    setup.assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["different text", "missing chunk", "added chunk"])
+def test_summary_command_refuses_a_changed_first_batch_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str,
+) -> None:
+    """Name the first batch document when a chunk was changed, removed, or added."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    before = load_corpus_chunks(corpus)
+    _write_summary_records(path, chunks=before)
+    policy = corpus / "policy.md"
+    if change == "different text":
+        policy.write_text(policy.read_text(encoding="utf-8").replace("alpha0", "altered"), encoding="utf-8")
+    elif change == "missing chunk":
+        policy.unlink()
+        _write_test_corpus(corpus, "other.md")
+    else:
+        with policy.open("a", encoding="utf-8") as file:
+            file.write("\n\n" + "word " * 80)
+        after = load_corpus_chunks(corpus)
+        assert after[:-1] == before
+    setup = Mock(side_effect=AssertionError("the stale line must stop before model setup"))
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", setup)
+    error, output = StringIO(), StringIO()
+    args = ["--corpus-dir", str(corpus), "--output", str(path), "--confirm-paid-api"]
+
+    assert main(args, output=output, error=error) == 1
+    assert "Existing document 'policy.md' changed." in error.getvalue()
+    assert output.getvalue() == ""
+    setup.assert_not_called()
+
+
+def test_summary_restart_keeps_output_lines_and_reuses_completed_drop_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After an interrupted drop, require the same flag and call only for unfinished chunks."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    _write_summary_records(path, chunks=load_corpus_chunks(corpus))
+    _write_test_corpus(corpus, "newer.md")
+    args = ["--corpus-dir", str(corpus), "--output", str(path)]
+    _use_summary_client(monkeypatch, _RecordingSummaryClient())
+    assert main([*args, "--confirm-paid-api"], output=StringIO(), error=StringIO()) == 0
+    original = path.read_bytes()
+    saved = load_chunk_summary_file(path)
+    before = datetime(2026, 11, 17, tzinfo=UTC)
+    stopped = _ScriptedSummaryClient(["First revised summary.", TimeoutError()])
+
+    with pytest.raises(RuntimeError, match="model call failed"):
+        write_model_chunk_summaries(
+            corpus_dir=corpus, output_path=path, client=stopped, model="stand-in",
+            paid_api_confirmed=True, written_at=before, drop_document="newer.md",
+        )
+    assert path.read_bytes() == original
+    checkpoint = chunk_summary_checkpoint_path(path)
+    assert load_chunk_summary_file(checkpoint).source.drop_document == "newer.md"
+
+    resumed = _ScriptedSummaryClient(["Second revised summary."])
+    _use_summary_client(monkeypatch, resumed)
+    error = StringIO()
+    assert main([*args, "--confirm-paid-api"], output=StringIO(), error=error) == 1
+    assert "used a different --drop-document option" in error.getvalue()
+    assert resumed.prompts == []
+    drop = [*args, "--drop-document", "newer.md"]
+    preview = StringIO()
+    assert main([*drop, "--count"], output=preview, error=StringIO()) == 0
+    assert preview.getvalue() == (
+        "Chunks without a summary line: 1.\nMaximum model calls with cut-off retries: 2.\n"
+    )
+    assert main([*drop, "--confirm-paid-api"], output=StringIO(), error=StringIO()) == 0
+    assert resumed.prompts == stopped.prompts[1:]
+    updated = load_chunk_summary_file(path)
+    assert updated.batches[-1].written_on == before.date()
+    assert updated.source.drop_document is None
+    assert updated.batches[0] == saved.batches[0]
+    for chunk_id in saved.batches[0].chunk_ids:
+        assert updated.summary_lines[chunk_id] == saved.summary_lines[chunk_id]
+    assert [record.summary for record in updated.summaries if record.doc_id == "newer.md"] == [
+        "First revised summary.", "Second revised summary.",
+    ]
+    assert not checkpoint.exists()
+
+
+def test_summary_restart_cleans_up_after_publication_without_another_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Recover if the completed output reaches disk before the restart file is removed."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    _write_summary_records(path, chunks=load_corpus_chunks(corpus))
+    _write_test_corpus(corpus, "newer.md")
+    args = ["--corpus-dir", str(corpus), "--output", str(path), "--confirm-paid-api"]
+    _use_summary_client(monkeypatch, _RecordingSummaryClient())
+    assert main(args, output=StringIO(), error=StringIO()) == 0
+    args += ["--drop-document", "newer.md"]
+    checkpoint = chunk_summary_checkpoint_path(path)
+    original_unlink = Path.unlink
+
+    def stop_before_cleanup(self: Path, missing_ok: bool = False) -> None:
+        """Leave the restart file on disk after the completed output is published."""
+
+        if self == checkpoint:
+            raise InterruptedError("cleanup stopped")
+        original_unlink(self, missing_ok=missing_ok)
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(Path, "unlink", stop_before_cleanup)
+        _use_summary_client(interrupted, _ScriptedSummaryClient(["New first line.", "New second line."]))
+        error = StringIO()
+        assert main(args, output=StringIO(), error=error) == 1
+        assert "cleanup stopped" in error.getvalue()
+
+    published = path.read_bytes()
+    assert b"New first line." in published
+    assert checkpoint.exists()
+    setup = Mock(side_effect=AssertionError("the published run needs no new calls"))
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", setup)
+    output = StringIO()
+    assert main(args, output=output, error=StringIO()) == 0
+    assert "Chunks without a summary line: 0." in output.getvalue()
+    assert path.read_bytes() == published
+    assert not checkpoint.exists()
+    setup.assert_not_called()
+
+
+def test_summary_restart_refuses_to_replace_an_existing_line(tmp_path: Path) -> None:
+    """A restart can supply missing lines only, even if a kept chunk still has the same text."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    chunks = load_corpus_chunks(corpus)
+    _write_summary_records(path, chunks=chunks)
+    _write_test_corpus(corpus, "newer.md")
+    original = path.read_bytes()
+    source = ChunkSummarySource(
+        written_by="model", model="stand-in", written_on=date(2026, 11, 17),
+        corpus_sha256=summary_module._corpus_sha256(load_corpus_docs(corpus)),
+    )
+    _write_summary_records(chunk_summary_checkpoint_path(path), chunks=chunks[:1], source=source)
+    client = _ScriptedSummaryClient([])
+
+    with pytest.raises(ChunkSummaryFileError, match="would replace a kept line"):
+        write_model_chunk_summaries(
+            corpus_dir=corpus, output_path=path, client=client, model="stand-in",
+            paid_api_confirmed=True,
+        )
+    assert path.read_bytes() == original
+    assert client.prompts == []
+
+
+def test_writer_keeps_custom_line_endings_and_json_bytes(tmp_path: Path) -> None:
+    """Preserve stored JSON spelling, Windows line endings, and the file's permissions."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    _write_summary_records(path, chunks=load_corpus_chunks(corpus))
+    source, first, second = path.read_bytes().splitlines(keepends=True)
+    first = first.removesuffix(b"\n").replace(b'": "', b'":"') + b"\r\n"
+    path.write_bytes(source + first + second)
+    path.chmod(0o640)
+    _write_test_corpus(corpus, "newer.md")
+
+    write_model_chunk_summaries(
+        corpus_dir=corpus, output_path=path, client=_RecordingSummaryClient(), model="stand-in",
+        paid_api_confirmed=True,
+    )
+    saved = load_chunk_summary_file(path)
+    assert first in path.read_bytes().splitlines(keepends=True)
+    assert S_IMODE(path.stat().st_mode) == 0o640
+    assert len(saved.batches) == 2
+    assert saved.batches[0].chunk_ids == ["policy.md::chunk-0", "policy.md::chunk-1"]
+
+
+def test_summary_file_writer_rejects_a_preserved_line_without_an_ending(tmp_path: Path) -> None:
+    """Reject the original line before replacing the destination."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    _write_summary_records(path, chunks=load_corpus_chunks(corpus)[:1])
+    original = path.read_bytes()
+    saved = load_chunk_summary_file(path)
+    [summary] = saved.summaries
+    line = saved.summary_lines[summary.chunk_id].rstrip("\r\n")
+
+    with pytest.raises(ChunkSummaryFileError, match="lacks a line ending"):
+        write_chunk_summary_file(
+            path, source=saved.source, summaries=saved.summaries,
+            preserved_lines={summary.chunk_id: line},
+        )
+
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("membership", [[], ["other"], ["new", "new"], ["first", "new"]])
+def test_summary_file_rejects_invalid_batch_membership(tmp_path: Path, membership: list[str]) -> None:
+    """A later batch must name existing lines once and leave lines in the first batch."""
+
+    source = ChunkSummarySource(
+        written_by="person", written_on=date(2026, 8, 14),
+        later_batches=[
+            ChunkSummaryBatch(written_by="model", model="later", written_on=date(2026, 8, 15),
+                              chunk_ids=membership),
+        ],
+    )
+    records = [
+        ChunkSummaryRecord(chunk_id=chunk_id, doc_id="policy.md", summary="A summary.",
+                           chunk_sha256=chunk_text_sha256("Text."))
+        for chunk_id in ("first", "new")
+    ]
+    path = tmp_path / "summary.jsonl"
+    with pytest.raises(ChunkSummaryFileError, match="later batches must name distinct summary lines"):
+        write_chunk_summary_file(path, source=source, summaries=records)
+    rows = [source, *records]
+    path.write_text("\n".join(row.model_dump_json() for row in rows), encoding="utf-8")
+    with pytest.raises(ChunkSummaryFileError, match="later batches must name distinct summary lines"):
+        load_chunk_summary_file(path)

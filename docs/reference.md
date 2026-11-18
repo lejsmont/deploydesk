@@ -395,20 +395,27 @@ model's meaning match, and the ranking by the question's words. Which loads use 
 - With `EMBEDDINGS=hash`, loads stay plain, unless you pass a summary file with
   `--chunk-summaries <path>`.
 
-The checked-in file says `claude-haiku-4-5-20251001` wrote these lines.
-Its first record is the source of truth for the exact model and the UTC date.
+The lines come in batches. A batch is the lines that one run of the writer added. The checked-in
+file, `data/chunk-summaries.jsonl`, records each batch's model and UTC date. It is the source of
+truth for both. Its batches, by model:
+
+- Batch 1. `claude-haiku-4-5-20251001` wrote the summary lines.
+
+When a run adds a batch, add its line to this list. `make check` fails until the list names every
+batch in the file.
+
 [ADR-0019](adr/0019-chunk-summary-retrieval.md) records the decision to adopt the summaries.
 [ADR-0020](adr/0020-postgresql-summary-load-record.md) records how PostgreSQL saves the matching
 load details. The measured evidence stays under `evals/reports/` and `evals/rag-optimization/`.
 
 That measured evidence doesn't prove that summaries improve every set of documents. It covers one
-small, made-up set of documents, one search model, and summaries that one model wrote on one day.
-Different summary lines can rank chunks differently.
+small, made-up set of documents, one search model, and the lines of batch 1, which one model wrote
+on one day. It doesn't cover the lines of later batches. Different summary lines can rank chunks differently.
 
 What costs money:
 
 - Loading and scoring the checked-in lines makes no paid call to a language model.
-- Writing new lines calls a paid model, once for each chunk.
+- Writing new lines calls a paid model, once for each chunk that has no line yet.
 
 ### Load and score the checked-in lines
 
@@ -502,6 +509,11 @@ for a person who writes their own grades in the label file. Git ignores those re
 
 **This calls a paid model, so a person must choose to run it.**
 
+The writer keeps every saved line, byte for byte. It asks the model only for chunks that have no
+line, usually the chunks of a new policy document. The running guide's
+[steps for a new policy document](running.md#add-summary-lines-for-a-new-policy-document) go from
+start to finish. This part says what the writer does at each step.
+
 **You need:** everything that the part above needs, and a model id and an API key from a
 supported provider.
 
@@ -511,48 +523,90 @@ uses the same settings as a live answer. It saves only the model name, never the
 **Step 2.** Before you approve the paid calls, count them:
 
 ```bash
-# Count the paid calls needed, without calling any model
+# Count the chunks without a summary line, and the paid calls they need; calls no model
 python3 -m src.summarize_chunks --count
 ```
 
-It prints `Model calls: <n>. Documents: <n>.`, then `Maximum model calls with cut-off retries: <n>.`
-It needs no key, and calls no model. What the counts mean:
+It prints `Chunks without a summary line: <n>.`, then
+`Maximum model calls with cut-off retries: <n>.` It needs no key, and calls no model. What the
+counts mean:
 
-- Normally, the writer makes one call per current chunk. Each call gets the whole source document,
-  plus the chunk.
+- The writer makes one call for each chunk without a line. Each call gets the whole source
+  document, plus the chunk.
 - A cut-off reply gets one retry, with the larger output limit `LLM_TRUNCATION_MAX_OUTPUT_TOKENS`.
   That limit must be larger than the ordinary one.
+- If both counts are 0, every chunk already has a line. A paid run then makes no call.
 
-**Step 3. This command costs money, so a person must choose to run it.** Write the lines:
+**Step 3. This command costs money, so a person must choose to run it.** Write the missing lines:
 
 ```bash
-# Write a summary line for every chunk; this costs money
+# Write a summary line for each chunk that has none; this costs money
 python3 -m src.summarize_chunks --confirm-paid-api
 ```
 
-Without `--confirm-paid-api`, the command stops before it reads the key or creates a model client.
-It prints `paid chunk-summary generation requires --confirm-paid-api`.
+It prints the same two counts before its first call. Without `--confirm-paid-api`, the command
+stops before it reads the key or creates a model client. It prints
+`paid chunk-summary generation requires --confirm-paid-api`.
 
 **Success:** it prints `Wrote chunk summaries to <path>.`, and the path is
-`data/chunk-summaries.jsonl`. The file holds these records:
+`data/chunk-summaries.jsonl`. If no chunk needed a line, it prints
+`Chunk summaries already match the corpus at <path>.`, and changes nothing. The file holds these
+records:
 
-- The first record names the model, the UTC date, and a SHA-256 of every document name and text
-  given to the writer.
+- The first record holds a SHA-256 of every document name and text that the latest run read.
+- The same record names batch 1's model and UTC date. Its `later_batches` field lists each later
+  batch: the model, the UTC date, and the chunk ids of its lines.
+- A line that no later batch lists belongs to batch 1.
 - Each later record holds one document id, one chunk id, one summary line, and a SHA-256 of the
   chunk text that it describes.
 
-**If a call fails:** after each successful call, the command saves a `.partial` file next to the
-output. Run the same command again, and it carries on:
+**If a saved line no longer matches its chunk:** the writer stops before any call, and names the
+document.
 
-- It first checks the model, and the hash of all the documents. Then it skips the calls already
-  done.
+- For a document with lines in batch 1, it prints
+  `Existing document '<file name>' changed. Restore the document text used by the first batch.`
+  Batch 1's documents must stay as they are, so restore the text.
+- For a document from a later batch, it says to use `--drop-document`. That happens when you
+  reword a document that a later batch covers.
+
+**To replace one document's lines:** add `--drop-document <file name>`. The writer drops that
+document's lines, then asks for new ones in the same run. It refuses a document with any line in
+batch 1, and a document with no saved lines.
+
+```bash
+# Count the calls needed to replace one document's lines; calls no model
+python3 -m src.summarize_chunks --count --drop-document <file name>
+```
+
+**This command costs money, so a person must choose to run it.**
+
+```bash
+# Drop one document's lines and write new ones; this costs money
+python3 -m src.summarize_chunks --confirm-paid-api --drop-document <file name>
+```
+
+**If a call fails:** after each successful call, the command saves this batch's finished lines in
+a `.partial` file next to the output. Run the same command again, with the same
+`--drop-document` if you used one. It carries on:
+
+- It first checks the model, the hash of all the documents and the `--drop-document` value. Then it
+  skips the calls already done.
 - Editing any document stops the restart, even a part whose chunk has no summary yet. The message
   says to move or delete the `.partial` file, then start a new paid batch.
 - If the larger retry is also cut off or fails, the run stops, and keeps the finished chunks in the
   `.partial` file. It never saves a partial reply as a finished summary.
-- The writer replaces the final JSONL file only when every chunk has a summary.
+- The writer replaces the final JSONL file only when every chunk has a summary. It never changes a
+  saved line.
 
-**Step 4.** Load and score the new lines, as in
+**Step 4.** Add the new batch to the list in
+[Using one-line chunk summaries](#using-one-line-chunk-summaries). Take its model from the last
+entry in `later_batches`, and use this form:
+
+```text
+- Batch <n>. `<model>` wrote the summary lines.
+```
+
+**Step 5.** Load and score the new lines, as in
 [Load and score the checked-in lines](#load-and-score-the-checked-in-lines).
 
 ---
@@ -607,8 +661,8 @@ the person who answers handed-off questions, approves or rejects it.
 | `python3 -m src.review_sheet --results <path> [--output <html>] [--judge <path>] [--decisions <path>]` | Makes a self-contained offline review sheet from saved answers, by default `evals/results/review-sheet.html`. It never overwrites a sheet. Your judgments export to a separate JSONL file, checked by hash, that no scorer reads. | no |
 | `make category-import CHOICES=<path>` | Checks a person's category choices for every question, then replaces the tags file. Prints `Category tags:` and the file's path. | no |
 | `make category-rates` | Prints failures and defects per question category, from saved runs of `golden_53.jsonl` and from decision files. Writes no file. With no such run, it prints one line saying to run `make eval-live` first. `CATEGORY_NEWEST_RUN` picks another run for the newest-run column. | no |
-| `python3 -m src.summarize_chunks --count` | Counts the paid calls needed to write one summary line per current chunk. | no |
-| `python3 -m src.summarize_chunks --confirm-paid-api` | Writes the checked chunk-summary file, `data/chunk-summaries.jsonl`. | yes |
+| `python3 -m src.summarize_chunks --count` | Counts the chunks that have no summary line, and the most paid calls that writing them could take. Add `--drop-document <file name>` to count a replacement of that document's lines. | no |
+| `python3 -m src.summarize_chunks --confirm-paid-api` | Writes a summary line for each chunk that has none, as a new batch in `data/chunk-summaries.jsonl`. Keeps every saved line. With `--drop-document <file name>`, it first drops that document's lines. | yes |
 
 ### The prompt loop
 

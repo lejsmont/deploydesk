@@ -2,8 +2,9 @@
 
 DeployDesk answers billing-support questions from a small set of made-up policy documents. It
 never changes a customer's account by itself: a person decides first. This guide shows how to run
-DeployDesk and how to test it. The [README](../README.md) explains what DeployDesk is for and how
-well it works.
+DeployDesk and how to test it. Its last part says what to do
+[when you add a policy document](#when-you-add-a-policy-document). The [README](../README.md)
+explains what DeployDesk is for and how well it works.
 
 Three other guides cover the rest:
 
@@ -2988,3 +2989,123 @@ make demo-hosting-check DIR=dev/demo-design/hosting-check
     headers`: `_headers` uses a form the check doesn't read, or misses a file.
   - `DIR holds an unsupported file type`: the check knows HTML, CSS, JavaScript, JSON, SVG,
     `.woff2` fonts, and files with no extension.
+
+---
+
+# When you add a policy document
+
+With the bge-small search model, every load puts a summary line before each chunk. A chunk is one
+piece of a policy document, stored in the search index. So a new document's chunks need summary
+lines before a load can use them. Until they have them, these stop:
+
+- a load with `EMBEDDINGS=local`;
+- the Docker image build, which runs that load.
+
+Their message starts with `chunk-summary ids in`, names the summary file, and lists the chunk ids
+that have no line.
+
+## Add summary lines for a new policy document
+
+**This calls a paid model, so a person must choose to run it.** It makes one call for each new
+chunk, and at most one retry for each.
+
+**You need:** Python 3.12 or newer, `pip`, and a model id and an API key. The key comes from
+Anthropic, or from a provider that accepts OpenAI's request format. You don't need Docker, a
+database or the bge-small search model.
+
+The command keeps every saved summary line as it is, and asks the model only for chunks that have
+no line. [Write new summary lines](reference.md#write-new-summary-lines) in the reference explains
+the file and each message.
+
+**Step 1.** Install the project:
+
+```bash
+# Make a Python environment for this project only, and switch to it
+python3 -m venv .venv && source .venv/bin/activate
+# Install DeployDesk and the libraries it uses
+python3 -m pip install -e ".[dev]"
+```
+
+**Step 2.** Put the new document in `data/corpus/`, as a Markdown file. Then set
+`DEPLOYDESK_LLM_MODEL` and `LLM_API_KEY`, in `.env` or in your shell.
+
+**Step 3.** Count the paid calls:
+
+```bash
+# Count the chunks without a summary line, and the paid calls they need; calls no model
+python3 -m src.summarize_chunks --count
+```
+
+It prints `Chunks without a summary line: <n>.`, where `<n>` is the number of new chunks. Then it
+prints `Maximum model calls with cut-off retries: <n>.`: one call for each chunk, and one more for
+each reply that is cut off.
+
+**Step 4. This command costs money, so a person must choose to run it.** Write the missing lines:
+
+```bash
+# Write a summary line for each chunk that has none; this costs money
+python3 -m src.summarize_chunks --confirm-paid-api
+```
+
+It prints the two counts again before its first call. At the end it prints
+`Wrote chunk summaries to <path>.`
+
+If it stops partway, run the same command again. It carries on from its `.partial` file, and
+doesn't pay again for the lines it already has.
+
+**Step 5.** Name the new batch in the reference. A batch is the lines that one run added.
+
+1. Open `data/chunk-summaries.jsonl`. Its first line holds a `later_batches` list.
+2. The last entry in that list is your run. Note its `model`.
+3. In `docs/reference.md`, add one line to the list of batches in
+   [Using one-line chunk summaries](reference.md#using-one-line-chunk-summaries), in this form:
+
+```text
+- Batch <n>. `<model>` wrote the summary lines.
+```
+
+**Step 6.** Check that every chunk has a line:
+
+```bash
+# Count again; calls no model
+python3 -m src.summarize_chunks --count
+```
+
+**Success:** it prints `Chunks without a summary line: 0.`
+
+Before you commit, run [the standard check](#test-option-1--the-standard-check). It also checks
+three more things:
+
+- the summary lines of batch 1 are unchanged;
+- the reference names every batch;
+- every chunk has exactly one line.
+
+### If you reword a document you added
+
+The writer stops before any call. It prints
+`Summary lines for '<file name>' no longer match its chunks.`, then the flag to use. Count first:
+
+```bash
+# Count the calls needed to replace that document's lines; calls no model
+python3 -m src.summarize_chunks --count --drop-document <file name>
+```
+
+**This command costs money, so a person must choose to run it.**
+
+```bash
+# Drop that document's lines and write new ones; this costs money
+python3 -m src.summarize_chunks --confirm-paid-api --drop-document <file name>
+```
+
+Then do steps 5 and 6.
+
+### If it names a document that was already there
+
+The writer prints `Existing document '<file name>' changed.`, then stops before any call. The
+documents of batch 1 must stay as they are. Answer keys name their chunks, and a test pins each
+document's text. Put the document back as Git last saved it:
+
+```bash
+# Restore one policy document from Git
+git restore data/corpus/<file name>
+```

@@ -282,14 +282,14 @@ def add_chunk_summaries(chunks: list[ChunkRecord], summary_path: Path) -> list[C
 
     Args:
         chunks: Plain corpus chunks in the order ingestion will store them.
-        summary_path: JSONL file with one source record and one record per chunk.
+        summary_path: JSONL file with one source record and one summary line per chunk.
 
     Returns:
         New chunk records whose text starts with the matching summary line.
 
     Raises:
-        ChunkSummaryFileError: If ids are missing, unknown, or attached to the
-            wrong document.
+        ChunkSummaryFileError: If the file has invalid batches, or if chunk IDs are
+            missing, unknown, or attached to the wrong document.
         StaleChunkSummaryError: If any stored text hash differs from the current chunk.
 
     Assumes:

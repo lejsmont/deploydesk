@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from collections.abc import Set as AbstractSet
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from stat import S_IMODE
+from tempfile import NamedTemporaryFile
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
@@ -25,41 +28,79 @@ class StaleChunkSummaryError(ChunkSummaryFileError):
     """Raised when a summary names text that has changed since the summary was written."""
 
 
-class ChunkSummarySource(BaseModel):
-    """Describe who wrote the summary lines in one data file.
+class _SummaryAuthor(BaseModel):
+    """Share the writer and UTC date fields between the first batch and later batches."""
 
-    Attributes:
-        record_type: Fixed label that identifies the file's first JSONL record.
-        written_by: Whether a person or a model wrote the lines.
-        model: Model identifier when ``written_by`` is ``"model"``.
-        written_on: UTC calendar date when the file was written.
-        corpus_sha256: Hash of every corpus document supplied to a model-written batch.
-    """
-
-    record_type: Literal["source"] = "source"
     written_by: Literal["person", "model"]
     model: str | None = None
     written_on: date
-    corpus_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+    def _check_writer(self) -> None:
+        """Check that the model name agrees with who wrote the lines.
+
+        Raises:
+            ValueError: If a model-written batch has no model name or a person-written batch
+                names a model.
+        """
+
+        if self.written_by == "model" and (self.model is None or not self.model.strip()):
+            raise ValueError("a model-written summary file must name the model")
+        if self.written_by == "person" and self.model is not None:
+            raise ValueError("a person-written summary file must not name a model")
+
+
+class ChunkSummaryBatch(_SummaryAuthor):
+    """Name the author and member chunks of one batch.
+
+    Attributes:
+        written_by: Whether a person or a model wrote the lines.
+        model: Model identifier when ``written_by`` is ``"model"``.
+        written_on: UTC date when the run began.
+        chunk_ids: IDs of the summary lines this batch wrote.
+    """
+
+    chunk_ids: list[str]
 
     @model_validator(mode="after")
-    def model_matches_writer(self) -> ChunkSummarySource:
-        """Require model details only when a model wrote the lines.
+    def _validate_writer(self) -> Self:
+        """Check the author before accepting this batch."""
+
+        self._check_writer()
+        return self
+
+
+class ChunkSummarySource(_SummaryAuthor):
+    """Describe the current corpus and record who wrote each batch.
+
+    Attributes:
+        record_type: Fixed label for the first JSONL record.
+        written_by: Whether a person or a model wrote the first batch.
+        model: Model identifier for the first batch, when a model wrote it.
+        written_on: UTC date when the first batch began.
+        corpus_sha256: Hash of the document names and text used by the latest run.
+        later_batches: Authors and chunk IDs for batches after the first one.
+        drop_document: Document selected for replacement in a restart file, if any.
+    """
+
+    record_type: Literal["source"] = "source"
+    corpus_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    later_batches: list[ChunkSummaryBatch] = Field(default_factory=list)
+    drop_document: str | None = None
+
+    @model_validator(mode="after")
+    def model_matches_writer(self) -> Self:
+        """Require a model name and corpus hash when a model wrote the first batch.
 
         Returns:
             The validated source record.
 
         Raises:
-            ValueError: If a model-written file has no model name or corpus
-                hash, or a person-written file names a model.
+            ValueError: If the writer, model name, and corpus hash disagree.
         """
 
-        if self.written_by == "model" and (self.model is None or not self.model.strip()):
-            raise ValueError("a model-written summary file must name the model")
+        self._check_writer()
         if self.written_by == "model" and self.corpus_sha256 is None:
             raise ValueError("a model-written summary file must name the corpus SHA-256")
-        if self.written_by == "person" and self.model is not None:
-            raise ValueError("a person-written summary file must not name a model")
         return self
 
 
@@ -103,15 +144,33 @@ class ChunkSummaryRecord(BaseModel):
 
 
 class ChunkSummaryFile(BaseModel):
-    """Hold the source record and every parsed chunk-summary record.
+    """Hold the source record and the summary lines in their parsed and original forms.
 
     Attributes:
         source: First record from the JSONL file.
         summaries: Summary records in file order.
+        summary_lines: Original JSONL text by chunk ID, including line endings.
     """
 
     source: ChunkSummarySource
     summaries: list[ChunkSummaryRecord]
+    summary_lines: dict[str, str] = Field(default_factory=dict, exclude=True)
+
+    @property
+    def batches(self) -> list[ChunkSummaryBatch]:
+        """Return batches in writing order, with the first batch included.
+
+        A file without later batch details assigns all its summary lines to the first batch.
+        """
+
+        later_ids = {chunk_id for batch in self.source.later_batches for chunk_id in batch.chunk_ids}
+        first = ChunkSummaryBatch(
+            written_by=self.source.written_by,
+            model=self.source.model,
+            written_on=self.source.written_on,
+            chunk_ids=[record.chunk_id for record in self.summaries if record.chunk_id not in later_ids],
+        )
+        return [first, *self.source.later_batches]
 
 
 def chunk_text_sha256(text: str) -> str:
@@ -134,31 +193,37 @@ def load_chunk_summary_file(path: Path) -> ChunkSummaryFile:
         path: JSONL file to read.
 
     Returns:
-        Parsed source details and summary records in file order.
+        Parsed source details and summary records with their original lines in file order.
 
     Raises:
         ChunkSummaryFileError: If the file is missing, unreadable, empty,
-            malformed, starts with another record type, or repeats a chunk id.
+            malformed, has an invalid batch assignment, or repeats a chunk ID.
     """
 
     try:
-        lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        # why: Reading without translating line endings lets a later run copy each line exactly.
+        with path.open(encoding="utf-8", newline="") as input_file:
+            lines = [(number, line) for number, line in enumerate(input_file, start=1) if line.strip()]
     except (OSError, UnicodeError) as exc:
         raise ChunkSummaryFileError(f"cannot read chunk-summary file {path}") from exc
     if not lines:
         raise ChunkSummaryFileError(f"chunk-summary file {path} is empty")
 
-    source = _parse_record(ChunkSummarySource, lines[0], path=path, line_number=1)
-    summaries = [
-        _parse_record(ChunkSummaryRecord, line, path=path, line_number=line_number)
-        for line_number, line in enumerate(lines[1:], start=2)
-    ]
+    source_number, source_line = lines[0]
+    source = _parse_record(ChunkSummarySource, source_line, path=path, line_number=source_number)
+    summaries: list[ChunkSummaryRecord] = []
+    summary_lines: dict[str, str] = {}
+    for number, line in lines[1:]:
+        summary = _parse_record(ChunkSummaryRecord, line, path=path, line_number=number)
+        summaries.append(summary)
+        summary_lines[summary.chunk_id] = line
     duplicate_ids = sorted(_duplicates(record.chunk_id for record in summaries))
     if duplicate_ids:
         raise ChunkSummaryFileError(
             "chunk-summary file repeats chunk ids: " + ", ".join(duplicate_ids)
         )
-    return ChunkSummaryFile(source=source, summaries=summaries)
+    _check_batch_ids(source, summary_lines.keys())
+    return ChunkSummaryFile(source=source, summaries=summaries, summary_lines=summary_lines)
 
 
 def write_chunk_summary_file(
@@ -166,19 +231,21 @@ def write_chunk_summary_file(
     *,
     source: ChunkSummarySource,
     summaries: list[ChunkSummaryRecord],
+    preserved_lines: Mapping[str, str] | None = None,
 ) -> Path:
-    """Write one source record followed by unique chunk summaries as JSONL.
+    """Replace a JSONL file with one source record and all its summary lines.
 
     Args:
         path: Exact output path.
-        source: Description of who wrote the lines and when.
-        summaries: Summary records in corpus chunk order.
+        source: Current corpus hash and the authors and dates of the batches.
+        summaries: Summary records in output order.
+        preserved_lines: Original lines to copy, keyed by chunk ID. Each line needs its ending.
 
     Returns:
         The path that was written.
 
     Raises:
-        ChunkSummaryFileError: If ``summaries`` repeats a chunk id.
+        ChunkSummaryFileError: If IDs or original lines disagree, or an original line lacks an ending.
         OSError: If the output directory or file cannot be written.
     """
 
@@ -187,13 +254,54 @@ def write_chunk_summary_file(
         raise ChunkSummaryFileError(
             "chunk-summary output repeats chunk ids: " + ", ".join(duplicate_ids)
         )
-    records = [source.model_dump(mode="json"), *(item.model_dump(mode="json") for item in summaries)]
+    _check_batch_ids(source, {record.chunk_id for record in summaries})
+    source_fields = source.model_dump(mode="json")
+    if not source.later_batches:
+        del source_fields["later_batches"]
+    if source.drop_document is None:
+        del source_fields["drop_document"]
+    lines = [json.dumps(source_fields, sort_keys=True) + "\n"]
+    original = preserved_lines or {}
+    for record in summaries:
+        fields = record.model_dump(mode="json")
+        line = original.get(record.chunk_id)
+        if line is None:
+            lines.append(json.dumps(fields, sort_keys=True) + "\n")
+            continue
+        if _parse_record(ChunkSummaryRecord, line, path=path, line_number=len(lines)) != record:
+            raise ChunkSummaryFileError(f"original summary line differs for chunk {record.chunk_id!r}")
+        if not line.endswith(("\n", "\r")):
+            raise ChunkSummaryFileError(f"original summary line for chunk {record.chunk_id!r} lacks a line ending")
+        lines.append(line)
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "\n".join(json.dumps(record, sort_keys=True) for record in records) + "\n",
-        encoding="utf-8",
-    )
+    # why: An interrupted write must leave the prior restart file or completed output readable.
+    with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as temporary:
+        temporary.write("".join(lines).encode("utf-8"))
+        temporary.close()
+        try:
+            mode = S_IMODE(path.stat().st_mode)
+        except FileNotFoundError:
+            # why: A new file gets the read access that a plain write would give it.
+            mode = 0o644
+        temporary_path = Path(temporary.name)
+        temporary_path.chmod(mode)
+        temporary_path.replace(path)
     return path
+
+
+def _check_batch_ids(source: ChunkSummarySource, summary_ids: AbstractSet[str]) -> None:
+    """Require each later batch to name its own lines and leave a first batch."""
+
+    batch_ids = [chunk_id for batch in source.later_batches for chunk_id in batch.chunk_ids]
+    unique_ids = set(batch_ids)
+    if (
+        any(not batch.chunk_ids for batch in source.later_batches)
+        or len(batch_ids) != len(unique_ids)
+        or unique_ids - summary_ids
+        or (source.later_batches and unique_ids == summary_ids)
+    ):
+        raise ChunkSummaryFileError("later batches must name distinct summary lines and leave a first batch")
 
 
 def _parse_record[RecordType: BaseModel](
