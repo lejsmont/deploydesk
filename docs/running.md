@@ -3048,10 +3048,12 @@ python3 -m src.summarize_chunks --confirm-paid-api
 ```
 
 It prints the two counts again before its first call. At the end it prints
-`Wrote chunk summaries to <path>.`
+`Wrote chunk summaries to <path>.`, then `Model calls made in this run: <n>.` That number counts
+retries and failed calls.
 
-If it stops partway, run the same command again. It carries on from its `.partial` file, and
-doesn't pay again for the lines it already has.
+If it stops partway, it still prints the calls it made. Run the same command again. It carries on
+from its `.partial` file, and doesn't pay again for the lines it already has. Each run counts only
+its own calls, so add the numbers from both runs to get the batch's total.
 
 **Step 5.** Name the new batch in the reference. A batch is the lines that one run added.
 

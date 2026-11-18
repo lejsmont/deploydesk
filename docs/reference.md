@@ -551,7 +551,9 @@ stops before it reads the key or creates a model client. It prints
 
 **Success:** it prints `Wrote chunk summaries to <path>.`, and the path is
 `data/chunk-summaries.jsonl`. If no chunk needed a line, it prints
-`Chunk summaries already match the corpus at <path>.`, and changes nothing. The file holds these
+`Chunk summaries already match the corpus at <path>.`, and changes nothing. Either way, it then
+prints `Model calls made in this run: <n>.`, counting retries and failed calls. A run that stops
+partway prints this line before its error. The file holds these
 records:
 
 - The first record holds a SHA-256 of every document name and text that the latest run read.

@@ -105,7 +105,8 @@ def write_model_chunk_summaries(
         model: Model identifier for the client override. Omit both to use command settings.
         written_at: Timestamp for the new batch, converted to UTC.
         drop_document: Filename whose summary lines to replace, if it has no first batch lines.
-        output: Optional stream for call counts and the final output path.
+        output: Optional stream for the call counts before any call, then the output path
+            and the number of calls made.
 
     Returns:
         The completed output path. A failed run keeps prior successful calls in
@@ -137,80 +138,88 @@ def write_model_chunk_summaries(
     if output is not None:
         _print_call_counts(run, output)
 
-    settings = None
-    if model is not None:
-        active_model = model
-    elif run.pending:
-        settings = configured_answerer_llm_settings()
-        active_model = settings.model
-    elif run.checkpoint is not None or run.saved is None:
-        active_model = configured_llm_model()
-    else:
-        active_model = None
-    _check_checkpoint_model(run, active_model)
-    if settings is not None:
-        client = build_llm_client(settings)
-
-    batch = _new_or_restarted_batch(run, active_model, started_at)
-    if run.pending:
-        assert client is not None and batch is not None
-        ordinary_limit = getattr(client, "max_output_tokens", None)
-        retry_limit = configured_llm_truncation_max_output_tokens(
-            ordinary_limit=ordinary_limit if isinstance(ordinary_limit, int) else None,
-        )
-        if run.checkpoint is None:
-            # why: Check that the restart file is writable before paying for any replies.
-            write_chunk_summary_file(run.checkpoint_path, source=batch.source, summaries=[])
-        for chunk in run.pending:
-            chunk_id = chunk["chunk_id"]
-            prompt = _summary_prompt(
-                document=run.documents[chunk["doc_id"]],
-                chunk=chunk["text"],
-            )
-            try:
-                for attempt in range(MAX_SUMMARY_CALLS_PER_CHUNK):
-                    try:
-                        # why: Only a cut-off reply needs more room than the ordinary request.
-                        response = (
-                            client.generate(prompt) if attempt == 0
-                            else client.generate(prompt, max_output_tokens=retry_limit)
-                        )
-                    except LLMTruncationError:
-                        if attempt + 1 == MAX_SUMMARY_CALLS_PER_CHUNK:
-                            raise
-                        logger.info(
-                            "chunk_summary_truncation_retry",
-                            extra={"chunk_id": chunk_id, "max_output_tokens": retry_limit},
-                        )
-                        continue
-                    break
-            except Exception as exc:
-                logger.warning(
-                    "chunk_summary_model_call_failed",
-                    extra={"chunk_id": chunk_id, "error_type": type(exc).__name__},
-                )
-                # why: Provider exceptions can expose the prompt and policy text.
-                raise ChunkSummaryGenerationError(
-                    f"model call failed for chunk {chunk_id!r}: {type(exc).__name__}"
-                ) from exc
-            batch.summaries.append(
-                ChunkSummaryRecord(
-                    chunk_id=chunk_id,
-                    doc_id=chunk["doc_id"],
-                    summary=_one_line_summary(response),
-                    chunk_sha256=chunk_text_sha256(chunk["text"]),
-                )
-            )
-            write_chunk_summary_file(
-                run.checkpoint_path, source=batch.source, summaries=batch.summaries,
-            )
-    changed = _finish_run(run, batch)
-    if output is not None:
-        if changed:
-            print(f"Wrote chunk summaries to {output_path}.", file=output)
+    model_calls = 0
+    try:
+        settings = None
+        if model is not None:
+            active_model = model
+        elif run.pending:
+            settings = configured_answerer_llm_settings()
+            active_model = settings.model
+        elif run.checkpoint is not None or run.saved is None:
+            active_model = configured_llm_model()
         else:
-            print(f"Chunk summaries already match the corpus at {output_path}.", file=output)
-    return output_path
+            active_model = None
+        _check_checkpoint_model(run, active_model)
+        if settings is not None:
+            client = build_llm_client(settings)
+
+        batch = _new_or_restarted_batch(run, active_model, started_at)
+        if run.pending:
+            assert client is not None and batch is not None
+            ordinary_limit = getattr(client, "max_output_tokens", None)
+            retry_limit = configured_llm_truncation_max_output_tokens(
+                ordinary_limit=ordinary_limit if isinstance(ordinary_limit, int) else None,
+            )
+            if run.checkpoint is None:
+                # why: Check that the restart file is writable before paying for any replies.
+                write_chunk_summary_file(run.checkpoint_path, source=batch.source, summaries=[])
+            for chunk in run.pending:
+                chunk_id = chunk["chunk_id"]
+                prompt = _summary_prompt(
+                    document=run.documents[chunk["doc_id"]],
+                    chunk=chunk["text"],
+                )
+                try:
+                    for attempt in range(MAX_SUMMARY_CALLS_PER_CHUNK):
+                        model_calls += 1
+                        try:
+                            # why: Only a cut-off reply needs more room than the ordinary request.
+                            response = (
+                                client.generate(prompt) if attempt == 0
+                                else client.generate(prompt, max_output_tokens=retry_limit)
+                            )
+                        except LLMTruncationError:
+                            if attempt + 1 == MAX_SUMMARY_CALLS_PER_CHUNK:
+                                raise
+                            logger.info(
+                                "chunk_summary_truncation_retry",
+                                extra={"chunk_id": chunk_id, "max_output_tokens": retry_limit},
+                            )
+                            continue
+                        break
+                except Exception as exc:
+                    logger.warning(
+                        "chunk_summary_model_call_failed",
+                        extra={"chunk_id": chunk_id, "error_type": type(exc).__name__},
+                    )
+                    # why: Provider exceptions can expose the prompt and policy text.
+                    raise ChunkSummaryGenerationError(
+                        f"model call failed for chunk {chunk_id!r}: {type(exc).__name__}"
+                    ) from exc
+                batch.summaries.append(
+                    ChunkSummaryRecord(
+                        chunk_id=chunk_id,
+                        doc_id=chunk["doc_id"],
+                        summary=_one_line_summary(response),
+                        chunk_sha256=chunk_text_sha256(chunk["text"]),
+                    )
+                )
+                write_chunk_summary_file(
+                    run.checkpoint_path, source=batch.source, summaries=batch.summaries,
+                )
+        changed = _finish_run(run, batch)
+        if output is not None:
+            if changed:
+                print(f"Wrote chunk summaries to {output_path}.", file=output)
+            else:
+                print(f"Chunk summaries already match the corpus at {output_path}.", file=output)
+        return output_path
+    finally:
+        # why: A run that stops partway has still paid for its calls, and a restart counts only
+        # its own. So the person needs this number whether or not the run succeeds.
+        if output is not None:
+            print(f"Model calls made in this run: {model_calls}.", file=output)
 
 
 def _prepare_run(corpus_dir: Path, output_path: Path, drop_document: str | None) -> _SummaryRun:
@@ -417,7 +426,8 @@ def main(
 
     Args:
         argv: Command-line arguments excluding the executable name.
-        output: Stream for the call counts and final output path.
+        output: Stream for the call counts, the output path and the number of calls
+            made.
         error: Stream for configuration, confirmation, model, or file errors.
 
     Returns:

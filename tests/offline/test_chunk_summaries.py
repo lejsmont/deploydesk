@@ -295,8 +295,9 @@ def test_summary_cut_off_reply_retries_larger_and_preserves_completed_work(
     _write_test_corpus(corpus_dir)
     output_path = tmp_path / "summaries.jsonl"
     client = _ScriptedSummaryClient(["First complete summary.", LLMTruncationError("cut off"), retry_outcome])
+    output = StringIO()
     kwargs = dict(corpus_dir=corpus_dir, output_path=output_path, client=client,
-                  model="test-model", paid_api_confirmed=True)
+                  model="test-model", paid_api_confirmed=True, output=output)
     caplog.set_level("INFO", logger="deploydesk.offline.chunk_summaries")
     if isinstance(retry_outcome, Exception):
         with pytest.raises(RuntimeError, match="model call failed"):
@@ -305,12 +306,13 @@ def test_summary_cut_off_reply_retries_larger_and_preserves_completed_work(
         saved = load_chunk_summary_file(chunk_summary_checkpoint_path(output_path))
         assert len(saved.summaries) == 1
         resumed = _ScriptedSummaryClient(["Second complete summary."])
-        write_model_chunk_summaries(**{**kwargs, "client": resumed})
+        write_model_chunk_summaries(**{**kwargs, "client": resumed, "output": None})
         assert len(resumed.prompts) == 1
     else:
         write_model_chunk_summaries(**kwargs)
     assert client.limits == [None, None, 1400]
     assert client.prompts[1] == client.prompts[2]
+    assert output.getvalue().endswith("Model calls made in this run: 3.\n")
     assert len(load_chunk_summary_file(output_path).summaries) == 2
     assert any(r.message == "chunk_summary_truncation_retry" for r in caplog.records)
     assert all("private text" not in r.message for r in caplog.records)
@@ -397,6 +399,7 @@ def test_writer_checkpoints_each_paid_result_and_resumes_after_provider_failure(
     assert checkpoint.summaries[0].summary == "First completed summary."
 
     resumed_client = _ScriptedSummaryClient(["Second completed summary."])
+    output = StringIO()
     result_path = write_model_chunk_summaries(
         corpus_dir=corpus_dir,
         output_path=output_path,
@@ -404,10 +407,17 @@ def test_writer_checkpoints_each_paid_result_and_resumes_after_provider_failure(
         model="example-model",
         paid_api_confirmed=True,
         written_at=written_at,
+        output=output,
     )
 
     saved = load_chunk_summary_file(result_path)
     assert len(resumed_client.prompts) == 1
+    assert output.getvalue() == (
+        "Chunks without a summary line: 1.\n"
+        "Maximum model calls with cut-off retries: 2.\n"
+        f"Wrote chunk summaries to {output_path}.\n"
+        "Model calls made in this run: 1.\n"
+    )
     assert [record.summary for record in saved.summaries] == [
         "First completed summary.",
         "Second completed summary.",
@@ -586,7 +596,7 @@ def test_summary_command_hides_arbitrary_provider_error_text(
     )
     monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
     monkeypatch.setattr(summary_module, "build_llm_client", lambda _settings: FailingProviderClient())
-    error = StringIO()
+    output, error = StringIO(), StringIO()
 
     exit_code = main(
         [
@@ -596,11 +606,16 @@ def test_summary_command_hides_arbitrary_provider_error_text(
             str(tmp_path / "summaries.jsonl"),
             "--confirm-paid-api",
         ],
-        output=StringIO(),
+        output=output,
         error=error,
     )
 
     assert exit_code == 1
+    assert output.getvalue() == (
+        "Chunks without a summary line: 2.\n"
+        "Maximum model calls with cut-off retries: 4.\n"
+        "Model calls made in this run: 1.\n"
+    )
     assert "ProviderFailure" in error.getvalue()
     assert "secret prompt" not in error.getvalue()
     assert "Traceback" not in error.getvalue()
@@ -637,18 +652,19 @@ def test_summary_command_hides_unexpected_client_setup_error_text(
     )
     monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", lambda: settings)
     monkeypatch.setattr(summary_module, "build_llm_client", fail_client_setup)
-    error = StringIO()
+    output, error = StringIO(), StringIO()
 
     exit_code = main(
         [
             "--corpus-dir", str(corpus_dir), "--output", str(tmp_path / "summaries.jsonl"),
             "--confirm-paid-api",
         ],
-        output=StringIO(),
+        output=output,
         error=error,
     )
 
     assert exit_code == 1
+    assert output.getvalue().endswith("Model calls made in this run: 0.\n")
     assert error.getvalue() == "chunk-summary command failed: ProviderSetupFailure\n"
 
 
@@ -987,12 +1003,21 @@ def test_summary_command_prints_completed_file(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(summary_module, "build_llm_client", lambda configured: client)
     output, error = StringIO(), StringIO()
     path = tmp_path / "summary.jsonl"
-    assert summary_module.main(["--confirm-paid-api", "--corpus-dir", str(corpus), "--output", str(path)],
-                               output=output, error=error) == 0
+    args = ["--confirm-paid-api", "--corpus-dir", str(corpus), "--output", str(path)]
+    assert summary_module.main(args, output=output, error=error) == 0
     assert output.getvalue() == (
         "Chunks without a summary line: 2.\n"
         "Maximum model calls with cut-off retries: 4.\n"
         f"Wrote chunk summaries to {path}.\n"
+        "Model calls made in this run: 2.\n"
+    )
+    no_work_output = StringIO()
+    assert summary_module.main(args, output=no_work_output, error=error) == 0
+    assert no_work_output.getvalue() == (
+        "Chunks without a summary line: 0.\n"
+        "Maximum model calls with cut-off retries: 0.\n"
+        f"Chunk summaries already match the corpus at {path}.\n"
+        "Model calls made in this run: 0.\n"
     )
     assert error.getvalue() == ""
     assert len(client.prompts) == 2
@@ -1073,6 +1098,7 @@ def test_current_summary_command_leaves_entire_checked_in_file_untouched(
         "Chunks without a summary line: 0.\n"
         "Maximum model calls with cut-off retries: 0.\n"
         f"Chunk summaries already match the corpus at {path}.\n"
+        "Model calls made in this run: 0.\n"
     )
     assert path.read_bytes() == original
     assert not chunk_summary_checkpoint_path(path).exists()
