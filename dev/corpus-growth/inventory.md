@@ -76,7 +76,7 @@ check in T8 measures the bge-small search model.
 
 | Test | What it pins | The task that handles it |
 | --- | --- | --- |
-| `tests/offline/test_categories.py::test_real_category_list_covers_corpus_once_and_rule_proposes_36_tags` | Every document in `data/corpus/` appears exactly once in `evals/datasets/categories_v1.json` | T4: the test checks version 1 against the 12 pinned documents (section 6, point 1) |
+| `tests/offline/test_categories.py::test_real_category_list_covers_corpus_once_and_rule_proposes_36_tags` | Every document in `data/corpus/` appears exactly once in `evals/datasets/categories_v1.json` | T4: the test checks version 1 against the 12 pinned documents (section 6, point 1). T4 renamed it `test_real_category_list_covers_pinned_documents_once_and_rule_proposes_36_tags` |
 | `tests/offline/test_chunk_summaries.py::test_checked_in_summary_lines_match_corpus_and_exclude_eval_wording` | One summary line for every chunk, and the file's `corpus_sha256` matches today's documents | T6: each batch is committed with its summary lines |
 | `tests/offline/test_chunk_summaries.py::test_t4b_corpus_size_claim_matches_current_documents_and_chunks` | "32 chunks across 12 documents" appears in ADR-0019 and milestone 05 | T5 |
 
@@ -121,7 +121,7 @@ Each new document or record must pass these.
 | `tests/test_corpus.py::test_corpus_docs_include_headings_and_policy_body` | A document starts with `# `, and holds at least 80 words |
 | `tests/test_corpus.py::test_corpus_chunk_count_exceeds_eval_retrieval_window` | A document splits into at least 2 chunks. A chunk gathers paragraphs up to 140 words (`MAX_CHUNK_WORDS`). So a document needs more than 140 words, in more than one paragraph |
 | `tests/test_corpus.py::test_corpus_docs_exclude_editorial_metadata` | A document contains none of the words in `tests/retrievable_text.py`, such as "distractor", and no `**Status:` line |
-| `tests/test_corpus.py::test_corpus_marks_archived_policy_as_superseded_by_the_current_policy` | Checks the two refund documents only, by name. T4 adds a rule for every archived document |
+| `tests/test_corpus.py::test_corpus_marks_archived_policy_as_superseded_by_the_current_policy` | Checks the two refund documents only, by name. T4 replaced it with `test_corpus_archived_documents_and_replacements_explain_which_policy_applies`, a rule for every archived document |
 | `tests/test_ingest.py::test_corpus_loads_replaced_status_with_a_resolved_target` | A replacement link names a document that exists |
 | `tests/offline/test_chunk_summaries.py`, the test at line 670 | No summary line contains a frozen 53 eval question's id or text |
 | `tests/test_source_data_literals.py::test_source_reads_names_and_ids_from_data_files` | Code in `src/` copies no document name, chunk id, question id or account id from the data. It reads the names from the data, so new names join the check by themselves. Other tests in the file check the guard on planted examples |

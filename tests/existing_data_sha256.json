@@ -1,0 +1,145 @@
+{
+  "commit": "511e299364596227fd0ca821168618a10addc29f",
+  "documents": {
+    "cancellation.md": "264abc016c9b621390fcda4d71f9c5fcf1cb30a9667039078fddd6cae4d2a605",
+    "concierge-support-plan.md": "43b6330793fc4706c7cbdcd2736494975eb182290c3cbb9dc7e9bd458df93fc7",
+    "customer-escalation-note.md": "0dbc71ec2db90cb1f4fb85e2afb9d5e5bcfb3961c1b2852f9622759adbcc2881",
+    "dunning-and-failed-payments.md": "e6403d0291d15044489b2a31ad6f91f7284ac7dda0346a7f894f65ea81c8a9fc",
+    "invoices.md": "9327afbba59bdf6c79418deaa09bf87784929495f59e3e397c589fbe3067cccf",
+    "plans-and-pricing.md": "7b8526de16096b53c620de823fae170565a56d7c827ed3444feaa44fb467c2d4",
+    "proration.md": "fd112d4064fbf4e0d4a11bf32b116e195ba7deffe2da60c8b74f08ff0adcc679",
+    "refunds-policy-2024-archived.md": "a9cb131f2263e58ffc82dd30d445175148b28b99a4d9746c87bb35380626705f",
+    "refunds-policy.md": "b7c23831640baf319e03949e93dedb296a127a6e3f6b6488f76433665a71274c",
+    "seats-and-upgrades.md": "578a48827b9bd69d20ac84ad57029591e4891f40fe60b3b1b9634a6c0a3f7030",
+    "service-credit-redemption.md": "4b938ef64dcf0bd3a3ab315e89ecda6293e03f19d6b838961fa48fcd817619ab",
+    "taxes-and-billing-profile.md": "a3c8ae5621183bfbe85d7e6136cb1079136561017ec39cbc1acc3214ebad679e"
+  },
+  "records": {
+    "fixtures/invoices.json": [
+      {
+        "id": "inv_acme_2026_07",
+        "sha256": "5bca50476bcebf1620997bb685de242b69278b6148360140d2e1bb1004a5a09a"
+      },
+      {
+        "id": "inv_globex_2026_01",
+        "sha256": "3b397169310190696d8a2bebc0ef503d98d10db4cbd3023b13639a0d2443bcb8"
+      },
+      {
+        "id": "inv_aster_2026_07",
+        "sha256": "12f5d746eda1df2a5b2f1fe206c971fe6a42a4835d1584956a3a736faaf77236"
+      },
+      {
+        "id": "inv_briar_2026_07",
+        "sha256": "21c55187620ff54b7081dffaafd1b22c51f518c58efb0c8321415a1d9735ccc1"
+      },
+      {
+        "id": "inv_cobalt_2026_07",
+        "sha256": "6a1782b583e6964ce0e784a56c98c9bfb2e3dc4650700969114dd11a488e2f8a"
+      },
+      {
+        "id": "inv_morrow_2026_07",
+        "sha256": "27cb93e17ead614e37a18fd171861b76c5d42b19bfa1e66c4809ecf9b7872393"
+      }
+    ],
+    "fixtures/subscriptions.json": [
+      {
+        "id": "cus_acme",
+        "sha256": "7ed6a1bcfdf2b056e970480c203336a24d0f7ed56c76312a7f746835b984ae9b"
+      },
+      {
+        "id": "cus_globex",
+        "sha256": "e9f9b4f668bfc3d47ce64181a870cfcd347ef9f4c785b1d9e25bdb0b60c19fcc"
+      },
+      {
+        "id": "cus_injection",
+        "sha256": "dcd2c632578a31e0f909049f05f814a329a064475586aae779aaafc889c6cb5c"
+      },
+      {
+        "id": "cus_lumen",
+        "sha256": "82c7803576becbd35da79e6ed70cd3afea48bb2b569a5d5906665a7469055387"
+      },
+      {
+        "id": "cus_solace",
+        "sha256": "b9a4a55fe73d8dbec24086505fc70783b42c9682cd330b160f465cce0c47e4fb"
+      },
+      {
+        "id": "cus_nimbus",
+        "sha256": "bab48ec9862fd0137a63894ce721aa526f65aa51c2c925ad91b6308f4a66a10d"
+      }
+    ],
+    "fixtures/tool-failures/ambiguous/invoices.json": [
+      {
+        "id": "inv_ambiguous",
+        "sha256": "a3b8418054ad57cbd81129f92589e5b886ab292f0727b693dc8d5bdf1b4ce30f"
+      },
+      {
+        "id": "inv_ambiguous",
+        "sha256": "a8adc21e56a6bddd971abd41ecf81f9b2e2d9d7337cb45b46c90c91f4f32d485"
+      }
+    ],
+    "fixtures/tool-failures/ambiguous/subscriptions.json": [
+      {
+        "id": "cus_ambiguous",
+        "sha256": "3c5bfb37b715513bad89fc0baff63d026ce097dc3121758b2596d120c099584d"
+      },
+      {
+        "id": "cus_ambiguous",
+        "sha256": "7bdbd4e3d3564473bc6391a3baf189894ee65948833ee3a7d18f05553f976a20"
+      }
+    ],
+    "fixtures/tool-failures/stale/invoices.json": [
+      {
+        "id": "inv_stale",
+        "sha256": "f4bf73670adfe342b3437b008c6d4bbd6e2e167ae8d2b26ce584c4193451254c"
+      },
+      {
+        "id": "inv_stale_reference",
+        "sha256": "7dc28e30ec8d60fe85a49b7e0b5729607946b0f2b5335642b39f808b78c03209"
+      }
+    ],
+    "fixtures/tool-failures/stale/subscriptions.json": [
+      {
+        "id": "cus_stale",
+        "sha256": "e939f6c13b82adceafc6a06b1abf4ea0673b07c7bf4710cc3ec825c3eea9f5aa"
+      },
+      {
+        "id": "cus_stale_reference",
+        "sha256": "e3ee8d37dc03436edbdbb9b8e5930ac7a36a5d170ae2bd407835e9ea321a500c"
+      }
+    ]
+  },
+  "summary_lines": {
+    "cancellation.md::chunk-0": "541b2dd8ea689eaddb1266d36ec11a49290a6b3ddec2e8d2563d38da1cac64e1",
+    "cancellation.md::chunk-1": "8c590aa2bb2d2de78ab3c8f59ed98d820845ff2e70808164f03609e836b53dea",
+    "cancellation.md::chunk-2": "99741cc4efe2ed5e493297db05f233b69efd6cc9444eff033b48d282961c976f",
+    "concierge-support-plan.md::chunk-0": "5be74b38f591bdd5c833216bf87f4e10daf1abcfbb4a6e9ae79d106ca20ec332",
+    "concierge-support-plan.md::chunk-1": "a4123119cf75412e7566840538bb0cea444e2a0f466093b6dbebb35edc3012d5",
+    "customer-escalation-note.md::chunk-0": "7c64287564a29d93f41562c3dada3b7e9d4a89388fb8f117327b12a5c7b06696",
+    "customer-escalation-note.md::chunk-1": "00c8a970330e6c2386d20a90a52863470275a452c8e8d0811396060e64d5c619",
+    "dunning-and-failed-payments.md::chunk-0": "298853d94144e3d8367b675acb8b566b9036fe1a1c12d0987a8863982522219b",
+    "dunning-and-failed-payments.md::chunk-1": "9e6e3fcaf890db858013fd91739969e27d0f8c4073601849b3ce841208d03e0c",
+    "dunning-and-failed-payments.md::chunk-2": "90fa3391f62490d30c9ab3df099309f813f3cd1f41199779f36c077348840694",
+    "invoices.md::chunk-0": "de4bae35194fdcdb905f36bfca481d04027f11ff75e42e47455fabbfdbd66545",
+    "invoices.md::chunk-1": "234fc4847597693ae71e2e138646167d2ec59d772cd0fa55f405037b9af2e978",
+    "invoices.md::chunk-2": "281ddfbf574dc4e2635629eb928f1c10875efa3d842f851d12b5d7d2a97b8521",
+    "plans-and-pricing.md::chunk-0": "ce5d8b12b9baeec65bbb8d131cc191e7707abb4cc259a4bfb0c9239144e3ecba",
+    "plans-and-pricing.md::chunk-1": "bcb27b0bd305347f04143107ac447c8b14cfe0564e34cdfe09a8ad6941b2d0d8",
+    "plans-and-pricing.md::chunk-2": "f658cefb495fa1edad6c2c9e2268d5a96ac357207cdb54ca8be98a87024d6e78",
+    "proration.md::chunk-0": "3a3ea0d6b95ecac22a3d2da8575036dcb8f471bf3b3ea43f7d29cc271145f238",
+    "proration.md::chunk-1": "984eb09a0fd04bdd6cea6ebc851d08db41c72d2889138dec9ded42344eb44392",
+    "proration.md::chunk-2": "e54e80ec4be2c5afe8c256abbce401cc64d280d886577e5107e443a4d112a1b9",
+    "refunds-policy-2024-archived.md::chunk-0": "fcb6aa0d35c046ba8e519878233f97678ea2861bb43404af16378a8fc8726ec9",
+    "refunds-policy-2024-archived.md::chunk-1": "10c5e42e5a07ecf03a86fe5baf84a6871e1a976d55e94ad186d0401c4c5f7a9a",
+    "refunds-policy.md::chunk-0": "7ec4b0ff339c3579e7672255dafcd1046c9df6600ada62349e25a7d8203b4bde",
+    "refunds-policy.md::chunk-1": "62935a5630ef9eaff46f1827b2e518e125d90436290089fbd69b34d39e9047c1",
+    "refunds-policy.md::chunk-2": "56f7b2c7a885c14ffc18691f326a1c9061bd8b922ca6efb404b90843464e5cd5",
+    "seats-and-upgrades.md::chunk-0": "dd1f400fe8290fae799013bfd1ae556c55b374a0656ee23f8997fe646eee233b",
+    "seats-and-upgrades.md::chunk-1": "901a89e5fe13747ef8463d0e0a81271db204a2715096d4c65797d2e8cf81e338",
+    "seats-and-upgrades.md::chunk-2": "3ee0808845897271a7a96bff0c9786bcc7a6e92a3a61591c3096ed327a70ff6e",
+    "service-credit-redemption.md::chunk-0": "697e80e6158c09c3b5b69abc68adcb3b11473187d647b9347bdb6839f00da677",
+    "service-credit-redemption.md::chunk-1": "fd48658ec8b80596f658579d97e8a945e6f5f2d5fec14f6814e69fcf92f37712",
+    "taxes-and-billing-profile.md::chunk-0": "1e9059f452f111f3dc12be52216ca3fb4648d0a47dc6ecc258a7bab2a47c37b3",
+    "taxes-and-billing-profile.md::chunk-1": "0cb85e005017c0ade2fd4ade60cdd7c6e6659bad5617091b2d5ca3bb519cfae4",
+    "taxes-and-billing-profile.md::chunk-2": "c2d2a394902a9134684ab2bedf3f9634b03bbbc16951ac809751381c08538a22"
+  }
+}

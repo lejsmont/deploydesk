@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from deploydesk.offline import categories
+from tests.existing_data import assert_data_matches_pins, read_pins
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -205,18 +206,51 @@ def test_rule_reads_first_document_and_leaves_judgment_questions_untagged(files:
     assert result == {"policy": "alpha", "lookup": "beta", "outside": "out_of_scope"}
 
 
-def test_real_category_list_covers_corpus_once_and_rule_proposes_36_tags() -> None:
-    """Read tracked inputs only; saved live runs are never test fixtures."""
-    category_list = categories.load_categories()
+def _assert_v1_category_list(project_dir: Path) -> None:
+    datasets_dir = project_dir / "evals" / "datasets"
+    category_list = categories.load_categories(datasets_dir / "categories_v1.json")
     documents = category_list.documents_without_topic + [
         document for category in category_list.categories for document in category.documents
     ]
-    corpus = {path.name for path in (ROOT / "data" / "corpus").iterdir() if path.is_file()}
+    pinned_documents = set(read_pins()["documents"])
     assert len(documents) == len(set(documents))
-    assert set(documents) == corpus
-    assert len(categories.rule_tags(category_list)) == 36
-    assert len(_rows(ROOT / "evals" / "datasets" / "golden_53.jsonl")) == 53
-    assert len(_rows(ROOT / "evals" / "datasets" / "fresh_adjudication.jsonl")) == 18
+    assert set(documents) == pinned_documents, "Version 1 must cover exactly the pinned documents"
+    assert len(categories.rule_tags(category_list, datasets_dir=datasets_dir)) == 36
+    assert len(_rows(datasets_dir / "golden_53.jsonl")) == 53
+    assert len(_rows(datasets_dir / "fresh_adjudication.jsonl")) == 18
+
+
+def test_real_category_list_covers_pinned_documents_once_and_rule_proposes_36_tags() -> None:
+    """Version 1 still describes the documents and questions it was written for."""
+
+    _assert_v1_category_list(ROOT)
+
+
+def test_v1_category_list_rejects_a_missing_pinned_document(tmp_path: Path) -> None:
+    """Even a pinned document without a topic must appear in version 1."""
+
+    datasets_dir = shutil.copytree(ROOT / "evals" / "datasets", tmp_path / "evals" / "datasets")
+    path = datasets_dir / "categories_v1.json"
+    original = path.read_bytes()
+    value = json.loads(original)
+    value["documents_without_topic"].pop()
+    _write(path, value)
+    with pytest.raises(AssertionError, match="Version 1 must cover exactly the pinned documents"):
+        _assert_v1_category_list(tmp_path)
+
+    path.write_bytes(original)
+    _assert_v1_category_list(tmp_path)
+
+
+def test_v1_category_list_and_pins_allow_a_new_corpus_document(tmp_path: Path) -> None:
+    """A new document can join the corpus without a version 1 topic or a pin."""
+
+    data_dir = shutil.copytree(ROOT / "data", tmp_path / "data")
+    shutil.copytree(ROOT / "evals" / "datasets", tmp_path / "evals" / "datasets")
+    (data_dir / "corpus" / "added-policy.md").write_text("# Added policy\n", encoding="utf-8")
+
+    _assert_v1_category_list(tmp_path)
+    assert_data_matches_pins(data_dir)
 
 
 @pytest.mark.parametrize("problem", ["unknown_document", "no_document", "duplicate_question"])
