@@ -580,14 +580,22 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - Once, on purpose: a word from the list in `tests/retrievable_text.py`, planted in a new
       document, makes `make check` fail. Then it is removed.
   - Done when (each asserted):
-    - [ ] every document in the plan is in `data/corpus/`, and no other new one
+    - [ ] every document in the plan is in `data/corpus/`, and no other new one — batch 1: 9 of
+      the 18, in `30d992f`
     - [ ] each batch's approval date recorded in the plan, and each batch's summary run in the
-      evidence: the model and the number of calls
-    - [ ] the planted word seen failing, with the failing line in the evidence
-    - [ ] `make check` green on each batch's commit
+      evidence: the model and the number of calls — batch 1: approved on 2026-11-18, in plan
+      § 14. `claude-haiku-4-5-20251001` wrote 24 lines, with at most 48 model calls. The command
+      doesn't print its retries, so the exact number isn't known
+    - [x] the planted word seen failing, with the failing line in the evidence — on 2026-11-18,
+      "distractor" was added to `late-payment-fees.md`. `make check` failed in
+      `tests/test_corpus.py::test_corpus_docs_exclude_editorial_metadata`, at
+      `tests/retrievable_text.py:25: AssertionError: late-payment-fees.md`. The document was
+      restored byte for byte, and its SHA-256 in `30d992f` matches the one before the plant
+    - [ ] `make check` green on each batch's commit — batch 1: `make check` on 2026-11-18 exited
+      0, coverage 99.27%, 38/38 diagrams, on the tree committed as `30d992f`
     - [ ] the local index loads with the summary lines, and `docker build` succeeds, on the last
       batch's commit
-    - [ ] committed
+    - [ ] committed — batch 1: `30d992f`
 
 - [ ] **T7 — The new account records**
   - Tool: Claude Code writes; Codex checks · you approve.
