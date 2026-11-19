@@ -53,3 +53,26 @@ current policy or another recorded field. Briar records two captured charges aga
 invoice. These are facts for the answerer to inspect, not authority to change an account.
 The existing Acme and Globex invoices remain unchanged, and both fixture files keep their
 existing newest `as_of` date so the comparison cases do not become stale.
+
+To test the policies those two batches add, the fixtures gain nine subscriptions and nine
+invoices. The Harbor and Wren account notes deliberately conflict with current policy, as do
+the Quarry invoice's 45-day terms and its note. Two June invoices give Cobalt and Morrow an
+earlier month beside July's. The other new records cover these billing situations:
+
+- Fennel: a free trial;
+- Kestrel: a charge waiting for the bank's approval;
+- Oriel: an ownership transfer;
+- Marlow: a reseller's cancellation;
+- Linden: an open payment dispute;
+- Yarrow: a purchase order number.
+
+Like the Lumen, Solace, Morrow and Briar records, these are facts for the answer model to
+inspect, not authority to change an account. Every new record in `subscriptions.json` and
+`invoices.json` has the `as_of` date 2026-07-31, so the newest date in each of those files stays
+the same.
+
+Two pairs in the failed look-up files test the 90-day age limit and how a look-up handles letter
+case. One subscription's `as_of` date is 90 days before the newest record in its file, the
+oldest that a look-up accepts. The other's date is one day earlier, and a look-up refuses it as
+stale. Two invoices have ids that differ only in letter case. A look-up ignores letter case, so
+either spelling matches both invoices, and the look-up reports them as ambiguous.

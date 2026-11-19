@@ -7,12 +7,13 @@ from pathlib import Path
 import pytest
 
 import deploydesk.tools as tools_module
-from deploydesk.schema import TraceToolCall
+from deploydesk.schema import ToolOutcome, TraceToolCall
 from deploydesk.tools import (
     READ_ONLY_TOOL_ALLOWLIST,
     WRITE_TOOL_ALLOWLIST,
     ToolAmbiguousError,
     ToolDataStaleError,
+    ToolFunction,
     ToolNotAllowedError,
     ToolUnavailableError,
     assert_read_only_tool,
@@ -31,6 +32,93 @@ from deploydesk.tools import (
 )
 
 TOOL_FAILURE_FIXTURES_DIR = tools_module.DEFAULT_FIXTURES_DIR / "tool-failures"
+
+
+def _look_up_outcome(lookup: ToolFunction, record_id: str, fixtures_dir: Path) -> ToolOutcome:
+    """Return "ok" if the look-up returns a record, or the answer graph's outcome for its error."""
+
+    try:
+        lookup(record_id, fixtures_dir=fixtures_dir)
+    except Exception as exc:
+        return tool_failure_details(exc)[0]
+    return "ok"
+
+
+def test_account_fixture_ids_stay_in_order_and_look_up_as_ok() -> None:
+    """Keep existing records in place and check that every account record is readable."""
+
+    fixtures_dir = tools_module.DEFAULT_FIXTURES_DIR
+    subscriptions = json.loads((fixtures_dir / "subscriptions.json").read_text(encoding="utf-8"))
+    invoices = json.loads((fixtures_dir / "invoices.json").read_text(encoding="utf-8"))
+    customer_ids = [record["customer_id"] for record in subscriptions]
+    invoice_ids = [record["invoice_id"] for record in invoices]
+
+    assert customer_ids == [
+        "cus_acme",
+        "cus_globex",
+        "cus_injection",
+        "cus_lumen",
+        "cus_solace",
+        "cus_nimbus",
+        "cus_harbor",
+        "cus_quarry",
+        "cus_wren",
+        "cus_fennel",
+        "cus_kestrel",
+        "cus_oriel",
+        "cus_marlow",
+        "cus_linden",
+        "cus_yarrow",
+    ]
+    assert invoice_ids == [
+        "inv_acme_2026_07",
+        "inv_globex_2026_01",
+        "inv_aster_2026_07",
+        "inv_briar_2026_07",
+        "inv_cobalt_2026_07",
+        "inv_morrow_2026_07",
+        "inv_cobalt_2026_06",
+        "inv_morrow_2026_06",
+        "inv_harbor_2026_07",
+        "inv_quarry_2026_06",
+        "inv_wren_2026_07",
+        "inv_kestrel_2026_07",
+        "inv_oriel_2026_07",
+        "inv_linden_2026_07",
+        "inv_yarrow_2026_07",
+    ]
+
+    for customer_id in customer_ids:
+        assert _look_up_outcome(get_subscription, customer_id, fixtures_dir) == "ok", customer_id
+    for invoice_id in invoice_ids:
+        assert _look_up_outcome(get_invoice, invoice_id, fixtures_dir) == "ok", invoice_id
+
+
+@pytest.mark.parametrize(
+    ("lookup", "fixture_group", "record_id", "expected"),
+    [
+        pytest.param(get_subscription, "stale", "cus_stale_edge", "stale", id="cus_stale_edge"),
+        pytest.param(get_subscription, "stale", "cus_fresh_edge", "ok", id="cus_fresh_edge"),
+        pytest.param(
+            get_subscription, "stale", "cus_stale_reference", "ok", id="cus_stale_reference",
+        ),
+        pytest.param(get_invoice, "stale", "inv_stale_reference", "ok", id="inv_stale_reference"),
+        pytest.param(
+            get_invoice, "ambiguous", "inv_ambiguous_case", "ambiguous", id="inv_ambiguous_case",
+        ),
+        pytest.param(
+            get_invoice, "ambiguous", "INV_AMBIGUOUS_CASE", "ambiguous", id="INV_AMBIGUOUS_CASE",
+        ),
+    ],
+)
+def test_tool_failure_fixtures_report_expected_look_up_outcomes(
+    lookup: ToolFunction, fixture_group: str, record_id: str, expected: ToolOutcome,
+) -> None:
+    """Check the age limit and confirm that changing letter case cannot pick one duplicate."""
+
+    fixtures_dir = TOOL_FAILURE_FIXTURES_DIR / fixture_group
+
+    assert _look_up_outcome(lookup, record_id, fixtures_dir) == expected
 
 
 @pytest.mark.parametrize(

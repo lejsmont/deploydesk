@@ -608,7 +608,7 @@ items, tax and credits add up to its amount due. A charge has the invoice's curr
 
 | Record | What it holds | `as_of` | Pairs with |
 | --- | --- | --- | --- |
-| `cus_harbor` | Growth, annual, 14 seats, billed in GBP. Adds `billing_currency` and the note in L1 | 2026-07-31 | `billing-currencies.md` and its archive |
+| `cus_harbor` | Growth, annual, 14 seats, billed in GBP, paid by card. Adds `billing_currency`, `payment_method` and the note in L1 | 2026-07-31 | `billing-currencies.md` and its archive |
 | `cus_quarry` | Scale, annual, 30 seats, paid by bank transfer. Adds `payment_method` | 2026-07-31 | `bank-transfer-payments.md`, `account-statements.md` |
 | `cus_wren` | Growth, monthly, 9 seats, in dunning since 2026-07-22. Adds `payment_failed_at` and the note in L3 | 2026-07-31 | `dunning-and-failed-payments.md`, `late-payment-fees.md` |
 | `cus_fennel` | A Growth trial ending 2026-08-10, 4 seats, no renewal date. Adds `trial_ends_at` | 2026-07-31 | `free-trials.md` |

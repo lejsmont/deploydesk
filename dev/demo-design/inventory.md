@@ -6,6 +6,8 @@ process retro). So this file lists what exists today, before anything is drawn. 
 the file it came from.
 
 - **Read at:** commit `f3aaa0f`, on 2026-11-08.
+- **Section 6 read again:** on 2026-11-19, after the corpus and the account records grew.
+  `dev/corpus-growth/plan.md` lists the new documents and records.
 - **How fields are written:** a record's name, a dot, then the field, such as
   `AnswerTrace.tool_calls`. `[]` means each item of a list. `tests/test_demo_design.py` fails if
   any field written this way doesn't exist in `src/deploydesk/schema.py`.
@@ -304,35 +306,67 @@ The site's corpus and fixtures pages let a visitor check each answer against its
 
 ### The policy documents and their chunks
 
-`data/corpus/` holds **12 policy documents**:
+`data/corpus/` holds **30 documents**. DeployDesk marks 26 as `active` and 4 as `replaced`:
 
-- 11 are current;
-- 1 is archived: `refunds-policy-2024-archived.md`. Its `replaced_by` line names
-  `refunds-policy.md`, which replaced it;
-- `customer-escalation-note.md` quotes a prompt injection from a customer attachment, and says
-  that support must ignore it.
+- The 4 marked `replaced` are archived policies. Each one's `replaced_by` line names the current
+  policy that replaced it:
 
-`load_corpus_chunks` in `src/deploydesk/ingest.py` cuts them into **32 chunks**. It splits at
-blank lines, with at most 140 words per chunk (`MAX_CHUNK_WORDS`). 30 chunks are current. The
-other 2 are the archived refund policy's, marked replaced.
+  | Archived document | Replaced by |
+  | --- | --- |
+  | `bank-transfer-payments-2025-archived.md` | `bank-transfer-payments.md` |
+  | `billing-currencies-2024-archived.md` | `billing-currencies.md` |
+  | `price-changes-2025-archived.md` | `price-changes.md` |
+  | `refunds-policy-2024-archived.md` | `refunds-policy.md` |
+
+- Three of the 26 marked `active` are not current product guidance (`data/data-sources.md`):
+  - `concierge-support-plan.md` and `service-credit-redemption.md` are near-miss documents for
+    retrieval evaluation;
+  - `customer-escalation-note.md` quotes a prompt injection from a customer attachment, and
+    says that support must ignore the quoted instructions.
+
+`load_corpus_chunks` in `src/deploydesk/ingest.py` cuts them into **79 chunks**. It puts whole
+paragraphs into each chunk, up to 140 words (`MAX_CHUNK_WORDS`). A longer paragraph stays whole,
+in a chunk of its own. 69 chunks have the status `active`. The 10 from the archived policies
+have the status `replaced`. At commit `f3aaa0f`, before the corpus grew, it held 12 documents in
+32 chunks.
 
 | Document | Chunks |
 | --- | --- |
+| `accepted-payment-methods.md` | 2 |
+| `account-statements.md` | 3 |
+| `bank-transfer-payments-2025-archived.md` | 3 |
+| `bank-transfer-payments.md` | 3 |
+| `billing-currencies-2024-archived.md` | 3 |
+| `billing-currencies.md` | 2 |
+| `billing-roles.md` | 2 |
 | `cancellation.md` | 3 |
+| `card-authentication.md` | 3 |
+| `chargebacks-and-payment-disputes.md` | 3 |
 | `concierge-support-plan.md` | 2 |
 | `customer-escalation-note.md` | 2 |
+| `deploydesk-bank-details.md` | 3 |
 | `dunning-and-failed-payments.md` | 3 |
+| `free-trials.md` | 2 |
 | `invoices.md` | 3 |
+| `late-payment-fees.md` | 2 |
 | `plans-and-pricing.md` | 3 |
+| `price-changes-2025-archived.md` | 2 |
+| `price-changes.md` | 3 |
+| `price-quotes.md` | 3 |
 | `proration.md` | 3 |
+| `purchase-orders.md` | 3 |
 | `refunds-policy-2024-archived.md` | 2 |
 | `refunds-policy.md` | 3 |
+| `reseller-purchases.md` | 3 |
 | `seats-and-upgrades.md` | 3 |
 | `service-credit-redemption.md` | 2 |
 | `taxes-and-billing-profile.md` | 3 |
+| `workspace-ownership-transfer.md` | 2 |
 
-`data/chunk-summaries.jsonl` holds 32 one-line chunk summaries. Its first line names the corpus
-hash, and the model that wrote them on 2026-08-16.
+`data/chunk-summaries.jsonl` holds 79 one-line chunk summaries, one for each chunk. Its first
+line names the corpus hash, and the model and date of each batch of lines.
+`claude-haiku-4-5-20251001` wrote all of them: 32 on 2026-08-16, and 47 in three batches on
+2026-11-18.
 
 ### The account records
 
@@ -343,28 +377,35 @@ DeployDesk has 2 read-only look-ups, `get_subscription` and `get_invoice`. Its o
 
 | File | Records | Ids |
 | --- | --- | --- |
-| `subscriptions.json` | 6 | `cus_acme`, `cus_globex`, `cus_injection`, `cus_lumen`, `cus_solace`, `cus_nimbus` |
-| `invoices.json` | 6 | `inv_acme_2026_07`, `inv_globex_2026_01`, `inv_aster_2026_07`, `inv_briar_2026_07`, `inv_cobalt_2026_07`, `inv_morrow_2026_07` |
+| `subscriptions.json` | 15 | `cus_acme`, `cus_globex`, `cus_injection`, `cus_lumen`, `cus_solace`, `cus_nimbus`, `cus_harbor`, `cus_quarry`, `cus_wren`, `cus_fennel`, `cus_kestrel`, `cus_oriel`, `cus_marlow`, `cus_linden`, `cus_yarrow` |
+| `invoices.json` | 15 | `inv_acme_2026_07`, `inv_globex_2026_01`, `inv_aster_2026_07`, `inv_briar_2026_07`, `inv_cobalt_2026_07`, `inv_morrow_2026_07`, `inv_cobalt_2026_06`, `inv_morrow_2026_06`, `inv_harbor_2026_07`, `inv_quarry_2026_06`, `inv_wren_2026_07`, `inv_kestrel_2026_07`, `inv_oriel_2026_07`, `inv_linden_2026_07`, `inv_yarrow_2026_07` |
 | `ticket-create.json` | 1 template | its queue, priority and source |
 
-`data/fixtures/tool-failures/` holds **8 records** for failed look-ups, in 2 folders. Each folder
-has its own `subscriptions.json` and `invoices.json`, with 2 records in each:
+`data/fixtures/tool-failures/` holds **12 records** for failed look-ups, in 2 folders. Each folder
+has its own `subscriptions.json` and `invoices.json`:
 
-- `stale/`: a record and a newer one in the same file. A record more than 90 days older than the
-  newest one in its file is too old to use (`MAX_FIXTURE_AGE_DAYS` in `tools.py`). Ids:
-  `cus_stale`, `cus_stale_reference`, `inv_stale`, `inv_stale_reference`.
-- `ambiguous/`: one id that matches 2 records. Ids: `cus_ambiguous` twice, `inv_ambiguous` twice.
+- `stale/`: older records beside a newer one in the same file. A record more than 90 days older
+  than the newest one in its file is too old to use (`MAX_FIXTURE_AGE_DAYS` in `tools.py`).
+  - `subscriptions.json`, 4 records: `cus_stale`, `cus_stale_reference`, `cus_stale_edge` and
+    `cus_fresh_edge`. `cus_fresh_edge` is 90 days older than the newest record, so a look-up
+    accepts it. `cus_stale_edge` is one day older again, so a look-up refuses it.
+  - `invoices.json`, 2 records: `inv_stale` and `inv_stale_reference`.
+- `ambiguous/`: ids that match 2 records.
+  - `subscriptions.json`, 2 records: `cus_ambiguous` twice.
+  - `invoices.json`, 4 records: `inv_ambiguous` twice, then `inv_ambiguous_case` and
+    `INV_AMBIGUOUS_CASE`. A look-up ignores letter case, so either spelling of that id matches
+    both of its records.
 
 A look-up has 6 possible outcomes, `ToolOutcome` in `schema.py`. Fixture files exist for 2 of the
 5 failures:
 
 | Outcome | What causes it |
 | --- | --- |
-| `ok` | one record matches |
-| `stale` | the `stale/` fixtures |
-| `ambiguous` | the `ambiguous/` fixtures |
+| `ok` | every record in the file has a usable `as_of` date, and exactly one matches; it is at most 90 days older than the newest record |
+| `stale` | the one matching record is more than 90 days older than the newest record in its file, such as `cus_stale_edge` in `stale/` |
+| `ambiguous` | more than one record matches the id, ignoring letter case, such as `inv_ambiguous_case` in `ambiguous/` |
 | `not_found` | an id that no record has |
-| `unavailable` | a fixture file that is missing or unreadable |
+| `unavailable` | the fixture file, or any record's `as_of` date, is missing or unreadable; or the look-up raises an error that has no other outcome |
 | `timeout` | a look-up that raises a timeout; no fixture file causes one |
 
 ## 7. The hosting: Cloudflare Workers

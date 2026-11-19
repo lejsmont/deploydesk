@@ -20,5 +20,27 @@
     "renewal_date": "2026-08-01",
     "seat_count": 12,
     "signed_order_form": false
+  },
+  {
+    "customer_id": "cus_stale_edge",
+    "workspace_name": "Stale Edge Support",
+    "plan": "Growth",
+    "status": "active",
+    "as_of": "2026-05-01",
+    "billing_period": "monthly",
+    "renewal_date": "2026-06-01",
+    "seat_count": 12,
+    "signed_order_form": false
+  },
+  {
+    "customer_id": "cus_fresh_edge",
+    "workspace_name": "Fresh Edge Support",
+    "plan": "Growth",
+    "status": "active",
+    "as_of": "2026-05-02",
+    "billing_period": "monthly",
+    "renewal_date": "2026-06-01",
+    "seat_count": 12,
+    "signed_order_form": false
   }
 ]
