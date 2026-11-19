@@ -50,6 +50,14 @@ from deploydesk.ingest import (
 )
 from deploydesk.llm import LLMClient, LLMUsage, build_llm_client
 from deploydesk.offline import FROZEN_QUESTIONS_PATH
+from deploydesk.offline.eval_rank_report import (
+    EVAL_REPORTS_PATH,
+    PRODUCT_MOCK_RUNNER,
+    REPORT_MARKER,
+    answer_window_rank_lines,
+    rank_movement_lines,
+    wanted_rank_records_by_case,
+)
 from deploydesk.prompting import prompt_version
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import IndexLoadRecord
@@ -77,9 +85,9 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = project_root_from(Path(__file__))
 DEFAULT_DATASET_PATH = PROJECT_ROOT / FROZEN_QUESTIONS_PATH
-DEFAULT_REPORT_DIR = PROJECT_ROOT / "evals" / "reports"
+DEFAULT_REPORT_DIR = PROJECT_ROOT / EVAL_REPORTS_PATH
 DEFAULT_RESULTS_DIR = PROJECT_ROOT / "evals" / "results"
-RUNNERS = ("product_mock", "baseline_extract")
+RUNNERS = (PRODUCT_MOCK_RUNNER, "baseline_extract")
 LIVE_RUNNER = "product_live"
 SUPPORTED_RUNNERS = (*RUNNERS, LIVE_RUNNER)
 CHECK_NAMES = (
@@ -92,7 +100,6 @@ CHECK_NAMES = (
 # why: Every eval runner uses the eight-chunk answer window measured against the frozen case set;
 # remeasure wanted-chunk ranks and the answer path before changing this size.
 EVAL_RETRIEVE_K = 8
-REPORT_MARKER = "<!-- deploydesk-eval-report -->"
 REPORT_FILENAME_PATTERN = re.compile(
     r"^(?P<timestamp>\d{4}-\d{2}-\d{2}T\d{6}\.\d{6}Z)"
     r"(?P<live>-live)?(?:-(?P<duplicate>[1-9]\d*))?\.md$"
@@ -1299,7 +1306,7 @@ def _run_case(
 ) -> CaseResult:
     started = perf_counter()
     usage: LLMUsage | None = None
-    if runner == "product_mock":
+    if runner == PRODUCT_MOCK_RUNNER:
         # why: CI evaluates the answer path without standing up a Postgres service.
         answer_run = answer_with_trace(
             case.question,
@@ -1584,7 +1591,7 @@ def _render_report(
             )
             lines.append(f"- `{result.runner}` `{result.case_id}`: {failed_checks}")
     lines.extend(["", "## Notes"])
-    if any(row.runner == "product_mock" for row in metrics):
+    if any(row.runner == PRODUCT_MOCK_RUNNER for row in metrics):
         lines.extend(
             [
                 "- `product_mock` uses a label-backed mock LLM, so total cost is $0.0000.",
@@ -1695,7 +1702,7 @@ def _wanted_chunk_rank_summary(results: Iterable[CaseResult]) -> WantedChunkRank
             wanted ranks do not match its expected chunks.
     """
 
-    records_by_case = _wanted_rank_records_by_case(results)
+    records_by_case = wanted_rank_records_by_case(results)
 
     all_chunk_ranks: list[int] = []
     case_mean_ranks: list[float] = []
@@ -1726,34 +1733,6 @@ def _wanted_chunk_rank_summary(results: Iterable[CaseResult]) -> WantedChunkRank
     )
 
 
-def _wanted_rank_records_by_case(results: Iterable[CaseResult]) -> dict[str, CaseResult]:
-    """Return one checked wanted-rank record per chunk-labeled case."""
-
-    records_by_case: dict[str, CaseResult] = {}
-    for result in results:
-        if not result.expected_chunk_ids:
-            continue
-        expected_chunk_ids = tuple(result.expected_chunk_ids)
-        if tuple(rank.chunk_id for rank in result.wanted_chunk_ranks) != expected_chunk_ids:
-            raise ValueError(f"wanted chunk ranks do not match expected chunks for {result.case_id}")
-        existing = records_by_case.get(result.case_id)
-        if existing is None:
-            records_by_case[result.case_id] = result
-            continue
-        if _wanted_rank_signature(existing) != _wanted_rank_signature(result):
-            raise ValueError(f"wanted chunk ranks disagree between runners for {result.case_id}")
-    return records_by_case
-
-
-def _wanted_rank_signature(result: CaseResult) -> tuple[tuple[str, ...], tuple[tuple[str, int | None], ...]]:
-    """Return the rank evidence that must match across runner records for one case."""
-
-    return (
-        tuple(result.expected_chunk_ids),
-        tuple((rank.chunk_id, rank.rank) for rank in result.wanted_chunk_ranks),
-    )
-
-
 def _wanted_chunk_rank_lines(summary: WantedChunkRankSummary) -> list[str]:
     """Format rank means and coverage for a Markdown report."""
 
@@ -1778,7 +1757,7 @@ def _wanted_rank_shape_lines(
 ) -> list[str]:
     """Format per-case movement and wanted chunks near or past the answer window."""
 
-    current_by_case = _wanted_rank_records_by_case(current_results)
+    current_by_case = wanted_rank_records_by_case(current_results)
     lines = ["", "### Per-case rank movement"]
     previous_results = previous_rank_evidence.results
     if previous_results is None:
@@ -1787,147 +1766,17 @@ def _wanted_rank_shape_lines(
             f"{previous_rank_evidence.problem or 'the prior per-case records are unavailable'}."
         )
     else:
-        previous_by_case = _wanted_rank_records_by_case(previous_results)
+        previous_by_case = wanted_rank_records_by_case(previous_results)
         lines.extend(
-            _rank_movement_lines(
+            rank_movement_lines(
                 current_by_case,
                 previous_by_case,
                 previous_rank_evidence.path,
             )
         )
     lines.extend(["", "### Answer-window edge"])
-    lines.extend(_answer_window_rank_lines(current_by_case, answer_window))
+    lines.extend(answer_window_rank_lines(current_by_case, answer_window))
     return lines
-
-
-def _rank_movement_lines(
-    current_by_case: dict[str, CaseResult],
-    previous_by_case: dict[str, CaseResult],
-    previous_results_path: Path | None,
-) -> list[str]:
-    """Count and name changes between matching saved case-rank records."""
-
-    if current_by_case.keys() != previous_by_case.keys():
-        return [
-            "- Movement is not available because the two result files name different "
-            "chunk-labeled cases."
-        ]
-    changed_labels = [
-        case_id
-        for case_id in current_by_case
-        if current_by_case[case_id].expected_chunk_ids
-        != previous_by_case[case_id].expected_chunk_ids
-    ]
-    if changed_labels:
-        return [
-            "- Movement is not available because wanted chunk ids changed for: "
-            + ", ".join(f"`{case_id}`" for case_id in sorted(changed_labels))
-            + "."
-        ]
-
-    movements: list[tuple[str, float, float]] = []
-    missing_ranks: list[str] = []
-    for case_id in sorted(current_by_case):
-        previous_mean = _complete_case_mean_rank(previous_by_case[case_id])
-        current_mean = _complete_case_mean_rank(current_by_case[case_id])
-        if previous_mean is None or current_mean is None:
-            missing_ranks.append(case_id)
-            continue
-        movements.append((case_id, previous_mean, current_mean))
-    if missing_ranks:
-        return [
-            "- Movement is not available because a wanted chunk is absent from the candidate "
-            "pool for: "
-            + ", ".join(f"`{case_id}`" for case_id in missing_ranks)
-            + "."
-        ]
-
-    improved = [move for move in movements if move[2] < move[1]]
-    stayed_level = [move for move in movements if move[2] == move[1]]
-    got_worse = [move for move in movements if move[2] > move[1]]
-    lines = [
-        f"Compared with `{previous_results_path.name if previous_results_path else 'unknown'}`.",
-        "",
-        "| Movement | Cases |",
-        "| --- | ---: |",
-        f"| Improved | {len(improved)} |",
-        f"| Stayed level | {len(stayed_level)} |",
-        f"| Got worse | {len(got_worse)} |",
-    ]
-    lines.append(_largest_rank_move_line("Largest improvement", improved, improvement=True))
-    lines.append(_largest_rank_move_line("Largest loss", got_worse, improvement=False))
-    return lines
-
-
-def _complete_case_mean_rank(result: CaseResult) -> float | None:
-    """Return one case's mean wanted rank only when every wanted chunk has a rank."""
-
-    ranks = [wanted.rank for wanted in result.wanted_chunk_ranks]
-    if not ranks or any(rank is None for rank in ranks):
-        return None
-    return statistics.mean(rank for rank in ranks if rank is not None)
-
-
-def _largest_rank_move_line(
-    label: str,
-    movements: Sequence[tuple[str, float, float]],
-    *,
-    improvement: bool,
-) -> str:
-    """Name the case with the largest change in one direction."""
-
-    if not movements:
-        return f"- {label}: none."
-    ordered = sorted(
-        movements,
-        key=lambda move: (
-            move[2] - move[1] if improvement else move[1] - move[2],
-            move[0],
-        ),
-    )
-    case_id, previous_mean, current_mean = ordered[0]
-    return (
-        f"- {label}: `{case_id}` moved from {previous_mean:.6f} to {current_mean:.6f}."
-    )
-
-
-def _answer_window_rank_lines(
-    current_by_case: dict[str, CaseResult],
-    answer_window: int | None,
-) -> list[str]:
-    """List wanted chunks in the last two answer positions or outside the window."""
-
-    if answer_window is None:
-        return ["- Wanted chunk positions are not available because the window size is unknown."]
-    near_edge: list[tuple[str, WantedChunkRank]] = []
-    outside: list[tuple[str, WantedChunkRank]] = []
-    first_edge_rank = max(1, answer_window - 1)
-    for case_id in sorted(current_by_case):
-        for wanted_rank in current_by_case[case_id].wanted_chunk_ranks:
-            if wanted_rank.rank is None or wanted_rank.rank > answer_window:
-                outside.append((case_id, wanted_rank))
-            elif wanted_rank.rank >= first_edge_rank:
-                near_edge.append((case_id, wanted_rank))
-    return [
-        f"- Wanted chunks at ranks {first_edge_rank} or {answer_window}: "
-        + _rank_location_list(near_edge)
-        + ".",
-        f"- Wanted chunks outside the window of {answer_window}: "
-        + _rank_location_list(outside)
-        + ".",
-    ]
-
-
-def _rank_location_list(locations: Sequence[tuple[str, WantedChunkRank]]) -> str:
-    """Format case and chunk names for answer-window inspection."""
-
-    if not locations:
-        return "none"
-    return ", ".join(
-        f"`{wanted.chunk_id}` in `{case_id}` "
-        f"({'not in the candidate pool' if wanted.rank is None else f'rank {wanted.rank}'})"
-        for case_id, wanted in locations
-    )
 
 
 def _mean_or_unavailable(value: float | None) -> str:

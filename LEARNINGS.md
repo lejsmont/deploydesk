@@ -3563,3 +3563,19 @@ What review found:
 - Claude Code passed Codex's dated batch line on, without checking it against the rule that the
   guides carry no dates. `tests/test_readme.py` caught the conflict. Logged, no rule: the gate
   caught it.
+
+## 2026-11-19 — A candidate rank and a saved answer window answer different questions
+
+The corpus rank check uses candidate ranks for wanted chunks. It uses the chunks saved by the
+stand-in answer model's runner to show which new chunks need a person's reading. A write request
+can hand off before searching. An account look-up can lead to a second search. In both cases,
+the offline fallback's window can differ from DeployDesk's even when the saved candidate ranks
+agree.
+
+The check reuses the eval report's movement calculation. It compares runs across data versions
+when they used the same question set and search settings, so the result can show what moved as
+policy documents were added.
+
+The first command imported the evaluator and started a search library that tried to save a
+telemetry identifier. Both commands now call a shared rank reporting module. The rank check can
+read the saved files without starting that library.

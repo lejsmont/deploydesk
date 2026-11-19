@@ -38,6 +38,7 @@ from deploydesk.offline.eval import (
     run_evaluations,
     write_results,
 )
+from deploydesk.offline.eval_rank_report import _largest_rank_move_line
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.retrieve import Chunk, retrieve
 from deploydesk.schema import (
@@ -268,8 +269,8 @@ def test_eval_empty_question_set_reports_zero_rates(tmp_path: Path) -> None:
 def test_eval_rank_movement_without_changes_prints_none() -> None:
     """Show both absent movement directions instead of selecting a nonexistent case."""
 
-    assert eval_module._largest_rank_move_line("Largest improvement", [], improvement=True) == "- Largest improvement: none."
-    assert eval_module._largest_rank_move_line("Largest loss", [], improvement=False) == "- Largest loss: none."
+    assert _largest_rank_move_line("Largest improvement", [], improvement=True) == "- Largest improvement: none."
+    assert _largest_rank_move_line("Largest loss", [], improvement=False) == "- Largest loss: none."
 
 
 @pytest.mark.parametrize("kind", ["missing-runner", "changed-count", "partial"])

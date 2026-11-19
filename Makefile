@@ -138,6 +138,13 @@ stop-pgvector:
 eval-live:
 	EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m src.eval --runner product_live --report --dataset "$(EVAL_DATASET)" $(if $(filter 1,$(EVAL_ADJUDICATE)),--adjudicate)
 
+.PHONY: corpus-rank-check
+# why: Export the paths so shell characters in their names stay data.
+corpus-rank-check: export BEFORE := $(BEFORE)
+corpus-rank-check: export AFTER := $(AFTER)
+corpus-rank-check:
+	@$(PYTHON) -m src.corpus_rank_check --before="$$BEFORE" --after="$$AFTER"
+
 lint:
 	$(PYTHON) -m ruff check .
 

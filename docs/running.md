@@ -1109,6 +1109,7 @@ question set, and new questions that have no answer key.
 | [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion. And how large and how smooth each one is | No |
 | [13. Look at the sample deep dive, and rebuild its rankings](#test-option-13--look-at-the-sample-deep-dive-and-rebuild-its-rankings) | How the demo site's sample deep dive looks in a browser, and that the rankings it draws still match the recorded run it explains | No |
 | [14. Put the check folder on the demo site's preview, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-sites-preview-and-check-its-hosting) | That the preview sits behind its login, sends HTTPS only, and sends each kind of file with the agreed caching, type and "don't index" headers | No, on Cloudflare's free plans |
+| [15. Check search ranks after adding policies](#test-option-15--check-search-ranks-after-adding-policies) | Whether a wanted chunk moved out of the answer window, and which new chunks need a person's reading | No |
 
 ---
 
@@ -2989,6 +2990,77 @@ make demo-hosting-check DIR=dev/demo-design/hosting-check
     headers`: `_headers` uses a form the check doesn't read, or misses a file.
   - `DIR holds an unsupported file type`: the check knows HTML, CSS, JavaScript, JSON, SVG,
     `.woff2` fonts, and files with no extension.
+
+---
+
+## Test option 15 — Check search ranks after adding policies
+
+A new policy can push a wanted chunk out of the answer window, the chunks the answer model
+reads. A wanted chunk is one piece of a policy document that the question's answer key names.
+Compare the saved runs from before and after adding policies to see which chunks moved.
+
+**You need** Python 3.12 or newer, `pip`, Make, and the before-run's JSONL file and Markdown
+report. Git ignores the results file. The first local load needs internet access to download the
+bge-small search model. Scoring and the rank check need no API key, Docker, or database.
+
+1. Install the project from a checkout with the new policies and their summary lines.
+
+   ```bash
+   # Make a Python environment for this project only, and switch to it
+   python3 -m venv .venv && source .venv/bin/activate
+   # Install DeployDesk and the libraries it uses
+   python3 -m pip install -e ".[dev]"
+   ```
+
+2. Check that the tree is clean. DeployDesk's reports may be present because scoring ignores
+   changes under `evals/reports/`.
+
+   ```bash
+   # Check for uncommitted changes and untracked files outside the reports folder. Expect no output
+   git status --porcelain --untracked-files=all -- . ':(exclude)evals/reports/'
+   ```
+
+3. Score the frozen 53 eval questions in `evals/datasets/golden_53.jsonl`. The eval first loads
+   the policies and their summary lines into Chroma, the local search index, with the bge-small
+   search model. Then each question runs through DeployDesk with the stand-in answer model and
+   through the offline fallback. Both are free. The before-run must come from the same command,
+   run before the policies were added.
+
+   ```bash
+   # Load the policies, score the frozen 53 eval questions with the stand-in answer model and the offline fallback, and save the after-run
+   EMBEDDINGS=local VECTOR_STORE=chroma python3 -m src.eval --report
+   ```
+
+   `Results:` names the after-run's JSONL file under `evals/results/`. `Report:` names its
+   Markdown report under `evals/reports/`. Check that the report's `Worktree` field says `clean`.
+
+4. Compare the two results files. Keep each run's Markdown report with the same base name as
+   its results file. The rank check reads both pairs and needs only the saved files.
+
+   ```bash
+   # Enter the before-run results path under evals/results/ and press Enter
+   IFS= read -r before_results
+   # Enter the after-run results path from the Results line and press Enter
+   IFS= read -r after_results
+   # Compare the saved ranks and answer windows
+   make corpus-rank-check BEFORE="$before_results" AFTER="$after_results"
+   ```
+
+   The check prints counts for wanted chunks that left the window and questions whose window
+   gained a chunk. It writes `evals/reports/YYYY-MM-DD-corpus-growth-ranks.md` and a `.json` file
+   beside it. A new check on the same UTC date replaces both files.
+
+   - **Exit `0`.** No wanted chunk left the answer window.
+   - **Exit `1`, which Make shows as `Error 1`.** A wanted chunk left the answer window. Both
+     reports list the loss. Reword or remove the new policy text that pushed it out. Refresh that
+     document's summary lines as described below, then repeat from step 2 with the updated
+     policies committed.
+   - **Exit `2`, which Make shows as `Error 2`.** The check prints why it could not compare the
+     runs. Repair the saved inputs or repeat the run with matching settings, then try the check
+     again.
+
+5. Read the new chunks beside each affected question's answer key. Replace `not yet read` in
+   the Markdown report's `Answer key still holds (person's reading)` column with your decision.
 
 ---
 

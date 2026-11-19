@@ -1366,6 +1366,33 @@ sequenceDiagram
   [evaluation options](running.md#test-option-4--quality-scores-with-a-real-model) and
   [comparisons of a loaded index](reference.md#using-one-line-chunk-summaries).
 
+### Comparing ranks after adding policies
+
+Adding policies changes the data version. The rank check compares across that change so a person
+can see whether a wanted chunk left the answer window.
+
+```mermaid
+---
+title: Compare search ranks from two saved runs
+---
+%%{init: {"sequence": {"width": 250, "noteMargin": 20}}}%%
+sequenceDiagram
+  actor Developer
+  participant RankCheck as offline/corpus_rank_check.py
+  participant Files as Saved run files
+  Developer->>RankCheck: choose the before and after runs
+  RankCheck->>Files: read each pair of results and report files
+  Note over RankCheck: Match question set hashes<br/>and search settings<br/>Compare ranks with<br/>offline/eval_rank_report.py
+  RankCheck->>Files: write the Markdown and JSON comparison
+  RankCheck-->>Developer: count losses and questions with new chunks
+```
+
+The rank check reads saved files, so it needs no search index or language model.
+It records paths relative to the checkout. For files outside the checkout, it records only
+their file names.
+[The rank check steps](running.md#test-option-15--check-search-ranks-after-adding-policies) show
+how to produce the inputs and review the comparison.
+
 ## Improving the prompt files
 
 The answer model follows DeployDesk's prompt files: the written instructions in
@@ -1918,6 +1945,8 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | --- | --- |
 | [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
 | [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. |
+| [`eval_rank_report.py`](../src/deploydesk/offline/eval_rank_report.py) | Computes wanted chunk rank movement for the eval report and the rank check. |
+| [`corpus_rank_check.py`](../src/deploydesk/offline/corpus_rank_check.py) | Compares ranks from two saved runs. Its reports record each input by its path within the checkout or by its file name. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
 | [`judge.py`](../src/deploydesk/offline/judge.py) | Grades saved answers with the judge model, from the saved chunks and look-up records. It never runs DeployDesk again, and never runs a look-up. The prompt loop's `judge.py` calls it. |
@@ -1930,6 +1959,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`app.py`](../src/app.py) | `uvicorn src.app:app` |
 | [`cli.py`](../src/cli.py) | `python3 -m src.cli` |
 | [`eval.py`](../src/eval.py) | `python3 -m src.eval`, also through `make eval-live` |
+| [`corpus_rank_check.py`](../src/corpus_rank_check.py) | `make corpus-rank-check` |
 | [`ingest.py`](../src/ingest.py) | `python3 -m src.ingest` |
 | [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
 | [`governance.py`](../src/governance.py) | `python3 -m src.governance`, also through `make migrate-governance` |

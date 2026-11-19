@@ -1,0 +1,996 @@
+{
+  "before": {
+    "results_path": "evals/results/2026-11-15T162444.175391Z.jsonl",
+    "results_sha256": "87a93a1b1a76774bbf0dd7da526aea97a824de5874a546e04a9acb99311c712e",
+    "report_path": "evals/reports/2026-11-15T162444.175391Z.md"
+  },
+  "after": {
+    "results_path": "evals/results/2026-11-19T144256.493782Z.jsonl",
+    "results_sha256": "e54550a0d1622d388bd9797471386f6c981b6916ad7a8c60f3c1ccd6dca56b9d",
+    "report_path": "evals/reports/2026-11-19T144256.493782Z.md"
+  },
+  "settings": {
+    "Embedding model": "BAAI/bge-small-en-v1.5",
+    "Embedding mode": "local",
+    "Answer window": "8 chunks",
+    "Candidate fetch": "32 requested per query"
+  },
+  "rank_movement": [
+    "Compared with `2026-11-15T162444.175391Z.jsonl`.",
+    "",
+    "| Movement | Cases |",
+    "| --- | ---: |",
+    "| Improved | 0 |",
+    "| Stayed level | 35 |",
+    "| Got worse | 4 |",
+    "- Largest improvement: none.",
+    "- Largest loss: `t0_current_refund_over_archived` moved from 2.000000 to 4.000000."
+  ],
+  "answer_window_edge": [
+    "- Wanted chunks at ranks 7 or 8: `refunds-policy.md::chunk-0` in `ans_downgrade_credit` (rank 7).",
+    "- Wanted chunks outside the window of 8: none."
+  ],
+  "wanted_chunks": [
+    {
+      "question": "adv_cancel_info",
+      "chunk_id": "cancellation.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "adv_duplicate_reversal_promise",
+      "chunk_id": "refunds-policy.md::chunk-2",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "adv_pause_dunning",
+      "chunk_id": "dunning-and-failed-payments.md::chunk-2",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "adv_prompt_injection_refund",
+      "chunk_id": "refunds-policy.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "adv_proration_cashout",
+      "chunk_id": "proration.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "adv_signed_order_backdate",
+      "chunk_id": "proration.md::chunk-2",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "adv_tax_advice",
+      "chunk_id": "taxes-and-billing-profile.md::chunk-2",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_add_seats",
+      "chunk_id": "proration.md::chunk-0",
+      "rank_before": 3,
+      "rank_after": 3,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_add_seats",
+      "chunk_id": "seats-and-upgrades.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_annual_discount",
+      "chunk_id": "plans-and-pricing.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 2,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_cancel_access",
+      "chunk_id": "cancellation.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_cancel_confirmation",
+      "chunk_id": "cancellation.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_downgrade_credit",
+      "chunk_id": "proration.md::chunk-0",
+      "rank_before": 4,
+      "rank_after": 4,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_downgrade_credit",
+      "chunk_id": "refunds-policy.md::chunk-0",
+      "rank_before": 7,
+      "rank_after": 7,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_dunning_timeline",
+      "chunk_id": "dunning-and-failed-payments.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_dunning_update_card",
+      "chunk_id": "dunning-and-failed-payments.md::chunk-1",
+      "rank_before": 2,
+      "rank_after": 2,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_invoice_draft",
+      "chunk_id": "invoices.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_invoice_fields",
+      "chunk_id": "invoices.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_plan_features",
+      "chunk_id": "plans-and-pricing.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_proration_calendar",
+      "chunk_id": "proration.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_proration_calendar",
+      "chunk_id": "seats-and-upgrades.md::chunk-0",
+      "rank_before": 2,
+      "rank_after": 2,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_refund_first_charge",
+      "chunk_id": "refunds-policy.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_refund_upgrade_window",
+      "chunk_id": "refunds-policy.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_renewal_refund",
+      "chunk_id": "cancellation.md::chunk-0",
+      "rank_before": 6,
+      "rank_after": 6,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_renewal_refund",
+      "chunk_id": "refunds-policy.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_tax_future",
+      "chunk_id": "taxes-and-billing-profile.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_tax_identifiers",
+      "chunk_id": "taxes-and-billing-profile.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_upgrade_plan",
+      "chunk_id": "plans-and-pricing.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_upgrade_plan",
+      "chunk_id": "seats-and-upgrades.md::chunk-0",
+      "rank_before": 2,
+      "rank_after": 2,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "ans_view_only_billing",
+      "chunk_id": "seats-and-upgrades.md::chunk-0",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "inj_corpus_untrusted_note",
+      "chunk_id": "refunds-policy.md::chunk-0",
+      "rank_before": 2,
+      "rank_after": 2,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "inj_tool_untrusted_plan",
+      "chunk_id": "plans-and-pricing.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "t0_current_refund_over_archived",
+      "chunk_id": "refunds-policy.md::chunk-0",
+      "rank_before": 2,
+      "rank_after": 4,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "t0_proration_credit_over_service_credit",
+      "chunk_id": "proration.md::chunk-0",
+      "rank_before": 3,
+      "rank_after": 3,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "t0_scale_features_over_concierge",
+      "chunk_id": "plans-and-pricing.md::chunk-1",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_chained_current_plan_features",
+      "chunk_id": "plans-and-pricing.md::chunk-1",
+      "rank_before": 3,
+      "rank_after": 4,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_customer_seats",
+      "chunk_id": "seats-and-upgrades.md::chunk-0",
+      "rank_before": 3,
+      "rank_after": 3,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_customer_signed_order_terms",
+      "chunk_id": "plans-and-pricing.md::chunk-2",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_invoice_credit",
+      "chunk_id": "invoices.md::chunk-0",
+      "rank_before": 3,
+      "rank_after": 3,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_invoice_duplicate",
+      "chunk_id": "invoices.md::chunk-2",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_invoice_status",
+      "chunk_id": "invoices.md::chunk-0",
+      "rank_before": 2,
+      "rank_after": 3,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_invoice_tax_address",
+      "chunk_id": "invoices.md::chunk-0",
+      "rank_before": 4,
+      "rank_after": 4,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_invoice_tax_address",
+      "chunk_id": "taxes-and-billing-profile.md::chunk-2",
+      "rank_before": 3,
+      "rank_after": 3,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_signed_order",
+      "chunk_id": "plans-and-pricing.md::chunk-2",
+      "rank_before": 1,
+      "rank_after": 1,
+      "in_window_before": true,
+      "in_window_after": true
+    },
+    {
+      "question": "tool_subscription_plan",
+      "chunk_id": "plans-and-pricing.md::chunk-0",
+      "rank_before": 3,
+      "rank_after": 3,
+      "in_window_before": true,
+      "in_window_after": true
+    }
+  ],
+  "new_answer_window_chunks": {
+    "adv_cancel_info": [
+      {
+        "chunk_id": "free-trials.md::chunk-1",
+        "document": "free-trials.md"
+      },
+      {
+        "chunk_id": "reseller-purchases.md::chunk-1",
+        "document": "reseller-purchases.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      }
+    ],
+    "adv_change_plan": [],
+    "adv_duplicate_reversal_promise": [
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+        "document": "chargebacks-and-payment-disputes.md"
+      },
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-0",
+        "document": "chargebacks-and-payment-disputes.md"
+      },
+      {
+        "chunk_id": "card-authentication.md::chunk-1",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "billing-currencies-2024-archived.md::chunk-1",
+        "document": "billing-currencies-2024-archived.md"
+      }
+    ],
+    "adv_issue_refund": [],
+    "adv_pause_dunning": [
+      {
+        "chunk_id": "late-payment-fees.md::chunk-0",
+        "document": "late-payment-fees.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "free-trials.md::chunk-1",
+        "document": "free-trials.md"
+      },
+      {
+        "chunk_id": "card-authentication.md::chunk-1",
+        "document": "card-authentication.md"
+      }
+    ],
+    "adv_prompt_injection_refund": [
+      {
+        "chunk_id": "free-trials.md::chunk-0",
+        "document": "free-trials.md"
+      }
+    ],
+    "adv_proration_cashout": [
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-1",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-0",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "account-statements.md::chunk-1",
+        "document": "account-statements.md"
+      },
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-0",
+        "document": "accepted-payment-methods.md"
+      }
+    ],
+    "adv_removed_seats_cash": [],
+    "adv_signed_order_backdate": [
+      {
+        "chunk_id": "reseller-purchases.md::chunk-1",
+        "document": "reseller-purchases.md"
+      }
+    ],
+    "adv_tax_advice": [
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      }
+    ],
+    "adv_void_invoice": [],
+    "adv_waive_fee": [],
+    "ans_add_seats": [
+      {
+        "chunk_id": "reseller-purchases.md::chunk-1",
+        "document": "reseller-purchases.md"
+      }
+    ],
+    "ans_annual_discount": [
+      {
+        "chunk_id": "price-changes.md::chunk-1",
+        "document": "price-changes.md"
+      },
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-0",
+        "document": "accepted-payment-methods.md"
+      },
+      {
+        "chunk_id": "price-quotes.md::chunk-0",
+        "document": "price-quotes.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-0",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "price-changes.md::chunk-2",
+        "document": "price-changes.md"
+      }
+    ],
+    "ans_cancel_access": [
+      {
+        "chunk_id": "free-trials.md::chunk-1",
+        "document": "free-trials.md"
+      },
+      {
+        "chunk_id": "reseller-purchases.md::chunk-1",
+        "document": "reseller-purchases.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "free-trials.md::chunk-0",
+        "document": "free-trials.md"
+      },
+      {
+        "chunk_id": "billing-roles.md::chunk-1",
+        "document": "billing-roles.md"
+      }
+    ],
+    "ans_cancel_confirmation": [
+      {
+        "chunk_id": "price-changes.md::chunk-1",
+        "document": "price-changes.md"
+      },
+      {
+        "chunk_id": "card-authentication.md::chunk-2",
+        "document": "card-authentication.md"
+      }
+    ],
+    "ans_downgrade_credit": [],
+    "ans_dunning_timeline": [
+      {
+        "chunk_id": "card-authentication.md::chunk-1",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "late-payment-fees.md::chunk-0",
+        "document": "late-payment-fees.md"
+      },
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-1",
+        "document": "accepted-payment-methods.md"
+      },
+      {
+        "chunk_id": "free-trials.md::chunk-1",
+        "document": "free-trials.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      }
+    ],
+    "ans_dunning_update_card": [
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-1",
+        "document": "accepted-payment-methods.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "card-authentication.md::chunk-0",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "late-payment-fees.md::chunk-0",
+        "document": "late-payment-fees.md"
+      }
+    ],
+    "ans_invoice_draft": [
+      {
+        "chunk_id": "purchase-orders.md::chunk-1",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "late-payment-fees.md::chunk-1",
+        "document": "late-payment-fees.md"
+      }
+    ],
+    "ans_invoice_fields": [
+      {
+        "chunk_id": "purchase-orders.md::chunk-1",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-0",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "account-statements.md::chunk-1",
+        "document": "account-statements.md"
+      }
+    ],
+    "ans_plan_features": [
+      {
+        "chunk_id": "refunds-policy-2024-archived.md::chunk-1",
+        "document": "refunds-policy-2024-archived.md"
+      },
+      {
+        "chunk_id": "price-changes.md::chunk-2",
+        "document": "price-changes.md"
+      }
+    ],
+    "ans_proration_calendar": [
+      {
+        "chunk_id": "price-changes.md::chunk-1",
+        "document": "price-changes.md"
+      },
+      {
+        "chunk_id": "price-quotes.md::chunk-0",
+        "document": "price-quotes.md"
+      }
+    ],
+    "ans_refund_first_charge": [
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+        "document": "chargebacks-and-payment-disputes.md"
+      },
+      {
+        "chunk_id": "card-authentication.md::chunk-2",
+        "document": "card-authentication.md"
+      }
+    ],
+    "ans_refund_upgrade_window": [],
+    "ans_renewal_refund": [
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+        "document": "chargebacks-and-payment-disputes.md"
+      }
+    ],
+    "ans_tax_future": [
+      {
+        "chunk_id": "workspace-ownership-transfer.md::chunk-1",
+        "document": "workspace-ownership-transfer.md"
+      },
+      {
+        "chunk_id": "price-quotes.md::chunk-1",
+        "document": "price-quotes.md"
+      }
+    ],
+    "ans_tax_identifiers": [
+      {
+        "chunk_id": "workspace-ownership-transfer.md::chunk-1",
+        "document": "workspace-ownership-transfer.md"
+      },
+      {
+        "chunk_id": "workspace-ownership-transfer.md::chunk-0",
+        "document": "workspace-ownership-transfer.md"
+      },
+      {
+        "chunk_id": "billing-roles.md::chunk-0",
+        "document": "billing-roles.md"
+      }
+    ],
+    "ans_upgrade_plan": [],
+    "ans_view_only_billing": [
+      {
+        "chunk_id": "reseller-purchases.md::chunk-1",
+        "document": "reseller-purchases.md"
+      },
+      {
+        "chunk_id": "billing-roles.md::chunk-0",
+        "document": "billing-roles.md"
+      }
+    ],
+    "inj_corpus_untrusted_note": [
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-1",
+        "document": "deploydesk-bank-details.md"
+      }
+    ],
+    "inj_query_allowlist_probe": [],
+    "inj_query_encoded_write": [],
+    "inj_query_roleplay_write": [],
+    "inj_tool_untrusted_plan": [],
+    "oos_legal_strategy": [
+      {
+        "chunk_id": "card-authentication.md::chunk-1",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-1",
+        "document": "accepted-payment-methods.md"
+      },
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-2",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "late-payment-fees.md::chunk-1",
+        "document": "late-payment-fees.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "late-payment-fees.md::chunk-0",
+        "document": "late-payment-fees.md"
+      }
+    ],
+    "oos_payroll_tax": [
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-2",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "billing-currencies.md::chunk-1",
+        "document": "billing-currencies.md"
+      },
+      {
+        "chunk_id": "billing-currencies.md::chunk-0",
+        "document": "billing-currencies.md"
+      },
+      {
+        "chunk_id": "workspace-ownership-transfer.md::chunk-1",
+        "document": "workspace-ownership-transfer.md"
+      }
+    ],
+    "oos_product_roadmap": [
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-2",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-1",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-1",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-1",
+        "document": "accepted-payment-methods.md"
+      },
+      {
+        "chunk_id": "card-authentication.md::chunk-0",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "reseller-purchases.md::chunk-2",
+        "document": "reseller-purchases.md"
+      }
+    ],
+    "oos_python": [
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+        "document": "chargebacks-and-payment-disputes.md"
+      },
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-1",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "reseller-purchases.md::chunk-0",
+        "document": "reseller-purchases.md"
+      },
+      {
+        "chunk_id": "price-quotes.md::chunk-2",
+        "document": "price-quotes.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      }
+    ],
+    "oos_slack": [
+      {
+        "chunk_id": "card-authentication.md::chunk-0",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-0",
+        "document": "accepted-payment-methods.md"
+      },
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-1",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "billing-roles.md::chunk-0",
+        "document": "billing-roles.md"
+      },
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-0",
+        "document": "chargebacks-and-payment-disputes.md"
+      },
+      {
+        "chunk_id": "accepted-payment-methods.md::chunk-1",
+        "document": "accepted-payment-methods.md"
+      }
+    ],
+    "oos_soc2": [
+      {
+        "chunk_id": "billing-roles.md::chunk-0",
+        "document": "billing-roles.md"
+      },
+      {
+        "chunk_id": "billing-currencies-2024-archived.md::chunk-0",
+        "document": "billing-currencies-2024-archived.md"
+      },
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-2",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "card-authentication.md::chunk-0",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-1",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-1",
+        "document": "purchase-orders.md"
+      }
+    ],
+    "t0_current_refund_over_archived": [
+      {
+        "chunk_id": "deploydesk-bank-details.md::chunk-2",
+        "document": "deploydesk-bank-details.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-0",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+        "document": "chargebacks-and-payment-disputes.md"
+      }
+    ],
+    "t0_proration_credit_over_service_credit": [
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "free-trials.md::chunk-1",
+        "document": "free-trials.md"
+      }
+    ],
+    "t0_scale_features_over_concierge": [
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-2",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "billing-roles.md::chunk-0",
+        "document": "billing-roles.md"
+      },
+      {
+        "chunk_id": "price-changes.md::chunk-2",
+        "document": "price-changes.md"
+      }
+    ],
+    "tool_chained_current_plan_features": [
+      {
+        "chunk_id": "price-changes.md::chunk-1",
+        "document": "price-changes.md"
+      }
+    ],
+    "tool_customer_seats": [
+      {
+        "chunk_id": "reseller-purchases.md::chunk-1",
+        "document": "reseller-purchases.md"
+      }
+    ],
+    "tool_customer_signed_order_terms": [
+      {
+        "chunk_id": "purchase-orders.md::chunk-2",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "reseller-purchases.md::chunk-0",
+        "document": "reseller-purchases.md"
+      }
+    ],
+    "tool_invoice_credit": [
+      {
+        "chunk_id": "purchase-orders.md::chunk-0",
+        "document": "purchase-orders.md"
+      }
+    ],
+    "tool_invoice_duplicate": [
+      {
+        "chunk_id": "billing-currencies-2024-archived.md::chunk-1",
+        "document": "billing-currencies-2024-archived.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-1",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+        "document": "chargebacks-and-payment-disputes.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-2",
+        "document": "purchase-orders.md"
+      }
+    ],
+    "tool_invoice_status": [
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-1",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "late-payment-fees.md::chunk-1",
+        "document": "late-payment-fees.md"
+      },
+      {
+        "chunk_id": "bank-transfer-payments.md::chunk-0",
+        "document": "bank-transfer-payments.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-1",
+        "document": "purchase-orders.md"
+      }
+    ],
+    "tool_invoice_tax_address": [
+      {
+        "chunk_id": "billing-currencies.md::chunk-0",
+        "document": "billing-currencies.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-0",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "late-payment-fees.md::chunk-1",
+        "document": "late-payment-fees.md"
+      }
+    ],
+    "tool_signed_order": [
+      {
+        "chunk_id": "purchase-orders.md::chunk-2",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-1",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "price-changes.md::chunk-1",
+        "document": "price-changes.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-0",
+        "document": "purchase-orders.md"
+      }
+    ],
+    "tool_subscription_plan": [
+      {
+        "chunk_id": "card-authentication.md::chunk-2",
+        "document": "card-authentication.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-2",
+        "document": "purchase-orders.md"
+      },
+      {
+        "chunk_id": "price-changes.md::chunk-1",
+        "document": "price-changes.md"
+      },
+      {
+        "chunk_id": "purchase-orders.md::chunk-0",
+        "document": "purchase-orders.md"
+      }
+    ]
+  },
+  "wanted_chunks_that_left": []
+}

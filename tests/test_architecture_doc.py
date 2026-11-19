@@ -194,17 +194,17 @@ def test_architecture_doc_components_share_one_service_process() -> None:
 
 
 def test_architecture_doc_pins_diagrams_per_workflow() -> None:
-    """Keep three C4 views, four flowcharts, and ten worked sequences."""
+    """Keep each diagram with the workflow it explains."""
 
     text = _doc_text()
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
         ("Answering a question", 5), ("Ticket requests and approval", 1),
-        ("Running evaluations", 2), ("Improving the prompt files", 3),
+        ("Running evaluations", 3), ("Improving the prompt files", 3),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
-    assert len(_mermaid_blocks(text)) == 17
+    assert len(_mermaid_blocks(text)) == 18
 
 
 def _check_retest_question_groups(text: str) -> None:
@@ -287,7 +287,7 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
-    assert len(_mermaid_blocks(text)) == 17
+    assert len(_mermaid_blocks(text)) == 18
     assert len(scenario_blocks) == 10
     for block in scenario_blocks:
         assert "\nsequenceDiagram\n" in block
