@@ -548,7 +548,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       99.27%, 38/38 diagrams, on the tree committed as `5704673`
     - [x] committed — `5704673`. This tick is in the commit that follows.
 
-- [ ] **T6 — The new policy documents, each batch with its summary lines**
+- [x] **T6 — The new policy documents, each batch with its summary lines**
   - Tool: Claude Code writes, in batches; Codex checks each batch · you read and approve each
     batch, then run the summary command for it.
   - Why: decisions 5, 6, 10 and 12.
@@ -580,22 +580,31 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - Once, on purpose: a word from the list in `tests/retrievable_text.py`, planted in a new
       document, makes `make check` fail. Then it is removed.
   - Done when (each asserted):
-    - [ ] every document in the plan is in `data/corpus/`, and no other new one — batch 1: 9 of
-      the 18, in `30d992f`
-    - [ ] each batch's approval date recorded in the plan, and each batch's summary run in the
+    - [x] every document in the plan is in `data/corpus/`, and no other new one — batch 1: 9 of
+      the 18, in `30d992f`. Batch 2: the other 9, in `2dd682e`. `git diff --name-status 61ba63b
+      2dd682e -- data/corpus` lists 18 added files, each named in the plan, and no other change
+    - [x] each batch's approval date recorded in the plan, and each batch's summary run in the
       evidence: the model and the number of calls — batch 1: approved on 2026-11-18, in plan
       § 14. `claude-haiku-4-5-20251001` wrote 24 lines, with at most 48 model calls. The command
-      doesn't print its retries, so the exact number isn't known
+      doesn't print its retries, so the exact number isn't known. Batch 2: approved on
+      2026-11-18, in plan § 14. `claude-haiku-4-5-20251001` wrote 23 lines in 23 model calls.
+      One line said more than its chunk, so `purchase-orders.md`'s 3 lines were written again
+      with `--drop-document`, in 3 more calls. The file records them as a batch of their own
     - [x] the planted word seen failing, with the failing line in the evidence — on 2026-11-18,
       "distractor" was added to `late-payment-fees.md`. `make check` failed in
       `tests/test_corpus.py::test_corpus_docs_exclude_editorial_metadata`, at
       `tests/retrievable_text.py:25: AssertionError: late-payment-fees.md`. The document was
       restored byte for byte, and its SHA-256 in `30d992f` matches the one before the plant
-    - [ ] `make check` green on each batch's commit — batch 1: `make check` on 2026-11-18 exited
-      0, coverage 99.27%, 38/38 diagrams, on the tree committed as `30d992f`
-    - [ ] the local index loads with the summary lines, and `docker build` succeeds, on the last
-      batch's commit
-    - [ ] committed — batch 1: `30d992f`
+    - [x] `make check` green on each batch's commit — batch 1: `make check` on 2026-11-18 exited
+      0, coverage 99.27%, 38/38 diagrams, on the tree committed as `30d992f`. Batch 2: `make
+      check` on 2026-11-18 exited 0, coverage 99.27%, 38/38 diagrams, on the tree committed as
+      `2dd682e`
+    - [x] the local index loads with the summary lines, and `docker build` succeeds, on the last
+      batch's commit — on 2026-11-19, on `2dd682e`: with `EMBEDDINGS=local`, the search index
+      loaded 79 chunks. Its load record names `chunk summaries`, `BAAI/bge-small-en-v1.5`, and the
+      committed summary file's SHA-256. `docker build` exited 0, including its step that loads
+      the search index inside the image
+    - [x] committed — batch 1: `30d992f`. Batch 2: `2dd682e`
 
 - [ ] **T7 — The new account records**
   - Tool: Claude Code writes; Codex checks · you approve.
