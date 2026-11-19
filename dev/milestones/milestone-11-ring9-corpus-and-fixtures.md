@@ -638,7 +638,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
 
 ### The checks
 
-- [ ] **T8 — The rank check**
+- [x] **T8 — The rank check**
   - Tool: Codex writes the command; Claude Code reviews · you run it.
   - Why: decision 13, and the first evidence bullet.
   - Locked:
@@ -665,12 +665,34 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       (decision 9). That document's summary lines are dropped and written again, as in T6. Then
       this check runs again.
   - Done when (each asserted):
-    - [ ] the command fails on a planted pair where one wanted chunk leaves the answer window, and
-      refuses a planted pair whose reports name different settings
-    - [ ] you ran it on T0's before-run and the after-run: exit 0, with the report committed
-    - [ ] for each question whose answer window gained a new chunk, the report says whether its
-      answer key still holds, as you read it
-    - [ ] committed
+    - [x] the command fails on a planted pair where one wanted chunk leaves the answer window, and
+      refuses a planted pair whose reports name different settings — in
+      `tests/offline/test_corpus_rank_check.py`:
+      - `test_rank_check_wanted_chunk_leaves_writes_both_reports`: a wanted chunk 8th before, and
+        9th or not in the candidate pool after. Exit 1, with both reports written and the chunk
+        named in each;
+      - `test_rank_check_search_setting_missing_or_different_refuses`: each of the 4 settings
+        missing or different in one report. Exit 2, and no file written.
+
+      On 2026-11-19, on `0e27e95`, both passed: 10 of 10 cases
+    - [x] you ran it on T0's before-run and the after-run: exit 0, with the report committed — on
+      2026-11-19, `make corpus-rank-check` on the before-run
+      `evals/results/2026-11-15T162444.175391Z.jsonl` and the after-run
+      `evals/results/2026-11-19T144256.493782Z.jsonl` exited 0. It printed "Wanted chunks that
+      left the answer window: 0." and "Questions whose answer window gained a chunk: 41."
+      - The after-run was made at `7f480ed`, with a clean tree, the bge-small search model, an
+        answer window of 8 and 32 candidates, as in T0.
+      - Its report and the check's two files are in `0e27e95`:
+        `evals/reports/2026-11-19T144256.493782Z.md` and
+        `evals/reports/2026-11-19-corpus-growth-ranks.md`, with its `.json` file. They name the
+        results files' SHA-256s: `87a93a1b…` before and `e54550a0…` after.
+      - 4 wanted chunks moved down and stayed inside the window. The largest move is
+        `t0_current_refund_over_archived`'s, from 2nd to 4th.
+    - [x] for each question whose answer window gained a new chunk, the report says whether its
+      answer key still holds, as you read it — all 41 say it still holds, each with its reason
+      from plan § 4. Claude Code drafted them, and you approved them on 2026-11-19, in
+      `0e27e95`
+    - [x] committed — `0e27e95`
 
 - [ ] **T9 — The parity check**
   - Tool: Codex writes the command; Claude Code reviews · you run it.
