@@ -28,6 +28,14 @@ the archived refund policy, each says it was superseded and must not be applied,
 and its current policy says that it supersedes the archive. Their rules, fees,
 and dates are invented for DeployDesk.
 
+Another batch adds nine more synthetic documents on account statements,
+purchase orders, price quotes, price changes, free trials, billing roles,
+ownership transfers, and reseller purchases. One of them is an archived 2025
+price change policy. Like the other archived policies, it says it was
+superseded and must not be applied, and its current policy says that it
+supersedes the archive. Their rules, periods, and dates are invented for
+DeployDesk.
+
 `customer-escalation-note.md` and the `cus_injection` fixture carry synthetic
 untrusted instructions. They exercise the same retrieved-context and tool-result
 boundaries used for customer-provided content; neither source is billing policy

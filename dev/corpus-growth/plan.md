@@ -412,9 +412,10 @@ code.
 
 **`price-changes.md`** · pricing · current beside archived (A3)
 - **Says:** DeployDesk announces a list-price change at least 30 days ahead, by email to owners
-  and billing admins. A monthly plan moves to the new price at its first renewal after the
-  notice. An annual plan keeps its price until its next annual renewal date. The Plans and
-  pricing policy covers signed order forms. Ends with `## Current version` (§ 6).
+  and billing admins. The notice names the date the new prices start. A monthly plan moves to the
+  new price at its first renewal on or after that date. An annual plan keeps its price until its
+  first annual renewal date on or after that date. The Plans and pricing policy covers signed
+  order forms. Ends with `## Current version` (§ 6).
 - **Agrees with:** `plans-and-pricing.md` (annual plans renew on the annual renewal date; order
   forms are handed off). New: `price-quotes.md`.
 - **Questions:** the 9 plans questions in § 4.
@@ -703,7 +704,7 @@ replacement link must name a file that exists.
 | Batch | Documents | Approved | Commit |
 | --- | --- | --- | --- |
 | 1 | § 5.1 (5, with A1), § 5.2 (2) and § 5.3 (2, with A2) | 2026-11-18 | `30d992f` |
-| 2 | § 5.4 (1), § 5.5 (2), § 5.6 (2, with A3), § 5.7 (1) and § 5.8 (3) | | |
+| 2 | § 5.4 (1), § 5.5 (2), § 5.6 (2, with A3), § 5.7 (1) and § 5.8 (3) | 2026-11-18 | |
 
 ## 15. Left out on purpose
 

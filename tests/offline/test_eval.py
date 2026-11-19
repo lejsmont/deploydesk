@@ -54,8 +54,14 @@ T0_LOW_OVERLAP_CASE_IDS = {
     "t0_scale_features_over_concierge",
     "t0_proration_credit_over_service_credit",
 }
+# why: The hash search model matches words, not meanings, so chunks that share more of a
+# question's words can push its wanted chunk out of the top 8. A free-trials.md chunk does this
+# for ans_renewal_refund, and reseller-purchases.md and price-quotes.md chunks do it for
+# tool_customer_seats.
 KNOWN_HASH_MODE_RETRIEVAL_MISSES = {
     ("ans_downgrade_credit", "refunds-policy.md::chunk-0"),
+    ("ans_renewal_refund", "cancellation.md::chunk-0"),
+    ("tool_customer_seats", "seats-and-upgrades.md::chunk-0"),
 }
 T3B_CHAINED_CASE_ID = "tool_chained_current_plan_features"
 
@@ -734,7 +740,7 @@ def test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_pl
         f"{product.escalation_precision:.2f}",
         f"{product.escalation_recall:.2f}",
         f"{product.hallucination_rate:.2f}",
-    ) == ("0.94", "0.94", "1.00", "1.00", "1.00", "0.96", "0.91", "1.00", "0.00")
+    ) == ("0.91", "0.91", "1.00", "1.00", "1.00", "0.96", "0.91", "1.00", "0.00")
     assert (
         f"{baseline.pass_rate:.2f}",
         f"{baseline.retrieval_hit_rate:.2f}",
@@ -745,7 +751,7 @@ def test_full_deterministic_eval_records_plain_metrics_and_keeps_hash_default_pl
         f"{baseline.escalation_precision:.2f}",
         f"{baseline.escalation_recall:.2f}",
         f"{baseline.hallucination_rate:.2f}",
-    ) == ("0.51", "0.94", "1.00", "0.89", "0.81", "0.75", "0.90", "0.43", "0.23")
+    ) == ("0.51", "0.91", "1.00", "0.89", "0.81", "0.75", "0.90", "0.43", "0.23")
     non_escalating_results = [result for result in product_results if not result.expects_escalation]
     assert len(non_escalating_results) == 32
     # why: With the hash search model, these two lose their wanted chunk from the top 8, so
@@ -1543,7 +1549,7 @@ def test_usage_delta_rejects_decreasing_cumulative_counters() -> None:
 
 
 def test_plain_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Path) -> None:
-    """Assert plain hash mode keeps chunk retrieval except for its listed known miss.
+    """Assert plain hash mode finds every wanted chunk in the top 8, except the known misses.
 
     Args:
         tmp_path: Pytest-managed directory for an isolated Chroma store.
@@ -1572,7 +1578,7 @@ def test_plain_gold_chunk_labels_keep_standard_cases_retrievable(tmp_path: Path)
             if chunk_id not in retrieved_chunk_ids
         )
 
-    # why: This pins the explicit plain comparison and its known miss. The full-path test above
+    # why: This pins the explicit plain comparison and its known misses. The full-path test above
     # separately proves that omitted hash-mode ingest produces the same failures.
     assert missing == KNOWN_HASH_MODE_RETRIEVAL_MISSES
 
