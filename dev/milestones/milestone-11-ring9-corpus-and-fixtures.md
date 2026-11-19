@@ -606,7 +606,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       the search index inside the image
     - [x] committed — batch 1: `30d992f`. Batch 2: `2dd682e`
 
-- [ ] **T7 — The new account records**
+- [x] **T7 — The new account records**
   - Tool: Claude Code writes; Codex checks · you approve.
   - Why: decisions 5, 7 and 8. The demo site's fixtures page shows these records, and each
     look-up in an answer links to one.
@@ -617,12 +617,24 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - `data/data-sources.md` describes the new records, as it describes the Lumen, Solace, Morrow
       and Briar ones.
   - Done when (each asserted):
-    - [ ] every record in the plan is in its file
-    - [ ] a test looks up every id in `subscriptions.json` and `invoices.json`, and expects `ok`
-    - [ ] a test looks up each failing record that the plan names, and expects its outcome. The
-      reference records in `stale/` look up as `ok`.
-    - [ ] `make check` green
-    - [ ] committed
+    - [x] every record in the plan is in its file — in `8c9b25a`:
+      - the 9 subscriptions and 9 invoices in plan § 10 follow the existing records, in the
+        plan's order;
+      - the 4 records in plan § 11 are in `stale/subscriptions.json` and `ambiguous/invoices.json`.
+      `tests/test_tools.py::test_account_fixture_ids_stay_in_order_and_look_up_as_ok` asserts
+      each file's ids in order, so it also shows that no existing record moved
+    - [x] a test looks up every id in `subscriptions.json` and `invoices.json`, and expects `ok` —
+      `tests/test_tools.py::test_account_fixture_ids_stay_in_order_and_look_up_as_ok`, with 15
+      subscriptions and 15 invoices
+    - [x] a test looks up each failing record that the plan names, and expects its outcome. The
+      reference records in `stale/` look up as `ok`. —
+      `tests/test_tools.py::test_tool_failure_fixtures_report_expected_look_up_outcomes`, with 6
+      cases: `cus_stale_edge` is `stale`, `cus_fresh_edge` is `ok`, `inv_ambiguous_case` and
+      `INV_AMBIGUOUS_CASE` are `ambiguous`, and `cus_stale_reference` and `inv_stale_reference`
+      are `ok`. On 2026-11-19, on `8c9b25a`, both tests passed: 7 of 7
+    - [x] `make check` green — on 2026-11-19, `make check` on `8c9b25a` exited 0, coverage 99.27%,
+      38/38 diagrams
+    - [x] committed — `8c9b25a`
 
 ### The checks
 
