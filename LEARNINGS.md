@@ -3579,3 +3579,18 @@ policy documents were added.
 The first command imported the evaluator and started a search library that tried to save a
 telemetry identifier. Both commands now call a shared rank reporting module. The rank check can
 read the saved files without starting that library.
+
+## 2026-11-19 — Search parity compares order across the full pool
+
+The check sends the frozen 53 eval questions to the image on standard input. It compares that
+image's Chroma search with PostgreSQL loaded from the same checkout. The image returns the load
+record with the candidate lists, so the record describes the index that answered the questions.
+
+Checking only the answer window can miss a missing candidate just outside it. The command uses
+the eval's full pool and shows the first position that changed, even when the same chunks appear
+in both lists.
+
+The two load records must match before the lists are compared. The summary file's SHA-256 covers
+only that file. The data version also covers the policy documents and every file in
+`data/fixtures/`. So the check requires matching data versions, and it stops if either load record
+has an empty one.

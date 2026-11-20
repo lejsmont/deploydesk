@@ -1110,6 +1110,7 @@ question set, and new questions that have no answer key.
 | [13. Look at the sample deep dive, and rebuild its rankings](#test-option-13--look-at-the-sample-deep-dive-and-rebuild-its-rankings) | How the demo site's sample deep dive looks in a browser, and that the rankings it draws still match the recorded run it explains | No |
 | [14. Put the check folder on the demo site's preview, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-sites-preview-and-check-its-hosting) | That the preview sits behind its login, sends HTTPS only, and sends each kind of file with the agreed caching, type and "don't index" headers | No, on Cloudflare's free plans |
 | [15. Check search ranks after adding policies](#test-option-15--check-search-ranks-after-adding-policies) | Whether a wanted chunk moved out of the answer window, and which new chunks need a person's reading | No |
+| [16. Compare search in Docker and PostgreSQL](#test-option-16--compare-search-in-docker-and-postgresql) | Whether the image and PostgreSQL return the same chunks in the same order | No |
 
 ---
 
@@ -3061,6 +3062,74 @@ bge-small search model. Scoring and the rank check need no API key, Docker, or d
 
 5. Read the new chunks beside each affected question's answer key. Replace `not yet read` in
    the Markdown report's `Answer key still holds (person's reading)` column with your decision.
+
+---
+
+## Test option 16 — Compare search in Docker and PostgreSQL
+
+The prompt loop can search the Chroma index packaged in the Docker image. The deployed service
+searches PostgreSQL. Check whether the two searches return the same candidates in the same order.
+
+**You need** a Git checkout, Python 3.12 or newer, `pip`, Make, Docker with Compose, and a free
+local port 5432. The build and first local load need internet access. You need no API key.
+
+1. Install DeployDesk from the checkout.
+
+   ```bash
+   # Make a Python environment for this project only, and switch to it
+   python3 -m venv .venv && source .venv/bin/activate
+   # Install DeployDesk and the libraries it uses
+   python3 -m pip install -e ".[dev]"
+   ```
+
+2. Start Docker and check that its server responds.
+
+   ```bash
+   # Check Docker; expect a Server section with no connection error
+   docker info
+   ```
+
+   If the local database from option 2b is using port 5432, stop it first.
+
+   ```bash
+   # Free the port used by the local database from option 2b
+   docker compose stop db
+   ```
+
+3. Compare the two indexes on the frozen 53 eval questions in `evals/datasets/golden_53.jsonl`.
+   The command builds the `deploydesk` image from this checkout for your machine's platform.
+   It starts the test database and loads it from the same checkout. Both loads use the bge-small
+   search model and the policy chunks' summary lines. The check searches each index once per
+   question, using the question's text.
+   The check compares up to 32 candidates per search and calls no language model.
+
+   ```bash
+   # Build the image, load PostgreSQL and compare the ordered candidate pools
+   make index-parity
+   ```
+
+   The comparison prints the commit, whether the checkout has changes, and the image id.
+   It shows both load records with the load name, summary file SHA-256, search model and data
+   version. The data version covers the policy documents, their summary file and every file
+   in `data/fixtures/`.
+
+   - **Exit `0`.** All candidate lists match in order. Check that `Questions compared` is 53
+     and `Questions whose candidates differ` is 0.
+   - **Exit `1`, which Make shows as `Error 1`.** At least one list differs. For each such question,
+     the check prints the first differing position and the chunks found on only one side.
+   - **Exit `2`, which Make shows as `Error 2`.** The check could not compare the indexes. Read the
+     printed reason. The check stops if a load record is missing, a data version is empty or
+     one of the printed load fields differs.
+
+   Make itself exits with `2` on either failure. Use its `Error 1` or `Error 2` message to tell
+   the two outcomes apart.
+
+4. Stop the test database when you finish, even if the check stopped early.
+
+   ```bash
+   # Stop and remove the test database container
+   make stop-pgvector
+   ```
 
 ---
 

@@ -1393,6 +1393,38 @@ their file names.
 [The rank check steps](running.md#test-option-15--check-search-ranks-after-adding-policies) show
 how to produce the inputs and review the comparison.
 
+### Comparing the two search indexes
+
+The prompt loop's Docker path searches Chroma, and the deployed service searches PostgreSQL.
+The parity check searches the index built into the image and a local PostgreSQL index.
+It checks whether the searches return the same candidates in the same order.
+
+```mermaid
+---
+title: Compare candidates from Docker and PostgreSQL
+---
+%%{init: {"sequence": {"width": 225, "noteMargin": 20}}}%%
+sequenceDiagram
+  participant Image as Chroma in Docker
+  participant Check as offline/index_parity.py
+  participant DB as Local PostgreSQL
+  Note over Image,DB: make index-parity builds the image and loads PostgreSQL
+  Check->>Image: Send questions on standard input
+  Image-->>Check: Return the load record and ordered chunk ids
+  Check->>DB: Read the load record
+  Note over Check: Require matching load details
+  Check->>DB: Search the same question text
+  DB-->>Check: Return candidates for ranking on the host
+  Note over Check: Print counts and each difference
+```
+
+Both searches use the full candidate pool that the eval uses for wanted chunk ranks. The check
+requires the same load name, summary file SHA-256, search model and data version before it
+compares the pools. An empty data version stops the check.
+The container searches with its network turned off. Neither side calls a language model.
+[The parity check steps](running.md#test-option-16--compare-search-in-docker-and-postgresql) show
+how to run it and read the exit code.
+
 ## Improving the prompt files
 
 The answer model follows DeployDesk's prompt files: the written instructions in
@@ -1947,6 +1979,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. |
 | [`eval_rank_report.py`](../src/deploydesk/offline/eval_rank_report.py) | Computes wanted chunk rank movement for the eval report and the rank check. |
 | [`corpus_rank_check.py`](../src/deploydesk/offline/corpus_rank_check.py) | Compares ranks from two saved runs. Its reports record each input by its path within the checkout or by its file name. |
+| [`index_parity.py`](../src/deploydesk/offline/index_parity.py) | Sends question text to the image, searches PostgreSQL on the host, and reports where their ranked candidate lists differ. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
 | [`judge.py`](../src/deploydesk/offline/judge.py) | Grades saved answers with the judge model, from the saved chunks and look-up records. It never runs DeployDesk again, and never runs a look-up. The prompt loop's `judge.py` calls it. |
@@ -1960,6 +1993,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`cli.py`](../src/cli.py) | `python3 -m src.cli` |
 | [`eval.py`](../src/eval.py) | `python3 -m src.eval`, also through `make eval-live` |
 | [`corpus_rank_check.py`](../src/corpus_rank_check.py) | `make corpus-rank-check` |
+| [`index_parity.py`](../src/index_parity.py) | `make index-parity` |
 | [`ingest.py`](../src/ingest.py) | `python3 -m src.ingest` |
 | [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
 | [`governance.py`](../src/governance.py) | `python3 -m src.governance`, also through `make migrate-governance` |

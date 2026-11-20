@@ -200,11 +200,13 @@ def test_architecture_doc_pins_diagrams_per_workflow() -> None:
     for heading, expected in (
         ("System context", 1), ("Running programs", 1), ("Inside the web service", 1),
         ("Answering a question", 5), ("Ticket requests and approval", 1),
-        ("Running evaluations", 3), ("Improving the prompt files", 3),
+        # why: Keep the parity sequence beside the saved rank check and the scoring workflow.
+        ("Running evaluations", 4), ("Improving the prompt files", 3),
         ("Preparing data and starting the service", 3),
     ):
         assert len(_mermaid_blocks(_section(text, heading))) == expected, heading
-    assert len(_mermaid_blocks(text)) == 18
+    # why: Catch diagrams added outside the named workflows as well.
+    assert len(_mermaid_blocks(text)) == 19
 
 
 def _check_retest_question_groups(text: str) -> None:
@@ -287,7 +289,6 @@ def test_architecture_doc_has_one_sequence_diagram_per_scenario() -> None:
     text = _doc_text()
     scenario_blocks = [_mermaid_blocks(section)[0] for section in _scenario_sections(text)]
 
-    assert len(_mermaid_blocks(text)) == 18
     assert len(scenario_blocks) == 10
     for block in scenario_blocks:
         assert "\nsequenceDiagram\n" in block

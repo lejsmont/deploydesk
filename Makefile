@@ -21,7 +21,7 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-group loop-propose loop-review loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed loop-retest loop-result loop-next
+.PHONY: test test-mcp test-pgvector index-parity stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-group loop-propose loop-review loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed loop-retest loop-result loop-next
 
 # why: Only CONFIRM=1 permits a paid proposer call. Export it for the command and its tests.
 loop-propose: export CONFIRM := $(CONFIRM)
@@ -124,15 +124,31 @@ lock:
 lock-check:
 	$(PYTHON) -m uv lock --check
 
+test-pgvector index-parity: export DATABASE_URL := $(PGVECTOR_DATABASE_URL)
+test-pgvector index-parity stop-pgvector: export PGVECTOR_COMPOSE_PROJECT := $(PGVECTOR_COMPOSE_PROJECT)
+
+start_pgvector = docker compose --project-name "$$PGVECTOR_COMPOSE_PROJECT" up --detach --wait db
+# why: Ingest creates the search tables itself, so index-parity skips the governance step. Only
+# the integration tests in test-pgvector need its ticket request tables.
+load_pgvector = EMBEDDINGS=local VECTOR_STORE=pgvector $(PYTHON) -m src.ingest
+# why: The Python command's refusal code, so a failed setup step also shows as Error 2.
+index_parity_refused = 2
+
 test-pgvector:
-	docker compose --project-name $(PGVECTOR_COMPOSE_PROJECT) up --detach --wait db
-	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.governance
-	DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m pytest -q -m requires_database_url
-	EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.ingest
-	EMBEDDINGS=local VECTOR_STORE=pgvector DATABASE_URL=$(PGVECTOR_DATABASE_URL) $(PYTHON) -m src.eval --runner product_mock --report --report-dir $(PGVECTOR_REPORT_DIR)
+	$(start_pgvector)
+	$(PYTHON) -m src.governance
+	$(PYTHON) -m pytest -q -m requires_database_url
+	$(load_pgvector)
+	EMBEDDINGS=local VECTOR_STORE=pgvector $(PYTHON) -m src.eval --runner product_mock --report --report-dir $(PGVECTOR_REPORT_DIR)
+
+index-parity:
+	@docker build -t deploydesk . || { echo 'Index parity check stopped. Could not build the Docker image.' >&2; exit $(index_parity_refused); }
+	@$(start_pgvector) || { echo 'Index parity check stopped. Could not start PostgreSQL.' >&2; exit $(index_parity_refused); }
+	@$(load_pgvector) || { echo 'Index parity check stopped. Could not load the PostgreSQL index.' >&2; exit $(index_parity_refused); }
+	@EMBEDDINGS=local VECTOR_STORE=pgvector $(PYTHON) -m src.index_parity
 
 stop-pgvector:
-	docker compose --project-name $(PGVECTOR_COMPOSE_PROJECT) down
+	docker compose --project-name "$$PGVECTOR_COMPOSE_PROJECT" down
 
 # why: This calls a paid model API, so a human invokes it explicitly and it never enters `check`.
 eval-live:

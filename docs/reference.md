@@ -724,7 +724,8 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 | `make record-prompts` | Rewrites `tests/prompt_snapshots.jsonl`, the saved prompt text, for review, after a prompt change that you intend. | no |
 | `make test-mcp` | Checks the MCP tool list, the tool calls, their failure reasons, and a real launch, without opening a network port. | no |
 | `make test-pgvector` | Needs Docker running. Starts a separate Postgres container, and runs the tests that need a real database. Then it loads the documents with the bge-small search model, and scores every question with the stand-in answer model. Writes its report under `/tmp/deploydesk-pgvector-reports/`; `PGVECTOR_REPORT_DIR=<folder>` picks another. `make stop-pgvector` removes its container afterwards. | no |
-| `make stop-pgvector` | Stops and removes the test database container that `make test-pgvector` started. | no |
+| `make index-parity` | Builds the `deploydesk` image and loads the local test database. Compares the ordered candidate lists from the image's Chroma index and PostgreSQL for the frozen 53 eval questions. See [the parity check steps](running.md#test-option-16--compare-search-in-docker-and-postgresql). | no |
+| `make stop-pgvector` | Stops and removes the test database container used by `make test-pgvector` and `make index-parity`. | no |
 | `make review-scan` | Prints sentences over 25 words, likely passives, unused code, similar code, and code lines that the tests didn't run. A person decides which suggestions need changes. | no |
 | `python3 -m dev.review_tools.figures --draft` | Prints a new draft of the figure list, `dev/review_tools/figures.tsv`, with reviewed sources carried over. `--check` checks the saved list instead. | no |
 | `make secrets-scan` | Uses gitleaks to check every commit that a branch or tag in your copy reaches. CI runs it on every push and pull request. | no |
