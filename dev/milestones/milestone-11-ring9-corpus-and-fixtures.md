@@ -694,7 +694,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       `0e27e95`
     - [x] committed — `0e27e95`
 
-- [ ] **T9 — The parity check**
+- [x] **T9 — The parity check**
   - Tool: Codex writes the command; Claude Code reviews · you run it.
   - Why: decision 13, and the evidence on approximate search. The prompt loop's Docker path
     searches the index built into the image, and the deployed service searches pgvector.
@@ -720,10 +720,23 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - If the indexes disagree, the output goes to you before anything changes. No search or index
       setting changes in this ring without a measurement (decision 9).
   - Done when (each asserted):
-    - [ ] the command fails on a planted difference: one chunk left out of the pgvector load
-    - [ ] you ran it: exit 0, with its output in `dev/reviews/<date>-index-parity.md`, beside the
-      first run's output and its cause
-    - [ ] committed
+    - [x] the command fails on a planted difference: one chunk left out of the pgvector load — in
+      `tests/offline/test_index_parity.py`,
+      `test_index_parity_reports_every_question_affected_by_a_missing_chunk`. The pgvector side
+      loses its 9th candidate, just outside the answer window, and the next one moves up. Exit 1,
+      with each question, the position and the missing chunk named.
+
+      On 2026-11-20, on `141b11a`, it passed, with all 33 tests in the file
+    - [x] you ran it: exit 0, with its output in `dev/reviews/<date>-index-parity.md`, beside the
+      first run's output and its cause — on 2026-11-20, `make index-parity` on `141b11a`, with a
+      clean tree, exited 0. It printed "Questions compared: 53." and "Questions whose candidates
+      differ: 0.", with both load records naming data version `5b017edb5c56`.
+      - The first run, on `0f07ae4`, exited 1, with 33 questions differing. The bge-small search
+        model's numbers differ between the Mac and Linux, while the two stores agreed on one
+        machine. You approved the change in `385c82d`.
+      - Both outputs, the cause and what it changes are in
+        `dev/reviews/2026-11-20-index-parity.md`, in `f77f491`
+    - [x] committed — `0f07ae4`, `385c82d`, `141b11a` and `f77f491`
 
 ### Documents and records
 
