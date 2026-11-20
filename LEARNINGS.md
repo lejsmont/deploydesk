@@ -3594,3 +3594,20 @@ The two load records must match before the lists are compared. The summary file'
 only that file. The data version also covers the policy documents and every file in
 `data/fixtures/`. So the check requires matching data versions, and it stops if either load record
 has an empty one.
+
+## 2026-11-20 — The bge-small search model's numbers differ between macOS and Linux
+
+The first index parity run searched the image's Chroma index in Linux. It searched a pgvector
+database that the Mac had loaded, from the Mac. The lists differed for 33 of the frozen 53 eval
+questions. On one machine, the two stores returned the same 32 candidates in the same order for
+all 53.
+
+For the same question, the bge-small search model's numbers differed by up to 9.66e-04 between
+the Mac and the container. The model and tokenizer files were the same. A test image with
+`uv.lock`'s library versions gave the same gap. So the check now loads and searches both stores
+in containers from one image.
+
+No wanted chunk's rank changed between the machines. Inside the answer window of 8, the order
+changed for 3 questions, and 1 question's 8th chunk changed. So a Mac run and a run in the image
+can give the answer model different chunks. The deployed service mixes the two: its database is
+loaded from the Mac, and the image searches it.

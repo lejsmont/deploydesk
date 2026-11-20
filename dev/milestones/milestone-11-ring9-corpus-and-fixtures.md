@@ -700,10 +700,16 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     searches the index built into the image, and the deployed service searches pgvector.
   - Locked:
     - `make index-parity` builds the Docker image. Then it runs the frozen 53 eval questions'
-      searches twice, with the bge-small search model and the summary lines:
-      - inside a container from the image, against its built-in index;
-      - against a local pgvector database loaded from the same tree, as `make test-pgvector`
-        loads it.
+      searches twice, with the bge-small search model and the summary lines. Both run in
+      containers from that image:
+      - against the image's built-in index;
+      - against a local pgvector database, which a container from the same image loads from the
+        same tree. The database starts as `make test-pgvector` starts it.
+    - Changed on 2026-11-20, with your approval. The first run loaded and searched pgvector on
+      the Mac, and differed for 33 questions. Searched on the same machine, the two stores agreed
+      for all 53. The bge-small search model's numbers differ between macOS and Linux, so that run
+      compared the machines, not the stores. `dev/reviews/2026-11-20-index-parity.md` records both
+      runs.
     - Each search uses the question's text, as the stand-in eval's ranks do.
     - It builds on `test_pgvector_store_matches_chroma_top_k_with_live_postgres` in
       `tests/test_retrieve.py`, which `make test-pgvector` runs. That test already loads both stores
@@ -715,7 +721,8 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       setting changes in this ring without a measurement (decision 9).
   - Done when (each asserted):
     - [ ] the command fails on a planted difference: one chunk left out of the pgvector load
-    - [ ] you ran it: exit 0, with its output in `dev/reviews/<date>-index-parity.md`
+    - [ ] you ran it: exit 0, with its output in `dev/reviews/<date>-index-parity.md`, beside the
+      first run's output and its cause
     - [ ] committed
 
 ### Documents and records
