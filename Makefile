@@ -7,6 +7,8 @@ SET ?= fresh_adjudication
 REPEAT ?= 3
 
 PGVECTOR_DATABASE_URL ?= postgresql://deploydesk:deploydesk@localhost:5432/deploydesk
+# why: Containers on the Compose network reach PostgreSQL through its service name.
+PGVECTOR_CONTAINER_DATABASE_URL ?= postgresql://deploydesk:deploydesk@db:5432/deploydesk
 PGVECTOR_COMPOSE_PROJECT ?= deploydesk-pgvector-test
 PGVECTOR_REPORT_DIR ?= /tmp/deploydesk-pgvector-reports
 # why: Each fixture deliberately violates a rule; name files so new diagrams stay checked.
@@ -124,13 +126,11 @@ lock:
 lock-check:
 	$(PYTHON) -m uv lock --check
 
-test-pgvector index-parity: export DATABASE_URL := $(PGVECTOR_DATABASE_URL)
+test-pgvector: export DATABASE_URL := $(PGVECTOR_DATABASE_URL)
+index-parity: export DATABASE_URL := $(PGVECTOR_CONTAINER_DATABASE_URL)
 test-pgvector index-parity stop-pgvector: export PGVECTOR_COMPOSE_PROJECT := $(PGVECTOR_COMPOSE_PROJECT)
 
 start_pgvector = docker compose --project-name "$$PGVECTOR_COMPOSE_PROJECT" up --detach --wait db
-# why: Ingest creates the search tables itself, so index-parity skips the governance step. Only
-# the integration tests in test-pgvector need its ticket request tables.
-load_pgvector = EMBEDDINGS=local VECTOR_STORE=pgvector $(PYTHON) -m src.ingest
 # why: The Python command's refusal code, so a failed setup step also shows as Error 2.
 index_parity_refused = 2
 
@@ -138,14 +138,14 @@ test-pgvector:
 	$(start_pgvector)
 	$(PYTHON) -m src.governance
 	$(PYTHON) -m pytest -q -m requires_database_url
-	$(load_pgvector)
+	EMBEDDINGS=local VECTOR_STORE=pgvector $(PYTHON) -m src.ingest
 	EMBEDDINGS=local VECTOR_STORE=pgvector $(PYTHON) -m src.eval --runner product_mock --report --report-dir $(PGVECTOR_REPORT_DIR)
 
+# why: Compose names its default network after the project that started the database.
 index-parity:
 	@docker build -t deploydesk . || { echo 'Index parity check stopped. Could not build the Docker image.' >&2; exit $(index_parity_refused); }
 	@$(start_pgvector) || { echo 'Index parity check stopped. Could not start PostgreSQL.' >&2; exit $(index_parity_refused); }
-	@$(load_pgvector) || { echo 'Index parity check stopped. Could not load the PostgreSQL index.' >&2; exit $(index_parity_refused); }
-	@EMBEDDINGS=local VECTOR_STORE=pgvector $(PYTHON) -m src.index_parity
+	@$(PYTHON) -m src.index_parity --pgvector-network="$${PGVECTOR_COMPOSE_PROJECT}_default"
 
 stop-pgvector:
 	docker compose --project-name "$$PGVECTOR_COMPOSE_PROJECT" down

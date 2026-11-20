@@ -1,4 +1,4 @@
-"""Compare candidate pools from the Docker image and a local PostgreSQL load."""
+"""Compare Chroma and pgvector candidate pools from containers of one image."""
 
 from __future__ import annotations
 
@@ -14,7 +14,12 @@ from itertools import zip_longest
 import psycopg
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from deploydesk.config import PROJECT_ROOT, VectorStoreName, configured_database_url, load_local_env
+from deploydesk.config import (
+    PROJECT_ROOT,
+    VectorStoreName,
+    configured_database_url,
+    configured_vector_store,
+)
 from deploydesk.ingest import DEFAULT_CHROMA_DIR, read_index_load_record
 from deploydesk.offline import FROZEN_QUESTIONS_PATH
 from deploydesk.offline.eval import EVAL_RETRIEVE_K, load_cases
@@ -44,11 +49,11 @@ class _ImageSearch(BaseModel, extra="forbid", strict=True):
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Compare prepared indexes, or return the image's search results as JSON.
+    """Load and compare the indexes in Docker, or write one store's search results as JSON.
 
     Args:
-        argv: Command arguments, or the shell arguments when omitted. The image worker
-            reads a JSON object mapping question ids to question text from standard input.
+        argv: Command arguments, or the shell arguments when omitted. The host passes the
+            Compose network. The image worker reads question ids and text from standard input.
 
     Returns:
         0 for matching pools or a successful image worker, 1 for differing pools, and
@@ -59,13 +64,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
 
     parser = argparse.ArgumentParser(description="Compare the Docker and PostgreSQL candidate pools.")
+    parser.add_argument("--pgvector-network", default="", help="Compose network for the PostgreSQL containers.")
     parser.add_argument("--image-search", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         if args.image_search:
             _write_image_search()
             return _MATCH
-        return _compare_indexes()
+        return _compare_indexes(args.pgvector_network)
     except psycopg.Error as exc:
         # why: A connection error can include the connection string and its password, so print
         # only the error's type.
@@ -74,10 +80,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _refuse(str(exc), exc)
 
 
-def _compare_indexes() -> int:
-    """Read and compare the prepared indexes, reporting the source of each load."""
+def _compare_indexes(network: str) -> int:
+    """Load PostgreSQL and compare both indexes using the same image."""
 
-    load_local_env()
     commit = _command_output(["git", "rev-parse", "HEAD"], "Could not read the commit.").strip()
     changes = _command_output(
         ["git", "status", "--porcelain", "--untracked-files=all"],
@@ -98,26 +103,43 @@ def _compare_indexes() -> int:
     if not questions or len(questions) != len(cases):
         raise ValueError("The frozen 53 eval questions must have unique ids and contain at least one question.")
 
-    image = _search_image(image_id, questions)
-    database_url = configured_database_url()
-    pgvector_record = PgvectorVectorStore(database_url).read_load_record()
-    _print_load_record("Chroma", image.load_record)
+    if not network.strip():
+        raise ValueError("--pgvector-network is required to reach the test database.")
+    # why: Docker copies DATABASE_URL from this process by name, so stop here if it isn't set.
+    configured_database_url()
+    local_model = ["-e", "EMBEDDINGS=local"]
+    # why: Pass the URL by variable name so it stays out of Docker's command arguments.
+    pgvector_options = ["--network", network, *local_model, "-e", "VECTOR_STORE=pgvector", "-e", "DATABASE_URL"]
+    # why: Ingest creates the search tables itself. Only make test-pgvector's integration tests
+    # need the governance step's ticket request tables.
+    load_output = _command_output(
+        ["docker", "run", "--rm", *pgvector_options, image_id, "python", "-m", "src.ingest"],
+        "Could not load the PostgreSQL index.",
+    )
+    print(load_output, end="")
+
+    chroma = _search_image(
+        image_id, questions, side="Chroma",
+        options=["--network", "none", *local_model, "-e", "VECTOR_STORE=chroma"],
+    )
+    pgvector = _search_image(image_id, questions, side="pgvector", options=pgvector_options)
+    chroma_record, pgvector_record = chroma.load_record, pgvector.load_record
+    _print_load_record("Chroma", chroma_record)
     _print_load_record("pgvector", pgvector_record)
-    if image.load_record is None or pgvector_record is None:
-        side = "Chroma" if image.load_record is None else "pgvector"
+    if chroma_record is None or pgvector_record is None:
+        side = "Chroma" if chroma_record is None else "pgvector"
         raise ValueError(f"{side} load record is missing.")
 
     # why: An empty data version identifies no files, even when both records agree.
-    for side, record in (("Chroma", image.load_record), ("pgvector", pgvector_record)):
+    for side, record in (("Chroma", chroma_record), ("pgvector", pgvector_record)):
         if not record.data_version:
             raise ValueError(f"{side} load record has no data version.")
 
     for field, label in _LOAD_FIELDS.items():
-        if getattr(image.load_record, field) != getattr(pgvector_record, field):
+        if getattr(chroma_record, field) != getattr(pgvector_record, field):
             raise ValueError(f"Load records differ in {label}.")
 
-    pgvector = _search_questions(questions, "pgvector", database_url=database_url)
-    return _print_comparison(image.candidates, pgvector)
+    return _print_comparison(chroma.candidates, pgvector.candidates)
 
 
 def _command_output(command: list[str], failure: str, *, stdin: str | None = None) -> str:
@@ -138,38 +160,44 @@ def _command_output(command: list[str], failure: str, *, stdin: str | None = Non
     return completed.stdout
 
 
-def _search_image(image_id: str, questions: dict[str, str]) -> _ImageSearch:
-    """Send the questions over stdin and check that the image answers each one."""
+def _search_image(
+    image_id: str, questions: dict[str, str], *, side: str, options: list[str],
+) -> _ImageSearch:
+    """Send questions on standard input and check that the container returns each question's pool."""
 
     # why: Run the inspected image by id so a later tag change cannot change what we search.
     output = _command_output(
         [
-            "docker", "run", "--rm", "-i", "--network", "none",
-            "-e", "EMBEDDINGS=local", "-e", "VECTOR_STORE=chroma",
+            "docker", "run", "--rm", "-i", *options,
             image_id, "python", "-m", "src.index_parity", "--image-search",
         ],
-        "Chroma container failed.",
+        f"{side} container failed.",
         stdin=json.dumps(questions),
     )
     try:
         result = _ImageSearch.model_validate_json(output)
     except ValidationError as exc:
-        raise ValueError("Chroma container output does not match the expected JSON.") from exc
+        raise ValueError(f"{side} container output does not match the expected JSON.") from exc
     if result.load_record is not None and result.candidates.keys() != questions.keys():
-        raise ValueError("Chroma container output does not contain the requested question ids.")
+        raise ValueError(f"{side} container output does not contain the requested question ids.")
     if any(len(ids) > candidate_count(EVAL_RETRIEVE_K) for ids in result.candidates.values()):
-        raise ValueError("Chroma container output contains too many candidates for a question.")
+        raise ValueError(f"{side} container output contains too many candidates for a question.")
     return result
 
 
 def _write_image_search() -> None:
-    """Search the built-in Chroma index and reserve stdout for the response."""
+    """Search the configured store in the container and reserve stdout for the response."""
 
     questions = TypeAdapter(dict[str, str]).validate_json(sys.stdin.read(), strict=True)
     # why: A library that prints during the search would otherwise break the JSON on stdout.
     with redirect_stdout(sys.stderr):
-        record = read_index_load_record(DEFAULT_CHROMA_DIR)
-        candidates = _search_questions(questions, "chroma") if record is not None else {}
+        store = configured_vector_store()
+        database_url = configured_database_url() if store == "pgvector" else None
+        record = (
+            PgvectorVectorStore(database_url).read_load_record()
+            if database_url is not None else read_index_load_record(DEFAULT_CHROMA_DIR)
+        )
+        candidates = _search_questions(questions, store, database_url=database_url) if record is not None else {}
     print(_ImageSearch(load_record=record, candidates=candidates).model_dump_json())
 
 

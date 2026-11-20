@@ -3071,7 +3071,8 @@ The prompt loop can search the Chroma index packaged in the Docker image. The de
 searches PostgreSQL. Check whether the two searches return the same candidates in the same order.
 
 **You need** a Git checkout, Python 3.12 or newer, `pip`, Make, Docker with Compose, and a free
-local port 5432. The build and first local load need internet access. You need no API key.
+local port 5432. The image build and the first pull of the test database image need internet
+access. You need no API key.
 
 1. Install DeployDesk from the checkout.
 
@@ -3098,15 +3099,19 @@ local port 5432. The build and first local load need internet access. You need n
 
 3. Compare the two indexes on the frozen 53 eval questions in `evals/datasets/golden_53.jsonl`.
    The command builds the `deploydesk` image from this checkout for your machine's platform.
-   It starts the test database and loads it from the same checkout. Both loads use the bge-small
-   search model and the policy chunks' summary lines. The check searches each index once per
-   question, using the question's text.
+   It starts the test database with Docker Compose. A container from the same image loads it.
+   The bge-small search model's numbers can vary by operating system, so both searches also run
+   in containers from that image. Both loads use the policy chunks' summary lines.
+   The check searches each index once per question, using the question's text.
    The check compares up to 32 candidates per search and calls no language model.
 
    ```bash
    # Build the image, load PostgreSQL and compare the ordered candidate pools
    make index-parity
    ```
+
+   The pgvector containers join the default network of `PGVECTOR_COMPOSE_PROJECT`. They reach the
+   Compose service `db` using the URL in `PGVECTOR_CONTAINER_DATABASE_URL`.
 
    The comparison prints the commit, whether the checkout has changes, and the image id.
    It shows both load records with the load name, summary file SHA-256, search model and data
@@ -3124,7 +3129,8 @@ local port 5432. The build and first local load need internet access. You need n
    Make itself exits with `2` on either failure. Use its `Error 1` or `Error 2` message to tell
    the two outcomes apart.
 
-4. Stop the test database when you finish, even if the check stopped early.
+4. Stop the test database when you finish, even if the check stopped early. If you set
+   `PGVECTOR_COMPOSE_PROJECT`, use the same value here.
 
    ```bash
    # Stop and remove the test database container

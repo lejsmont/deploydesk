@@ -233,7 +233,14 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
     assert "index-parity" in phony_line.split()
     assert "stop-pgvector" in phony_line.split()
     assert "PGVECTOR_REPORT_DIR ?= /tmp/deploydesk-pgvector-reports" in makefile
-    assert "test-pgvector index-parity: export DATABASE_URL := $(PGVECTOR_DATABASE_URL)" in makefile
+    assert "test-pgvector: export DATABASE_URL := $(PGVECTOR_DATABASE_URL)" in makefile
+    assert "index-parity: export DATABASE_URL := $(PGVECTOR_CONTAINER_DATABASE_URL)" in makefile
+    parity_recipe = makefile.split("\nindex-parity:\n", 1)[1].split("\n\n", 1)[0]
+    assert "$(start_pgvector)" in parity_recipe
+    assert (
+        '$(PYTHON) -m src.index_parity --pgvector-network="$${PGVECTOR_COMPOSE_PROJECT}_default"'
+        in parity_recipe
+    )
     assert 'docker compose --project-name "$$PGVECTOR_COMPOSE_PROJECT" up --detach --wait db' in makefile
     assert (
         'stop-pgvector:\n\tdocker compose --project-name "$$PGVECTOR_COMPOSE_PROJECT" down'

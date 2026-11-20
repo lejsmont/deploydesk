@@ -1396,8 +1396,9 @@ how to produce the inputs and review the comparison.
 ### Comparing the two search indexes
 
 The prompt loop's Docker path searches Chroma, and the deployed service searches PostgreSQL.
-The parity check searches the index built into the image and a local PostgreSQL index.
-It checks whether the searches return the same candidates in the same order.
+The parity check uses containers from one image to load PostgreSQL and search both indexes.
+It checks whether the image's Chroma index and the local PostgreSQL index return the same
+candidates in the same order.
 
 ```mermaid
 ---
@@ -1405,23 +1406,27 @@ title: Compare candidates from Docker and PostgreSQL
 ---
 %%{init: {"sequence": {"width": 225, "noteMargin": 20}}}%%
 sequenceDiagram
-  participant Image as Chroma in Docker
+  participant Chroma as Chroma container
   participant Check as offline/index_parity.py
+  participant Pgvector as pgvector containers
   participant DB as Local PostgreSQL
-  Note over Image,DB: make index-parity builds the image and loads PostgreSQL
-  Check->>Image: Send questions on standard input
-  Image-->>Check: Return the load record and ordered chunk ids
-  Check->>DB: Read the load record
-  Note over Check: Require matching load details
-  Check->>DB: Search the same question text
-  DB-->>Check: Return candidates for ranking on the host
-  Note over Check: Print counts and each difference
+  Note over Chroma,DB: make index-parity builds one image and starts the database
+  Check->>Pgvector: Start the load container
+  Pgvector->>DB: Write chunks and the load record
+  Pgvector-->>Check: Report that the load finished
+  Check->>Chroma: Send questions on standard input
+  Chroma-->>Check: Return the load record and ordered chunk ids
+  Check->>Pgvector: Send the same questions to the search container
+  Pgvector->>DB: Read the load record and find candidates
+  Pgvector-->>Check: Return the load record and ordered chunk ids
+  Note over Check: Compare load records and ordered chunk ids
 ```
 
 Both searches use the full candidate pool that the eval uses for wanted chunk ranks. The check
 requires the same load name, summary file SHA-256, search model and data version before it
 compares the pools. An empty data version stops the check.
-The container searches with its network turned off. Neither side calls a language model.
+The Chroma container searches with its network turned off. The pgvector containers connect to the
+database over the Compose network. Neither side calls a language model.
 [The parity check steps](running.md#test-option-16--compare-search-in-docker-and-postgresql) show
 how to run it and read the exit code.
 
@@ -1979,7 +1984,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. |
 | [`eval_rank_report.py`](../src/deploydesk/offline/eval_rank_report.py) | Computes wanted chunk rank movement for the eval report and the rank check. |
 | [`corpus_rank_check.py`](../src/deploydesk/offline/corpus_rank_check.py) | Compares ranks from two saved runs. Its reports record each input by its path within the checkout or by its file name. |
-| [`index_parity.py`](../src/deploydesk/offline/index_parity.py) | Sends question text to the image, searches PostgreSQL on the host, and reports where their ranked candidate lists differ. |
+| [`index_parity.py`](../src/deploydesk/offline/index_parity.py) | Loads PostgreSQL and searches both indexes in containers from one image. Reports where their ranked candidate lists differ. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
 | [`judge.py`](../src/deploydesk/offline/judge.py) | Grades saved answers with the judge model, from the saved chunks and look-up records. It never runs DeployDesk again, and never runs a look-up. The prompt loop's `judge.py` calls it. |
