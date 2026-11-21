@@ -3698,3 +3698,17 @@ and one to `write-adr.md`.
 
 Lesson: this ring's reviews found wrong statements, but none asked what to cut, or what else
 stated a rule that had changed. The gate and the new rule cover those gaps.
+
+## 2026-11-21 — CI installs newer libraries than the lock file
+
+CI installs with `pip install -e ".[dev]"`, so it gets the newest versions that `pyproject.toml`
+allows. A local `make check` uses the versions in `uv.lock`. On the close commit, CI got pydantic
+2.14.4, where the lock has 2.13.5. With 2.14.4, mypy can't work out the type that
+`TypeAdapter(dict[str, str]).validate_json` returns, so `make typecheck` failed in CI only.
+
+An environment built the way CI builds it showed the same error, and nothing else failed there. The
+fix names the variable's type. CI hadn't run since the last ring's close, because nothing was pushed
+during this ring. So a line from T9 met the newer library only at the close.
+
+Lesson: a green local `make check` covers the locked versions, not the ones CI installs. Pushing
+during a ring lets CI find such a break when the line is written.

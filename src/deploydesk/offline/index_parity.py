@@ -188,7 +188,7 @@ def _search_image(
 def _write_image_search() -> None:
     """Search the configured store in the container and reserve stdout for the response."""
 
-    questions = TypeAdapter(dict[str, str]).validate_json(sys.stdin.read(), strict=True)
+    questions: dict[str, str] = TypeAdapter(dict[str, str]).validate_json(sys.stdin.read(), strict=True)
     # why: A library that prints during the search would otherwise break the JSON on stdout.
     with redirect_stdout(sys.stderr):
         store = configured_vector_store()
