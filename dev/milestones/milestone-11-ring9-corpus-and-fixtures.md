@@ -740,7 +740,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
 
 ### Documents and records
 
-- [ ] **T10 — Pages that show the reference run say which corpus and prompt files it measured**
+- [x] **T10 — Pages that show the reference run say which corpus and prompt files it measured**
   - Tool: Claude Code writes; Codex reviews the wording.
   - Why: the reference run measured 12 documents and the prompt files before `change-0003`, and
     no new reference run is planned.
@@ -753,10 +753,41 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - ARCHITECTURE and `docs/running.md` change only where a count or a path changed, or where a
       sentence must say what the reference run measured.
   - Done when (each asserted):
-    - [ ] each page from T0's list updated, listed with its file and line
-    - [ ] the three commands run from a clean clone, with the date
-    - [ ] `make check` green
-    - [ ] committed
+    - [x] each page from T0's list updated, listed with its file and line — lines at `5f8db25`.
+      Each passage says the run had 12 policy documents, and the prompt files from before the
+      first prompt improvement edit that was approved and kept:
+      - `README.md`: 275–284, the reference run, which no longer says that later results compare
+        with it; 299–302, above the headline table; 252, the diagram's label; 170, the trace
+      - `docs/discovery-brief.md`: 118–119, 194 and 203–204
+      - `docs/running.md`: 2375–2378 and 2667–2670; 2725–2727, where added policies can stop
+        `make demo-rankings`
+      - `docs/reference.md`: 719, `make demo-rankings`
+      - `dev/demo-design/questions.md`: 25–27; 114–117, the added policies, with the rank check's
+        report
+      - `dev/demo-design/inventory.md`: 161–162
+      - `dev/demo-design/prototypes/results.md`: 15–19
+      - `dev/demo-design/sample-deep-dive.md`: 95–97
+      - `dev/demo-design/deep-dive/search/index.html`: 630, the false "only 32 chunks today"
+        sentence removed
+      - `dev/demo-design/directions/`: `1-drawn-and-warm.html` 335,
+        `2-technical-and-precise.html` 332 and `3-editorial-and-calm.html` 322
+      - Where the summary is linked: directly in the README, the brief, `results.md` and the three
+        drafts; in `questions.md` at line 21 and the demo inventory at line 160, as before. The
+        two guides link the README's headline instead, because their test refuses dated report
+        links. The sample deep dive has no link, because its test refuses file names.
+      - Unchanged, because each shows no reference-run figure or stays true:
+        `dev/demo-design/step-events.md` 71; `sample-deep-dive.md` 42–52, the 32 candidates; the
+        brief's 219, where $0.0086 comes from the September answer review comparison; and
+        `docs/ARCHITECTURE.md`
+    - [x] the three commands run from a clean clone, with the date — on 2026-11-20, from a clean
+      clone of `6c1f2c1`. The install, `python3 -m src.ingest` ("Ingested 79 chunks into chroma.")
+      and `python3 -m src.cli` each exited 0. The answer, its 2 citations and confidence 0.60
+      were unchanged. 2 of the 8 chunks found were new, so the README's trace at line 170 now
+      shows the printed one. A diff of the README's output against the printed output found no
+      difference.
+    - [x] `make check` green — on 2026-11-21, on the tree committed as `5f8db25`: exit 0,
+      coverage 99.27%, 40/40 diagrams
+    - [x] committed — `5f8db25`
 
 - [ ] **T11 — ADR-0053: the corpus grows without a new reference run**
   - Tool: Claude Code writes; Codex reviews the wording.
