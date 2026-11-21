@@ -20,7 +20,7 @@
   their tool-specific role. Never duplicate AGENTS.md content into them.
 - `LEARNINGS.md` — decision log; append new entries at the bottom, never edit or delete old ones.
   Read before planning, update after non-trivial changes. Engineering decisions only.
-- `dev/skills/*.md` — tool-agnostic procedures (review-pr, write-tests, security-audit, eval-runner); load on demand.
+- `dev/skills/*.md` — procedures that any tool can follow; § Skills lists them.
 - `dev/milestones/` — current milestone task guide(s).
 - `docs/adr/` — architecture decision records + ADR template.
 
@@ -38,7 +38,6 @@ they live here, never in tool-specific agent files.
   Run it before each milestone's close tag and before anyone makes a repository public;
   record decisions in `dev/reviews/<date>-code.md` following
   `dev/skills/pre-publication-review.md`.
-The gate must be defined in the Makefile and pass on every change (see Definition of done).
 
 ## Project
 DeployDesk: an enterprise support-ops agent built as one concrete vertical — a
@@ -49,22 +48,19 @@ self-improvement loop that also stops at a human. A reusable engine sits underne
 but is infrastructure, not the headline — lead with the customer problem, baseline
 metrics, and failure modes. Portfolio-grade.
 
-## Architecture (target end-state — built incrementally in rings)
-Target: FastAPI service → LangGraph agent (Planner → Executor → Validator) → tools
-(doc-search via RAG, ticket-create, escalation) → Langfuse traces. See
-/docs/ARCHITECTURE.md.
-This is the destination, not the starting point. Adopt each piece of infrastructure
-only in the ring that introduces it; follow the current `dev/milestones/` file for
-what is in scope now, and do NOT pull forward later-ring technology (orchestration
-framework, served/managed vector store, deployment) before its ring — early rings
-use the simplest implementation of the *specified behavior*, not a simpler behavior. Read /LEARNINGS.md before planning any change.
+## Architecture (built in rings)
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows what exists now. Adopt each piece of
+infrastructure only in the ring that introduces it; follow the current `dev/milestones/` file for
+what is in scope now, and do NOT pull forward later-ring technology (orchestration framework,
+served/managed vector store, deployment) before its ring — early rings use the simplest
+implementation of the *specified behavior*, not a simpler behavior.
 
 ## Decision records (ADRs)
 When a task makes an architectural choice a public reader would question — a stack pick,
 a pattern, a deliberate non-obvious tradeoff — add a short ADR in `docs/adr/`
 (NNNN-title.md). Bar: would a skeptical senior engineer raise an eyebrow? If there was no
 real alternative, skip it. Nobody rewrites a committed ADR — when a decision changes, add a
-new ADR that supersedes the old one (don't edit the original). Follow
+new ADR that supersedes the old one. Follow
 `dev/skills/write-adr.md` for the sections, the worked example, and how to write them. Keep
 the *why* here, not in ARCHITECTURE.md (owns structure) or LEARNINGS.md (private working
 log); link to the ADR from both.
@@ -97,10 +93,6 @@ log); link to the ADR from both.
    of a real miss it would have caught; a false-positive gets a rule REMOVED or softened, not
    added; prune dead checks so net instruction length stays roughly flat. Human approves every
    instruction change; a rule set that only grows degrades the agents as surely as missing rules do.
-
-## Tools we work in
-Use VS Code as the stable development environment. Use AI tools through VS Code
-extensions or the integrated terminal. Do not switch IDEs casually.
 
 ## Engineering standards (enforce these on every change)
 - Pragmatic Programmer: DRY, orthogonality/decoupling, tracer-bullet increments,
@@ -153,10 +145,9 @@ wording rule in another file conflicts with the skill, the skill wins, except ov
   code's own name. A document puts the code name in backticks and explains it the first time.
   Use "answer" only for a reply to a question.
 - `tests/test_plain_language.py` enforces this and reads the italic list above, so that list is
-  the only place the words are defined. Wording written before this rule is sealed rather than
-  exempt, because it lives in records nobody may rewrite: ADRs 0001-0012, `LEARNINGS.md` from
-  the "Persisted trace schemas" entry downwards, and the finished Ring 1-3 task guides. Each
-  seal is a named constant in that test. Everything written after them is checked.
+  the only place the words are defined. The test seals records from before this rule that nobody
+  may rewrite, rather than exempting them. Each seal is a named constant in it. Everything
+  written after them is checked.
 
 | Term | What it means | Don't write | Code name |
 | --- | --- | --- | --- |
@@ -202,10 +193,9 @@ requirement, and updates each in the same change.
 Before handing off a milestone edit, compare its boxes with Git history and gate results.
 For each committed or gate box you tick, put its evidence beside it: the commit hash for `committed`, the command
 and result for a local gate, or the passing CI run for CI green.
-Once docs/ARCHITECTURE.md exists, update it in the *same change* when a task
-adds/removes/renames a module, changes a cross-module interaction, or changes a public
-function's signature/contract — update the module map, the affected flow, and the worked
-example if it moved. (Its one-time creation is a milestone task, not this rule.) A task
+Update docs/ARCHITECTURE.md in the *same change* when a task adds, removes or renames a module.
+Do the same when it changes a cross-module interaction, or a public function's signature or
+contract. Update the module map, the affected flow, and the worked example if it moved. A task
 that touches none of these leaves the doc untouched; never record a no-op update.
 While the coding-agent loop is parked, ARCHITECTURE leaves out `improvement_loop/`. It also
 leaves out the offline tools that neither an evaluation run nor a pass of the prompt loop uses:
@@ -218,15 +208,9 @@ it untouched.
 
 ## Security & governance (always)
 No secrets or proprietary data in code or logs. Validate/allowlist tool calls.
-Test for prompt injection. Require human escalation paths. Map risks to OWASP
-LLM Top-10 in /docs/threat-model.md.
-
-## Model routing
-Routine work (tests, boilerplate, docs) → cheap router model. Hard multi-file
-refactors / agent logic → implementer frontier model. Non-trivial changes must
-be reviewed by a different frontier model before human approval. Note residency:
-never send sensitive data to third-party APIs; prefer managed/self-hosted when
-residency matters.
+Test for prompt injection. Require a handoff path to a person. Map risks to OWASP
+LLM Top-10 in /docs/threat-model.md. Never send sensitive data to third-party APIs;
+prefer managed or self-hosted services when residency matters.
 
 ## Guardrails
 Never auto-commit or auto-merge. Human approval gate on all PRs and on any
@@ -242,14 +226,13 @@ Output findings as **blocker / should-fix / nit**.
 - **Correctness & scope** — solves the milestone task, and *only* that task; no scope creep. Edge/failure paths handled (empty input, timeouts, tool/LLM errors).
 - **Tests** — new/changed logic has tests that assert real behavior, not just "it runs"; any fixed bug has a regression test.
 - **Simplicity (Pragmatic / Clean Code)** — smallest change that works; no premature abstraction or dead code; names say what things are; functions do one thing; DRY.
-- **Comments & docstrings** — public functions / classes / modules carry docstrings (purpose + contract); non-obvious logic carries a `# why:` comment. Flag missing rationale on any non-trivial code as should-fix. Reject redundant or stale comments, and any wording that § Plain language or `dev/skills/write-for-readers.md` rules out.
+- **Comments & docstrings** — as Engineering standards requires; missing rationale on non-trivial code → should-fix. Reject any wording that § Plain language or `dev/skills/write-for-readers.md` rules out.
 - **Security & data** — no secrets, keys, PII, or employer data in code/logs/fixtures; LLM and tool inputs validated; tool calls allowlisted; prompt injection considered.
-- **Operations** — errors handled and logged (structured); config via env vars; reproducible run; `make check` green. Deploy/publish or billable-resource commands are *prepared and locally verified, not executed* by the implementer — flag any diff that runs one as a blocker.
+- **Operations** — errors handled and logged (structured); config via env vars; reproducible run; `make check` green. A diff that runs a deploy, publish or billable command breaks § Guardrails → blocker.
 - **Standards & conventions** — matches the AGENTS.md stack/conventions; advances the relevant convention item (eval, metric, or doc) where applicable.
-- **Architecture doc** — if the diff changes what a module owns, cross-module calls, or a
-  public signature, `docs/ARCHITECTURE.md` is updated to match in the same change (mermaid +
-  affected flow). Structure changed but doc unchanged → should-fix. Prose that restates a
-  function's docstring contract → nit (DRY: link, don't duplicate).
+- **Architecture doc** — the Definition of done's ARCHITECTURE rule: structure changed but doc
+  unchanged → should-fix. Prose that restates a function's docstring contract → nit (link, don't
+  duplicate).
 - **Architecture Decision Records** — task makes a questionable architectural choice but no ADR
   added → should-fix. From ADR-0049 on, and for earlier ADRs with a "Before and after" section:
   a worked example that isn't the flow the decision exists for → should-fix;
