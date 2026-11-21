@@ -64,6 +64,7 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
 
     phony_line = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
     for target in (
+        "install",
         "test",
         "migrate-governance",
         "eval-live",
@@ -103,6 +104,19 @@ def test_makefile_exposes_definition_of_done_targets() -> None:
     check_dependencies = check_line.split(":", maxsplit=1)[1].split()
     assert check_dependencies == ["lock-check", "lint", "typecheck", "test", "diagrams"]
     assert "eval-live" not in check_dependencies
+
+
+def test_make_install_syncs_development_tools_from_current_lock() -> None:
+    """Require an exact sync from a current lock into the selected environment."""
+
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    recipe = makefile.split("\ninstall:\n", maxsplit=1)[1].split("\n\n", maxsplit=1)[0]
+
+    assert (
+        '\tUV_PROJECT_ENVIRONMENT="$$venv" "$(PYTHON)" -m uv sync --locked --extra dev '
+        in recipe
+    ), "make install must sync the development tools from a current uv.lock"
+    assert "--inexact" not in recipe.split(), "make install must use uv's exact sync"
 
 
 def test_check_runs_application_tests_once_with_a_coverage_floor() -> None:
@@ -159,7 +173,6 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     assert "push:" in workflow
     assert "pull_request:" in workflow
     assert 'python-version: "3.12"' in workflow
-    assert 'python -m pip install -e ".[dev]"' in workflow
     assert 'node-version: "22"' in workflow
     assert "cache: npm" in workflow
     assert "cache-dependency-path: dev/skills/mermaid-c4/package-lock.json" in workflow
@@ -169,10 +182,10 @@ def test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request() -> None:
     assert workflow.index("npm ci") < workflow.index("run: make check")
     check_job, secrets_job = workflow.split("\n  secrets:\n", maxsplit=1)
     assert [line.strip() for line in check_job.splitlines() if line.strip().startswith("run:")] == [
-        'run: python -m pip install -e ".[dev]"',
+        "run: python -m venv .venv && make install",
         "run: |",
         "run: make check",
-    ]
+    ], "CI must use make install before running the quality gate"
     install_commands = workflow.split("        run: |\n", 1)[1].split("\n      - ", 1)[0]
     assert [line.strip() for line in install_commands.splitlines()] == [
         "npm ci --prefix dev/skills/mermaid-c4",
@@ -265,7 +278,8 @@ def test_running_documents_quality_gate_commands() -> None:
     running = RUNNING.read_text(encoding="utf-8")
 
     assert "## Test option 1 — The standard check" in running
-    assert 'python3 -m pip install -e ".[dev]"' in running
+    assert "\nmake install\n" in running
+    assert 'pip install -e ".[dev]"' not in running, "The running guide must use the locked install"
     assert "make check" in running
     assert "make lint" in running
     assert "make typecheck" in running

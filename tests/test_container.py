@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import ast
 import importlib
-from pathlib import Path
+import shlex
+from pathlib import Path, PurePosixPath
 
 from conftest import LOCAL_RUNTIME_ENVIRONMENT_VARIABLES
 
@@ -68,6 +69,33 @@ def test_dockerfile_uses_slim_python_and_env_port() -> None:
     assert "PYTHONPATH" not in dockerfile
     assert "uvicorn deploydesk.app:app --host 0.0.0.0 --port ${PORT:-8080}" in dockerfile
     assert ".env" not in dockerfile
+
+
+def test_dockerfile_syncs_runtime_packages_from_current_lock() -> None:
+    """Require the image to install runtime packages from a current lock into a root-owned path."""
+
+    dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    sync_line = next(
+        (line for line in dockerfile.splitlines()
+         if line.lstrip().startswith("&& ") and " -m uv sync " in line),
+        "",
+    )
+
+    assert sync_line, "The image must sync runtime packages with uv"
+    command = shlex.split(sync_line.removesuffix("\\"))
+    sync_args = command[command.index("sync") + 1:]
+    assert {"--locked", "--no-editable"} <= set(sync_args)
+    assert dockerfile.index("COPY pyproject.toml uv.lock ./") < dockerfile.index(sync_line)
+    assert not {"--extra", "--all-extras"}.intersection(arg.partition("=")[0] for arg in sync_args), (
+        "The image must omit optional extras, including the development tools"
+    )
+    environment = PurePosixPath(command[1].removeprefix("UV_PROJECT_ENVIRONMENT="))
+    assert environment.is_absolute() and not environment.is_relative_to("/app"), (
+        "The server user owns /app, so install packages outside it"
+    )
+    assert f'ENV PATH="{environment}/bin:$PATH"' in dockerfile, (
+        "The image must run Python from the environment that uv synced"
+    )
 
 
 def test_dockerfile_runs_runtime_as_non_root_app_user() -> None:

@@ -326,7 +326,7 @@ would download the model during a paid run, so download it first, with steps 1 t
 container image downloads its own copy when you build it.
 
 **Nothing extra to install.** `fastembed`, the library that runs the bge-small search model, is a
-normal dependency. So `python3 -m pip install -e ".[dev]"` installs it.
+normal dependency. So `make install` installs it.
 
 **Step 1.** Set `EMBEDDINGS=local` in your `.env` file, or put it in front of each command, as
 below. The scoring command `python3 -m src.eval` doesn't read `.env` when it uses the stand-in
@@ -706,12 +706,13 @@ The rows follow the order of [the prompt loop guide](prompt-loop.md), which expl
 
 | Command | What it does | Costs money? |
 | --- | --- | --- |
+| `make install` | Installs DeployDesk and its development tools, at the versions in `uv.lock`, into the virtual environment of the `Makefile`'s Python. Stops when `uv.lock` doesn't match `pyproject.toml`, or when that Python isn't in a virtual environment. CI and the Docker image install from the same file. | no |
 | `make check` | The standard check: the lock-file check, lint, type checks, the tests and the diagrams, in that order. The tests cover DeployDesk and the prompt loop, including the figure list and the links. They must run enough of that code to pass the `Makefile`'s coverage floor. Runs no code from the parked self-improvement loop. CI runs it on every push and pull request. | no |
 | `make test` | Runs the tests of DeployDesk and the prompt loop, without the coverage floor. | no |
 | `make lint` | Checks the code style, with ruff. | no |
 | `make typecheck` | Checks the types in `src/`, `prompt_loop/` and the review tools, with mypy. | no |
 | `make lock-check` | Fails when `uv.lock` no longer matches `pyproject.toml`. | no |
-| `make lock` | Refreshes `uv.lock`, the Python dependency lock file, after a dependency change. | no |
+| `make lock` | Refreshes `uv.lock`, the Python dependency lock file, after a dependency change. Then `make install` installs the versions it names. | no |
 | `make diagrams` | Checks the Mermaid diagrams in `README.md`, the Markdown files under `docs/`, and tracked `.mmd` files. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`. | no |
 | `make demo-layout-check` | Opens each wireframe of the demo site, in `dev/demo-design/wireframes/`, at 320, 768 and 1440 pixels wide. Fails when a page scrolls sideways at any of them. It needs the diagram checker's libraries, from `npm ci --prefix dev/skills/mermaid-c4`. `make check` doesn't run it. | no |
 | `make demo-question-paths RESULTS=<file>` | Reads the scored eval rows of one `make eval-live` run, and lists the paths each question took. A path is, for example, a cited answer, a handoff or a ticket request. Writes the list to `dev/demo-design/question-paths.json`, with the file's name and SHA-256. Calls no model. | no |

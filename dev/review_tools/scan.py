@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,9 +56,14 @@ def main() -> int:
 
     missing = [name for name in REQUIRED_TOOLS if importlib.util.find_spec(name) is None]
     if missing:
+        local_python = ROOT / ".venv/bin/python"
+        # why: Match Make's default without following interpreter symlinks out of the virtual environment.
+        default_python = str(local_python) if local_python.exists() else shutil.which("python3")
+        install_command = "make install"
+        if sys.executable != default_python:
+            install_command = f"PYTHON={shlex.quote(sys.executable)} {install_command}"
         print(f"Missing review tools: {', '.join(missing)}", file=sys.stderr)
-        print(f'Install them with: {sys.executable} -m pip install -e ".[dev]"',
-              file=sys.stderr)
+        print(f"Install them with: {install_command}", file=sys.stderr)
         return 2
 
     try:

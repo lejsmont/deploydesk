@@ -353,8 +353,9 @@ Option 5 starts a local MCP server that calls policy search and the account tool
 
 - **Path:** an HTTP client → the published local Docker port, normally 8080 → the same FastAPI
   app.
-- **What the image holds:** Python, the installed dependencies, the package, the made-up
-  documents and records, and an index created during the build. The server doesn't run as root.
+- **What the image holds:** Python, the dependencies at the versions in `uv.lock`, the package,
+  the made-up documents and records, and an index created during the build. The server doesn't
+  run as root, and can't change the installed packages.
 - **What it leaves out:** your `.env`, and your local `.chroma` or `.fastembed` folder. Settings
   and secrets arrive when the container starts.
 - **Default index:** the build downloads the bge-small search model into the image. Then it
@@ -1854,8 +1855,8 @@ sequenceDiagram
   saves any ticket request. Handling a request never creates them.
 - **Loading the index:** loading replaces the policy contents. It is not a harmless readiness
   check.
-- **Image build:** installs the package, and downloads the bge-small search model to
-  `/app/.fastembed`. Then it creates the image's Chroma index with that model and the checked
+- **Image build:** installs the package and its dependencies from `uv.lock`, without the
+  development tools. Then it downloads the bge-small search model to `/app/.fastembed`. Then it creates the image's Chroma index with that model and the checked
   summary lines. A later process starts the API; building the image starts no server.
 - **Cloud preparation:** a person loads Cloud SQL through the local proxy. Deploying the code
   doesn't load the policy documents into the selected PostgreSQL database.
@@ -1875,7 +1876,8 @@ sequenceDiagram
   participant Config as config.py
   Note over Developer: governance.py creates the ticket request tables before use
   Developer->>Build: build from the Dockerfile
-  Build->>Image: copy src and the made-up data, install the package
+  Build->>Image: copy pyproject.toml, uv.lock, src and the made-up data
+  Build->>Image: install the package and its libraries from uv.lock into /opt/venv
   Build->>Image: download the bge-small search model into its cache
   Build->>Image: create the local Chroma index with that model and the summary lines
   Build-->>Developer: finished image
@@ -2051,6 +2053,7 @@ design.
 - **Serving and data:** [FastAPI](adr/0006-http-surface-fastapi.md),
   [pgvector](adr/0005-served-pgvector-store.md), and
   [Cloud SQL access](adr/0007-cloud-run-cloud-sql-socket-private-access.md).
+- **Installs:** [installing from the lock file in CI, the Docker image and `make install`](adr/0054-install-from-the-lock-file.md).
 - **Answering:** [LangGraph](adr/0009-langgraph-orchestrator.md),
   [answer checks](adr/0011-runtime-validator.md),
   [injection checks](adr/0013-deterministic-injection-escalation.md), and

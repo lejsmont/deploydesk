@@ -23,7 +23,7 @@ DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-native-c4.mmd
 DIAGRAM_EXEMPTIONS += dev/skills/mermaid-c4/tests/fixtures/bad-syntax.mmd
 DIAGRAM_SOURCES := $(filter-out $(DIAGRAM_EXEMPTIONS),$(shell git ls-files 'docs/*.md' 'README.md' '*.mmd'))
 
-.PHONY: test test-mcp test-pgvector index-parity stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-group loop-propose loop-review loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed loop-retest loop-result loop-next
+.PHONY: install test test-mcp test-pgvector index-parity stop-pgvector migrate-governance mcp lock lock-check eval-live category-import category-rates lint typecheck diagrams check improvement-test improvement-check record-prompts review-scan secrets-scan history-scan loop-check loop-answer loop-split loop-judge loop-group loop-propose loop-review loop-read-logs loop-send loop-history loop-record-edit loop-revert loop-deployed loop-retest loop-result loop-next
 
 # why: Only CONFIRM=1 permits a paid proposer call. Export it for the command and its tests.
 loop-propose: export CONFIRM := $(CONFIRM)
@@ -119,6 +119,14 @@ migrate-governance:
 
 mcp:
 	@$(PYTHON) -m src.mcp_server
+
+# why: uv defaults to .venv, even if Make uses Python from another virtual environment.
+install:
+	@set -eu; \
+	venv=$$("$(PYTHON)" -c 'import sys; sys.prefix != sys.base_prefix or sys.exit("Create .venv or set PYTHON to a virtual environment interpreter before running make install."); print(sys.prefix)'); \
+	uv_version=$$("$(PYTHON)" -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "uv"))'); \
+	"$(PYTHON)" -m pip --require-virtualenv install --no-deps "uv==$$uv_version"; \
+	UV_PROJECT_ENVIRONMENT="$$venv" "$(PYTHON)" -m uv sync --locked --extra dev --no-active --no-python-downloads --python "$(PYTHON)"
 
 lock:
 	$(PYTHON) -m uv lock

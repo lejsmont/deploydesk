@@ -3712,3 +3712,27 @@ during this ring. So a line from T9 met the newer library only at the close.
 
 Lesson: a green local `make check` covers the locked versions, not the ones CI installs. Pushing
 during a ring lets CI find such a break when the line is written.
+
+## 2026-11-21 — Nothing installed from the lock file, and now CI, the image and make install do
+
+This corrects the entry above, "CI installs newer libraries than the lock file". It says a local
+`make check` uses the versions in `uv.lock`. That was wrong: no install read the lock. The local
+`.venv` came from an earlier `pip install -e ".[dev]"`, as CI's did. A dry run of a locked install
+would replace its platformdirs 4.11.13 with the locked 4.12.1.
+
+T13 makes CI, the Docker image and a new `make install` install from `uv.lock`. Each uses uv's
+`--locked`, so it stops when the lock doesn't match `pyproject.toml`.
+[ADR-0054](docs/adr/0054-install-from-the-lock-file.md) records why.
+
+What the review of the first version found:
+
+- The image put its packages in `/app/.venv`, and `chown -R app:app /app` then gave them to the
+  server's user. They now live in `/opt/venv`, which root owns.
+- `--no-dev` excludes only a `dev` dependency group, and this project has none. The development
+  tools are the `dev` extra. The test now fails on `--extra` or `--all-extras` in the image.
+- `--inexact` kept packages that the lock no longer lists, so a local check could pass on an
+  import that CI's new environment lacks. An exact sync keeps pip, so the fix dropped it.
+
+Lesson: write what an install reads only after reading the command. "A local `make check` uses the
+lock" came from the lock check passing. That check says nothing about what an install puts in the
+environment.

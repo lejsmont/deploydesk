@@ -73,7 +73,8 @@ This runs the offline fallback instead of DeployDesk. The fallback copies the mo
 sentences from the documents, and calls no language model. So it is free, and it works offline.
 It is simple on purpose: test option 3 scores DeployDesk against it.
 
-**You need:** Python 3.12 or newer, and `pip`. You don't need an API key, Docker or a database.
+**You need:** Python 3.12 or newer, `pip`, and Make. You don't need an API key, Docker or a
+database.
 
 **Step 1.** Install the project. This also installs the search library, and the library that
 turns text into numbers for the search:
@@ -82,7 +83,7 @@ turns text into numbers for the search:
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Load the policy documents into a search index on your machine:
@@ -112,7 +113,7 @@ This is DeployDesk itself. It looks up account records when the question names a
 invoice id, and searches the documents. Then a language model, the answer model, drafts the
 answer. Code checks the answer's format and citations before DeployDesk shows it to you.
 
-**You need:** Python 3.12 or newer, `pip`, and an API key from a supported model provider. You
+**You need:** Python 3.12 or newer, `pip`, Make, and an API key from a supported model provider. You
 don't need Docker or a database.
 
 **Each question costs money.** An ordinary question makes from 1 to 6 calls to the answer model.
@@ -123,7 +124,7 @@ don't need Docker or a database.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Create your settings file:
@@ -202,7 +203,7 @@ This sub-option keeps the search index in a `.chroma` folder in the project. It 
 questions. It can't handle a question that asks DeployDesk to *change* something, because that
 needs the database from option 2b.
 
-**You need:** Python 3.12 or newer, `pip`, and an API key from a supported model provider. You
+**You need:** Python 3.12 or newer, `pip`, Make, and an API key from a supported model provider. You
 don't need Docker or a database.
 
 **Each question you send to `/query` costs money.** An ordinary question makes from 1 to 6 calls
@@ -215,7 +216,7 @@ model.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Create your settings file:
@@ -308,8 +309,8 @@ approval. A ticket request is a request to create a ticket. DeployDesk saves it,
 specialist, the person who decides, approves or rejects it. Here, Docker runs PostgreSQL, a
 database server. It holds the search index, the ticket requests and their history.
 
-**You need:** Python 3.12 or newer, `pip`, an API key from a supported model provider, and Docker
-Desktop. You don't need to install PostgreSQL: Docker runs it.
+**You need:** Python 3.12 or newer, `pip`, Make, an API key from a supported model provider, and
+Docker Desktop. You don't need to install PostgreSQL: Docker runs it.
 
 **Each question you send to `/query` costs money.** An ordinary question makes from 1 to 6 calls
 to the answer model, the language model that drafts each answer. The health check calls no
@@ -330,7 +331,7 @@ If it prints an error, start Docker Desktop, and run it again.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 3.** Create your settings file:
@@ -608,7 +609,7 @@ Do steps 1 and 2 above first: the settings file, with `EMBEDDINGS=local`, and th
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Postgres step 2.** If you have no database yet, start this repository's local one. Its address
@@ -711,7 +712,7 @@ language model that drafts each answer. Step 1 is free.
   - start and stop the Cloud SQL instance, and connect to it through `cloud-sql-proxy`;
   - call the service, and read its logs;
   - read the secrets in Secret Manager.
-- The `cloud-sql-proxy` tool, and Python 3.12 or newer, for step 4.
+- The `cloud-sql-proxy` tool, Python 3.12 or newer, `pip` and Make, for step 4.
 - curl 7.84 or later, for step 5. Run `curl --version` to check.
 
 The commands use this repository's own names: the project `deploydesk`, the region
@@ -856,7 +857,7 @@ characters percent-encoded, such as `%40` for `@`:
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 # Type the Cloud SQL postgres password, then press Enter; nothing is shown
 read -rs DB_PASSWORD
 # Create the tables for ticket requests and their history, through the tunnel
@@ -964,8 +965,8 @@ lets an AI coding tool on your machine, such as Claude Code or Codex, call four 
 The AI tool starts DeployDesk's MCP server as a local program, and talks to it over standard input
 and output. The server opens no network port.
 
-**You need:** Python 3.12 or newer, `pip`, and an MCP client that can start a local command, such
-as Claude Code or Codex. Search and account look-ups need no model key and no database. Only
+**You need:** Python 3.12 or newer, `pip`, Make, and an MCP client that can start a local command,
+such as Claude Code or Codex. Search and account look-ups need no model key and no database. Only
 `ticket_create` needs PostgreSQL, a database server, which Docker Desktop runs in step 2.
 
 **Step 1.** Install the project, and load the policy documents into the local search index:
@@ -974,7 +975,7 @@ as Claude Code or Codex. Search and account look-ups need no model key and no da
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and its development tools, which include the MCP library
-python3 -m pip install -e ".[dev]"
+make install
 # Load the policy documents into the local search index
 python3 -m src.ingest
 ```
@@ -1119,9 +1120,9 @@ question set, and new questions that have no answer key.
 Every change must pass this check. CI, the check that GitHub runs on every push and pull request,
 runs the same `make check`.
 
-**You need:** Python 3.12 or newer, `pip`, Node.js 22.12 or newer, npm, and internet access for
-the installs. You don't need an API key, Docker or a database: the tests use stand-ins for all of
-them.
+**You need:** Python 3.12 or newer, `pip`, Make, Node.js 22.12 or newer, npm, and internet access
+for the installs. You don't need an API key, Docker or a database: the tests use stand-ins for all
+of them.
 
 **Step 1.** Install the development tools:
 
@@ -1129,8 +1130,15 @@ them.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and its development tools
-python3 -m pip install -e ".[dev]"
+make install
 ```
+
+`uv.lock` is the lock file: it names one version of every Python library that DeployDesk uses.
+`make install` installs those versions, and CI installs the same ones. From the same file, the
+Docker image takes only the libraries the server needs. `make install` stops if `uv.lock` doesn't match
+`pyproject.toml`, or if its Python isn't in a virtual environment. It also removes any package
+that the lock doesn't name for this install, apart from pip. After `uv.lock` changes, run
+`make install` again before you compare a local check with CI.
 
 **Step 2.** Install the diagram checker, and the Chrome browser that it and the browser tests use.
 First run `node --version`. It should print `v22.12` or newer; CI uses version 22. If Node.js is
@@ -1232,7 +1240,8 @@ change in the history file, `prompt_loop/data/history.jsonl`, or `make check` fa
 [the history of prompt changes](prompt-loop.md#the-history-of-prompt-changes).
 
 **When you change the dependencies.** After a reviewed change, run `make lock` to refresh
-`uv.lock`. Then run `make check`.
+`uv.lock`. Then run `make install`, which installs the versions it names, and `make check`. To
+move to a newer version of a library, raise its lowest allowed version in `pyproject.toml` first.
 
 ### 1b. If your virtual environment isn't in `.venv`
 
@@ -1244,13 +1253,20 @@ from another folder, name it:
 make PYTHON=/path/to/venv/bin/python check
 ```
 
+`make install` takes the same setting, and installs into that Python's virtual environment:
+
+```bash
+# Install DeployDesk and its development tools into a Python from another folder
+make PYTHON=/path/to/venv/bin/python install
+```
+
 ### 1c. Review code and figures before publication
 
 Run this before each milestone's close tag, and before anyone makes the repository public. It
 adds an advisory review scan to the standard check.
 
-**You need:** Python 3.12 or newer, `pip`, Node.js 22.12 or newer, and npm. You don't need an API
-key, Docker or a database.
+**You need:** Python 3.12 or newer, `pip`, Make, Node.js 22.12 or newer, and npm. You don't need an
+API key, Docker or a database.
 
 **Step 1.** Install the project and the review tools, then the diagram checker and its browser:
 
@@ -1258,7 +1274,7 @@ key, Docker or a database.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and its review tools
-python3 -m pip install -e ".[dev]"
+make install
 # Install the diagram checker's libraries, and the Chrome browser that it uses
 npm ci --prefix dev/skills/mermaid-c4
 ```
@@ -1333,10 +1349,10 @@ are blank. So someone checks each of them again. Fill each blank row with `Sourc
 The standard check uses stand-ins for the database. These tests use a real PostgreSQL database
 instead, which Docker runs in a container of its own.
 
-**You need:** Python 3.12 or newer, `pip`, Docker Desktop, and internet access on the first run.
-You don't need an API key. This path uses the stand-in answer model: a test replacement for the
-answer model, with replies chosen in advance. The first run downloads the database image,
-and the bge-small search model `BAAI/bge-small-en-v1.5`, about 65 MB.
+**You need:** Python 3.12 or newer, `pip`, Make, Docker Desktop, and
+internet access on the first run. You don't need an API key. This path uses the stand-in answer
+model: a test replacement for the answer model, with replies chosen in advance. The first run
+downloads the database image, and the bge-small search model `BAAI/bge-small-en-v1.5`, about 65 MB.
 
 **Step 1.** Install the project:
 
@@ -1344,7 +1360,7 @@ and the bge-small search model `BAAI/bge-small-en-v1.5`, about 65 MB.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Make sure that Docker Desktop is running:
@@ -1428,9 +1444,9 @@ Count the questions before you run them:
 wc -l < evals/datasets/golden_53.jsonl
 ```
 
-**You need:** Python 3.12 or newer, and `pip`. You don't need an API key, Docker or a database.
-You don't need to load the documents first either, because these commands load the local index
-again themselves.
+**You need:** Python 3.12 or newer, `pip`, and Make. You don't need an API key, Docker or a
+database. You don't need to load the documents first either, because these commands load the local
+index again themselves.
 
 **Step 1.** Install the project:
 
@@ -1438,7 +1454,7 @@ again themselves.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Pick one of the two runs below.
@@ -1532,7 +1548,7 @@ What each question costs:
 
 The report prints the model, the token counts, the prices and the total cost of the run.
 
-**You need:** Python 3.12 or newer, `pip`, an API key from a supported model provider, and the
+**You need:** Python 3.12 or newer, `pip`, Make, an API key from a supported model provider, and the
 bge-small search model. Steps 2 and 3 below set up the search model. You don't need Docker or a
 database.
 
@@ -1543,7 +1559,7 @@ model, so there is no extra package to add:
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Download the bge-small search model, a small open model that turns text into numbers
@@ -1933,7 +1949,7 @@ A score says whether an answer passed the code checks. It doesn't say whether th
 support the answer. Here you read saved answers next to their evidence, on a page in your browser,
 and record your own judgments.
 
-**You need:** Python 3.12 or newer, `pip`, and a browser. You don't need an API key, Docker, a
+**You need:** Python 3.12 or newer, `pip`, Make, and a browser. You don't need an API key, Docker, a
 database or a server. The review sheet reads saved answers, and makes no model calls.
 
 **Step 1.** Install the project:
@@ -1942,7 +1958,7 @@ database or a server. The review sheet reads saved answers, and makes no model c
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Make a sheet from the committed sample, to check that the command works:
@@ -2074,7 +2090,7 @@ This option counts which kinds of question fail. It reads two question files:
 - the 18 new questions in `fresh_adjudication.jsonl`, which have no answer key. A person judges
   their answers in test option 6.
 
-**You need:** Python 3.12 or newer, and `pip`. Step 2 also needs two kinds of saved run:
+**You need:** Python 3.12 or newer, `pip`, and Make. Step 2 also needs two kinds of saved run:
 
 - at least one complete `make eval-live` run of `golden_53.jsonl`. An older run whose rows don't
   record which question set file scored them doesn't count;
@@ -2089,7 +2105,7 @@ Install the project first, if you haven't yet:
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 Each question in both sets has one intent category. It says what the question is about, or what
@@ -2216,8 +2232,8 @@ itself. Section 5 of [the writing skill](../dev/skills/write-for-readers.md) say
 **This option costs money: one model call each time you add `CONFIRM=1`. So a person runs it,
 never a coding assistant.**
 
-**You need:** Python 3.12 or newer, `pip`, an Anthropic API key, and the model's current prices.
-You don't need Docker or a database.
+**You need:** Python 3.12 or newer, `pip`, Make, an Anthropic API key, and the model's current
+prices. You don't need Docker or a database.
 
 **Step 1.** Install the project:
 
@@ -2225,7 +2241,7 @@ You don't need Docker or a database.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Create `.env` with `cp .env.example .env`, if you haven't yet. Then set these values in
@@ -2357,8 +2373,8 @@ Two of the paths aren't saved in the row, so the command works them out from wha
   replaced. Any smaller rank that no kept chunk has belonged to a replaced chunk, moved out of
   the 8.
 
-**You need:** Python 3.12 or newer, `pip`, and the file of one complete `make eval-live` run, in
-`evals/results/`. Saved runs exist only on the machine that made them, because Git doesn't keep
+**You need:** Python 3.12 or newer, `pip`, Make, and the file of one complete `make eval-live` run,
+in `evals/results/`. Saved runs exist only on the machine that made them, because Git doesn't keep
 `evals/results/`. You don't need an API key; nothing here calls a model.
 
 **Step 1.** Install the project, if you haven't yet:
@@ -2367,7 +2383,7 @@ Two of the paths aren't saved in the row, so the command works them out from wha
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Run it on the run's file. The demo site uses the reference run. That is the 3
@@ -2453,9 +2469,9 @@ again. It follows a reply that code couldn't read, that was cut off, or that cit
 search didn't find. For some of these routes, the row can't give the events at all.
 It saves only the final answer, so an earlier draft is lost.
 
-**You need:** Python 3.12 or newer, `pip`, and the file of one complete `make eval-live` run, in
-`evals/results/`. You also need the run's commit in your copy of the repository. You don't need an
-API key; nothing here calls a model.
+**You need:** Python 3.12 or newer, `pip`, Make, and the file of one complete `make eval-live` run,
+in `evals/results/`. You also need the run's commit in your copy of the repository. You don't need
+an API key; nothing here calls a model.
 
 **Step 1.** Install the project, if you haven't yet:
 
@@ -2463,7 +2479,7 @@ API key; nothing here calls a model.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Find the three values the command needs:
@@ -2730,7 +2746,7 @@ The `demo-rankings` target in the `Makefile` names the recorded run's file, its 
 question. A SHA-256 is a value worked out from a file's exact bytes, so any change to the file
 changes it. The page's words describe that run, so change those values only together with the page.
 
-**You need:** Python 3.12 or newer, `pip`, and the recorded run's file in `evals/results/`.
+**You need:** Python 3.12 or newer, `pip`, Make, and the recorded run's file in `evals/results/`.
 That file exists only on the machine that made the run, because Git doesn't keep
 `evals/results/`. You don't need an API key, Docker or a database. Nothing here calls a language
 model.
@@ -2741,7 +2757,7 @@ model.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Load the policies into the local search index, with the bge-small search model and
@@ -2835,7 +2851,7 @@ Access, asks for a payment card when you switch it on. It allows at most 50 user
 
 **You need:**
 
-- Python 3.12 or newer, and `pip`;
+- Python 3.12 or newer, `pip`, and Make;
 - Node.js 22 or newer, for Wrangler, Cloudflare's command-line tool;
 - curl;
 - a Cloudflare account on the free plan, with Zero Trust's free plan switched on. The Cloudflare
@@ -2853,7 +2869,7 @@ that Git keeps. Cloudflare's dashboard may label things slightly differently fro
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Install Wrangler, at the version that `dev/demo-design/hosting/package.json` pins:
@@ -3019,7 +3035,7 @@ bge-small search model. Scoring and the rank check need no API key, Docker, or d
    # Make a Python environment for this project only, and switch to it
    python3 -m venv .venv && source .venv/bin/activate
    # Install DeployDesk and the libraries it uses
-   python3 -m pip install -e ".[dev]"
+   make install
    ```
 
 2. Check that the tree is clean. DeployDesk's reports may be present because scoring ignores
@@ -3089,7 +3105,7 @@ access. You need no API key.
    # Make a Python environment for this project only, and switch to it
    python3 -m venv .venv && source .venv/bin/activate
    # Install DeployDesk and the libraries it uses
-   python3 -m pip install -e ".[dev]"
+   make install
    ```
 
 2. Start Docker and check that its server responds.
@@ -3165,7 +3181,7 @@ that have no line.
 **This calls a paid model, so a person must choose to run it.** It makes one call for each new
 chunk, and at most one retry for each.
 
-**You need:** Python 3.12 or newer, `pip`, and a model id and an API key. The key comes from
+**You need:** Python 3.12 or newer, `pip`, Make, and a model id and an API key. The key comes from
 Anthropic, or from a provider that accepts OpenAI's request format. You don't need Docker, a
 database or the bge-small search model.
 
@@ -3179,7 +3195,7 @@ the file and each message.
 # Make a Python environment for this project only, and switch to it
 python3 -m venv .venv && source .venv/bin/activate
 # Install DeployDesk and the libraries it uses
-python3 -m pip install -e ".[dev]"
+make install
 ```
 
 **Step 2.** Put the new document in `data/corpus/`, as a Markdown file. Then set

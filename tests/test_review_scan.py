@@ -82,12 +82,33 @@ def test_review_scan_fails_on_tool_error(monkeypatch) -> None:
     assert len(calls) == 1
 
 
-def test_review_scan_names_install_command_when_tool_is_missing(monkeypatch, capsys) -> None:
-    """A fresh checkout reports the exact project install command for review tools."""
+@pytest.mark.parametrize(
+    ("local_venv", "interpreter", "install_command"),
+    [
+        (True, ".venv/bin/python", "make install"),
+        (False, "bin/python3", "make install"),
+        (True, "another venv/bin/python", "PYTHON='{root}/another venv/bin/python' make install"),
+    ],
+    ids=["project-venv", "python3-fallback", "custom-venv"],
+)
+def test_review_scan_names_install_command_when_tool_is_missing(
+    monkeypatch, capsys, tmp_path, local_venv, interpreter, install_command,
+) -> None:
+    """Tell the user how to install review tools for the interpreter that ran the scan."""
 
+    if local_venv:
+        local_python = tmp_path / ".venv/bin/python"
+        local_python.parent.mkdir(parents=True)
+        local_python.touch()
+    monkeypatch.setattr(review_scan, "ROOT", tmp_path)
+    monkeypatch.setattr(review_scan.sys, "executable", str(tmp_path / interpreter))
+    monkeypatch.setattr(review_scan.shutil, "which", lambda name: str(tmp_path / "bin" / name))
     monkeypatch.setattr(review_scan.importlib.util, "find_spec", lambda name: None)
+
     assert review_scan.main() == 2
-    assert f'{review_scan.sys.executable} -m pip install -e ".[dev]"' in capsys.readouterr().err
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        f"Install them with: {install_command.format(root=tmp_path)}"
+    )
 
 
 def test_sentence_list_reports_planted_sentence_then_clears_after_repair() -> None:

@@ -104,6 +104,8 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `parity check`, `make index-parity` | A check that searches each frozen 53 eval question in both stores, Chroma and pgvector, inside one container image. It fails when the 32 candidates differ, or come in another order. | |
 | `ingest`, `load` | Load the policy documents into a store. The self-improvement loop's `improve ingest` is a different command: it records the change an implementer left on its branch. | |
 | `operator`, except in ADRs 0010 and 0040 | The person who runs the service: sets it up, changes its settings, loads its data, deploys it or restores it | |
+| `lock file`, `uv.lock` | The file that names one version of every Python library DeployDesk uses, and the hash of each file that uv may download for it. From ADR-0054 on, CI, the Docker image and `make install` install from it. | |
+| `make install` | Installs DeployDesk and its development tools, at the versions in `uv.lock`, into the virtual environment of the `Makefile`'s Python. | |
 
 ### Account changes
 
@@ -274,6 +276,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0051](0051-the-person-decides-on-page-3-against-the-verdict.md) | `The person decides on page 3, even against the retest's verdict` | Let the person accept against a failed or absent verdict, after a warning and with a reason, but not after a failed `make check`. Page 3 also sums up the retest. |  |
 | [ADR-0052](0052-demo-site-static-pages-on-cloudflare-workers.md) | `The demo site is plain static files on a Cloudflare Worker, and live mode calls Cloud Run` | Serve the demo site as plain HTML, CSS and JavaScript from a Cloudflare Worker, behind Cloudflare Access until it goes public. Live mode's page calls Cloud Run directly. |  |
 | [ADR-0053](0053-grow-the-corpus-without-a-new-reference-run.md) | `Grow the corpus without a new reference run, and compare only runs on the same data` | Add 18 policy documents and new account records without paying for a new reference run. The retest, the prompt loop's grouping and the eval report use a saved answer only when it names the same data version. |  |
+| [ADR-0054](0054-install-from-the-lock-file.md) | `Install from the lock file in CI, the Docker image and make install` | Install the versions that `uv.lock` names in CI, the Docker image and a new `make install`, and stop when the lock doesn't match `pyproject.toml`. |  |
 
 ADR-0029 has no Status or Date line. A `LEARNINGS.md` entry dated 2026-09-06 records the same
 decision and links to it.

@@ -110,7 +110,7 @@ that each link supports its claim.
 | --- | --- | --- | --- |
 | `LLM01:2025 Prompt Injection` | Outside text in prompts | [Escaping](../src/deploydesk/prompting.py); the gate | A model may still follow an instruction |
 | `LLM02:2025 Sensitive Information Disclosure` | Questions, account records, keys | By default the [request log](../src/deploydesk/obs.py) keeps no question, answer or account text | The Cloud Run command turns text logging on |
-| `LLM03:2025 Supply Chain` | Packages, model files, the model provider | A fixed [tool list](../src/deploydesk/tools.py); a pinned MCP library in [`pyproject.toml`](../pyproject.toml) | **N/A for tools loaded at run time.** Installs skip the lock file |
+| `LLM03:2025 Supply Chain` | Packages, model files, the model provider | A fixed [tool list](../src/deploydesk/tools.py); a pinned MCP library in [`pyproject.toml`](../pyproject.toml); installs from [`uv.lock`](../uv.lock) | **N/A for tools loaded at run time.** The README's install skips the lock file |
 | `LLM04:2025 Data and Model Poisoning` | Policy documents, summary lines | A load [checks each summary line](../src/deploydesk/ingest.py) | **N/A for training data** |
 | `LLM05:2025 Improper Output Handling` | Model output in responses, prompts, pages, prompt edits, code | A [parsed answer](../src/deploydesk/answer.py); checked prompt edits | `make check` runs the implementer's code before anyone reads it |
 | `LLM06:2025 Excessive Agency` | Approval creates a support ticket | Only [approval](../src/deploydesk/proposals.py) runs the ticket tool | The shared key names no person |
@@ -222,13 +222,25 @@ Controls:
 - **A checked lock file.** `make check` first checks that [`uv.lock`](../uv.lock) matches the
   dependencies in `pyproject.toml`:
   [`test_makefile_exposes_definition_of_done_targets`](../tests/test_tooling.py).
+- **Installs from that lock file.** CI, the Docker image that Cloud Run runs, and `make install`
+  install the versions that `uv.lock` names. Each stops when the lock doesn't match
+  `pyproject.toml`. Tests:
+  [`test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request`](../tests/test_tooling.py),
+  [`test_make_install_syncs_development_tools_from_current_lock`](../tests/test_tooling.py),
+  [`test_dockerfile_syncs_runtime_packages_from_current_lock`](../tests/test_container.py).
+- **Packages the server can't change.** The image keeps its installed packages outside `/app`,
+  the folder its server's user owns: the same Docker test.
 
 What stays open:
 
 - **N/A for tools loaded at run time:** DeployDesk loads none.
-- No install uses the lock file. CI, the Docker image that Cloud Run runs, and the
-  `pip install -e` steps in the README and the running guide all skip it. Most packages allow a
-  range of versions, so two installs can differ.
+- The README's three commands install with `pip install -e`, which skips the lock file. A first
+  try can get newer versions than CI.
+- uv itself installs by its version number, not by the hash that `uv.lock` records for it. uv then
+  checks every file it downloads against its hash in the lock. It keeps an installed package of
+  the right version without checking it again.
+- The lock doesn't cover setuptools and wheel, which build DeployDesk's own package. A build takes
+  the newest versions that `pyproject.toml` allows.
 - Nothing lists the software components, or checks the signatures of downloaded files. Add both
   before accepting outside tools, or model files beyond the current cached copy.
 

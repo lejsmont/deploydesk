@@ -9,13 +9,20 @@ RUN groupadd --system app \
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+COPY pyproject.toml uv.lock ./
 COPY src ./src
 COPY data ./data
 
-RUN python -m pip install --upgrade pip \
-    && python -m pip install --no-cache-dir . \
+# why: Install uv in a temporary environment so the runtime image doesn't ship it.
+# Keep installed packages outside /app so the server user cannot rewrite them.
+RUN uv_version="$(python -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "uv"))')" \
+    && python -m venv /tmp/uv-bootstrap \
+    && /tmp/uv-bootstrap/bin/python -m pip install --no-cache-dir --no-deps "uv==$uv_version" \
+    && UV_PROJECT_ENVIRONMENT=/opt/venv /tmp/uv-bootstrap/bin/python -m uv sync --locked --no-editable --no-python-downloads --no-cache \
+    && rm -rf /tmp/uv-bootstrap \
     && chown -R app:app /app
+
+ENV PATH="/opt/venv/bin:$PATH"
 
 USER app
 
