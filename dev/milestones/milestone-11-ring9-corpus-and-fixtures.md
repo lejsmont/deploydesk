@@ -789,7 +789,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       coverage 99.27%, 40/40 diagrams
     - [x] committed — `5f8db25`
 
-- [ ] **T11 — ADR-0053: the corpus grows without a new reference run**
+- [x] **T11 — ADR-0053: the corpus grows without a new reference run**
   - Tool: Claude Code writes; Codex reviews the wording.
   - Why: a skeptical engineer will ask two things. Why did the corpus grow two and a half times,
     and a prompt file change, with no new measurement? And what stops an old run from being
@@ -815,8 +815,14 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       test.
     - Linked from `docs/adr/README.md`, and from ARCHITECTURE's list of further reading.
   - Done when (each asserted):
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place
-    - [ ] committed
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with the ADR in place — on
+      2026-11-21, on `155f8f6` with a clean tree: `make diagrams` exited 0, "43/43 diagrams pass.",
+      with the ADR's 3; `tests/test_adr_structure.py` exited 0. `make check` exited 0 on the
+      shortened ADR, coverage 99.27%. Codex reviewed the wording. The reader test ran 2 times on
+      claude-haiku-5-5, both before the ADR was shortened. Codex reported `make check` exit 0 for
+      its retest-line change in `155f8f6`
+    - [x] committed — `3a911e3`, the ADR with its links from `docs/adr/README.md` and ARCHITECTURE.
+      `155f8f6` makes the retest's no-reuse line name the data version, which the review found
 
 - [ ] **T12 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
