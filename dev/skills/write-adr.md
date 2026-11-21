@@ -69,7 +69,8 @@ These include the case that made the choice hard and the case the rule stops.
 2. **Context** - the problem and what made it awkward. Introduce each code name as
    `write-for-readers.md` §3 says.
 3. **Decision** - the rule in one sentence, active voice. Then, as labelled parts or lists: what
-   stays the same, edge cases and safeguards, and what it records.
+   stays the same, edge cases and safeguards, and what it records. Keep it to 450 words or fewer,
+   not counting code. From ADR-0054 on, `tests/test_adr_structure.py` fails a longer one.
 4. **Before and after** - the two diagrams, or the `No diagram:` line, as above.
 5. **Worked example** - one case, its sequence diagram, numbered steps and `Test:` line, as above.
 6. **Alternatives considered** - one bullet each, with why it loses here.

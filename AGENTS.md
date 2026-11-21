@@ -196,6 +196,8 @@ wording rule in another file conflicts with the skill, the skill wins, except ov
 Tests pass (unit + integration + regression for any fixed bug); `make check` clean;
 structured logging present; secrets via env vars only;
 README/AGENTS/LEARNINGS updated if behavior or rules changed.
+A task that changes what a check requires lists every sentence and printed line that states the
+requirement, and updates each in the same change.
 Before handing off a milestone edit, compare its boxes with Git history and gate results.
 For each committed or gate box you tick, put its evidence beside it: the commit hash for `committed`, the command
 and result for a local gate, or the passing CI run for CI green.

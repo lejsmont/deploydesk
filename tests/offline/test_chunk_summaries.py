@@ -318,6 +318,35 @@ def test_summary_cut_off_reply_retries_larger_and_preserves_completed_work(
     assert all("private text" not in r.message for r in caplog.records)
 
 
+@pytest.mark.parametrize("missing", ["client", "model"])
+def test_writer_refuses_client_or_model_without_its_partner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str,
+) -> None:
+    """Reject either incomplete model override before building a client or writing a file."""
+
+    corpus = tmp_path / "corpus"
+    _write_test_corpus(corpus)
+    path = tmp_path / "summaries.jsonl"
+    client = _RecordingSummaryClient()
+    build_client = Mock(return_value=client)
+    settings = Mock(return_value=LLMSettings("anthropic", "stand-in", "", None, 700, {}))
+    monkeypatch.setattr(summary_module, "configured_answerer_llm_settings", settings)
+    monkeypatch.setattr(summary_module, "build_llm_client", build_client)
+
+    with pytest.raises(ValueError) as error:
+        write_model_chunk_summaries(
+            corpus_dir=corpus, output_path=path, paid_api_confirmed=True,
+            client=None if missing == "client" else client,
+            model=None if missing == "model" else "stand-in",
+        )
+    assert str(error.value) == "Supply the model client and its model name together."
+    settings.assert_not_called()
+    build_client.assert_not_called()
+    assert client.prompts == []
+    assert not path.exists()
+    assert not chunk_summary_checkpoint_path(path).exists()
+
+
 @pytest.mark.parametrize("allowance", [0, -1])
 def test_nonpositive_summary_allowance_fails_before_corpus_or_model_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, allowance: int,
@@ -1339,6 +1368,44 @@ def test_summary_restart_refuses_to_replace_an_existing_line(tmp_path: Path) -> 
     assert client.prompts == []
 
 
+@pytest.mark.parametrize("written_by", ["person", "model"], ids=["person-written", "multiple-batches"])
+def test_summary_restart_refuses_source_other_than_one_model_batch(tmp_path: Path, written_by: str) -> None:
+    """Stop before resuming a restart file whose source describes the wrong kind of batch."""
+
+    corpus = tmp_path / "corpus"
+    _write_test_corpus(corpus)
+    chunks = load_corpus_chunks(corpus)
+    path = tmp_path / "summaries.jsonl"
+    checkpoint = chunk_summary_checkpoint_path(path)
+    written_on = date(2026, 8, 14)
+    source = ChunkSummarySource(
+        written_by=written_by, model="stand-in" if written_by == "model" else None,
+        written_on=written_on, corpus_sha256=summary_module._corpus_sha256(load_corpus_docs(corpus)),
+        later_batches=[
+            ChunkSummaryBatch(
+                written_by="model", model="stand-in", written_on=written_on,
+                chunk_ids=[chunks[-1]["chunk_id"]],
+            ),
+        ] if written_by == "model" else [],
+    )
+    _write_summary_records(checkpoint, chunks=chunks, source=source)
+    original = checkpoint.read_bytes()
+    client = _RecordingSummaryClient()
+
+    with pytest.raises(ChunkSummaryFileError) as error:
+        write_model_chunk_summaries(
+            corpus_dir=corpus, output_path=path, client=client, model="stand-in",
+            paid_api_confirmed=True,
+        )
+    assert str(error.value) == (
+        "chunk-summary restart file must hold one model batch. "
+        f"Move or delete {checkpoint}, then rerun the command to start a new paid batch."
+    )
+    assert client.prompts == []
+    assert checkpoint.read_bytes() == original
+    assert not path.exists()
+
+
 def test_writer_keeps_custom_line_endings_and_json_bytes(tmp_path: Path) -> None:
     """Preserve stored JSON spelling, Windows line endings, and the file's permissions."""
 
@@ -1381,6 +1448,26 @@ def test_summary_file_writer_rejects_a_preserved_line_without_an_ending(tmp_path
             preserved_lines={summary.chunk_id: line},
         )
 
+    assert path.read_bytes() == original
+
+
+def test_summary_file_writer_rejects_a_preserved_line_with_different_content(tmp_path: Path) -> None:
+    """Refuse to copy a preserved line whose summary differs from the supplied record."""
+
+    corpus = tmp_path / "corpus"
+    path = tmp_path / "summaries.jsonl"
+    _write_test_corpus(corpus)
+    _write_summary_records(path, chunks=load_corpus_chunks(corpus)[:1])
+    original = path.read_bytes()
+    saved = load_chunk_summary_file(path)
+    [summary] = saved.summaries
+    revised = summary.model_copy(update={"summary": "A different summary."})
+
+    with pytest.raises(ChunkSummaryFileError) as error:
+        write_chunk_summary_file(
+            path, source=saved.source, summaries=[revised], preserved_lines=saved.summary_lines,
+        )
+    assert str(error.value) == f"original summary line differs for chunk {summary.chunk_id!r}"
     assert path.read_bytes() == original
 
 

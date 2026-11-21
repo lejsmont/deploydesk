@@ -3034,7 +3034,7 @@ bge-small search model. Scoring and the rank check need no API key, Docker, or d
    the policies and their summary lines into Chroma, the local search index, with the bge-small
    search model. Then each question runs through DeployDesk with the stand-in answer model and
    through the offline fallback. Both are free. The before-run must come from the same command,
-   run before the policies were added.
+   run before anyone added the new policies.
 
    ```bash
    # Load the policies, score the frozen 53 eval questions with the stand-in answer model and the offline fallback, and save the after-run

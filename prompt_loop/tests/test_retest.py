@@ -418,6 +418,28 @@ def test_comparison_reuse_requires_complete_clean_matching_run(runtime, mismatch
     assert prompt_version(runtime.prompts) != version
 
 
+def test_reusable_comparison_without_current_data_version_refuses_empty_version_run(runtime) -> None:
+    """An empty data version cannot make an otherwise matching run eligible for reuse."""
+    from deploydesk.offline import eval as evaluation
+    from deploydesk.prompting import prompt_version
+
+    (runtime.root / "data/chunk-summaries.jsonl").unlink()
+    question_set = runtime.root / retest.FROZEN_QUESTIONS_PATH
+    saved_run = runtime.root / "evals/results/prior.jsonl"
+    report = evaluation.run_evaluations(runtime.comparison, dataset_path=question_set, runners=("product_live",))
+    evaluation.write_results(report, results_path=saved_run)
+    original = saved_run.read_bytes()
+    saved_paths = set(saved_run.parent.rglob("*"))
+    assert {row["data_version"] for row in retest.read_rows(saved_run)} == {""}
+
+    assert retest.reusable_comparison(
+        runtime.root, {question.id for question in runtime.comparison},
+        prompt_version(runtime.prompts), "anthropic", "answer",
+    ) is None
+    assert saved_run.read_bytes() == original
+    assert set(saved_run.parent.rglob("*")) == saved_paths
+
+
 def test_reused_before_run_skips_paid_before_comparison(runtime) -> None:
     """An earlier retest's clean before-run is reused after a deferred edit, retaining its earlier row."""
     from prompt_loop import history

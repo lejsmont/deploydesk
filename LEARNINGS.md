@@ -3611,3 +3611,90 @@ No wanted chunk's rank changed between the machines. Inside the answer window of
 changed for 3 questions, and 1 question's 8th chunk changed. So a Mac run and a run in the image
 can give the answer model different chunks. The deployed service mixes the two: its database is
 loaded from the Mac, and the image searches it.
+
+## 2026-11-21 — What the prompt loop's pass found and decided
+
+The pass ran on 2026-11-15, on the 12 policy documents, with 3 answers to each of the 18
+questions from `make loop-answer`
+([report](evals/reports/2026-11-15-prompt-loop-pass.md)).
+
+- The judge model failed 2 of 54 answers, both to `fresh_14`. The person marked both real.
+- The proposer model suggested one prompt edit, `change-0003`: a rule about archived policies in
+  `answer_draft.txt`.
+- Its retest fixed `fresh_14` and broke no held-out question. But `tool_signed_order` failed twice
+  with it, so the verdict was "failed".
+- The person kept the prompt edit against the verdict. `tool_signed_order` had already failed in
+  2 of the reference run's 3 runs, and the retest's run without the prompt edit was the run it
+  passed.
+- Page 3 named the handoff check that failed, but not which way. `cc02841` now says whether the
+  handoff was missed or unneeded.
+
+Lesson: a retest compares against one saved run. Before reading a break as real, check the
+question in the reference run's other runs.
+
+## 2026-11-21 — What the rank check and the parity check showed
+
+- **The rank check** ([report](evals/reports/2026-11-19-corpus-growth-ranks.md)): no wanted chunk
+  left the answer window of 8. 4 moved down inside it, the furthest from 2nd to 4th. New chunks
+  entered the answer window of 41 questions, and the person read each against its answer key.
+- **The parity check** ([record](dev/reviews/2026-11-20-index-parity.md)): with both stores loaded
+  and searched in one image, all 53 questions got the same 32 candidates in the same order. The
+  entry of 2026-11-20 explains the first run's 33 differences.
+
+Lesson: neither check shows what the answer model writes from the new chunks.
+[ADR-0053](docs/adr/0053-grow-the-corpus-without-a-new-reference-run.md) lists what each can't
+show.
+
+## 2026-11-21 — What writing to the plan caught
+
+The person approved the corpus plan before any document was written. Writing to it still found
+two gaps, and each was fixed in the plan first, with the person's approval:
+
+- **Price changes.** The plan said a monthly plan moves to a new price "at its first renewal after
+  the notice". A renewal 5 days after the email would then break the 30 days' notice. The plan now
+  starts the new price on a date the notice names, on or after it for both billing intervals.
+- **Harbor's payment.** The plan said Harbor pays by card, but no record showed it. Its
+  subscription now carries `payment_method`.
+
+Codex's checks of each batch also found rules that contradicted an existing policy, such as a
+reseller's request ending a contract. One summary line said more than its chunk, so the model
+wrote that document's 3 lines again.
+
+Lesson: an approved plan still has gaps that only writing the text shows. Fixing the plan first
+keeps the plan and the documents saying the same thing.
+
+## 2026-11-21 — Process retro for this ring
+
+Context: the close sorted this ring's misses by who missed them, as step 5 of `AGENTS.md`'s loop
+asks.
+
+Implementer misses, which review caught before a commit:
+
+- **Claims that went further than what was checked,** 4 times. T10's README said later results
+  compare with the reference run, false since T2. A note said the design drafts show no figure.
+  ADR-0053 said no saved run had both versions, and that nothing measured `change-0003`. Codex
+  caught each. `write-for-readers.md` already says "Claim only what was checked", so no new rule.
+- **An ADR far longer than its decision.** ADR-0053's Decision reached 1,272 words, counting code,
+  and each review round added more. The person had it cut to a third. Added, with the person's
+  approval: from ADR-0054 on, `tests/test_adr_structure.py` fails a Decision over 450 words, not
+  counting code. By that count, ADRs 0049 to 0053 have 323 to 623 words. ADR-0052's 623 can't be
+  rewritten, so the gate starts at ADR-0054.
+
+Reviewer misses, which the person, a run or a later task caught:
+
+- **A rule change left text that stated the old rule.** T2 made reuse and comparison need the same
+  data version. The README, two ARCHITECTURE sentences and the retest's printed reason still
+  stated the old rule. Claude Code's review of T2 missed all three. Codex found the README in T10,
+  and Claude Code found the others in T11. Added, with the person's approval, to `AGENTS.md`'s
+  Definition of done: a task that changes what a check requires lists every sentence and printed
+  line that states it, and updates each in the same change.
+- **The parity check's first design compared two machines.** The task guide searched pgvector on
+  the Mac and the image's Chroma on Linux. Codex built it, and Claude Code's review passed it. The
+  first run's 33 differences showed the cause. The entry of 2026-11-20 records it, and the check
+  now runs in one image. Logged, no rule: the run caught it.
+
+False alarms: none this ring. Pruned: none. The two additions add one sentence to `AGENTS.md`
+and one to `write-adr.md`.
+
+Lesson: this ring's reviews found wrong statements, but none asked what to cut, or what else
+stated a rule that had changed. The gate and the new rule cover those gaps.

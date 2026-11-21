@@ -69,6 +69,25 @@ def _run(before: Path, after: Path, *, project_root: Path) -> int:
     return main([f"--before={before}", f"--after={after}"], project_root=project_root)
 
 
+@pytest.mark.parametrize("missing", ["before", "after"])
+def test_rank_check_refuses_blank_results_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], missing: str,
+) -> None:
+    """Require both results paths before writing a rank comparison."""
+
+    results, report = _save_run(tmp_path, "existing", [_row()])
+    original = report.read_bytes()
+    paths = {"before": str(results), "after": str(results)}
+    paths[missing] = ""
+
+    assert main([f"--before={paths['before']}", f"--after={paths['after']}"], project_root=tmp_path) == 2
+    captured = capsys.readouterr()
+    assert captured.err == "Set both BEFORE and AFTER to results files.\n"
+    assert captured.out == ""
+    assert list(report.parent.iterdir()) == [report]
+    assert report.read_bytes() == original
+
+
 @pytest.mark.parametrize("after_rank", [9, None], ids=["below-window", "outside-candidates"])
 def test_rank_check_wanted_chunk_leaves_writes_both_reports(
     tmp_path: Path, capsys: pytest.CaptureFixture[str],

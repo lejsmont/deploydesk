@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
+from dev.review_tools.markdown import INLINE_CODE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ADR_DIR = PROJECT_ROOT / "docs" / "adr"
@@ -27,6 +28,10 @@ LEGACY_SECTIONS = ["Context", "Decision", WORKED_EXAMPLES, "Alternatives conside
 EXAMPLES_REQUIRED_FROM = 31
 # why: ADR-0049 starts the one-case format; earlier records can adopt it through an explicit section.
 NEW_FORMAT_FROM = 49
+# why: Earlier records stay as written. Recount their Decision sections before moving the threshold.
+DECISION_WORD_LIMIT_FROM = 54
+# why: Recount Decision sections that needed shortening before changing the limit.
+MAX_DECISION_WORDS = 450
 # why: The earlier rule requires the ordinary case, the hard case, and the case the rule stops.
 MIN_WORKED_EXAMPLES = 3
 # why: Fewer steps than this restates the decision instead of walking through it.
@@ -119,6 +124,18 @@ def _section(text: str, title: str) -> str:
             if collecting:
                 body.append(line)
     return "\n".join(body)
+
+
+def _decision_word_count(text: str) -> int:
+    """Count words in the Decision of one ADR, excluding fenced blocks and inline code."""
+    # why: Unmatched backticks in separate paragraphs must not hide the prose between them.
+    prose = " ".join(
+        INLINE_CODE.sub(" ", paragraph)
+        for language, block in _markdown_blocks(_section(text, "Decision"))
+        if language is None
+        for paragraph in re.split(r"\n[ \t]*\n", block)
+    )
+    return sum(bool(re.search(r"\w", word)) for word in prose.split())
 
 
 def _steps_per_example(text: str) -> dict[str, int]:
@@ -236,6 +253,10 @@ def _adr_errors(number: int, text: str) -> list[str]:
     required = _required_sections() if new_format else LEGACY_SECTIONS
     missing = _missing_section(_headings(text, 2), required)
     errors = [f"missing or out of order: {missing}"] if missing else []
+    if number >= DECISION_WORD_LIMIT_FROM:
+        word_count = _decision_word_count(text)
+        if word_count > MAX_DECISION_WORDS:
+            errors.append(f"Decision has {word_count} words. Limit: {MAX_DECISION_WORDS}.")
     if new_format:
         return (errors + _header_errors(text)
                 + _before_after_errors(_section(text, BEFORE_AND_AFTER))
@@ -456,6 +477,35 @@ def test_new_format_checks_complete_record_and_section_order(number: int) -> Non
     assert any("Ring line" in error for error in _adr_errors(number, text.replace("# ADR", "# ADR\nRing: 7")))
     assert any("two Mermaid" in error for error in _adr_errors(number, text.replace("No diagram:", "Missing:")))
     assert any("sequence diagram" in error for error in _adr_errors(number, text.replace("sequenceDiagram", "flowchart LR")))
+
+
+@pytest.mark.parametrize(
+    ("number", "words", "code", "expected"),
+    [
+        pytest.param(54, 451, "", ["Decision has 451 words. Limit: 450."], id="over-limit"),
+        pytest.param(54, 450, "", [], id="at-limit"),
+        pytest.param(54, 450, "`words in code` and", ["Decision has 451 words. Limit: 450."], id="prose-beside-code"),
+        pytest.param(54, 450, "`words in\ninline code`", [], id="inline-code"),
+        pytest.param(54, 450, "``code with a `backtick` inside``", [], id="double-backticks"),
+        pytest.param(54, 450, "```text\n## Code heading\nwords in code\n```", [], id="fenced-code"),
+        pytest.param(54, 449, "`word\n\nword`", ["Decision has 451 words. Limit: 450."], id="separate-paragraphs"),
+        pytest.param(53, 451, "", [], id="earlier-record"),
+    ],
+)
+def test_adr_decision_word_limit_counts_only_prose_in_new_records(
+    number: int, words: int, code: str, expected: list[str],
+) -> None:
+    """Apply the word limit only to prose in Decisions covered by the rule."""
+    bodies = {
+        "Decision": " ".join(["word"] * words) + "\n" + code,
+        BEFORE_AND_AFTER: "No diagram: Only the name changes.",
+        WORKED_EXAMPLE: _scene(),
+    }
+    text = "# ADR\nStatus: Accepted\nDate: 2026-11-21\n" + "\n".join(
+        f"## {section}\n{bodies.get(section, 'Prose outside the Decision.')}" for section in _required_sections()
+    )
+
+    assert _adr_errors(number, text) == expected
 
 
 @pytest.mark.parametrize("number", [31, 48])

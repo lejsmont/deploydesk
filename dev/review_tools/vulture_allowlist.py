@@ -52,3 +52,21 @@ revision_requested
 covers
 # why: prompt_loop/read_logs.py writes this saved-answer field.
 service_revision
+# why: The rank check's JSON report records each wanted chunk's rank before the corpus grew.
+rank_before
+# why: The rank check's JSON report records each wanted chunk's rank after the corpus grew.
+rank_after
+# why: The rank check's JSON report records whether each wanted chunk was in the earlier answer window.
+in_window_before
+# why: The rank check's JSON report records whether each wanted chunk is in the later answer window.
+in_window_after
+# why: The rank check's JSON report records how the wanted chunks' ranks changed.
+rank_movement
+# why: The rank check's JSON report lists wanted chunks near the end of or beyond the answer window.
+answer_window_edge
+# why: The rank check's JSON report lists new chunks in each question's answer window.
+new_answer_window_chunks
+# why: The rank check's JSON report lists wanted chunks that left the answer window.
+wanted_chunks_that_left
+# why: Tests get the chunks exactly as the loader cuts them so they can check the saved summaries.
+load_corpus_chunks

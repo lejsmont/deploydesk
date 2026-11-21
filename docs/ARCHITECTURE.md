@@ -1266,8 +1266,8 @@ flowchart TB
 1. **Prepare the index:** by default, evaluation refreshes the selected index from the policy
    documents. With `--use-loaded-index`, it keeps the index already loaded, after checking its load
    record. The record's search store, search model and mode must match today's settings. A load
-   record written before the data version existed holds none. So the run records `""` until the
-   index is loaded again.
+   record written before the data version existed holds none. So the run records `""` until a
+   person loads the index again.
 2. **Measure search:** for each question, it records where each wanted chunk ranks among the
    candidates. That includes chunks ranked too low for the answer model to see.
 3. **Answer each question:** each selected runner answers every question. `offline/eval.py`
@@ -1796,8 +1796,8 @@ rebuilds it.
   for byte. It asks the model only for chunks that have no line. The lines one run adds are a
   batch, and the file's first record names each batch's model and UTC date.
 - **A changed document:** a saved line that no longer matches its chunk stops the writer before
-  any call. A document with lines in batch 1 must be restored. A later document's lines can be
-  dropped with `--drop-document`, and written again in the same run.
+  any call. A person must then restore a document with lines in batch 1. For a later document,
+  `--drop-document` drops its lines, and the writer writes them again in the same run.
 - **A person decides:** with `--count`, the writer prints how many chunks have no line, and the
   most calls writing them could take. It reads no key and calls no model. It refuses to make any
   paid call without `--confirm-paid-api`. The loader uses no model client, and doesn't write these
