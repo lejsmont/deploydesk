@@ -824,7 +824,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     - [x] committed — `3a911e3`, the ADR with its links from `docs/adr/README.md` and ARCHITECTURE.
       `155f8f6` makes the retest's no-reuse line name the data version, which the review found
 
-- [ ] **T13 — CI, the image and `make install` install from `uv.lock`**
+- [x] **T13 — CI, the image and `make install` install from `uv.lock`**
   - Tool: Codex changes the CI workflow, the `Dockerfile`, the `Makefile` and their tests; Claude
     Code writes ADR-0054, the running guide's steps and a `LEARNINGS.md` correction, and reviews ·
     you run `docker build` and `make index-parity`.
@@ -849,16 +849,30 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       because both were made around the same time.
     - ARCHITECTURE changes only where it says how CI or the image installs.
   - Done when (each asserted):
-    - [ ] a test fails when CI's install step, the `Dockerfile` or `make install` doesn't install
-      from `uv.lock`
-    - [ ] `make install` into a new virtual environment gives the versions in `uv.lock`, checked for
-      pydantic and onnxruntime
-    - [ ] `docker build` succeeds, and the image's pydantic and onnxruntime match `uv.lock` (you run it)
-    - [ ] `make index-parity` exits 0 on the new image (you run it)
-    - [ ] `make check` green locally, and CI green on the commit
-    - [ ] committed
+    - [x] a test fails when CI's install step, the `Dockerfile` or `make install` doesn't install
+      from `uv.lock` — `test_ci_runs_the_canonical_quality_gate_on_push_and_pull_request`,
+      `test_dockerfile_syncs_runtime_packages_from_current_lock` and
+      `test_make_install_syncs_development_tools_from_current_lock`. Codex showed each failing on a
+      planted pip-only install, and on a missing `--locked`. The image test also fails on
+      `--extra dev`, `--all-extras`, or an environment under `/app`
+    - [x] `make install` into a new virtual environment gives the versions in `uv.lock`, checked for
+      pydantic and onnxruntime — on 2026-11-21: pydantic 2.13.5, onnxruntime 1.30.0 and uv 0.9.21,
+      as in `uv.lock`. With a `pyproject.toml` that no longer matched, it stopped with uv's error,
+      and `uv.lock` stayed unchanged. CI's install log on `fac4d47` lists the same versions
+    - [x] `docker build` succeeds, and the image's pydantic and onnxruntime match `uv.lock` (you run it)
+      — you built image `c00788c73612` through `make index-parity` on 2026-11-21. Inside it:
+      pydantic 2.13.5 and onnxruntime 1.30.0. Of the files the build copies, only the `Dockerfile`
+      differs between `b114b89` and `fac4d47`, and none changed after the build
+    - [x] `make index-parity` exits 0 on the new image (you run it) — "Questions compared: 53." and
+      "Questions whose candidates differ: 0.", with both stores on data version `5b017edb5c56`. Your
+      output shows no exit code, and no line saying the check stopped
+    - [x] `make check` green locally, and CI green on the commit — `make check` exit 0 on the change
+      before you committed it: coverage 99.34%, diagrams 43/43, and the new ADR's 3 checked on
+      their own. CI: [run 44933350557](https://github.com/lejsmont/deploydesk/actions/runs/44933350557) on `fac4d47` passed, with
+      46/46 diagrams
+    - [x] committed — `b114b89`, the plan change, and `fac4d47`, the change
 
-- [ ] **T12 — Close**
+- [x] **T12 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
     reviews the wording.
   - Steps:
@@ -874,9 +888,13 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
     git tag -a m11-ring9 -m "Ring 9: one prompt-loop pass, then a corpus two and a half times larger"
     ```
   - Done when (each asserted):
-    - [ ] the review scan's record committed before the tag
-    - [ ] tagged `m11-ring9` (by you)
-    - [ ] committed
+    - [x] the review scan's record committed before the tag — `dev/reviews/2026-11-21-code.md`, in
+      `9f8bacd`. The scan ran on 2026-11-21 on `70366ef`, and again after its fixes. It ran once
+      more on `dba38cf`, before the tag, with the same counts as the record's "after" column
+    - [x] tagged `m11-ring9` (by you) — the annotated tag on `dba38cf`. A first tag on `110cfe7`
+      never left this machine. You deleted it when T13 reopened the ring
+    - [x] committed — `9f8bacd`, the close; `110cfe7`, the CI fix; `dba38cf`, the `AGENTS.md` trim
+      you approved at the close
   - Handoff: implementation stops after staging. A human creates the commit, then the annotated
     tag.
 
@@ -927,16 +945,61 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
   which runs it may count together, once saved runs record a data version.
 
 ## Close checklist
-- [ ] All tasks checked, or marked carried with a reason
-- [ ] Exit criteria met, each with its evidence beside it
-- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
-- [ ] `make check` green locally — command and result beside this box — and in CI — run URL beside
-  this box
-- [ ] `golden_53.jsonl` unchanged since `m10-ring8`, asserted by its SHA-256 test
-- [ ] No search setting changed since `m10-ring8` — `git diff m10-ring8 -- src/deploydesk/retrieve.py`
-  prints nothing, and `DEFAULT_RETRIEVE_K` is still 8
-- [ ] ADR-0053 committed and linked from `docs/adr/README.md`
-- [ ] Durable lessons in `LEARNINGS.md`
-- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer misses;
-  apply the cheapest durable prevention for each recurring one; prune any dead check
-- [ ] Tagged `m11-ring9`
+- [x] All tasks checked, or marked carried with a reason — T0 to T13 checked; none carried
+- [x] Exit criteria met, each with its evidence beside it — in the order of the exit criteria. All
+  are met, except that one commit failed `make check` in CI. The fifth item says which.
+  - The pass: you kept `change-0003` against the verdict on page 3. The history file's row 27 is
+    `accepted`, and `evals/reports/2026-11-15-prompt-loop-pass.md` gives each paid step's cost.
+    T1's boxes, committed in `3bdba14` and `707bf63`.
+  - The data version: each refusal failed on a planted run from the old corpus. The tests are
+    `test_comparison_reuse_requires_complete_clean_matching_run`,
+    `test_other_data_is_not_grouped_and_is_counted` and
+    `test_eval_report_compares_only_one_matching_data_version`. The log line keeps it, in
+    `test_service_data_version_reaches_log_reader`. T2's boxes, committed in `a9800e7`.
+  - The corpus plan: you approved it on 2026-11-18, in `c6e076b`, before the first new document
+    in `30d992f`. Plan § 4 names the frozen 53 eval questions on each new document's topic, and
+    why their answer keys hold. T3's box.
+  - The new documents and records: 18 documents in `30d992f` and `2dd682e`, and the records in
+    `8c9b25a`. The planted word "distractor" made `make check` fail on 2026-11-18.
+    `test_pins_reject_one_changed_document_character` fails on one changed character. T4, T6 and
+    T7's boxes.
+  - The summary lines: the local index loaded all 79 chunks with their lines on 2026-11-19, and
+    `test_existing_data_matches_pins` asserts the 32 existing lines. Each task's tick records
+    `make check` green on its commit. CI failed on `9f8bacd`, the ring's first push, because it
+    installed pydantic 2.14.4 ([run 44919582370](https://github.com/lejsmont/deploydesk/actions/runs/44919582370)).
+    `110cfe7` fixed the type error. T13 then made CI, the image and `make install` install from
+    `uv.lock`.
+  - The rank check: "Wanted chunks that left the answer window: 0.", and the report lists each
+    wanted chunk's rank before and after. T8's boxes, committed in `0e27e95`.
+  - The parity check: on `141b11a`, all 53 questions matched, with exit 0. The record is in
+    `f77f491`. T9's boxes. T13's image matched all 53 again.
+  - ADR-0053: committed in `3a911e3`. T11's boxes.
+  - `golden_53.jsonl` and `make check`: see the boxes below.
+- [x] `make review-scan` run before the tag, and its record committed in `dev/reviews/` — the scan
+  ran on 2026-11-21, on `70366ef`. `dev/reviews/2026-11-21-code.md` records it, in `9f8bacd`. On
+  `dba38cf` it found 16 long sentences, 134 passives, no unused code, no similar code, and 54
+  unrun lines: the record's "after" column
+- [x] `make check` green locally — command and result beside this box — and in CI — run URL beside
+  this box — `make check` exit 0 on 2026-11-21, on `dba38cf` with a clean tree: coverage 99.34%,
+  diagrams 46/46. CI: [run 44934270481](https://github.com/lejsmont/deploydesk/actions/runs/44934270481) on `dba38cf`, the tagged commit,
+  passed
+- [x] `golden_53.jsonl` unchanged since `m10-ring8`, asserted by its SHA-256 test —
+  `git diff m10-ring8 dba38cf -- evals/datasets/golden_53.jsonl` prints nothing, and
+  `test_golden_questions_sha256_is_fixed` passed in that `make check`
+- [x] No search setting changed since `m10-ring8` — `git diff m10-ring8 -- src/deploydesk/retrieve.py`
+  prints nothing, and `DEFAULT_RETRIEVE_K` is still 8 — both checked on `dba38cf`; the setting is
+  in `config.py`, unchanged since `m10-ring8`
+- [x] ADR-0053 committed and linked from `docs/adr/README.md` — committed in `3a911e3`, with its row
+  in that file's list of ADRs
+- [x] Durable lessons in `LEARNINGS.md` — three 2026-11-21 entries in `9f8bacd`: "What the prompt
+  loop's pass found and decided", "What the rank check and the parity check showed" and "What
+  writing to the plan caught". One in `110cfe7`: "CI installs newer libraries than the lock
+  file". One in `fac4d47`, which corrects it: "Nothing installed from the lock file, and now CI,
+  the image and make install do"
+- [x] Process retro: classify this ring's reviewer misses, false positives and implementer misses;
+  apply the cheapest durable prevention for each recurring one; prune any dead check — the
+  2026-11-21 entry "Process retro for this ring", in `9f8bacd`. You approved its two additions: the
+  ADR Decision limit in `tests/test_adr_structure.py`, and the rule in `AGENTS.md`'s Definition
+  of done. At the close, you also approved cutting repeated and stale rules from `AGENTS.md`, in
+  `dba38cf`
+- [x] Tagged `m11-ring9` — the annotated tag on `dba38cf`
