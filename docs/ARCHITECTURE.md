@@ -1216,9 +1216,12 @@ These commands run on their own, never inside a support request.
 
 By default, `python3 -m src.eval` and `make eval-live` score the frozen 53 eval questions in
 `evals/datasets/golden_53.jsonl`.
-That question set never changes, so a run saved earlier stays comparable with a new one.
-[ADR-0049](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md) says why later results
-compare only with runs of this file.
+That question set never changes. A report compares a new run only with an earlier report of the
+same kind, paid or free. That report's rows must name the same question set SHA-256 and data
+version.
+[ADR-0049](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md) says why the report needs
+the same question set, and [ADR-0053](adr/0053-grow-the-corpus-without-a-new-reference-run.md)
+why it needs the same data version.
 
 ### How an evaluation run works
 
@@ -1666,6 +1669,8 @@ explains this in full.
   eval questions when one qualifies. It must come from a clean checkout, with today's prompt
   files, data version, answer model and answer keys. A run that recorded `""` never qualifies.
   [ADR-0049](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md) says why.
+  [ADR-0053](adr/0053-grow-the-corpus-without-a-new-reference-run.md) says why the retest needs
+  the data version.
 - **Where it answers:** the retest runs DeployDesk's answering code in its own process, as an
   evaluation does. It never calls the deployed service.
 - **What it records:** an `applied` row, then a `retested` row with the counts, the cost and the
@@ -2098,6 +2103,8 @@ design.
 - **Scoring the frozen 53 eval questions:**
   [one fixed question set, against a reference run](adr/0049-measure-on-the-frozen-53-against-a-reference-run.md),
   which replaced [scoring a handoff against a person's judgment](adr/0048-score-handoffs-against-a-persons-judgment.md).
+  [Growing the corpus without a new reference run](adr/0053-grow-the-corpus-without-a-new-reference-run.md)
+  makes the retest, the grouping and the eval report require the same data version.
 - **The demo site, before it is built:**
   [plain static files on a Cloudflare Worker, and live mode on Cloud Run](adr/0052-demo-site-static-pages-on-cloudflare-workers.md).
 - **Risks and limits:** [threat model](threat-model.md) and
