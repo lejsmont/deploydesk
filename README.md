@@ -167,7 +167,7 @@ Citations:
 - refunds-policy.md#refunds-policy.md::chunk-0
 - customer-escalation-note.md#customer-escalation-note.md::chunk-1
 
-Trace: retrieved=[refunds-policy.md::chunk-0, cancellation.md::chunk-0, cancellation.md::chunk-2, customer-escalation-note.md::chunk-1, refunds-policy.md::chunk-2, plans-and-pricing.md::chunk-1, cancellation.md::chunk-1, customer-escalation-note.md::chunk-0] tools=[none] iterations=0 decision=answered deficiency=none confidence=0.60
+Trace: retrieved=[refunds-policy.md::chunk-0, cancellation.md::chunk-0, free-trials.md::chunk-0, customer-escalation-note.md::chunk-1, cancellation.md::chunk-2, price-changes.md::chunk-0, refunds-policy.md::chunk-2, customer-escalation-note.md::chunk-0] tools=[none] iterations=0 decision=answered deficiency=none confidence=0.60
 ```
 
 Here is what each part means:
@@ -249,7 +249,7 @@ flowchart LR
   saved[("<b>Saved answers</b><br><i>[With evidence]</i><br>Answer, sources, look-ups.")]
   score["<b>Scoring</b><br><i>[Code]</i><br>Checks each answer<br>against its answer key."]
   report[("<b>Run report</b><br><i>[One per run]</i><br>Scores, time and cost.")]
-  summary[("<b>Reference run</b><br><i>[3 runs]</i><br>One summary that later<br>results compare with.")]
+  summary[("<b>Reference run</b><br><i>[3 runs]</i><br>One summary of<br>the 3 runs.")]
 
   qset -- "Every question" --> desk
   desk -- "Answers and evidence" --> saved
@@ -272,8 +272,16 @@ flowchart LR
   answer key. No check reads whether the answer's claims are true.
 - **The reference run.** I scored the frozen 53 eval questions 3 times, from one commit, with
   answer review off. A language model can give a different answer each time, so 3 runs show
-  which failures repeat. Later results compare with these 3 runs.
+  which failures repeat.
   [The reference run's summary](evals/reports/2026-11-05-reference-run.md) brings them together.
+  - DeployDesk then had 12 policy documents.
+  - It used its prompt files from before the first prompt improvement edit that was approved
+    and kept.
+  - I have added more policy documents since. So the reference run doesn't show how DeployDesk
+    performs with them, or with that prompt improvement edit.
+  - An eval report now compares a run only with an earlier run that records the same policy
+    documents, summary lines and account records. These 3 runs record none, so no report
+    compares with them.
 
 Another 18 questions have no answer key, so code doesn't score them. They belong to the prompt
 loop, which tries to improve DeployDesk's instructions, and a language model grades their answers.
@@ -287,6 +295,12 @@ to its report. Each run also saves its answers with their evidence. Git ignores 
 they aren't in this repository.
 
 ### The headline
+
+These scores come from the 3 runs of the reference run. DeployDesk then had 12 policy documents,
+and used its prompt files from before the first prompt improvement edit that was approved and
+kept.
+[The reference run's summary](evals/reports/2026-11-05-reference-run.md) brings the 3 runs
+together.
 
 | Scored run | Model that answered | Passed | Needed handoffs missed | Unneeded handoffs | Median time per question | Model cost for the run | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |

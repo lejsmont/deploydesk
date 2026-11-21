@@ -12,7 +12,11 @@ All three play the same recorded question, `sample-run.json`. It is the question
 `tool_chained_current_plan_features`, as DeployDesk answered it in reference run 1. The reference
 runs are 3 recorded `make eval-live` runs of the frozen 53 eval questions, kept to compare
 DeployDesk's scores before and after a change. In this run, DeployDesk looked up an account,
-searched the policies and gave an answer with 2 citations.
+searched the policies and gave an answer with 2 citations. The run searched 12 policy documents.
+DeployDesk used its prompt files from before `change-0003`, the first prompt improvement edit
+that was approved and kept.
+[The reference run's summary](../../../evals/reports/2026-11-05-reference-run.md) brings its 3
+runs together.
 
 The prototypes share one shape of the loop, one player and one step panel, so only the drawing
 differs. They are throwaway: the site rewrites the chosen one. Test option 12 in

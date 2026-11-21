@@ -92,6 +92,10 @@ the words.
 
 ## A worked example
 
+The example comes from a run that DeployDesk recorded when it had 12 policy documents. The run
+also used DeployDesk's prompt files, its instructions to its language models, from before the
+first prompt improvement edit that was approved and kept.
+
 This question is one of the questions the site replays from a recorded run:
 
 > A tenant's inaugural payment happened eleven calendar days ago, with two dozen resolved

@@ -2372,8 +2372,10 @@ python3 -m pip install -e ".[dev]"
 
 **Step 2.** Run it on the run's file. The demo site uses the reference run. That is the 3
 `make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before
-and after a change. It uses the first of the 3. The reference run's record,
-`evals/reports/<date>-reference-run.md`, links each run's report. A run saves its rows in
+and after a change. It uses the first of the 3. In the reference run, DeployDesk had 12 policy
+documents, and used its prompt files from before the first prompt improvement edit that was approved and kept.
+[The README's results](../README.md#the-headline) link its summary. The reference run's record, `evals/reports/<date>-reference-run.md`, links each run's report.
+A run saves its rows in
 `evals/results/`, under its report's name, with `.jsonl` in place of `.md`.
 
 ```bash
@@ -2662,8 +2664,11 @@ sample that tests the deep dives' template. It is in `dev/demo-design/deep-dive/
 
 The page explains the search on one question from the reference run. The reference run is the 3
 `make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before
-and after a change. The page uses the first of the 3, called the recorded run below. Its main picture draws every chunk that
-the search found, with the chunk's place in each ranking. The page reads those places from
+and after a change. The page uses the first of the 3, called the recorded run below. In the
+recorded run, DeployDesk had 12 policy documents, and used its prompt files from before the first
+prompt improvement edit that was approved and kept. [The README's results](../README.md#the-headline) link the
+reference run's summary. Its main picture draws every chunk
+that the search found, with the chunk's place in each ranking. The page reads those places from
 `rankings.json`, in the same folder. The recorded run saved only the chunks that the answer model
 read, so `make demo-rankings` runs the search again to find the others.
 
@@ -2716,6 +2721,10 @@ Run this after a change to the search's code, to the policies or to their summar
 checks that the page still draws what the recorded run did. It writes `rankings.json` only after
 every check passes. If a check fails, the old file stays as it was. A write that fails may leave
 it incomplete.
+
+The recorded run searched the 12 policy documents of that time. Adding policies can change the
+chunks that search finds. Step 3 then stops before it writes, and leaves `rankings.json` as it
+was.
 
 The `demo-rankings` target in the `Makefile` names the recorded run's file, its SHA-256 and the
 question. A SHA-256 is a value worked out from a file's exact bytes, so any change to the file

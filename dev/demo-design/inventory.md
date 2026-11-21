@@ -158,6 +158,8 @@ two saved records holds it.
 - The reference run is 3 such files, from 2026-11-05. Each answered the frozen 53 eval
   questions, a question set that never changes. Later scores are compared with it
   (`evals/reports/2026-11-05-reference-run.md`). Reference run 1 is the first of the 3.
+  In the reference run, DeployDesk had 12 policy documents, and used its prompt files from before
+  `change-0003`, the first prompt improvement edit that was approved and kept.
 - `make loop-answer` writes saved answers to `evals/results/loop/<time>-<set>-answers.jsonl`.
   `SavedAnswer.source` is then `eval`. Saved answers read back from the deployed service's
   request logs have `SavedAnswer.source` set to `log`.

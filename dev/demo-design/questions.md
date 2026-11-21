@@ -22,6 +22,10 @@ and after a change. [Its record](../../evals/reports/2026-11-05-reference-run.md
 settings: the answer model `claude-sonnet-5-5`, prompt version `cac57924d08b`, and answer review
 off.
 
+The prompt version is a fingerprint of DeployDesk's prompt files. The reference run used the
+files from before `change-0003`, the first prompt improvement edit that was approved and kept.
+It searched the 12 policy documents of that time.
+
 | | |
 | --- | --- |
 | Results file | `evals/results/2026-11-05T170038.886709Z-live.jsonl`, run 1's scored eval rows |
@@ -107,3 +111,7 @@ shows a visitor other questions.
   With it on, a run also calls the answer-review model, and may take one of answer review's return
   arrows. The reference run can't show what these questions do with answer review on.
 - **The decline.** No recorded question shows it, as the coverage rule above says.
+- **The added policies.** When a question reached search, the reference run searched the 12
+  policy documents of that time. The newer policies can change which chunks a new run finds.
+  [The rank check's report](../../evals/reports/2026-11-19-corpus-growth-ranks.md) lists, for
+  each frozen 53 eval question, the new chunks that entered its answer window.
