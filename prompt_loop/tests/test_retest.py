@@ -305,6 +305,34 @@ def test_estimate_for_change_0001_is_452_without_building_clients(runtime, capsy
         print(output)
 
 
+def test_main_reports_no_reuse_for_other_data_version(runtime, capsys) -> None:
+    """Changing only the data version makes the estimate include a fresh before-run."""
+    from deploydesk.offline import eval as evaluation
+
+    question_set = runtime.root / retest.FROZEN_QUESTIONS_PATH
+    saved_run = runtime.root / "evals/results/prior.jsonl"
+    report = evaluation.run_evaluations(runtime.comparison, dataset_path=question_set, runners=("product_live",))
+    evaluation.write_results(report, results_path=saved_run)
+    runtime.comparison_calls.clear()
+
+    assert retest.main([]) == 0
+    assert "Estimated cost: about $3.57;" in capsys.readouterr().out
+
+    (runtime.root / "data/chunk-summaries.jsonl").write_text("new summary")
+    assert retest.main([]) == 0
+    output = capsys.readouterr().out
+    assert (
+        "Run of the frozen 53 eval questions without the prompt edit: no saved run qualifies, so the retest answers them. "
+        "To qualify, a paid run must come from a clean checkout and contain one complete, readable result per question. "
+        "Each result must match today's question set file hash, prompt version, answer provider, answer model and nonempty data version."
+    ) in output.splitlines()
+    assert "none saved for these prompts and this answer model" not in output
+    assert "Estimated cost: about $4.52;" in output
+    runtime.factory.assert_not_called()
+    assert not runtime.calls
+    assert not runtime.comparison_calls
+
+
 @pytest.mark.parametrize("mode", ["twice", "one_failure", "no_reproduce", "ungraded"])
 def test_runtime_verdict_paths(runtime, mode) -> None:
     """The complete retest retries new comparison failures and handles no-verdict judge outcomes."""

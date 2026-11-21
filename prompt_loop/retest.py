@@ -579,7 +579,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f'Prompt edit to retest: {edit["change_id"]}, {edit["file"]}.')
     print(f"Target questions: {len(edit['targets'])}. Held-out questions: {len(held)}. Answers for each, without and with the prompt edit: {REPEATS}.")
     print(f"Run of the frozen 53 eval questions without the prompt edit: reused {history.display_path(reused)}." if reused else
-          "Run of the frozen 53 eval questions without the prompt edit: none saved for these prompts and this answer model, so the retest answers them.")
+          "Run of the frozen 53 eval questions without the prompt edit: no saved run qualifies, so the retest answers them. "
+          "To qualify, a paid run must come from a clean checkout and contain one complete, readable result per question. "
+          "Each result must match today's question set file hash, prompt version, answer provider, answer model and nonempty data version.")
     print(f"Estimated cost: about ${estimate:.2f}; each frozen 53 eval question answered once more adds about ${unit_answer:.2f}. Answer model: {live.provider}/{live.model}. Judge model: {configuration.provider}/{configuration.model}.")
     if args.confirm != "1":
         print("No answers requested. Run make loop-retest CONFIRM=1 to start the retest.")
