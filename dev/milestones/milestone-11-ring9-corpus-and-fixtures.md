@@ -299,7 +299,7 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
 > could reuse no earlier run. **T2 before T6 and T7**, so the gap is closed before the corpus or
 > the fixtures change. **T3 any time after T0, approved before T6 and T7.** **T4 and T5 before
 > T6 and T7.** **T8 after T6.** **T9 after T6 and T7.** **T10 after T8.** **T11 after T2.**
-> **T12 last.** In T6, each batch gets its summary lines before it is committed, so every commit
+> **T13 before T12.** **T12 last.** In T6, each batch gets its summary lines before it is committed, so every commit
 > passes `make check`. A task that adds a command adds its `docs/running.md` entry and its
 > `.env.example` lines in the same change, as `AGENTS.md` requires.
 
@@ -823,6 +823,40 @@ in proportion: 9 subscriptions and 9 invoices, for 15 of each, and 4 failed look
       its retest-line change in `155f8f6`
     - [x] committed — `3a911e3`, the ADR with its links from `docs/adr/README.md` and ARCHITECTURE.
       `155f8f6` makes the retest's no-reuse line name the data version, which the review found
+
+- [ ] **T13 — CI, the image and `make install` install from `uv.lock`**
+  - Tool: Codex changes the CI workflow, the `Dockerfile`, the `Makefile` and their tests; Claude
+    Code writes ADR-0054, the running guide's steps and a `LEARNINGS.md` correction, and reviews ·
+    you run `docker build` and `make index-parity`.
+  - Why: added on 2026-11-21, with your approval, after the close's first CI run failed.
+    - CI, the image and a local install each take the newest versions that `pyproject.toml`
+      allows, on the day they run.
+    - CI got pydantic 2.14.4, while the local `.venv` has 2.13.5. T9's image had onnxruntime
+      1.32.0, against 1.30.0 locally.
+    - `uv.lock` pins one set of versions, but nothing installs from it.
+  - Locked:
+    - CI's install step installs from `uv.lock`, with the development tools.
+    - The `Dockerfile` installs from `uv.lock`, without the development tools, as now.
+    - A new `make install` installs from `uv.lock`, with the development tools, into the Python
+      that the `Makefile` uses.
+    - Each install stops when `uv.lock` doesn't match `pyproject.toml`.
+    - The steps in `docs/running.md` that set up a development install use `make install`. The
+      README's three commands stay as they are.
+    - An upgrade is `make lock`, then `make install`, then `make check`.
+    - ADR-0054 records the choice, within the 450-word limit.
+    - `LEARNINGS.md` gains an entry that corrects the 2026-11-21 entry "CI installs newer libraries
+      than the lock file". Nothing installed from the lock: the local `.venv` matched it only
+      because both were made around the same time.
+    - ARCHITECTURE changes only where it says how CI or the image installs.
+  - Done when (each asserted):
+    - [ ] a test fails when CI's install step, the `Dockerfile` or `make install` doesn't install
+      from `uv.lock`
+    - [ ] `make install` into a new virtual environment gives the versions in `uv.lock`, checked for
+      pydantic and onnxruntime
+    - [ ] `docker build` succeeds, and the image's pydantic and onnxruntime match `uv.lock` (you run it)
+    - [ ] `make index-parity` exits 0 on the new image (you run it)
+    - [ ] `make check` green locally, and CI green on the commit
+    - [ ] committed
 
 - [ ] **T12 — Close**
   - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
