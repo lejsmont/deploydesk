@@ -365,8 +365,11 @@ suggested value below, with these values and changes:
 
     - The inventory names the report and its results file, with the results file's SHA-256.
   - Done when (each asserted):
-    - [ ] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide
-    - [ ] the before-run's report committed, and its results file's SHA-256 in the inventory
+    - [x] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide —
+      `dev/demo-site/inventory.md` § 1: 30 facts, 27 confirmed, 3 corrected in `f26c63d`
+    - [x] the before-run's report committed, and its results file's SHA-256 in the inventory —
+      `evals/reports/2026-11-22T150915.266743Z.md`, run at `f26c63d` with a clean tree; the
+      SHA-256 is in § 11
     - [ ] committed
 
 - [ ] **T1 — The domain**
