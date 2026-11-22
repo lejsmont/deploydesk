@@ -334,7 +334,7 @@ suggested value below, with these values and changes:
 
 ### Groundwork
 
-- [ ] **T0 — List what this ring touches, and make the before-run**
+- [x] **T0 — List what this ring touches, and make the before-run**
   - Tool: Claude Code reads and writes; Codex reviews the wording · you run the stand-in eval.
   - Why: the last three rings' retros. Read what exists before agreeing a plan's numbers, and
     test each number on today's data. The parity comparison also needs a run made before any
@@ -370,7 +370,8 @@ suggested value below, with these values and changes:
     - [x] the before-run's report committed, and its results file's SHA-256 in the inventory —
       `evals/reports/2026-11-22T150915.266743Z.md`, run at `f26c63d` with a clean tree; the
       SHA-256 is in § 11
-    - [ ] committed
+    - [x] committed — `071ca50`, "T0 — What the demo site's recorded mode touches". This tick is in
+      the commit that follows.
 
 - [ ] **T1 — The domain**
   - Tool: you buy the domain and work in Cloudflare's dashboard · Codex changes the Worker's
