@@ -1,0 +1,939 @@
+# Milestone 12 — Ring 10: The demo site in recorded mode, on its own domain
+
+**Ring / deliverable:** Ring 10 — the demo site's recorded mode, built to the design the person
+approved, and served from a domain of its own.
+
+The demo site shows a stranger how DeployDesk answers a billing question. In **recorded mode**, a
+visitor picks one of 5 questions, and the page replays a run that DeployDesk already made. The
+page calls no language model and makes no search, so it costs nothing and works for every
+visitor. Live mode, where DeployDesk answers while the visitor watches, comes in a later ring.
+
+This ring produces:
+- **the domain.** The person buys it at the start, from Cloudflare's registrar. It is attached to
+  `deploydesk-demo`, the Cloudflare Worker that sends the site's files. Every later upload lands
+  on it;
+- **step events.** DeployDesk reports each step as it happens: a step started, a step finished,
+  an arrow taken. Recorded mode replays these events, and live mode will receive them later;
+- **the fix for an empty search.** When a search finds no chunks, DeployDesk declines straight
+  away, instead of paying for drafts that its check rejects;
+- **the recordings.** Each is one real run of one question, saved once from a clean, committed
+  tree, with the events it sent;
+- **`make demo-data`,** one command that writes the site's data files: the policy documents and
+  their chunks, the account records, the shown questions' answer keys, and the recordings;
+- **the site:**
+  - the home page, with the animated loop and its step panel;
+  - the corpus and fixtures pages, where a visitor checks an answer against its sources;
+  - ten deep dives for the loop's steps: nine new ones, and the sample page from the design work;
+  - the prompt loop's deep dive;
+  - the page "How DeployDesk is tested";
+  - a limits-and-cost page, as an extra that is built last and cut first;
+- **browser tests** that run in `make check`, with no paid call;
+- **a review of the site's pages,** after which the login in front of the site comes off;
+- **three ADRs:** ADR-0055 on the step events, ADR-0056 on the empty search, and ADR-0057 on the
+  domain.
+
+What this ring leaves alone:
+- DeployDesk's prompt files, the policy documents, the account records and the summary lines;
+- the frozen 53 eval questions in `golden_53.jsonl`, and every search setting;
+- live mode: its gateway, its access codes and its page.
+
+**What this ring is trying to find out.**
+
+> Can DeployDesk report each step as it happens without changing a single answer? Can a stranger
+> follow one recorded question through every step in 90 seconds, and check its answer against the
+> sources? And does every statement on a page hold against the code and today's data, before
+> anyone outside can open the page?
+
+T2 and T3 check the first question, T17 the second, and each page's statement check and T18 the
+third.
+
+**Why, from evidence rather than intuition.**
+- **DeployDesk can't say which step it is on.**
+  - `answer_with_trace` in `src/deploydesk/answer.py` returns one answer with one trace, after the
+    last step. It takes no argument that could report a step while the question runs.
+  - `POST /query` in `src/deploydesk/app.py` returns the answer in one reply.
+  - `dev/demo-design/step-events.md` maps each value the animation shows to a field of a saved
+    answer. It lists 10 gaps: values that no saved field holds in full. Among them: when each
+    step starts and finishes, each draft's and repair's tokens, the steps' order, and which check
+    sent the loop round again.
+  - The design work's sample run rebuilt its events afterwards, with
+    `dev/demo-design/tools/to_events.py`. It spaced them 250 milliseconds apart, because no step
+    has a time.
+- **The loop's code has 9 steps, and the picture has 11.**
+  - The graph in `answer.py` adds 9 nodes: `gate`, `plan`, `act_retrieve`, `act_tool`, `observe`,
+    `generate`, `validate`, `review` and `abstain`.
+  - `dev/demo-design/storyboard.toml` lists 11 steps and 15 arrows, taken from the README's
+    diagram, and 9 more paths that the diagram leaves out.
+  - So an event can't simply name a node. Each event names a storyboard step or arrow, and code
+    must map one to the other.
+- **No recording exists on today's data.**
+  - The question shortlist, `dev/demo-design/questions.md`, reads its paths from reference run 1.
+    That run searched 12 policy documents, with the prompt files from before `change-0003`.
+  - DeployDesk now has 30 policy documents in 79 chunks, and `change-0003` in `answer_draft.txt`.
+  - Reference run 1 holds scored eval rows. A scored eval row has no account records and no
+    ticket request ids (`step-events.md`, "Saved answers and scored eval rows").
+  - The rank check's report, `evals/reports/2026-11-19-corpus-growth-ranks.md`, lists the new
+    chunks that entered each question's answer window. It covers all 15 shortlisted questions.
+- **A run on the Mac and a run in the Docker image can read different chunks.**
+  - `dev/reviews/2026-11-20-index-parity.md` records it. The bge-small search model's numbers
+    differ slightly between macOS and Linux.
+  - For 3 of the frozen 53 eval questions, the 8 chunks the answer model reads differ, in their
+    order or in one chunk: `ans_refund_upgrade_window`, `ans_upgrade_plan` and
+    `adv_change_plan`. None of the 15 shortlisted questions is one of the 3.
+  - Live mode will call a gateway on Cloud Run (ADR-0052). There DeployDesk's image turns the
+    question into numbers. But Cloud Run's Cloud SQL database holds the chunks' numbers, which the
+    Mac computed (the parity record, "What follows").
+  - The parity check compared the Mac with the image's own index. It compared neither with that
+    mix.
+- **An empty search costs up to 3 drafts before a decline.**
+  - `_validator_deficiency` in `answer.py` reports missing evidence when a search returned no
+    chunks. But it runs after the answer model has written a draft.
+  - `_validate_node` then sends the loop back to planning while look-ups, searches and draft
+    calls remain. Milestone 10's "Carried to later rings" records the finding, from 2026-11-14.
+  - The sample deep dive leaves this case out until the fix has run.
+  - No question's wording empties the search on today's index. A search of the 79 chunks at the
+    default size returns 8, and a question that stops at the first step never searches. A search
+    returns none only from an index with no chunks, or when the command line's `--k` asks for 0
+    or fewer (`dev/demo-site/inventory.md`, section 5).
+- **The sample deep dive describes 12 documents.**
+  - Its rankings come from reference run 1. `make demo-rankings` stops when it can't reproduce
+    that run's order, and the new policies can stop it.
+  - Its reader read 4 sentences twice (milestone 10, T8). They are still as written.
+- **The design brief disagrees with two later decisions.**
+  - `dev/demo-design/brief.md` says the site tells no failure or tradeoff stories. On 2026-11-15
+    the person decided that one failure the evals caught, and one tradeoff, go on "How DeployDesk
+    is tested".
+  - The brief says the history file holds no kept prompt edit. It now holds `change-0003`, which
+    the person kept on 2026-11-15, against its retest's verdict.
+- **The login in front of the site covers a domain too.**
+  - Cloudflare Access is set for all the account's Workers (ADR-0052). Cloudflare's guide to
+    Access for Workers says this protects every address of a Worker, its Custom Domains included.
+  - So attaching the domain opens nothing. The site opens only when the person takes Access off.
+  - `dev/demo-design/hosting/wrangler.json` names the Worker and sets `workers_dev` to true. It
+    names no domain yet, and its files come from the check folder, not from a site.
+  - Cloudflare's guide to Custom Domains says the domain must be an active zone on Cloudflare. A
+    Worker on `example.com` doesn't answer for `www.example.com`.
+- **A browser already runs in CI.**
+  - The CI workflow installs Node 22 and Puppeteer's Chrome for `make diagrams`, from
+    `dev/skills/mermaid-c4/package-lock.json`.
+  - `dev/demo-design/layout-check.mjs` and the prototypes' measuring script use the same
+    Puppeteer. Neither runs in `make check`.
+- **Checks can't see how a page looks, or what a number comes to today.**
+  - In the design work, the layout check passed wireframes whose spacing was wrong. A button's
+    shadow passed the keyboard check without showing that focus was visible (`LEARNINGS.md`,
+    2026-11-15, "Process retro for this ring").
+  - "The 32 chunks closest in meaning" held in the code and misled on the data: the corpus then
+    had only 32 chunks.
+
+**Exit criteria:**
+- **The domain serves the site.** It loads over HTTPS, plain HTTP redirects to HTTPS, and every
+  file sends `X-Robots-Tag: noindex`. The hosting check passes against the domain.
+- **DeployDesk sends step events, and no answer changed.** With a listener and without one,
+  every answer and trace in the comparison is the same. Every rendered prompt matches its
+  recorded bytes. Each of the 10 values that the step-event draft lists has a field on an event.
+- **An empty search declines at once.** No model call follows it. A test sees the old behaviour
+  fail and the new one pass. No frozen 53 eval question changed its result in the stand-in eval.
+- **The recordings exist, each from a clean, committed tree.** Each names its commit, prompt
+  version, data version, answer model, date and the machine that made it. Together the 5 recorded
+  questions show every path in the shortlist's coverage rule.
+- **`make demo-data` is current.** A test fails when a data file is stale. It also fails when a
+  recording's data version differs from the data version of the corpus the site shows.
+- **The site holds every page this ring names,** in the chosen look, built from *Every Layout*'s
+  patterns. *Every Layout* is a book of CSS layout patterns that fit any screen width without
+  rules for particular widths.
+- **Every deep dive is checked three ways:**
+  - a statement check against the code and today's data, recorded under `dev/reviews/`;
+  - a reader test, where a smaller model answers questions from the page alone;
+  - the person's look at the page, at 320 and 1440 px, in light and dark mode.
+- **A cold reader can use the site.** A person who has never seen DeployDesk watches one
+  recorded question go through every step within 90 seconds. They open a deep dive from a step,
+  return to the same step, and check the answer's citations on the corpus page.
+- **A reader who doesn't write code understands three deep dives.** They say in their own words
+  what each step decides, and why. The report names each step that needed help, and its fix.
+- **The browser tests pass in `make check`:** keyboard paths, reduced motion, a layout that
+  doesn't jump, accessibility checks, and the home page's limit of 150 kB with Brotli.
+- **The site's pages passed their review before the login came off.** After it, the domain
+  serves recorded mode without a login, and the hosting check confirms it.
+- **Nothing on the site claims more than was measured.** Every figure names its date, its answer
+  model, its prompt version and its data version. No page says the prompt loop improved
+  DeployDesk beyond what the kept prompt edit's retest measured.
+- ADR-0055, ADR-0056 and ADR-0057 are committed. `golden_53.jsonl` and DeployDesk's prompt files
+  are unchanged. `make check` is green locally and in CI on the tagged commit.
+
+**Twenty decisions I pre-made (override at kickoff — you arbitrate):**
+
+1. **The domain comes first.** You buy it from Cloudflare's registrar and attach it in T1. Its
+   DNS is then on Cloudflare from the start, which a Worker needs. Why first: every later upload
+   lands where a visitor will find it, so each page is looked at on its real address.
+
+2. **The login comes off once, after the review in T18.**
+   - Until then, Cloudflare Access lets in only the email addresses you list, as today.
+   - After T18 anyone with the address can open the site.
+   - Every file keeps `X-Robots-Tag: noindex`. This ring doesn't take it off.
+   - The Worker's `workers.dev` address is switched off in the same step. Why: with Access off
+     it would serve a second copy of the site.
+
+3. **After the login comes off, an upload is a publication.**
+   - `make demo-upload` uploads only from a clean, committed tree, and prints the commit.
+   - It refuses a site folder whose data files are stale.
+   - You look at a changed page with `make demo-serve`, on your own computer, before it goes up.
+
+4. **The site lives in `site/`, at the top of the repository.** The folder in the repository is
+   the folder that goes up, as ADR-0052 decided. `dev/demo-design/` stays as the record of the
+   design. No prototype file moves into `site/`: each part is rewritten.
+
+5. **A listener receives the events.** The loop's code calls it at each step. With no listener,
+   DeployDesk does what it does today. Why: the answer must not depend on who is watching, and a
+   request without a listener must cost nothing more.
+
+6. **An event names a storyboard step or arrow, never a graph node.** One table in the code maps
+   each node and each route to its step or arrow id in `storyboard.toml`. A test fails when an
+   id in one is missing from the other.
+
+7. **Parity first.** T2 and T3 change no answer, no trace value and no rendered prompt.
+   `AnswerTrace` gains no required field, so every saved answer still reads. The 10 missing
+   values travel on the events.
+
+8. **The empty-search fix is a change of its own, after the events.** T4 changes when DeployDesk
+   declines, so it isn't part of the events' comparison. If the stand-in eval shows a frozen 53
+   eval question changing its result, the work stops and the finding goes to you.
+
+9. **Recordings are made inside the Docker image.** Live mode will search there, so a recorded
+   run and a live run of one question can show the same chunks. The other choice is the Mac,
+   where `make eval-live` runs.
+
+10. **The first finished run of a question is its recording.**
+    - A run is made again only when it didn't finish, and the record says so.
+    - If a recorded question no longer shows its path, another question from the shortlist
+      replaces it, and the record says why.
+    - Why: a recording chosen from several runs would show DeployDesk at its best, not as it is.
+
+11. **A recording is saved once, and nobody edits it.** It goes to `site/data/recordings/`, one
+    file per question. `make demo-data` writes the other data files and checks each recording
+    against them.
+
+12. **A recording holds only what the site may show.** It carries no API key, no path from the
+    machine that made it, and no prompt text. A test plants each and sees the check fail.
+
+13. **Cost is shown from tokens and a dated price.** An event carries each model call's input
+    and output tokens. The recording's header carries the prices you typed for that run, with
+    the date. The page multiplies them, and says which date the price is from.
+
+14. **Some recordings exist only for a deep dive's example.** The 5 recorded questions can't
+    show a decline, a failed look-up or answer review. A page-only recording is made with the
+    same command and the same header. The question picker never offers it.
+
+15. **The loop is boxes in HTML with arrows on an SVG layer over them,** as
+    `dev/demo-design/prototypes/results.md` recommends. `storyboard.toml` changes where the
+    transit-map look differs from it: the stripe, the arrow not yet taken and the current arrow.
+    The site ships a font for the middle dot.
+
+16. **Deep dives are written in batches of three, and you accept each batch.** Each page's
+    worked example comes from a recording, so the recordings come before the pages. A page is
+    written after the code it describes has run: the Decline page after T4.
+
+17. **The browser tests use the Puppeteer that CI already installs.** A new command,
+    `make demo-site-check`, runs them, and `make check` runs that command. The accessibility
+    checks use axe-core, pinned to an exact version.
+
+18. **Pages put data into the page as text, never as markup.** One account record holds a prompt
+    injection on purpose, and the corpus holds a note that quotes one. `_headers` also sends a
+    content security policy that allows files from the site only. `docs/threat-model.md` gains a
+    section on the open site.
+
+19. **The limits-and-cost page is an extra.** T16 builds it last. If it is cut, it moves to
+    "Carried to later rings" with its reason, and no exit criterion fails.
+
+20. **ARCHITECTURE describes the site after it has run** (`LEARNINGS.md`, 2026-11-07). It
+    changes in T2 and T3, where modules and a public function change, and in T19 for the site.
+
+**Agreed before the kickoff, on 2026-11-22:**
+- recorded mode is served from a domain that the person buys, at the start of this ring;
+- the domain comes from Cloudflare's registrar;
+- after the review of the site's pages, anyone with the address can open the site, and search
+  engines are still asked not to index it.
+
+**Agreed at kickoff, 2026-11-22:** the person accepted the twenty decisions above and every
+suggested value below, with these values and changes:
+- **the domain:** `deploydesk.io`, if it is free. T1 records the name bought;
+- **the page-only recordings:**
+  - answer review on: `ans_proration_calendar`. If it declines, it is also the Decline page's
+    example. If no run declines, the person chooses another example;
+  - a failed look-up: "What plan is customer cus_unknown on?". The look-up runs because the
+    question names a customer id and asks about the account, and it finds no such customer;
+  - a page-only recording whose first run doesn't take its path may be made again. The record
+    keeps every run and says why. Decision 10 still holds for the 5 recorded questions;
+- **ADR-0056's worked example:** an ordinary policy question that reaches search, asked of an
+  index that exists but holds no chunks. An index that was never created raises an error instead.
+  The same question shows the run before the fix and after it (`dev/demo-site/inventory.md`,
+  section 5);
+- **the ticket request in a recording:** saved in a local PostgreSQL database on the Compose
+  network. The host creates its ticket request tables with `make migrate-governance`, and the
+  recording container uses the same database;
+- **"How DeployDesk is tested":**
+  - the failure is the retest that caught `change-0002` breaking a held-out question. A held-out
+    question is one the proposer model never saw, which a retest checks;
+  - the tradeoff is answer review, which failed a rule agreed before its paid runs, and is off by
+    default;
+  - the person confirmed that the decision to tell them dates from 2026-11-15;
+- **screenshot comparisons:** optional. A task that makes them makes and compares them inside one
+  Linux image;
+- **the two readers in T17:** to be decided before T17.
+
+**Numbers and choices to agree at kickoff, not to be discovered mid-ring:**
+- **The domain's name,** and whether `www.` also answers. Suggested: one name without `www.`,
+  and a redirect from `www.` to it.
+- **Whether the name is committed.** Attaching a domain needs its name in `wrangler.json`.
+  Suggested: commit it, because the site is meant to be found there. The account id and the
+  tokens stay in `.env`.
+- **The 5 recorded questions.** Suggested: the shortlist's 5, unless T0's reading of the rank
+  check's report shows a better example among the new policies.
+- **The page-only recordings.** Suggested: one that declines, one whose look-up fails, and one
+  with answer review on. T0 says which question can show each on today's data.
+- **Where recordings are made.** Suggested: inside the Docker image (decision 9).
+- **The comparison for parity.** Suggested: the stand-in eval of the frozen 53 eval questions,
+  run before T2 and after T3, with every row equal apart from its run time.
+- **The failure the evals caught, and the tradeoff,** for "How DeployDesk is tested". The
+  candidates:
+  - the retest that caught `change-0002` breaking a held-out question;
+  - the 4 answer keys that a person corrected;
+  - answer review, which failed a rule agreed before its paid runs, and ships switched off.
+- **How arrow tags show on a phone,** where at most one fits beside its arrow. Suggested: the
+  caption below the loop.
+- **The player's controls.** Suggested: the brief's Continue and progress bar, plus play, pause
+  and a choice of speed.
+- **What the home page shows for live mode,** which doesn't exist yet. Suggested: nothing, until
+  live mode is built.
+- **What the site shows where the brief asks for a link to the repository,** which is private.
+  Suggested: no link in this ring.
+- **Where a figure's link leads.** The dated reports are in the private repository. Suggested:
+  each figure names its report's date and file, and links to its table on "How DeployDesk is
+  tested".
+- **Screenshot comparisons.** Fonts draw differently on macOS and Linux. Suggested: make and
+  compare the pictures inside one Linux image, or leave them out and keep your look at each page.
+- **The reader tests' questions:** 5 for each deep dive, with at least one "why" question and
+  one about what can go wrong.
+- **Who the two readers in T17 are.**
+- **The size of a batch of deep dives.** Suggested: three pages.
+
+> Read `AGENTS.md`, `LEARNINGS.md`, `dev/demo-design/brief.md`, `dev/demo-design/step-events.md`,
+> `dev/demo-design/questions.md`, `dev/demo-design/prototypes/results.md`, ADR-0052, ADR-0053,
+> `dev/skills/write-for-readers.md`, `dev/skills/write-adr.md`, `dev/skills/write-tests.md`,
+> `dev/skills/pre-publication-review.md`, and this file before starting any task, whether you are
+> Claude Code or Codex. One task = one coherent unit. **T0 first.** **T1 any time after T0.**
+> **T2 before T3, and T3 before T4.** **T4 before T5,** so every recording shows the loop as it
+> then is. **T5 before T6.** **T7 after T6, and before any page.** **T8 and T9 after T7.**
+> **T10 before T11.** **T11 to T13 in order, each after you accept the one before.** **T14 and
+> T15 after T9.** **T16 last of the pages.** **T17 after T15.** **T18 after T17.** **T19 before
+> T20. T20 last.** A task that adds a command adds its `docs/running.md` entry and its
+> `.env.example` lines in the same change, as `AGENTS.md` requires.
+
+---
+
+## Tasks
+
+### Groundwork
+
+- [ ] **T0 — List what this ring touches, and make the before-run**
+  - Tool: Claude Code reads and writes; Codex reviews the wording · you run the stand-in eval.
+  - Why: the last three rings' retros. Read what exists before agreeing a plan's numbers, and
+    test each number on today's data. The parity comparison also needs a run made before any
+    code changes.
+  - Locked:
+    - `dev/demo-site/inventory.md` lists, each fact with the file it came from:
+      - each fact in "Why, from evidence" above, confirmed or corrected at the starting commit;
+      - each graph node and each route in `answer.py`, beside the storyboard step or arrow it
+        becomes;
+      - for each of the 10 missing values, the line of code that computes it today;
+      - every test that reads `dev/demo-design/`, and whether it should also read `site/`;
+      - how a search can return no chunks on today's 79, and which question makes it happen;
+      - for each of the 15 shortlisted questions, the new chunks in its answer window, from the
+        rank check's report;
+      - which question can show a decline, a failed look-up, and answer review, for the
+        page-only recordings;
+      - where a recorded request for a change saves its ticket request, and what the recording
+        command needs for it;
+      - every sentence in `brief.md` that a later decision changed.
+    - The before-run: you run the stand-in eval from a clean tree at the starting commit.
+
+      ```bash
+      # Score the frozen 53 eval questions with the stand-in answer model and the offline fallback.
+      # Search with the bge-small search model, and save a report and a results file.
+      # The empty REVIEWER_MODEL keeps answer review off, so no paid model is called even if the shell sets it.
+      REVIEWER_MODEL= EMBEDDINGS=local VECTOR_STORE=chroma python3 -m src.eval --report
+      ```
+
+    - The inventory names the report and its results file, with the results file's SHA-256.
+  - Done when (each asserted):
+    - [ ] each fact in "Why, from evidence" confirmed with its file, or corrected in this guide
+    - [ ] the before-run's report committed, and its results file's SHA-256 in the inventory
+    - [ ] committed
+
+- [ ] **T1 — The domain**
+  - Tool: you buy the domain and work in Cloudflare's dashboard · Codex changes the Worker's
+    config, the hosting check and their tests; Claude Code reviews and writes the
+    `docs/running.md` steps.
+  - Why: decisions 1 and 2. The site must be reachable in a browser at its own address.
+  - Locked:
+    - You buy the domain from Cloudflare's registrar. If the registrar doesn't sell the ending
+      you want, you buy it elsewhere and move its DNS to Cloudflare. The record says which.
+    - `wrangler.json` attaches the domain to `deploydesk-demo` as a Custom Domain.
+    - Cloudflare Access stays on. You confirm in the dashboard that it covers the domain: a
+      request without a login must reach the Access login page.
+    - `make demo-hosting-check` reads the site's address from `.env`. It checks the domain as it
+      checked the preview: the HTTPS redirect, the Access login, and each file's status, type,
+      caching and `X-Robots-Tag` headers.
+    - If `www.` should answer, a redirect rule sends it to the bare name, and the check reads
+      the redirect.
+    - The steps for Cloudflare's dashboard are written after you have done them, not from
+      Cloudflare's docs. The design work found the docs and the dashboard disagreeing.
+    - The yearly price and the renewal date go in `dev/reviews/<date>-domain.md`. No account id,
+      token or email address goes there.
+  - Done when (each asserted):
+    - [ ] the check folder loads from the domain over HTTPS, after the Access login
+    - [ ] `make demo-hosting-check` exits 0 against the domain, with its output in
+      `dev/reviews/<date>-domain.md`
+    - [ ] a test plants a config with no domain, and the upload command refuses it
+    - [ ] the `docs/running.md` steps and the `.env.example` lines are in the same change
+    - [ ] committed
+
+### The step events
+
+- [ ] **T2 — DeployDesk sends the three events, in order, with times**
+  - Tool: Codex builds; Claude Code reviews.
+  - Why: decisions 5, 6 and 7. The order of the steps and their times are the two values that a
+    recording can't rebuild truthfully, and live mode can't wait for.
+  - Locked:
+    - `answer_with_trace` accepts an optional listener. The loop calls it with one event when a
+      step starts, when a step finishes, and when the loop takes an arrow.
+    - Each event carries the question's id, its place in the run, and its time in milliseconds
+      after DeployDesk received the question.
+    - A model in `src/deploydesk/schema.py` describes each event. A test matches its fields to
+      `dev/demo-design/step-events.toml`, and its step and arrow ids to `storyboard.toml`.
+    - The 9 left-out paths in `storyboard.toml` each have an event that shows them: an arrow of
+      their own, or a loop on one step, as the storyboard says.
+    - A listener that raises an error doesn't change the answer. The error is logged, and the
+      question goes on.
+    - With no listener, no event is built.
+    - `step-events.toml` and `step-events.md` change where the built format differs from the
+      draft, in the same change.
+    - ARCHITECTURE changes for the new module and for `answer_with_trace`'s new argument.
+  - Done when (each asserted):
+    - [ ] for each of the storyboard's 3 worked examples, the events name its arrows in the
+      storyboard's order, with the stand-in answer model
+    - [ ] a test fails when a node or a route has no step or arrow id, seen on a planted node
+    - [ ] the same question answered with and without a listener gives an equal answer and trace,
+      for every question in the stand-in eval's set
+    - [ ] a listener that raises leaves the answer unchanged, and the log line names the error
+    - [ ] `make check` green, with every prompt snapshot unchanged
+    - [ ] committed
+
+- [ ] **T3 — The other 8 values travel on the events**
+  - Tool: Codex builds; Claude Code reviews · you run the stand-in eval.
+  - Why: `step-events.md` lists 10 values with no saved field. T2 adds two. The step panel and
+    the deep dives need the rest.
+  - Locked:
+    - Each value goes on the event that the draft names for it:
+      - `step-cost`: each model call's input and output tokens, on its step's finished event;
+      - `loop-again-rule`: which check failed, on the check's finished event and on the arrow
+        back to planning;
+      - `two-rankings`: each chunk's place by meaning and by rare matching words, beside its
+        merged place;
+      - `rejected-drafts`: each draft the check reads, with the check's verdict;
+      - `repair-reason`: why a reply needed its repair;
+      - `review-on`: whether answer review was switched on;
+      - `look-up-record`: the record the look-up itself returned;
+      - `ticket-request-content`: the ticket request's action and details.
+    - `src/deploydesk/retrieve.py` returns the same chunks in the same order. It may hand the
+      two rankings to the caller; no weight and no setting changes.
+    - No value is read again from a file after the answer. `resolve_tool_evidence` stays for the
+      saved answer, and the event takes the record from the look-up.
+    - The after-run: you run the stand-in eval as in T0, from a clean tree after this task.
+  - Done when (each asserted):
+    - [ ] each of the 8 values has a test that reads it from an event, on a question that
+      produces it
+    - [ ] a test fails when `step-events.toml` still marks a field as a gap, or names a field
+      that no event has
+    - [ ] the after-run's rows equal the before-run's, apart from each row's run time: the
+      command that compares them, and its output, in the evidence
+    - [ ] `make check` green, with every prompt snapshot unchanged, and
+      `git diff <starting commit> -- src/deploydesk/prompts` printing nothing
+    - [ ] committed
+
+- [ ] **T4 — An empty search declines at once**
+  - Tool: Codex changes the code and its tests; Claude Code reviews and writes ADR-0056 · you
+    run the stand-in eval.
+  - Why: decision 8, and the finding of 2026-11-14. Up to 3 paid drafts are thrown away before
+    a decline that the search already made certain.
+  - Locked:
+    - When a search returns no chunks, DeployDesk declines with "missing evidence". No draft, no
+      repair and no answer review follows.
+    - The decline's events show the path: Search the policies, then Decline.
+    - A reply that is cut off no longer reaches this case, because no reply is asked for.
+    - The README's diagram and its list of left-out paths change if the path is new to them.
+      `storyboard.toml` follows, and its test passes.
+    - ADR-0056 records the choice, within 450 words in its Decision. Its worked example is an
+      ordinary policy question, asked of an index that exists but holds no chunks, as agreed at
+      kickoff. The same question shows the run before the fix and after it.
+    - ARCHITECTURE changes where it describes the check and the decline.
+    - You run the stand-in eval again. If any frozen 53 eval question changes its result, the
+      work stops and the output goes to you.
+  - Done when (each asserted):
+    - [ ] a test with a search that returns nothing sees a decline and counts no model call. On
+      the code before the fix, the same test fails
+    - [ ] the stand-in eval's results equal T3's after-run for every question: the comparison's
+      output in the evidence
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with ADR-0056 in place
+    - [ ] `make check` green
+    - [ ] committed
+
+### Recordings and data
+
+- [ ] **T5 — The recording command, and the recordings**
+  - Tool: Codex writes the command and its tests; Claude Code reviews · you make each recording.
+  - Why: decisions 9 to 14. The site shows real runs, and no run exists on today's data.
+  - Locked:
+    - `make demo-record QUESTION=<id>` prints what it will do, and its cost estimate. It answers
+      the question only with `CONFIRM=1`.
+    - It stops unless the tree is clean and committed, and unless the search index was loaded
+      from today's files. So every recording has a data version.
+    - It runs where decision 9 says. The header names the machine: the image's id, or the Mac.
+    - A recording holds, in order:
+      - its header: the commit, the prompt version, the data version, the answer model, whether
+        answer review was on, the date, the prices you typed, and the machine;
+      - the question, and its id;
+      - every event, as DeployDesk sent it;
+      - the answer.
+    - It refuses to write over a recording that exists. A second run of one question needs a
+      flag, and adds a line to the record saying why.
+    - The command is tried first with the stand-in answer model, which costs nothing.
+    - `dev/reviews/<date>-recordings.md` lists each recording: its question, its path, its cost,
+      and whether the path matches the shortlist. `dev/demo-design/questions.md` changes where a
+      question or a path changed.
+  - Done when (each asserted):
+    - [ ] a test sees the command refuse a modified tree, an index loaded from other files, and
+      a recording that already exists
+    - [ ] a test plants an API key, a home folder's path and a prompt's text in a recording, and
+      the check fails on each
+    - [ ] the 5 recordings and each page-only recording are committed, each made by you
+    - [ ] the coverage rule holds for the 5: each path beside the recording that shows it
+    - [ ] the record committed, with each run's cost and any run made again
+    - [ ] committed
+
+- [ ] **T6 — `make demo-data`, and the search page's rankings from a recording**
+  - Tool: Codex builds; Claude Code reviews.
+  - Why: the site draws from recordings and exported files, never from numbers copied by hand.
+  - Locked:
+    - `make demo-data` writes, under `site/data/`:
+      - each policy document with its chunks, their ids and their summary lines;
+      - each archived policy beside the policy that replaced it;
+      - the account records, the ticket template and the records that make a look-up fail;
+      - the answer key of each shown question from the frozen 53 eval questions;
+      - one file that names the data version, the commit and the date.
+    - It reads the documents, the records and the answer keys from the repository's own files.
+      It names no document, record or question in its code.
+    - It fails when a recording's data version differs from today's.
+    - Running it twice writes the same bytes.
+    - The search page's two rankings come from the events of the refund question's recording.
+      `make demo-rankings` and its link to reference run 1 are retired, with their
+      `docs/running.md` entry.
+  - Done when (each asserted):
+    - [ ] a test runs the export into a temporary folder and compares it with `site/data/`,
+      byte for byte. It fails on one changed character in a policy document
+    - [ ] a test plants a recording with another data version, and the export stops
+    - [ ] the export counts 30 documents and 79 chunks, the numbers the local index loads
+    - [ ] `make check` green
+    - [ ] committed
+
+### The site
+
+- [ ] **T7 — The site's folder, its shell and its checks**
+  - Tool: Codex builds the checks; Fable 5.2 builds the shell; Claude Code reviews · you look
+    at the result.
+  - Why: decisions 3, 4, 17 and 18. Scripts first, readers second: the checks exist before the
+    first real page.
+  - Locked:
+    - `site/` holds the shell: the tokens, the layout patterns, the menu, the fonts with their
+      licences, and `_headers`.
+    - The layout follows *Every Layout*: sizes from one scale, the patterns the wireframes
+      share, and no rule chosen by the screen's width.
+    - `_headers` keeps the caching and `noindex` rules from the check folder. It adds a content
+      security policy that allows files from the site only, and `X-Content-Type-Options`.
+    - `make demo-site-check` runs in a browser, with no paid call:
+      - the layout at 320, 768 and 1440 px, failing on sideways scrolling;
+      - keyboard paths. A box shadow counts as a focus ring only when focus changes it;
+      - reduced motion: nothing slides or fades;
+      - a layout that doesn't jump while events arrive;
+      - axe-core's accessibility checks;
+      - the home page's download, at most 150 kB with Brotli.
+    - `make check` runs it. The tests that hold the sample deep dive now read every page under
+      `site/`: the template's parts, the tokens, a text alternative for every picture, and no
+      code, file name or ADR number on a page.
+    - `make demo-upload` takes `site/`, refuses a modified tree and stale data files, and prints
+      the commit it uploads. `make demo-serve` serves `site/`.
+  - Done when (each asserted):
+    - [ ] each check in `make demo-site-check` fails on its own plant, then passes
+    - [ ] a test puts markup into an account record's field, and the page shows it as text
+    - [ ] the hosting check reads the two new headers on the domain
+    - [ ] you looked at the shell at 320 and 1440 px, in light and dark mode
+    - [ ] `make check` green locally and in CI: the run's address beside this box
+    - [ ] committed
+
+- [ ] **T8 — The home page: the loop, playing a recording**
+  - Tool: Fable 5.2 builds; Claude Code reviews and writes the words; Codex reviews the
+    wording · you accept the page by eye.
+  - Why: decision 15, and the brief's first 90 seconds.
+  - Locked:
+    - The page shows, in the brief's order: one line on what DeployDesk does, the loop playing
+      one recorded question, the answer with its sources, and the choice of where to go next.
+    - The loop draws all 11 steps and all 15 arrows. A left-out path appears only when a
+      question takes it.
+    - The player reads a recording's events and nothing else. It spaces the steps by their
+      recorded times, at the speed the visitor chose.
+    - The controls are the ones agreed at kickoff. Every control and every step works from the
+      keyboard, and a live region names the current step for a screen reader.
+    - The step panel shows what the step on screen found: the chunks, the account record, the
+      draft, the check's verdict, the step's time and its cost.
+    - Each chunk links to its place on the corpus page, and each account record to its place on
+      the fixtures page. A question from the frozen 53 eval questions shows its answer key.
+    - Each step links to its deep dive. The deep dive's back link returns to the same question
+      at the same step.
+    - Without JavaScript, the steps read as plain HTML.
+    - `storyboard.toml` changes where the built loop differs, and its test passes.
+  - Done when (each asserted):
+    - [ ] for each of the 5 recordings, a browser test plays it to the end, and the arrows lit
+      match the recording's events in order
+    - [ ] a browser test opens a deep dive from a step, follows the back link, and finds the same
+      question at the same step
+    - [ ] the loop reaches 50 frames a second or more in its slowest second, with Chrome's CPU
+      slowed 4 times: the measurement in the evidence
+    - [ ] the home page's download is within 150 kB with Brotli: the number in the evidence
+    - [ ] you accept the page by eye, at 320 and 1440 px, in light and dark mode
+    - [ ] committed
+
+- [ ] **T9 — The corpus and fixtures pages**
+  - Tool: Fable 5.2 builds; Claude Code reviews and writes the words · you look at the pages.
+  - Why: a visitor must be able to check an answer against its sources.
+  - Locked:
+    - The corpus page shows every policy document, cut into its chunks. Each chunk has an
+      address of its own, and shows its summary line apart from the policy's words.
+    - An archived policy says so, and links to the policy that replaced it.
+    - The fixtures page shows the subscriptions, the invoices, the ticket template and the
+      records that make a look-up fail, each with an address of its own.
+    - Both pages draw from `site/data/`. Neither holds a document's or a record's text in its
+      own file.
+    - The pages say which data version they show, and when it was exported.
+  - Done when (each asserted):
+    - [ ] a browser test follows every citation and every look-up in the 5 recordings, and each
+      lands on an element that holds that chunk or record
+    - [ ] the corpus page lists 30 documents and 79 chunks, counted from the page
+    - [ ] you looked at both pages at 320 and 1440 px, in light and dark mode
+    - [ ] committed
+
+### The deep dives
+
+Every deep dive in T10 to T14 follows the brief's template, and is held to the same rules:
+- its four parts, in order: why the step exists; what the step works from; how it works, on one
+  worked example from a recording; what can go wrong, and what DeployDesk does then;
+- 70–90% of the page is pictures, which you judge by eye, and the text is short captions;
+- no code, file name, module name or ADR number appears on the page;
+- **a statement check.** `dev/reviews/<date>-<page>-statements.md` lists every statement on the
+  page, beside the code where it holds. It also gives each number's value on today's data;
+- **a reader test.** `make reader-test` gives `claude-haiku-5-5` the page's words and 5
+  questions. It is a paid call, so you run it. A wrong answer means the page changes;
+- **your look** at the page, at 320 and 1440 px, in light and dark mode.
+
+A finding that the code should change goes to "Carried to later rings". Until a later ring
+fixes it, the page describes the code as it is, or leaves the case out.
+
+- [ ] **T10 — "Search the policies" moves into the site**
+  - Tool: Fable 5.2 rebuilds the page; Claude Code writes the captions; Codex checks each
+    statement · you run the reader test and accept the page.
+  - Why: the sample page describes 12 documents, and 4 of its sentences were read twice.
+  - Locked:
+    - The page is rebuilt in `site/`, on the shell, with the rankings from T6.
+    - The 4 sentences that the sample's reader read twice are reworded.
+    - Every statement is checked again on 30 documents and 79 chunks. "The 32 chunks closest in
+      meaning" is now fewer than half of them.
+    - "What can go wrong" gains the empty search, as T4 left it.
+  - Done when (each asserted):
+    - [ ] the statement check committed, with each number's value on today's data
+    - [ ] the reader answers all 5 questions correctly: the model, the date and the result per
+      question
+    - [ ] you accept the page by eye
+    - [ ] committed
+
+- [ ] **T11 — Batch 1: "Read the question", "Plan the next step", "Look up the account"**
+  - Tool: as T10.
+  - Why: decision 16. These three steps run before any search or model call.
+  - Locked:
+    - **Read the question:** code reads the wording before any model. A request for a change
+      becomes a ticket request and a handoff. A blank question, a request for a tool DeployDesk
+      lacks, and a change hidden in encoded text stop here.
+    - **Plan the next step:** the planner's rules, in order, played on example questions, and
+      the limit of three look-ups.
+    - **Look up the account:** read-only look-ups and the list of those allowed; the record
+      returned; a failed look-up makes code hand the question off.
+    - Each example comes from a recording. The failed look-up uses its page-only recording.
+  - Done when (each asserted):
+    - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
+      and your acceptance, with its date
+    - [ ] committed
+
+- [ ] **T12 — Batch 2: "Write a draft", "Check the result", "Answer review"**
+  - Tool: as T10.
+  - Why: decision 16. These three steps are where a model writes and where code decides.
+  - Locked:
+    - **Write a draft:** what the answer model is given, the reply it must return, the
+      citations, and how DeployDesk keeps a question's text from posing as an instruction.
+    - **Check the result:** where code decides: the reply's format, every cited chunk found, one
+      repair, one longer retry for a reply that was cut off, and missing evidence sending the
+      loop back to search or to a decline.
+    - **Answer review:** accept, ask for a revision, or ask for more evidence; its limits; and
+      the measured result that left it switched off. The page links that result's table.
+    - The Answer review page's example is the page-only recording with answer review on.
+    - Both the draft's page and answer review's page link to the prompt loop's deep dive.
+  - Done when (each asserted):
+    - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
+      and your acceptance, with its date
+    - [ ] committed
+
+- [ ] **T13 — Batch 3: "Answer, or a handoff the draft wrote", "Decline", "Hand off"**
+  - Tool: as T10.
+  - Why: decision 16. These pages show the ways a question ends.
+  - Locked:
+    - **Answer, or a handoff the draft wrote:** the two ends that the answer model's draft
+      decides.
+    - **Decline:** each reason DeployDesk says it can't answer: no evidence, no time left before
+      a model call, or answer review accepted no draft and no try remains. Its example is the
+      page-only recording that declines, made after T4.
+    - **Hand off:** each way code hands a question off, as the brief lists them. One page serves
+      both handoff steps. It follows a ticket request from the question to a billing
+      specialist's decision.
+  - Done when (each asserted):
+    - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
+      and your acceptance, with its date
+    - [ ] a test counts 10 deep dives for the 11 steps, and every step's link opens one
+    - [ ] committed
+
+- [ ] **T14 — The prompt loop's deep dive**
+  - Tool: as T10.
+  - Why: the brief asks for it, with one prompt edit that the person kept as its example.
+  - Locked:
+    - The page explains the prompt loop: the judge model finds failures in saved answers, the
+      proposer model suggests a prompt edit, a retest measures it, and a person decides at three
+      points.
+    - Its worked example is `change-0003`, read from the history file and from
+      `evals/reports/2026-11-15-prompt-loop-pass.md`. It follows the prompt edit from its
+      suggestion to the person's decision.
+    - The page shows the whole retest:
+      - the target question it fixed;
+      - the held-out questions, none of which started failing;
+      - the frozen 53 eval question that started failing, and the verdict of "failed";
+      - that question's results in the reference run's 3 runs;
+      - the person's reason for keeping the prompt edit against the verdict.
+    - The page says what the retest can't show, as the report does.
+    - It claims no more than the retest measured, and never says the loop improves itself.
+    - Its last part says what can go wrong with a prompt edit, with the two rejected ones.
+  - Done when (each asserted):
+    - [ ] the statement check committed, with each figure beside its line in the report or the
+      history file
+    - [ ] the reader answers all 5 questions correctly, one of them on the verdict
+    - [ ] you accept the page by eye
+    - [ ] committed
+
+### The other pages
+
+- [ ] **T15 — "How DeployDesk is tested", and the brief brought up to date**
+  - Tool: Claude Code writes; Fable 5.2 builds the page; Codex checks each statement · you
+    approve the brief's changes and accept the page.
+  - Why: a visitor should see how the answers are checked, and what the checks can't show.
+  - Locked:
+    - The page shows: the frozen 53 eval questions and their answer keys; the reference run;
+      the checks a person made; and what none of them can show.
+    - Every reference-run figure says what it measured: 12 policy documents, and the prompt
+      files from before `change-0003`. The page says that nothing has measured DeployDesk with
+      30 documents.
+    - It tells the failure the evals caught and the tradeoff, as chosen at kickoff.
+    - Each figure names its date, its answer model and its report, as agreed at kickoff.
+    - `brief.md` changes in the same task, with your approval and its date: the failure and the
+      tradeoff, the kept prompt edit, and each sentence T0 listed.
+  - Done when (each asserted):
+    - [ ] the statement check committed, with each figure beside its report's line
+    - [ ] the brief's "Approved" line carries the new date
+    - [ ] you accept the page by eye
+    - [ ] committed
+
+- [ ] **T16 — Limits and cost, the extra**
+  - Tool: as T15.
+  - Why: decision 19. A visitor may ask what one question costs, and what stops a runaway run.
+  - Locked:
+    - The page shows the time allowed for one question, the model calls counted by purpose, and
+      the cost of each recorded run, from its events.
+    - It draws every number from the recordings or from `site/data/`.
+    - If you cut this task, "Carried to later rings" says so, with the reason.
+  - Done when (each asserted):
+    - [ ] the statement check committed, or the task marked carried with its reason
+    - [ ] committed
+
+### Opening the site
+
+- [ ] **T17 — Two readers try the site**
+  - Tool: you find the readers and sit with them · Claude Code writes the report and the fixes.
+  - Why: checks can't see what a page leaves out. A reader who knows nothing can.
+  - Locked:
+    - **A cold reader,** who has never seen DeployDesk, opens the site on the domain, after the
+      Access login. Nobody explains anything. A clock runs.
+    - They watch one recorded question through every step, open a deep dive from a step, return
+      to the same step, and check the answer's citations on the corpus page.
+    - **A reader who doesn't write code** reads three deep dives. For each, they say in their
+      own words what the step decides, and why.
+    - `dev/reviews/<date>-readers.md` records, with no name: what each reader did, how long the
+      first took, where each one stopped or guessed, and what changed afterwards.
+    - Each place a reader stopped is fixed in the page, and the page's checks run again.
+  - Done when (each asserted):
+    - [ ] the cold reader finished the question within 90 seconds, or the report says where the
+      time went and what changed
+    - [ ] the second reader explained all three steps, or the report names each step that needed
+      help, and its fix
+    - [ ] the report committed
+    - [ ] committed
+
+- [ ] **T18 — The site's pages are reviewed, and the login comes off**
+  - Tool: Claude Code and Codex review, each on its own; Claude Code writes the record · you
+    decide each finding, and you take Access off.
+  - Why: decision 2. After this task anyone with the address can read every page.
+  - Locked:
+    - The review follows `dev/skills/pre-publication-review.md`, on everything under `site/`:
+      every page, every data file, every recording, `_headers` and the fonts' licences.
+    - Its three passes, in order:
+      1. the scripts: `make check`, `make review-scan`, `make secrets-scan`, and every link on
+         every page followed;
+      2. two models, each asked one narrow question at a time: is a statement true, is a number
+         current, does a page claim more than was measured, does a file hold anything that
+         shouldn't go out;
+      3. the readers, from T17.
+    - `dev/reviews/<date>-site.md` gives each finding one line, with its severity and your
+      decision. Every blocker and should-fix is fixed, or declined by you with a reason.
+    - Then, in this order:
+      1. you upload the reviewed commit with `make demo-upload`;
+      2. you take Cloudflare Access off the Worker, and switch off its `workers.dev` address;
+      3. you run `make demo-hosting-check`, which now expects the pages without a login.
+    - The hosting check gains a mode for the open site. It fails if a page needs a login, if any
+      file lacks `X-Robots-Tag: noindex`, or if the `workers.dev` address still answers.
+    - `docs/running.md` says how to put the login back, in one step.
+  - Done when (each asserted):
+    - [ ] the review record committed, with no open blocker or should-fix
+    - [ ] the hosting check's two modes each fail on a planted response, then pass
+    - [ ] you ran the hosting check on the open site: exit 0, with its output in the record
+    - [ ] you opened the domain in a browser where you aren't logged in to Cloudflare, and the
+      home page played a question
+    - [ ] committed
+
+### Records
+
+- [ ] **T19 — ADR-0055, ADR-0057, and the documents that describe the site**
+  - Tool: Claude Code writes; Codex reviews the wording.
+  - Why: a skeptical engineer will ask why DeployDesk sends events instead of a page reading
+    the trace, and why a site about a private repository is open.
+  - Locked:
+    - Both ADRs follow `dev/skills/write-adr.md`, and keep their Decision within 450 words.
+    - **ADR-0055, the step events:** one format for recorded and live runs; a listener that
+      can't change an answer; why the events name storyboard steps; and what a recording holds.
+      Worked example: one recorded question, from DeployDesk's first event to the player.
+    - **ADR-0057, the domain:** the site on its own domain; the login that stayed until the
+      review; why search engines are still asked not to index it; and what an upload now means.
+      It supersedes ADR-0052 in part: who can see the pages, and when the domain is bought.
+      Worked example: you upload a reviewed commit, and a visitor opens it without a login.
+    - ARCHITECTURE gains the site: where its files come from, and how a recording reaches a page.
+    - `docs/threat-model.md` gains the open site: what it serves, what it never receives, and
+      how a page treats data that holds a prompt injection.
+    - The README says where the site is, and what recorded mode shows.
+  - Done when (each asserted):
+    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with both ADRs in place
+    - [ ] both ADRs linked from `docs/adr/README.md` and from ARCHITECTURE
+    - [ ] `make check` green
+    - [ ] committed
+
+- [ ] **T20 — Close**
+  - Tool: you for the tag · Claude Code writes the `LEARNINGS.md` entries and the retro; Codex
+    reviews the wording.
+  - Steps:
+    - Run `make review-scan` before the tag, and commit its record in `dev/reviews/`.
+    - `LEARNINGS.md` records:
+      - what sending the events found in the loop's code;
+      - what the recordings showed on 30 documents;
+      - what the statement checks, the reader tests and the two readers each found;
+      - what opening the site changed in how a page goes up;
+      - the retro.
+
+    ```bash
+    # Create the annotated tag for this ring on the close commit
+    git tag -a m12-ring10 -m "Ring 10: the demo site in recorded mode, on its own domain"
+    ```
+  - Done when (each asserted):
+    - [ ] the review scan's record committed before the tag
+    - [ ] tagged `m12-ring10` (by you)
+    - [ ] committed
+  - Handoff: implementation stops after staging. A human creates the commit, then the annotated
+    tag.
+
+---
+
+## Learnings (append as you go → copy durable ones to `LEARNINGS.md`)
+- Carried: **parity first, then extend.** The events land with every answer unchanged, and the
+  empty-search fix is a change of its own.
+- Carried: **read what exists before agreeing a plan's numbers.** T0 maps each node, route and
+  missing value to its line of code before T2 starts.
+- Carried: **test each number on today's data, as well as in the code.** Every statement check
+  gives a number's value on 30 documents and 79 chunks.
+- Carried: **look at the page, not only its checks:** at 320 and 1440 px, in light and dark mode.
+- Carried: **a page is written after the code it describes has run.**
+- Carried: **billable commands are human-run.** Here: buying the domain, every recording, every
+  reader test, and every upload.
+- Carried: **compare on one machine.** A recording names the machine that made it.
+- Carried: **push during the ring,** so CI meets each change when it is written.
+- Watch: **a recording chosen to look good.** The first finished run is the recording.
+- Watch: **a page that outruns its check.** After T18, an upload is a publication.
+- Watch: **site sprawl.** The pages this guide names are the limit. Anything else goes to a list
+  for later.
+- 2026-__-__: …
+
+## Carried to later rings
+
+- **Live mode:** its gateway, its access codes, its page and its switch for answer review. The
+  home page gains its control then.
+- **The link to the repository,** when the repository is public. The figures' links to their
+  dated reports follow.
+- **`X-Robots-Tag: noindex`** stays on every file until a later ring takes it off.
+- **How an unreviewed page is looked at,** now that every upload is open. The ring that builds
+  live mode decides.
+- **The deployed service** still runs the prompt files from before `change-0003`, and its
+  database still holds 12 documents. The next deploy loads the grown corpus and records a
+  `deployed` row.
+- **Code changes that the deep dives find.** Each goes on this list, with its date and its page.
+- **Cloud SQL loaded from the image.** The deployed service searches chunk numbers computed on
+  the Mac. Loaded from the recording's image, both stores hold chunk numbers made from the same
+  files and settings. The chunks found for each recorded question are then checked on their own
+  (T0, 2026-11-22).
+- **The command line's `--k` accepts 0 or a negative number.** The search then returns no chunks
+  without reading the index. `POST /query` reads the service's `RETRIEVE_K` instead, and answers
+  503 when it isn't positive (T0, 2026-11-22).
+
+## Close checklist
+- [ ] All tasks checked, or marked carried with a reason
+- [ ] Exit criteria met, each with its evidence beside it
+- [ ] `make review-scan` run before the tag, and its record committed in `dev/reviews/`
+- [ ] `make check` green locally — command and result beside this box — and in CI — run URL
+  beside this box
+- [ ] `golden_53.jsonl` unchanged since `m11-ring9`, asserted by its SHA-256 test
+- [ ] DeployDesk's prompt files unchanged since `m11-ring9` —
+  `git diff m11-ring9 -- src/deploydesk/prompts` prints nothing
+- [ ] No search setting changed since `m11-ring9`, and `data/corpus/` and `data/fixtures/`
+  unchanged
+- [ ] The hosting check passes on the open site, on the tagged commit's upload
+- [ ] ADR-0055, ADR-0056 and ADR-0057 committed and linked from `docs/adr/README.md`
+- [ ] Durable lessons in `LEARNINGS.md`
+- [ ] Process retro: classify this ring's reviewer misses, false positives and implementer
+  misses; apply the cheapest durable prevention for each recurring one; prune any dead check
+- [ ] Tagged `m12-ring10`
