@@ -374,7 +374,7 @@ suggested value below, with these values and changes:
     - [x] committed — `071ca50`, "T0 — What the demo site's recorded mode touches". This tick is in
       the commit that follows.
 
-- [ ] **T1 — The domain**
+- [x] **T1 — The domain**
   - Tool: you buy the domain and work in Cloudflare's dashboard · Codex changes the Worker's
     config, the hosting check and their tests; Claude Code reviews and writes the
     `docs/running.md` steps.
@@ -408,7 +408,8 @@ suggested value below, with these values and changes:
       diagrams
     - [x] the `docs/running.md` steps and the `.env.example` lines are in the same change — test
       option 14, written from the person's run, and `DEMO_SITE_URL` in `.env.example`
-    - [ ] committed
+    - [x] committed — `cb8145e`, "T1 — The demo site on its own domain". This tick is in the commit
+      that follows.
 
 ### The step events
 
