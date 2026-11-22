@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,33 @@ ROOT = Path(__file__).resolve().parents[3]
 HOSTING = ROOT / "dev/demo-design/hosting"
 CONFIG = HOSTING / "wrangler.json"
 WRANGLER = HOSTING / "node_modules/.bin/wrangler"
+# why: Both commands need a hostname that cannot include URL parts or a wildcard.
+DOMAIN_NAME = re.compile(
+    r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def custom_domain(config: object) -> str:
+    """Return the only Custom Domain in the Wrangler config for the plan and hosting check.
+
+    Raises ValueError if the config lacks one route marked as a Custom Domain with a hostname.
+    """
+    message = (
+        "Set exactly one Custom Domain in dev/demo-design/hosting/wrangler.json. "
+        "Use only its hostname as the pattern."
+    )
+    routes = config.get("routes") if isinstance(config, dict) else None
+    if not isinstance(routes, list):
+        raise ValueError(message)
+    patterns = [
+        route.get("pattern") for route in routes
+        if isinstance(route, dict) and route.get("custom_domain") is True
+    ]
+    pattern = patterns[0] if len(patterns) == 1 else None
+    if not isinstance(pattern, str) or not DOMAIN_NAME.fullmatch(pattern):
+        raise ValueError(message)
+    return pattern
 
 
 def upload_files(raw: str) -> tuple[Path, list[Path]]:
@@ -51,13 +79,15 @@ def upload_files(raw: str) -> tuple[Path, list[Path]]:
 def main() -> int:
     """Print the upload plan and return 0, or deploy with CONFIRM=1 and return Wrangler's code.
 
-    Expected setup errors print one repair instruction and return 1. No process runs
-    without confirmation. A failed deployment prints Wrangler's stdout, then stderr, then
-    "Deploy: failed.". A successful deployment prints only "Deploy: passed." after the plan.
+    The plan names the Worker's Custom Domain. Setup errors print one repair line and return 1.
+    No process runs without confirmation. A failed deployment prints Wrangler's stdout and stderr,
+    then "Deploy: failed.". A successful deployment prints only "Deploy: passed." after the plan.
     """
     try:
         load_local_env()
         folder, files = upload_files(os.environ.get("DIR", ""))
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        domain = custom_domain(config)
         confirmed = os.environ.get("CONFIRM") == "1"
         if confirmed:
             for name in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):
@@ -67,7 +97,6 @@ def main() -> int:
                 raise ValueError(
                     "Wrangler isn't installed; run npm ci --prefix dev/demo-design/hosting."
                 )
-        config = json.loads(CONFIG.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         print("The Wrangler config isn't JSON; restore hosting/wrangler.json.", file=sys.stderr)
         return 1
@@ -79,6 +108,7 @@ def main() -> int:
         print("Upload setup can't be read; check DIR and the hosting files.", file=sys.stderr)
         return 1
     print(f"Worker: {config['name']}.")
+    print(f"Domain: {domain}.")
     print(f"Files: {len(files)}.")
     if not confirmed:
         print("CONFIRM=1 deploys; run make demo-upload DIR=<folder> CONFIRM=1.")

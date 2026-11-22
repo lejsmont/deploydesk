@@ -255,7 +255,8 @@ third.
 
 **Agreed at kickoff, 2026-11-22:** the person accepted the twenty decisions above and every
 suggested value below, with these values and changes:
-- **the domain:** `deploydesk.io`, if it is free. T1 records the name bought;
+- **the domain:** `deploydesk.dev`, bought from Cloudflare's registrar on 2026-11-22. `www.`
+  redirects to it;
 - **the page-only recordings:**
   - answer review on: `ans_proration_calendar`. If it declines, it is also the Decline page's
     example. If no run declines, the person chooses another example;
@@ -394,11 +395,19 @@ suggested value below, with these values and changes:
     - The yearly price and the renewal date go in `dev/reviews/<date>-domain.md`. No account id,
       token or email address goes there.
   - Done when (each asserted):
-    - [ ] the check folder loads from the domain over HTTPS, after the Access login
-    - [ ] `make demo-hosting-check` exits 0 against the domain, with its output in
-      `dev/reviews/<date>-domain.md`
-    - [ ] a test plants a config with no domain, and the upload command refuses it
-    - [ ] the `docs/running.md` steps and the `.env.example` lines are in the same change
+    - [x] the check folder loads from the domain over HTTPS, after the Access login — the person,
+      on 2026-11-22: `https://deploydesk.dev` showed the Access login, and after the one-time
+      code the page loaded. `dev/reviews/2026-11-22-domain.md` records it
+    - [x] `make demo-hosting-check` exits 0 against the domain, with its output in
+      `dev/reviews/<date>-domain.md` — `Checks failed: 0.` on 2026-11-22, with both `www`
+      redirects; the output is in `dev/reviews/2026-11-22-domain.md`
+    - [x] a test plants a config with no domain, and the upload command refuses it —
+      `test_upload_invalid_custom_domain_refuses_before_wrangler` in `tests/test_demo_upload.py`,
+      cases `missing-routes`, `empty-routes` and `no-custom-domain`, with and without
+      `CONFIRM=1`. `make check` exit 0 on 2026-11-22, before the commit: 99.34% coverage, 46/46
+      diagrams
+    - [x] the `docs/running.md` steps and the `.env.example` lines are in the same change — test
+      option 14, written from the person's run, and `DEMO_SITE_URL` in `.env.example`
     - [ ] committed
 
 ### The step events

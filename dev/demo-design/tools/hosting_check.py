@@ -1,17 +1,21 @@
-"""Check preview redirects and static-file headers without printing private response details.
+"""Check the site's redirects and static-file headers without printing private details.
 
-The human-run command loads its URL and Access service token from .env. Each request uses
-curl without following redirects. Only paths and selected check results reach the output.
+The command loads the site's origin and Access service token from .env. It matches the origin
+to the Custom Domain in the Wrangler config before making requests. Curl reports redirects
+without following them, so the service token goes only to the site's files.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+
+from upload import CONFIG, DOMAIN_NAME, custom_domain
 
 from deploydesk.config import load_local_env
 
@@ -119,37 +123,38 @@ def request(url: str, token: str = "", *, get: bool = False) -> tuple[int, dict[
             args, input=token, capture_output=True, text=True, check=False, timeout=35,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ValueError("Request failed; check curl and the preview's Access settings.") from exc
+        raise ValueError("Request failed. Check curl and the site's Access settings.") from exc
     if result.returncode:
-        raise ValueError("Request failed; check the connection and the preview's Access settings.")
+        raise ValueError("Request failed. Check the connection and the site's Access settings.")
     return parse_response(result.stdout)
 
 
-def preview_settings() -> tuple[str, str]:
-    """Return the HTTPS workers.dev origin and service-token headers from the environment.
+def site_settings() -> tuple[str, str]:
+    """Return the site's hostname and service-token headers from the environment.
 
-    Raises ValueError for missing settings, a URL with extra parts, or newline-bearing tokens.
-    Only an origin is accepted so redirects and paths can be checked against one known address.
+    Raises ValueError if settings are missing, the HTTPS origin differs from the Wrangler config,
+    or a token value contains a line break.
     """
-    names = ("DEMO_PREVIEW_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
+    names = ("DEMO_SITE_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET")
     for name in names:
         if not os.environ.get(name, "").strip():
             raise ValueError(f"{name} is missing; set it in .env and run make demo-hosting-check again.")
-    url = os.environ["DEMO_PREVIEW_URL"].strip().rstrip("/")
-    message = "DEMO_PREVIEW_URL must be an HTTPS workers.dev origin; correct it in .env."
+    origin = os.environ["DEMO_SITE_URL"].strip()
+    site_host = origin.removeprefix("https://")
+    if not origin.startswith("https://") or not DOMAIN_NAME.fullmatch(site_host):
+        raise ValueError("Set DEMO_SITE_URL in .env to https:// followed by the site hostname.")
     try:
-        parsed = urlsplit(url)
-    except ValueError as exc:
-        # why: URL-parser errors can include the private hostname in their text.
-        raise ValueError(message) from exc
-    if (parsed.scheme != "https" or not parsed.hostname
-            or not re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev", parsed.netloc)
-            or parsed.path or parsed.query or parsed.fragment):
-        raise ValueError(message)
+        domain = custom_domain(json.loads(CONFIG.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        raise ValueError("Check the Custom Domain in dev/demo-design/hosting/wrangler.json.") from exc
+    site_host = site_host.lower()
+    # why: A mistyped site address must never receive the Access service token.
+    if site_host != domain.lower():
+        raise ValueError("Set DEMO_SITE_URL in .env to the HTTPS origin for the Custom Domain in wrangler.json.")
     values = [os.environ[name].strip() for name in names[1:]]
     if any("\n" in value or "\r" in value for value in values):
         raise ValueError("The Access service token contains a line break; copy it again into .env.")
-    return url, f"CF-Access-Client-Id: {values[0]}\nCF-Access-Client-Secret: {values[1]}\n"
+    return site_host, f"CF-Access-Client-Id: {values[0]}\nCF-Access-Client-Secret: {values[1]}\n"
 
 
 def _login_redirect(status: int, headers: dict[str, str]) -> bool:
@@ -178,10 +183,11 @@ def _print_result(label: str, passed: bool) -> None:
 
 
 def main() -> int:
-    """Run every redirect and file check, printing safe blocks; return 1 if any check fails.
+    """Check the site's redirects, then its files. Return 1 if any check fails.
 
     Setup errors print one repair instruction and return 1 before requesting anything.
-    Each file except _headers must have a known type and both expected headers.
+    The output uses placeholders for hostnames. Each file except _headers must have
+    a known type and both expected headers.
     """
     try:
         load_local_env()
@@ -192,7 +198,7 @@ def main() -> int:
         files = sorted(path for path in folder.rglob("*") if path.is_file() and path.name != "_headers")
         if not files:
             raise ValueError("DIR holds no files to check; choose the hosting-check folder.")
-        url, token = preview_settings()
+        site_host, token = site_settings()
         rules = read_rules(folder / "_headers")
         for file in files:
             expected = expected_headers(rules, _asset_path(file.relative_to(folder)))
@@ -207,32 +213,47 @@ def main() -> int:
         print("The check folder can't be read; check DIR and its _headers file.", file=sys.stderr)
         return 1
     failed = 0
-    print("Check: http://<preview>/.")
+    site_origin = f"https://{site_host}"
+    print("Check: http://<site>/.")
     try:
-        status, headers = request("http://" + urlsplit(url).netloc + "/")
-        passed = status in {301, 302, 303, 307, 308} and headers.get("location") == url + "/"
-        _print_result("Redirect to https://<preview>/", passed)
+        status, headers = request(f"http://{site_host}/")
+        passed = status in {301, 302, 303, 307, 308} and headers.get("location") == site_origin + "/"
+        _print_result("Redirect to https://<site>/", passed)
     except ValueError:
         passed = False
         _print_result("HTTP request", False)
     failed += not passed
-    print("\nCheck: https://<preview>/ without service token.")
+    print("\nCheck: https://<site>/ without service token.")
     try:
-        status, headers = request(url + "/")
+        status, headers = request(site_origin + "/")
         passed = _login_redirect(status, headers)
         _print_result("Redirect to <access login>", passed)
     except ValueError:
         passed = False
         _print_result("Login request", False)
     failed += not passed
+    # why: The www redirect keeps the path it was asked for, so use the file's own path, not the
+    # shorter path the Worker serves it at.
+    file_path = quote(files[0].relative_to(folder).as_posix(), safe="/")
+    for path in ("/", f"/{file_path}"):
+        print(f"\nCheck: https://www.<site>{path}.")
+        try:
+            status, headers = request(f"https://www.{site_host}{path}")
+            passed = status in {301, 308} and headers.get("location") == site_origin + path
+            _print_result(f"Redirect to https://<site>{path}", passed)
+        except ValueError:
+            passed = False
+            _print_result("www redirect request", False)
+        failed += not passed
     for file in files:
         path = _asset_path(file.relative_to(folder))
-        print(f"\nCheck: <preview>{quote(path, safe='/')}.")
+        print(f"\nCheck: <site>{quote(path, safe='/')}.")
+        file_url = site_origin + quote(path, safe="/")
         try:
-            status, headers = request(url + quote(path, safe="/"), token)
+            status, headers = request(file_url, token)
             if status == 200 and not headers.get("content-encoding"):
                 # why: HEAD can omit compression metadata; GET shows how the file body is sent.
-                status, headers = request(url + quote(path, safe="/"), token, get=True)
+                status, headers = request(file_url, token, get=True)
             expected = expected_headers(rules, path)
             checks = {
                 "Status 200": status == 200,

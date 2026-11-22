@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 from pathlib import Path
 from unittest.mock import Mock
@@ -11,12 +12,17 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "dev/demo-design/hosting-check"
-SPEC = importlib.util.spec_from_file_location("demo_hosting_check", ROOT / "dev/demo-design/tools/hosting_check.py")
+TOOLS = ROOT / "dev/demo-design/tools"
+SPEC = importlib.util.spec_from_file_location("demo_hosting_check", TOOLS / "hosting_check.py")
 assert SPEC is not None and SPEC.loader is not None
 hosting = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(hosting)
+with pytest.MonkeyPatch.context() as imports:
+    imports.syspath_prepend(str(TOOLS))
+    SPEC.loader.exec_module(hosting)
 
-URL = "https://deploydesk-demo.private-subdomain.workers.dev"
+DOMAIN = "private-site.example"
+URL = f"https://{DOMAIN}"
+WWW = f"https://www.{DOMAIN}"
 LOGIN = "https://private-team.cloudflareaccess.com/cdn-cgi/access/login/private?token=private-cookie"
 HEADERS = """/*
   X-Robots-Tag: noindex
@@ -43,14 +49,19 @@ def setup_check(tmp_path, monkeypatch):
     folder.mkdir()
     (folder / "index.html").write_text("A page.")
     (folder / "_headers").write_text(HEADERS)
+    config = tmp_path / "wrangler.json"
+    config.write_text(json.dumps({"routes": [{"custom_domain": True, "pattern": DOMAIN}]}))
+    monkeypatch.setattr(hosting, "CONFIG", config)
     monkeypatch.setattr(hosting, "load_local_env", Mock())
     monkeypatch.setenv("DIR", str(folder))
-    monkeypatch.setenv("DEMO_PREVIEW_URL", URL)
+    monkeypatch.setenv("DEMO_SITE_URL", URL)
     monkeypatch.setenv("CF_ACCESS_CLIENT_ID", "private-client-id")
     monkeypatch.setenv("CF_ACCESS_CLIENT_SECRET", "private-secret")
     replies = [
         f"HTTP/2 301\r\nlocation: {URL}/\r\n\r\n",
         f"HTTP/2 302\r\nlocation: {LOGIN}\r\n\r\n",
+        f"HTTP/2 301\r\nlocation: {URL}/\r\n\r\n",
+        f"HTTP/2 308\r\nlocation: {URL}/index.html\r\n\r\n",
         GOOD,
     ]
     process = Mock(side_effect=lambda *args, **kwargs: subprocess.CompletedProcess([], 0, replies.pop(0), ""))
@@ -70,10 +81,10 @@ def test_hosting_each_plant_fails_then_restoration_passes(setup_check, capsys, p
     """Each wrong reply alone fails the whole command; restoring it passes the same command."""
     _, process, replies = setup_check
     original = list(replies)
-    index = 0 if plant == "http" else 1 if plant == "login" else 2
+    index = {"http": 0, "login": 1}.get(plant, 4)
     replies[index] = replies[index].replace(old, new)
     assert hosting.main() == 1, f"Plant {plant} wasn't detected"
-    assert process.call_count == 3
+    assert process.call_count == 5
     planted = capsys.readouterr().out
     assert "FAILED" in planted and "Checks failed: 1." in planted
     replies[:] = original
@@ -83,18 +94,44 @@ def test_hosting_each_plant_fails_then_restoration_passes(setup_check, capsys, p
     assert "FAILED" not in restored and "Checks failed: 0." in restored
 
 
-def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_check, capsys):
+@pytest.mark.parametrize("origin", [URL, f"https://{DOMAIN.upper()}"])
+def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_check, monkeypatch, capsys, origin):
     """Only the authenticated request gets the service token, delivered as stdin headers."""
     _, process, _ = setup_check
+    monkeypatch.setenv("DEMO_SITE_URL", origin)
     assert hosting.main() == 0
-    output = str(capsys.readouterr())
-    assert "<preview>/" in output and "<access login>" in output
-    assert "Content-Encoding: zstd." in output
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert output.out.splitlines() == [
+        "Check: http://<site>/.",
+        "Redirect to https://<site>/: passed.",
+        "",
+        "Check: https://<site>/ without service token.",
+        "Redirect to <access login>: passed.",
+        "",
+        "Check: https://www.<site>/.",
+        "Redirect to https://<site>/: passed.",
+        "",
+        "Check: https://www.<site>/index.html.",
+        "Redirect to https://<site>/index.html: passed.",
+        "",
+        "Check: <site>/.",
+        "Status 200: passed.",
+        "Cache-Control: passed.",
+        "X-Robots-Tag: passed.",
+        "Content-Type: passed.",
+        "Content-Encoding: zstd.",
+        "",
+        "Checks failed: 0.",
+    ]
+    assert [call.args[0][-1] for call in process.call_args_list] == [
+        f"http://{DOMAIN}/", URL + "/", WWW + "/", WWW + "/index.html", URL + "/",
+    ]
     for number, call in enumerate(process.call_args_list):
         args = call.args[0]
         assert args[:2] == ["curl", "-q"]
         assert "-I" in args and "--location" not in args
-        if number == 2:
+        if number == 4:
             assert args[args.index("@-") - 1] == "-H"
             assert call.kwargs["input"] == (
                 "CF-Access-Client-Id: private-client-id\nCF-Access-Client-Secret: private-secret\n"
@@ -102,34 +139,65 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_ch
         else:
             assert call.kwargs["input"] == "" and "@-" not in args
         assert "private-secret" not in str(args) and "private-client-id" not in str(args)
-    for value in (URL, "private-subdomain", "private-secret", "private-client-id", "private-cookie", "private-team"):
-        assert value not in output
+    for value in (DOMAIN, "cloudflareaccess.com", "private-secret", "private-client-id", "private-cookie"):
+        assert value not in output.out
 
 
-@pytest.mark.parametrize("missing", ["DIR", "DEMO_PREVIEW_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"])
+@pytest.mark.parametrize("missing", ["DIR", "DEMO_SITE_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"])
 def test_hosting_missing_setting_refuses_before_requests(setup_check, monkeypatch, capsys, missing):
     """A missing setting gives one repair line and runs no process."""
     _, process, _ = setup_check
     monkeypatch.delenv(missing)
+    monkeypatch.setenv("DEMO_PREVIEW_URL", URL)
     assert hosting.main() == 1
-    output = capsys.readouterr().err
-    assert missing in output and len(output.splitlines()) == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert missing in output.err and len(output.err.splitlines()) == 1
+    assert DOMAIN not in output.err
     process.assert_not_called()
 
 
 @pytest.mark.parametrize("bad", [
-    "http://deploydesk-demo.private-subdomain.workers.dev", URL + "/path", URL + "?x=y",
-    "https://other.example", "https://user:password@deploydesk-demo.private-subdomain.workers.dev",
-    "https://private-subdomain\uff1aprivate-secret.workers.dev", "https://[private-subdomain",
+    DOMAIN, f"http://{DOMAIN}", URL + "/path", URL + "/", URL + "?x=y", URL + "?",
+    URL + "#fragment", URL + "#", URL + ":443", f"https://user:password@{DOMAIN}",
+    "https://private-site\uff1aprivate-secret.example", "https://[private-site",
 ])
 def test_hosting_bad_url_refuses_without_echoing_it(setup_check, monkeypatch, capsys, bad):
-    """A preview address must be an HTTPS origin with no credentials, query or path."""
+    """The site address must be an HTTPS origin made up of only the scheme and hostname."""
     _, process, _ = setup_check
-    monkeypatch.setenv("DEMO_PREVIEW_URL", bad)
+    monkeypatch.setenv("DEMO_SITE_URL", bad)
     assert hosting.main() == 1
-    output = str(capsys.readouterr())
-    assert bad not in output
-    assert "private-subdomain" not in output and "private-secret" not in output
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Set DEMO_SITE_URL in .env to https:// followed by the site hostname.\n"
+    assert bad not in output.err and DOMAIN not in output.err
+    process.assert_not_called()
+
+
+def test_hosting_wrong_site_host_refuses_before_requests(setup_check, monkeypatch, capsys):
+    """A valid HTTPS origin still fails if the Worker names a different domain."""
+    _, process, _ = setup_check
+    monkeypatch.setenv("DEMO_SITE_URL", "https://other.example")
+    assert hosting.main() == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Set DEMO_SITE_URL in .env to the HTTPS origin for the Custom Domain in wrangler.json.\n"
+    assert DOMAIN not in output.err and "other.example" not in output.err
+    process.assert_not_called()
+
+
+@pytest.mark.parametrize("config_text", [None, "{", "{}"], ids=["unreadable", "not-json", "no-domain"])
+def test_hosting_bad_wrangler_config_refuses_before_requests(setup_check, capsys, config_text):
+    """The hosting check needs the Wrangler config to know where it can send the service token."""
+    _, process, _ = setup_check
+    if config_text is None:
+        hosting.CONFIG.unlink()
+    else:
+        hosting.CONFIG.write_text(config_text)
+    assert hosting.main() == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Check the Custom Domain in dev/demo-design/hosting/wrangler.json.\n"
     process.assert_not_called()
 
 
@@ -146,7 +214,7 @@ def test_hosting_token_line_break_refuses(setup_check, monkeypatch, capsys, bad)
 def test_hosting_head_without_encoding_uses_get_headers(setup_check, capsys):
     """GET supplies compression metadata without printing or saving the response body."""
     _, process, replies = setup_check
-    replies[2] = GOOD.replace("content-encoding: zstd\r\n", "")
+    replies[4] = GOOD.replace("content-encoding: zstd\r\n", "")
     replies.append(GOOD.replace("zstd", "br"))
     assert hosting.main() == 0
     args = process.call_args_list[-1].args[0]
@@ -157,10 +225,10 @@ def test_hosting_head_without_encoding_uses_get_headers(setup_check, capsys):
 @pytest.mark.parametrize("failure", [OSError("private-secret"), subprocess.TimeoutExpired("curl private-secret", 35)])
 def test_hosting_process_failure_runs_remaining_checks(setup_check, capsys, failure):
     """A request failure stays private and does not skip later files or redirects."""
-    _, process, _ = setup_check
-    process.side_effect = [failure, subprocess.CompletedProcess([], 0, f"HTTP/2 302\nlocation: {LOGIN}\n", ""), subprocess.CompletedProcess([], 0, GOOD, "")]
+    _, process, replies = setup_check
+    process.side_effect = [failure, *(subprocess.CompletedProcess([], 0, reply, "") for reply in replies[1:])]
     assert hosting.main() == 1
-    assert process.call_count == 3
+    assert process.call_count == 5
     output = str(capsys.readouterr())
     assert "private-secret" not in output and "Checks failed: 1." in output
 
@@ -169,7 +237,7 @@ def test_hosting_process_failure_runs_remaining_checks(setup_check, capsys, fail
 def test_hosting_malformed_response_fails(setup_check, invalid):
     """Missing or malformed headers count as failed requests."""
     _, _, replies = setup_check
-    replies[2] = invalid
+    replies[4] = invalid
     assert hosting.main() == 1
 
 
@@ -226,6 +294,7 @@ def test_hosting_checks_every_file_in_real_folder(setup_check, monkeypatch, caps
     _, process, replies = setup_check
     monkeypatch.setenv("DIR", str(SAMPLE))
     replies.pop()
+    replies[3] = f"HTTP/2 308\r\nlocation: {URL}/check.css\r\n\r\n"
     types = {
         "index.html": "text/html", "check.css": "text/css", "check.js": "text/javascript",
         "check.mjs": "text/javascript", "check.json": "application/json", "check.svg": "image/svg+xml",
@@ -237,7 +306,7 @@ def test_hosting_checks_every_file_in_real_folder(setup_check, monkeypatch, caps
             reply = reply.replace("public, max-age=0, must-revalidate", "public, max-age=31536000")
         replies.append(reply)
     assert hosting.main() == 0
-    args = [call.args[0] for call in process.call_args_list[2:]]
+    args = [call.args[0] for call in process.call_args_list[4:]]
     assert len(args) == len(types)
     assert {call[-1] for call in args} == {URL + ("/" if name == "index.html" else "/" + name) for name in types}
     assert "Checks failed: 0." in capsys.readouterr().out
@@ -270,22 +339,51 @@ def test_hosting_folder_setup_errors_refuse_before_requests(setup_check, monkeyp
 def test_hosting_duplicate_headers_fail(setup_check, reply):
     """Duplicate headers cannot hide behind the last value a parser happens to keep."""
     _, _, replies = setup_check
-    replies[2] = reply
+    replies[4] = reply
     assert hosting.main() == 1
 
 
 def test_hosting_http_redirect_to_other_address_fails(setup_check):
-    """A redirect must keep the preview's host and root path."""
+    """The HTTP redirect must keep the site's host and root path."""
     _, _, replies = setup_check
     replies[0] = "HTTP/2 301\nlocation: https://wrong.example/\n\n"
     assert hosting.main() == 1
 
 
 def test_hosting_wrong_login_host_fails(setup_check):
-    """An arbitrary redirect is insufficient evidence that Access protects the preview."""
+    """The redirect must go to the Access login to show that Access protects the site."""
     _, _, replies = setup_check
     replies[1] = "HTTP/2 302\nlocation: https://cloudflareaccess.com.attacker.example/cdn-cgi/access/login/a\n\n"
     assert hosting.main() == 1
+
+
+@pytest.mark.parametrize("index, status, destination, exit_code", [
+    pytest.param(2, 200, URL + "/", 0, id="serves-page"),
+    pytest.param(2, 302, URL + "/", 0, id="temporary-redirect"),
+    pytest.param(3, 308, "https://wrong.example/index.html", 0, id="other-host"),
+    pytest.param(3, 308, URL + "/", 0, id="dropped-path"),
+    pytest.param(2, 301, URL + "/", 7, id="curl-failure"),
+])
+def test_hosting_www_failure_keeps_checking_files(setup_check, capsys, index, status, destination, exit_code):
+    """One failed redirect adds one failure and leaves later requests in place."""
+    _, process, replies = setup_check
+    replies[index] = f"HTTP/2 {status}\r\nlocation: {destination}\r\n\r\n"
+    process.side_effect = [
+        subprocess.CompletedProcess([], exit_code if number == index else 0, reply, "curl: private-secret")
+        for number, reply in enumerate(replies)
+    ]
+    assert hosting.main() == 1
+    assert [call.args[0][-1] for call in process.call_args_list] == [
+        f"http://{DOMAIN}/", URL + "/", WWW + "/", WWW + "/index.html", URL + "/",
+    ]
+    output = capsys.readouterr()
+    path = "/" if index == 2 else "/index.html"
+    failure_line = "www redirect request" if exit_code else f"Redirect to https://<site>{path}"
+    assert f"{failure_line}: FAILED." in output.out.splitlines()
+    assert "Status 200: passed." in output.out.splitlines()
+    assert output.out.endswith("Checks failed: 1.\n") and output.err == ""
+    for value in (DOMAIN, "wrong.example", "private-secret"):
+        assert value not in output.out
 
 
 def test_hosting_curl_nonzero_fails_without_output(setup_check, capsys):
@@ -294,7 +392,7 @@ def test_hosting_curl_nonzero_fails_without_output(setup_check, capsys):
     process.side_effect = None
     process.return_value = subprocess.CompletedProcess([], 7, URL, "private-secret")
     assert hosting.main() == 1
-    assert process.call_count == 3
+    assert process.call_count == 5
     output = str(capsys.readouterr())
     assert URL not in output and "private-secret" not in output
 
@@ -302,11 +400,13 @@ def test_hosting_curl_nonzero_fails_without_output(setup_check, capsys):
 def test_hosting_absent_or_unknown_encoding_stays_safe(setup_check, capsys):
     """Compression is reported without failing an otherwise valid file or echoing unknown text."""
     _, _, replies = setup_check
-    replies[2] = GOOD.replace("content-encoding: zstd\r\n", "")
+    original = list(replies)
+    replies[4] = GOOD.replace("content-encoding: zstd\r\n", "")
     replies.append(GOOD.replace("content-encoding: zstd\r\n", ""))
     assert hosting.main() == 0
     assert "Content-Encoding: absent." in capsys.readouterr().out
-    replies[:] = [f"HTTP/2 301\nlocation: {URL}/\n", f"HTTP/2 302\nlocation: {LOGIN}\n", GOOD.replace("zstd", "private-secret")]
+    replies[:] = original
+    replies[4] = GOOD.replace("zstd", "private-secret")
     assert hosting.main() == 0
     output = capsys.readouterr().out
     assert "Content-Encoding: other." in output and "private-secret" not in output

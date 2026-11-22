@@ -92,15 +92,62 @@ def test_upload_confirmed_requires_credentials_and_install(setup_upload, monkeyp
     process.assert_not_called()
 
 
+@pytest.mark.parametrize("confirmation", [None, "1"], ids=["plan", "confirmed"])
+@pytest.mark.parametrize("routing", [
+    pytest.param({}, id="missing-routes"),
+    pytest.param({"routes": []}, id="empty-routes"),
+    pytest.param({"routes": ["deploydesk.dev/*", {"pattern": "other.example/*", "custom_domain": False}]},
+                 id="no-custom-domain"),
+    pytest.param({"routes": [{"pattern": "deploydesk.dev", "custom_domain": 1}]}, id="non-boolean-marker"),
+    pytest.param({"routes": [{"custom_domain": True}]}, id="missing-pattern"),
+    *(
+        pytest.param({"routes": [{"pattern": pattern, "custom_domain": True}]}, id=part)
+        for part, pattern in [
+            ("scheme", "https://deploydesk.dev"), ("path", "deploydesk.dev/page"),
+            ("port", "deploydesk.dev:443"), ("wildcard", "*.deploydesk.dev"),
+        ]
+    ),
+    pytest.param({"routes": [
+        {"pattern": "deploydesk.dev", "custom_domain": True},
+        {"pattern": "other.example", "custom_domain": True},
+    ]}, id="two-custom-domains"),
+])
+def test_upload_invalid_custom_domain_refuses_before_wrangler(
+    setup_upload, monkeypatch, capsys, tmp_path, confirmation, routing,
+):
+    """An invalid config produces one repair line even when a deployment could run."""
+    _, process = setup_upload
+    config = tmp_path / "wrangler.json"
+    config.write_text(json.dumps({"name": "deploydesk-demo", **routing}))
+    monkeypatch.setattr(upload, "CONFIG", config)
+    if confirmation is not None:
+        monkeypatch.setenv("CONFIRM", confirmation)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "private-token")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "private-account")
+    assert upload.main() == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == (
+        "Set exactly one Custom Domain in dev/demo-design/hosting/wrangler.json. "
+        "Use only its hostname as the pattern.\n"
+    )
+    process.assert_not_called()
+
+
 @pytest.mark.parametrize("confirmation", ["", "0", "true", "yes"])
-def test_upload_without_confirmation_only_prints_plan(setup_upload, monkeypatch, capsys, confirmation):
-    """A successful preview needs no credentials or installation and starts no process."""
+def test_upload_without_confirmation_only_prints_plan(setup_upload, monkeypatch, capsys, tmp_path, confirmation):
+    """The plan names the Custom Domain from the config and starts no process."""
     _, process = setup_upload
     upload.WRANGLER.unlink()
     monkeypatch.setenv("CONFIRM", confirmation)
+    config = tmp_path / "wrangler.json"
+    config.write_text(json.dumps({"name": "deploydesk-demo", "routes": [
+        {"pattern": "site.example", "custom_domain": True}, "other.example/*",
+    ]}))
+    monkeypatch.setattr(upload, "CONFIG", config)
     assert upload.main() == 0
     assert capsys.readouterr().out == (
-        "Worker: deploydesk-demo.\nFiles: 1.\n"
+        "Worker: deploydesk-demo.\nDomain: site.example.\nFiles: 1.\n"
         "CONFIRM=1 deploys; run make demo-upload DIR=<folder> CONFIRM=1.\n"
     )
     process.assert_not_called()
@@ -142,7 +189,7 @@ def test_upload_failure_prints_stdout_then_stderr(setup_upload, monkeypatch, cap
     process.return_value = subprocess.CompletedProcess([], 7, stdout, stderr)
     assert upload.main() == 7
     output = capsys.readouterr()
-    assert output.out == "Worker: deploydesk-demo.\nFiles: 1.\n" + expected + "Deploy: failed.\n"
+    assert output.out == "Worker: deploydesk-demo.\nDomain: deploydesk.dev.\nFiles: 1.\n" + expected + "Deploy: failed.\n"
     assert output.err == ""
 
 
@@ -155,7 +202,7 @@ def test_upload_success_prints_only_result_after_plan(setup_upload, monkeypatch,
     process.return_value = subprocess.CompletedProcess([], 0, "Upload details.\n", "Warning.\n")
     assert upload.main() == 0
     output = capsys.readouterr()
-    assert output.out == "Worker: deploydesk-demo.\nFiles: 1.\nDeploy: passed.\n"
+    assert output.out == "Worker: deploydesk-demo.\nDomain: deploydesk.dev.\nFiles: 1.\nDeploy: passed.\n"
     assert output.err == ""
 
 
@@ -177,6 +224,7 @@ def test_wrangler_config_and_lock_use_one_exact_version():
     assert config == {
         "name": "deploydesk-demo", "compatibility_date": "2026-10-23",
         "workers_dev": True, "preview_urls": False, "send_metrics": False,
+        "routes": [{"pattern": "deploydesk.dev", "custom_domain": True}],
         "assets": {"directory": "../hosting-check"},
     }
     package = json.loads((hosting / "package.json").read_text())
@@ -209,7 +257,7 @@ def test_make_demo_upload_prints_plan_without_reading_local_env(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == (
-        "Worker: deploydesk-demo.\nFiles: 9.\n"
+        "Worker: deploydesk-demo.\nDomain: deploydesk.dev.\nFiles: 9.\n"
         "CONFIRM=1 deploys; run make demo-upload DIR=<folder> CONFIRM=1.\n"
     )
     assert result.stderr == ""

@@ -1109,7 +1109,7 @@ question set, and new questions that have no answer key.
 | [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run turns into step events, which the demo site's prototypes play step by step | No |
 | [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion. And how large and how smooth each one is | No |
 | [13. Look at the sample deep dive, and rebuild its rankings](#test-option-13--look-at-the-sample-deep-dive-and-rebuild-its-rankings) | How the demo site's sample deep dive looks in a browser, and that the rankings it draws still match the recorded run it explains | No |
-| [14. Put the check folder on the demo site's preview, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-sites-preview-and-check-its-hosting) | That the preview sits behind its login, sends HTTPS only, and sends each kind of file with the agreed caching, type and "don't index" headers | No, on Cloudflare's free plans |
+| [14. Put the check folder on the demo site, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-site-and-check-its-hosting) | That plain HTTP and `www.` both redirect to `https://deploydesk.dev`, that the login holds, and that files get the agreed caching, type and "don't index" headers | The domain's yearly fee; the rest is on Cloudflare's free plans |
 | [15. Check search ranks after adding policies](#test-option-15--check-search-ranks-after-adding-policies) | Whether a wanted chunk moved out of the answer window, and which new chunks need a person's reading | No |
 | [16. Compare search in Docker and PostgreSQL](#test-option-16--compare-search-in-docker-and-postgresql) | Whether the image and PostgreSQL return the same chunks in the same order | No |
 
@@ -2823,31 +2823,37 @@ you commit the file.
 
 ---
 
-## Test option 14 — Put the check folder on the demo site's preview, and check its hosting
+## Test option 14 — Put the check folder on the demo site, and check its hosting
 
-The demo site will be static files on Cloudflare Workers' free plan. Until it goes public, it sits
-on a preview: the Worker's `workers.dev` address, behind Cloudflare Access. Access lets in only
-the email addresses you list, and the service token that the check uses. Each visitor logs in
-with a one-time code sent to their address.
+The demo site will be static files on Cloudflare Workers' free plan, at its own domain,
+`deploydesk.dev`. `dev/demo-design/hosting/wrangler.json` attaches the domain to the Worker as a
+**Custom Domain**, Cloudflare's name for a domain that a Worker answers at. Until the site's pages
+are reviewed, Cloudflare Access stands in front of it. Access lets in only the email addresses you
+list, and the check's **service token**: a key that lets a script past the login. Each visitor logs in with a one-time code sent to
+their address.
 
-This option puts a small check folder, `dev/demo-design/hosting-check/`, on the preview. Then it
+This option puts a small check folder, `dev/demo-design/hosting-check/`, on the site. Then it
 checks how Cloudflare sends each file back. The folder holds one file of each type the site will
 use, a font with its licence, and `_headers`. That file tells Cloudflare which headers to send
 with each file. None of the folder is part of the site.
 
-`make demo-hosting-check` checks three things:
+`make demo-hosting-check` checks four things:
 
 - that Cloudflare redirects plain HTTP to HTTPS;
 - that Access sends a request without a login to its login page;
-- that each file comes back with status 200 when the check sends an Access service token. That
-  token is a key that lets a script past the login. Each file must also have the `Cache-Control` and
+- that HTTPS requests to `www.deploydesk.dev` redirect to `https://deploydesk.dev`, keeping the
+  path;
+- that each file comes back with status 200 when the check sends its service token. Each file
+  must also have the `Cache-Control` and
   `X-Robots-Tag` headers that `_headers` sets, and the right type for its extension. The check
   also prints how Cloudflare compressed each file.
 
 It prints no address and no secret, so its output can go in a record.
 
-**What costs money:** nothing, on Cloudflare's free plans. Zero Trust's free plan, which includes
-Access, asks for a payment card when you switch it on. It allows at most 50 users.
+**What costs money:** the domain, yearly. Cloudflare's registrar shows its price before you buy.
+Everything else is on Cloudflare's free plans. Zero Trust's
+free plan, which includes Access, asks for a payment card when you switch it on. It allows at most
+50 users.
 
 **You need:**
 
@@ -2856,9 +2862,13 @@ Access, asks for a payment card when you switch it on. It allows at most 50 user
 - curl;
 - a Cloudflare account on the free plan, with Zero Trust's free plan switched on. The Cloudflare
   Access box on the Workers & Pages page asks you to set up Zero Trust first. Choose the free
-  plan.
+  plan;
+- a domain in the same Cloudflare account, with its status **Active**. Buying it from
+  Cloudflare's registrar does this. To use a domain other than `deploydesk.dev`, change the
+  Custom Domain's `pattern` in `dev/demo-design/hosting/wrangler.json` first. Then use your
+  domain wherever these steps say `deploydesk.dev`, and expect it on the plan's `Domain` line.
 
-You don't need a domain, Docker, a database or a model's API key.
+You don't need Docker, a database or a model's API key.
 
 Steps 3 and 4 put five values in `.env`, which Git doesn't keep. Don't put any of them in a file
 that Git keeps. Cloudflare's dashboard may label things slightly differently from these steps.
@@ -2885,9 +2895,8 @@ dev/demo-design/hosting/node_modules/.bin/wrangler --version
 
 1. On the **Workers & Pages** page, under **Account details**, copy the **Account ID**. Add
    `CLOUDFLARE_ACCOUNT_ID=<the id>` to `.env`.
-2. On the same page, find your **Subdomain**. Add
-   `DEMO_PREVIEW_URL=https://deploydesk-demo.<your subdomain>.workers.dev` to `.env`.
-   `deploydesk-demo` is the Worker's name, which `dev/demo-design/hosting/wrangler.json` sets.
+2. Add `DEMO_SITE_URL=https://deploydesk.dev` to `.env`, with nothing after the domain. It must
+   name the Custom Domain in `dev/demo-design/hosting/wrangler.json`, or the check stops.
 3. Create an API token that can only edit Workers, in this account only:
    - Go to **My Profile** › **API Tokens** › **Create Token**, and create a custom token.
    - Add one permission row: **Account** · **Workers Scripts** · **Edit**.
@@ -2915,14 +2924,14 @@ Check that `.env` now has all five values, without showing them:
 
 ```bash
 # Print the names of the five settings that have a value in .env; shows no values
-grep -o -E '^(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|DEMO_PREVIEW_URL|CF_ACCESS_CLIENT_ID|CF_ACCESS_CLIENT_SECRET)=.' .env | cut -d= -f1
+grep -o -E '^(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|DEMO_SITE_URL|CF_ACCESS_CLIENT_ID|CF_ACCESS_CLIENT_SECRET)=.' .env | cut -d= -f1
 ```
 
 You should see all five names.
 
 **Step 5.** Put every Worker in the account behind Access, before the first upload. The Worker
 doesn't exist until then, so you can't use its own Access tab yet. The account-wide setting covers
-new Workers too, so the check folder is never open without a login.
+new Workers too, and their Custom Domains, so the check folder is never open without a login.
 
 1. On the **Workers & Pages** page, turn on the switch in the **Cloudflare Access** box.
    Cloudflare's docs call it **Protect all Workers**, with an **Enable Access** button.
@@ -2935,7 +2944,7 @@ new Workers too, so the check folder is never open without a login.
 **Step 6.** See what the upload would send, without uploading anything:
 
 ```bash
-# Print the Worker's name and the number of files; uploads nothing
+# Print the Worker's name, its domain and the number of files; uploads nothing
 make demo-upload DIR=dev/demo-design/hosting-check
 ```
 
@@ -2943,45 +2952,68 @@ It prints these lines, with the number of files in place of `N`:
 
 ```text
 Worker: deploydesk-demo.
+Domain: deploydesk.dev.
 Files: N.
 CONFIRM=1 deploys; run make demo-upload DIR=<folder> CONFIRM=1.
 ```
 
-**Step 7.** Upload the folder. The first upload creates the Worker, and a later one replaces its
-files:
+**Step 7.** Upload the folder. The first upload creates the Worker and attaches the domain to it.
+A later upload replaces its files:
 
 ```bash
-# Upload the check folder to the preview
+# Upload the check folder, and attach the domain to the Worker
 make demo-upload DIR=dev/demo-design/hosting-check CONFIRM=1
 ```
 
-- **Success:** the two lines from step 6, then `Deploy: passed.`
+- **Success:** the `Worker`, `Domain` and `Files` lines from step 6, then `Deploy: passed.` The Worker's page,
+  **Workers & Pages › deploydesk-demo › Production**, then lists the domain under
+  **Domains and routes**, as a **Custom domain**.
 - **If it stops:** one line says why, and Make's own failure line comes after it.
   - `DIR is missing` or `DIR isn't a folder`: give the folder as above.
   - `DIR is the repository's top folder`, `DIR is outside the repository`, `DIR holds an .env file`
     or `DIR holds a symbolic link`: the command uploads only a folder inside the repository that
     holds no `.env` file and no link.
+  - `Set exactly one Custom Domain in dev/demo-design/hosting/wrangler.json. Use only its
+    hostname as the pattern.`: `wrangler.json` must name one Custom Domain, whose `pattern` is
+    the hostname alone, with no scheme, path or `*`.
   - `CLOUDFLARE_API_TOKEN is missing` or `CLOUDFLARE_ACCOUNT_ID is missing`: do step 3.
   - `Wrangler isn't installed` or `Wrangler couldn't start`: do step 2.
   - `Deploy: failed.`, after Wrangler's own output: Wrangler's lines say why. For example, a
     token without a permission the upload needs names that permission. Wrangler doesn't print the
     token.
 
-**Step 8.** Open the preview's address in a private browser window. Cloudflare should ask for an
-email address, and send a one-time code to an address that the people's rule lists.
+**Step 8.** The Custom Domain covers `deploydesk.dev`, but not `www.deploydesk.dev`. So `www.`
+needs a DNS record and a redirect rule that send it to `https://deploydesk.dev`.
 
-**Step 9.** Check the hosting:
+1. Open the domain, then **DNS › Records › Add record**. Choose type **AAAA**, name `www`, IPv6
+   address `100::`, and **Proxied**, then save. `100::` is an address that nothing answers at:
+   Cloudflare sends the redirect before any request could reach it.
+2. Open **Rules › Overview › Create rule › Redirect Rule**, and choose the template **Redirect
+   from WWW to root**. Check that it sends `https://www.*` to `https://${1}`, with status 301 and
+   the query string kept. `${1}` is what the `*` matched, so the path stays. Then select
+   **Deploy**.
+
+**Step 9.** Open `https://deploydesk.dev` in a private browser window. Cloudflare should ask for
+an email address, and send a one-time code to an address that the people's rule lists. After the
+code, the check folder's page loads.
+
+**Step 10.** Check the hosting:
 
 ```bash
-# Check the redirects, the login, and each file's headers
+# Check the redirects, the login, the www redirect, and each file's headers
 make demo-hosting-check DIR=dev/demo-design/hosting-check
 ```
 
-- **Success:** one block for each check, then `Checks failed: 0.` In each block, `<preview>`
-  stands for your address. A file's block looks like this:
+- **Success:** one block for each check, then `Checks failed: 0.` In each block, `<site>` stands
+  for the domain. A `www` block, and a file's block, look like this:
 
   ```text
-  Check: <preview>/check.css.
+  Check: https://www.<site>/check.css.
+  Redirect to https://<site>/check.css: passed.
+  ```
+
+  ```text
+  Check: <site>/check.css.
   Status 200: passed.
   Cache-Control: passed.
   X-Robots-Tag: passed.
@@ -2994,23 +3026,31 @@ make demo-hosting-check DIR=dev/demo-design/hosting-check
   value the check doesn't print. A `.woff2` font arrives uncompressed: Cloudflare doesn't compress
   that type, whose files are compressed already.
 - **A failed check** shows `FAILED` on its line. The command runs every check, then fails:
-  - `Redirect to https://<preview>/: FAILED.`: the plain HTTP request got no redirect to the
-    same address over HTTPS.
+  - `Redirect to https://<site>/: FAILED.`, under `Check: http://<site>/.`: the plain HTTP request
+    got no redirect to the same address over HTTPS. Cloudflare's setting for this is **Always Use
+    HTTPS**.
   - `Redirect to <access login>: FAILED.`: the request without a login got no redirect to the
     Access login page. Check step 5.
+  - `Redirect to https://<site>/check.css: FAILED.`, under `Check: https://www.<site>/check.css.`:
+    `www.` sent no redirect to the same path on `https://<site>`. The same goes for `/`. The check
+    needs status 301 or 308. Check step 8.
   - `Status 200: FAILED.`: the file didn't come back with status 200. Check that the upload passed,
     and step 4: the check's rule uses **Service Auth**, it is on the application, and `.env` holds
     that rule's token.
   - `Cache-Control: FAILED.` or `X-Robots-Tag: FAILED.`: Cloudflare didn't send what `_headers`
     sets for that file.
   - `Content-Type: FAILED.`: the file came back with another type than its extension needs.
-  - `HTTP request: FAILED.`, `Login request: FAILED.` or `File request: FAILED.`: curl failed,
-    took too long, or got headers the check couldn't read. Check the address in `.env`, and your
-    connection.
+  - A line that ends `request: FAILED.`, such as `File request: FAILED.`: curl failed, took too
+    long, or got headers the check couldn't read.
+    Check the address in `.env`, and your connection.
 - **If it stops before any check:** one line says why.
   - `... is missing; set it in .env`: do step 3 or step 4.
-  - `DEMO_PREVIEW_URL must be an HTTPS workers.dev origin`: the address must be
-    `https://<name>.<subdomain>.workers.dev`, with nothing after it.
+  - `Set DEMO_SITE_URL in .env to https:// followed by the site hostname`: the address must be
+    `https://` and the domain, with nothing after it.
+  - `Set DEMO_SITE_URL in .env to the HTTPS origin for the Custom Domain in wrangler.json`: the
+    address names another domain than `wrangler.json` does.
+  - `Check the Custom Domain in dev/demo-design/hosting/wrangler.json.`: `wrangler.json` must be
+    valid JSON, and name exactly one Custom Domain whose `pattern` is the hostname alone.
   - `The Access service token contains a line break`: copy the token into `.env` again.
   - A line that starts `Unsupported _headers`, or `_headers leaves a file without required
     headers`: `_headers` uses a form the check doesn't read, or misses a file.
