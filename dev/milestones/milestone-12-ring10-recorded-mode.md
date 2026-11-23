@@ -450,7 +450,7 @@ suggested value below, with these values and changes:
     - [x] committed — `c13f31c`, "T2 — DeployDesk sends step events". This tick is in the commit
       that follows.
 
-- [ ] **T3 — The other 8 values travel on the events**
+- [x] **T3 — The other 8 values travel on the events**
   - Tool: Codex builds; Claude Code reviews · you run the stand-in eval.
   - Why: `step-events.md` lists 10 values with no saved field. T2 adds two. The step panel and
     the deep dives need the rest.
@@ -489,15 +489,19 @@ suggested value below, with these values and changes:
       `test_step_event_check_rejects_planted_gaps_and_unknown_sent_fields` shows that check
       failing on a planted `gaps` key on each kind of entry, and on two `sent` paths that their
       own event lacks
-    - [ ] the after-run's rows equal the before-run's, apart from each row's run time: the
-      command that compares them, and its output, in the evidence
+    - [x] the after-run's rows equal the before-run's, apart from each row's run time: the
+      command that compares them, and its output, in the evidence — the after-run on `bdae161`,
+      with a clean tree: `evals/reports/2026-11-23T155302.897149Z.md`. All 106 rows equal the
+      before-run's apart from `latency_ms`. The command and its output are in
+      `dev/demo-site/inventory.md`, "T3's after-run"
     - [x] `make check` green, with every prompt snapshot unchanged, and
       `git diff <starting commit> -- src/deploydesk/prompts` printing nothing — exit 0 on
       2026-11-23, on the whole change with its wording, before the commit: 99.37% coverage,
       47/47 diagrams;
       `tests/test_prompt_snapshots.py` passed, and `git diff f26c63d -- src/deploydesk/prompts`
       printed nothing
-    - [ ] committed
+    - [x] committed — `bdae161`, "T3 — The step events carry the 8 values the format lacked".
+      This tick is in the commit that follows.
 
 - [ ] **T4 — An empty search declines at once**
   - Tool: Codex changes the code and its tests; Claude Code reviews and writes ADR-0056 · you

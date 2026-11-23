@@ -430,3 +430,38 @@ What it shows:
 - No row holds an answer review, so answer review stayed off.
 - All 106 rows equal those of the 2026-11-19 run apart from `latency_ms`. Between the two runs,
   19 commits changed 6 files under `src/`. So no other field changed from run to run.
+
+### T3's after-run
+
+The person ran the same command on 2026-11-23, after T3's commit, and it called no paid model.
+
+- **Report:** `evals/reports/2026-11-23T155302.897149Z.md`, committed with T3's ticks. It records
+  commit `bdae161`, a clean tree, and the same search model, index load, window and candidates.
+- **Results file:** `evals/results/2026-11-23T155302.897149Z.jsonl`, SHA-256
+  `2760c8c399fb4d5ad5a4520ec128292c1270a2eed2131d03955300313cd31d19`.
+
+The comparison, run from the repository's root:
+
+```bash
+# Compare every row of the before-run and the after-run, apart from latency_ms
+python3 - evals/results/2026-11-22T150915.266743Z.jsonl evals/results/2026-11-23T155302.897149Z.jsonl <<'PY'
+import json, sys
+def rows(path):
+    return {(r["runner"], r["case_id"]): {k: v for k, v in r.items() if k != "latency_ms"}
+            for r in map(json.loads, open(path, encoding="utf-8"))}
+before, after = rows(sys.argv[1]), rows(sys.argv[2])
+print(f"Rows before: {len(before)}. Rows after: {len(after)}.")
+print(f"Rows in only one run: {len(before.keys() ^ after.keys())}.")
+print(f"Rows that differ apart from latency_ms: {sum(before[k] != after[k] for k in before.keys() & after.keys())}.")
+print(f"Answer reviews in the after-run: {sum(len(r['trace'].get('reviews') or []) for r in after.values())}.")
+PY
+```
+
+Its output:
+
+```text
+Rows before: 106. Rows after: 106.
+Rows in only one run: 0.
+Rows that differ apart from latency_ms: 0.
+Answer reviews in the after-run: 0.
+```
