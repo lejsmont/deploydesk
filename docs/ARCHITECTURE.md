@@ -445,7 +445,7 @@ The table links each component to the files where it starts. File names are rela
 | Component | Where to start reading | What it owns |
 | --- | --- | --- |
 | HTTP routes and access checks | `app.py`, `auth.py`, `obs.py` | Reading requests, the shared-key check, the request budget, wiring the parts together, request logs |
-| Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py` | Choosing look-ups, drafting, citation checks, answer review and the final result |
+| Answer graph and checks | `answer.py`, `reviewer.py`, `schema.py`, `step_events.py` | Choosing look-ups, drafting, citation checks, answer review and the final result, and the demo site's step events |
 | Prompt text and rendering | `prompts/*.txt`, `prompting.py` | The packaged model instructions, and escaping before each model call |
 | Approval and ticket action | `proposals.py`, `audit.py`, the ticket function in `tools.py` | Saved ticket requests, decisions, tickets and their history |
 | Policy search | `retrieve.py`, `embeddings.py`, `retrieval/` | Query vectors, finding candidates and ranking them |
@@ -858,6 +858,46 @@ Code writes a handoff in the cases below, and skips answer review for each. The 
 - **Exact fields:** [schema.py](../src/deploydesk/schema.py) defines the returned answer and the
   trace. [obs.py](../src/deploydesk/obs.py) picks the log line's fields. This page doesn't repeat
   them.
+
+### Step events for the demo site
+
+The demo site animates each step of an answer, so it needs to know each step as it happens. A
+caller can pass `answer_with_trace` a **listener**: the question's id, and a function that
+receives each event.
+
+- **Without a listener,** DeployDesk builds no event and runs as before. No caller in `src/`
+  passes one yet.
+- **Three events:** a step started, a step finished, and an arrow taken. Each one carries the
+  question's id, its place in the run, and its time in whole milliseconds since
+  `answer_with_trace` started.
+- **Names from the storyboard, not the graph.** The graph has 9 nodes, and the demo site's
+  storyboard, `dev/demo-design/storyboard.toml`, has 11 steps. So `step_events.py` holds a table
+  that maps each node and route to a step, an arrow, or a path the README's diagram leaves out.
+  Tests compare the table with the compiled graph and with the storyboard.
+- **A listener that raises** changes nothing. DeployDesk logs the error's type and the event's
+  place, and goes on.
+- **A slow listener costs time.** The listener runs inside the request, so its time counts toward
+  the request's time limit. It must return at once, for example by appending each event to a list.
+- **Exact fields:** `StepEvent` in [schema.py](../src/deploydesk/schema.py).
+
+```mermaid
+---
+title: Step events while the graph answers
+---
+sequenceDiagram
+  participant Caller as caller with a listener
+  participant Graph as answer.py graph node
+  participant Events as step_events.py
+  Caller->>Graph: answer_with_trace(question, listener=(id, on_event))
+  loop each node the question reaches
+    Graph->>Events: the node and the route that led to it
+    Events-->>Caller: arrow taken, then step started
+    Graph->>Graph: run the node as before
+    Graph->>Events: the node finished
+    Events-->>Caller: step finished
+  end
+  Graph-->>Caller: AnswerRun, the same as without a listener
+```
 
 ### Worked request 1: a policy answer over HTTP
 
@@ -1960,7 +2000,8 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and the commands call it first. |
-| [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limit of three searches or look-ups, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. |
+| [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limit of three searches or look-ups, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. With a listener, it reports each step through `step_events.py`. |
+| [`step_events.py`](../src/deploydesk/step_events.py) | Sends the demo site's step events while the answer graph runs. Its table maps each graph node and route to a step, arrow or left-out path of the storyboard. `answer.py` calls it only when the caller passes a listener. See [step events](#step-events-for-the-demo-site). |
 | [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every chunk and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited chunk ids and token counts, and returns the critique, cut to a set length, with those counts. See [answer review](#review-optional-answer-review). |
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
 | [`data_version.py`](../src/deploydesk/data_version.py) | `data_version()` hashes the policy documents, their summary file and the files in `data/fixtures/` into the data version. Load records, saved answers, scored rows and request log lines carry it. `verified_data_version()` keeps it only when the index's load record names the same one, and gives `""` otherwise. |
@@ -1981,7 +2022,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`governance.py`](../src/deploydesk/governance.py) | The setup command that creates the ticket request and history tables in PostgreSQL. |
 | [`mcp_server.py`](../src/deploydesk/mcp_server.py) | Runs the local stdio MCP server. It offers search and the two reads, and saves ticket requests through `proposals.py`. It offers no approval. |
 | [`obs.py`](../src/deploydesk/obs.py) | It writes the HTTP request line and owns the approved fields for it and the answer-graph trace line. Only when configured, it adds the question and answer text, the chunks and the look-up records. Otherwise it never copies look-up argument values. |
-| [`schema.py`](../src/deploydesk/schema.py) | The typed shapes for answers, citations, traces, look-up results, saved evaluation records, and ticket requests. It also holds the shared loader of question ids, and the rule that names a missed or unneeded handoff. |
+| [`schema.py`](../src/deploydesk/schema.py) | The typed shapes for answers, citations, traces, step events, look-up results, saved evaluation records, and ticket requests. It also holds the shared loader of question ids, and the rule that names a missed or unneeded handoff. |
 
 ### Offline commands: `src/deploydesk/offline/`
 

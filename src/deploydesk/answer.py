@@ -13,7 +13,7 @@ import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict, cast
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
@@ -58,6 +58,7 @@ from deploydesk.schema import (
     TraceToolCall,
     ValidationVerdict,
 )
+from deploydesk.step_events import StepEventListener, StepEvents
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     READ_ONLY_TOOLS,
@@ -128,6 +129,7 @@ class _AnswerGraphState(TypedDict):
     answer: Answer | None
     trace: AnswerTrace | None
     run: AnswerRun | None
+    step_events: NotRequired[StepEvents]
 
 
 # why: Two material policy-term matches block generic corpus overlap from grounding unsupported questions.
@@ -188,6 +190,7 @@ def answer_with_trace(
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,
     proposal_store: ProposalStore | None = None,
     reviewer_client: LLMClient | None = None,
+    listener: StepEventListener | None = None,
 ) -> AnswerRun:
     """Answer a billing-support question through the compiled graph and return its trace.
 
@@ -207,6 +210,10 @@ def answer_with_trace(
             change an account.
         reviewer_client: Optional injected reviewer. Otherwise the reviewer setting
             selects a separate client only after a checked draft reaches review.
+        listener: Optional pair of the caller's question id and a callback. The graph
+            calls it in event order and logs any exception it raises before continuing.
+            The callback runs inside the request, and its time counts toward the request's limit.
+            It must return quickly, for example by appending to a list or putting the event on a queue.
 
     Returns:
         ``AnswerRun`` containing a validated answer plus retrieved chunk ids,
@@ -219,6 +226,7 @@ def answer_with_trace(
         The corpus was ingested before calling the default retriever.
     """
 
+    events = StepEvents(listener) if listener is not None else None
     return _run_answer_graph(
         question,
         client=client,
@@ -231,6 +239,7 @@ def answer_with_trace(
         tool_registry=tool_registry,
         proposal_store=proposal_store,
         reviewer_client=reviewer_client,
+        events=events,
     )
 
 
@@ -614,6 +623,7 @@ def _run_answer_graph(
     tool_registry: ToolRegistry,
     proposal_store: ProposalStore | None,
     reviewer_client: LLMClient | None,
+    events: StepEvents | None,
 ) -> AnswerRun:
     """Invoke the compiled support graph with per-request dependencies.
 
@@ -632,6 +642,7 @@ def _run_answer_graph(
         proposal_store: Where a pending proposal is saved. The default opens
             PostgreSQL only when a question asks to change an account.
         reviewer_client: Injected reviewer, or None to use optional reviewer settings.
+        events: The event clock and listener for this question, if supplied.
 
     Returns:
         The graph-produced answer and typed trace.
@@ -642,50 +653,53 @@ def _run_answer_graph(
     """
 
     _validate_max_steps(max_steps)
-    state = _ANSWER_GRAPH.invoke(
-        {
-            "question": question,
-            "client": client,
-            "calls": RequestCalls(client=client),
-            "k": k,
-            "chroma_dir": chroma_dir,
-            "retriever": retriever,
-            "max_parse_attempts": max_parse_attempts,
-            "max_steps": max_steps,
-            "fixtures_dir": fixtures_dir,
-            "tool_registry": tool_registry,
-            "proposal_store": proposal_store or PostgresProposalStore(),
-            "reviewer_client": reviewer_client,
-            "chunks": [],
-            "tool_results": [],
-            "tool_calls": [],
-            "has_retrieved": False,
-            "next_action": None,
-            "planned_tool_call": None,
-            "retrieval_query": None,
-            "retrieval_steps": [],
-            "act_observe_iterations": 0,
-            "iteration_causes": [],
-            "planned_iteration_cause": None,
-            "retry_pending": False,
-            "validation_verdicts": [],
-            "reviews": [],
-            "review_route": None,
-            "review_revision": False,
-            "reviewed_draft": None,
-            "review_reason": None,
-            "deficiency": None,
-            "escalation_reason": None,
-            "prompt": None,
-            "raw_response": None,
-            "answer": None,
-            "trace": None,
-            "run": None,
-        }
-    )
+    initial_state: _AnswerGraphState = {
+        "question": question,
+        "client": client,
+        "calls": RequestCalls(client=client),
+        "k": k,
+        "chroma_dir": chroma_dir,
+        "retriever": retriever,
+        "max_parse_attempts": max_parse_attempts,
+        "max_steps": max_steps,
+        "fixtures_dir": fixtures_dir,
+        "tool_registry": tool_registry,
+        "proposal_store": proposal_store or PostgresProposalStore(),
+        "reviewer_client": reviewer_client,
+        "chunks": [],
+        "tool_results": [],
+        "tool_calls": [],
+        "has_retrieved": False,
+        "next_action": None,
+        "planned_tool_call": None,
+        "retrieval_query": None,
+        "retrieval_steps": [],
+        "act_observe_iterations": 0,
+        "iteration_causes": [],
+        "planned_iteration_cause": None,
+        "retry_pending": False,
+        "validation_verdicts": [],
+        "reviews": [],
+        "review_route": None,
+        "review_revision": False,
+        "reviewed_draft": None,
+        "review_reason": None,
+        "deficiency": None,
+        "escalation_reason": None,
+        "prompt": None,
+        "raw_response": None,
+        "answer": None,
+        "trace": None,
+        "run": None,
+    }
+    if events is not None:
+        initial_state["step_events"] = events
+    state = cast(_AnswerGraphState, _ANSWER_GRAPH.invoke(initial_state))
     run = state["run"]
     if not isinstance(run, AnswerRun):
         raise RuntimeError("compiled answer graph ended without an AnswerRun")
+    if events is not None:
+        events.enter(END, state)
     return run
 
 
@@ -958,6 +972,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
                 chunks=state["chunks"],
                 max_parse_attempts=state["max_parse_attempts"],
                 calls=state["calls"],
+                events=state.get("step_events"),
             )
         except RequestDeadlineExceeded:
             return _deadline_state()
@@ -1291,6 +1306,7 @@ def _validate_generated_answer(
     chunks: list[Chunk],
     max_parse_attempts: int,
     calls: RequestCalls,
+    events: StepEvents | None,
 ) -> _GeneratedAnswerValidation:
     """Parse a model response and check its citations, retrying a fixed number of times.
 
@@ -1301,6 +1317,7 @@ def _validate_generated_answer(
         chunks: Retrieved chunks valid for citations.
         max_parse_attempts: Maximum model calls allowed for one response.
         calls: This request's shared model-call accounting.
+        events: The listener for this question, if supplied, to receive the repair arrow.
 
     Returns:
         A parsed answer plus any structural citation deficiency left after the
@@ -1319,6 +1336,8 @@ def _validate_generated_answer(
                 return _truncated_answer()
             # why: Repeat the full task, without a request to shorten or a partial reply to repair.
             retry_prompt = prompt
+            if events is not None:
+                events.repair()
             try:
                 response = calls.generate(
                     client, retry_prompt, "repair",
@@ -1349,6 +1368,8 @@ def _validate_generated_answer(
             retry_prompt = _retry_prompt(retry_prompt, response)
             if attempt + 1 == attempts:
                 break
+            if events is not None:
+                events.repair()
             try:
                 response = calls.generate(client, retry_prompt, "repair")
             except RequestDeadlineExceeded:
@@ -1454,15 +1475,38 @@ def _build_answer_graph() -> CompiledStateGraph[
     graph = StateGraph[_AnswerGraphState, None, _AnswerGraphState, _AnswerGraphState](
         _AnswerGraphState
     )
-    graph.add_node("gate", _gate_node)
-    graph.add_node("plan", _plan_node)
-    graph.add_node("act_retrieve", _act_retrieve_node)
-    graph.add_node("act_tool", _act_tool_node)
-    graph.add_node("observe", _observe_node)
-    graph.add_node("generate", _generate_node)
-    graph.add_node("validate", _validate_node)
-    graph.add_node("review", _review_node)
-    graph.add_node("abstain", _abstain_node)
+
+    def add_node(name: str, node: Callable[[_AnswerGraphState], dict[str, object]]) -> None:
+        """Register the node and send its events when a listener is present."""
+
+        def run(state: _AnswerGraphState) -> dict[str, object]:
+            events = state.get("step_events")
+            if events is None:
+                return node(state)
+            # why: The arrow into planning is complete once observation counts the finished action.
+            if name == "observe":
+                result = node(state)
+                events.enter(name, state)
+                return result
+            step = events.enter(name, state)
+            if step is None:
+                return node(state)
+            events.send("step_started", step)
+            result = node(state)
+            events.send("step_finished", step)
+            return result
+
+        graph.add_node(name, run)
+
+    add_node("gate", _gate_node)
+    add_node("plan", _plan_node)
+    add_node("act_retrieve", _act_retrieve_node)
+    add_node("act_tool", _act_tool_node)
+    add_node("observe", _observe_node)
+    add_node("generate", _generate_node)
+    add_node("validate", _validate_node)
+    add_node("review", _review_node)
+    add_node("abstain", _abstain_node)
     graph.add_edge(START, "gate")
     graph.add_conditional_edges(
         "gate",

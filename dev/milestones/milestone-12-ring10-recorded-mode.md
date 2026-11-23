@@ -433,13 +433,20 @@ suggested value below, with these values and changes:
       draft, in the same change.
     - ARCHITECTURE changes for the new module and for `answer_with_trace`'s new argument.
   - Done when (each asserted):
-    - [ ] for each of the storyboard's 3 worked examples, the events name its arrows in the
-      storyboard's order, with the stand-in answer model
-    - [ ] a test fails when a node or a route has no step or arrow id, seen on a planted node
-    - [ ] the same question answered with and without a listener gives an equal answer and trace,
-      for every question in the stand-in eval's set
-    - [ ] a listener that raises leaves the answer unchanged, and the log line names the error
-    - [ ] `make check` green, with every prompt snapshot unchanged
+    - [x] for each of the storyboard's 3 worked examples, the events name its arrows in the
+      storyboard's order, with the stand-in answer model —
+      `test_storyboard_examples_take_arrows_in_order` in `tests/test_step_events.py`
+    - [x] a test fails when a node or a route has no step or arrow id, seen on a planted node —
+      `test_mapping_check_rejects_a_planted_node` and `test_mapping_check_rejects_a_planted_route`
+    - [x] the same question answered with and without a listener gives an equal answer and trace,
+      for every question in the stand-in eval's set — `test_listener_preserves_answer_and_trace`,
+      once for each of the 53 questions in `golden_53.jsonl`
+    - [x] a listener that raises leaves the answer unchanged, and the log line names the error —
+      `test_listener_error_preserves_run_and_later_events`, reading `error_type` and `sequence`
+      from the log record
+    - [x] `make check` green, with every prompt snapshot unchanged — exit 0 on 2026-11-23, before
+      the commit: 99.34% coverage, 47/47 diagrams; `tests/test_prompt_snapshots.py` passed, and no
+      file under `src/deploydesk/prompts/` changed
     - [ ] committed
 
 - [ ] **T3 — The other 8 values travel on the events**

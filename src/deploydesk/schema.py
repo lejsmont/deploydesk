@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal, Self, cast
 from uuid import UUID
 
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from deploydesk.llm import LLMUsage
 from deploydesk.retrieval.store import DocumentStatus
@@ -60,6 +60,40 @@ JudgeFailureReason = Literal[
     "usage_unavailable",
     "usage_counter_invalid",
 ]
+
+
+class _StepEventFields(BaseModel):
+    """Identify, order and time one event within the caller's question.
+
+    Sequence starts at one. `at` counts whole milliseconds since `answer_with_trace` began.
+    """
+
+    question_id: str
+    sequence: int
+    at: int
+
+
+class StepProgressEvent(_StepEventFields):
+    """Mark the start or finish of one run of a storyboard step.
+
+    Serialize with aliases so `step_pass` appears as `pass` in the event data.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    event: Literal["step_started", "step_finished"]
+    step: str
+    step_pass: int = Field(alias="pass")
+
+
+class ArrowTakenEvent(_StepEventFields):
+    """Mark a storyboard arrow or a left-out path the question takes."""
+
+    event: Literal["arrow_taken"] = "arrow_taken"
+    arrow: str
+
+
+StepEvent = StepProgressEvent | ArrowTakenEvent
 
 
 def escalation_direction(

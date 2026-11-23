@@ -3736,3 +3736,16 @@ What the review of the first version found:
 Lesson: write what an install reads only after reading the command. "A local `make check` uses the
 lock" came from the lock check passing. That check says nothing about what an install puts in the
 environment.
+
+## 2026-11-22 — Emit storyboard events while the graph runs
+
+The saved trace keeps separate lists for look-ups, searches, checks and answer review. It cannot
+show when a step began, or where a repair happened in the check. An optional listener receives
+these events as the graph runs. Each run pairs its listener with the question id supplied by the
+caller. The listener's time counts toward the request's time limit, so a listener must return at
+once: a recording appends to a list, and live mode will put events on a queue. Moving the deadline
+later instead would have let a slow listener keep a request open without limit.
+
+The graph sometimes runs Check the result to finish a decision that Read the question or Plan
+the next step already made. The table records those routes so the player reaches the correct end
+step. Tests compare the table with the compiled graph and the storyboard in both directions.

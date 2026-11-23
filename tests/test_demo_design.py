@@ -12,7 +12,7 @@ import re
 import subprocess
 import tomllib
 import types
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import is_dataclass
 from html.parser import HTMLParser
@@ -956,8 +956,8 @@ def _step_event_problems(
         - a path that doesn't resolve through `SavedAnswer`;
         - a step, arrow or path with no entry, or with two;
         - an entry for something the storyboard doesn't have;
-        - a gap with no section, a section no field names, or a section that doesn't say what
-          DeployDesk must record to fill the gap;
+        - a gap that DeployDesk already fills, a gap with no section, an unknown section,
+          or a section that doesn't say what DeployDesk must record to fill the gap;
         - a field of a saved answer or a scored eval row that `[scored_eval_row]` names wrongly;
         - an entry whose `eval_row_lacks` flag disagrees with `[scored_eval_row].lacks`.
     """
@@ -982,6 +982,9 @@ def _step_event_problems(
             kind = "step" if table == "result" else "arrow or path"
             problems.append(f"{table} {key} {entry_id}: no storyboard {kind}")
     used_gaps = {gap for entry in entries for gap in entry.get("gaps", [])}
+    # why: DeployDesk now sends both the times and the order of its events.
+    for gap in sorted(used_gaps & {"step-times", "event-order"}):
+        problems.append(f"gap {gap}: DeployDesk already sends this value")
     # why: a heading at the same level or higher ends a gap section, but a heading nested
     # under it belongs to it.
     sections = list(re.finditer(
@@ -1033,6 +1036,28 @@ def test_step_event_fields_exist_in_saved_answer() -> None:
     storyboard = tomllib.loads(STORYBOARD.read_text(encoding="utf-8"))
     problems = _step_event_problems(draft, storyboard, STEP_EVENT_NOTE.read_text(encoding="utf-8"))
     assert not problems, "Step-event problems:\n" + "\n".join(problems)
+
+
+def test_sent_step_event_fields_match_models() -> None:
+    """Require each wire field on exactly the events the design lists for it."""
+
+    design = tomllib.loads(STEP_EVENTS.read_text(encoding="utf-8"))
+    sent = [field for field in design["field"] if field.get("sent") is True]
+    assert len({field["name"] for field in sent}) == len(sent)
+    assert all(not {"saved", "rebuilt_from", "rule", "gaps"} & field.keys() for field in sent)
+    models = {
+        event: model
+        for model in get_args(schema.StepEvent)
+        for event in get_args(model.model_fields["event"].annotation)
+    }
+    assert Counter(event["name"] for event in design["event"]) == Counter(models.keys())
+    events_by_field: dict[str, list[str]] = defaultdict(list)
+    for event, model in models.items():
+        for name, field in model.model_fields.items():
+            events_by_field[field.serialization_alias or name].append(event)
+    assert {field["name"]: sorted(field["events"]) for field in sent} == {
+        name: sorted(events) for name, events in events_by_field.items()
+    }
 
 
 @pytest.mark.parametrize("table", ["field", "result", "carries"])
@@ -1119,6 +1144,10 @@ def test_record_field_reader_rejects_a_choice_of_value_types() -> None:
          "carries arrow blank-question: entries: 0; expected one"),
         (lambda data: next(iter(data["field"])).update(gaps=["unknown"]),
          "gap unknown: no section headed ### `unknown`"),
+        (lambda data: next(entry for entry in data["result"] if entry["step"] == "plan")["gaps"].append("event-order"),
+         "gap event-order: DeployDesk already sends this value"),
+        (lambda data: next(entry for entry in data["field"] if entry["name"] == "at").update(gaps=["step-times"]),
+         "gap step-times: DeployDesk already sends this value"),
         (lambda data: data["scored_eval_row"]["same"].append("questoin"),
          "scored_eval_row.same: CaseResult has no field questoin"),
         (lambda data: data["scored_eval_row"]["renamed"].update({"answer.text": "answer_txt"}),
@@ -1173,19 +1202,21 @@ def test_step_event_check_names_each_planted_disagreement(
     [
         (lambda text: text + "\n### `unused`\n\n**Ring 10 adds:** something.\n",
          "gap unused: no field uses this section"),
+        (lambda text: text + "\n### `event-order`\n\n**Ring 10 adds:** the order.\n",
+         "gap event-order: no field uses this section"),
         (lambda text: text + "\n### `unused`",
          "gap unused: no line starting **Ring 10 adds:**"),
         (lambda text: text.replace("**Ring 10 adds:**", "Implementation adds:"),
-         "gap step-times: no line starting **Ring 10 adds:**"),
-        (lambda text: text.replace("### `step-times`", "### step-times"),
-         "gap step-times: no section headed ### `step-times`"),
+         "gap step-cost: no line starting **Ring 10 adds:**"),
+        (lambda text: text.replace("### `step-cost`", "### step-cost"),
+         "gap step-cost: no section headed ### `step-cost`"),
     ],
 )
 def test_step_event_check_names_unexplained_or_unused_gap_sections(
     change: Callable[[str], str], reason: str,
 ) -> None:
     """Each gap a field names needs its own section saying what DeployDesk must record to fill
-    it, and each gap section needs a field that names it."""
+    it. Each gap section also needs a field that names it."""
 
     problems = _step_event_problems(
         tomllib.loads(STEP_EVENTS.read_text(encoding="utf-8")),

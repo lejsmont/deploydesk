@@ -1,4 +1,4 @@
-# The step events: a first draft
+# The step events
 
 The demo site's animation shows DeployDesk answering a question one step at a time. To do that,
 the player needs to know which step ran, in what order, and what each step found. **Step events**
@@ -6,12 +6,13 @@ are the messages that carry this. One format serves both of the site's modes: re
 replays the events of a run that already happened, and live mode receives them while DeployDesk
 answers. So one player can show both.
 
-DeployDesk doesn't send these events yet; Ring 10 adds them. It does so without changing any
-answer: the events only report what DeployDesk already does. This draft defines the events, and
-maps each of their fields to what DeployDesk saves today. Where nothing saved holds a value, the
-draft marks a **gap**, and the last section says what Ring 10 must add for each one.
+DeployDesk sends the three events below while it answers, to a **listener**: a function the
+caller passes to `answer_with_trace`, with the question's id. Without a listener, DeployDesk
+builds no event, and no answer changes either way. The events name each step and arrow, in order,
+with its time. What the step panel and the arrow tags show is not sent yet. Where nothing holds a
+value, this page marks a **gap**, and the last section says what each one needs.
 
-The draft itself is data, in `dev/demo-design/step-events.toml`. This page explains it.
+The format itself is data, in `dev/demo-design/step-events.toml`. This page explains it.
 
 ## The three events
 
@@ -21,14 +22,17 @@ The draft itself is data, in `dev/demo-design/step-events.toml`. This page expla
 - **An arrow taken.** The player shows the arrow as current, with a tag that names what travels
   along it, such as the chunks a search found.
 
-Every event says which question it belongs to, its place in the run, and when it happened. A
-finished step also says how many tokens its model calls used. The steps and arrows are the ones in
-the storyboard, `dev/demo-design/storyboard.toml`, and they keep its ids.
+Every event says which question it belongs to, its place in the run, and when it happened, in
+whole milliseconds after `answer_with_trace` started. A step's events also say which time the step
+runs for this question. The steps and arrows are the ones in the storyboard,
+`dev/demo-design/storyboard.toml`, and they keep its ids. A path that the README's diagram leaves
+out has an arrow event of its own, named by its storyboard id.
 
 ### An example
 
 The question on the direction pages asks which feature of customer `cus_acme`'s plan
-provides service-level agreement tracking. Its first events would be:
+provides service-level agreement tracking. Its first events are below. The last column holds
+values that are still gaps:
 
 | Place | Event | Step or arrow | What it carries |
 | --- | --- | --- | --- |
@@ -43,19 +47,14 @@ provides service-level agreement tracking. Its first events would be:
 
 ## Where each value comes from
 
-Each field in the draft says where its value comes from today, in one or more of three ways.
+Each field says where its value comes from, in one or more of three ways.
 
+- **Sent.** DeployDesk sends it with the event, as the question runs.
 - **Saved.** A field of a saved answer holds it. The draft names that field by its path through
   `SavedAnswer`, the model in `src/deploydesk/schema.py` that describes a saved answer. For
   example, `trace.retrieval_steps.hits.chunk_id` is the id of each chunk that each search found.
-- **Rebuilt.** No field holds it, but code can work it out from fields that are saved. The order
-  of the steps is the main example: the saved answer keeps a list of look-ups and a list of
-  searches, and today's routing rules say which came first.
-- **A gap.** Nothing saved holds it. The draft names the gap, and a section below says what Ring
-  10 must add.
-
-A value can be rebuilt and a gap at once. A recording can rebuild the order of the steps after the
-question has been answered. Live mode can't: it needs each event as it happens.
+- **A gap.** Nothing sent or saved holds it. The format names the gap, and a section below says
+  what Ring 10 must add.
 
 ## Saved answers and scored eval rows
 
@@ -75,23 +74,9 @@ round this, and the prototype task and the question shortlist choose one.
 
 ## The gaps, and what Ring 10 must add
 
-The task named three possible gaps to confirm or rule out. All three are real:
-
-- [`step-times`](#step-times): no step has a start or finish time;
-- [`step-cost`](#step-cost): no step has its own cost;
-- [`loop-again-rule`](#loop-again-rule): when the check sends the loop round again, nothing says
-  which check failed.
-
-Seven more come from the inventory's table of what each step records, in section 2. Ring 10 adds
-each one parity first: it records the value, and every answer stays the same.
-
-### `step-times`
-
-Only the whole answer's time is saved, in `latency_ms`. No step, arrow or model call has a time of
-its own. Without times, a recording can only space the steps evenly, so a 2-second draft looks no
-longer than a search that takes milliseconds.
-
-**Ring 10 adds:** the time of each event, in milliseconds after DeployDesk received the question.
+The draft found 10 gaps. DeployDesk now sends two of them: each event's time, and the events in
+the order they happen. Eight remain. Ring 10 adds each one parity first: it sends the value, and
+every answer stays the same.
 
 ### `step-cost`
 
@@ -113,14 +98,6 @@ decline keeps one.
 **Ring 10 adds:** which check failed, on the check's finished event and on the arrow back to
 planning.
 
-### `event-order`
-
-No list of the steps and arrows in the order they ran is saved. Today a recording can rebuild the
-order from the saved lists and today's routing rules. That rebuild breaks if the rules change, and
-live mode can't wait for the whole answer.
-
-**Ring 10 adds:** each event sent as it happens, with its place in the run.
-
 ### `two-rankings`
 
 A search ranks the chunks twice, once by meaning and once by rare exact words, and merges the two
@@ -131,8 +108,8 @@ its example needs both rankings.
 
 ### `rejected-drafts`
 
-Only the final answer is saved. A draft that the check rejected, or that answer review sent back
-for a revision, is lost. Code may also have replaced the final draft with a decline or a handoff.
+Only the final answer is saved, with each draft that answer review read. A draft that the check
+rejected is lost. Code may also have replaced the final draft with a decline or a handoff.
 
 **Ring 10 adds:** each draft the check reads, with the check's verdict on it.
 
