@@ -465,3 +465,23 @@ Rows in only one run: 0.
 Rows that differ apart from latency_ms: 0.
 Answer reviews in the after-run: 0.
 ```
+
+### T4's after-run
+
+The person ran the same command on 2026-11-23, after T4's commit, and it called no paid model.
+
+- **Report:** `evals/reports/2026-11-23T194804.259441Z.md`, committed with T4's ticks. It records
+  commit `0c2c9af`, a clean tree, and the same search model, index load, window and candidates.
+- **Results file:** `evals/results/2026-11-23T194804.259441Z.jsonl`, SHA-256
+  `0ea87e14dcea4da8a9ccca2b613ad82e729f636e0c3535ac83279c785dd963e5`.
+
+The comparison is the command above, with T3's after-run first and this run second:
+`evals/results/2026-11-23T155302.897149Z.jsonl evals/results/2026-11-23T194804.259441Z.jsonl`.
+Its output:
+
+```text
+Rows before: 106. Rows after: 106.
+Rows in only one run: 0.
+Rows that differ apart from latency_ms: 0.
+Answer reviews in the after-run: 0.
+```

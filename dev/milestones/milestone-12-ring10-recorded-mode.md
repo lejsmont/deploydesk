@@ -503,7 +503,7 @@ suggested value below, with these values and changes:
     - [x] committed — `bdae161`, "T3 — The step events carry the 8 values the format lacked".
       This tick is in the commit that follows.
 
-- [ ] **T4 — An empty search declines at once**
+- [x] **T4 — An empty search declines at once**
   - Tool: Codex changes the code and its tests; Claude Code reviews and writes ADR-0056 · you
     run the stand-in eval.
   - Why: decision 8, and the finding of 2026-11-14. Up to 3 paid drafts are thrown away before
@@ -527,15 +527,19 @@ suggested value below, with these values and changes:
       `test_empty_chroma_declines_renewal_refund_without_a_model_call` in `tests/test_answer.py`
       asks `ans_renewal_refund` of an empty Chroma index. On `8bf18b0`, in a separate worktree,
       it failed with `assert 3 == 0`: 3 draft calls. With the fix, it passes
-    - [ ] the stand-in eval's results equal T3's after-run for every question: the comparison's
-      output in the evidence
+    - [x] the stand-in eval's results equal T3's after-run for every question: the comparison's
+      output in the evidence — the after-run on `0c2c9af`, with a clean tree:
+      `evals/reports/2026-11-23T194804.259441Z.md`. All 106 rows equal T3's after-run apart from
+      `latency_ms`. The command and its output are in `dev/demo-site/inventory.md`, "T4's
+      after-run"
     - [x] `make diagrams` and `tests/test_adr_structure.py` pass with ADR-0056 in place — on
       2026-11-23, before the commit: `make diagrams` 47/47, and ADR-0056's 3 diagrams passed the
       same check run on that file, since `make diagrams` reads only tracked files.
       `tests/test_adr_structure.py` passed within `make check`
     - [x] `make check` green — exit 0 on 2026-11-23, on the whole change, before the commit:
       99.37% coverage, 47/47 diagrams
-    - [ ] committed
+    - [x] committed — `0c2c9af`, "T4 — An empty search declines at once". This tick is in the
+      commit that follows.
 
 ### Recordings and data
 
