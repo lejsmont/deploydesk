@@ -413,7 +413,7 @@ suggested value below, with these values and changes:
 
 ### The step events
 
-- [ ] **T2 — DeployDesk sends the three events, in order, with times**
+- [x] **T2 — DeployDesk sends the three events, in order, with times**
   - Tool: Codex builds; Claude Code reviews.
   - Why: decisions 5, 6 and 7. The order of the steps and their times are the two values that a
     recording can't rebuild truthfully, and live mode can't wait for.
@@ -447,7 +447,8 @@ suggested value below, with these values and changes:
     - [x] `make check` green, with every prompt snapshot unchanged — exit 0 on 2026-11-23, before
       the commit: 99.34% coverage, 47/47 diagrams; `tests/test_prompt_snapshots.py` passed, and no
       file under `src/deploydesk/prompts/` changed
-    - [ ] committed
+    - [x] committed — `c13f31c`, "T2 — DeployDesk sends step events". This tick is in the commit
+      that follows.
 
 - [ ] **T3 — The other 8 values travel on the events**
   - Tool: Codex builds; Claude Code reviews · you run the stand-in eval.
@@ -918,6 +919,9 @@ fixes it, the page describes the code as it is, or leaves the case out.
 - Watch: **a page that outruns its check.** After T18, an upload is a publication.
 - Watch: **site sprawl.** The pages this guide names are the limit. Anything else goes to a list
   for later.
+- 2026-11-22: CI failed once on `cb58b42`, which changed only this guide, in
+  `test_browser_saves_fix_and_reason_after_close_and_return`: the page navigated while the test's
+  browser script read it. The rerun passed. If it fails again, the script waits for the navigation.
 - 2026-__-__: …
 
 ## Carried to later rings
