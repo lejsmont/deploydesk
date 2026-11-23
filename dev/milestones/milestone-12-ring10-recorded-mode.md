@@ -472,14 +472,31 @@ suggested value below, with these values and changes:
       saved answer, and the event takes the record from the look-up.
     - The after-run: you run the stand-in eval as in T0, from a clean tree after this task.
   - Done when (each asserted):
-    - [ ] each of the 8 values has a test that reads it from an event, on a question that
-      produces it
-    - [ ] a test fails when `step-events.toml` still marks a field as a gap, or names a field
-      that no event has
+    - [x] each of the 8 values has a test that reads it from an event, on a question that
+      produces it — in `tests/test_step_events.py`:
+      - `step-cost`: `test_finished_steps_count_each_model_calls_tokens_in_order`;
+      - `ticket-request-content`: `test_ticket_events_use_the_request_returned_by_the_store`;
+      - `look-up-record`: `test_account_events_use_the_record_returned_by_the_tool`;
+      - `two-rankings`: `test_default_search_event_has_the_full_ranked_pool_from_one_query`;
+      - `rejected-drafts` and `loop-again-rule`:
+        `test_check_rejection_names_the_failed_rule_on_its_way_back_to_plan`;
+      - `repair-reason`: `test_check_repair_arrow_is_inside_one_check`, once for each of the 4
+        reasons;
+      - `review-on`: `test_review_event_reports_the_review_steps_own_enablement`
+    - [x] a test fails when `step-events.toml` still marks a field as a gap, or names a field
+      that no event has — in `tests/test_demo_design.py`,
+      `test_step_event_design_matches_records_and_storyboard` checks the committed file.
+      `test_step_event_check_rejects_planted_gaps_and_unknown_sent_fields` shows that check
+      failing on a planted `gaps` key on each kind of entry, and on two `sent` paths that their
+      own event lacks
     - [ ] the after-run's rows equal the before-run's, apart from each row's run time: the
       command that compares them, and its output, in the evidence
-    - [ ] `make check` green, with every prompt snapshot unchanged, and
-      `git diff <starting commit> -- src/deploydesk/prompts` printing nothing
+    - [x] `make check` green, with every prompt snapshot unchanged, and
+      `git diff <starting commit> -- src/deploydesk/prompts` printing nothing — exit 0 on
+      2026-11-23, on the whole change with its wording, before the commit: 99.37% coverage,
+      47/47 diagrams;
+      `tests/test_prompt_snapshots.py` passed, and `git diff f26c63d -- src/deploydesk/prompts`
+      printed nothing
     - [ ] committed
 
 - [ ] **T4 — An empty search declines at once**

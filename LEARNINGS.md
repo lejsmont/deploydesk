@@ -3749,3 +3749,13 @@ later instead would have let a slow listener keep a request open without limit.
 The graph sometimes runs Check the result to finish a decision that Read the question or Plan
 the next step already made. The table records those routes so the player reaches the correct end
 step. Tests compare the table with the compiled graph and the storyboard in both directions.
+
+## 2026-11-23 — The search hands its two rankings to the step events, not to the saved hits
+
+The search page needs each candidate's place by meaning and by rare matching words. The search
+worked out both, then dropped them. Adding them to the saved hits would have changed every eval
+row with a saved hit. Those rows would then differ from T0's stand-in eval run. Changing what
+`retrieve` returns would have changed the interface that every search function shares. So `retrieve`
+takes an optional list, and fills it with every candidate's places from the same query that chose
+the chunks. The graph passes the list only with a listener, and only to `retrieve` itself. Any other
+search function sends null rankings, so an event never makes them up.

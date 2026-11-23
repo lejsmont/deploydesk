@@ -48,13 +48,23 @@ from deploydesk.schema import (
     AnswerReview,
     AnswerRun,
     AnswerTrace,
+    CheckedReply,
+    CheckHandoffReason,
     Citation,
     Deficiency,
+    DraftContent,
+    DraftIssue,
+    DraftReply,
     EscalationReason,
     IterationCause,
+    LookUpRecord,
+    LoopAgainRule,
     ModelCallClass,
     ModelCallTotals,
+    RepairReason,
     RetrievalStep,
+    SearchCandidateRank,
+    TicketRequestContent,
     TraceToolCall,
     ValidationVerdict,
 )
@@ -86,7 +96,10 @@ class _GeneratedAnswerValidation(TypedDict):
 
     answer: Answer
     deficiency: Deficiency | None
-    escalation_reason: EscalationReason | None
+    escalation_reason: CheckHandoffReason | None
+    reply: NotRequired[DraftReply]
+    repair_reason: NotRequired[RepairReason]
+    failed_rule: NotRequired[LoopAgainRule]
 
 
 class _AnswerGraphState(TypedDict):
@@ -653,10 +666,11 @@ def _run_answer_graph(
     """
 
     _validate_max_steps(max_steps)
+    calls = RequestCalls(client=client)
     initial_state: _AnswerGraphState = {
         "question": question,
         "client": client,
-        "calls": RequestCalls(client=client),
+        "calls": calls,
         "k": k,
         "chroma_dir": chroma_dir,
         "retriever": retriever,
@@ -693,6 +707,7 @@ def _run_answer_graph(
         "run": None,
     }
     if events is not None:
+        calls.on_usage = events.count_tokens
         initial_state["step_events"] = events
     state = cast(_AnswerGraphState, _ANSWER_GRAPH.invoke(initial_state))
     run = state["run"]
@@ -776,6 +791,9 @@ def _gate_node(state: _AnswerGraphState) -> dict[str, object]:
         "answer_escalated",
         extra={"reason": "state_changing_request", "proposal_id": str(proposal.id)},
     )
+    events = state.get("step_events")
+    if events is not None:
+        events.result.ticket_request = TicketRequestContent(action=proposal.action, details=proposal.args)
     return {
         "answer": _escalation_answer(
             "DeployDesk created a pending proposal for a human billing specialist. "
@@ -842,11 +860,16 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
     if retrieval_query is None:
         raise RuntimeError("retrieve action did not receive a planned query")
 
-    chunks = state["retriever"](
-        retrieval_query,
-        state["k"],
-        state["chroma_dir"],
-    )
+    retriever = state["retriever"]
+    events = state.get("step_events")
+    # why: Only `retrieve` itself can report its rankings. Any other search function returns
+    # only chunks, so its rankings stay unknown and the event sends null.
+    if events is not None and retriever is retrieve:
+        rankings: list[SearchCandidateRank] = []
+        chunks = retrieve(retrieval_query, state["k"], state["chroma_dir"], rankings=rankings)
+        events.result.search_rankings = rankings
+    else:
+        chunks = retriever(retrieval_query, state["k"], state["chroma_dir"])
     return {
         "chunks": chunks,
         "retrieval_steps": [
@@ -889,6 +912,9 @@ def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
             ],
             "escalation_reason": escalation_reason,
         }
+    events = state.get("step_events")
+    if events is not None:
+        events.result.look_up_record = LookUpRecord(data=tool_result.data)
     return {
         "tool_results": [*state["tool_results"], tool_result],
         "tool_calls": [
@@ -932,18 +958,32 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
     client = state["client"]
     if client is None:
         raise RuntimeError("LLM client was not initialized for a request that required generation")
+    events = state.get("step_events")
     try:
         raw_response = state["calls"].generate(client, prompt, "draft")
     except RequestDeadlineExceeded:
+        if events is not None:
+            events.result.draft = DraftIssue(issue="no_time_left")
         return _deadline_state()
     except LLMTruncationError as exc:
+        if events is not None:
+            events.result.draft = DraftIssue(issue="cut_off")
         # why: Validation owns the existing repair allowance; truncation must spend it too.
         return {"prompt": prompt, "raw_response": exc, "review_revision": False}
     except Exception as exc:
+        if events is not None:
+            events.result.draft = DraftIssue(issue="model_call_failed")
         return {
             "answer": _llm_client_error_answer(exc),
             "escalation_reason": "llm_client_error",
         }
+    if events is not None:
+        # why: The draft's event goes out before the check runs, so the draft step reads the
+        # reply itself. The check alone decides on a repair.
+        try:
+            events.result.draft = _draft_content(_parse_model_answer(raw_response))
+        except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
+            events.result.draft = _draft_issue(_repair_reason(exc))
     return {"prompt": prompt, "raw_response": raw_response, "review_revision": False}
 
 
@@ -957,6 +997,7 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
     escalation_reason = state["escalation_reason"]
     deficiency: Deficiency | None = None
     if answer is None:
+        events = state.get("step_events")
         prompt = state["prompt"]
         raw_response = state["raw_response"]
         client = state["client"]
@@ -972,17 +1013,18 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
                 chunks=state["chunks"],
                 max_parse_attempts=state["max_parse_attempts"],
                 calls=state["calls"],
-                events=state.get("step_events"),
+                events=events,
             )
         except RequestDeadlineExceeded:
             return _deadline_state()
         answer = generated["answer"]
         escalation_reason = generated["escalation_reason"]
         # why: A cut-off handoff explains reply length even when search also returned no chunks.
-        deficiency = (
-            None if escalation_reason == "answer_truncated"
-            else _validator_deficiency(state["chunks"], generated["deficiency"])
-        )
+        failed_rule: LoopAgainRule | None = None
+        if escalation_reason != "answer_truncated":
+            deficiency, failed_rule = _validator_deficiency(state["chunks"], generated)
+        if events is not None:
+            _record_checked_reply(events, generated, failed_rule)
         if deficiency is not None:
             rejection_verdicts = [*validation_verdicts, "validator_rejection"]
             if (state["act_observe_iterations"] < state["max_steps"]
@@ -1048,16 +1090,37 @@ def _deadline_state() -> dict[str, object]:
 
 def _validator_deficiency(
     chunks: list[Chunk],
-    generated_deficiency: Deficiency | None,
-) -> Deficiency | None:
+    generated: _GeneratedAnswerValidation,
+) -> tuple[Deficiency | None, LoopAgainRule | None]:
     """Reuse structural retrieval and citation outcomes as the validator verdict."""
 
     if not chunks:
         return Deficiency(
             kind="missing_evidence",
             detail="No retrieved policy evidence covers the requested support information.",
-        )
-    return generated_deficiency
+        ), "no_search_chunks"
+    return generated["deficiency"], generated.get("failed_rule")
+
+
+def _record_checked_reply(
+    events: StepEvents, generated: _GeneratedAnswerValidation, failed_rule: LoopAgainRule | None,
+) -> None:
+    """Show the final reply with the verdict that determined where the check went."""
+
+    reply = generated["reply"]
+    handoff_reason = generated["escalation_reason"]
+    repair_reason = generated.get("repair_reason")
+    if failed_rule is not None:
+        events.result.loop_again_rule = failed_rule
+        events.checked(CheckedReply(
+            reply=reply, verdict="rejected", loop_again_rule=failed_rule, repair_reason=repair_reason,
+        ))
+    elif handoff_reason is not None:
+        events.checked(CheckedReply(
+            reply=reply, verdict="handoff", handoff_reason=handoff_reason, repair_reason=repair_reason,
+        ))
+    else:
+        events.checked(CheckedReply(reply=reply, verdict="passed"))
 
 
 def _validator_retry_state(
@@ -1142,11 +1205,18 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
     answer = state["answer"]
     if answer is None:
         raise RuntimeError("review node did not receive a checked draft")
+    events = state.get("step_events")
+    if events is not None:
+        # why: Answer review is on once the caller passes its client or REVIEWER_MODEL is set.
+        # A set-up that then fails still counts as on.
+        events.result.review_on = True
     try:
         client = state["reviewer_client"]
         if client is None:
             settings = configured_reviewer_llm_settings()
             if settings is None:
+                if events is not None:
+                    events.result.review_on = False
                 return {**_complete_answer(
                     state, answer, state["validation_verdicts"], state["escalation_reason"]
                 ), "review_route": "end"}
@@ -1317,7 +1387,7 @@ def _validate_generated_answer(
         chunks: Retrieved chunks valid for citations.
         max_parse_attempts: Maximum model calls allowed for one response.
         calls: This request's shared model-call accounting.
-        events: The listener for this question, if supplied, to receive the repair arrow.
+        events: Where to record the replies and repair arrows, if the caller listens.
 
     Returns:
         A parsed answer plus any structural citation deficiency left after the
@@ -1328,93 +1398,108 @@ def _validate_generated_answer(
     retry_prompt = prompt
     response = raw_response
     last_error: Exception | None = None
+    reason: RepairReason = "unreadable"
 
     # why: Repairing malformed JSON uses model calls without spending another tool look-up step.
     for attempt in range(attempts):
+        draft: Answer | None = None
+        larger_reply_limit: int | None = None
         if isinstance(response, LLMTruncationError):
             if calls.expanded_reply_used or attempt + 1 == attempts:
-                return _truncated_answer()
+                return _truncated_answer(events)
             # why: Repeat the full task, without a request to shorten or a partial reply to repair.
             retry_prompt = prompt
-            if events is not None:
-                events.repair()
+            reason = "cut_off"
+            larger_reply_limit = calls.truncation_max_output_tokens
+        else:
             try:
-                response = calls.generate(
-                    client, retry_prompt, "repair",
-                    max_output_tokens=calls.truncation_max_output_tokens,
+                draft = _parse_model_answer(response)
+                _validate_answer_citations(draft, chunks)
+            except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
+                last_error = exc
+                reason = _repair_reason(exc)
+                logger.info(
+                    "answer_parse_retry",
+                    extra={"attempt": attempt + 1, "max_attempts": attempts},
                 )
-            except RequestDeadlineExceeded:
-                raise
-            except LLMTruncationError as exc:
-                response = exc
-            except Exception as exc:
-                return {
-                    "answer": _llm_client_error_answer(exc),
+                retry_prompt = _retry_prompt(retry_prompt, response)
+                if attempt + 1 == attempts:
+                    break
+            else:
+                logger.info(
+                    "answer_completed",
+                    extra={
+                        "citation_count": len(draft.citations),
+                        "needs_escalation": draft.needs_escalation,
+                        "confidence": draft.confidence,
+                    },
+                )
+                checked: _GeneratedAnswerValidation = {
+                    "answer": draft,
                     "deficiency": None,
-                    "escalation_reason": "llm_client_error",
+                    "escalation_reason": None,
                 }
-            if isinstance(response, LLMTruncationError):
-                return _truncated_answer()
-            continue
-        try:
-            answer = _parse_model_answer(response)
-            _validate_answer_citations(answer, chunks)
-        except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
-            last_error = exc
-            logger.info(
-                "answer_parse_retry",
-                extra={"attempt": attempt + 1, "max_attempts": attempts},
-            )
-            retry_prompt = _retry_prompt(retry_prompt, response)
-            if attempt + 1 == attempts:
-                break
-            if events is not None:
-                events.repair()
-            try:
-                response = calls.generate(client, retry_prompt, "repair")
-            except RequestDeadlineExceeded:
-                # why: Let validation abstain; the generic handler would turn this into a client error.
-                raise
-            except LLMTruncationError as exc:
-                response = exc
-            except Exception as retry_exc:
-                return {
-                    "answer": _llm_client_error_answer(retry_exc),
-                    "deficiency": None,
-                    "escalation_reason": "llm_client_error",
-                }
-            continue
+                if events is not None:
+                    checked["reply"] = _draft_content(draft)
+                return checked
 
-        logger.info(
-            "answer_completed",
-            extra={
-                "citation_count": len(answer.citations),
-                "needs_escalation": answer.needs_escalation,
-                "confidence": answer.confidence,
-            },
-        )
-        return {"answer": answer, "deficiency": None, "escalation_reason": None}
+        reply: DraftReply | None = None
+        if events is not None:
+            reply = _draft_issue(reason) if draft is None else _draft_content(draft)
+            events.repair(reason)
+        try:
+            # why: The prompt snapshots track the ordinary and larger-reply calls separately.
+            response = (
+                calls.generate(client, retry_prompt, "repair") if larger_reply_limit is None
+                else calls.generate(client, retry_prompt, "repair", max_output_tokens=larger_reply_limit)
+            )
+        except RequestDeadlineExceeded:
+            if events is not None and reply is not None:
+                events.checked(CheckedReply(reply=reply, verdict="no_time_left", repair_reason=reason))
+            # why: Let the check decline if it cannot start a call.
+            raise
+        except LLMTruncationError as exc:
+            response = exc
+        except Exception as exc:
+            failed: _GeneratedAnswerValidation = {
+                "answer": _llm_client_error_answer(exc),
+                "deficiency": None,
+                "escalation_reason": "llm_client_error",
+            }
+            if reply is not None:
+                failed["reply"] = reply
+                failed["repair_reason"] = reason
+            return failed
+        if events is not None and reply is not None:
+            events.checked(CheckedReply(reply=reply, verdict="repair", repair_reason=reason))
+        if larger_reply_limit is not None and isinstance(response, LLMTruncationError):
+            return _truncated_answer(events)
 
     error_type = type(last_error).__name__ if last_error is not None else "unknown"
     logger.info(
         "answer_escalated",
         extra={"reason": "invalid_model_output", "error_type": error_type},
     )
-    return {
+    exhausted: _GeneratedAnswerValidation = {
         "answer": _escalation_answer(
             "I could not validate a grounded answer from the available context. "
             "This needs escalation to a human billing specialist."
         ),
-        "deficiency": _deficiency_from_validation_error(last_error),
+        "deficiency": _deficiency_from_repair_reason(reason),
         "escalation_reason": "parse_budget_exhausted",
     }
+    if reason == "unknown_citation" or reason == "missing_citations":
+        exhausted["failed_rule"] = reason
+    if events is not None:
+        exhausted["reply"] = _draft_issue(reason) if draft is None else _draft_content(draft)
+    return exhausted
 
 
-def _truncated_answer() -> _GeneratedAnswerValidation:
+def _truncated_answer(events: StepEvents | None) -> _GeneratedAnswerValidation:
     """Hand off an answer that cannot fit, keeping its cause apart from unusable JSON."""
 
     logger.info("answer_escalated", extra={"reason": "answer_truncated"})
-    return {
+    stopped: _GeneratedAnswerValidation = {
         "answer": _escalation_answer(
             "The answer was too long to return in full. "
             "This needs escalation to a human billing specialist."
@@ -1422,19 +1507,44 @@ def _truncated_answer() -> _GeneratedAnswerValidation:
         "deficiency": None,
         "escalation_reason": "answer_truncated",
     }
+    if events is not None:
+        stopped["reply"] = DraftIssue(issue="cut_off")
+    return stopped
 
 
-def _deficiency_from_validation_error(error: Exception | None) -> Deficiency | None:
-    """Map the existing citation checks to a typed structural evidence gap."""
+def _draft_content(answer: Answer) -> DraftContent:
+    """Keep the fields the player shows from a parsed reply."""
 
-    if error is None:
-        return None
+    return DraftContent(text=answer.text, citations=answer.citations, needs_handoff=answer.needs_escalation)
+
+
+def _draft_issue(reason: RepairReason) -> DraftIssue:
+    """Describe an unusable reply without copying it."""
+
+    if reason == "cut_off" or reason == "missing_citations":
+        return DraftIssue(issue=reason)
+    return DraftIssue(issue="unreadable")
+
+
+def _repair_reason(error: Exception) -> RepairReason:
+    """Name the existing citation failures and group the other parse errors."""
+
     if str(error) == INVALID_CITATION_ERROR:
+        return "unknown_citation"
+    if MISSING_GROUNDED_CITATIONS_ERROR in str(error):
+        return "missing_citations"
+    return "unreadable"
+
+
+def _deficiency_from_repair_reason(reason: RepairReason) -> Deficiency | None:
+    """Map the existing citation checks to the problems that send the check back to planning."""
+
+    if reason == "unknown_citation":
         return Deficiency(
             kind="missing_evidence",
             detail="The draft cited policy evidence that was not retrieved for this request.",
         )
-    if MISSING_GROUNDED_CITATIONS_ERROR in str(error):
+    if reason == "missing_citations":
         return Deficiency(
             kind="unmet_subquestion",
             detail="The draft did not identify retrieved evidence for a required support detail.",
@@ -1491,9 +1601,9 @@ def _build_answer_graph() -> CompiledStateGraph[
             step = events.enter(name, state)
             if step is None:
                 return node(state)
-            events.send("step_started", step)
+            events.start(step)
             result = node(state)
-            events.send("step_finished", step)
+            events.finish(step)
             return result
 
         graph.add_node(name, run)

@@ -870,6 +870,15 @@ receives each event.
 - **Three events:** a step started, a step finished, and an arrow taken. Each one carries the
   question's id, its place in the run, and its time in whole milliseconds since
   `answer_with_trace` started.
+- **What a step found.** A finished step also carries the tokens of each model call it made, and
+  anything it found. For example: the record a look-up returned, each reply the check read with
+  its verdict, or every search candidate's places in both rankings. Five arrows carry a value too.
+  `dev/demo-design/step-events.md` lists each one.
+- **Values from the question's own run.** As a node runs, it records its findings on the
+  question's `StepEvents` object, which keeps them in memory. `RequestCalls` passes each call's
+  tokens to a callback that the graph sets. When the search is `retrieve` itself, it fills a list
+  of the candidates' places from the same query that chose the chunks. Any other search function
+  sends no rankings. No value is read again from a file, and no saved field changes.
 - **Names from the storyboard, not the graph.** The graph has 9 nodes, and the demo site's
   storyboard, `dev/demo-design/storyboard.toml`, has 11 steps. So `step_events.py` holds a table
   that maps each node and route to a step, an arrow, or a path the README's diagram leaves out.
@@ -893,8 +902,8 @@ sequenceDiagram
     Graph->>Events: the node and the route that led to it
     Events-->>Caller: arrow taken, then step started
     Graph->>Graph: run the node as before
-    Graph->>Events: the node finished
-    Events-->>Caller: step finished
+    Graph->>Events: finish the step
+    Events-->>Caller: step finished, with what it found and each call's tokens
   end
   Graph-->>Caller: AnswerRun, the same as without a listener
 ```
@@ -2001,14 +2010,14 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and the commands call it first. |
 | [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limit of three searches or look-ups, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. With a listener, it reports each step through `step_events.py`. |
-| [`step_events.py`](../src/deploydesk/step_events.py) | Sends the demo site's step events while the answer graph runs. Its table maps each graph node and route to a step, arrow or left-out path of the storyboard. `answer.py` calls it only when the caller passes a listener. See [step events](#step-events-for-the-demo-site). |
+| [`step_events.py`](../src/deploydesk/step_events.py) | Sends the demo site's step events while the answer graph runs, with what the steps found. Its table maps each graph node and route to a step, arrow or left-out path of the storyboard. `answer.py` calls it only when the caller passes a listener. See [step events](#step-events-for-the-demo-site). |
 | [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every chunk and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited chunk ids and token counts, and returns the critique, cut to a set length, with those counts. See [answer review](#review-optional-answer-review). |
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
 | [`data_version.py`](../src/deploydesk/data_version.py) | `data_version()` hashes the policy documents, their summary file and the files in `data/fixtures/` into the data version. Load records, saved answers, scored rows and request log lines carry it. `verified_data_version()` keeps it only when the index's load record names the same one, and gives `""` otherwise. |
 | [`prompts/`](../src/deploydesk/prompts/) | The prompt text files, such as the answer draft, revision, repair and review prompts, and the summary prompt. [ADR-0038](adr/0038-packaged-prompts-and-default-escaping.md) explains the files and the escaping. |
 | [`llm.py`](../src/deploydesk/llm.py) | Owns the provider registry for `anthropic` and `openai` behind `LLMClient`, and extracts JSON from replies. `cli.py`, `app.py`, `offline/eval.py` and `offline/chunk_summaries.py` build their clients through it. DeepSeek and Moonshot use the `openai` builder with their own address. [ADR-0022](adr/0022-runtime-model-provider-registry.md) records the registry. |
-| [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and review calls in one request, with their tokens and the calls that used a larger output limit. Before each call, it refuses one that might not finish within the request's time budget. The graph passes it through drafting, repair and answer review. |
-| [`retrieve.py`](../src/deploydesk/retrieve.py) | Turns a question into numbers, asks the store for extra candidates, merges the two rankings by position, and records what came back. |
+| [`request_calls.py`](../src/deploydesk/request_calls.py) | Counts the draft, repair and answer review calls in one request, with their tokens and the calls that used a larger output limit. Before each call, it refuses one that might not finish within the request's time budget. The graph passes it through drafting, repair and answer review. It also passes each call's tokens to a callback, which the graph sets only with a listener. |
+| [`retrieve.py`](../src/deploydesk/retrieve.py) | Turns a search query into numbers, asks the store for extra candidates, merges the two rankings by position, and records what came back. On request, it also lists every candidate's place in each ranking, for the step events. |
 | [`retrieval/__init__.py`](../src/deploydesk/retrieval/__init__.py) | Marks the package of store adapters. |
 | [`retrieval/store.py`](../src/deploydesk/retrieval/store.py) | The interface every store implements, plus raw candidates and the load details shared with evaluation. |
 | [`retrieval/chroma_store.py`](../src/deploydesk/retrieval/chroma_store.py) | Sets up the Chroma client, keeps the requested count in range, and unpacks Chroma's results. It refuses an index that isn't loaded, or whose vectors don't have the search model's size. |

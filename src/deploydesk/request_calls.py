@@ -6,6 +6,7 @@ requests must serialize calls if their usage counters are shared too.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from time import monotonic
 
 from deploydesk.config import (
@@ -23,7 +24,10 @@ class RequestDeadlineExceeded(RuntimeError):
 
 
 class RequestCalls:
-    """Own fresh counters for one request; generate returns text or the client's error."""
+    """Own one request's call counters and optionally share each call's counts with `on_usage`.
+
+    The receiver gets input and output tokens in that order, with two nulls for unknown usage.
+    """
 
     def __init__(self, *, client: LLMClient | None = None) -> None:
         """Start counters after validating that the configured deadline can admit a call.
@@ -37,6 +41,7 @@ class RequestCalls:
         """
 
         deadline_seconds = configured_request_deadline_seconds()
+        self.on_usage: Callable[[int | None, int | None], None] | None = None
         self.deadline = monotonic() + deadline_seconds
         self.timeouts = configured_llm_timeouts()
         ordinary_limit = getattr(client, "max_output_tokens", None)
@@ -103,6 +108,7 @@ class RequestCalls:
         finally:
             after_usage = _usage(client)
             after_attempts = _attempts(client)
+            input_tokens = output_tokens = None
             # why: A failed transport can still be billed even when no new usage reached the client.
             if before_usage is None or after_usage is None or (failed and after_usage == before_usage) or (
                 after_usage.input_tokens < before_usage.input_tokens
@@ -110,12 +116,16 @@ class RequestCalls:
             ):
                 totals.unknown_usage_calls += 1
             else:
-                totals.input_tokens += after_usage.input_tokens - before_usage.input_tokens
-                totals.output_tokens += after_usage.output_tokens - before_usage.output_tokens
+                input_tokens = after_usage.input_tokens - before_usage.input_tokens
+                output_tokens = after_usage.output_tokens - before_usage.output_tokens
+                totals.input_tokens += input_tokens
+                totals.output_tokens += output_tokens
             if before_attempts is None or after_attempts is None or after_attempts < before_attempts:
                 totals.transport_attempts = None
             elif totals.transport_attempts is not None:
                 totals.transport_attempts += after_attempts - before_attempts
+            if self.on_usage is not None:
+                self.on_usage(input_tokens, output_tokens)
 
 
 def _call_allowance_seconds(timeouts: LLMTimeoutSettings) -> float:

@@ -6,11 +6,20 @@ import logging
 from collections import Counter
 from collections.abc import Callable
 from time import monotonic_ns
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from langgraph.graph import END, START
 
-from deploydesk.schema import ArrowTakenEvent, StepEvent, StepProgressEvent
+from deploydesk.schema import (
+    ArrowTakenEvent,
+    CheckedReply,
+    ModelCallTokens,
+    RepairReason,
+    StepEvent,
+    StepFinishedEvent,
+    StepResult,
+    StepStartedEvent,
+)
 
 if TYPE_CHECKING:
     from deploydesk.answer import _AnswerGraphState
@@ -32,6 +41,14 @@ class _Storyboard(TypedDict):
     nodes: dict[str, str | None]
     routes: dict[tuple[str, str], _RouteEvent | dict[str | None, _RouteEvent]]
     repair: str
+
+
+class _EventStamp(TypedDict):
+    """Fields that place every event within one question's run."""
+
+    question_id: str
+    sequence: int
+    at: int
 
 
 # why: The app ships without dev/. Tests compare these ids with storyboard.toml.
@@ -116,6 +133,8 @@ class StepEvents:
         # why: The player starts both counts at one. Check its ordering and step counts if they change.
         self._sequence = 0
         self._passes: Counter[str] = Counter()
+        self._tokens: list[ModelCallTokens] = []
+        self.result = StepResult()
 
     def enter(self, node: str, state: _AnswerGraphState) -> str | None:
         """Send the incoming arrow and return the step to show, if this node has one."""
@@ -128,43 +147,81 @@ class StepEvents:
             return None
         if route == NEVER_TAKEN:
             raise RuntimeError(f"Storyboard route is marked never taken: {source} to {node}")
+        previous = self.result
         if isinstance(route, tuple):
             arrow, end_step = route
-            self.send("arrow_taken", arrow)
-            self.send("step_started", end_step)
-            self.send("step_finished", end_step)
+            self._arrow(arrow)
+            # why: The ticket step shows the same request that Read saved.
+            self.result = StepResult(ticket_request=previous.ticket_request)
+            self.start(end_step)
+            self.finish(end_step)
         elif route is not None:
-            self.send("arrow_taken", route)
-        return STORYBOARD["nodes"][node]
+            self._arrow(route)
+        step = STORYBOARD["nodes"][node]
+        if step is not None:
+            self.result = StepResult(
+                checked_replies=[] if step == "check" else None,
+                loop_again_rule=previous.loop_again_rule if route == "check-plan" else None,
+            )
+        return step
 
-    def repair(self) -> None:
+    def start(self, step: str) -> None:
+        """Mark a storyboard step running and start counting its model calls."""
+
+        self._tokens = []
+        # why: Check how the player pairs starts and finishes before changing the count.
+        self._passes[step] += 1
+        self._send(StepStartedEvent(
+            **self._stamp(), event="step_started", step=step, **{"pass": self._passes[step]},
+        ))
+
+    def finish(self, step: str) -> None:
+        """Send the findings and model calls for the step paired with `start`."""
+
+        self._send(StepFinishedEvent(
+            **self._stamp(), event="step_finished", step=step, tokens=self._tokens, result=self.result,
+            **{"pass": self._passes[step]},
+        ))
+
+    def count_tokens(self, input_tokens: int | None, output_tokens: int | None) -> None:
+        """Keep the next call's token counts, or two nulls for unknown usage."""
+
+        self._tokens.append(ModelCallTokens(input_tokens=input_tokens, output_tokens=output_tokens))
+
+    def checked(self, reply: CheckedReply) -> None:
+        """Add one reply and its verdict to the current check's findings."""
+
+        self.result.checked_replies = [*(self.result.checked_replies or []), reply]
+
+    def repair(self, reason: RepairReason) -> None:
         """Send the repair arrow within the current check step."""
 
-        self.send("arrow_taken", STORYBOARD["repair"])
+        self._send(ArrowTakenEvent(**self._stamp(), arrow=STORYBOARD["repair"], repair_reason=reason))
 
-    def send(
-        self,
-        name: Literal["step_started", "step_finished", "arrow_taken"],
-        storyboard_id: str,
-    ) -> None:
-        """Send one event and record the type and place of any listener error."""
+    def _arrow(self, arrow: str) -> None:
+        result = self.result
+        draft = result.draft
+        if arrow == "check-review":
+            # why: A successful repair gives answer review a different draft from the first one.
+            draft = (result.checked_replies or [])[-1].reply
+        self._send(ArrowTakenEvent(
+            **self._stamp(), arrow=arrow,
+            look_up_record=result.look_up_record if arrow == "account-plan" else None,
+            draft=draft if arrow in {"draft-check", "check-review"} else None,
+            loop_again_rule=result.loop_again_rule if arrow == "check-plan" else None,
+        ))
 
+    def _stamp(self) -> _EventStamp:
         now = monotonic_ns()
         at = (now - self._started_at) // _NANOSECONDS_PER_MILLISECOND
         self._sequence += 1  # why: The player expects consecutive places. Check playback if this changes.
-        event: StepEvent
-        if name == "arrow_taken":
-            event = ArrowTakenEvent(question_id=self._question_id, sequence=self._sequence,
-                                    at=at, arrow=storyboard_id)
-        else:
-            if name == "step_started":
-                # why: Check how the player pairs starts and finishes before changing the count.
-                self._passes[storyboard_id] += 1
-            event = StepProgressEvent(question_id=self._question_id, sequence=self._sequence,
-                                      at=at, event=name, step=storyboard_id,
-                                      **{"pass": self._passes[storyboard_id]})
+        return {"question_id": self._question_id, "sequence": self._sequence, "at": at}
+
+    def _send(self, event: StepEvent) -> None:
         try:
-            self._listener(event)
+            # why: A deep copy keeps a listener's changes, even to a nested look-up record or
+            # citation, out of the running question.
+            self._listener(event.model_copy(deep=True))
         except Exception as error:
             logger.warning("step_event_listener_failed", extra={
                 "error_type": type(error).__name__,

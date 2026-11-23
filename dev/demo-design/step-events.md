@@ -9,8 +9,8 @@ answers. So one player can show both.
 DeployDesk sends the three events below while it answers, to a **listener**: a function the
 caller passes to `answer_with_trace`, with the question's id. Without a listener, DeployDesk
 builds no event, and no answer changes either way. The events name each step and arrow, in order,
-with its time. What the step panel and the arrow tags show is not sent yet. Where nothing holds a
-value, this page marks a **gap**, and the last section says what each one needs.
+with its time. A finished step also carries its model calls' tokens and anything the step found,
+and some arrows carry what travels along them.
 
 The format itself is data, in `dev/demo-design/step-events.toml`. This page explains it.
 
@@ -31,10 +31,10 @@ out has an arrow event of its own, named by its storyboard id.
 ### An example
 
 The question on the direction pages asks which feature of customer `cus_acme`'s plan
-provides service-level agreement tracking. Its first events are below. The last column holds
-values that are still gaps:
+provides service-level agreement tracking. Its first events are below, with what the player shows
+for each. Some of it comes from the saved answer, not the event:
 
-| Place | Event | Step or arrow | What it carries |
+| Place | Event | Step or arrow | What the player shows |
 | --- | --- | --- | --- |
 | 1 | a step started | Read the question | |
 | 2 | a step finished | Read the question | nothing stopped the question |
@@ -45,20 +45,85 @@ values that are still gaps:
 | 7 | a step started | Look up the account | |
 | 8 | a step finished | Look up the account | the subscription record: plan Growth |
 
+## What a finished step and an arrow carry
+
+Every finished step carries `tokens`: the input and output tokens of each model call the step
+made, in call order. Both are null when DeployDesk can't tell the call's usage. A step that
+called no model sends an empty list.
+
+It also carries `result`: what the step found, if anything. Each value comes from the question's
+own run, never from a file read after the answer. Plan shows the rule the check sent back, and the
+ticket step shows the request that Read saved.
+
+| Step | What `result` holds |
+| --- | --- |
+| Read the question; Hand off, with a saved ticket request | `ticket_request`: the action and details of the ticket request the store saved |
+| Plan the next step | `loop_again_rule`, when the check sent the loop back: which check failed |
+| Look up the account | `look_up_record`: the record the look-up returned. A failed look-up has none |
+| Search the policies | `search_rankings`: every candidate the search ranked, in final order |
+| Write a draft | `draft`: the draft, or why there is no draft that can be read |
+| Check the result | `checked_replies`: each reply the check read, in order, with its verdict |
+| Review, if switched on | `review_on`: whether answer review was on for this question. The step also finishes, with `false`, when it was off |
+
+**The search's candidates.** The search ranks four candidates for each chunk asked for: 32 for the
+usual 8. Each one has its chunk id and document, and whether its document was replaced, and by
+which one. It also has its place by meaning, its place by rare matching words, and its merged
+place (`base_rank`). Its final place (`rank`) comes after replaced chunks move below their
+replacements.
+The first ones, as many as were asked for, are the chunks the answer model reads. A search
+function other than `retrieve` sends null, because it returns only chunks.
+
+**The draft.** A draft that can be read has its text, the chunks it cites, and `needs_handoff`:
+whether it says a billing specialist must answer. It is `needs_escalation` in a saved answer.
+Otherwise, the event says only why, and never sends the reply's own text:
+
+- `unreadable`: the reply isn't a draft in the right format;
+- `cut_off`: the reply ran out of room;
+- `missing_citations`: the draft doesn't hand off, and cites no chunk;
+- `no_time_left`: too little time was left for the call to the answer model;
+- `model_call_failed`: the call to the answer model failed.
+
+**The check's verdicts.** Each reply the check read has one of these:
+
+- `repair`, with a `repair_reason`: `unreadable`, `cut_off`, `missing_citations`, or
+  `unknown_citation`, which means a citation matches no chunk the search returned;
+- `passed`;
+- `rejected`, with a `loop_again_rule`: `no_search_chunks`, `unknown_citation` or
+  `missing_citations`. The loop goes back to planning, or declines when no try is left. The check's
+  `result` also holds this rule;
+- `handoff`, with a `handoff_reason`:
+  - `parse_budget_exhausted`: the last reply still can't be read, and no repair is left;
+  - `answer_truncated`: a reply was cut off, with no retry left to make it longer;
+  - `llm_client_error`: the repair call failed;
+- `no_time_left`: too little time was left for the repair call.
+
+The list is empty when no reply reached the check: after a failed look-up, or when the draft call
+failed or didn't run.
+
+**The arrows.** Five arrows carry a value:
+
+- `account-plan`: `look_up_record`, the record the look-up returned;
+- `draft-check`: `draft`, as the draft step sent it;
+- `check-review`: `draft`, the draft that passed the check. After a repair, it's the repaired one;
+- `check-plan`: `loop_again_rule`;
+- `check-repair`: `repair_reason`. The arrow goes out as the check tries to ask for the repair. If
+  too little time is left for that call, the check's verdict on the reply is `no_time_left`.
+
 ## Where each value comes from
 
-Each field says where its value comes from, in one or more of three ways.
+Each field says where its value comes from, in one or both of two ways.
 
-- **Sent.** DeployDesk sends it with the event, as the question runs.
-- **Saved.** A field of a saved answer holds it. The draft names that field by its path through
+- **Sent.** DeployDesk sends it with the event, as the question runs. In the format, a step's
+  result or an arrow names it by its path through the event, such as
+  `result.search_rankings.place_by_meaning`.
+- **Saved.** A field of a saved answer holds it. The format names that field by its path through
   `SavedAnswer`, the model in `src/deploydesk/schema.py` that describes a saved answer. For
-  example, `trace.retrieval_steps.hits.chunk_id` is the id of each chunk that each search found.
-- **A gap.** Nothing sent or saved holds it. The format names the gap, and a section below says
-  what Ring 10 must add.
+  example, `trace.retrieval_steps.hits.chunk_id` is the id of each chunk that a search handed to
+  the answer model.
 
 ## Saved answers and scored eval rows
 
-DeployDesk saves a question's run in two kinds of record, and the draft maps against the first.
+DeployDesk saves a question's run in two kinds of record, and the format maps against the first.
 
 - A **saved answer** is the prompt loop's record. `make loop-answer` writes it, as `SavedAnswer`.
   It keeps the record that each account look-up returned, in `tool_evidence`, and the id of a
@@ -68,77 +133,6 @@ DeployDesk saves a question's run in two kinds of record, and the draft maps aga
   `answer.text`. It has no `tool_evidence` and no `answer.proposal_id`.
 
 Reference run 1, which the prototypes and the question shortlist read, holds scored eval rows. So it has neither
-the account records nor the ticket request ids. In the draft, `eval_row_lacks` marks each field
-that needs one of them. The inventory, `dev/demo-design/inventory.md` section 8, lists the ways
+the account records nor the ticket request ids. In the format, `eval_row_lacks` marks each entry
+whose saved paths need one of them. The inventory, `dev/demo-design/inventory.md` section 8, lists the ways
 round this, and the prototype task and the question shortlist choose one.
-
-## The gaps, and what Ring 10 must add
-
-The draft found 10 gaps. DeployDesk now sends two of them: each event's time, and the events in
-the order they happen. Eight remain. Ring 10 adds each one parity first: it sends the value, and
-every answer stays the same.
-
-### `step-cost`
-
-Token counts are saved for each kind of model call in total: all drafts together, all repairs
-together and all reviews together. Each answer review also keeps its own count. When a question
-drafts twice, nothing says which draft used which tokens. Look-ups, searches and the code's checks
-call no model, so they cost nothing.
-
-**Ring 10 adds:** the input and output tokens of each model call, on the finished event of the
-step that made it.
-
-### `loop-again-rule`
-
-When the check sends the loop back to planning, the saved answer records only that the check
-rejected the draft. It doesn't say which check failed: an empty search, or a draft that cites no
-chunk. The reason is saved while the loop runs, but cleared when planning runs again, so only a
-decline keeps one.
-
-**Ring 10 adds:** which check failed, on the check's finished event and on the arrow back to
-planning.
-
-### `two-rankings`
-
-A search ranks the chunks twice, once by meaning and once by rare exact words, and merges the two
-rankings into one. Only the merged ranking is saved. The search's deep dive explains the merge, so
-its example needs both rankings.
-
-**Ring 10 adds:** each chunk's place in each of the two rankings, beside its merged place.
-
-### `rejected-drafts`
-
-Only the final answer is saved, with each draft that answer review read. A draft that the check
-rejected is lost. Code may also have replaced the final draft with a decline or a handoff.
-
-**Ring 10 adds:** each draft the check reads, with the check's verdict on it.
-
-### `repair-reason`
-
-The saved answer counts the repair calls, but doesn't say which reply needed repair, or why: it
-was unreadable, cut off, or cited a chunk that DeployDesk didn't find.
-
-**Ring 10 adds:** the reason for each repair, on the check's finished event.
-
-### `review-on`
-
-Nothing saved says whether answer review was switched on. An empty list of reviews means it was
-off, or that a code handoff ended the question before answer review.
-
-**Ring 10 adds:** whether answer review was on for this question, on the review step's finished
-event.
-
-### `look-up-record`
-
-A saved answer's account record isn't the one the look-up returned. After the answer, code reads
-the record again from the account files, `resolve_tool_evidence` in `src/deploydesk/tools.py`. In
-live mode the record must come from the look-up itself.
-
-**Ring 10 adds:** the record each look-up returned, on its finished event.
-
-### `ticket-request-content`
-
-A saved answer keeps only the ticket request's id. What the request asks for, its action and its
-details, is kept in the database with the request, not with the answer.
-
-**Ring 10 adds:** the ticket request's action and details, on the first step's finished event.

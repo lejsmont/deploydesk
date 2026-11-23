@@ -11,6 +11,7 @@ import math
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 from pydantic import BaseModel, Field
 
@@ -20,7 +21,7 @@ from deploydesk.ingest import DEFAULT_CHROMA_DIR
 from deploydesk.retrieval.chroma_store import ChromaVectorStore
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import DocumentStatus, VectorStore
-from deploydesk.schema import RetrievalStep, RetrievedChunk
+from deploydesk.schema import RetrievalStep, RetrievedChunk, SearchCandidateRank
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,8 @@ def retrieve(
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     vector_store: VectorStoreName | None = None,
     database_url: str | None = None,
+    *,
+    rankings: list[SearchCandidateRank] | None = None,
 ) -> list[Chunk]:
     """Return the highest-ranked chunks for a natural-language support query.
 
@@ -107,6 +110,7 @@ def retrieve(
         chroma_dir: Directory containing the persisted local Chroma collection.
         vector_store: Optional adapter override. Defaults to ``VECTOR_STORE``.
         database_url: Optional Postgres URL override for pgvector retrieval.
+        rankings: Optional list to extend with the full pool's rankings in final order.
 
     Returns:
         Up to ``k`` chunks sorted by descending relevance score.
@@ -125,6 +129,7 @@ def retrieve(
         vector_store=vector_store,
         database_url=database_url,
         return_full_pool=False,
+        rankings=rankings,
     )
 
 
@@ -184,6 +189,7 @@ def _retrieve(
     vector_store: VectorStoreName | None,
     database_url: str | None,
     return_full_pool: bool,
+    rankings: list[SearchCandidateRank] | None = None,
 ) -> list[Chunk]:
     """Run one retrieval request with either answer-window or candidate-pool output."""
 
@@ -202,6 +208,7 @@ def _retrieve(
         vector_store_name=selected_store,
         chroma_dir=chroma_dir,
         return_full_pool=return_full_pool,
+        rankings=rankings,
     )
 
 
@@ -213,6 +220,7 @@ def _retrieve_from_store(
     vector_store_name: VectorStoreName,
     chroma_dir: Path,
     return_full_pool: bool = False,
+    rankings: list[SearchCandidateRank] | None = None,
 ) -> list[Chunk]:
     """Return reranked chunks from a raw vector-store candidate query."""
 
@@ -251,6 +259,22 @@ def _retrieve_from_store(
     ]
     ranked_chunks = _apply_supersession_order(ranked_with_base_rank)
     returned_chunks = ranked_chunks if return_full_pool else ranked_chunks[:k]
+    if rankings is not None:
+        # why: The two rankings are in the store's order. Match them to the final order by id.
+        places = {
+            (candidate.doc_id, candidate.chunk_id): (meaning, words)
+            for candidate, meaning, words in zip(candidates, vector_ranks, lexical_ranks, strict=True)
+        }
+        # why: Final places count from 1, like the saved hits' ranks, and include the candidates
+        # outside the answer window. Check the player's places and the hits' ranks to change it.
+        for rank, chunk in enumerate(ranked_chunks, start=1):
+            meaning, words = places[chunk.doc_id, chunk.chunk_id]
+            rankings.append(SearchCandidateRank(
+                chunk_id=chunk.chunk_id, doc_id=chunk.doc_id, status=chunk.status,
+                replaced_by=chunk.replaced_by, place_by_meaning=meaning, place_by_words=words,
+                # why: Every chunk got a base rank above, so the cast holds.
+                base_rank=cast(int, chunk.base_rank), rank=rank,
+            ))
     log_extra: dict[str, object] = {
         "requested_k": k,
         "candidate_count": len(candidates),

@@ -11,6 +11,7 @@ from unittest.mock import Mock
 import pytest
 from langchain_core.runnables.graph import Graph
 
+import deploydesk.retrieve as retrieve_module
 from deploydesk import answer, request_calls, step_events
 from deploydesk.answer import answer_with_trace
 from deploydesk.ingest import ingest_corpus
@@ -21,8 +22,17 @@ from deploydesk.offline.eval import (
     _EvaluationProposalStore,
     load_cases,
 )
-from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, ArrowTakenEvent, StepEvent, StepProgressEvent
+from deploydesk.retrieval.store import Candidate
+from deploydesk.retrieve import Chunk, _combined_score, candidate_count
+from deploydesk.schema import (
+    Answer,
+    ArrowTakenEvent,
+    DraftContent,
+    StepEvent,
+    StepFinishedEvent,
+    StepProgressEvent,
+    StepStartedEvent,
+)
 from deploydesk.tools import ToolCall
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +46,8 @@ _DRAFT = json.dumps({
     "text": _CHUNK.text, "citations": [{"doc_id": _CHUNK.doc_id, "chunk_id": _CHUNK.chunk_id}],
     "confidence": 0.9, "needs_escalation": False,
 })
+_UNKNOWN_CITATION = _DRAFT.replace(_CHUNK.chunk_id, "outside-search")
+_MISSING_CITATIONS = json.dumps({**json.loads(_DRAFT), "citations": []})
 
 
 def _search(*_args: object) -> list[Chunk]:
@@ -58,6 +70,19 @@ def _arrows(events: list[StepEvent]) -> list[str]:
     return [event.arrow for event in events if isinstance(event, ArrowTakenEvent)]
 
 
+def _arrow_event(events: list[StepEvent], arrow: str) -> ArrowTakenEvent:
+    """Read the one event for an arrow the question took once."""
+
+    event, = (event for event in events if isinstance(event, ArrowTakenEvent) and event.arrow == arrow)
+    return event
+
+
+def _finished(events: list[StepEvent], step: str) -> list[StepFinishedEvent]:
+    """Read one step's finished events in the order the question ran them."""
+
+    return [event for event in events if isinstance(event, StepFinishedEvent) and event.step == step]
+
+
 def _timeline(events: list[StepEvent]) -> list[tuple[str, str]]:
     """Read each event's name and storyboard id in delivery order."""
 
@@ -78,7 +103,7 @@ def _assert_order(events: list[StepEvent], question_id: str) -> None:
     started = None
     for event in events:
         if isinstance(event, StepProgressEvent):
-            if event.event == "step_started":
+            if isinstance(event, StepStartedEvent):
                 assert started is None
                 runs[event.step] += 1
                 started = (event.step, runs[event.step])
@@ -233,7 +258,7 @@ def test_no_listener_builds_no_event(monkeypatch: pytest.MonkeyPatch, first: str
     def unexpected(*_args: object, **_kwargs: object) -> None:
         pytest.fail("An event was built without a listener")
 
-    for name in ("ArrowTakenEvent", "StepProgressEvent", "monotonic_ns"):
+    for name in ("ArrowTakenEvent", "StepStartedEvent", "StepFinishedEvent", "StepResult", "monotonic_ns"):
         monkeypatch.setattr(step_events, name, unexpected)
     draft = Mock(generate=Mock(side_effect=[first, _DRAFT]))
 
@@ -366,6 +391,9 @@ def test_failed_account_look_up_runs_check_before_handoff() -> None:
         ("arrow_taken", "account-check"), ("step_started", "check"), ("step_finished", "check"),
         ("arrow_taken", "check-handoff"), ("step_started", "handoff"), ("step_finished", "handoff"),
     ]
+    assert _finished(events, "account")[0].result.look_up_record is None
+    assert _arrow_event(events, "account-check").look_up_record is None
+    assert _finished(events, "check")[0].result.checked_replies == []
 
 
 @pytest.mark.parametrize(("verdict", "path", "target"), [
@@ -387,9 +415,13 @@ def test_answer_review_return_paths(verdict: str, path: str, target: str) -> Non
     _assert_order(events, path)
 
 
-@pytest.mark.parametrize("first", ["broken JSON", LLMTruncationError("cut off")],
-                         ids=["unreadable-reply", "cut-off-reply"])
-def test_check_repair_arrow_is_inside_one_check(first: str | Exception) -> None:
+@pytest.mark.parametrize(("first", "reason"), [
+    ("private provider text before broken JSON", "unreadable"),
+    (LLMTruncationError("private provider text"), "cut_off"),
+    (_UNKNOWN_CITATION, "unknown_citation"),
+    (_MISSING_CITATIONS, "missing_citations"),
+], ids=["unreadable-reply", "cut-off-reply", "unknown-citation", "missing-citations"])
+def test_check_repair_arrow_is_inside_one_check(first: str | Exception, reason: str) -> None:
     """Send the loop arrow just before asking for the corrected reply."""
 
     events: list[StepEvent] = []
@@ -414,6 +446,25 @@ def test_check_repair_arrow_is_inside_one_check(first: str | Exception) -> None:
     assert timeline[index - 1:index + 2] == [
         ("step_started", "check"), ("arrow_taken", "check-repair"), ("step_finished", "check"),
     ]
+    assert _arrow_event(events, "check-repair").repair_reason == reason
+    draft = _finished(events, "draft")[0].result.draft
+    assert draft == _arrow_event(events, "draft-check").draft
+    assert draft is not None
+    if reason == "unknown_citation":
+        assert draft.model_dump() == {
+            "text": _CHUNK.text, "citations": [{"doc_id": _CHUNK.doc_id, "chunk_id": "outside-search"}],
+            "needs_handoff": False,
+        }
+    else:
+        assert draft.model_dump() == {"issue": reason}
+    replies = _finished(events, "check")[0].result.checked_replies
+    assert replies is not None
+    assert [(reply.reply, reply.verdict, reply.repair_reason) for reply in replies] == [
+        (draft, "repair", reason),
+        (DraftContent(text=_CHUNK.text, citations=run.answer.citations, needs_handoff=False), "passed", None),
+    ]
+    assert _arrow_event(events, "check-review").draft == replies[1].reply
+    assert all("private provider text" not in event.model_dump_json() for event in events)
 
 
 def test_check_with_no_repair_left_sends_no_repair_arrow() -> None:
@@ -424,6 +475,11 @@ def test_check_with_no_repair_left_sends_no_repair_arrow() -> None:
                       retriever=_search, max_parse_attempts=1, listener=("no-repair", events.append))
 
     assert _arrows(events)[-2:] == ["draft-check", "check-handoff"]
+    replies = _finished(events, "check")[0].result.checked_replies
+    assert replies is not None
+    reply, = replies
+    assert (reply.verdict, reply.handoff_reason) == ("handoff", "parse_budget_exhausted")
+    assert reply.reply.model_dump() == {"issue": "unreadable"}
 
 
 @pytest.mark.parametrize("call", ["draft", "repair"])
@@ -444,6 +500,18 @@ def test_no_time_left_path_names_deadline(monkeypatch: pytest.MonkeyPatch, call:
         ("step_finished", "check"), ("arrow_taken", "no-time-left"),
         ("step_started", "decline"), ("step_finished", "decline"),
     ]
+    replies = _finished(events, "check")[0].result.checked_replies
+    if call == "draft":
+        draft = _arrow_event(events, "draft-check").draft
+        assert draft is not None and draft.model_dump() == {"issue": "no_time_left"}
+        assert replies == []
+        assert _finished(events, "draft")[0].tokens == []
+    else:
+        assert replies is not None
+        reply, = replies
+        assert (reply.verdict, reply.repair_reason) == ("no_time_left", "unreadable")
+        assert _arrow_event(events, "check-repair").repair_reason == "unreadable"
+    assert _finished(events, "check")[0].tokens == []
 
 
 def test_listener_time_counts_toward_request_limit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -478,6 +546,7 @@ def test_review_fails_path_sends_the_checked_draft() -> None:
                             reviewer_client=broken, listener=("review-fails", events.append))
 
     assert run.answer.text == _CHUNK.text and run.trace.review_skipped
+    assert _finished(events, "review")[0].result.review_on is True
     assert _arrows(events)[-1] == "review-fails"
     assert _timeline(events)[-4:] == [
         ("step_finished", "review"), ("arrow_taken", "review-fails"),
@@ -512,4 +581,244 @@ def test_missing_evidence_retries_then_declines() -> None:
         "read-plan", "plan-search", "search-plan", "plan-draft", "draft-check", "check-plan",
         "plan-search", "search-plan", "plan-draft", "draft-check", "check-decline",
     ]
+    for check in _finished(events, "check"):
+        assert check.result.loop_again_rule == "no_search_chunks"
+        replies = check.result.checked_replies
+        assert replies is not None
+        reply, = replies
+        assert (reply.verdict, reply.loop_again_rule) == ("rejected", "no_search_chunks")
+        assert isinstance(reply.reply, DraftContent) and reply.reply.needs_handoff
     _assert_order(events, "missing-evidence")
+
+
+def test_finished_steps_count_each_model_calls_tokens_in_order() -> None:
+    """Record the draft, then two repairs, with null counts for unknown usage."""
+
+    events: list[StepEvent] = []
+    replies = iter([
+        ("first broken reply", LLMUsage(123, 16)),
+        ("second broken reply", LLMUsage(156, 22)),
+        (_DRAFT, None),
+    ])
+    client = Mock(usage=LLMUsage(100, 10))
+
+    def generate(_prompt: str) -> str:
+        reply, client.usage = next(replies)
+        return reply
+
+    client.generate.side_effect = generate
+    run = answer_with_trace(_QUESTION, client=client, retriever=_search, max_parse_attempts=3,
+                            listener=("call-tokens", events.append))
+
+    draft, = _finished(events, "draft")
+    check, = _finished(events, "check")
+    assert [entry.model_dump() for entry in draft.tokens] == [
+        {"input_tokens": 23, "output_tokens": 6},
+    ]
+    assert [entry.model_dump() for entry in check.tokens] == [
+        {"input_tokens": 33, "output_tokens": 6}, {"input_tokens": None, "output_tokens": None},
+    ]
+    assert check.result.checked_replies is not None
+    assert [reply.verdict for reply in check.result.checked_replies] == ["repair", "repair", "passed"]
+    assert all(event.tokens == [] for event in events if isinstance(event, StepFinishedEvent)
+               and event.step not in {"draft", "check"})
+    assert run.trace.model_calls is not None
+    repairs = run.trace.model_calls["repair"]
+    assert (repairs.input_tokens, repairs.output_tokens, repairs.unknown_usage_calls) == (33, 6, 1)
+
+
+def test_ticket_events_use_the_request_returned_by_the_store() -> None:
+    """Show the store's actual ticket request when Read and Ticket finish."""
+
+    events: list[StepEvent] = []
+    saved = _EvaluationProposalStore().create_pending(
+        action="saved_ticket_action", args={"customer_id": "saved-by-store"}, rationale="Test request",
+    )
+    store = Mock(create_pending=Mock(return_value=saved))
+    example = next(example for example in _DESIGN["example"] if example["arrows"] == ["read-ticket"])
+    run = answer_with_trace(example["question"], client=None, proposal_store=store,
+                            listener=("ticket-content", events.append))
+
+    assert run.answer.proposal_id == saved.id
+    assert store.create_pending.call_args.kwargs["action"] != saved.action
+    for step in ("read", "ticket"):
+        finished, = _finished(events, step)
+        request = finished.result.ticket_request
+        assert request is not None and request.model_dump() == {"action": saved.action, "details": saved.args}
+
+
+def test_account_events_use_the_record_returned_by_the_tool(tmp_path: Path) -> None:
+    """Show the stand-in tool's nested data even when there are no fixture files."""
+
+    events: list[StepEvent] = []
+    record = {"plan": "Stand-in", "features": {"feature": ["Returned only by this tool"]}}
+    get_subscription = Mock(return_value=record)
+
+    def receive(event: StepEvent) -> None:
+        events.append(event.model_copy(deep=True))
+        # why: A listener that edits its copy must not alter the next arrow or the draft prompt.
+        if isinstance(event, StepFinishedEvent) and event.result.look_up_record is not None:
+            event.result.look_up_record.data["features"]["feature"].clear()
+
+    client = Mock(generate=Mock(return_value=_DRAFT))
+    answer_with_trace("What plan is customer cus_stand_in on?", client=client, retriever=_search,
+                      tool_registry={"get_subscription": get_subscription}, fixtures_dir=tmp_path,
+                      listener=("account-record", receive))
+
+    get_subscription.assert_called_once_with(customer_id="cus_stand_in", fixtures_dir=tmp_path)
+    assert list(tmp_path.iterdir()) == []
+    account, = _finished(events, "account")
+    lookup = account.result.look_up_record
+    assert lookup is not None and lookup.data == record
+    assert lookup.data["features"]["feature"] == ["Returned only by this tool"]
+    assert _arrow_event(events, "account-plan").look_up_record == lookup
+    assert "Returned only by this tool" in client.generate.call_args.args[0]
+
+
+def test_default_search_event_has_the_full_ranked_pool_from_one_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use both actual ranks to recover each saved hit's score and verify its final place."""
+
+    events: list[StepEvent] = []
+    k = 2
+    candidates = [
+        Candidate("old.md", "old", "payment payment due due", 0.0, "replaced", _CHUNK.doc_id),
+        Candidate(_CHUNK.doc_id, _CHUNK.chunk_id, _CHUNK.text, 1.0),
+        Candidate("near.md", "near", "license terms", 0.1),
+        *(Candidate("other.md", f"other-{i}", "license terms", i) for i in range(3, candidate_count(k))),
+    ]
+    store = Mock(query=Mock(return_value=candidates))
+    monkeypatch.setattr(retrieve_module, "ChromaVectorStore", lambda _path: store)
+    run = answer_with_trace("When is payment due?", k=k, client=Mock(generate=Mock(return_value=_DRAFT)),
+                            listener=("search-rankings", events.append))
+
+    store.query.assert_called_once()
+    assert store.query.call_args.args[1] == candidate_count(k)
+    search, = _finished(events, "search")
+    ranks = search.result.search_rankings
+    assert ranks is not None and len(ranks) == candidate_count(k)
+    assert {rank.chunk_id for rank in ranks} == {candidate.chunk_id for candidate in candidates}
+    assert [rank.rank for rank in ranks] == list(range(1, len(ranks) + 1))
+    assert ranks[-1].model_dump() == {
+        "chunk_id": "old", "doc_id": "old.md", "status": "replaced", "replaced_by": _CHUNK.doc_id,
+        "place_by_meaning": 1, "place_by_words": 1, "base_rank": 1, "rank": len(ranks),
+    }
+    current = next(rank for rank in ranks if rank.chunk_id == _CHUNK.chunk_id)
+    assert (current.place_by_meaning, current.place_by_words) == (3, 2)
+    hits = run.trace.retrieval_steps[0].hits
+    assert [rank.chunk_id for rank in ranks[:k]] == [hit.chunk_id for hit in hits]
+    for rank, hit in zip(ranks[:k], hits, strict=True):
+        assert (rank.doc_id, rank.status, rank.base_rank, rank.rank) == (
+            hit.doc_id, hit.status, hit.base_rank, hit.rank,
+        )
+        assert _combined_score(vector_rank=rank.place_by_meaning, lexical_rank=rank.place_by_words) == hit.score
+
+
+@pytest.mark.parametrize("default", [False, True], ids=["injected", "default"])
+def test_search_event_tells_unknown_rankings_from_an_empty_pool(
+    monkeypatch: pytest.MonkeyPatch, default: bool,
+) -> None:
+    """An injected retriever knows no ranks. The default search can report zero candidates."""
+
+    events: list[StepEvent] = []
+    blank = Mock(return_value=[])
+    client = Mock(generate=Mock(return_value=_DRAFT))
+    if default:
+        monkeypatch.setattr(retrieve_module, "ChromaVectorStore", lambda _path: Mock(query=blank))
+        answer_with_trace(_QUESTION, client=client, max_steps=1, listener=("empty-pool", events.append))
+    else:
+        answer_with_trace(_QUESTION, client=client, retriever=blank, max_steps=1,
+                          listener=("unknown-ranks", events.append))
+        blank.assert_called_once_with(_QUESTION, 8, answer.DEFAULT_CHROMA_DIR)
+    search, = _finished(events, "search")
+    assert search.result.search_rankings == ([] if default else None)
+
+
+@pytest.mark.parametrize(("draft", "reason"), [
+    (_UNKNOWN_CITATION, "unknown_citation"), (_MISSING_CITATIONS, "missing_citations"),
+])
+def test_check_rejection_names_the_failed_rule_on_its_way_back_to_plan(draft: str, reason: str) -> None:
+    """Show the check's rejected reply and carry its reason into the next plan."""
+
+    events: list[StepEvent] = []
+    client = Mock(generate=Mock(side_effect=[draft, _DRAFT]))
+    answer_with_trace(_QUESTION, client=client, retriever=_search, max_parse_attempts=1,
+                      listener=("check-rejected", events.append))
+
+    first_check, second_check = _finished(events, "check")
+    replies = first_check.result.checked_replies
+    assert replies is not None
+    rejected, = replies
+    assert rejected.reply == _finished(events, "draft")[0].result.draft
+    assert (rejected.verdict, rejected.loop_again_rule, rejected.repair_reason) == ("rejected", reason, None)
+    arrow = _arrow_event(events, "check-plan")
+    assert first_check.result.loop_again_rule == arrow.loop_again_rule == reason
+    plans = _finished(events, "plan")
+    assert [(plan.sequence, plan.result.loop_again_rule) for plan in plans
+            if plan.result.loop_again_rule is not None] == [(arrow.sequence + 2, reason)]
+    assert second_check.result.loop_again_rule is None
+
+
+@pytest.mark.parametrize("fail_at", ["draft", "repair"])
+def test_events_report_a_model_call_failure_without_its_text(fail_at: str) -> None:
+    """Record a missing draft or a check handoff without the provider's error text."""
+
+    events: list[StepEvent] = []
+    private_text = "private provider exception text"
+    failure = RuntimeError(private_text)
+    responses = [failure] if fail_at == "draft" else ["unreadable", failure]
+    answer_with_trace(_QUESTION, client=Mock(generate=Mock(side_effect=responses)), retriever=_search,
+                      listener=("call-failed", events.append))
+
+    draft = _arrow_event(events, "draft-check").draft
+    assert draft is not None
+    check, = _finished(events, "check")
+    if fail_at == "draft":
+        assert draft.model_dump() == {"issue": "model_call_failed"}
+        assert check.result.checked_replies == []
+    else:
+        assert check.result.checked_replies is not None
+        reply, = check.result.checked_replies
+        assert (reply.reply, reply.verdict, reply.handoff_reason) == (draft, "handoff", "llm_client_error")
+        assert reply.repair_reason == "unreadable"
+    assert all(private_text not in event.model_dump_json() for event in events)
+
+
+def test_check_hands_off_when_the_larger_reply_is_cut_off() -> None:
+    """Record both cut-off replies when the larger reply also runs out of room."""
+
+    events: list[StepEvent] = []
+    client = Mock(generate=Mock(side_effect=[LLMTruncationError("private text")] * 2))
+    answer_with_trace(_QUESTION, client=client, retriever=_search, listener=("cut-off", events.append))
+
+    check, = _finished(events, "check")
+    assert check.result.checked_replies is not None
+    first, last = check.result.checked_replies
+    assert first.reply.model_dump() == last.reply.model_dump() == {"issue": "cut_off"}
+    assert (first.verdict, first.repair_reason) == ("repair", "cut_off")
+    assert (last.verdict, last.handoff_reason) == ("handoff", "answer_truncated")
+
+
+@pytest.mark.parametrize("mode", ["off", "passed-in", "configured", "bad-settings"])
+def test_review_event_reports_the_review_steps_own_enablement(
+    monkeypatch: pytest.MonkeyPatch, mode: str,
+) -> None:
+    """Report answer review as on even when the selected model's setup fails."""
+
+    events: list[StepEvent] = []
+    reviewer = _review("accept")
+    monkeypatch.setenv("REVIEWER_MODEL", "synthetic-review" if mode in {"configured", "bad-settings"} else "")
+    monkeypatch.setenv("REVIEWER_API_KEY", "synthetic-test-key" if mode == "configured" else "")
+    monkeypatch.setattr(answer, "build_llm_client", lambda _settings: reviewer)
+    settings = Mock(wraps=answer.configured_reviewer_llm_settings)
+    monkeypatch.setattr(answer, "configured_reviewer_llm_settings", settings)
+    run = answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=_DRAFT)), retriever=_search,
+                            reviewer_client=reviewer if mode == "passed-in" else None,
+                            listener=("review-on", events.append))
+
+    review, = _finished(events, "review")
+    assert review.result.review_on is (mode != "off")
+    assert settings.call_count == (0 if mode == "passed-in" else 1)
+    assert run.trace.review_skipped is (mode == "bad-settings")
+    assert [token.model_dump() for token in review.tokens] == (
+        [{"input_tokens": 0, "output_tokens": 0}] if mode in {"passed-in", "configured"} else []
+    )

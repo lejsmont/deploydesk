@@ -62,40 +62,6 @@ JudgeFailureReason = Literal[
 ]
 
 
-class _StepEventFields(BaseModel):
-    """Identify, order and time one event within the caller's question.
-
-    Sequence starts at one. `at` counts whole milliseconds since `answer_with_trace` began.
-    """
-
-    question_id: str
-    sequence: int
-    at: int
-
-
-class StepProgressEvent(_StepEventFields):
-    """Mark the start or finish of one run of a storyboard step.
-
-    Serialize with aliases so `step_pass` appears as `pass` in the event data.
-    """
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    event: Literal["step_started", "step_finished"]
-    step: str
-    step_pass: int = Field(alias="pass")
-
-
-class ArrowTakenEvent(_StepEventFields):
-    """Mark a storyboard arrow or a left-out path the question takes."""
-
-    event: Literal["arrow_taken"] = "arrow_taken"
-    arrow: str
-
-
-StepEvent = StepProgressEvent | ArrowTakenEvent
-
-
 def escalation_direction(
     *,
     expects_escalation: bool,
@@ -167,6 +133,139 @@ class Answer(BaseModel):
         if not self.needs_escalation and not self.citations:
             raise ValueError(MISSING_GROUNDED_CITATIONS_ERROR)
         return self
+
+
+class ModelCallTokens(BaseModel):
+    """Count one model call's reported tokens. Both are null when usage is unknown."""
+
+    input_tokens: int | None
+    output_tokens: int | None
+
+
+class TicketRequestContent(BaseModel):
+    """Show what a saved ticket request asks a billing specialist to approve."""
+
+    action: str
+    details: dict[str, str]
+
+
+class LookUpRecord(BaseModel):
+    """Carry the record returned by a successful look-up, with tool-specific keys."""
+
+    data: dict[str, Any]
+
+
+class SearchCandidateRank(BaseModel):
+    """Explain one candidate's place before and after replaced chunks move down.
+
+    Places start at one. Ties share a place in the meaning and rare-word rankings.
+    """
+
+    chunk_id: str
+    doc_id: str
+    status: DocumentStatus
+    replaced_by: str | None
+    place_by_meaning: int
+    place_by_words: int
+    base_rank: int
+    rank: int
+
+
+class DraftContent(BaseModel):
+    """Carry a draft's parsed text, citations and handoff choice."""
+
+    text: str
+    citations: list[Citation]
+    needs_handoff: bool
+
+
+class DraftIssue(BaseModel):
+    """Explain why the event has no parsed draft, using a fixed reason."""
+
+    issue: Literal["unreadable", "cut_off", "missing_citations", "no_time_left", "model_call_failed"]
+
+
+DraftReply = DraftContent | DraftIssue
+RepairReason = Literal["unreadable", "cut_off", "unknown_citation", "missing_citations"]
+LoopAgainRule = Literal["no_search_chunks", "unknown_citation", "missing_citations"]
+CheckHandoffReason = Literal["parse_budget_exhausted", "answer_truncated", "llm_client_error"]
+
+
+class CheckedReply(BaseModel):
+    """Show what the check did with one reply and the reasons that apply."""
+
+    reply: DraftReply
+    verdict: Literal["repair", "passed", "rejected", "handoff", "no_time_left"]
+    repair_reason: RepairReason | None = None
+    loop_again_rule: LoopAgainRule | None = None
+    handoff_reason: CheckHandoffReason | None = None
+
+
+class StepResult(BaseModel):
+    """Carry findings that the step itself can report to the player.
+
+    A search without known rankings uses null. A search that found nothing uses an empty list.
+    The check uses an empty list when it read no reply.
+    """
+
+    ticket_request: TicketRequestContent | None = None
+    look_up_record: LookUpRecord | None = None
+    search_rankings: list[SearchCandidateRank] | None = None
+    draft: DraftReply | None = None
+    checked_replies: list[CheckedReply] | None = None
+    loop_again_rule: LoopAgainRule | None = None
+    review_on: bool | None = None
+
+
+class _StepEventFields(BaseModel):
+    """Identify, order and time one event within the caller's question.
+
+    Sequence starts at one. `at` counts whole milliseconds since `answer_with_trace` began.
+    """
+
+    question_id: str
+    sequence: int
+    at: int
+
+
+class StepProgressEvent(_StepEventFields):
+    """Identify one run of a storyboard step.
+
+    Serialize with aliases so `step_pass` appears as `pass` in the event data.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    step: str
+    step_pass: int = Field(alias="pass")
+
+
+class StepStartedEvent(StepProgressEvent):
+    """Mark the start of a step so the player can show it running."""
+
+    event: Literal["step_started"] = "step_started"
+
+
+class StepFinishedEvent(StepProgressEvent):
+    """Send the completed step's findings and its model calls in call order."""
+
+    event: Literal["step_finished"] = "step_finished"
+    tokens: list[ModelCallTokens]
+    result: StepResult
+
+
+class ArrowTakenEvent(_StepEventFields):
+    """Mark a storyboard arrow or left-out path, with its value when the arrow carries one."""
+
+    event: Literal["arrow_taken"] = "arrow_taken"
+    arrow: str
+    look_up_record: LookUpRecord | None = None
+    draft: DraftReply | None = None
+    loop_again_rule: LoopAgainRule | None = None
+    repair_reason: RepairReason | None = None
+
+
+StepEvent = StepStartedEvent | StepFinishedEvent | ArrowTakenEvent
 
 
 class Proposal(BaseModel):
