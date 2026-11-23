@@ -206,14 +206,15 @@ def test_cli_with_zero_retrieval_limit_prints_typed_abstention_trace(tmp_path: P
 
     assert exit_code == 0
     assert (
-        "Trace: retrieved=[none] tools=[none] iterations=3 "
+        "Trace: retrieved=[none] tools=[none] iterations=0 "
         "decision=abstained deficiency=missing_evidence confidence=0.00"
     ) in output.getvalue()
     # why: The safety response must not echo the unsupported question as though it were an answer.
     assert "HIPAA" not in output.getvalue()
-    assert client.generate.call_count == 3
-    assert retriever.call_count == 3
-    assert all(call.args[1] == 0 for call in retriever.call_args_list)
+    client.generate.assert_not_called()
+    retriever.assert_called_once_with(
+        "Does DeployDesk sign HIPAA business associate agreements?", 0, tmp_path / "unused-chroma",
+    )
 
 
 def test_src_cli_shim_exposes_deploydesk_cli_main() -> None:

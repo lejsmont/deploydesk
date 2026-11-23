@@ -255,6 +255,10 @@ arrow = "check-decline"
 saved = ["trace.deficiency.kind", "trace.deficiency.detail"]
 
 [[carries]]
+arrow = "empty-search"
+saved = ["trace.deficiency.kind", "trace.deficiency.detail"]
+
+[[carries]]
 arrow = "check-handoff"
 saved = ["trace.escalation_reason"]
 

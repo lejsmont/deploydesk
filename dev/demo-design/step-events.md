@@ -88,9 +88,8 @@ Otherwise, the event says only why, and never sends the reply's own text:
 - `repair`, with a `repair_reason`: `unreadable`, `cut_off`, `missing_citations`, or
   `unknown_citation`, which means a citation matches no chunk the search returned;
 - `passed`;
-- `rejected`, with a `loop_again_rule`: `no_search_chunks`, `unknown_citation` or
-  `missing_citations`. The loop goes back to planning, or declines when no try is left. The check's
-  `result` also holds this rule;
+- `rejected`, with a `loop_again_rule`: `unknown_citation` or `missing_citations`. The loop goes
+  back to planning, or declines when no try is left. The check's `result` also holds this rule;
 - `handoff`, with a `handoff_reason`:
   - `parse_budget_exhausted`: the last reply still can't be read, and no repair is left;
   - `answer_truncated`: a reply was cut off, with no retry left to make it longer;

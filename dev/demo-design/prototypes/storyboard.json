@@ -10,7 +10,7 @@
       "id": "plan",
       "name": "Plan the next step",
       "kind": "plan",
-      "does": "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after every look-up."
+      "does": "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after each record read and each search that finds chunks."
     },
     {
       "id": "account",
@@ -34,7 +34,7 @@
       "id": "check",
       "name": "Check the result",
       "kind": "check",
-      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and evidence must not be missing. It can ask the answer model for one repair."
+      "does": "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for one repair."
     },
     {
       "id": "review",

@@ -3759,3 +3759,12 @@ row with a saved hit. Those rows would then differ from T0's stand-in eval run. 
 takes an optional list, and fills it with every candidate's places from the same query that chose
 the chunks. The graph passes the list only with a listener, and only to `retrieve` itself. Any other
 search function sends null rankings, so an event never makes them up.
+
+## 2026-11-23 — An empty search declines at once
+
+A search with no chunks used to reach the check only after the answer model had drafted. So up to
+3 draft calls were wasted before the same decline. The search now sends the question straight to
+the decline. The check's rule for an empty search, and the cut-off exception that served it, are
+gone. The stand-in eval can't show the change, because no frozen eval question empties the
+search. A test on an empty Chroma index does. [ADR-0056](docs/adr/0056-an-empty-search-declines-at-once.md)
+records the choice.

@@ -8,11 +8,15 @@ from pathlib import Path
 from unittest.mock import Mock
 from uuid import uuid4
 
+import chromadb
 import pytest
+from chromadb.config import Settings
 
 import deploydesk.answer as answer_module
 from deploydesk.answer import answer_with_trace, baseline_extract, terminates_at_gate
-from deploydesk.ingest import DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.config import suppress_chroma_telemetry_logging
+from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CORPUS_DIR, ingest_corpus
+from deploydesk.offline.eval import load_cases
 from deploydesk.retrieve import Chunk
 from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
 from deploydesk.tools import (
@@ -163,7 +167,7 @@ def test_answer_with_trace_invokes_compiled_graph_and_llm_client_for_product_pat
 
 
 def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
-    """Assert the compiled graph routes each planned action through observation."""
+    """Keep the compiled graph's routes for completed actions and early stops."""
 
     graph = answer_module._ANSWER_GRAPH.get_graph()
     edges = {(edge.source, edge.target) for edge in graph.edges}
@@ -190,7 +194,7 @@ def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
         ("plan", "generate"),
         ("plan", "validate"),
         ("act_retrieve", "observe"),
-        ("act_retrieve", "validate"),
+        ("act_retrieve", "abstain"),
         ("act_tool", "observe"),
         ("act_tool", "validate"),
         ("observe", "plan"),
@@ -1613,7 +1617,11 @@ def test_answer_graph_validator_retries_missing_retrieval_with_existing_action_b
         text="Renewals are not refundable after the renewal charge is captured.",
         score=1.0,
     )
-    retrievals = [[], [target_chunk]]
+    other_chunk = Chunk(
+        doc_id="invoices.md", chunk_id="invoices.md::chunk-0",
+        text="An invoice records the amount charged.", score=1.0,
+    )
+    retrievals = [[other_chunk], [target_chunk]]
     citation_validator = Mock(wraps=answer_module._validate_answer_citations)
     monkeypatch.setattr(answer_module, "_validate_answer_citations", citation_validator)
     caplog.set_level("INFO", logger="deploydesk.answer")
@@ -1623,7 +1631,7 @@ def test_answer_graph_validator_retries_missing_retrieval_with_existing_action_b
         k: int,
         chroma_dir: Path,
     ) -> list[Chunk]:
-        """Miss the needed chunk once, then return it after validator re-planning."""
+        """Return policy chunks both before and after the check rejects a citation."""
 
         assert question == "Can I get a refund after 40 days on a renewal?"
         assert k == 8
@@ -1631,18 +1639,9 @@ def test_answer_graph_validator_retries_missing_retrieval_with_existing_action_b
         return retrievals.pop(0)
 
     client = Mock()
-    client.generate.side_effect = [
-        _answer_json(
-            text="The available context does not answer this request.",
-            citations=[],
-            confidence=0.0,
-            needs_escalation=True,
-        ),
-        _answer_json(
-            text="Renewals are not refundable after the renewal charge is captured.",
-            citations=[("refunds-policy.md", "refunds-policy.md::chunk-0")],
-        ),
-    ]
+    client.generate.return_value = _answer_json(
+        text=target_chunk.text, citations=[(target_chunk.doc_id, target_chunk.chunk_id)],
+    )
 
     run = answer_with_trace(
         "Can I get a refund after 40 days on a renewal?",
@@ -1671,7 +1670,7 @@ def test_answer_graph_without_validator_retry_edge_abstains_instead_of_recoverin
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert the validate-to-plan edge is necessary for a recoverable retrieval miss.
+    """Assert the validate-to-plan edge is necessary to retry after a citation rejection.
 
     Args:
         tmp_path: Pytest-managed directory passed through injected dependencies.
@@ -1684,13 +1683,14 @@ def test_answer_graph_without_validator_retry_edge_abstains_instead_of_recoverin
         text="Renewals are not refundable after the renewal charge is captured.",
         score=1.0,
     )
-    retriever = Mock(side_effect=[[], [target_chunk]])
+    other_chunk = Chunk(
+        doc_id="invoices.md", chunk_id="invoices.md::chunk-0",
+        text="An invoice records the amount charged.", score=1.0,
+    )
+    retriever = Mock(side_effect=[[other_chunk], [target_chunk]])
     client = Mock()
     client.generate.return_value = _answer_json(
-        text="The available context does not answer this request.",
-        citations=[],
-        confidence=0.0,
-        needs_escalation=True,
+        text=target_chunk.text, citations=[(target_chunk.doc_id, target_chunk.chunk_id)],
     )
 
     def route_without_retry(_state: object) -> str:
@@ -1720,13 +1720,42 @@ def test_answer_graph_without_validator_retry_edge_abstains_instead_of_recoverin
     client.generate.assert_called_once()
 
 
-def test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absent(
-    tmp_path: Path,
+def test_empty_chroma_declines_renewal_refund_without_a_model_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Assert an exhausted validator retry returns no model draft as the answer.
+    """An existing index with no chunks is enough to decline a policy question."""
+
+    monkeypatch.setenv("EMBEDDINGS", "hash")
+    monkeypatch.setenv("VECTOR_STORE", "chroma")
+    suppress_chroma_telemetry_logging()
+    collection = chromadb.PersistentClient(
+        path=str(tmp_path), settings=Settings(anonymized_telemetry=False),
+    ).create_collection(COLLECTION_NAME)
+    assert collection.count() == 0
+    question_set = Path(__file__).resolve().parents[1] / "evals/datasets/golden_53.jsonl"
+    question = next(case.question for case in load_cases(question_set) if case.id == "ans_renewal_refund")
+    client = Mock(generate=Mock(return_value=_answer_json(
+        text="The available policy evidence doesn't cover the question. A billing specialist can help.",
+        citations=[], confidence=0.0, needs_escalation=True,
+    )))
+
+    run = answer_with_trace(question, client=client, chroma_dir=tmp_path)
+
+    assert run.answer.needs_escalation is True
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert client.generate.call_count == 0
+
+
+def test_answer_graph_declines_when_injected_search_finds_no_chunks(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Save and log the decline while keeping the empty search in the trace.
 
     Args:
         tmp_path: Pytest-managed directory passed through injected dependencies.
+        caplog: Pytest log capture fixture for the final trace record.
     """
 
     retriever = Mock(return_value=[])
@@ -1738,31 +1767,39 @@ def test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absen
         needs_escalation=True,
     )
 
-    run = answer_with_trace(
-        "Does DeployDesk sign HIPAA business associate agreements?",
-        client=client,
-        chroma_dir=tmp_path / "unused-chroma",
-        retriever=retriever,
-        max_parse_attempts=1,
-        max_steps=2,
-    )
+    question = "Does DeployDesk sign HIPAA business associate agreements?"
+    with caplog.at_level("INFO", logger="deploydesk.answer"):
+        run = answer_with_trace(
+            question,
+            client=client,
+            chroma_dir=tmp_path / "unused-chroma",
+            retriever=retriever,
+            max_parse_attempts=1,
+            max_steps=2,
+        )
 
     assert run.answer.needs_escalation is True
     assert run.answer.citations == []
-    assert "HIPAA" not in run.answer.text
+    assert run.answer.text == (
+        "I do not have the retrieved policy evidence required to answer this safely. "
+        "This needs escalation to a human billing specialist."
+    )
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency is not None
     assert run.trace.deficiency.kind == "missing_evidence"
-    assert "No retrieved policy evidence" in run.trace.deficiency.detail
-    assert run.trace.act_observe_iterations == 2
-    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection"]
-    assert run.trace.validation_verdicts == [
-        "validator_rejection",
-        "validator_rejection",
-        "abstained",
-    ]
-    assert client.generate.call_count == 2
-    assert retriever.call_count == 2
+    assert run.trace.deficiency.detail == "No retrieved policy evidence covers the requested support information."
+    search, = run.trace.retrieval_steps
+    assert search.query == question
+    assert search.hits == []
+    assert run.trace.act_observe_iterations == 0
+    assert run.trace.iteration_causes == []
+    assert run.trace.validation_verdicts == ["abstained"]
+    assert run.trace.reviews == []
+    assert run.trace.escalation_reason is None
+    client.generate.assert_not_called()
+    retriever.assert_called_once()
+    log, = (record for record in caplog.records if record.message == "answer_trace")
+    assert (log.final_decision, log.deficiency_kind) == ("abstained", "missing_evidence")
 
 
 def test_answer_graph_reports_unmet_subquestion_for_grounded_draft_without_citations(

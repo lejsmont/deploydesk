@@ -1872,11 +1872,11 @@ request, and a decline.
 through its health check in step 5. Or follow 2b, which step 4 needs, through its health check in
 step 8. Then come back here, and open a second terminal. The
 commands send the placeholder API key from `.env.example`. If you changed `API_KEY`, put your value
-in the `X-API-Key` header. Step 5 runs in the terminal, with the real-model settings from option
-1b, and needs no server or database.
+in the `X-API-Key` header. Step 5 runs in the terminal with the answer model settings from option
+1b. It needs no server or database.
 
-**Steps 2, 3 and 5 cost money.** An ordinary question makes from 1 to 6 calls to the answer model,
-the language model that drafts each answer. Steps 1 and 4 call no model.
+**Steps 2 and 3 cost money.** An ordinary question makes from 1 to 6 calls to the answer model,
+the language model that drafts each answer. Steps 1, 4 and 5 call no model.
 
 **Step 1.** Check that the server is running:
 
@@ -1921,10 +1921,8 @@ curl --fail --request POST http://localhost:8000/query \
   --data '{"question":"Please issue a refund for the last invoice on cus_acme."}'
 ```
 
-**Step 5.** See DeployDesk decline because it has no evidence. `--k 0` lets it read no policy
-documents, on purpose, so it is a safe way to show this result. It is not an ordinary support
-question. **This makes at least three paid model calls, and up to six if code can't read the
-model's replies.**
+**Step 5.** See DeployDesk decline because it has no evidence. `--k 0` makes the search return
+no policy chunks. DeployDesk declines as soon as that search finishes.
 
 ```bash
 # Switch to the project's Python environment in this terminal
@@ -1933,9 +1931,8 @@ source .venv/bin/activate
 python3 -m src.cli "Does DeployDesk sign HIPAA business associate agreements?" --k 0
 ```
 
-The last line, the trace, holds `decision=abstained deficiency=missing_evidence`: DeployDesk
-declined to answer. It also shows `retrieved=[none]` and `iterations=3`: DeployDesk searched three
-times before it declined.
+The last line, the trace, holds `decision=abstained deficiency=missing_evidence`. It also shows
+`retrieved=[none]`, and `iterations=0`: a search that ends the question isn't counted.
 
 Every decline is also a handoff. An ordinary handoff has no missing evidence, though. If you ask
 step 3's question in the terminal, its trace can say `decision=escalated`, without

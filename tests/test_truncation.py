@@ -134,18 +134,16 @@ def test_graph_cut_off_draft_spends_existing_repair_call_and_delivers_full_answe
 
 
 @pytest.mark.parametrize(("provider", "cutoff"), [("anthropic", "max_tokens"), ("openai", "length")])
-@pytest.mark.parametrize("empty_retrieval", [False, True])
 @pytest.mark.parametrize("max_steps", [1, 3])
 def test_graph_two_cut_off_replies_keep_handoff_reason_in_saved_case_and_logs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture,
-    provider: str, cutoff: str, empty_retrieval: bool, max_steps: int,
+    provider: str, cutoff: str, max_steps: int,
 ) -> None:
     """A larger cut-off reply ends at the real handoff, with its cause saved and logged."""
 
     client, create = _client(monkeypatch, provider, [("partial", cutoff)] * 2)
     run = answer_with_trace(
-        "What is the policy?", client=client,
-        retriever=Mock(return_value=[]) if empty_retrieval else _retrieve, max_parse_attempts=4,
+        "What is the policy?", client=client, retriever=_retrieve, max_parse_attempts=4,
         max_steps=max_steps,
     )
     assert create.call_count == 2

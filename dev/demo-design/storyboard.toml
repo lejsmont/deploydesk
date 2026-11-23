@@ -73,7 +73,7 @@ id = "plan"
 name = "Plan the next step"
 kind = "plan"
 states = ["waiting", "running", "done"]
-does = "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after every look-up."
+does = "Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after each record read and each search that finds chunks."
 
 [[step]]
 id = "account"
@@ -101,7 +101,7 @@ id = "check"
 name = "Check the result"
 kind = "check"
 states = ["waiting", "running", "done"]
-does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and evidence must not be missing. It can ask the answer model for one repair."
+does = "Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for one repair."
 
 [[step]]
 id = "review"
@@ -187,7 +187,7 @@ id = "search-plan"
 from = "search"
 to = "plan"
 label = "Result"
-taken_when = "Always, after a search."
+taken_when = "The search finds at least one chunk."
 carries = "The ids of the chunks found, best first."
 
 [[arrow]]
@@ -203,7 +203,7 @@ id = "plan-draft"
 from = "plan"
 to = "draft"
 label = "Search done"
-taken_when = "A search has run, and no account record is still needed."
+taken_when = "A search has found chunks, and no account record is still needed."
 carries = "The evidence: the question, the chunks found and any account records."
 
 [[arrow]]
@@ -243,7 +243,7 @@ id = "check-plan"
 from = "check"
 to = "plan"
 label = "More evidence, look-ups left"
-taken_when = "Evidence is missing, because the search found nothing or the draft cites no chunk, and a look-up is left."
+taken_when = "Evidence is missing, because the draft still cites a chunk that DeployDesk didn't find, or doesn't hand off and cites none. A look-up and a draft are left."
 carries = "What evidence is missing."
 
 [[arrow]]
@@ -302,6 +302,15 @@ to = "handoff"
 shown_as = "arrow"
 taken_when = "The next step would be a fourth look-up, and DeployDesk does at most three."
 carries = "The reason for the handoff: the look-up limit."
+
+[[path]]
+id = "empty-search"
+readme = "the decline straight after a search that finds no chunks"
+from = "search"
+to = "decline"
+shown_as = "arrow"
+taken_when = "The search finds no chunks. DeployDesk declines at once."
+carries = "The reason for the decline: missing evidence."
 
 [[path]]
 id = "blank-question"

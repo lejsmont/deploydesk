@@ -29,7 +29,6 @@ logger = logging.getLogger(__name__)
 # why: The player reads whole milliseconds. Check its playback times before changing the unit.
 _NANOSECONDS_PER_MILLISECOND = 1_000_000
 _SKIP_STEP = "skip step"
-NEVER_TAKEN = "never taken"
 
 StepEventListener = tuple[str, Callable[[StepEvent], None]]
 _RouteEvent = str | tuple[str, str] | None
@@ -79,7 +78,7 @@ STORYBOARD: _Storyboard = {
         ("act_retrieve", "observe"): "search-plan",
         ("observe", "plan"): None,
         ("act_tool", "validate"): "account-check",
-        ("act_retrieve", "validate"): NEVER_TAKEN,
+        ("act_retrieve", "abstain"): "empty-search",
         ("generate", "validate"): "draft-check",
         ("validate", "plan"): "check-plan",
         ("validate", "abstain"): {None: "check-decline", "request_deadline_exhausted": "no-time-left"},
@@ -145,8 +144,6 @@ class StepEvents:
             route = route.get(_route_choice(source, node, state), route[None])
         if route == _SKIP_STEP:
             return None
-        if route == NEVER_TAKEN:
-            raise RuntimeError(f"Storyboard route is marked never taken: {source} to {node}")
         previous = self.result
         if isinstance(route, tuple):
             arrow, end_step = route

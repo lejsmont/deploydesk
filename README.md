@@ -81,7 +81,8 @@ flowchart LR
    **chunks**. If the question gives a customer's id and asks about the account, DeployDesk can
    also read that customer's subscription. If the question gives an invoice's id and asks about
    the invoice, DeployDesk can read that invoice.
-   Both of these account tools can only read.
+   Both of these account tools can only read. If the search finds no chunks, DeployDesk declines at
+   once.
 3. **Draft.** The **answer model**, a language model, writes an answer from the question and
    what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
 4. **Check.** Code checks the draft's format. It also checks that every source the draft cites
@@ -347,7 +348,7 @@ title: How DeployDesk decides, step by step
 ---
 %%{init: {"flowchart": {"curve": "basis", "nodeSpacing": 60, "rankSpacing": 80}}}%%
 flowchart LR
-  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. Otherwise it plans, looks up the account or searches the policies up to three times, writes a draft and checks it. If answer review is switched on, a second model then reads the checked draft. An accepted draft goes out: an answer, or a handoff that the draft wrote. A draft that still lacks evidence, or that answer review still doesn't accept, is declined. Code hands off when an account look-up or the model's reply fails.
+  accDescr: DeployDesk reads the question. A request for a change is saved as a ticket request and handed off at once. Otherwise it plans, looks up the account or searches the policies up to three times, writes a draft and checks it. If answer review is switched on, a second model then reads the checked draft. An accepted draft goes out: an answer, or a handoff that the draft wrote. A search that finds nothing is declined at once. A draft that still lacks evidence, or that answer review still doesn't accept, is declined. Code hands off when an account look-up or the model's reply fails.
 
   read["Read the question"]
   plan["Plan the next step"]
@@ -399,11 +400,12 @@ flowchart LR
   3. Otherwise, write a draft.
 
   The planner doesn't judge whether the evidence is good enough. After the draft, the check looks
-  for missing evidence: an empty search, or an answer that cites no chunk. It also looks for a
+  for missing evidence: an answer that doesn't hand off but cites no chunk. It also looks for a
   citation to a chunk that DeployDesk didn't find. Only answer review, if switched on, reads whether the
   chunks support each claim.
-- **Look up the account, or search the policies.** Each result goes back to planning. Searches
-  and account look-ups share one limit: DeployDesk does **at most three look-ups per question.**
+- **Look up the account, or search the policies.** A record or chunks found go back to planning.
+  Searches and account look-ups share one limit: DeployDesk does **at most three look-ups per
+  question.**
 - **Write a draft.** The answer model writes an answer from the question and the evidence. In
   the draft, it can say that a person must answer.
 - **Check the result.** Code, not a model, checks the draft. Every source that the draft cites
@@ -418,11 +420,12 @@ flowchart LR
 - **Answer, decline or hand off.**
   - A checked draft that goes out is the answer. If the draft says that a person must answer, the
     answer is a handoff.
-  - If evidence is missing and look-ups are left, DeployDesk plans again.
+  - If evidence is missing, and a look-up and a draft are left, DeployDesk plans again.
   - DeployDesk declines when evidence is still missing and no look-ups are left. It also declines
     when answer review doesn't accept a draft and the limits allow no other try. It records what
     was missing instead of guessing.
   - If no time is left for a draft or a repair, DeployDesk declines too.
+  - A search that finds no chunks declines at once.
   - Code hands off, with no answer review, when an account look-up fails. So DeployDesk never
     invents account facts. Code also hands off when the reply is still unusable after its repair,
     or when the model call fails.
@@ -433,6 +436,7 @@ To stay readable, the picture leaves out:
 - the handoff when a question would need a fourth look-up;
 - the decline when no time is left for a model call, which takes the arrow "Evidence still
   missing";
+- the decline straight after a search that finds no chunks;
 - a checked draft that goes out without answer review, because review failed or couldn't start,
   which takes the arrow "Accepted, or review off";
 - the other questions that the first step hands off:

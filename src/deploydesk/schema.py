@@ -187,7 +187,7 @@ class DraftIssue(BaseModel):
 
 DraftReply = DraftContent | DraftIssue
 RepairReason = Literal["unreadable", "cut_off", "unknown_citation", "missing_citations"]
-LoopAgainRule = Literal["no_search_chunks", "unknown_citation", "missing_citations"]
+LoopAgainRule = Literal["unknown_citation", "missing_citations"]
 CheckHandoffReason = Literal["parse_budget_exhausted", "answer_truncated", "llm_client_error"]
 
 

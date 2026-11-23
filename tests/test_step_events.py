@@ -25,7 +25,6 @@ from deploydesk.offline.eval import (
 from deploydesk.retrieval.store import Candidate
 from deploydesk.retrieve import Chunk, _combined_score, candidate_count
 from deploydesk.schema import (
-    Answer,
     ArrowTakenEvent,
     DraftContent,
     StepEvent,
@@ -48,6 +47,8 @@ _DRAFT = json.dumps({
 })
 _UNKNOWN_CITATION = _DRAFT.replace(_CHUNK.chunk_id, "outside-search")
 _MISSING_CITATIONS = json.dumps({**json.loads(_DRAFT), "citations": []})
+_HANDOFF = json.dumps({**json.loads(_MISSING_CITATIONS), "needs_escalation": True,
+                       "text": "I need more evidence."})
 
 
 def _search(*_args: object) -> list[Chunk]:
@@ -169,7 +170,7 @@ def test_mapping_covers_the_compiled_graph_and_storyboard() -> None:
 
     _assert_graph_mapped(answer._ANSWER_GRAPH.get_graph())
     table = step_events.STORYBOARD
-    assert table["routes"]["act_retrieve", "validate"] == step_events.NEVER_TAKEN
+    assert table["routes"]["act_retrieve", "abstain"] == "empty-search"
     steps = set(table["nodes"].values()) - {None}
     arrows = {table["repair"]}
     for route in table["routes"].values():
@@ -178,7 +179,7 @@ def test_mapping_covers_the_compiled_graph_and_storyboard() -> None:
                 arrow, step = choice
                 arrows.add(arrow)
                 steps.add(step)
-            elif choice not in (None, step_events.NEVER_TAKEN, step_events._SKIP_STEP):
+            elif choice not in (None, step_events._SKIP_STEP):
                 arrows.add(choice)
     assert steps == {step["id"] for step in _DESIGN["step"]}
     assert arrows == {entry["id"] for kind in ("arrow", "path") for entry in _DESIGN[kind]}
@@ -201,25 +202,6 @@ def test_mapping_check_rejects_a_planted_route() -> None:
     builder.add_edge("gate", "review")
     with pytest.raises(AssertionError, match="Routes missing from the mapping.*gate.*review"):
         _assert_graph_mapped(builder.compile().get_graph())
-
-
-def test_route_marked_never_taken_detects_planted_search_outcome(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Catch a search node that starts handing off without an arrow in the storyboard."""
-
-    def handoff_from_search(_state: answer._AnswerGraphState) -> dict[str, object]:
-        return {
-            "answer": Answer(text="A billing specialist must answer.", citations=[],
-                             confidence=0.0, needs_escalation=True),
-            "escalation_reason": "llm_client_error",
-        }
-
-    monkeypatch.setattr(answer, "_act_retrieve_node", handoff_from_search)
-    monkeypatch.setattr(answer, "_ANSWER_GRAPH", answer._build_answer_graph())
-    events: list[StepEvent] = []
-
-    with pytest.raises(RuntimeError, match="never taken: act_retrieve to validate"):
-        answer_with_trace(_QUESTION, client=None, listener=("planted-route", events.append))
-    assert _timeline(events)[-1] == ("step_finished", "search")
 
 
 @pytest.mark.parametrize(("source", "target", "state", "message"), [
@@ -568,27 +550,75 @@ def test_review_decline_runs_the_decline_step() -> None:
     ]
 
 
-def test_missing_evidence_retries_then_declines() -> None:
-    """Show the check's return to planning and the decline after the last search."""
+def test_empty_search_declines_without_check_events() -> None:
+    """Show the search finish before the decline, with no draft or check between them."""
 
     events: list[StepEvent] = []
-    draft = json.dumps({"text": "I need more evidence.", "needs_escalation": True,
-                        "confidence": 0.4, "citations": []})
-    answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=draft)), retriever=Mock(return_value=[]),
-                      max_steps=2, listener=("missing-evidence", events.append))
+    answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=_HANDOFF)),
+                      retriever=Mock(return_value=[]), listener=("empty-search", events.append))
 
-    assert _arrows(events) == [
-        "read-plan", "plan-search", "search-plan", "plan-draft", "draft-check", "check-plan",
-        "plan-search", "search-plan", "plan-draft", "draft-check", "check-decline",
+    assert _timeline(events) == [
+        ("step_started", "read"), ("step_finished", "read"), ("arrow_taken", "read-plan"),
+        ("step_started", "plan"), ("step_finished", "plan"), ("arrow_taken", "plan-search"),
+        ("step_started", "search"), ("step_finished", "search"), ("arrow_taken", "empty-search"),
+        ("step_started", "decline"), ("step_finished", "decline"),
     ]
-    for check in _finished(events, "check"):
-        assert check.result.loop_again_rule == "no_search_chunks"
-        replies = check.result.checked_replies
-        assert replies is not None
-        reply, = replies
-        assert (reply.verdict, reply.loop_again_rule) == ("rejected", "no_search_chunks")
-        assert isinstance(reply.reply, DraftContent) and reply.reply.needs_handoff
-    _assert_order(events, "missing-evidence")
+    _assert_order(events, "empty-search")
+
+
+@pytest.mark.parametrize(("draft", "retry_arrow", "prior_verdicts", "review_verdicts"), [
+    pytest.param(_UNKNOWN_CITATION, "check-plan", ["validator_rejection"], [], id="check-retry"),
+    pytest.param(_DRAFT, "review-asks-evidence", ["sufficient"], ["insufficient_evidence"], id="review-retry"),
+    pytest.param(_HANDOFF, "review-asks-evidence", [], ["insufficient_evidence"], id="review-of-handoff"),
+])
+def test_empty_retry_search_declines_without_another_model_call(
+    draft: str, retry_arrow: str, prior_verdicts: list[str], review_verdicts: list[str],
+) -> None:
+    """Keep the earlier check and answer review when the second search finds nothing."""
+
+    events: list[StepEvent] = []
+    client = Mock(generate=Mock(return_value=draft))
+    reviewer = _review("insufficient_evidence")
+    retriever = Mock(side_effect=[[_CHUNK], []])
+    run = answer_with_trace(_QUESTION, client=client, retriever=retriever, max_parse_attempts=1,
+                            reviewer_client=reviewer, listener=("empty-retry", events.append))
+
+    assert _arrows(events)[-3:] == [retry_arrow, "plan-search", "empty-search"]
+    assert _timeline(events)[-5:] == [
+        ("step_started", "search"), ("step_finished", "search"), ("arrow_taken", "empty-search"),
+        ("step_started", "decline"), ("step_finished", "decline"),
+    ]
+    assert retriever.call_count == 2
+    client.generate.assert_called_once()
+    assert reviewer.generate.call_count == len(review_verdicts)
+    assert [review.verdict for review in run.trace.reviews] == review_verdicts
+    first, second = run.trace.retrieval_steps
+    assert [hit.chunk_id for hit in first.hits] == [_CHUNK.chunk_id]
+    assert second.hits == []
+    assert run.trace.validation_verdicts == [*prior_verdicts, "abstained"]
+    assert run.trace.act_observe_iterations == 1
+    assert run.trace.iteration_causes == ["planner_fetch"]
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert run.trace.deficiency.detail == "No retrieved policy evidence covers the requested support information."
+    assert run.trace.escalation_reason is None
+
+
+def test_check_rejection_at_limit_takes_check_decline() -> None:
+    """A rejected citation can still lead from the check to the decline."""
+
+    events: list[StepEvent] = []
+    answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=_UNKNOWN_CITATION)),
+                      retriever=_search, max_parse_attempts=1, max_steps=1,
+                      listener=("check-decline", events.append))
+
+    check, = _finished(events, "check")
+    assert check.result.loop_again_rule == "unknown_citation"
+    assert _timeline(events)[-4:] == [
+        ("step_finished", "check"), ("arrow_taken", "check-decline"),
+        ("step_started", "decline"), ("step_finished", "decline"),
+    ]
 
 
 def test_finished_steps_count_each_model_calls_tokens_in_order() -> None:

@@ -522,12 +522,19 @@ suggested value below, with these values and changes:
     - You run the stand-in eval again. If any frozen 53 eval question changes its result, the
       work stops and the output goes to you.
   - Done when (each asserted):
-    - [ ] a test with a search that returns nothing sees a decline and counts no model call. On
-      the code before the fix, the same test fails
+    - [x] a test with a search that returns nothing sees a decline and counts no model call. On
+      the code before the fix, the same test fails —
+      `test_empty_chroma_declines_renewal_refund_without_a_model_call` in `tests/test_answer.py`
+      asks `ans_renewal_refund` of an empty Chroma index. On `8bf18b0`, in a separate worktree,
+      it failed with `assert 3 == 0`: 3 draft calls. With the fix, it passes
     - [ ] the stand-in eval's results equal T3's after-run for every question: the comparison's
       output in the evidence
-    - [ ] `make diagrams` and `tests/test_adr_structure.py` pass with ADR-0056 in place
-    - [ ] `make check` green
+    - [x] `make diagrams` and `tests/test_adr_structure.py` pass with ADR-0056 in place — on
+      2026-11-23, before the commit: `make diagrams` 47/47, and ADR-0056's 3 diagrams passed the
+      same check run on that file, since `make diagrams` reads only tracked files.
+      `tests/test_adr_structure.py` passed within `make check`
+    - [x] `make check` green — exit 0 on 2026-11-23, on the whole change, before the commit:
+      99.37% coverage, 47/47 diagrams
     - [ ] committed
 
 ### Recordings and data

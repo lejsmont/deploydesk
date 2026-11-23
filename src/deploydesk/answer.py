@@ -854,7 +854,7 @@ def _route_after_plan(state: _AnswerGraphState) -> NextAction:
 
 
 def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Retrieve policy context selected by the planner."""
+    """Save the search result and record why a search with no chunks must decline."""
 
     retrieval_query = state["retrieval_query"]
     if retrieval_query is None:
@@ -870,7 +870,7 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
         events.result.search_rankings = rankings
     else:
         chunks = retriever(retrieval_query, state["k"], state["chroma_dir"])
-    return {
+    result: dict[str, object] = {
         "chunks": chunks,
         "retrieval_steps": [
             *state["retrieval_steps"],
@@ -878,6 +878,20 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
         ],
         "has_retrieved": True,
     }
+    if not chunks:
+        result["deficiency"] = Deficiency(
+            kind="missing_evidence",
+            detail="No retrieved policy evidence covers the requested support information.",
+        )
+        # why: A prior draft may have handed off before answer review asked for a new search.
+        result["escalation_reason"] = None
+    return result
+
+
+def _route_after_retrieve(state: _AnswerGraphState) -> Literal["observe", "abstain"]:
+    """Decline before drafting when a search finds no policy chunks."""
+
+    return "abstain" if state["deficiency"] is not None else "observe"
 
 
 def _act_tool_node(state: _AnswerGraphState) -> dict[str, object]:
@@ -1019,12 +1033,9 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
             return _deadline_state()
         answer = generated["answer"]
         escalation_reason = generated["escalation_reason"]
-        # why: A cut-off handoff explains reply length even when search also returned no chunks.
-        failed_rule: LoopAgainRule | None = None
-        if escalation_reason != "answer_truncated":
-            deficiency, failed_rule = _validator_deficiency(state["chunks"], generated)
+        deficiency = generated["deficiency"]
         if events is not None:
-            _record_checked_reply(events, generated, failed_rule)
+            _record_checked_reply(events, generated)
         if deficiency is not None:
             rejection_verdicts = [*validation_verdicts, "validator_rejection"]
             if (state["act_observe_iterations"] < state["max_steps"]
@@ -1088,28 +1099,13 @@ def _deadline_state() -> dict[str, object]:
     }
 
 
-def _validator_deficiency(
-    chunks: list[Chunk],
-    generated: _GeneratedAnswerValidation,
-) -> tuple[Deficiency | None, LoopAgainRule | None]:
-    """Reuse structural retrieval and citation outcomes as the validator verdict."""
-
-    if not chunks:
-        return Deficiency(
-            kind="missing_evidence",
-            detail="No retrieved policy evidence covers the requested support information.",
-        ), "no_search_chunks"
-    return generated["deficiency"], generated.get("failed_rule")
-
-
-def _record_checked_reply(
-    events: StepEvents, generated: _GeneratedAnswerValidation, failed_rule: LoopAgainRule | None,
-) -> None:
+def _record_checked_reply(events: StepEvents, generated: _GeneratedAnswerValidation) -> None:
     """Show the final reply with the verdict that determined where the check went."""
 
     reply = generated["reply"]
     handoff_reason = generated["escalation_reason"]
     repair_reason = generated.get("repair_reason")
+    failed_rule = generated.get("failed_rule")
     if failed_rule is not None:
         events.result.loop_again_rule = failed_rule
         events.checked(CheckedReply(
@@ -1180,11 +1176,11 @@ def _abstention_state(
 
 
 def _abstain_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Turn a final validator objection into the answer that says why it cannot answer."""
+    """Return the decline for the reason recorded by the preceding step."""
 
     deficiency = state["deficiency"]
     if deficiency is None:
-        raise RuntimeError("abstain node did not receive a validator deficiency")
+        raise RuntimeError("abstain node did not receive a deficiency")
     return _abstention_state(state, deficiency, state["validation_verdicts"])
 
 
@@ -1635,8 +1631,8 @@ def _build_answer_graph() -> CompiledStateGraph[
     )
     graph.add_conditional_edges(
         "act_retrieve",
-        _route_after_action,
-        {"observe": "observe", "validate": "validate"},
+        _route_after_retrieve,
+        {"observe": "observe", "abstain": "abstain"},
     )
     graph.add_conditional_edges(
         "act_tool",

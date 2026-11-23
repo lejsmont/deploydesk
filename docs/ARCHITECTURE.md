@@ -18,7 +18,7 @@ For each question, DeployDesk works through the six steps that the README names:
    run an unknown tool, and a request for a change hidden in Base64 text.
 2. **Look up.** If the question names a customer or an invoice by its id and asks about it,
    DeployDesk first reads that record. Then it searches the policy documents, which it stores in
-   short parts called **chunks**.
+   short parts called **chunks**. If the search finds none, DeployDesk declines at once.
 3. **Draft.** The **answer model**, the language model that drafts each answer, writes a draft
    from the question and what DeployDesk found. Unless it hands off, the draft cites the policy
    chunks it used.
@@ -154,7 +154,7 @@ chooses which tool to call next. The sections below explain everything else it d
 | **Code decides, the model writes** | Fixed rules in Python choose every step. They decide whether to stop at once, which account record to read, when to search, and what follows each check. The answer model only writes text: it can't call a tool or add a step. So the provider is easy to swap: Anthropic, or any API that accepts OpenAI's request format. This page draws every route between the steps, and a test checks the drawing against the code. | [Graph](#graph-steps-and-routing) |
 | **Nothing changes without a person** | DeployDesk's only action is creating a ticket, and only after a billing specialist approves the ticket request. The first step saves a request for a change that it recognizes by its wording, before any model sees it. A request worded differently reaches the model, which has no way to make the change. Approval runs once, in one database transaction. This holds however DeployDesk runs: from a terminal, a web API, Docker or a private Cloud Run service. AI tools connected through MCP can request a ticket, but never approve one. The application only adds rows to a ticket request's history; no code changes or deletes one. *Limit:* the database itself doesn't block an edit. | [Ticket requests](#ticket-requests-and-approval) |
 | **Answers show their sources** | An answer that isn't a handoff cites the policy chunks it used, and code rejects any citation that search didn't return. Each citation names the policy document and the chunk, so a support agent can check it. Declines, handoffs and ticket-request replies can have no citation. *Limit:* code checks that search found each cited chunk, not that the chunk supports the claim. | [Checks](#validate-check-the-draft) |
-| **It declines instead of guessing** | When evidence is missing, DeployDesk searches again if its limits allow, and otherwise declines. When a question needs a person, it hands off and says why. The answer model hands off when the chunks don't cover the question, or when a policy says that a person must decide. The tax policy, for example, says to hand off requests for legal or tax advice. A failed account look-up also leads to a handoff. *Limit:* the answer model decides most handoffs, and can miss one. The measurements count those misses. | [Steps](#what-each-step-decides) |
+| **It declines instead of guessing** | A search that finds no chunks declines at once. When a draft's evidence is missing, DeployDesk searches again if its limits allow, and otherwise declines. When a question needs a person, it hands off and says why. The answer model hands off when the chunks don't cover the question, or when a policy says that a person must decide. The tax policy, for example, says to hand off requests for legal or tax advice. A failed account look-up also leads to a handoff. *Limit:* the answer model decides most handoffs, and can miss one. The measurements count those misses. | [Steps](#what-each-step-decides) |
 | **Predictable cost and time** | Every question has fixed limits: three look-ups in all, searches and account reads together; three drafts; one repair per draft; two answer reviews. Each request has a time budget, 120 seconds by default. Before each model call, DeployDesk declines if the call might not finish within it. A recognized request for a change costs no model call at all. The HTTP API also allows its key 30 requests a minute by default. | [Steps](#what-each-step-decides) |
 | **Hostile text stays data** | DeployDesk marks questions, documents and look-up results as data, and escapes them, before they reach the model. Some hostile wording stops before any model call: a request to run an unknown tool, or a request for a change hidden in Base64 text. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
 | **Search that knows which policy is current** | Search ranks the candidate chunks twice, then merges the two rankings by position. One ranking comes from the search model. With the bge-small search model, a chunk can match by meaning, even when it uses different words from the question. The other ranking counts the words a chunk shares with the question, and gives more weight to words that few chunks contain. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced chunk moves behind all the others. The model sees the top eight by default, so a moved chunk drops out whenever at least eight chunks come before it. With the bge-small search model, each chunk also starts with a one-line summary of what it covers. The summary keeps a short chunk tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current chunks. *Limit:* the Docker image and Cloud Run use the bge-small search model, but the code's default is the hash search model, for tests. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
@@ -480,8 +480,7 @@ package or `src/` prefix.
 A question enters at `gate`, bottom left, and leaves at `answer returned`, on the right. On the
 left, `plan` sends work to the boxes above it, and `observe` returns it to `plan` along the
 bottom. In the middle and on the right, `validate`, `review` and `abstain` check the draft and
-finish the request. The picture shows every route in the code, and a test compares the two. No request
-takes one drawn route, from `act_retrieve` to `validate`; that box explains why.
+finish the request. The picture shows every route in the code, and a test compares the two.
 
 ```mermaid
 ---
@@ -491,7 +490,7 @@ title: Answer graph — from question to checked answer
 flowchart LR
   %% Review retries and early exits cross other arrows; crossings are not graph steps.
   %% mermaid-c4: allow CROSSING
-  accDescr: The planner selects account reads or policy search. Observation counts them and returns to planning. Generation passes a draft to validation. Checked drafts reach review, which can accept, ask for a revision, ask for more evidence, or decline.
+  accDescr: The planner selects account reads or policy search. Observation counts each read or search that found something, and returns to planning. A search that finds nothing goes straight to the decline. Generation passes a draft to validation. Checked drafts reach review, which can accept, ask for a revision, ask for more evidence, or decline.
   gate(gate)
   plan(plan)
   act_retrieve(act_retrieve)
@@ -522,7 +521,7 @@ flowchart LR
   gate -.-> validate
   plan -.-> validate
   act_tool -.-> validate
-  act_retrieve -.-> validate
+  act_retrieve -.-> abstain
   classDef planning fill:#7C3AED,stroke:#DDD6FE,stroke-width:2px,color:#ffffff
   classDef doing fill:#2073B0,stroke:#BAE6FD,stroke-width:2px,color:#ffffff
   classDef checking fill:#A16207,stroke:#FCD34D,stroke-width:2px,color:#ffffff
@@ -638,23 +637,23 @@ does a stale record: one more than 90 days older than the newest date in the sam
 #### `act_retrieve`: search the policies
 
 It searches the policy documents with the planner's search words. It keeps the chunks found,
-with their ids, so that the draft can cite them. It also notes that a search has run, even if it
-found nothing. [How a request ranks those chunks](#how-a-request-ranks-those-chunks) explains
-the ranking.
+with their ids, so that the draft can cite them. If it found none, it records that evidence is
+missing, and the question declines at once
+([ADR-0056](adr/0056-an-empty-search-declines-at-once.md)).
+[How a request ranks those chunks](#how-a-request-ranks-those-chunks) explains the ranking.
 
 If the search itself fails, the graph stops, and the caller gets an error instead of an answer.
-Over HTTP, an index that isn't loaded, or whose vectors don't fit the search model, gets a 503
-reply. Any other search error gets a 500 reply.
+Over HTTP, a search error that is a `ValueError` gets a 503 reply, such as an index that isn't
+loaded, or whose vectors don't fit the search model. Any other search error gets a 500 reply.
 
 **Where it goes:**
 
 - `observe`:
-  - The search returned, even with no chunks.
-- `validate`:
-  - Never. The arrow exists because this box shares its routing function with `act_tool`, where a
-    failed read uses it.
+  - The search found at least one chunk.
+- `abstain`:
+  - The search found no chunks. `observe` doesn't count this search, because the question ends.
 
-**Code:** `answer.py`: `_act_retrieve_node`, `_route_after_action`. `retrieve.py`: `retrieve`,
+**Code:** `answer.py`: `_act_retrieve_node`, `_route_after_retrieve`. `retrieve.py`: `retrieve`,
 `retrieval_step`.
 
 #### `observe`: count the work
@@ -713,8 +712,8 @@ cut-off replies and the repair.
 
 These checks do not prove that the cited chunks support the answer.
 
-Evidence counts as missing when the search found nothing, or when the repaired reply still has a
-citation problem.
+Evidence counts as missing when the last reply, after any repair, still has a citation problem.
+A search that found nothing never reaches the check: it declines at once.
 
 **Where it goes:**
 
@@ -775,10 +774,10 @@ still goes out when review fails.
 
 #### `abstain`: decline
 
-It records why DeployDesk can't return a checked answer: evidence is missing or incomplete,
-answer review rejected the draft, or no time is left. Then it declines. The reply always points
-the question to a billing specialist, and sets the handoff flag. Its text never repeats the
-answer-review model's critique.
+It records why DeployDesk can't return a checked answer. The search found nothing, evidence is
+missing or incomplete, answer review rejected the draft, or no time is left. Then it declines.
+The reply always points the question to a billing specialist, and sets the handoff flag. Its
+text never repeats the answer-review model's critique.
 
 The trace's `final_decision` is `abstained`. When answer review caused the decline, the trace's
 `escalation_reason` is `review_rejected`.
@@ -1013,26 +1012,21 @@ sequenceDiagram
 - **When the look-up fails:** a timeout records the failed attempt, and skips search and drafting.
   Its path is `gate → plan → act_tool → validate → END`.
 
-### Worked request 3: a retry still finds no evidence
+### Worked request 3: a search finds no evidence
 
-This example shows what DeployDesk does when the policy documents don't cover a question. The
-`validate` step sends a draft with no evidence back for one more search. When that search also
-finds nothing, DeployDesk declines. It never returns the answer model's unsupported text.
+This example shows what DeployDesk does when a search finds no policy chunks. It declines at once,
+before the answer model writes anything, and records that evidence is missing.
+[ADR-0056](adr/0056-an-empty-search-declines-at-once.md) explains why.
 
 The example is a Python regression test,
-`test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absent` in
-[tests/test_answer.py](../tests/test_answer.py). You can't choose its settings from the terminal
-or over HTTP. The test makes a smaller case than the defaults:
-
-- `max_steps=2`: at most 2 searches and account look-ups for the question, instead of 3.
-- `max_parse_attempts=1`: no repair call for a reply that code can't read.
-- A test double replaces the search. It always returns an empty list of chunks.
-- A stand-in answer model replaces the answer model. It always returns the same draft: a handoff with no
-  citations, whose text is "DeployDesk signs HIPAA business associate agreements."
+`test_answer_graph_declines_when_injected_search_finds_no_chunks` in
+[tests/test_answer.py](../tests/test_answer.py). A test double replaces the search, and always
+returns an empty list of chunks. A stand-in answer model is passed in, and the test checks that
+nothing calls it.
 
 ```mermaid
 ---
-title: Two-search test that ends in a decline
+title: A search that finds nothing ends in a decline
 ---
 sequenceDiagram
   actor Developer
@@ -1041,13 +1035,9 @@ sequenceDiagram
     participant gate
     participant plan
     participant act_retrieve
-    participant observe
-    participant generate
-    participant validate
     participant abstain
   end
   participant Retrieve as search test double
-  participant LLM as stand-in answer model
 
   Developer->>Caller: a question the documents do not cover
   Caller->>gate: question and model client
@@ -1055,45 +1045,25 @@ sequenceDiagram
   plan->>act_retrieve: nothing retrieved yet
   act_retrieve->>Retrieve: policy query and k
   Retrieve-->>act_retrieve: an empty list of chunks
-  act_retrieve->>observe: an empty search
-  observe->>plan: 1 of 2 searches and look-ups used
-  plan->>generate: draft from what little there is
-  generate->>LLM: prompt with the available chunks
-  LLM-->>generate: a handoff draft with no citations
-  generate->>validate: the draft and the chunks it was given
-  validate->>plan: nothing found, one search left, try again
-  plan->>act_retrieve: the retry searches again
-  act_retrieve->>Retrieve: second policy query
-  Retrieve-->>act_retrieve: still an empty list of chunks
-  act_retrieve->>observe: an empty search again
-  observe->>plan: 2 of 2 searches and look-ups used
-  plan->>generate: draft again from what little there is
-  generate->>LLM: prompt with the available chunks
-  LLM-->>generate: another handoff draft with no citations
-  generate->>validate: the draft and the chunks it was given
-  validate->>abstain: still unsupported, record what was missing
+  act_retrieve->>abstain: no chunks, so evidence is missing
   abstain-->>Caller: AnswerRun(abstained) with the missing evidence
   Caller-->>Developer: a decline, and a trace you can read
 ```
 
 - **Question:** “Does DeployDesk sign HIPAA business associate agreements?” No policy document
   covers it.
-- **First attempt:** the search returns no chunks. The stand-in answer model still writes
-  a draft. `validate` records that evidence is missing. One search is left, so `validate` sends
-  the question back to `plan` and drops the draft.
-- **Second attempt:** the search again returns no chunks. DeployDesk has now used both allowed
-  searches, so `validate` sends the question to `abstain`, which declines.
-- **What the caller gets:** a decline that points the question to a billing specialist. It has no
-  citations, and it doesn't mention HIPAA. Its text is
+- **Evidence:** the search returns no chunks. `act_retrieve` records that evidence is missing, and
+  sends the question straight to `abstain`.
+- **Result:** a decline that points the question to a billing specialist. It has no citations,
+  and it doesn't mention HIPAA. Its text is
   `I do not have the retrieved policy evidence required to answer this safely. This needs escalation to a human billing specialist.`
-- **What the trace records:** `final_decision` is `abstained`, the code name for a decline.
-- **Why it declined:** the trace's `deficiency` names the gap as `missing_evidence`.
-- **Work done:** 2 searches and 2 calls to the stand-in answer model.
-- **Why each search ran:** the trace's `iteration_causes` lists `planner_fetch` for the first
-  search. It lists `validator_rejection` for the retry, which `validate` caused.
-- **Why the test matters:** it checks a real failure outcome without paying for a model. It also
-  doesn't depend on how the documents happen to rank.
-- **Graph path:** `gate → plan → act_retrieve → observe → plan → generate → validate → plan → act_retrieve → observe → plan → generate → validate → abstain → END`.
+- **What the trace records:** `final_decision` is `abstained`, the code name for a decline, and
+  `deficiency.kind` is `missing_evidence`. The trace keeps the search, with no chunks.
+- **Work done:** 1 search, and no model call. `act_observe_iterations` stays at 0, because the
+  question ends before `observe`.
+- **Why the test matters:** it checks that an empty search costs no draft. Before ADR-0056, each
+  search with no chunks still cost one, up to 3.
+- **Graph path:** `gate → plan → act_retrieve → abstain → END`.
 
 ### Worked request 4: answer review rejects the draft twice
 
@@ -2106,8 +2076,9 @@ design.
 - **Installs:** [installing from the lock file in CI, the Docker image and `make install`](adr/0054-install-from-the-lock-file.md).
 - **Answering:** [LangGraph](adr/0009-langgraph-orchestrator.md),
   [answer checks](adr/0011-runtime-validator.md),
-  [injection checks](adr/0013-deterministic-injection-escalation.md), and
-  [record dates](adr/0014-stale-account-data.md).
+  [injection checks](adr/0013-deterministic-injection-escalation.md),
+  [record dates](adr/0014-stale-account-data.md), and
+  [declining at once after an empty search](adr/0056-an-empty-search-declines-at-once.md).
 - **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and

@@ -69,7 +69,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `tool`, `tool call`, `tool result`, except in ADR-0040 | An account look-up, or the action that creates a ticket. A tool result is what one returned. | |
 | `tool`, in ADR-0040 | One of the four actions the MCP server offers: policy search, the two account look-ups, and saving a ticket request | |
 | `planner`, in ADRs 0002 to 0011 | The graph step that chooses the next search or look-up | |
-| `validator`, `validate` | The step where code checks a draft's format and citations. It can send a draft back for another search. | |
+| `validator`, `validate`, and `the check` in ADR-0056 | The step where code checks a draft's format and citations. It can send a draft back for another search. | |
 | `repair` | One more model call, asking for a reply that code can read | |
 | `adapter`, in ADRs 0022, 0031, 0032 and 0035 | The class that sends one request to a model provider and returns its reply. For a store adapter, see Search, and running the service. | |
 | `recorder`, in ADRs 0031 to 0034 | The object that counts every model call one request makes. It also refuses a model call that couldn't finish in the time the request has left. | |
@@ -86,6 +86,7 @@ planned to take one real failure through the self-improvement loop, and the pers
 | `corpus` | The made-up policy documents in [data/corpus/](../../data/corpus/) | |
 | `fixture`, `fixture record` | A made-up account record in [data/fixtures/](../../data/fixtures/) | |
 | `trace` | The record of what DeployDesk did for one question | |
+| `step event`, in ADR-0056 | A message saying that a step of the answer started or finished, or that the loop took an arrow. The demo site's player reads them. | |
 
 ### Search, and running the service
 
@@ -233,7 +234,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0008](0008-local-embedding-model.md) | `Local ONNX embedding model behind the embed seam` | Add the bge-small search model, which runs on the machine, beside the hash search model. |  |
 | [ADR-0009](0009-langgraph-orchestrator.md) | `LangGraph orchestrator for Ring 3` | Run the answer steps as a LangGraph workflow, with the same behaviour as before. |  |
 | [ADR-0010](0010-write-path-governance.md) | `Governed write-path approval and execute-once lifecycle` | Save a request for a change as a ticket request. Run it once, only after a person approves, and record each step in the audit log. |  |
-| [ADR-0011](0011-runtime-validator.md) | `Runtime structural validator for bounded retries` | Let code send a draft back for another search when evidence is missing, within the same limits. |  |
+| [ADR-0011](0011-runtime-validator.md) | `Runtime structural validator for bounded retries` | Let code send a draft back for another search when evidence is missing, within the same limits. | ADR-0056, for a search with no chunks: it declines at once, so the check never sees it. |
 | [ADR-0012](0012-governance-schema-migration.md) | `Run governance schema migration outside request handling` | Create the ticket-request tables with a separate setup command, not while answering requests. |  |
 | [ADR-0013](0013-deterministic-injection-escalation.md) | `Stop two injection request shapes before model generation` | Hand off two kinds of hostile request before any search, look-up or model call. |  |
 | [ADR-0014](0014-stale-account-data.md) | `Compare account records with their fixture snapshot` | Judge an account record's age against the newest date in its file, not against today. |  |
@@ -254,7 +255,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0029](0029-optional-request-text-logging.md) | `Optional question and answer text in request logs` | Let a setting add the question and answer text to request logs; it is off by default. | ADR-0046, what the log line holds with the setting on. ADR-0029 has no Status or Date line; see the note below the table. |
 | [ADR-0030](0030-fixed-comparison-dataset.md) | `Give before-and-after runs a fixed dataset file` | Use a fixed copy of the question set for before-and-after comparisons. | ADR-0049, the file that before-and-after numbers come from, and the eval command's default question set. |
 | [ADR-0031](0031-request-time-limits-and-model-call-counts.md) | `Request time checks and model-call accounting` | Check the time left before each model call, and count the model calls and their tokens. | ADR-0032, how many counts each kind of model call keeps. |
-| [ADR-0032](0032-cut-off-replies-and-repair-allowances.md) | `Give cut-off replies one existing repair call` | Give a cut-off answer one retry with a larger output limit, inside its existing repair. The summary writer retries the same way; the judge model keeps its ordinary limit. |  |
+| [ADR-0032](0032-cut-off-replies-and-repair-allowances.md) | `Give cut-off replies one existing repair call` | Give a cut-off answer one retry with a larger output limit, inside its existing repair. The summary writer retries the same way; the judge model keeps its ordinary limit. | ADR-0056, for the case after a search with no chunks: no reply is asked for, so none can be cut off. |
 | [ADR-0033](0033-standalone-reviewer-and-critique-cap.md) | `Build the answer reviewer before connecting it to requests` | Build answer review as its own module first, with a limit on the critique's length. | ADR-0034, its statement that no request calls answer review yet. |
 | [ADR-0034](0034-review-after-code-checks.md) | `Review checked answers within the existing request limits` | Review only checked drafts, within the existing request limits. |  |
 | [ADR-0035](0035-deliver-checked-drafts-when-review-fails.md) | `Deliver a checked draft when its model review fails` | Send the checked draft when answer review fails, marked as not reviewed. |  |
@@ -277,6 +278,7 @@ The lines at the top of some records use words of their own:
 | [ADR-0052](0052-demo-site-static-pages-on-cloudflare-workers.md) | `The demo site is plain static files on a Cloudflare Worker, and live mode calls Cloud Run` | Serve the demo site as plain HTML, CSS and JavaScript from a Cloudflare Worker, behind Cloudflare Access until it goes public. Live mode's page calls Cloud Run directly. |  |
 | [ADR-0053](0053-grow-the-corpus-without-a-new-reference-run.md) | `Grow the corpus without a new reference run, and compare only runs on the same data` | Add 18 policy documents and new account records without paying for a new reference run. The retest, the prompt loop's grouping and the eval report use a saved answer only when it names the same data version. |  |
 | [ADR-0054](0054-install-from-the-lock-file.md) | `Install from the lock file in CI, the Docker image and make install` | Install the versions that `uv.lock` names in CI, the Docker image and a new `make install`, and stop when the lock doesn't match `pyproject.toml`. |  |
+| [ADR-0056](0056-an-empty-search-declines-at-once.md) | `A search that finds no chunks declines at once` | When a search returns no chunks, decline straight away, with missing evidence, and make no model call. |  |
 
 ADR-0029 has no Status or Date line. A `LEARNINGS.md` entry dated 2026-09-06 records the same
 decision and links to it.

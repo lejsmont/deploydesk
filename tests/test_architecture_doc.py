@@ -393,7 +393,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
     assert [section.splitlines()[0] for section in sections] == [
         "### Worked request 1: a policy answer over HTTP",
         "### Worked request 2: account facts followed by policy search",
-        "### Worked request 3: a retry still finds no evidence",
+        "### Worked request 3: a search finds no evidence",
         "### Worked request 4: answer review rejects the draft twice",
         "### Worked request 5: a ticket request and its approval",
         "### Worked evaluation: score the already loaded index",
@@ -405,7 +405,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
     details = [
         ("Question", "Evidence", "Result"),
         ("Question", "First look-up", "Second look-up", "Result"),
-        ("Question", "First attempt", "Second attempt", "Why the test matters"),
+        ("Question", "Evidence", "Result", "Why the test matters"),
         ("Question", "Evidence", "Result"),
         ("Question", "First response", "Later request", "What actually changes"),
         ("Starting point", "Chosen path", "One case shown", "What it saves"),
@@ -423,7 +423,7 @@ def test_architecture_doc_scenarios_have_aligned_examples() -> None:
 
 
 def test_architecture_doc_worked_requests_pin_five_distinct_paths() -> None:
-    """Keep policy, approval, account, retry, and rejected-review examples."""
+    """Keep the policy, account, empty-search decline, rejected-review, and approval examples."""
 
     text = _doc_text()
     assert re.findall(r"Its path is `([^`]+)`", text) == [
@@ -434,8 +434,7 @@ def test_architecture_doc_worked_requests_pin_five_distinct_paths() -> None:
         "gate → plan → act_retrieve → observe → plan → generate → validate → review → END",
         "gate → plan → act_tool → observe → plan → act_retrieve → observe → plan → "
         "generate → validate → review → END",
-        "gate → plan → act_retrieve → observe → plan → generate → validate → plan → "
-        "act_retrieve → observe → plan → generate → validate → abstain → END",
+        "gate → plan → act_retrieve → abstain → END",
         "gate → plan → act_retrieve → observe → plan → generate → validate → review → "
         "generate → validate → review → abstain → END",
         "gate → validate → END",
