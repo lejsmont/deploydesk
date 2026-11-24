@@ -1112,6 +1112,7 @@ question set, and new questions that have no answer key.
 | [14. Put the check folder on the demo site, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-site-and-check-its-hosting) | That plain HTTP and `www.` both redirect to `https://deploydesk.dev`, that the login holds, and that files get the agreed caching, type and "don't index" headers | The domain's yearly fee; the rest is on Cloudflare's free plans |
 | [15. Check search ranks after adding policies](#test-option-15--check-search-ranks-after-adding-policies) | Whether a wanted chunk moved out of the answer window, and which new chunks need a person's reading | No |
 | [16. Compare search in Docker and PostgreSQL](#test-option-16--compare-search-in-docker-and-postgresql) | Whether the image and PostgreSQL return the same chunks in the same order | No |
+| [17. Record a question for the demo site](#test-option-17--record-a-question-for-the-demo-site) | One question's steps, arrows and answer, saved for replay | Only the model calls |
 
 ---
 
@@ -3195,6 +3196,109 @@ access. You need no API key.
    `PGVECTOR_COMPOSE_PROJECT`, use the same value here.
 
    ```bash
+   # Stop and remove the test database container
+   make stop-pgvector
+   ```
+
+---
+
+## Test option 17 — Record a question for the demo site
+
+The demo site replays real runs. This command answers one question inside the Docker image, and
+saves what the site replays: every step event, and the answer.
+
+**You need** a clean, committed Git checkout, Python 3.12 or newer, `pip`, Make, Docker with
+Compose, and a free local port 5432. The image build and the first pull of the test database
+image need internet access. A real recording also needs the answer model's settings in `.env`.
+
+1. Install DeployDesk from the checkout, and check that Docker's server responds.
+
+   ```bash
+   # Make a Python environment for this project only, and switch to it
+   python3 -m venv .venv && source .venv/bin/activate
+   # Install DeployDesk and the libraries it uses
+   make install
+   # Check Docker; expect a Server section with no connection error
+   docker info
+   ```
+
+   If the local database from option 2b is using port 5432, stop it first with
+   `docker compose stop db`.
+
+2. Choose a question. Its id is in `evals/datasets/golden_53.jsonl`, or in
+   `dev/demo-site/page-only-questions.jsonl` for a question that only a deep dive uses. Replace
+   `<id>` below with it.
+
+3. Try the question with the stand-in answer model first. It calls no model and costs nothing.
+
+   ```bash
+   # Print what the command will do, and stop
+   make demo-record QUESTION='<id>' STAND_IN=1
+   # Build the image, start the test database, and answer with the stand-in answer model
+   make demo-record QUESTION='<id>' STAND_IN=1 CONFIRM=1
+   ```
+
+   - The command stops unless the checkout is clean and committed. The recordings and the run log
+     that it writes itself don't count as changes.
+   - It builds the `deploydesk` image from the checkout, and starts the same test database as
+     option 16. In the image, it stops unless the search index was loaded from the image's own
+     files, with the checkout's data version.
+   - A question that asks for a change saves a real ticket request in the test database.
+   - A stand-in run writes `build/demo-recordings/<id>.json`, which Git ignores, and replaces an
+     earlier one there. A page-only question has no answer key, so its stand-in run fails if the
+     question reaches the answer model.
+
+4. For a real recording, add today's prices to `.env`, in USD per million tokens:
+   `LIVE_EVAL_INPUT_USD_PER_MTOK` and `LIVE_EVAL_OUTPUT_USD_PER_MTOK` for the answer model. With
+   answer review on, also `REVIEWER_INPUT_USD_PER_MTOK` and `REVIEWER_OUTPUT_USD_PER_MTOK`. The
+   recording keeps these prices, and the site multiplies them by each call's tokens.
+
+   ```bash
+   # Print the models, the prices and the cost estimate, and stop
+   make demo-record QUESTION='<id>'
+   ```
+
+   The estimate is an average: one answer's tokens, plus one answer-review call when answer review
+   is on. A question that makes more calls costs more.
+
+   **The next command bills you for model calls.**
+
+   ```bash
+   # Answer the question inside the image, and save the recording
+   make demo-record QUESTION='<id>' CONFIRM=1
+   ```
+
+5. Read the last three lines: `Recording saved`, `Cost (USD)` and `Arrows taken`.
+   - The recording is `site/data/recordings/<id>.json`. Its header names the commit, the prompt
+     version, the data version, the models, whether answer review was on, the prices and the image.
+   - Every real run adds a row to `dev/demo-site/recording-runs.jsonl`, saved or not. Its cost is
+     unknown when a model call reported no token counts.
+   - **Exit `0`.** The command printed its plan, or saved the recording and its row.
+   - **Exit `1`, which Make shows as `Error 1`.** The run started, but saved no recording, or no
+     row. It didn't finish, or the recording held an API key, a path from a machine or a line
+     of DeployDesk's prompt files. Read the printed reason.
+   - **Exit `2`, which Make shows as `Error 2`.** The command stopped before answering. Read the
+     printed reason.
+
+   Make itself exits with `2` on either failure. Use its `Error 1` or `Error 2` message to tell
+   the two outcomes apart.
+
+6. The first finished run of a question is its recording. Run a question again only when its first
+   run didn't finish, or when a page-only recording missed the path it exists to show. Give the
+   reason, which goes in the run log:
+
+   ```bash
+   # Run the question again, and say why in the run log
+   make demo-record QUESTION='<id>' CONFIRM=1 AGAIN='The first run did not finish'
+   ```
+
+   The new recording replaces the old one, and the run log keeps both rows.
+
+7. Commit the recordings and the run log together, and stop the test database when you finish.
+
+   ```bash
+   # Show the new recordings and the run log
+   git status --short --untracked-files=all site/data/recordings dev/demo-site/recording-runs.jsonl
    # Stop and remove the test database container
    make stop-pgvector
    ```

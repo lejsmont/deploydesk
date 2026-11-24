@@ -864,8 +864,8 @@ The demo site animates each step of an answer, so it needs to know each step as 
 caller can pass `answer_with_trace` a **listener**: the question's id, and a function that
 receives each event.
 
-- **Without a listener,** DeployDesk builds no event and runs as before. No caller in `src/`
-  passes one yet.
+- **Without a listener,** DeployDesk builds no event and runs as before. Only the recording
+  command, below, passes one.
 - **Three events:** a step started, a step finished, and an arrow taken. Each one carries the
   question's id, its place in the run, and its time in whole milliseconds since
   `answer_with_trace` started.
@@ -906,6 +906,49 @@ sequenceDiagram
   end
   Graph-->>Caller: AnswerRun, the same as without a listener
 ```
+
+### Recording a question for the demo site
+
+`make demo-record QUESTION=<id>` saves one real run of one question, for the demo site to replay.
+Like the parity check, it runs in two places:
+
+- **On the host,** `offline/demo_record.py` stops unless the checkout is clean and committed,
+  apart from the files the command writes itself. It also stops when the question already has a
+  recording or a run-log row, unless `AGAIN` gives a reason. It prints its plan and its cost
+  estimate, and answers only with `CONFIRM=1`.
+- **In the image,** the same module stops unless the search index was loaded from the image's own
+  files, with the checkout's data version. It then answers with a listener that keeps every
+  event. A ticket request goes into the local PostgreSQL database.
+- **Back on the host,** `offline/demo_recording.py` checks that the recording holds no API key, no
+  path from a machine and no line of DeployDesk's prompt files. A recording that passes goes to
+  `site/data/recordings/<id>.json`. Every paid run adds a row to
+  `dev/demo-site/recording-runs.jsonl`, saved or not.
+
+```mermaid
+---
+title: Record one question for the demo site
+---
+%%{init: {"sequence": {"width": 225, "noteMargin": 20}}}%%
+sequenceDiagram
+  accDescr: The host refuses a modified checkout or a question already recorded. It sends the question and the checkout's data version to the image. The image refuses an index from other files, answers with a listener, and saves any ticket request in PostgreSQL. The host checks the recording for keys, machine paths and prompt lines, writes it, and adds a row to the run log.
+  actor Person
+  participant Host as offline/demo_record.py on the host
+  participant Image as the same module in the image
+  participant DB as Local PostgreSQL
+  participant Check as offline/demo_recording.py
+  Person->>Host: make demo-record QUESTION=id CONFIRM=1
+  Note over Host: Stop on a modified checkout,<br/>or a question already recorded
+  Host->>Image: The question and the checkout's data version
+  Note over Image: Stop on an index<br/>loaded from other files
+  Image->>DB: Save a ticket request, if the question asks for one
+  Image-->>Host: Every event, the answer, the versions and the models
+  Host->>Check: The recording
+  Check-->>Host: No key, no machine path, no prompt line
+  Note over Host: Write the recording,<br/>and add a row to the run log
+```
+
+[The recording steps](running.md#test-option-17--record-a-question-for-the-demo-site) show how to
+run it and read the exit code.
 
 ### Worked request 1: a policy answer over HTTP
 
@@ -2007,11 +2050,13 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 
 | File | What it does |
 | --- | --- |
-| [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. |
+| [`__init__.py`](../src/deploydesk/offline/__init__.py) | Marks the package of offline commands. It also holds one answer's average tokens, which the prompt loop's `answer.py` and `demo_record.py` use for their cost estimates. |
 | [`eval.py`](../src/deploydesk/offline/eval.py) | Scores questions that have an answer key. Its report flags a runner whose pass rate fell since the latest earlier report of the same kind and question set file. |
 | [`eval_rank_report.py`](../src/deploydesk/offline/eval_rank_report.py) | Computes wanted chunk rank movement for the eval report and the rank check. |
 | [`corpus_rank_check.py`](../src/deploydesk/offline/corpus_rank_check.py) | Compares ranks from two saved runs. Its reports record each input by its path within the checkout or by its file name. |
 | [`index_parity.py`](../src/deploydesk/offline/index_parity.py) | Loads PostgreSQL and searches both indexes in containers from one image. Reports where their ranked candidate lists differ. |
+| [`demo_record.py`](../src/deploydesk/offline/demo_record.py) | Records one question for the demo site. On the host it checks the checkout and prints the plan. In the image it answers with a listener. It writes the recording and a run-log row. |
+| [`demo_recording.py`](../src/deploydesk/offline/demo_recording.py) | The shape of a recording, and the check that it holds no API key, no path from a machine and no line of DeployDesk's prompt files. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
 | [`judge.py`](../src/deploydesk/offline/judge.py) | Grades saved answers with the judge model, from the saved chunks and look-up records. It never runs DeployDesk again, and never runs a look-up. The prompt loop's `judge.py` calls it. |
@@ -2026,6 +2071,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`eval.py`](../src/eval.py) | `python3 -m src.eval`, also through `make eval-live` |
 | [`corpus_rank_check.py`](../src/corpus_rank_check.py) | `make corpus-rank-check` |
 | [`index_parity.py`](../src/index_parity.py) | `make index-parity` |
+| [`demo_record.py`](../src/demo_record.py) | `make demo-record` |
 | [`ingest.py`](../src/ingest.py) | `python3 -m src.ingest` |
 | [`summarize_chunks.py`](../src/summarize_chunks.py) | `python3 -m src.summarize_chunks`, run by a person |
 | [`governance.py`](../src/governance.py) | `python3 -m src.governance`, also through `make migrate-governance` |

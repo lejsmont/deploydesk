@@ -565,10 +565,15 @@ suggested value below, with these values and changes:
       and whether the path matches the shortlist. `dev/demo-design/questions.md` changes where a
       question or a path changed.
   - Done when (each asserted):
-    - [ ] a test sees the command refuse a modified tree, an index loaded from other files, and
-      a recording that already exists
-    - [ ] a test plants an API key, a home folder's path and a prompt's text in a recording, and
-      the check fails on each
+    - [x] a test sees the command refuse a modified tree, an index loaded from other files, and
+      a recording that already exists — in `tests/offline/test_demo_record.py`:
+      `test_modified_tree_refuses_before_docker`; `test_index_checks_stop_before_answering`, for
+      an index from other files in the image and a data version that differs from the checkout's;
+      `test_second_real_run_requires_reason_and_appends_its_row`, for an existing recording and
+      an existing run-log row. Each stops before any model call
+    - [x] a test plants an API key, a home folder's path and a prompt's text in a recording, and
+      the check fails on each — `test_content_refusal_keeps_the_run_row_only` in
+      `tests/offline/test_demo_record.py`, once for each of the three
     - [ ] the 5 recordings and each page-only recording are committed, each made by you
     - [ ] the coverage rule holds for the 5: each path beside the recording that shows it
     - [ ] the record committed, with each run's cost and any run made again

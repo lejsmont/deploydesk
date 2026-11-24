@@ -3768,3 +3768,12 @@ the decline. The check's rule for an empty search, and the cut-off exception tha
 gone. The stand-in eval can't show the change, because no frozen eval question empties the
 search. A test on an empty Chroma index does. [ADR-0056](docs/adr/0056-an-empty-search-declines-at-once.md)
 records the choice.
+
+## 2026-11-23 — A recording's clean-tree check skips the command's own files
+
+`make demo-record` stops unless the checkout is clean and committed, so each recording names the
+code and data that made it. Its own outputs, the recordings and the run log, don't count. The
+image never reads them, and counting them would mean a commit after every recording. The run log,
+`dev/demo-site/recording-runs.jsonl`, keeps one row for every paid run, saved or not. A second run
+of a question needs a reason, which goes in its row. So the log, not the recordings folder, shows
+how many runs a recording took.

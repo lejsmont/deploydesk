@@ -272,6 +272,20 @@ def test_makefile_exposes_compose_backed_pgvector_tests() -> None:
     ) in makefile
 
 
+def test_makefile_exports_recording_settings_without_shell_expansion() -> None:
+    """Require the Make target to pass the question and retry reason as environment values."""
+
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert ".PHONY: demo-record" in makefile
+    for name in (
+        "QUESTION", "CONFIRM", "AGAIN", "STAND_IN", "PGVECTOR_DATABASE_URL",
+        "PGVECTOR_CONTAINER_DATABASE_URL", "PGVECTOR_COMPOSE_PROJECT",
+    ):
+        assert f"demo-record: export {name} := $({name})" in makefile
+    recipe = makefile.split("\ndemo-record:\n", 1)[1].split("\n\n", 1)[0]
+    assert recipe == "\t@$(PYTHON) -m src.demo_record"
+
+
 def test_running_documents_quality_gate_commands() -> None:
     """Assert test and check commands are no longer tribal knowledge."""
 

@@ -575,6 +575,24 @@ def configured_reviewer_max_critique_chars() -> int:
     )
 
 
+def configured_reviewer_input_cost_per_mtok() -> float:
+    """Return the answer-review model's input price in USD per million tokens.
+
+    Raise ValueError when the price is missing or is not a finite positive number.
+    """
+
+    return _configured_positive_float("REVIEWER_INPUT_USD_PER_MTOK")
+
+
+def configured_reviewer_output_cost_per_mtok() -> float:
+    """Return the answer-review model's output price in USD per million tokens.
+
+    Raise ValueError when the price is missing or is not a finite positive number.
+    """
+
+    return _configured_positive_float("REVIEWER_OUTPUT_USD_PER_MTOK")
+
+
 def configured_judge_input_cost_per_mtok() -> float:
     """Return the current input-token price for an offline judge run.
 

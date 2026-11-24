@@ -91,6 +91,18 @@ loop-send:
 loop-answer:
 	@EMBEDDINGS=local VECTOR_STORE=chroma $(PYTHON) -m prompt_loop.answer --set "$(SET)" --repeat "$(REPEAT)" --confirm "$(CONFIRM)"
 
+.PHONY: demo-record
+# why: A question id or retry reason entered by a person must stay out of the shell recipe.
+demo-record: export QUESTION := $(QUESTION)
+demo-record: export CONFIRM := $(CONFIRM)
+demo-record: export AGAIN := $(AGAIN)
+demo-record: export STAND_IN := $(STAND_IN)
+demo-record: export PGVECTOR_DATABASE_URL := $(PGVECTOR_DATABASE_URL)
+demo-record: export PGVECTOR_CONTAINER_DATABASE_URL := $(PGVECTOR_CONTAINER_DATABASE_URL)
+demo-record: export PGVECTOR_COMPOSE_PROJECT := $(PGVECTOR_COMPOSE_PROJECT)
+demo-record:
+	@$(PYTHON) -m src.demo_record
+
 # why: Only CONFIRM=1 permits this human-run target to call a paid judge.
 loop-judge:
 	@$(PYTHON) -m prompt_loop.judge --confirm "$(CONFIRM)"
