@@ -575,7 +575,8 @@ suggested value below, with these values and changes:
       the check fails on each — `test_content_refusal_keeps_the_run_row_only` in
       `tests/offline/test_demo_record.py`, once for each of the three
     - [ ] the 5 recordings and each page-only recording are committed, each made by you
-    - [ ] the coverage rule holds for the 5: each path beside the recording that shows it
+    - [x] the coverage rule holds for the 5: each path beside the recording that shows it —
+      `dev/reviews/2026-11-24-recordings.md`, "The coverage rule": all five paths hold
     - [ ] the record committed, with each run's cost and any run made again
     - [ ] committed
 

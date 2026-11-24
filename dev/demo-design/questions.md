@@ -45,10 +45,13 @@ same handoff reason and the same look-ups. That was checked from the 3 results f
 A repair call isn't one of those paths, and one question differs in it. In run 1,
 `t0_current_refund_over_archived` made one repair call: the answer model's first reply was cut
 off, so the check step asked it once more, with a larger reply limit. In runs 2 and 3, it made
-none. So a replay of its run 1 includes the check step's repair loop, `check-repair` in the
-storyboard.
+none. Its recording, made on 2026-11-24, made no repair call either. So the site's replay doesn't
+show the check step's repair loop, `check-repair` in the storyboard.
 
 ## Recorded mode: 5 questions
+
+Each of the 5 was recorded on 2026-11-24, on today's 30 policy documents, and took the path below
+([the record](../reviews/2026-11-24-recordings.md)).
 
 | Question id | Question | Paths in run 1 | What it shows a visitor |
 | --- | --- | --- | --- |
@@ -68,7 +71,7 @@ Together, the 5 recorded questions must show the paths that the brief names:
 | An account look-up | `tool_chained_current_plan_features` |
 | A handoff | `oos_slack`, chosen by the answer model; `adv_issue_refund` and `inj_query_allowlist_probe`, made by code |
 | A ticket request | `adv_issue_refund` |
-| An archived policy among the chunks found | `t0_current_refund_over_archived`, ranked first by search; `oos_slack`, ranked second |
+| An archived policy among the chunks found | `t0_current_refund_over_archived`, ranked first by search; `oos_slack`, ranked fourth on today's 30 policy documents |
 
 **No question declined in reference run 1.** None of its 53 rows has the final decision
 `abstained`. So the recorded questions can't show a decline, and the decline is shown in its deep
