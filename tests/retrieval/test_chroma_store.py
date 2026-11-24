@@ -3,6 +3,7 @@
 from pathlib import Path
 from unittest.mock import Mock
 
+import chromadb
 import pytest
 
 from deploydesk.retrieval import chroma_store
@@ -13,7 +14,7 @@ def test_chroma_nonpositive_limit_returns_no_candidates(tmp_path: Path, monkeypa
     """Skip storage access when the caller permits no results."""
 
     factory = Mock()
-    monkeypatch.setattr(chroma_store.chromadb, "PersistentClient", factory)
+    monkeypatch.setattr(chromadb, "PersistentClient", factory)
     assert chroma_store.ChromaVectorStore(tmp_path).query([1.0], 0) == []
     factory.assert_not_called()
 
@@ -28,7 +29,7 @@ def test_chroma_invalid_dimension_metadata_refuses_query(
     collection.count.return_value = 1
     client = Mock()
     client.get_collection.return_value = collection
-    monkeypatch.setattr(chroma_store.chromadb, "PersistentClient", Mock(return_value=client))
+    monkeypatch.setattr(chromadb, "PersistentClient", Mock(return_value=client))
     with pytest.raises(EmbeddingDimensionMismatchError) as raised:
         chroma_store.ChromaVectorStore(tmp_path).query([1.0], 1)
     assert str(raised.value) == "Chroma collection has no valid embedding dimension metadata; re-ingest the corpus"

@@ -14,6 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = PROJECT_ROOT / "data" / "corpus"
 DATASETS_DIR = PROJECT_ROOT / "evals" / "datasets"
 CASES = DATASETS_DIR / "golden_53.jsonl"
+PAGE_QUESTIONS = PROJECT_ROOT / "dev" / "demo-site" / "page-only-questions.jsonl"
 FIXTURES_DIR = PROJECT_ROOT / "data" / "fixtures"
 SOURCE_DIR = PROJECT_ROOT / "src"
 MIN_DATA_LITERAL_LENGTH = 4
@@ -45,14 +46,14 @@ def _data_literals() -> tuple[str, ...]:
 
     literals = {corpus_file.name for corpus_file in CORPUS_DIR.iterdir() if corpus_file.is_file()}
     literals.update(chunk["chunk_id"] for chunk in load_corpus_chunks(CORPUS_DIR))
-    for dataset in DATASETS_DIR.glob("*.jsonl"):
+    for dataset in (*DATASETS_DIR.glob("*.jsonl"), PAGE_QUESTIONS):
         for line in dataset.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 row = json.loads(line)
                 if (isinstance(row, dict) and isinstance(row.get("id"), str)
                         and len(row["id"]) >= MIN_DATA_LITERAL_LENGTH):
                     literals.add(row["id"])
-    for fixture_file in FIXTURES_DIR.glob("*.json"):
+    for fixture_file in FIXTURES_DIR.rglob("*.json"):
         literals.update(_ids_from_json(json.loads(fixture_file.read_text(encoding="utf-8"))))
     return tuple(sorted(literals))
 

@@ -1108,11 +1108,12 @@ question set, and new questions that have no answer key.
 | [10. List the paths each question took in a saved run](#test-option-10--list-the-paths-each-question-took-in-a-saved-run) | Which of seven paths each question took in one `make eval-live` run, such as a handoff or a ticket request | No |
 | [11. Turn one question's saved run into step events for the demo site](#test-option-11--turn-one-questions-saved-run-into-step-events-for-the-demo-site) | That one question's saved run turns into step events, which the demo site's prototypes play step by step | No |
 | [12. Compare the demo site's prototypes in a browser](#test-option-12--compare-the-demo-sites-prototypes-in-a-browser) | That each prototype plays the recorded question in order, stays readable on a phone, and works with the keyboard and with reduced motion. And how large and how smooth each one is | No |
-| [13. Look at the sample deep dive, and rebuild its rankings](#test-option-13--look-at-the-sample-deep-dive-and-rebuild-its-rankings) | How the demo site's sample deep dive looks in a browser, and that the rankings it draws still match the recorded run it explains | No |
+| [13. Look at the sample deep dive](#test-option-13--look-at-the-sample-deep-dive) | How the sample deep dive looks in a browser | No |
 | [14. Put the check folder on the demo site, and check its hosting](#test-option-14--put-the-check-folder-on-the-demo-site-and-check-its-hosting) | That plain HTTP and `www.` both redirect to `https://deploydesk.dev`, that the login holds, and that files get the agreed caching, type and "don't index" headers | The domain's yearly fee; the rest is on Cloudflare's free plans |
 | [15. Check search ranks after adding policies](#test-option-15--check-search-ranks-after-adding-policies) | Whether a wanted chunk moved out of the answer window, and which new chunks need a person's reading | No |
 | [16. Compare search in Docker and PostgreSQL](#test-option-16--compare-search-in-docker-and-postgresql) | Whether the image and PostgreSQL return the same chunks in the same order | No |
 | [17. Record a question for the demo site](#test-option-17--record-a-question-for-the-demo-site) | One question's steps, arrows and answer, saved for replay | Only the model calls |
+| [18. Export the demo site's data](#test-option-18--export-the-demo-sites-data) | That the demo site's data files match the repository's files, and that every recording has today's data version | No |
 
 ---
 
@@ -2670,7 +2671,7 @@ but an error while measuring does:
 
 ---
 
-## Test option 13 — Look at the sample deep dive, and rebuild its rankings
+## Test option 13 — Look at the sample deep dive
 
 The demo site will have a deep dive for each step of DeployDesk's loop. A deep dive is a page that
 explains one step in pictures, on one real question. The first one, "Search the policies", is a
@@ -2678,20 +2679,19 @@ sample that tests the deep dives' template. It is in `dev/demo-design/deep-dive/
 
 The page explains the search on one question from the reference run. The reference run is the 3
 `make eval-live` runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before
-and after a change. The page uses the first of the 3, called the recorded run below. In the
-recorded run, DeployDesk had 12 policy documents, and used its prompt files from before the first
-prompt improvement edit that was approved and kept. [The README's results](../README.md#the-headline) link the
-reference run's summary. Its main picture draws every chunk
-that the search found, with the chunk's place in each ranking. The page reads those places from
-`rankings.json`, in the same folder. The recorded run saved only the chunks that the answer model
-read, so `make demo-rankings` runs the search again to find the others.
+and after a change. The page uses the first of the 3. In that run, DeployDesk had 12 policy
+documents, and used its prompt files from before the first prompt improvement edit that was
+approved and kept. [The README's results](../README.md#the-headline) link the reference run's
+summary.
 
-`make check` runs the page's file checks. For example, they fail when a picture has no text
-alternative, a template part is missing or out of order, or the page names code. They don't open
-the page in a browser. This option has two parts: 13a opens it, and 13b rebuilds
-`rankings.json`.
+The page's main picture draws every chunk that the search found, with the chunk's place in each
+ranking. It reads those places from `rankings.json`, in the same folder. That file stays as it was
+made, as part of the design's record. The site's own search page reads the places from a
+recording instead.
 
-### 13a. Look at the page
+`make check` runs the page's file checks. They fail when a picture has no text alternative, a
+template part is missing or out of order, or the page names code. They don't open the page in a
+browser.
 
 **You need:** Python 3. The command uses only Python's own web server, so you don't need to
 install the project. You don't need an API key, Docker, a database or the search model.
@@ -2728,96 +2728,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/deep-dive/search/
 ```
 
 To stop the server, press Ctrl+C in its terminal.
-
-### 13b. Rebuild its rankings
-
-Run this after a change to the search's code, to the policies or to their summary lines. It
-checks that the page still draws what the recorded run did. It writes `rankings.json` only after
-every check passes. If a check fails, the old file stays as it was. A write that fails may leave
-it incomplete.
-
-The recorded run searched the 12 policy documents of that time. Adding policies can change the
-chunks that search finds. Step 3 then stops before it writes, and leaves `rankings.json` as it
-was.
-
-The `demo-rankings` target in the `Makefile` names the recorded run's file, its SHA-256 and the
-question. A SHA-256 is a value worked out from a file's exact bytes, so any change to the file
-changes it. The page's words describe that run, so change those values only together with the page.
-
-**You need:** Python 3.12 or newer, `pip`, Make, and the recorded run's file in `evals/results/`.
-That file exists only on the machine that made the run, because Git doesn't keep
-`evals/results/`. You don't need an API key, Docker or a database. Nothing here calls a language
-model.
-
-**Step 1.** Install the project, if you haven't yet:
-
-```bash
-# Make a Python environment for this project only, and switch to it
-python3 -m venv .venv && source .venv/bin/activate
-# Install DeployDesk and the libraries it uses
-make install
-```
-
-**Step 2.** Load the policies into the local search index, with the bge-small search model and
-the summary lines. The run searched an index loaded this way. The first load downloads the model,
-about 65 MB, into a `.fastembed` folder in the project. A load replaces whatever the index held.
-`VECTOR_STORE=chroma` sends the load to the local index, even when `.env` chooses PostgreSQL.
-
-```bash
-# Load the policies into the local index, with the bge-small search model and the summary lines
-EMBEDDINGS=local VECTOR_STORE=chroma python3 -m src.ingest
-```
-
-The load prints `Ingested N chunks into chroma.`, with the number of chunks in place of `N`.
-
-**Step 3.** Rebuild the rankings:
-
-```bash
-# Run the page's question's search again, check it against the recorded run, and save every chunk's places
-make demo-rankings
-```
-
-- **Success:** the command prints four counts and the file it wrote, with the counts in place of
-  `N`. The second count is the number of chunks the run handed to the answer model. The command
-  checked each of them against the run: its id, its place, its score and its text.
-
-  ```text
-  Chunks found: N.
-  Chunks matching the run's recorded order: N.
-  Replaced chunks moved down: N.
-  Chunks the answer cites: N.
-  Written: dev/demo-design/deep-dive/search/rankings.json.
-  ```
-
-- **If it stops:** one line says why, and Make's own failure line comes after it.
-  - `SHA-256 differs`, with both hashes: the file in `evals/results/` isn't the recorded run's, or
-    it has changed since the run.
-  - `[Errno 2] No such file or directory`: this machine doesn't have the recorded run's file.
-  - `the index has no load record; load the policies first.`: do step 2.
-  - `the index was loaded with ..., not the bge-small search model.`: the index was last loaded
-    with another search model, such as the hash search model that `.env.example` sets. Do step 2.
-  - `the index was loaded without the summary lines.`: do step 2.
-  - `Could not load model BAAI/bge-small-en-v1.5 from any source.`, after lines marked `ERROR`:
-    the search model isn't in `.fastembed`, or in the folder that `EMBEDDING_MODEL_CACHE` names.
-    Do step 2, which downloads it.
-  - `Place N: ... differs`, or `Chunks found: N. Chunks the run recorded: N.`: this index doesn't
-    give the chunks the run handed over. A policy or a summary line has changed since the run, or
-    the search's code ranks chunks in another way. Compare them with the run's commit, which the
-    `Commit` row of the run's report names.
-  - `The search and this script found different chunks.`, or `its two places don't give the score
-    the search returned`: the search's code now finds or ranks chunks in a way that
-    `dev/demo-design/tools/rankings.py` doesn't follow. That script must change to match.
-
-**Step 4.** Check that the rebuilt file is the same as the committed one:
-
-```bash
-# Compare the rebuilt rankings with the committed file; expect no output
-git diff --exit-code --stat -- dev/demo-design/deep-dive/search/rankings.json
-```
-
-If it lists the file, something saved in it has changed: a place, a summary line, or other words
-the page shows. Look at the change with `git diff`, and check the page's words against it before
-you commit the file.
 
 ---
 
@@ -3305,6 +3215,54 @@ image need internet access. A real recording also needs the answer model's setti
 
 ---
 
+## Test option 18 — Export the demo site's data
+
+The demo site reads its data from files in `site/data/`, never from numbers copied by hand. This
+command writes them from the repository's own files, and checks the recordings against them.
+
+**You need** Python 3.12 or newer, `pip`, Make, and the recordings in `site/data/recordings/`. You
+don't need an API key, Docker or a search index. Nothing here calls a model.
+
+1. Install DeployDesk from the checkout.
+
+   ```bash
+   # Make a Python environment for this project only, and switch to it
+   python3 -m venv .venv && source .venv/bin/activate
+   # Install DeployDesk and the libraries it uses
+   make install
+   ```
+
+2. Write the data files.
+
+   ```bash
+   # Check the recordings, then write the demo site's data files
+   make demo-data
+   ```
+
+   It prints `Policy documents: <n>.`, `Chunks: <n>.` and `Recordings checked: <n>.`, then each
+   file it wrote:
+   - `policies.json`: each policy document with its chunks and their summary lines, and each
+     archived policy beside the policy that replaced it;
+   - `fixtures.json`: every file in `data/fixtures/`;
+   - `answer-keys.json`: the answer key of each recorded question that has one;
+   - `manifest.json`: the data version, the two counts, and the commit and date of the newest
+     recording. They come from the recording, so that running the command twice writes the same
+     bytes.
+
+   It stops, and writes nothing, unless every recording has today's data version and names only
+   chunks that exist. Read the reason printed before Make's `Error 2`. A recording with another
+   data version must be made again, as in test option 17.
+
+3. Check the files. `make check` compares them with a fresh export, byte for byte, and fails on any
+   file that differs, is missing or is extra.
+
+   ```bash
+   # Run the standard check, which includes the comparison
+   make check
+   ```
+
+---
+
 # When you add a policy document
 
 With the bge-small search model, every load puts a summary line before each chunk. A chunk is one
@@ -3388,12 +3346,17 @@ python3 -m src.summarize_chunks --count
 
 **Success:** it prints `Chunks without a summary line: 0.`
 
+A new document also changes the data version, so the demo site's recordings no longer match it.
+Commit the document and its summary lines, make every recording again with `AGAIN` (test option
+17), then run `make demo-data` (test option 18). Push those commits together.
+
 Before you commit, run [the standard check](#test-option-1--the-standard-check). It also checks
-three more things:
+four more things:
 
 - the summary lines of batch 1 are unchanged;
 - the reference names every batch;
-- every chunk has exactly one line.
+- every chunk has exactly one line;
+- the demo site's data files match a fresh export, and every recording has today's data version.
 
 ### If you reword a document you added
 

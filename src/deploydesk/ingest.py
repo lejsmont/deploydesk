@@ -17,10 +17,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import TYPE_CHECKING, Any, TextIO, cast
 
-import chromadb
-from chromadb.config import Settings
 from pydantic import ValidationError
 
 from deploydesk.chunk_summary_file import (
@@ -43,6 +41,9 @@ from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
 from deploydesk.embeddings import configured_embedder, configured_embedding_model
 from deploydesk.retrieval.pgvector_store import PgvectorVectorStore
 from deploydesk.retrieval.store import ChunkRecord, DocumentStatus, IndexLoadRecord
+
+if TYPE_CHECKING:
+    import chromadb
 
 logger = logging.getLogger(__name__)
 
@@ -583,6 +584,10 @@ def _ingest_chroma(
     chroma_dir: Path,
     embedding_dimension: int,
 ) -> int:
+    # why: The demo export reads the same chunks without starting Chroma's search runtime.
+    import chromadb
+    from chromadb.config import Settings
+
     suppress_chroma_telemetry_logging()
     client = chromadb.PersistentClient(
         path=str(chroma_dir),

@@ -4,11 +4,11 @@ import math
 import os
 from pathlib import Path
 
+import chromadb
 import psycopg
 import pytest
 
 import deploydesk.ingest as ingest_module
-import deploydesk.retrieval.chroma_store as chroma_store_module
 import deploydesk.retrieve as retrieve_module
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH
 from deploydesk.embeddings import embed_text, embed_texts
@@ -437,7 +437,7 @@ def test_chroma_query_rejects_embedding_dimension_mismatch(
 
             return Collection()
 
-    monkeypatch.setattr(chroma_store_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+    monkeypatch.setattr(chromadb, "PersistentClient", lambda **kwargs: FakeClient())
 
     with pytest.raises(EmbeddingDimensionMismatchError, match="expected 96, got 3"):
         ChromaVectorStore(tmp_path / "chroma").query([0.0, 0.5, 1.0], n_results=1)
@@ -623,7 +623,7 @@ def test_retrieve_empty_collection_returns_no_chunks(
 
             return EmptyCollection()
 
-    monkeypatch.setattr(chroma_store_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+    monkeypatch.setattr(chromadb, "PersistentClient", lambda **kwargs: FakeClient())
 
     with caplog.at_level("INFO", logger=retrieve_module.logger.name):
         chunks = retrieve("refund policy", chroma_dir=tmp_path / "chroma")
@@ -684,7 +684,7 @@ def test_retrieve_clamps_chroma_query_to_stored_count(
 
             return SmallCollection()
 
-    monkeypatch.setattr(chroma_store_module.chromadb, "PersistentClient", lambda **kwargs: FakeClient())
+    monkeypatch.setattr(chromadb, "PersistentClient", lambda **kwargs: FakeClient())
 
     chunks = retrieve("refund policy", k=8, chroma_dir=tmp_path / "chroma")
 

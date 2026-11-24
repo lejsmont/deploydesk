@@ -604,11 +604,22 @@ suggested value below, with these values and changes:
       `make demo-rankings` and its link to reference run 1 are retired, with their
       `docs/running.md` entry.
   - Done when (each asserted):
-    - [ ] a test runs the export into a temporary folder and compares it with `site/data/`,
-      byte for byte. It fails on one changed character in a policy document
-    - [ ] a test plants a recording with another data version, and the export stops
-    - [ ] the export counts 30 documents and 79 chunks, the numbers the local index loads
-    - [ ] `make check` green
+    - [x] a test runs the export into a temporary folder and compares it with `site/data/`,
+      byte for byte. It fails on one changed character in a policy document — in
+      `tests/offline/test_demo_data.py`: `test_demo_data_matches_fresh_export` compares the
+      committed files. `test_compare_demo_data_reports_one_changed_byte` names `policies.json`
+      after one changed character, and
+      `test_compare_demo_data_refuses_a_one_character_policy_change` stops on one changed
+      character in a source policy document
+    - [x] a test plants a recording with another data version, and the export stops —
+      `test_export_demo_data_reports_both_data_versions_and_keeps_existing_files`, which also
+      sees that no file is replaced
+    - [x] the export counts 30 documents and 79 chunks, the numbers the local index loads —
+      `make demo-data` printed `Policy documents: 30.` and `Chunks: 79.` on 2026-11-24.
+      `test_demo_data_manifest_uses_loader_counts_and_newest_recording` checks both counts
+      against the loaders that the index load uses
+    - [x] `make check` green — exit 0 on 2026-11-24, on the whole change, before the commit: 99.34%
+      coverage, 51/51 diagrams, with no test left out
     - [ ] committed
 
 ### The site

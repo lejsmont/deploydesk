@@ -286,6 +286,15 @@ def test_makefile_exports_recording_settings_without_shell_expansion() -> None:
     assert recipe == "\t@$(PYTHON) -m src.demo_record"
 
 
+def test_makefile_demo_data_runs_the_offline_command() -> None:
+    """Require make demo-data to call the command shim."""
+
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert any("demo-data" in line.split()[1:] for line in makefile.splitlines() if line.startswith(".PHONY:"))
+    recipe = makefile.split("\ndemo-data:\n", 1)[1].split("\n\n", 1)[0]
+    assert recipe == "\t@$(PYTHON) -m src.demo_data"
+
+
 def test_running_documents_quality_gate_commands() -> None:
     """Assert test and check commands are no longer tribal knowledge."""
 

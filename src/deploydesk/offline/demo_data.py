@@ -1,0 +1,298 @@
+"""Export and check the data files that accompany the demo site's recordings."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import sys
+from collections import defaultdict
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from pydantic import BaseModel, JsonValue, RootModel
+
+from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH, ChunkSummaryFileError
+from deploydesk.config import PROJECT_ROOT
+from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
+from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
+from deploydesk.offline.demo_recording import DemoRecording, RecordingQuestion
+from deploydesk.offline.eval import DEFAULT_DATASET_PATH, load_cases
+from deploydesk.retrieval.store import DocumentStatus
+from deploydesk.schema import ArrowTakenEvent, DraftContent, StepFinishedEvent
+
+logger = logging.getLogger(__name__)
+
+SITE_DATA_DIR = PROJECT_ROOT / "site" / "data"
+_RECORDINGS = "recordings"
+# why: Markdown allows up to three spaces before a heading and one to six opening hashes.
+_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE)
+
+
+class DemoDataError(ValueError):
+    """Explain why the site's data could not be exported without showing a machine path."""
+
+
+class PolicyChunk(BaseModel, extra="forbid"):
+    """Keep a policy's own words apart from the line added for search."""
+
+    id: str
+    text: str
+    summary: str
+
+
+class Policy(BaseModel, extra="forbid"):
+    """Describe one policy, its replacement links and its chunks in document order."""
+
+    id: str
+    title: str
+    status: DocumentStatus
+    replaced_by: str | None
+    replaces: list[str]
+    chunks: list[PolicyChunk]
+
+
+class Policies(RootModel[list[Policy]]):
+    """Read policies.json as a list ordered by policy id."""
+
+
+class Fixtures(RootModel[dict[str, JsonValue]]):
+    """Read fixtures.json as parsed JSON keyed by path inside data/fixtures/."""
+
+
+class AnswerKey(RecordingQuestion):
+    """Keep a recorded question's text and the evidence and look-ups its answer key names."""
+
+    expected_docs: list[str]
+    expected_chunk_ids: list[str]
+    expects_escalation: bool
+    expected_tool_names: list[str]
+
+
+class AnswerKeys(RootModel[list[AnswerKey]]):
+    """Read answer-keys.json as a list ordered by question id."""
+
+
+class DemoManifest(BaseModel, extra="forbid"):
+    """Count the exported policies and chunks and identify the files used in the newest run."""
+
+    data_version: str
+    policy_documents: int
+    chunks: int
+    commit: str
+    date: date
+
+
+def export_demo_data(
+    output_dir: Path, *,
+    recordings_dir: Path = SITE_DATA_DIR / _RECORDINGS,
+    data_dir: Path = DEFAULT_DATA_DIR,
+    questions_path: Path = DEFAULT_DATASET_PATH,
+) -> tuple[DemoManifest, int, tuple[str, ...]]:
+    """Write the four site files to output_dir from the given recordings, data and questions.
+
+    Return the manifest, the number of recordings checked and the file names in write order.
+    Raise DemoDataError for invalid inputs or OSError for a file error. Check every input
+    before writing any output.
+    """
+
+    version = data_version(data_dir)
+    recordings = _load_recordings(recordings_dir, version)
+    policies = _load_policies(data_dir)
+    chunk_ids = {chunk.id for policy in policies.root for chunk in policy.chunks}
+    for name, recording in recordings.items():
+        if any(chunk_id not in chunk_ids for chunk_id in _recorded_chunk_ids(recording)):
+            raise DemoDataError(f"{name} names a chunk id missing from policies.json.")
+
+    # why: The newest run supplies the commit and date so re-exporting writes the same bytes.
+    newest = max((recording.header for recording in recordings.values()), key=lambda header: header.run_at)
+    manifest = DemoManifest(
+        data_version=version,
+        policy_documents=len(policies.root),
+        chunks=len(chunk_ids),
+        commit=newest.commit,
+        date=newest.run_at.date(),
+    )
+    files: dict[str, BaseModel] = {
+        "policies.json": policies,
+        "fixtures.json": _load_fixtures(data_dir / "fixtures"),
+        "answer-keys.json": _load_answer_keys(recordings, questions_path),
+        "manifest.json": manifest,
+    }
+    try:
+        # why: The byte check uses two-space indentation. Rebuild the site files if it changes.
+        payloads = {
+            name: json.dumps(model.model_dump(mode="json"), ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+            for name, model in files.items()
+        }
+    except ValueError as exc:
+        raise DemoDataError("Could not write the site data as JSON.") from exc
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for name in files:
+        if (output_dir / name).is_dir():
+            raise DemoDataError(f"{name} is a folder. Expected a file.")
+    # why: Finish every write before replacing any published file.
+    with TemporaryDirectory(dir=output_dir) as staging:
+        staged = Path(staging)
+        for name, payload in payloads.items():
+            (staged / name).write_bytes(payload.encode("utf-8"))
+        for name in files:
+            (staged / name).replace(output_dir / name)
+    return manifest, len(recordings), tuple(files)
+
+
+def compare_demo_data(
+    site_data_dir: Path, *,
+    data_dir: Path = DEFAULT_DATA_DIR, questions_path: Path = DEFAULT_DATASET_PATH,
+) -> list[str]:
+    """Return sorted relative names of missing, changed or extra files in site_data_dir.
+
+    Use the folder's recordings to build the fresh copy. Compare bytes outside recordings/.
+    Raise DemoDataError or OSError if the export or comparison cannot finish.
+    """
+
+    with TemporaryDirectory() as folder:
+        fresh = Path(folder)
+        _, _, names = export_demo_data(
+            fresh, recordings_dir=site_data_dir / _RECORDINGS,
+            data_dir=data_dir, questions_path=questions_path,
+        )
+        present = {
+            relative.as_posix()
+            for path in site_data_dir.rglob("*")
+            if (relative := path.relative_to(site_data_dir)).parts[0] != _RECORDINGS and path.is_file()
+        }
+        return sorted(
+            (present ^ set(names)) | {
+                name for name in present.intersection(names)
+                if (fresh / name).read_bytes() != (site_data_dir / name).read_bytes()
+            }
+        )
+
+
+def main() -> int:
+    """Write site/data, print the counts and file names, and return 0 or 2 on refusal."""
+
+    try:
+        manifest, recordings, names = export_demo_data(SITE_DATA_DIR, recordings_dir=SITE_DATA_DIR / _RECORDINGS)
+    except (DemoDataError, OSError) as exc:
+        reason = str(exc) if isinstance(exc, DemoDataError) else "Could not read or write the site data files."
+        logger.info("demo_data_refused", extra={"reason": reason})
+        print(f"Demo data export stopped. {reason}", file=sys.stderr)
+        return 2  # why: The command reserves exit 2 for refusal. Check callers before changing it.
+
+    logger.info("demo_data_written", extra={
+        "policy_documents": manifest.policy_documents, "chunks": manifest.chunks, "recordings": recordings,
+    })
+    print(f"Policy documents: {manifest.policy_documents}.")
+    print(f"Chunks: {manifest.chunks}.")
+    print(f"Recordings checked: {recordings}.")
+    for name in names:
+        print(f"Written: site/data/{name}.")
+    return 0  # why: Make treats exit 0 as success. Check callers before changing it.
+
+
+def _load_recordings(folder: Path, version: str) -> dict[str, DemoRecording]:
+    paths = sorted(folder.glob("*.json"))
+    if not paths:
+        raise DemoDataError("No recordings found in site/data/recordings/.")
+    recordings: dict[str, DemoRecording] = {}
+    for path in paths:
+        try:
+            recording = DemoRecording.model_validate_json(path.read_bytes())
+        except (OSError, ValueError) as exc:
+            raise DemoDataError(f"Could not read {path.name} as a recording.") from exc
+        recorded_version = recording.header.data_version
+        if recorded_version != version:
+            # why: A damaged header could contain a machine path in place of a version.
+            shown_version = recorded_version if re.fullmatch(r"[A-Za-z0-9_-]+", recorded_version) else "(invalid)"
+            raise DemoDataError(
+                f"{path.name} used data version {shown_version}. Today's data version is {version or '(missing)'}."
+            )
+        recordings[path.name] = recording
+    return recordings
+
+
+def _recorded_chunk_ids(recording: DemoRecording) -> Iterator[str]:
+    for citation in recording.answer.citations:
+        yield citation.chunk_id
+    for event in recording.events:
+        if isinstance(event, ArrowTakenEvent):
+            drafts = [event.draft]
+        elif isinstance(event, StepFinishedEvent):
+            for candidate in event.result.search_rankings or ():
+                yield candidate.chunk_id
+            drafts = [event.result.draft, *(checked.reply for checked in event.result.checked_replies or ())]
+        else:
+            continue
+        for draft in drafts:
+            if isinstance(draft, DraftContent):
+                for citation in draft.citations:
+                    yield citation.chunk_id
+
+
+def _load_policies(data_dir: Path) -> Policies:
+    corpus = data_dir / "corpus"
+    try:
+        documents = load_corpus_docs(corpus)
+        plain = load_corpus_chunks(corpus)
+    except (OSError, ValueError) as exc:
+        raise DemoDataError("Could not load the policy documents or their replacement links.") from exc
+    summary_path = data_dir / DEFAULT_CHUNK_SUMMARIES_PATH.name
+    try:
+        indexed = add_chunk_summaries(plain, summary_path)
+    except ChunkSummaryFileError as exc:
+        raise DemoDataError(f"Could not match the summary lines in {summary_path.name} to the policy chunks.") from exc
+
+    labels = {chunk["doc_id"]: chunk for chunk in plain}
+    replaces: dict[str, list[str]] = defaultdict(list)
+    for doc_id in sorted(labels):
+        if replacement := labels[doc_id]["replaced_by"]:
+            replaces[replacement].append(doc_id)
+    chunks: dict[str, list[PolicyChunk]] = defaultdict(list)
+    for chunk, with_summary in zip(plain, indexed, strict=True):
+        # why: The index joins a checked one-line summary and the policy text with a blank line.
+        summary, _, _ = with_summary["text"].partition("\n\n")
+        chunks[chunk["doc_id"]].append(PolicyChunk(id=chunk["chunk_id"], text=chunk["text"], summary=summary))
+
+    policies: list[Policy] = []
+    for doc_id, text in sorted(documents.items()):
+        heading = _HEADING.search(text)
+        if heading is None:
+            raise DemoDataError(f"{doc_id} has no heading for its title.")
+        policies.append(Policy(
+            id=doc_id, title=heading[1], status=labels[doc_id]["status"],
+            replaced_by=labels[doc_id]["replaced_by"], replaces=replaces[doc_id], chunks=chunks[doc_id],
+        ))
+    return Policies(policies)
+
+
+def _load_fixtures(folder: Path) -> Fixtures:
+    records: dict[str, JsonValue] = {}
+    for path in sorted(folder.rglob("*")):
+        if path.name == ".gitkeep" or not path.is_file():
+            continue
+        name = path.relative_to(folder).as_posix()
+        try:
+            records[name] = json.loads(path.read_bytes())
+        except (OSError, ValueError) as exc:
+            raise DemoDataError(f"Could not read fixture {name} as JSON.") from exc
+    return Fixtures(records)
+
+
+def _load_answer_keys(recordings: dict[str, DemoRecording], questions_path: Path) -> AnswerKeys:
+    recorded_ids = {recording.question.id for recording in recordings.values()}
+    try:
+        cases = sorted(load_cases(questions_path), key=lambda case: case.id)
+        return AnswerKeys([
+            AnswerKey(
+                id=case.id, question=case.question, expected_docs=case.expected_docs,
+                expected_chunk_ids=case.expected_chunk_ids, expects_escalation=case.expects_escalation,
+                expected_tool_names=case.expected_tool_names,
+            )
+            for case in cases if case.id in recorded_ids
+        ])
+    except (OSError, ValueError) as exc:
+        raise DemoDataError(f"Could not read the questions in {questions_path.name}.") from exc

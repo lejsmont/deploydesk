@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import chromadb
 import pytest
 
 import deploydesk.ingest as ingest_module
@@ -83,7 +84,7 @@ def test_ingest_older_chroma_collection_objects_are_replaced(tmp_path: Path, mon
     client = Mock()
     client.list_collections.return_value = [SimpleNamespace(name=ingest_module.COLLECTION_NAME)]
     client.get_or_create_collection.return_value = collection
-    monkeypatch.setattr(ingest_module.chromadb, "PersistentClient", Mock(return_value=client))
+    monkeypatch.setattr(chromadb, "PersistentClient", Mock(return_value=client))
     count = ingest_module.ingest_corpus(tmp_path, tmp_path / "index", chunk_summaries=None)
     assert count == 1
     client.delete_collection.assert_called_once_with(ingest_module.COLLECTION_NAME)

@@ -602,11 +602,17 @@ def test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios(
 
 
 def test_architecture_doc_requires_prompt_loop_split_in_diagrams(
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Removing split.py from a temporary copy must fail the module coverage check."""
     text = _doc_text()
-    assert "prompt_loop/split.py" in text
+    # why: Other modules awaiting a map entry should not decide whether this test passes.
+    module = tmp_path / "prompt_loop/split.py"
+    module.parent.mkdir()
+    module.touch()
+    monkeypatch.setattr(__name__ + ".PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(__name__ + "._doc_text", lambda: text)
+    test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios()
     monkeypatch.setattr(__name__ + "._doc_text", lambda: text.replace("prompt_loop/split.py", "split module"))
     with pytest.raises(AssertionError, match=r"modules missing from diagrams: \{'prompt_loop/split.py'\}"):
         test_architecture_doc_mentions_every_deploydesk_module_in_maps_or_scenarios()

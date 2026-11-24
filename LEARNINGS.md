@@ -3777,3 +3777,12 @@ image never reads them, and counting them would mean a commit after every record
 `dev/demo-site/recording-runs.jsonl`, keeps one row for every paid run, saved or not. A second run
 of a question needs a reason, which goes in its row. So the log, not the recordings folder, shows
 how many runs a recording took.
+
+## 2026-11-24 — The site's data files name the newest recording's commit, not the export's
+
+`make demo-data` must write the same bytes when it runs twice, and a test in `make check` compares
+a fresh export with the committed `site/data/`. A manifest that named the export's own commit or
+date would fail that test after the next commit, or the next day. So the manifest names the data
+version, and the commit and date of the newest recording. Every recording must have today's data
+version, so that commit holds the same data files. The cost: a change to `data/` fails `make
+check` until every recording is made again and the export runs.

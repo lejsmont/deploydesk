@@ -6,10 +6,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
 
-import chromadb
-from chromadb.config import Settings
-from chromadb.errors import InvalidCollectionException
-
 from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CHROMA_DIR
 from deploydesk.retrieval.store import (
@@ -49,6 +45,11 @@ class ChromaVectorStore:
 
         if n_results <= 0:
             return []
+
+        # why: Reading the frozen questions for the demo export needs no search runtime.
+        import chromadb
+        from chromadb.config import Settings
+        from chromadb.errors import InvalidCollectionException
 
         suppress_chroma_telemetry_logging()
         client = chromadb.PersistentClient(
