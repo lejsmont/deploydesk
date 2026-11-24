@@ -543,7 +543,7 @@ suggested value below, with these values and changes:
 
 ### Recordings and data
 
-- [ ] **T5 — The recording command, and the recordings**
+- [x] **T5 — The recording command, and the recordings**
   - Tool: Codex writes the command and its tests; Claude Code reviews · you make each recording.
   - Why: decisions 9 to 14. The site shows real runs, and no run exists on today's data.
   - Locked:
@@ -574,11 +574,17 @@ suggested value below, with these values and changes:
     - [x] a test plants an API key, a home folder's path and a prompt's text in a recording, and
       the check fails on each — `test_content_refusal_keeps_the_run_row_only` in
       `tests/offline/test_demo_record.py`, once for each of the three
-    - [ ] the 5 recordings and each page-only recording are committed, each made by you
+    - [x] the 5 recordings and each page-only recording are committed, each made by you — 7 files
+      under `site/data/recordings/`, committed in `9f5d77d`. The person made each on 2026-11-24, at
+      `ff26a6a` with a clean tree
     - [x] the coverage rule holds for the 5: each path beside the recording that shows it —
       `dev/reviews/2026-11-24-recordings.md`, "The coverage rule": all five paths hold
-    - [ ] the record committed, with each run's cost and any run made again
-    - [ ] committed
+    - [x] the record committed, with each run's cost and any run made again —
+      `dev/reviews/2026-11-24-recordings.md` and the run log `dev/demo-site/recording-runs.jsonl`,
+      committed in `9f5d77d`. No run was made again
+    - [x] committed — the command in `ff26a6a`, "T5 — make demo-record records one question for
+      the demo site", with CI run 45357176528 passed; the recordings in `9f5d77d`, "T5 — The
+      recordings". These ticks are in the commit that follows.
 
 - [ ] **T6 — `make demo-data`, and the search page's rankings from a recording**
   - Tool: Codex builds; Claude Code reviews.
