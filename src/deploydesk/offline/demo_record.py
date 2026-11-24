@@ -437,10 +437,13 @@ def _prepare_image() -> tuple[RecordingMachine, str, dict[str, str]]:
         if not os.environ.get(name, "").strip():
             raise _Refusal(f"{name} is required. Run make demo-record to use its defaults.")
     project, host_url, container_url = (os.environ[name] for name in names)
-    _setup_output(["docker", "build", "-t", "deploydesk", "."], "Could not build the Docker image.")
+    _setup_output(
+        ["docker", "build", "-t", "deploydesk", "."], "Could not build the Docker image.",
+        show_stderr=True,
+    )
     _setup_output(
         ["docker", "compose", "--project-name", project, "up", "--detach", "--wait", "db"],
-        "Could not start PostgreSQL.",
+        "Could not start PostgreSQL.", show_stderr=True,
     )
     _setup_output(
         [sys.executable, "-m", "src.governance"], "Could not create the ticket request tables.",
@@ -479,12 +482,16 @@ def _run_image(
 
 def _setup_output(
     command: list[str], refusal: str, *, env: dict[str, str] | None = None,
-    timeout: int | None = None,
+    timeout: int | None = None, show_stderr: bool = False,
 ) -> str:
     try:
         return _command_output(command, env=env, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        # why: Command output can include a connection string or a path.
+        # why: A person needs Docker's build and Compose errors to see why Docker stopped, and
+        # neither prints a key. Governance's error can print the database URL with its password,
+        # so it stays hidden, as the other setup commands' errors do.
+        if show_stderr and isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            print(exc.stderr, end="" if exc.stderr.endswith("\n") else "\n", file=sys.stderr)
         raise _Refusal(refusal) from exc
 
 

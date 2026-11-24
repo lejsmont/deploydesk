@@ -102,6 +102,7 @@ class _Checkout:
     commit: str = "recording-commit"
     image_details: str = "sha256:test-image linux arm64"
     fail_command: str = ""
+    fail_stderr: str = _ERROR_MESSAGE
     answer: Answer = field(default_factory=_answer)
     unknown: bool = False
     interrupted: bool = False
@@ -155,7 +156,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Checkout:
         assert kwargs["cwd"] == tmp_path
         operation = command[1]
         if operation == state.fail_command:
-            raise subprocess.CalledProcessError(1, command, stderr=_ERROR_MESSAGE)
+            raise subprocess.CalledProcessError(1, command, stderr=state.fail_stderr)
         match command[:2]:
             case ["git", "status"]:
                 assert command[2:] == ["--porcelain", "-z", "--untracked-files=all"]
@@ -332,8 +333,6 @@ def test_missing_real_setting_refuses_before_docker(checkout: _Checkout, monkeyp
 @pytest.mark.parametrize(("operation", "message"), [
     ("status", "Could not check the checkout for changes"),
     ("rev-parse", "Could not read a commit for this checkout"),
-    ("build", "Could not build the Docker image"),
-    ("compose", "Could not start PostgreSQL"),
     ("-m", "Could not create the ticket request tables"),
     ("image", "Could not read the Docker image id and platform"),
 ])
@@ -343,8 +342,30 @@ def test_failed_prerequisite_refuses_without_process_output(
     """Command errors report the failed step while keeping stderr and database URLs private."""
 
     checkout.fail_command = operation
+    if operation == "-m":
+        checkout.fail_stderr = f"Could not connect to {_PG_SETTINGS['PGVECTOR_DATABASE_URL']}."
     assert main([]) == 2
     assert capsys.readouterr().err == f"Recording stopped. {message}.\n"
+    assert checkout.requests == checkout.model_builds == checkout.runs == checkout.rows() == []
+
+
+@pytest.mark.parametrize(("operation", "stderr", "refusal"), [
+    ("build", "Cannot connect to the Docker daemon.\nIs Docker running?\n", "Could not build the Docker image."),
+    ("compose", "The db container did not start.", "Could not start PostgreSQL."),
+])
+def test_failed_docker_setup_prints_stderr_before_refusal(
+    checkout: _Checkout, capsys: pytest.CaptureFixture[str], operation: str, stderr: str, refusal: str,
+) -> None:
+    """Show what Docker reported before telling the person which setup step stopped."""
+
+    checkout.fail_command = operation
+    checkout.fail_stderr = stderr
+
+    assert main([]) == 2
+
+    output = capsys.readouterr()
+    assert output.err.splitlines() == [*stderr.splitlines(), f"Recording stopped. {refusal}"]
+    assert stderr.strip() not in output.out
     assert checkout.requests == checkout.model_builds == checkout.runs == checkout.rows() == []
 
 
