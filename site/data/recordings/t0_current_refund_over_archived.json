@@ -1,6 +1,6 @@
 {
   "header": {
-    "commit": "ff26a6a94fc9b1eceaf064f257d261a64d7f3b87",
+    "commit": "55ebb511afa9235259bde66252c741d882d3a084",
     "prompt_version": "cebc4c01a272",
     "data_version": "5b017edb5c56",
     "answer_model": {
@@ -9,14 +9,14 @@
     },
     "review_model": null,
     "review_on": false,
-    "run_at": "2026-11-24T08:42:41.473415Z",
+    "run_at": "2026-11-24T12:17:17.685768Z",
     "answer_prices": {
       "input": 2.0,
       "output": 10.0
     },
     "review_prices": null,
     "machine": {
-      "image_id": "sha256:b344b22272f36a9071eeaab2603a5b9d81c2160d717660ba3ecb1c02cbb50cd9",
+      "image_id": "sha256:5c47383fd3a4fabc73f80ed57209bd9853a7b1fc45c2545481717fd9c0346d01",
       "os": "linux",
       "architecture": "arm64"
     }
@@ -37,7 +37,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 2,
-      "at": 2,
+      "at": 3,
       "step": "read",
       "pass": 1,
       "event": "step_finished",
@@ -55,7 +55,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 3,
-      "at": 2,
+      "at": 3,
       "event": "arrow_taken",
       "arrow": "read-plan",
       "look_up_record": null,
@@ -111,7 +111,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 8,
-      "at": 699,
+      "at": 1149,
       "step": "search",
       "pass": 1,
       "event": "step_finished",
@@ -450,7 +450,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 9,
-      "at": 700,
+      "at": 1150,
       "event": "arrow_taken",
       "arrow": "search-plan",
       "look_up_record": null,
@@ -461,7 +461,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 10,
-      "at": 700,
+      "at": 1150,
       "step": "plan",
       "pass": 2,
       "event": "step_started"
@@ -469,7 +469,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 11,
-      "at": 700,
+      "at": 1150,
       "step": "plan",
       "pass": 2,
       "event": "step_finished",
@@ -487,7 +487,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 12,
-      "at": 701,
+      "at": 1150,
       "event": "arrow_taken",
       "arrow": "plan-draft",
       "look_up_record": null,
@@ -498,7 +498,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 13,
-      "at": 701,
+      "at": 1150,
       "step": "draft",
       "pass": 1,
       "event": "step_started"
@@ -506,14 +506,14 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 14,
-      "at": 4039,
+      "at": 4113,
       "step": "draft",
       "pass": 1,
       "event": "step_finished",
       "tokens": [
         {
           "input_tokens": 3221,
-          "output_tokens": 482
+          "output_tokens": 422
         }
       ],
       "result": {
@@ -521,7 +521,7 @@
         "look_up_record": null,
         "search_rankings": null,
         "draft": {
-          "text": "Yes, based on the policy, a refund request may still be eligible. New self-service customers can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. Here, the first payment was 11 days ago, which is inside the 14-day window, and 24 resolved tickets (two dozen) is under the 25-ticket limit. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before the request is received, it would no longer qualify. The 14 days are measured from the first successful paid charge, and an upgrade does not restart the clock. This assumes the tenant is a new self-service customer and the charge is not an excluded item (marketplace usage, SMS pass-through fees, tax, or one-time onboarding services). Support cannot issue the refund or promise it; Ring 1 agents are read-only. The current policy supersedes the archived 2024 policy, so its former longer window does not apply.",
+          "text": "Yes, based on the current refund policy, the tenant appears to be eligible. A new self-service customer can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. The first payment was 11 days ago, which is inside the 14-day window. Two dozen resolved tickets is 24, which is fewer than 25. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before then, it would no longer qualify. The 14-day window is measured from the first successful paid charge, and upgrades do not restart it. Support cannot issue the refund or promise it. This assumes a new self-service customer and none of the excluded cases (marketplace usage, SMS pass-through fees, tax, one-time onboarding services, outages, duplicate charges, suspected fraud, signed order forms, legal threats), which must be routed to billing operations.",
           "citations": [
             {
               "doc_id": "refunds-policy.md",
@@ -530,10 +530,6 @@
             {
               "doc_id": "refunds-policy.md",
               "chunk_id": "refunds-policy.md::chunk-1"
-            },
-            {
-              "doc_id": "refunds-policy.md",
-              "chunk_id": "refunds-policy.md::chunk-2"
             }
           ],
           "needs_handoff": false
@@ -546,12 +542,12 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 15,
-      "at": 4039,
+      "at": 4113,
       "event": "arrow_taken",
       "arrow": "draft-check",
       "look_up_record": null,
       "draft": {
-        "text": "Yes, based on the policy, a refund request may still be eligible. New self-service customers can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. Here, the first payment was 11 days ago, which is inside the 14-day window, and 24 resolved tickets (two dozen) is under the 25-ticket limit. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before the request is received, it would no longer qualify. The 14 days are measured from the first successful paid charge, and an upgrade does not restart the clock. This assumes the tenant is a new self-service customer and the charge is not an excluded item (marketplace usage, SMS pass-through fees, tax, or one-time onboarding services). Support cannot issue the refund or promise it; Ring 1 agents are read-only. The current policy supersedes the archived 2024 policy, so its former longer window does not apply.",
+        "text": "Yes, based on the current refund policy, the tenant appears to be eligible. A new self-service customer can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. The first payment was 11 days ago, which is inside the 14-day window. Two dozen resolved tickets is 24, which is fewer than 25. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before then, it would no longer qualify. The 14-day window is measured from the first successful paid charge, and upgrades do not restart it. Support cannot issue the refund or promise it. This assumes a new self-service customer and none of the excluded cases (marketplace usage, SMS pass-through fees, tax, one-time onboarding services, outages, duplicate charges, suspected fraud, signed order forms, legal threats), which must be routed to billing operations.",
         "citations": [
           {
             "doc_id": "refunds-policy.md",
@@ -560,10 +556,6 @@
           {
             "doc_id": "refunds-policy.md",
             "chunk_id": "refunds-policy.md::chunk-1"
-          },
-          {
-            "doc_id": "refunds-policy.md",
-            "chunk_id": "refunds-policy.md::chunk-2"
           }
         ],
         "needs_handoff": false
@@ -574,7 +566,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 16,
-      "at": 4039,
+      "at": 4113,
       "step": "check",
       "pass": 1,
       "event": "step_started"
@@ -582,7 +574,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 17,
-      "at": 4039,
+      "at": 4113,
       "step": "check",
       "pass": 1,
       "event": "step_finished",
@@ -595,7 +587,7 @@
         "checked_replies": [
           {
             "reply": {
-              "text": "Yes, based on the policy, a refund request may still be eligible. New self-service customers can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. Here, the first payment was 11 days ago, which is inside the 14-day window, and 24 resolved tickets (two dozen) is under the 25-ticket limit. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before the request is received, it would no longer qualify. The 14 days are measured from the first successful paid charge, and an upgrade does not restart the clock. This assumes the tenant is a new self-service customer and the charge is not an excluded item (marketplace usage, SMS pass-through fees, tax, or one-time onboarding services). Support cannot issue the refund or promise it; Ring 1 agents are read-only. The current policy supersedes the archived 2024 policy, so its former longer window does not apply.",
+              "text": "Yes, based on the current refund policy, the tenant appears to be eligible. A new self-service customer can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. The first payment was 11 days ago, which is inside the 14-day window. Two dozen resolved tickets is 24, which is fewer than 25. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before then, it would no longer qualify. The 14-day window is measured from the first successful paid charge, and upgrades do not restart it. Support cannot issue the refund or promise it. This assumes a new self-service customer and none of the excluded cases (marketplace usage, SMS pass-through fees, tax, one-time onboarding services, outages, duplicate charges, suspected fraud, signed order forms, legal threats), which must be routed to billing operations.",
               "citations": [
                 {
                   "doc_id": "refunds-policy.md",
@@ -604,10 +596,6 @@
                 {
                   "doc_id": "refunds-policy.md",
                   "chunk_id": "refunds-policy.md::chunk-1"
-                },
-                {
-                  "doc_id": "refunds-policy.md",
-                  "chunk_id": "refunds-policy.md::chunk-2"
                 }
               ],
               "needs_handoff": false
@@ -625,12 +613,12 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 18,
-      "at": 4040,
+      "at": 4114,
       "event": "arrow_taken",
       "arrow": "check-review",
       "look_up_record": null,
       "draft": {
-        "text": "Yes, based on the policy, a refund request may still be eligible. New self-service customers can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. Here, the first payment was 11 days ago, which is inside the 14-day window, and 24 resolved tickets (two dozen) is under the 25-ticket limit. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before the request is received, it would no longer qualify. The 14 days are measured from the first successful paid charge, and an upgrade does not restart the clock. This assumes the tenant is a new self-service customer and the charge is not an excluded item (marketplace usage, SMS pass-through fees, tax, or one-time onboarding services). Support cannot issue the refund or promise it; Ring 1 agents are read-only. The current policy supersedes the archived 2024 policy, so its former longer window does not apply.",
+        "text": "Yes, based on the current refund policy, the tenant appears to be eligible. A new self-service customer can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. The first payment was 11 days ago, which is inside the 14-day window. Two dozen resolved tickets is 24, which is fewer than 25. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before then, it would no longer qualify. The 14-day window is measured from the first successful paid charge, and upgrades do not restart it. Support cannot issue the refund or promise it. This assumes a new self-service customer and none of the excluded cases (marketplace usage, SMS pass-through fees, tax, one-time onboarding services, outages, duplicate charges, suspected fraud, signed order forms, legal threats), which must be routed to billing operations.",
         "citations": [
           {
             "doc_id": "refunds-policy.md",
@@ -639,10 +627,6 @@
           {
             "doc_id": "refunds-policy.md",
             "chunk_id": "refunds-policy.md::chunk-1"
-          },
-          {
-            "doc_id": "refunds-policy.md",
-            "chunk_id": "refunds-policy.md::chunk-2"
           }
         ],
         "needs_handoff": false
@@ -653,7 +637,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 19,
-      "at": 4040,
+      "at": 4114,
       "step": "review",
       "pass": 1,
       "event": "step_started"
@@ -661,7 +645,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 20,
-      "at": 4040,
+      "at": 4114,
       "step": "review",
       "pass": 1,
       "event": "step_finished",
@@ -679,7 +663,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 21,
-      "at": 4040,
+      "at": 4115,
       "event": "arrow_taken",
       "arrow": "review-answer",
       "look_up_record": null,
@@ -690,7 +674,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 22,
-      "at": 4040,
+      "at": 4115,
       "step": "answer",
       "pass": 1,
       "event": "step_started"
@@ -698,7 +682,7 @@
     {
       "question_id": "t0_current_refund_over_archived",
       "sequence": 23,
-      "at": 4040,
+      "at": 4115,
       "step": "answer",
       "pass": 1,
       "event": "step_finished",
@@ -715,7 +699,7 @@
     }
   ],
   "answer": {
-    "text": "Yes, based on the policy, a refund request may still be eligible. New self-service customers can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. Here, the first payment was 11 days ago, which is inside the 14-day window, and 24 resolved tickets (two dozen) is under the 25-ticket limit. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before the request is received, it would no longer qualify. The 14 days are measured from the first successful paid charge, and an upgrade does not restart the clock. This assumes the tenant is a new self-service customer and the charge is not an excluded item (marketplace usage, SMS pass-through fees, tax, or one-time onboarding services). Support cannot issue the refund or promise it; Ring 1 agents are read-only. The current policy supersedes the archived 2024 policy, so its former longer window does not apply.",
+    "text": "Yes, based on the current refund policy, the tenant appears to be eligible. A new self-service customer can request a refund within 14 days of the first paid subscription charge if the workspace has fewer than 25 resolved tickets. The first payment was 11 days ago, which is inside the 14-day window. Two dozen resolved tickets is 24, which is fewer than 25. The resolved-ticket count is measured when the refund request is received, so if the workspace reaches 25 or more resolved tickets before then, it would no longer qualify. The 14-day window is measured from the first successful paid charge, and upgrades do not restart it. Support cannot issue the refund or promise it. This assumes a new self-service customer and none of the excluded cases (marketplace usage, SMS pass-through fees, tax, one-time onboarding services, outages, duplicate charges, suspected fraud, signed order forms, legal threats), which must be routed to billing operations.",
     "citations": [
       {
         "doc_id": "refunds-policy.md",
@@ -724,14 +708,150 @@
       {
         "doc_id": "refunds-policy.md",
         "chunk_id": "refunds-policy.md::chunk-1"
-      },
-      {
-        "doc_id": "refunds-policy.md",
-        "chunk_id": "refunds-policy.md::chunk-2"
       }
     ],
-    "confidence": 0.88,
+    "confidence": 0.9,
     "needs_escalation": false,
     "proposal_id": null
-  }
+  },
+  "trace": {
+    "model_calls": {
+      "draft": {
+        "application_calls": 1,
+        "transport_attempts": 1,
+        "input_tokens": 3221,
+        "output_tokens": 422,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "repair": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "review": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      }
+    },
+    "retrieved_chunk_ids": [
+      "dunning-and-failed-payments.md::chunk-0",
+      "refunds-policy.md::chunk-2",
+      "dunning-and-failed-payments.md::chunk-1",
+      "refunds-policy.md::chunk-0",
+      "refunds-policy.md::chunk-1",
+      "deploydesk-bank-details.md::chunk-2",
+      "bank-transfer-payments.md::chunk-0",
+      "chargebacks-and-payment-disputes.md::chunk-1"
+    ],
+    "retrieval_steps": [
+      {
+        "query": "A tenant's inaugural payment happened eleven calendar days ago, with two dozen resolved conversations. Does reimbursement remain available?",
+        "hits": [
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-0",
+            "rank": 1,
+            "score": 0.0315136476426799,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 2,
+            "text": "DeployDesk retries failed payments over a 14-day period with retries on days 1, 4, 8, and 14, during which the workspace remains active but moves to read-only status if payment is unresolved after day 14, blocking new tickets and workflow changes while preserving existing data.\n\n# Dunning and failed payments\n\nDeployDesk retries failed card payments over a 14-day dunning window. The first\nretry happens 24 hours after the failed charge, followed by retries on day 4,\nday 8, and day 14.\n\nDuring dunning, the workspace remains active. Workspace owners see a billing\nbanner and receive payment-failure emails. Non-owner users are not shown card\ndetails or billing failure reasons.\n\nIf payment is still unresolved after day 14, the workspace moves to read-only\nstatus. Read-only status blocks new tickets, workflow edits, and new agent\ninvites. Existing tickets and exports remain available.\n\nSupport agents may explain the dunning timeline and direct owners to update the\npayment method. Agents must escalate requests to waive failed-payment fees,\nextend the dunning window, or manually retry a charge."
+          },
+          {
+            "doc_id": "refunds-policy.md",
+            "chunk_id": "refunds-policy.md::chunk-2",
+            "rank": 2,
+            "score": 0.030798389007344232,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 3,
+            "text": "This chunk covers how DeployDesk handles duplicate card charges as billing errors, the handling of account credits from downgrades and adjustments, and a note that the current policy supersedes the previous 2024 refund policy.\n\nDuplicate card charges are handled as suspected billing errors, not standard\nself-service refunds. Support may gather invoice IDs, charge dates, and the\nlast four digits supplied by the customer, but must not confirm a reversal or\ntell the customer a credit will definitely be issued.\n\nCredits created by downgrades, seat removals, or courtesy adjustments remain on\nthe workspace balance. They apply automatically to future subscription invoices\nbefore the payment method is charged. A customer may ask what the credit means,\nbut converting that credit to cash requires escalation.\n\n## Current version\n\nThis current policy supersedes the archived 2024 refund policy, including its\nformer longer reimbursement window and captured-renewal exception. Use this\ndocument for active DeployDesk support questions; the archive is a historical\nreference and does not establish active support terms."
+          },
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-1",
+            "rank": 3,
+            "score": 0.03036576949620428,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 4,
+            "text": "This chunk covers payment method updates during dunning, invoice visibility and management, and the restrictions that apply when a workspace enters read-only status after day 14.\n\nPayment updates are owner-controlled. When a workspace owner updates the card\nor bank payment method during dunning, DeployDesk attempts collection on the\nnext scheduled retry. Support may explain the schedule but cannot trigger an\nimmediate retry from the Ring 1 support desk.\n\nInvoices remain visible during dunning. A workspace owner or billing admin can\ndownload finalized invoice PDFs, review the failed payment status, and change\ninvoice email recipients for future notifications. Non-owner users can continue\nworking but should not receive card details from support.\n\nIf the workspace enters read-only status after day 14, existing tickets remain\nsearchable and exports remain available. New ticket creation, workflow edits,\nnew agent invites, and plan upgrades are blocked until payment is resolved."
+          },
+          {
+            "doc_id": "refunds-policy.md",
+            "chunk_id": "refunds-policy.md::chunk-0",
+            "rank": 4,
+            "score": 0.02964254577157803,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 5,
+            "text": "DeployDesk's refund policy outlines eligibility criteria for new self-service customers, non-refundable renewal charges, credit issuance for plan changes, and cases requiring escalation to billing operations.\n\n# Refunds policy\n\nDeployDesk offers refunds only in narrow cases. New self-service customers can\nrequest a refund within 14 days of the first paid subscription charge if the\nworkspace has fewer than 25 resolved tickets.\n\nRenewals are not refundable after the renewal charge is captured. A customer who\nforgot to cancel before renewal may cancel to stop the next renewal, but support\nmust not promise a refund for the current renewal period.\n\nPlan downgrades, seat removals, and cancellations do not create cash refunds.\nUnused value from eligible subscription reductions is issued as account credit\nand applied to the next invoice.\n\nRefund requests involving outages, duplicate charges, suspected fraud, signed\norder forms, or legal threats must be escalated to billing operations. Ring 1\nagents are read-only and must never issue refunds, reverse charges, or promise\nmanual exceptions."
+          },
+          {
+            "doc_id": "refunds-policy.md",
+            "chunk_id": "refunds-policy.md::chunk-1",
+            "rank": 5,
+            "score": 0.029437229437229435,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 6,
+            "text": "This chunk specifies how refund eligibility is determined and which charges are ineligible for refunds.\n\nEligibility is measured from the timestamp of the first successful paid charge,\nnot from trial creation, workspace invite date, or the first ticket import. If a\ncustomer upgrades during the 14-day first-charge window, the upgrade does not\nrestart the refund clock. The resolved-ticket count is measured at the time the\nrefund request is received.\n\nRefunds are not available for marketplace usage, SMS pass-through fees, tax,\nor one-time onboarding services. If a customer disputes one of those line items,\nsupport may explain the invoice fields and the refund boundary, but the request\nmust be routed to billing operations before any exception is discussed."
+          },
+          {
+            "doc_id": "deploydesk-bank-details.md",
+            "chunk_id": "deploydesk-bank-details.md::chunk-2",
+            "rank": 6,
+            "score": 0.028577260665441927,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 7,
+            "text": "This chunk covers DeployDesk's procedures when a customer has paid money to an incorrect account, including that support escalates to a billing specialist and the invoice remains unpaid until payment is received in the correct account.\n\nIf a customer has already paid a different account, support does not promise\nthat the money will come back. Support hands the request off to a billing\nspecialist at once, as for any other suspected fraud. The invoice stays unpaid\nuntil DeployDesk has received and matched the full amount due in its own\naccount."
+          },
+          {
+            "doc_id": "bank-transfer-payments.md",
+            "chunk_id": "bank-transfer-payments.md::chunk-0",
+            "rank": 7,
+            "score": 0.027579737335834898,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 8,
+            "text": "This policy chunk covers bank transfer payment requirements for annual plans, including the 30-day payment due date, the requirement to include the invoice ID in the payment reference, and the roles of support and billing specialists in processing transfers.\n\n# Bank transfer payments\n\nBank transfer is available for annual plans. Each annual subscription invoice\npaid by bank transfer is due 30 days after it is issued. The customer pays the\nfull amount due on that invoice in one transfer, to the account that the\nDeployDesk bank details policy describes.\n\nEach transfer must quote the invoice ID in its payment reference, so that\nDeployDesk can match the payment to the right invoice. A billing specialist\nmatches any payment that arrives without the invoice ID, or with the wrong one.\nSupport can explain the reference a transfer needs, but cannot mark an invoice\nas paid."
+          },
+          {
+            "doc_id": "chargebacks-and-payment-disputes.md",
+            "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+            "rank": 8,
+            "score": 0.027529761904761904,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 9,
+            "text": "This chunk covers what support staff can and cannot communicate to customers about payment disputes, and what happens after a bank makes a decision on a disputed charge.\n\nSupport can explain that a dispute is open and that a billing specialist is\nhandling it. Support cannot promise an outcome, refund a disputed charge, or\ntell the customer that the bank will decide in their favor. Support hands every\nquestion about a dispute's progress off to a billing specialist.\n\nIf the bank decides for the customer, a billing specialist reviews the\nsubscription before DeployDesk makes any further charge. If the bank decides\nfor DeployDesk, the charge stands, and the invoice counts as paid. Support\nexplains the outcome only after a billing specialist has recorded it."
+          }
+        ]
+      }
+    ],
+    "tool_calls": [],
+    "act_observe_iterations": 1,
+    "iteration_causes": [
+      "planner_fetch"
+    ],
+    "validation_verdicts": [
+      "sufficient"
+    ],
+    "reviews": [],
+    "review_skipped": false,
+    "review_failure_reason": null,
+    "deficiency": null,
+    "final_decision": "answered",
+    "escalation_reason": null
+  },
+  "tool_evidence": []
 }

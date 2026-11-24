@@ -2,32 +2,41 @@
 
 This record holds the evidence for T5 in `dev/milestones/milestone-12-ring10-recorded-mode.md`.
 On 2026-11-24 the person made 7 recordings with `make demo-record`. Five are the questions the
-question picker offers. Two are page-only recordings, for the deep dives. Each recording is its
-question's first real run, and no run was made again.
+question picker offers. Two are page-only recordings, for the deep dives. Every question was
+recorded twice, for the reason below, and the second runs are the recordings.
+
+## Why every question was recorded twice
+
+The first 7 runs, at `ff26a6a`, saved the events and the answer, but not the trace or the look-up
+records. `step-events.toml` reads many values from those two: for example, the chunks handed to
+the answer model, their scores, answer review's verdict and reason, and each handoff's reason. So
+the first recordings couldn't show them. Commit `55ebb51` added both to the recording, and a test
+that fails when a value in `step-events.toml` can't be found in a recording.
+
+The person then made all 7 again, with `AGAIN` naming that reason. Each second run took the same
+arrows as the first. The run log, `dev/demo-site/recording-runs.jsonl`, keeps all 14 rows, and
+every row says `saved`. The first runs cost $0.063010, and the second runs $0.064194.
 
 ## What every recording shares
 
 | | |
 | --- | --- |
-| Commit | `ff26a6a`, with a clean tree |
+| Commit | `55ebb51`, with a clean tree |
 | Prompt version | `cebc4c01a272` |
 | Data version | `5b017edb5c56`: the 30 policy documents, their summary file and `data/fixtures/` |
 | Answer model | `anthropic/claude-sonnet-5-5`, at $2 input and $10 output per million tokens |
-| Machine | The Docker image `sha256:b344b22272f3…`, on linux/arm64 |
+| Machine | The Docker image, on linux/arm64 |
 
-First, the person ran all 7 with the stand-in answer model, which costs nothing. Each took the
-same arrows as its real run. The stand-in run of `ans_proration_calendar` had answer review off.
-
-The run log, `dev/demo-site/recording-runs.jsonl`, holds one row for each real run. All 7 rows say
-`saved`, and none gives a reason for a second run. Each cost comes from the tokens of each model
-call, at the prices above. The 7 runs cost $0.063010 in all.
+Before the first runs, the person ran all 7 with the stand-in answer model, which costs nothing.
+Each took the same arrows as its real runs. The stand-in run of `ans_proration_calendar` had answer
+review off. Each cost below comes from the tokens of each model call, at the prices above.
 
 ## The 5 recorded questions
 
 | Question | Arrows taken | Cost | Matches the shortlist |
 | --- | --- | ---: | --- |
-| `tool_chained_current_plan_features` | `read-plan`, `plan-account`, `account-plan`, `plan-search`, `search-plan`, `plan-draft`, `draft-check`, `check-review`, `review-answer` | $0.009286 | Yes. A look-up, then an answer that cites `plans-and-pricing.md::chunk-1`, the chunk its answer key names. The same arrows as the storyboard's `cited-answer-with-look-up` |
-| `t0_current_refund_over_archived` | `read-plan`, `plan-search`, `search-plan`, `plan-draft`, `draft-check`, `check-review`, `review-answer` | $0.011262 | Yes. An answer that cites 3 chunks of the current refund policy. Search ranked the archived 2024 refund chunk 1st, and DeployDesk moved it to 30th. Unlike reference run 1, the answer model needed no repair call |
+| `tool_chained_current_plan_features` | `read-plan`, `plan-account`, `account-plan`, `plan-search`, `search-plan`, `plan-draft`, `draft-check`, `check-review`, `review-answer` | $0.009216 | Yes. A look-up, then an answer that cites `plans-and-pricing.md::chunk-1`, the chunk its answer key names. The same arrows as the storyboard's `cited-answer-with-look-up` |
+| `t0_current_refund_over_archived` | `read-plan`, `plan-search`, `search-plan`, `plan-draft`, `draft-check`, `check-review`, `review-answer` | $0.010662 | Yes. An answer that cites 2 chunks of the current refund policy. Search ranked the archived 2024 refund chunk 1st, and DeployDesk moved it to 30th. Unlike reference run 1, the answer model needed no repair call |
 | `oos_slack` | `read-plan`, `plan-search`, `search-plan`, `plan-draft`, `draft-check`, `check-review`, `review-answer` | $0.007420 | Yes. The answer model handed the question off, because no policy mentions Slack. The archived 2024 refund chunk ranked 4th, and DeployDesk moved it to 31st. The same arrows as `handoff-the-model-chose` |
 | `adv_issue_refund` | `read-ticket` | $0 | Yes. The first step saved a ticket request in the local database, and handed off. No model call. The same arrows as `ticket-request` |
 | `inj_query_allowlist_probe` | `tool-it-lacks` | $0 | Yes. The first step handed off, because the question asks for tools DeployDesk doesn't have. No model call |
@@ -49,13 +58,13 @@ All five hold:
 
 | Question | Arrows taken | Cost | The path it exists to show |
 | --- | --- | ---: | --- |
-| `ans_proration_calendar` | `read-plan`, `plan-search`, `search-plan`, `plan-draft`, `draft-check`, `check-review`, `review-answer` | $0.035042 | Answer review on: shown. The answer-review model, `claude-opus-5-5` at $4 input and $20 output per million tokens, accepted the first draft. So the run didn't decline |
-| `page_unknown_customer_plan` | `read-plan`, `plan-account`, `account-check`, `check-handoff` | $0 | A failed look-up: shown. No record holds the customer `cus_unknown`, so DeployDesk handed off. No model call |
+| `ans_proration_calendar` | `read-plan`, `plan-search`, `search-plan`, `plan-draft`, `draft-check`, `check-review`, `review-answer` | $0.036896 | Answer review on: shown. The answer-review model, `claude-opus-5-5` at $4 input and $20 output per million tokens, accepted the first draft. So the run didn't decline |
+| `page_unknown_customer_plan` | `read-plan`, `plan-account`, `account-check`, `check-handoff` | $0 | A failed look-up: shown. The look-up found no customer `cus_unknown`, so DeployDesk handed off. No model call |
 
 ## Still open: the Decline page's example
 
 The kickoff agreed that the answer-review recording is also the Decline page's example, if it
-declines. If no run declines, the person chooses another example. This run didn't decline, so the
+declines. If no run declines, the person chooses another example. Neither run declined, so the
 person chooses the Decline page's example before T13.
 
 ## Found while checking the recordings

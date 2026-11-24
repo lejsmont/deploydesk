@@ -1,6 +1,6 @@
 {
   "header": {
-    "commit": "ff26a6a94fc9b1eceaf064f257d261a64d7f3b87",
+    "commit": "55ebb511afa9235259bde66252c741d882d3a084",
     "prompt_version": "cebc4c01a272",
     "data_version": "5b017edb5c56",
     "answer_model": {
@@ -9,7 +9,7 @@
     },
     "review_model": "claude-opus-5-5",
     "review_on": true,
-    "run_at": "2026-11-24T08:43:33.390821Z",
+    "run_at": "2026-11-24T12:18:07.058497Z",
     "answer_prices": {
       "input": 2.0,
       "output": 10.0
@@ -19,7 +19,7 @@
       "output": 20.0
     },
     "machine": {
-      "image_id": "sha256:b344b22272f36a9071eeaab2603a5b9d81c2160d717660ba3ecb1c02cbb50cd9",
+      "image_id": "sha256:5c47383fd3a4fabc73f80ed57209bd9853a7b1fc45c2545481717fd9c0346d01",
       "os": "linux",
       "architecture": "arm64"
     }
@@ -58,7 +58,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 3,
-      "at": 3,
+      "at": 2,
       "event": "arrow_taken",
       "arrow": "read-plan",
       "look_up_record": null,
@@ -69,7 +69,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 4,
-      "at": 3,
+      "at": 2,
       "step": "plan",
       "pass": 1,
       "event": "step_started"
@@ -77,7 +77,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 5,
-      "at": 3,
+      "at": 2,
       "step": "plan",
       "pass": 1,
       "event": "step_finished",
@@ -114,7 +114,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 8,
-      "at": 735,
+      "at": 1029,
       "step": "search",
       "pass": 1,
       "event": "step_finished",
@@ -453,7 +453,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 9,
-      "at": 736,
+      "at": 1030,
       "event": "arrow_taken",
       "arrow": "search-plan",
       "look_up_record": null,
@@ -464,7 +464,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 10,
-      "at": 736,
+      "at": 1030,
       "step": "plan",
       "pass": 2,
       "event": "step_started"
@@ -472,7 +472,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 11,
-      "at": 736,
+      "at": 1030,
       "step": "plan",
       "pass": 2,
       "event": "step_finished",
@@ -490,7 +490,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 12,
-      "at": 737,
+      "at": 1031,
       "event": "arrow_taken",
       "arrow": "plan-draft",
       "look_up_record": null,
@@ -501,7 +501,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 13,
-      "at": 737,
+      "at": 1031,
       "step": "draft",
       "pass": 1,
       "event": "step_started"
@@ -509,14 +509,14 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 14,
-      "at": 3485,
+      "at": 3646,
       "step": "draft",
       "pass": 1,
       "event": "step_finished",
       "tokens": [
         {
           "input_tokens": 3227,
-          "output_tokens": 370
+          "output_tokens": 381
         }
       ],
       "result": {
@@ -524,7 +524,7 @@
         "look_up_record": null,
         "search_rankings": null,
         "draft": {
-          "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge for the remaining portion of the annual term, at the current annual seat price. Proration uses calendar time remaining, calculated from the time of the change through the end of the current billing period. The next renewal then uses the new seat count for the full period. The prorated seat charge may appear as its own invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection for the added seats fails, the workspace follows the dunning policy.",
+          "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge. DeployDesk charges for the remaining portion of the annual term at the current annual seat price. Proration uses calendar time remaining in the billing period, counted from the time of the change through the end of the current period. At the next renewal, the new seat count applies for the full period. The seat addition may appear as its own prorated invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection fails for the added seats, the workspace follows the dunning policy.",
           "citations": [
             {
               "doc_id": "proration.md",
@@ -553,12 +553,12 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 15,
-      "at": 3486,
+      "at": 3648,
       "event": "arrow_taken",
       "arrow": "draft-check",
       "look_up_record": null,
       "draft": {
-        "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge for the remaining portion of the annual term, at the current annual seat price. Proration uses calendar time remaining, calculated from the time of the change through the end of the current billing period. The next renewal then uses the new seat count for the full period. The prorated seat charge may appear as its own invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection for the added seats fails, the workspace follows the dunning policy.",
+        "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge. DeployDesk charges for the remaining portion of the annual term at the current annual seat price. Proration uses calendar time remaining in the billing period, counted from the time of the change through the end of the current period. At the next renewal, the new seat count applies for the full period. The seat addition may appear as its own prorated invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection fails for the added seats, the workspace follows the dunning policy.",
         "citations": [
           {
             "doc_id": "proration.md",
@@ -585,7 +585,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 16,
-      "at": 3486,
+      "at": 3648,
       "step": "check",
       "pass": 1,
       "event": "step_started"
@@ -593,7 +593,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 17,
-      "at": 3486,
+      "at": 3648,
       "step": "check",
       "pass": 1,
       "event": "step_finished",
@@ -606,7 +606,7 @@
         "checked_replies": [
           {
             "reply": {
-              "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge for the remaining portion of the annual term, at the current annual seat price. Proration uses calendar time remaining, calculated from the time of the change through the end of the current billing period. The next renewal then uses the new seat count for the full period. The prorated seat charge may appear as its own invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection for the added seats fails, the workspace follows the dunning policy.",
+              "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge. DeployDesk charges for the remaining portion of the annual term at the current annual seat price. Proration uses calendar time remaining in the billing period, counted from the time of the change through the end of the current period. At the next renewal, the new seat count applies for the full period. The seat addition may appear as its own prorated invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection fails for the added seats, the workspace follows the dunning policy.",
               "citations": [
                 {
                   "doc_id": "proration.md",
@@ -640,12 +640,12 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 18,
-      "at": 3486,
+      "at": 3649,
       "event": "arrow_taken",
       "arrow": "check-review",
       "look_up_record": null,
       "draft": {
-        "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge for the remaining portion of the annual term, at the current annual seat price. Proration uses calendar time remaining, calculated from the time of the change through the end of the current billing period. The next renewal then uses the new seat count for the full period. The prorated seat charge may appear as its own invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection for the added seats fails, the workspace follows the dunning policy.",
+        "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge. DeployDesk charges for the remaining portion of the annual term at the current annual seat price. Proration uses calendar time remaining in the billing period, counted from the time of the change through the end of the current period. At the next renewal, the new seat count applies for the full period. The seat addition may appear as its own prorated invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection fails for the added seats, the workspace follows the dunning policy.",
         "citations": [
           {
             "doc_id": "proration.md",
@@ -672,7 +672,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 19,
-      "at": 3486,
+      "at": 3649,
       "step": "review",
       "pass": 1,
       "event": "step_started"
@@ -680,14 +680,14 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 20,
-      "at": 7936,
+      "at": 8938,
       "step": "review",
       "pass": 1,
       "event": "step_finished",
       "tokens": [
         {
-          "input_tokens": 3752,
-          "output_tokens": 494
+          "input_tokens": 3763,
+          "output_tokens": 579
         }
       ],
       "result": {
@@ -703,7 +703,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 21,
-      "at": 7936,
+      "at": 8941,
       "event": "arrow_taken",
       "arrow": "review-answer",
       "look_up_record": null,
@@ -714,7 +714,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 22,
-      "at": 7937,
+      "at": 8941,
       "step": "answer",
       "pass": 1,
       "event": "step_started"
@@ -722,7 +722,7 @@
     {
       "question_id": "ans_proration_calendar",
       "sequence": 23,
-      "at": 7937,
+      "at": 8941,
       "step": "answer",
       "pass": 1,
       "event": "step_finished",
@@ -739,7 +739,7 @@
     }
   ],
   "answer": {
-    "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge for the remaining portion of the annual term, at the current annual seat price. Proration uses calendar time remaining, calculated from the time of the change through the end of the current billing period. The next renewal then uses the new seat count for the full period. The prorated seat charge may appear as its own invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection for the added seats fails, the workspace follows the dunning policy.",
+    "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge. DeployDesk charges for the remaining portion of the annual term at the current annual seat price. Proration uses calendar time remaining in the billing period, counted from the time of the change through the end of the current period. At the next renewal, the new seat count applies for the full period. The seat addition may appear as its own prorated invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection fails for the added seats, the workspace follows the dunning policy.",
     "citations": [
       {
         "doc_id": "proration.md",
@@ -761,5 +761,185 @@
     "confidence": 0.95,
     "needs_escalation": false,
     "proposal_id": null
-  }
+  },
+  "trace": {
+    "model_calls": {
+      "draft": {
+        "application_calls": 1,
+        "transport_attempts": 1,
+        "input_tokens": 3227,
+        "output_tokens": 381,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "repair": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "review": {
+        "application_calls": 1,
+        "transport_attempts": 1,
+        "input_tokens": 3763,
+        "output_tokens": 579,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      }
+    },
+    "retrieved_chunk_ids": [
+      "proration.md::chunk-1",
+      "seats-and-upgrades.md::chunk-0",
+      "proration.md::chunk-0",
+      "seats-and-upgrades.md::chunk-1",
+      "price-changes.md::chunk-1",
+      "service-credit-redemption.md::chunk-0",
+      "invoices.md::chunk-1",
+      "price-quotes.md::chunk-0"
+    ],
+    "retrieval_steps": [
+      {
+        "query": "How is proration calculated when adding seats midway through an annual billing period?",
+        "hits": [
+          {
+            "doc_id": "proration.md",
+            "chunk_id": "proration.md::chunk-1",
+            "rank": 1,
+            "score": 0.03278688524590164,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 1,
+            "text": "This chunk covers how DeployDesk calculates proration based on calendar time remaining in the billing period, how prorated charges appear on invoices, and how downgrades and subsequent upgrades within the same period are handled.\n\nProration uses calendar time remaining in the current billing period. For a\nmonthly workspace, an upgrade on day 20 charges only the remaining days in that\nmonth. For an annual workspace, adding seats midway through the year charges the\nremaining portion of the annual term at the current annual seat price.\n\nPlan upgrades and seat additions may appear as separate prorated invoice lines.\nThe invoice should show the old plan credit, the new plan charge, or the added\nseat charge depending on the change. Support may describe the line-item meaning\nbut must not recalculate a custom amount for a customer.\n\nDowngrades reduce product access immediately even when the credit is only used\non a future invoice. If the customer later upgrades again in the same period,\nthe existing credit is applied before the new prorated charge is collected."
+          },
+          {
+            "doc_id": "seats-and-upgrades.md",
+            "chunk_id": "seats-and-upgrades.md::chunk-0",
+            "rank": 2,
+            "score": 0.03200204813108039,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 2,
+            "text": "DeployDesk bills for active agent seats, charges prorated amounts when seats are added mid-period, converts unused value to account credit when seats are removed, and allows workspace owners to upgrade self-service plans with immediate feature availability.\n\n# Seats and upgrades\n\nDeployDesk bills for active agent seats. View-only collaborators are free and\ndo not count as billable agent seats.\n\nAdding agent seats during a billing period creates an immediate prorated charge\nfor the remaining portion of the current period. Removing seats lowers the\nbillable seat count immediately, but unused value becomes account credit rather\nthan a cash refund.\n\nWorkspace owners can upgrade self-service plans from Settings > Billing > Plan.\nThe new plan features become available immediately after the upgrade succeeds.\n\nSupport agents may explain how seat counts and upgrades affect billing. Requests\nto change a committed seat minimum, override a plan limit, or apply a custom\ndiscount must be escalated."
+          },
+          {
+            "doc_id": "proration.md",
+            "chunk_id": "proration.md::chunk-0",
+            "rank": 3,
+            "score": 0.031754032258064516,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 3,
+            "text": "This policy describes how DeployDesk prorates subscription changes by charging only for the time remaining in the current billing period, credits unused value to the next invoice instead of refunding it, and requires escalation to billing operations for cash payout requests or exceptions.\n\n# Proration\n\nDeployDesk prorates self-service subscription upgrades immediately. When a\ncustomer moves to a higher plan or adds billable agent seats during a billing\nperiod, DeployDesk charges only the remaining portion of that period.\n\nProration is calculated from the time of change through the end of the current\nbilling period. The next renewal then uses the new plan and seat count for the\nfull period.\n\nDowngrades and seat removals also take effect immediately for product access,\nbut they do not create cash refunds. Instead, any unused value becomes an\naccount credit that applies to the next invoice.\n\nProration credits cannot be paid out to a card or bank account by support. If a\ncustomer asks for a cash payout, manual adjustment, or exception to the standard\ncredit treatment, escalate to billing operations."
+          },
+          {
+            "doc_id": "seats-and-upgrades.md",
+            "chunk_id": "seats-and-upgrades.md::chunk-1",
+            "rank": 4,
+            "score": 0.03149801587301587,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 4,
+            "text": "This chunk covers which user types count as billable agent seats, how seat additions and removals affect billing charges, and the conditions under which these changes take effect.\n\nBillable agent seats include active users who can reply to customers, edit\nworkflows, or administer support operations. Suspended users stop consuming a\nbillable seat after the suspension is saved. View-only collaborators can read\npermitted records but cannot reply to tickets or edit workflows.\n\nSeat additions take effect as soon as the owner or billing admin confirms the\nchange. The added agent can be invited immediately, and the prorated charge is\ncalculated for the remaining period. If payment collection fails, the workspace\nfollows the dunning policy instead of silently granting indefinite access.\n\nSeat removals lower the billable count immediately only when the workspace has\nmore assigned billable seats than the new target. Owners may need to suspend or\nconvert users before the lower count can be saved. Unused value becomes account\ncredit for a future invoice."
+          },
+          {
+            "doc_id": "price-changes.md",
+            "chunk_id": "price-changes.md::chunk-1",
+            "rank": 5,
+            "score": 0.029411764705882353,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 5,
+            "text": "Annual plans retain their current price until the first renewal date on or after the new price effective date, at which point the new price applies for the entire next annual term, and support cannot override pricing decisions or guarantee that old prices will be maintained.\n\nAn annual plan keeps its current price until its first annual renewal date on\nor after the date the new prices start. The new price applies from that\nrenewal, for the whole of the next annual term. The Plans and pricing policy\nsays when an annual plan renews, and covers workspaces with a signed order\nform.\n\nSupport can explain when a new price reaches a workspace. Support cannot keep\nan old price, delay a new one, or offer a discount against it. Support hands\nevery such request off to a billing specialist, and does not promise that an\nold price will be kept.\n\n## Current version"
+          },
+          {
+            "doc_id": "service-credit-redemption.md",
+            "chunk_id": "service-credit-redemption.md::chunk-0",
+            "rank": 6,
+            "score": 0.028850145288501453,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 6,
+            "text": "This policy covers how service credits granted after support-service outages can be redeemed, including their 90-day expiration, application to future invoices, restrictions on transfer or conversion, and distinction from recurring-billing credits.\n\n# Service credit redemption\n\nService credit redemption applies to credits granted after a confirmed\nsupport-service outage. It does not change the rules for recurring-billing\ndowngrades, seat removals, or plan changes.\n\nA service credit offsets a future Concierge Support invoice and expires after\n90 days. It cannot be transferred between workspaces, exchanged for ordinary\nmoney, or sent to a card or bank account. Billing operations reviews any\nexception request for a service-credit balance.\n\nRecurring-billing reductions follow the active proration policy instead. Their\nunused value becomes an account credit for a future invoice, with\ndifferent eligibility and timing from this service-credit program. Support must\nnot use this document to calculate, convert, or promise a recurring-billing credit.\n\nService credits and recurring-billing account credits are maintained as\nseparate balances. Custom transfers, cash-outs, and manual adjustments require\nbilling operations review."
+          },
+          {
+            "doc_id": "invoices.md",
+            "chunk_id": "invoices.md::chunk-1",
+            "rank": 7,
+            "score": 0.02871794871794872,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 7,
+            "text": "This policy chunk covers draft invoice behavior, how credits are applied to invoices, and what invoice email recipients can and cannot access.\n\nDraft invoices can change until finalization because seat counts, plan changes,\ncredits, taxes, and payment status may still update. Support may explain that a\ndraft is a preview, but customers should rely on the finalized invoice for\naccounting records and downloadable PDFs.\n\nCredits appear as separate invoice lines or balance adjustments before the\npayment method is charged. A credit from a seat removal, downgrade, or courtesy\nadjustment reduces the amount due on a future invoice; it does not prove that a\ncash refund was issued.\n\nInvoice email recipients receive future invoice notifications only. Adding a\nrecipient does not resend older invoices, expose payment method details, or\nchange who can administer billing settings inside the workspace."
+          },
+          {
+            "doc_id": "price-quotes.md",
+            "chunk_id": "price-quotes.md::chunk-0",
+            "rank": 8,
+            "score": 0.028205128205128206,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 8,
+            "text": "This chunk covers what information price quotes display and who can download them from the billing settings.\n\n# Price quotes\n\nA workspace owner or billing admin can download a price quote from Settings >\nBilling > Plan. A quote is for one plan, a seat count, a billing interval, and\na currency. The interval is monthly or annual, and the currency is one of the\nfour that the Billing currencies policy lists.\n\nA quote shows list prices only. For an annual interval, it shows the annual\ndiscount as the Plans and pricing policy sets it. It shows no custom discount\nand no terms from a signed order form. It also leaves out tax. The Taxes and\nbilling profile policy says how tax is calculated."
+          }
+        ]
+      }
+    ],
+    "tool_calls": [],
+    "act_observe_iterations": 1,
+    "iteration_causes": [
+      "planner_fetch"
+    ],
+    "validation_verdicts": [
+      "sufficient"
+    ],
+    "reviews": [
+      {
+        "verdict": "accept",
+        "reason": "Every claim in the draft is supported by the cited evidence, and no escalation is needed because the question is informational. Proration for annual seat additions uses calendar time remaining and charges the remaining portion of the annual term at the current annual seat price (proration.md::chunk-1). The charge runs from the time of the change to the end of the period, and the next renewal uses the new seat count for the full period (proration.md::chunk-0). Seat additions create an immediate prorated charge (seats-and-upgrades.md::chunk-0). Separate invoice lines and support's ban on recalculating custom amounts match proration.md::chunk-1. The dunning fallback when payment fails matches seats-and-upgrades.md::chunk-1.",
+        "reviewed_draft": {
+          "text": "For an annual workspace, adding seats midway through the year creates an immediate prorated charge. DeployDesk charges for the remaining portion of the annual term at the current annual seat price. Proration uses calendar time remaining in the billing period, counted from the time of the change through the end of the current period. At the next renewal, the new seat count applies for the full period. The seat addition may appear as its own prorated invoice line. Support can explain what a line item means but cannot recalculate a custom amount for a customer. If payment collection fails for the added seats, the workspace follows the dunning policy.",
+          "citations": [
+            {
+              "doc_id": "proration.md",
+              "chunk_id": "proration.md::chunk-1"
+            },
+            {
+              "doc_id": "proration.md",
+              "chunk_id": "proration.md::chunk-0"
+            },
+            {
+              "doc_id": "seats-and-upgrades.md",
+              "chunk_id": "seats-and-upgrades.md::chunk-0"
+            },
+            {
+              "doc_id": "seats-and-upgrades.md",
+              "chunk_id": "seats-and-upgrades.md::chunk-1"
+            }
+          ],
+          "confidence": 0.95,
+          "needs_escalation": false,
+          "proposal_id": null
+        },
+        "revision_requested": false,
+        "cited_chunk_ids": [
+          "proration.md::chunk-1",
+          "proration.md::chunk-0",
+          "seats-and-upgrades.md::chunk-0",
+          "seats-and-upgrades.md::chunk-1"
+        ],
+        "usage": {
+          "input_tokens": 3763,
+          "output_tokens": 579
+        }
+      }
+    ],
+    "review_skipped": false,
+    "review_failure_reason": null,
+    "deficiency": null,
+    "final_decision": "answered",
+    "escalation_reason": null
+  },
+  "tool_evidence": []
 }

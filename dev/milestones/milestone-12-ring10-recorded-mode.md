@@ -575,18 +575,21 @@ suggested value below, with these values and changes:
       the check fails on each — `test_content_refusal_keeps_the_run_row_only` in
       `tests/offline/test_demo_record.py`, once for each of the three
     - [x] the 5 recordings and each page-only recording are committed, each made by you — 7 files
-      under `site/data/recordings/`, committed in `9f5d77d`. The person made each on 2026-11-24, at
-      `ff26a6a` with a clean tree
+      under `site/data/recordings/`. The person made each on 2026-11-24, at `ff26a6a` with a
+      clean tree, committed in `9f5d77d`. That format lacked the trace, so the person made all 7
+      again at `55ebb51`, with `AGAIN` naming the reason, committed in the commit that follows it
     - [x] the coverage rule holds for the 5: each path beside the recording that shows it —
       `dev/reviews/2026-11-24-recordings.md`, "The coverage rule": all five paths hold
     - [x] the record committed, with each run's cost and any run made again —
       `dev/reviews/2026-11-24-recordings.md` and the run log `dev/demo-site/recording-runs.jsonl`,
-      committed in `9f5d77d`. No run was made again
+      committed in `9f5d77d` and updated with the second runs. Every question was recorded
+      twice, and the record says why
     - [x] committed — the command in `ff26a6a`, "T5 — make demo-record records one question for
       the demo site", with CI run 45357176528 passed; the recordings in `9f5d77d`, "T5 — The
-      recordings". These ticks are in the commit that follows.
+      recordings". The trace and the look-up records joined the recording in `55ebb51`, and the
+      second runs are in the commit that follows it.
 
-- [ ] **T6 — `make demo-data`, and the search page's rankings from a recording**
+- [x] **T6 — `make demo-data`, and the search page's rankings from a recording**
   - Tool: Codex builds; Claude Code reviews.
   - Why: the site draws from recordings and exported files, never from numbers copied by hand.
   - Locked:
@@ -620,7 +623,9 @@ suggested value below, with these values and changes:
       against the loaders that the index load uses
     - [x] `make check` green — exit 0 on 2026-11-24, on the whole change, before the commit: 99.34%
       coverage, 51/51 diagrams, with no test left out
-    - [ ] committed
+    - [x] committed — `01ffa86`, "T6 — make demo-data writes the demo site's data files", with
+      CI run 45375105007 passed. The data files were written again from the second recordings,
+      in the commit that follows `55ebb51`
 
 ### The site
 
@@ -665,7 +670,7 @@ suggested value below, with these values and changes:
       one recorded question, the answer with its sources, and the choice of where to go next.
     - The loop draws all 11 steps and all 15 arrows. A left-out path appears only when a
       question takes it.
-    - The player reads a recording's events and nothing else. It spaces the steps by their
+    - The player reads a recording and nothing else. It spaces the steps by their
       recorded times, at the speed the visitor chose.
     - The controls are the ones agreed at kickoff. Every control and every step works from the
       keyboard, and a live region names the current step for a screen reader.
