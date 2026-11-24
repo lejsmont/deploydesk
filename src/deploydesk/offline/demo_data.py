@@ -216,6 +216,10 @@ def _load_recordings(folder: Path, version: str) -> dict[str, DemoRecording]:
 
 
 def _recorded_chunk_ids(recording: DemoRecording) -> Iterator[str]:
+    yield from recording.trace.retrieved_chunk_ids
+    for search in recording.trace.retrieval_steps:
+        for hit in search.hits:
+            yield hit.chunk_id
     for citation in recording.answer.citations:
         yield citation.chunk_id
     for event in recording.events:

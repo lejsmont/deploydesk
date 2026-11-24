@@ -6,7 +6,7 @@ import json
 import shutil
 import subprocess
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -26,18 +26,87 @@ from deploydesk.offline.demo_data import (
     compare_demo_data,
     export_demo_data,
 )
-from deploydesk.offline.demo_recording import DemoRecording
+from deploydesk.offline.demo_recording import (
+    DemoRecording,
+    RecordingHeader,
+    RecordingMachine,
+    RecordingModel,
+    RecordingQuestion,
+)
 from deploydesk.offline.eval import load_cases
-from deploydesk.schema import ArrowTakenEvent, Citation, DraftContent, StepFinishedEvent
-
-RECORDINGS = SITE_DATA_DIR / "recordings"
+from deploydesk.schema import (
+    Answer,
+    AnswerTrace,
+    ArrowTakenEvent,
+    CheckedReply,
+    Citation,
+    DraftContent,
+    RetrievalStep,
+    RetrievedChunk,
+    SearchCandidateRank,
+    StepFinishedEvent,
+    StepResult,
+)
 
 
 @pytest.fixture
-def site_copy(tmp_path: Path) -> Path:
-    """Copy the files so a check can exercise a stale site without editing the checkout."""
+def recording() -> DemoRecording:
+    """Give the export checks a recording with a chunk in every part they inspect."""
 
-    return shutil.copytree(SITE_DATA_DIR, tmp_path / "site")
+    case = load_cases()[0]
+    chunk = load_corpus_chunks()[0]
+    citation = Citation(doc_id=chunk["doc_id"], chunk_id=chunk["chunk_id"])
+    draft = DraftContent(text="Policy example.", citations=[citation], needs_handoff=False)
+    rank = SearchCandidateRank(
+        **citation.model_dump(), status=chunk["status"], replaced_by=chunk["replaced_by"],
+        place_by_meaning=1, place_by_words=1, base_rank=1, rank=1,
+    )
+    hit = RetrievedChunk(**citation.model_dump(), rank=1, score=0.03, text=chunk["text"])
+    return DemoRecording(
+        header=RecordingHeader(
+            commit="example-commit", prompt_version="example-prompts", data_version=data_version(),
+            answer_model=RecordingModel(provider=None, name="stand-in answer model"), review_model=None,
+            review_on=False, run_at=datetime(2026, 1, 1, tzinfo=UTC), answer_prices=None, review_prices=None,
+            machine=RecordingMachine(image_id="sha256:example", os="linux", architecture="arm64"),
+        ),
+        question=RecordingQuestion(id=case.id, question=case.question),
+        events=[
+            StepFinishedEvent(question_id=case.id, sequence=1, at=1, step="search", step_pass=1,
+                              tokens=[], result=StepResult(search_rankings=[rank])),
+            StepFinishedEvent(question_id=case.id, sequence=2, at=2, step="draft", step_pass=1,
+                              tokens=[], result=StepResult(draft=draft)),
+            ArrowTakenEvent(question_id=case.id, sequence=3, at=3, arrow="draft-check", draft=draft),
+            StepFinishedEvent(question_id=case.id, sequence=4, at=4, step="check", step_pass=1, tokens=[],
+                              result=StepResult(checked_replies=[CheckedReply(reply=draft, verdict="passed")])),
+        ],
+        answer=Answer(text=draft.text, citations=[citation], confidence=1, needs_escalation=False),
+        trace=AnswerTrace(
+            retrieved_chunk_ids=[citation.chunk_id], retrieval_steps=[RetrievalStep(query=case.question, hits=[hit])],
+            tool_calls=[], final_decision="answered",
+        ),
+        tool_evidence=[],
+    )
+
+
+@pytest.fixture
+def recordings(tmp_path: Path, recording: DemoRecording) -> Path:
+    """Write temporary examples for a question with an answer key and one without."""
+
+    folder = tmp_path / "inputs" / "recordings"
+    _write_recording(folder / f"{recording.question.id}.json", recording)
+    page_question = RecordingQuestion(id="page-example", question="What does the demo show?")
+    page = recording.model_copy(update={"question": page_question, "events": []})
+    _write_recording(folder / "page-example.json", page)
+    return folder
+
+
+@pytest.fixture
+def site_copy(recordings: Path) -> Path:
+    """Export a complete site data folder that individual tests can change."""
+
+    site = recordings.parent
+    export_demo_data(site, recordings_dir=recordings)
+    return site
 
 
 @pytest.fixture
@@ -56,13 +125,11 @@ def _write_recording(path: Path, recording: DemoRecording) -> None:
     path.write_text(recording.model_dump_json(by_alias=True), encoding="utf-8")
 
 
-def _recording_for_data(tmp_path: Path, data_dir: Path) -> Path:
+def _recording_for_data(tmp_path: Path, data_dir: Path, recording: DemoRecording) -> Path:
     """Give the export a recording that matches the copied data's version."""
 
-    source = next(RECORDINGS.glob("*.json"))
-    recording = _read_recording(source)
     recording.header.data_version = data_version(data_dir)
-    path = tmp_path / "recordings" / source.name
+    path = tmp_path / "recordings" / f"{recording.question.id}.json"
     _write_recording(path, recording)
     return path.parent
 
@@ -106,13 +173,14 @@ def test_compare_demo_data_reports_extra_and_missing_files_outside_recordings(si
     assert compare_demo_data(site_copy) == ["extra/nested.json", "manifest.json"]
 
 
-def test_export_demo_data_is_identical_across_runs(tmp_path: Path) -> None:
+def test_export_demo_data_is_identical_across_runs(tmp_path: Path, recordings: Path) -> None:
     """Rebuilding into the same folder preserves every byte."""
 
-    export_demo_data(tmp_path)
-    first = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
-    export_demo_data(tmp_path)
-    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == first
+    output = tmp_path / "output"
+    export_demo_data(output, recordings_dir=recordings)
+    first = {path.name: path.read_bytes() for path in output.iterdir()}
+    export_demo_data(output, recordings_dir=recordings)
+    assert {path.name: path.read_bytes() for path in output.iterdir()} == first
     assert set(first) == {"policies.json", "fixtures.json", "answer-keys.json", "manifest.json"}
     assert all(payload.endswith(b"\n") for payload in first.values())
 
@@ -141,17 +209,23 @@ def test_export_demo_data_reports_both_data_versions_and_keeps_existing_files(
     assert {path.name: path.read_bytes() for path in output.iterdir()} == {"policies.json": b"existing"}
 
 
-@pytest.mark.parametrize("location", ["ranking", "draft", "draft on arrow", "checked reply", "answer"])
+@pytest.mark.parametrize(
+    "location", ["trace id", "search hit", "ranking", "draft", "draft on arrow", "checked reply", "answer"],
+)
 def test_export_demo_data_checks_chunk_ids_everywhere(
-    tmp_path: Path, location: str,
+    tmp_path: Path, recording: DemoRecording, location: str,
 ) -> None:
     """Each place that names a chunk can stop the export on its own."""
 
-    source = RECORDINGS / "t0_current_refund_over_archived.json"
-    recording = _read_recording(source)
+    # why: Each changed id must appear in exactly one part of the recording.
+    recording = DemoRecording.model_validate_json(recording.model_dump_json(by_alias=True))
     finished = [event for event in recording.events if isinstance(event, StepFinishedEvent)]
     unknown = "missing-policy.md::chunk-0"
-    if location == "ranking":
+    if location == "trace id":
+        recording.trace.retrieved_chunk_ids.append(unknown)
+    elif location == "search hit":
+        recording.trace.retrieval_steps[0].hits[0].chunk_id = unknown
+    elif location == "ranking":
         ranks = next(event.result.search_rankings for event in finished if event.result.search_rankings)
         ranks[0].chunk_id = unknown
     else:
@@ -170,7 +244,7 @@ def test_export_demo_data_checks_chunk_ids_everywhere(
         else:
             draft = recording.answer
         draft.citations.append(Citation(doc_id="missing-policy.md", chunk_id=unknown))
-    path = tmp_path / "recordings" / source.name
+    path = tmp_path / "recordings" / f"{recording.question.id}.json"
     _write_recording(path, recording)
     output = tmp_path / "output"
 
@@ -194,14 +268,14 @@ def test_export_demo_data_refuses_empty_recordings(tmp_path: Path) -> None:
 
 
 def test_export_demo_data_checks_summary_text_even_with_matching_data_version(
-    tmp_path: Path, data_copy: Path,
+    tmp_path: Path, data_copy: Path, recording: DemoRecording,
 ) -> None:
     """An updated recording cannot make a stale summary line match its chunk."""
 
     chunk = load_corpus_chunks(data_copy / "corpus")[0]
     policy = data_copy / "corpus" / chunk["doc_id"]
     policy.write_bytes(policy.read_bytes().replace(b"# ", b"# Changed ", 1))
-    recordings = _recording_for_data(tmp_path, data_copy)
+    recordings = _recording_for_data(tmp_path, data_copy, recording)
     output = tmp_path / "output"
 
     with pytest.raises(DemoDataError, match="Could not match the summary lines"):
@@ -210,18 +284,20 @@ def test_export_demo_data_checks_summary_text_even_with_matching_data_version(
     assert not output.exists()
 
 
-def test_export_demo_data_refuses_a_corpus_it_cannot_load(tmp_path: Path, data_copy: Path) -> None:
+def test_export_demo_data_refuses_a_corpus_it_cannot_load(
+    tmp_path: Path, data_copy: Path, recording: DemoRecording,
+) -> None:
     """A data version alone cannot make an empty corpus usable."""
 
     shutil.rmtree(data_copy / "corpus")
-    recordings = _recording_for_data(tmp_path, data_copy)
+    recordings = _recording_for_data(tmp_path, data_copy, recording)
 
     with pytest.raises(DemoDataError, match="Could not load the policy documents or their replacement links"):
         export_demo_data(tmp_path / "output", data_dir=data_copy, recordings_dir=recordings)
 
 
 def test_export_demo_data_requires_a_heading_for_each_title(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Refuse a policy whose loaded text supplies no title."""
 
@@ -231,7 +307,7 @@ def test_export_demo_data_requires_a_heading_for_each_title(
     monkeypatch.setattr(demo_data, "load_corpus_docs", lambda _corpus: documents)
 
     with pytest.raises(DemoDataError, match=f"{untitled} has no heading for its title"):
-        export_demo_data(tmp_path)
+        export_demo_data(tmp_path, recordings_dir=recordings)
 
 
 @pytest.mark.parametrize(
@@ -239,7 +315,7 @@ def test_export_demo_data_requires_a_heading_for_each_title(
     [("bad json", "Could not read fixture nested/invalid.json as JSON"), ("NaN", "Could not write the site data as JSON")],
 )
 def test_export_demo_data_refuses_fixture_content_that_cannot_be_exported_as_json(
-    tmp_path: Path, data_copy: Path, text: str, reason: str,
+    tmp_path: Path, data_copy: Path, recording: DemoRecording, text: str, reason: str,
 ) -> None:
     """Refuse a malformed fixture before writing the site's files."""
 
@@ -249,18 +325,19 @@ def test_export_demo_data_refuses_fixture_content_that_cannot_be_exported_as_jso
     output = tmp_path / "output"
 
     with pytest.raises(DemoDataError, match=reason):
-        export_demo_data(output, data_dir=data_copy, recordings_dir=_recording_for_data(tmp_path, data_copy))
+        export_demo_data(output, data_dir=data_copy, recordings_dir=_recording_for_data(tmp_path, data_copy, recording))
 
     assert not output.exists()
 
 
 @pytest.mark.parametrize("empty_text", [False, True])
-def test_export_demo_data_refuses_invalid_frozen_questions(tmp_path: Path, empty_text: bool) -> None:
+def test_export_demo_data_refuses_invalid_frozen_questions(
+    tmp_path: Path, recordings: Path, recording: DemoRecording, empty_text: bool,
+) -> None:
     """Report an invalid answer-key source by file name."""
 
     questions = tmp_path / "questions.jsonl"
-    recorded_ids = {_read_recording(path).question.id for path in RECORDINGS.glob("*.json")}
-    case = next(case for case in load_cases() if case.id in recorded_ids)
+    case = next(case for case in load_cases() if case.id == recording.question.id)
     raw_case = case.model_dump()
     if empty_text:
         raw_case["question"] = ""
@@ -270,7 +347,7 @@ def test_export_demo_data_refuses_invalid_frozen_questions(tmp_path: Path, empty
     output = tmp_path / "output"
 
     with pytest.raises(DemoDataError, match=r"^Could not read the questions in questions\.jsonl\.$"):
-        export_demo_data(output, questions_path=questions)
+        export_demo_data(output, recordings_dir=recordings, questions_path=questions)
 
     assert not output.exists()
 
@@ -289,10 +366,10 @@ def test_export_demo_data_refuses_a_folder_in_place_of_a_file(site_copy: Path) -
     assert policies.read_bytes() == b"keep this copy"
 
 
-def test_demo_data_policies_match_index_chunks_and_replacements(tmp_path: Path) -> None:
+def test_demo_data_policies_match_index_chunks_and_replacements(tmp_path: Path, recordings: Path) -> None:
     """Keep titles and replacement links beside the exact policy text and summary lines."""
 
-    export_demo_data(tmp_path)
+    export_demo_data(tmp_path, recordings_dir=recordings)
     policies = Policies.model_validate_json((tmp_path / "policies.json").read_bytes()).root
     by_id = {policy.id: policy for policy in policies}
     documents = load_corpus_docs()
@@ -317,10 +394,10 @@ def test_demo_data_policies_match_index_chunks_and_replacements(tmp_path: Path) 
     ]
 
 
-def test_demo_data_fixtures_match_all_source_files(tmp_path: Path) -> None:
+def test_demo_data_fixtures_match_all_source_files(tmp_path: Path, recordings: Path) -> None:
     """Keep nested fixture paths and parsed values, excluding .gitkeep."""
 
-    export_demo_data(tmp_path)
+    export_demo_data(tmp_path, recordings_dir=recordings)
     folder = DEFAULT_DATA_DIR / "fixtures"
     expected = {
         path.relative_to(folder).as_posix(): json.loads(path.read_bytes())
@@ -331,11 +408,11 @@ def test_demo_data_fixtures_match_all_source_files(tmp_path: Path) -> None:
     assert list(fixtures.root) == sorted(expected)
 
 
-def test_demo_data_answer_keys_match_only_recorded_questions(tmp_path: Path) -> None:
+def test_demo_data_answer_keys_match_only_recorded_questions(tmp_path: Path, recordings: Path) -> None:
     """Copy each recorded question's answer key from the frozen 53 eval questions."""
 
-    export_demo_data(tmp_path)
-    recorded = {_read_recording(path).question.id for path in RECORDINGS.glob("*.json")}
+    export_demo_data(tmp_path, recordings_dir=recordings)
+    recorded = {_read_recording(path).question.id for path in recordings.glob("*.json")}
     expected = sorted((case for case in load_cases() if case.id in recorded), key=lambda case: case.id)
     keys = AnswerKeys.model_validate_json((tmp_path / "answer-keys.json").read_bytes())
     assert [key.model_dump() for key in keys.root] == [
@@ -372,10 +449,11 @@ def test_demo_data_main_prints_counts_and_file_names(
     assert main() == 0
     output = capsys.readouterr()
     assert output.err == ""
+    recording_count = len(list((site_copy / "recordings").glob("*.json")))
     assert output.out.splitlines() == [
         f"Policy documents: {len(load_corpus_docs())}.",
         f"Chunks: {len(load_corpus_chunks())}.",
-        f"Recordings checked: {len(list(RECORDINGS.glob('*.json')))}.",
+        f"Recordings checked: {recording_count}.",
         "Written: site/data/policies.json.",
         "Written: site/data/fixtures.json.",
         "Written: site/data/answer-keys.json.",
@@ -434,7 +512,7 @@ def test_demo_data_main_hides_machine_paths_on_a_file_error(
     assert output.err == "Demo data export stopped. Could not read or write the site data files.\n"
 
 
-def test_demo_data_does_not_start_the_search_runtime(tmp_path: Path) -> None:
+def test_demo_data_does_not_start_the_search_runtime(tmp_path: Path, recordings: Path) -> None:
     """Export in a fresh process where importing Chroma or the search model would fail."""
 
     command = """
@@ -445,10 +523,10 @@ sys.modules["chromadb"] = None
 sys.modules["fastembed"] = None
 from deploydesk.offline.demo_data import export_demo_data
 
-export_demo_data(Path(sys.argv[1]))
+export_demo_data(Path(sys.argv[1]), recordings_dir=Path(sys.argv[2]))
 """
     result = subprocess.run(
-        [sys.executable, "-c", command, str(tmp_path)],
+        [sys.executable, "-c", command, str(tmp_path), str(recordings)],
         cwd=PROJECT_ROOT, capture_output=True, text=True, check=False,
     )
 

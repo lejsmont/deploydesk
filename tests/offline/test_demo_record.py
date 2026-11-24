@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from src.demo_record import main
@@ -25,11 +24,16 @@ from deploydesk.prompting import ANSWER_PROMPT_FILES
 from deploydesk.retrieval.store import IndexLoadRecord
 from deploydesk.schema import (
     Answer,
+    AnswerRun,
+    AnswerTrace,
     ArrowTakenEvent,
     ModelCallTokens,
+    RetrievalStep,
+    RetrievedChunk,
     StepFinishedEvent,
     StepResult,
     StepStartedEvent,
+    TraceToolCall,
 )
 
 _QUESTION = "test_recording"
@@ -40,6 +44,7 @@ _LOG = Path("dev/demo-site/recording-runs.jsonl")
 _PAGES = Path("dev/demo-site/page-only-questions.jsonl")
 _RECORDING = Path("site/data/recordings") / f"{_QUESTION}.json"
 _STAND_IN = Path("build/demo-recordings") / f"{_QUESTION}.json"
+_INVOICE = {"invoice_id": "test-invoice", "status": "paid"}
 _MODEL_ENV = {
     "DEPLOYDESK_LLM_MODEL": "billing-answer",
     "LLM_PROVIDER": "anthropic",
@@ -98,6 +103,7 @@ class _Checkout:
     path: Path
     data_version: str
     index: IndexLoadRecord | None
+    trace: AnswerTrace
     changes: str = ""
     commit: str = "recording-commit"
     image_details: str = "sha256:test-image linux arm64"
@@ -136,12 +142,24 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Checkout:
     page = tmp_path / _PAGES
     page.parent.mkdir(parents=True)
     page.write_bytes((demo_record.PROJECT_ROOT / _PAGES).read_bytes())
+    fixtures = tmp_path / "fixtures"
+    fixtures.mkdir()
+    (fixtures / "invoices.json").write_text(json.dumps([_INVOICE]), encoding="utf-8")
+    hit = RetrievedChunk(doc_id="policy.md", chunk_id="policy.md::chunk-0", rank=1, score=0.03, text="Policy text.")
+    trace = AnswerTrace(
+        retrieved_chunk_ids=[hit.chunk_id], retrieval_steps=[RetrievalStep(query="Annual plans", hits=[hit])],
+        tool_calls=[
+            TraceToolCall(name="get_invoice", args={"invoice_id": _INVOICE["invoice_id"]}),
+            TraceToolCall(name="get_invoice", args={"invoice_id": "missing-invoice"}, outcome="not_found"),
+        ],
+        final_decision="escalated", escalation_reason="model_chosen",
+    )
     actual_version = demo_record.data_version()
     state = _Checkout(tmp_path, actual_version, IndexLoadRecord(
         load_name="chunk summaries", extra_file_sha256="summary-hash", embedding_model="bge-small",
         embedding_mode="local", vector_store="chroma", loaded_at=datetime.now(UTC),
         data_version=actual_version,
-    ))
+    ), trace)
     for name, value in (_MODEL_ENV | _PG_SETTINGS | {
         "QUESTION": _QUESTION, "STAND_IN": "", "AGAIN": "", "CONFIRM": "1",
         "LIVE_EVAL_INPUT_USD_PER_MTOK": "2", "LIVE_EVAL_OUTPUT_USD_PER_MTOK": "4",
@@ -224,9 +242,10 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Checkout:
             send(event)
         if state.interrupted:
             raise RuntimeError(_ERROR_MESSAGE)
-        return SimpleNamespace(answer=state.answer)
+        return AnswerRun(answer=state.answer, trace=state.trace)
 
     monkeypatch.setattr(demo_record, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(demo_record, "DEFAULT_FIXTURES_DIR", fixtures)
     monkeypatch.setattr(demo_record, "load_local_env", lambda: set())
     monkeypatch.setattr(demo_record, "data_version", lambda: state.data_version)
     monkeypatch.setattr(demo_record, "read_index_load_record", lambda _path: state.index)
@@ -475,7 +494,7 @@ def test_host_does_not_apply_prices_to_an_unexpected_model(
 
 
 def test_recording_round_trips_and_docker_receives_only_setting_names(checkout: _Checkout, capsys) -> None:
-    """Save the actual answer, every event in order, the image details and the measured cost."""
+    """Save the answer, trace, look-ups, ordered events and run details sent by the image."""
 
     assert main([]) == 0
 
@@ -494,10 +513,16 @@ def test_recording_round_trips_and_docker_receives_only_setting_names(checkout: 
     text = (checkout.path / _RECORDING).read_text(encoding="utf-8")
     raw = json.loads(text)
     recording = DemoRecording.model_validate_json(text)
-    assert list(raw) == ["header", "question", "events", "answer"]
+    assert list(raw) == ["header", "question", "events", "answer", "trace", "tool_evidence"]
     assert raw["events"] == [event.model_dump(mode="json", by_alias=True) for event in checkout.sent]
     assert recording.events == checkout.sent
     assert recording.answer == checkout.answer
+    assert recording.trace == checkout.trace
+    assert raw["trace"] == checkout.replies[0]["trace"]
+    assert raw["tool_evidence"] == checkout.replies[0]["tool_evidence"] == [
+        {"name": "get_invoice", "args": {"invoice_id": _INVOICE["invoice_id"]}, "outcome": "ok", "data": _INVOICE},
+        {"name": "get_invoice", "args": {"invoice_id": "missing-invoice"}, "outcome": "not_found"},
+    ]
     assert recording.header.machine.model_dump() == {
         "image_id": "sha256:test-image", "os": "linux", "architecture": "arm64",
     }
@@ -647,6 +672,20 @@ def test_unknown_tokens_make_the_total_unknown(checkout: _Checkout, capsys) -> N
     assert "Cost (USD): unknown" in capsys.readouterr().out
 
 
+def test_missing_tool_evidence_prevents_a_recording(checkout: _Checkout, capsys) -> None:
+    """A successful look-up without a matching fixture stops the recording."""
+
+    (checkout.path / "fixtures" / "invoices.json").write_text("[]", encoding="utf-8")
+
+    assert main([]) == 1
+
+    [row] = checkout.rows()
+    assert row["outcome"] == "did_not_finish"
+    assert row["error_type"] == "ValueError"
+    assert not (checkout.path / _RECORDING).exists()
+    assert capsys.readouterr().err == "Recording did not finish (ValueError).\n"
+
+
 def test_stand_in_requires_confirmation_and_has_no_keys_or_prices(checkout: _Checkout, monkeypatch, capsys) -> None:
     """The stand-in previews for free and runs only when confirmed, despite real model settings."""
 
@@ -730,6 +769,9 @@ def test_page_only_stand_in_reaches_the_real_look_up_without_a_model_call(
     recording = DemoRecording.model_validate_json(path.read_bytes())
     assert recording.question.model_dump() == page
     assert recording.answer.needs_escalation
+    assert recording.trace.escalation_reason == "tool_not_found"
+    assert len(recording.tool_evidence) == 1
+    assert recording.tool_evidence[0] == recording.trace.tool_calls[0].model_dump()
     assert [event.arrow for event in recording.events if isinstance(event, ArrowTakenEvent)] == [
         "read-plan", "plan-account", "account-check", "check-handoff",
     ]
@@ -739,17 +781,26 @@ def _prompt_line() -> str:
     return files("deploydesk.prompts").joinpath(ANSWER_PROMPT_FILES[0]).read_text(encoding="utf-8").splitlines()[0]
 
 
+@pytest.mark.parametrize("location", ["answer", "trace", "tool_evidence"])
 @pytest.mark.parametrize(("kind", "message"), [
     ("key", "an API key"), ("home", "a path from a machine"), ("prompt", "text from DeployDesk's prompt files"),
 ])
 def test_content_refusal_keeps_the_run_row_only(
-    checkout: _Checkout, monkeypatch, capsys, kind: str, message: str,
+    checkout: _Checkout, monkeypatch, capsys, location: str, kind: str, message: str,
 ) -> None:
     """Each kind of forbidden content must prevent the recording while keeping only run details."""
 
     # why: The generic /Users/ and /home/ checks must not be able to catch this path.
     monkeypatch.setattr(Path, "home", lambda: Path("/private/recording-user"))
-    checkout.answer = _answer({"key": _KEY, "home": str(Path.home()) + "/example", "prompt": _prompt_line()}[kind])
+    value = {"key": _KEY, "home": str(Path.home()) + "/example", "prompt": _prompt_line()}[kind]
+    if location == "answer":
+        checkout.answer = _answer(value)
+    elif location == "trace":
+        checkout.trace.retrieval_steps[0].query = value
+    else:
+        (checkout.path / "fixtures" / "invoices.json").write_text(
+            json.dumps([{**_INVOICE, "note": value}]), encoding="utf-8",
+        )
 
     assert main([]) == 1
 
@@ -757,7 +808,7 @@ def test_content_refusal_keeps_the_run_row_only(
     [row] = checkout.rows()
     assert row["outcome"] == "refused_by_check"
     assert row["recording_path"] is None
-    assert checkout.answer.text not in (checkout.path / _LOG).read_text(encoding="utf-8")
+    assert value not in (checkout.path / _LOG).read_text(encoding="utf-8")
     assert f"Recording refused. The recording contains {message}." in capsys.readouterr().err
 
 

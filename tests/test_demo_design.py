@@ -19,12 +19,13 @@ from html.parser import HTMLParser
 from itertools import combinations
 from math import cbrt, dist
 from pathlib import Path
-from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Literal, Union, get_args, get_origin, get_type_hints
 
 import pytest
 from pydantic import BaseModel
 
 from deploydesk import schema
+from deploydesk.offline.demo_recording import DemoRecording
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = PROJECT_ROOT / "dev/demo-design/inventory.md"
@@ -1017,6 +1018,16 @@ def test_step_event_design_matches_records_and_storyboard() -> None:
     assert not problems, "Step-event problems:\n" + "\n".join(problems)
 
 
+def _step_event_models(event_type: object) -> dict[str, type[BaseModel]]:
+    if get_origin(event_type) is Annotated:
+        event_type = get_args(event_type)[0]
+    return {
+        event: model
+        for model in get_args(event_type)
+        for event in get_args(model.model_fields["event"].annotation)
+    }
+
+
 def test_sent_step_event_fields_match_models() -> None:
     """Require each wire field on exactly the events the design lists for it."""
 
@@ -1024,11 +1035,7 @@ def test_sent_step_event_fields_match_models() -> None:
     sent = [field for field in design["field"] if field.get("sent") is True]
     assert len({field["name"] for field in sent}) == len(sent)
     assert all(not {"saved", "rebuilt_from", "rule"} & field.keys() for field in sent)
-    models = {
-        event: model
-        for model in get_args(schema.StepEvent)
-        for event in get_args(model.model_fields["event"].annotation)
-    }
+    models = _step_event_models(schema.StepEvent)
     assert Counter(event["name"] for event in design["event"]) == Counter(models.keys())
     events_by_field: dict[str, list[str]] = defaultdict(list)
     for event, model in models.items():
@@ -1037,6 +1044,38 @@ def test_sent_step_event_fields_match_models() -> None:
     assert {field["name"]: sorted(field["events"]) for field in sent} == {
         name: sorted(events) for name, events in events_by_field.items()
     }
+
+
+def test_recording_covers_saved_and_sent_step_event_paths() -> None:
+    """Require every path the design uses to be available during replay."""
+
+    design = tomllib.loads(STEP_EVENTS.read_text(encoding="utf-8"))
+    (event_type,) = get_args(DemoRecording.model_fields["events"].annotation)
+    models = _step_event_models(event_type)
+    saved_paths = {
+        path for table in ("field", "result", "carries") for entry in design[table]
+        for path in entry.get("saved", [])
+    }
+    problems = [
+        problem for path in sorted(saved_paths)
+        if (problem := _missing_record_field(path, DemoRecording)) is not None
+    ]
+    for table, event in (("result", "step_finished"), ("carries", "arrow_taken")):
+        assert event in models, f"DemoRecording.events has no {event} event"
+        for entry in design[table]:
+            for path in entry.get("sent", []):
+                if (problem := _missing_record_field(path, models[event])) is not None:
+                    problems.append(f"{event}: {problem}")
+    wire_fields = {
+        event: {field.serialization_alias or name for name, field in model.model_fields.items()}
+        for event, model in models.items()
+    }
+    for field in design["field"]:
+        if field.get("sent") is True:
+            for event in field["events"]:
+                if field["name"] not in wire_fields.get(event, set()):
+                    problems.append(f"{event}: no field {field['name']} in DemoRecording.events")
+    assert not problems, "Recording step-event paths:\n" + "\n".join(problems)
 
 
 @pytest.mark.parametrize("table", ["field", "result", "carries"])

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -52,12 +52,14 @@ from deploydesk.offline.eval import EvalCase, LabelBackedLLMClient, load_cases
 from deploydesk.prompting import prompt_version
 from deploydesk.schema import (
     Answer,
+    AnswerTrace,
     ArrowTakenEvent,
     StepEvent,
     StepFinishedEvent,
     StepStartedEvent,
 )
 from deploydesk.step_events import STORYBOARD
+from deploydesk.tools import DEFAULT_FIXTURES_DIR, resolve_tool_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +155,7 @@ class _ImageRequest(BaseModel, extra="forbid"):
 
 
 class _ImageSuccess(BaseModel, extra="forbid"):
-    """Carry the verified versions, models, answer and events back to the host."""
+    """Carry the verified versions, models and completed run back to the host."""
 
     outcome: Literal["finished"] = "finished"
     data_version: str
@@ -163,6 +165,8 @@ class _ImageSuccess(BaseModel, extra="forbid"):
     review_on: bool
     events: list[RecordingEvent]
     answer: Answer
+    trace: AnswerTrace
+    tool_evidence: list[dict[str, Any]]
 
 
 class _ImageFailure(BaseModel, extra="forbid"):
@@ -414,6 +418,7 @@ def _confirmed_run(plan: _Plan) -> int:
             machine=machine,
         ),
         question=plan.question, events=result.events, answer=result.answer,
+        trace=result.trace, tool_evidence=result.tool_evidence,
     )
     # why: The player and storyboard spell step_pass as pass. JSON mode preserves the other fields.
     text = recording.model_dump_json(by_alias=True, indent=2) + "\n"
@@ -542,9 +547,12 @@ def _answer_in_image(request: _ImageRequest, events: list[StepEvent]) -> _ImageR
     run = answer_with_trace(
         request.question.question, client=client, listener=(request.question.id, events.append),
     )
+    # why: Use the image's checked fixture files so the evidence comes from the files the run read.
+    tool_evidence = resolve_tool_evidence(run.trace.tool_calls, fixtures_dir=DEFAULT_FIXTURES_DIR)
     return _ImageSuccess(
         data_version=version, prompt_version=prompts, answer_model=model, review_model=review,
         review_on=review is not None, events=events, answer=run.answer,
+        trace=run.trace, tool_evidence=tool_evidence,
     )
 
 

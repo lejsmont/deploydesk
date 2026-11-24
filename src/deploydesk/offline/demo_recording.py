@@ -7,13 +7,13 @@ import os
 from collections.abc import Iterator
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import AwareDatetime, BaseModel, Field
 
 from deploydesk.config import PROJECT_ROOT
 from deploydesk.prompting import ANSWER_PROMPT_FILES, PLACEHOLDER
-from deploydesk.schema import Answer, StepEvent
+from deploydesk.schema import Answer, AnswerTrace, StepEvent
 
 # why: Seven words catches the shortest role instruction and skips short template labels.
 # Check the prompt files and ordinary recorded answers again before changing this count.
@@ -75,12 +75,14 @@ class RecordingHeader(BaseModel, extra="forbid"):
 
 
 class DemoRecording(BaseModel, extra="forbid"):
-    """Carry one question's ordered events and the answer returned by DeployDesk."""
+    """Carry one run's ordered events, answer, trace, and look-up evidence for replay."""
 
     header: RecordingHeader
     question: RecordingQuestion
     events: list[RecordingEvent]
     answer: Answer
+    trace: AnswerTrace
+    tool_evidence: list[dict[str, Any]]
 
 
 def recording_content_issue(text: str) -> str | None:
