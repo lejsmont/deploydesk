@@ -629,7 +629,7 @@ suggested value below, with these values and changes:
 
 ### The site
 
-- [ ] **T7 — The site's folder, its shell and its checks**
+- [x] **T7 — The site's folder, its shell and its checks**
   - Tool: Codex builds the checks; Fable 5.2 builds the shell; Claude Code reviews · you look
     at the result.
   - Why: decisions 3, 4, 17 and 18. Scripts first, readers second: the checks exist before the
@@ -665,12 +665,19 @@ suggested value below, with these values and changes:
       `site/js/text.js`, and printed `Account text: passed with site/js/text.js. The markup
       stayed as text and ran nothing.` Its variant that adds an element fails with `The account
       field made an element`
-    - [ ] the hosting check reads the two new headers on the domain
+    - [x] the hosting check reads the two new headers on the domain — after the person uploaded
+      `e076a19` with `make demo-upload CONFIRM=1` on 2026-11-25, `make demo-hosting-check`
+      printed `Content-Security-Policy: passed.` and `X-Content-Type-Options: passed.` for each
+      of the 23 files, then `Checks failed: 0.`
     - [x] you looked at the shell at 320 and 1440 px, in light and dark mode — the person looked
       on 2026-11-25 with `make demo-serve`, and accepted it. After their first look, the menu's
       links went from 13.6 px to the body text's 17 px
-    - [ ] `make check` green locally and in CI: the run's address beside this box
-    - [ ] committed
+    - [x] `make check` green locally and in CI: the run's address beside this box — exit 0 on
+      2026-11-25, on the whole change, before the commit: 99.34% coverage, 51/51 diagrams, and
+      every check of `make demo-site-check` passed. CI run 45621288371 passed:
+      https://github.com/lejsmont/deploydesk/actions/runs/45621288371
+    - [x] committed — `e076a19`, "T7 — The site's shell and its checks", with CI run 45621288371
+      passed
 
 - [ ] **T8 — The home page: the loop, playing a recording**
   - Tool: Fable 5.2 builds; Claude Code reviews and writes the words; Codex reviews the
