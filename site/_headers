@@ -1,0 +1,15 @@
+/*
+  X-Robots-Tag: noindex
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+  X-Content-Type-Options: nosniff
+
+/*.woff2
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000
+
+/fonts/overpass/LICENSE
+  Content-Type: text/plain
+
+/fonts/overpass-dot/LICENSE
+  Content-Type: text/plain

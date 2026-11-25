@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- The site's icon: one station sign of the transit-map look, with its cut corners, its
+       header band in the plan colour, and its ink edge.
+       why: an icon can't read the site's tokens, so its three colours are written out. They
+       are light mode's node fill, plan colour and line colour.
+       why: every straight edge lies on a whole pixel when the icon is 16 px wide, which keeps
+       it sharp in a browser tab. -->
+  <path fill="#FFFFFF" d="M3 1h10l2 2v10l-2 2H3l-2-2V3z"/>
+  <path fill="#1E3A8A" d="M3 1h10l2 2v5H1V3z"/>
+  <path fill="#14171A" d="M1 8h14v1H1z"/>
+  <path fill="none" stroke="#14171A" stroke-width="2" d="M3 1h10l2 2v10l-2 2H3l-2-2V3z"/>
+</svg>

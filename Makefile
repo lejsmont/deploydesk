@@ -190,21 +190,24 @@ lint:
 typecheck:
 	$(PYTHON) -m mypy src
 	$(PYTHON) -m mypy prompt_loop --exclude 'prompt_loop/tests/'
-	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py dev/demo-design/tools/upload.py dev/demo-design/tools/hosting_check.py
+	$(PYTHON) -m mypy dev/review_tools/scan.py dev/review_tools/figures.py dev/review_tools/reader_test.py dev/demo-design/tools/paths.py dev/demo-design/tools/to_events.py dev/demo-design/tools/upload.py dev/demo-design/tools/hosting_check.py dev/demo-design/tools/serve.py
 
 diagrams:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
 	@node dev/skills/mermaid-c4/tools/verify.mjs $(DIAGRAM_SOURCES)
 
-.PHONY: demo-upload demo-hosting-check
-# why: Export the folder so shell characters in its name stay data.
-demo-upload demo-hosting-check: export DIR := $(DIR)
+.PHONY: demo-upload demo-hosting-check demo-site-check
 demo-upload: export CONFIRM := $(CONFIRM)
 demo-upload:
 	@$(PYTHON) dev/demo-design/tools/upload.py
 
 demo-hosting-check:
 	@$(PYTHON) dev/demo-design/tools/hosting_check.py
+
+demo-site-check:
+	@test -d dev/skills/mermaid-c4/node_modules/puppeteer || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
+	@test -d dev/demo-site/checks/node_modules/axe-core || { echo "run: npm ci --prefix dev/demo-site/checks"; exit 1; }
+	@node dev/demo-site/checks/check.mjs "$(PYTHON)"
 
 .PHONY: demo-layout-check
 demo-layout-check:
@@ -221,9 +224,12 @@ demo-sample-run:
 	@test -n "$(RESULTS)" && test -n "$(QUESTION)" && test -n "$(FIXTURES_COMMIT)" || { echo "run: make demo-sample-run RESULTS=<file> QUESTION=<id> FIXTURES_COMMIT=<commit>"; exit 1; }
 	@$(PYTHON) dev/demo-design/tools/to_events.py "$(RESULTS)" --question "$(QUESTION)" --fixtures-commit "$(FIXTURES_COMMIT)" --out dev/demo-design/prototypes/sample-run.json
 
-.PHONY: demo-serve demo-prototype-measure
+.PHONY: demo-serve demo-design-serve demo-prototype-measure
 PORT ?= 8000
 demo-serve:
+	$(PYTHON) dev/demo-design/tools/serve.py --port "$(PORT)"
+
+demo-design-serve:
 	$(PYTHON) -m http.server $(PORT) --bind 127.0.0.1 --directory dev/demo-design
 
 demo-prototype-measure:
@@ -241,7 +247,7 @@ check: TEST_COMMAND = @set -eu; \
 	$(PYTHON) -m coverage run --source=src,prompt_loop -m pytest -q; \
 	$(PYTHON) -m coverage report --include='src/deploydesk/*,prompt_loop/*' --omit='prompt_loop/tests/*' --fail-under=98.50 --precision=2
 
-check: lock-check lint typecheck test diagrams
+check: lock-check lint typecheck test diagrams demo-site-check
 
 secrets-scan:
 	@command -v gitleaks >/dev/null 2>&1 || { echo "install gitleaks: brew install gitleaks"; exit 1; }

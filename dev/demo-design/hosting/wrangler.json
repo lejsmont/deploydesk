@@ -11,6 +11,6 @@
   ],
   "send_metrics": false,
   "assets": {
-    "directory": "../hosting-check"
+    "directory": "../../../site"
   }
 }

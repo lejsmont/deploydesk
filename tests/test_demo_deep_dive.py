@@ -26,6 +26,7 @@ import re
 from html.parser import HTMLParser
 from math import dist
 from pathlib import Path
+from urllib.parse import urljoin
 
 import pytest
 
@@ -34,6 +35,8 @@ from tests.test_demo_design import (
     CVD_MATRICES,
     LUMINANCE_WEIGHTS,
     MIN_STEP_DISTANCE,
+    SITE,
+    SITE_TOKENS,
     _linear_colour,
     _multiply,
     _oklab,
@@ -54,6 +57,8 @@ PROMPT_LOOP_WIREFRAME = DESIGN / "wireframes/prompt-loop.html"
 LOOK_TOKENS = DESIGN / "prototypes/flat-transit/tokens.css"
 SHARED_TOKENS = DESIGN / "tokens.css"
 LAYOUT_PATTERNS = DESIGN / "wireframes/wireframes.css"
+SITE_STYLES = ("/css/tokens.css", "/css/base.css", "/css/layout.css")
+VOID_TAGS = frozenset("area base br col embed hr img input link meta param source track wbr".split())
 # The most characters one view's name and words may have, together, in the bar under the board.
 # why: measured in a browser at 320 × 640 pixels. Five lines of words make the bar 153 pixels
 # tall, under a quarter of that screen. A sixth line makes it 170, which is over. 170
@@ -107,6 +112,98 @@ def _read(html: str) -> _Page:
     page.feed(html)
     page.close()
     return page
+
+
+class _SiteMarkup(HTMLParser):
+    """Record the shared page frame, stylesheet links in the head and markup the site forbids."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.regions: list[str] = []
+        self.frame: list[object] = []
+        self.stylesheets: list[str] = []
+        self.problems: list[str] = []
+        self._open: list[str] = []
+        self._menus = 0
+        self._current = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Read frame elements and report inline script, style, code or event attributes."""
+        fields = dict(attrs)
+        if tag == "link" and self._open == ["html", "head"]:
+            if "stylesheet" in (fields.get("rel") or "").lower().split():
+                self.stylesheets.append(fields.get("href") or "")
+        line = self.getpos()[0]
+        if tag == "script" and not (fields.get("src") or "").strip():
+            self.problems.append(f"line {line}: inline script")
+        if tag in {"style", "code"}:
+            self.problems.append(f"line {line}: {tag} element")
+        self.problems.extend(f"line {line}: {name} attribute" for name in fields
+                             if name == "style" or name.startswith("on"))
+        in_body = self._open == ["html", "body"]
+        if in_body and tag in {"header", "main", "footer"}:
+            self.regions.append(tag)
+        if tag == "nav" and self._open == ["html", "body", "header"]:
+            self._menus += 1
+        if tag == "a" and self._open == ["html", "body", "header", "nav"] and "aria-current" in fields:
+            self._current += 1
+            if fields.pop("aria-current") != "page":
+                self.problems.append(f"line {line}: the current menu link needs aria-current=page")
+        if (in_body and tag in {"header", "main", "footer"}) or self._in_shared_content():
+            self.frame.append((tag, sorted(fields.items())))
+        if tag not in VOID_TAGS:
+            self._open.append(tag)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Read a self-closing tag without leaving it on the stack."""
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID_TAGS:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        """Keep closing tags in the header and footer so their nesting must match."""
+        if tag in self._open:
+            if self._in_shared_content():
+                self.frame.append(f"</{tag}>")
+            while self._open.pop() != tag:
+                pass
+
+    def handle_data(self, data: str) -> None:
+        """Read header and footer words, and report words inside a script element."""
+        if words := " ".join(data.split()):
+            if self._in_shared_content():
+                self.frame.append(words)
+            if self._open and self._open[-1] == "script":
+                self.problems.append(f"line {self.getpos()[0]}: inline script text")
+
+    def close(self) -> None:
+        """Finish reading and require the shared regions and one menu."""
+        super().close()
+        if self.regions != ["header", "main", "footer"] or self._menus != 1:
+            self.problems.append("the body needs the header with one menu, main and footer, in order")
+        if self._current > 1:
+            self.problems.append("more than one menu link marks the current page")
+
+    def _in_shared_content(self) -> bool:
+        return self._open[:2] == ["html", "body"] and self._open[2:3] in (["header"], ["footer"])
+
+
+def _site_markup(html: str) -> _SiteMarkup:
+    markup = _SiteMarkup()
+    markup.feed(html)
+    markup.close()
+    return markup
+
+
+def _site_markup_problems(html: str, page: str, home: _SiteMarkup) -> list[str]:
+    markup = _site_markup(html)
+    problems = markup.problems[:]
+    if markup.frame != home.frame:
+        problems.append("the page frame differs from the home page's")
+    linked = [urljoin(page, href) for href in markup.stylesheets]
+    if tuple(href for href in linked if href in SITE_STYLES) != SITE_STYLES:
+        problems.append("the head needs tokens.css, base.css and layout.css, in order")
+    return problems
 
 
 class _Parts(HTMLParser):
@@ -535,6 +632,11 @@ def _pages() -> list[Path]:
     return pages
 
 
+def _site_pages() -> list[Path]:
+    """Return the site's pages, including the home page and any nested pages."""
+    return sorted(SITE.rglob("*.html"))
+
+
 def _files(*suffixes: str) -> list[Path]:
     return sorted(file for file in DEEP_DIVES.rglob("*") if file.suffix in suffixes)
 
@@ -549,7 +651,8 @@ def test_every_page_has_the_template_parts_in_order() -> None:
     template = _template(WIREFRAME.read_text())
     assert len(template) == 4 and [optional for _, optional in template].count(True) == 1, (
         "The deep-dive wireframe must name the template's four parts, and mark one optional")
-    problems = [f"{page}: {problem}" for page in [WIREFRAME, PROMPT_LOOP_WIREFRAME, *_pages()]
+    site_steps = sorted((SITE / "steps").rglob("*.html"))
+    problems = [f"{page}: {problem}" for page in [WIREFRAME, PROMPT_LOOP_WIREFRAME, *_pages(), *site_steps]
                 for problem in _part_problems(page.read_text(), template)]
     assert not problems, "Template parts:\n" + "\n".join(problems)
 
@@ -564,7 +667,7 @@ def test_every_page_links_the_chosen_look_and_the_layout_patterns() -> None:
 def test_every_picture_has_a_text_alternative() -> None:
     """Every svg has role=img and a label, unless it is marked aria-hidden. Every img has alt
     text, every role=img element has a label, and every figure has a caption."""
-    problems = [f"{page}: {problem}" for page in _pages()
+    problems = [f"{page}: {problem}" for page in [*_pages(), *_site_pages()]
                 for problem in _read(page.read_text()).problems]
     assert not problems, "Pictures without a text alternative:\n" + "\n".join(problems)
 
@@ -608,15 +711,52 @@ def test_a_pages_own_colours_can_be_read_and_told_apart() -> None:
 
 def test_no_page_chooses_its_layout_by_the_screens_width() -> None:
     """No deep-dive page or stylesheet holds a media query that tests a width."""
-    problems = [problem for file in _files(".html", ".css")
+    files = [*_files(".html", ".css"), *_site_pages(), *sorted(SITE.rglob("*.css"))]
+    problems = [problem for file in files
                 for problem in _width_media_problems(str(file), file.read_text())]
     assert not problems, "Width media queries:\n" + "\n".join(problems)
 
 
 def test_page_colours_come_from_the_tokens() -> None:
     """No deep-dive page or stylesheet writes a colour itself, inline styles included."""
-    problems = [problem for file in _files(".html", ".css") for problem in _color_problems(file)]
+    site_css = [file for file in sorted(SITE.rglob("*.css")) if file != SITE_TOKENS]
+    files = [*_files(".html", ".css"), *_site_pages(), *site_css]
+    problems = [problem for file in files for problem in _color_problems(file)]
     assert not problems, "Deep-dive colours:\n" + "\n".join(problems)
+
+
+def test_site_pages_share_the_frame_and_stylesheets() -> None:
+    """The home page sets the frame. Each page follows it and leaves scripts and styles in files."""
+    home = _site_markup((SITE / "index.html").read_text())
+    problems = [f"{page}: {problem}" for page in _site_pages()
+                for problem in _site_markup_problems(page.read_text(), "/" + page.relative_to(SITE).as_posix(), home)]
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.parametrize("original,change,problem", [
+    ('aria-current="page"', "", ""),
+    ('class="site-footer"', 'class="another-footer"', "the page frame differs"),
+    ('<main id="main"', '<main id="other"', "the page frame differs"),
+    ('>Policies</a>', '>Other policies</a>', "the page frame differs"),
+    ("/css/base.css", "/css/layout.css", "the head needs"),
+    ("</head>", '<style>p { color: red; }</style></head>', "style element"),
+    ("</main>", '<p style="">A paragraph.</p></main>', "style attribute"),
+    ("</main>", '<p onclick="">A paragraph.</p></main>', "onclick attribute"),
+    ("</main>", "<script>0</script></main>", "inline script"),
+    ("</main>", '<script src="/app.js">0</script></main>', "inline script text"),
+    ("</main>", "<code>print(0)</code></main>", "code element"),
+    ("</main>", '<script src="/app.js"></script></main>', ""),
+])
+def test_site_markup_check_names_each_planted_change(original: str, change: str, problem: str) -> None:
+    """Read each planted page with the same checks as a page in the site folder."""
+    html = (SITE / "index.html").read_text()
+    planted = html.replace(original, change, 1)
+    assert planted != html
+    found = _site_markup_problems(planted, "/steps/example/", _site_markup(html))
+    if problem:
+        assert any(problem in item for item in found)
+    else:
+        assert found == []
 
 
 def test_files_from_another_site_are_pinned() -> None:

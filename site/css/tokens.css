@@ -1,0 +1,198 @@
+/*
+ * The site's tokens: the colours, the fonts, the line widths and the one scale that every
+ * size comes from. Each page loads this file first.
+ *
+ * The colours and the line widths are the transit-map look's. Each "pair:" line below names
+ * two colours and the contrast they must reach, so that a test can check both modes.
+ * Ratios follow WCAG 2: text needs 4.5:1; lines, focus indicators and progress indicators
+ * need 3:1. An unqualified pair applies in both modes.
+ * pair: --text on --bg, 4.5
+ * pair: --text on --surface, 4.5
+ * pair: --text on --node-fill, 4.5
+ * pair: --muted on --bg, 4.5
+ * pair: --muted on --surface, 4.5
+ * pair: --on-plan on --plan, 4.5
+ * pair: --on-work on --work, 4.5
+ * pair: --on-check on --check, 4.5
+ * pair: --on-end on --end, 4.5
+ * pair: --line on --surface, 3
+ * pair: --line-soft on --bg, 3
+ * pair: --line-soft on --surface, 3
+ * pair: --edge-taken on --bg, 3
+ * pair: --focus on --bg, 3
+ * pair: --focus on --surface, 3
+ * pair: --text on --track, 3
+ * pair (light): --text on --highlight, 4.5
+ * pair (dark): --highlight on --bg, 4.5
+ *
+ * The four step colours are --plan, --work, --check and --end. Colour-blind readers must be
+ * able to tell them apart, which a test measures in both modes.
+ *
+ * In light mode the amber of --check and --highlight is too pale to show on the paper alone:
+ * under 3:1. Give every amber line and fill an edge in --line.
+ */
+
+/*
+ * why: Each Overpass file lists the middle dot "·" (U+00B7) as a mark, the kind of glyph an
+ * accent is. A browser gives a mark no width, so it paints the dot over the space that
+ * follows: "Policies ·Refunds". Each file in ../fonts/overpass-dot/ holds that dot alone,
+ * cut from the Overpass file of the same weight, and doesn't list it as a mark. So the dot
+ * keeps the width that Overpass drew it with.
+ * Each unicode-range below sends the dot to those files, and every other character to
+ * Overpass. A page that shows no dot never downloads them.
+ * Once an Overpass file stops listing the dot as a mark, delete the dot files and every
+ * unicode-range here.
+ */
+
+/* Overpass: SIL Open Font License 1.1; ../fonts/overpass/LICENSE. */
+@font-face {
+  font-family: "Overpass";
+  src: url("../fonts/overpass/overpass-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00B6, U+00B8-10FFFF;
+}
+
+/* Overpass: SIL Open Font License 1.1; ../fonts/overpass/LICENSE. */
+@font-face {
+  font-family: "Overpass";
+  src: url("../fonts/overpass/overpass-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00B6, U+00B8-10FFFF;
+}
+
+/* Overpass's middle dot alone: SIL Open Font License 1.1; ../fonts/overpass-dot/LICENSE. */
+@font-face {
+  font-family: "Overpass";
+  src: url("../fonts/overpass-dot/overpass-dot-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+00B7;
+}
+
+/* Overpass's middle dot alone: SIL Open Font License 1.1; ../fonts/overpass-dot/LICENSE. */
+@font-face {
+  font-family: "Overpass";
+  src: url("../fonts/overpass-dot/overpass-dot-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+00B7;
+}
+
+:root {
+  --bg: #F4F5F2;
+  --surface: #FFFFFF;
+  --text: #14171A;
+  --muted: #555B62;
+  --line: #14171A;
+  --line-soft: #7E858C;
+  --edge-taken: #14171A;
+  --node-fill: #FFFFFF;
+  --track: #E2E4DF;
+  --focus: #D32F5E;
+  --highlight: #FFB81C;
+  --plan: #1E3A8A;
+  --work: #107CB4;
+  --check: #FFB81C;
+  --end: #D32F5E;
+  --on-plan: #FFFFFF;
+  --on-work: #FFFFFF;
+  --on-check: #14171A;
+  --on-end: #FFFFFF;
+
+  /* The scale: each step is --ratio times the one before. Every font size, space and
+   * padding on the site is one of these steps.
+   * why: --s0 is the body text's size. The chosen look sets it at 17 px where the
+   * browser's own default is 16 px, and rem keeps it following the visitor's setting. */
+  --ratio: 1.25;
+  --s0: 1.0625rem;
+  --s1: calc(var(--s0) * var(--ratio));
+  --s2: calc(var(--s1) * var(--ratio));
+  --s3: calc(var(--s2) * var(--ratio));
+  --s4: calc(var(--s3) * var(--ratio));
+  --s5: calc(var(--s4) * var(--ratio));
+  --s-1: calc(var(--s0) / var(--ratio));
+  --s-2: calc(var(--s-1) / var(--ratio));
+  --s-3: calc(var(--s-2) / var(--ratio));
+  --s-4: calc(var(--s-3) / var(--ratio));
+  --s-5: calc(var(--s-4) / var(--ratio));
+
+  /* The longest line of text that still reads easily.
+   * why: measured in Chrome, a full line this wide holds 66 characters of body text, spaces
+   * included: 65.6 on average over 539 lines. The text was the policy documents' paragraphs,
+   * in Overpass at the body size. Measure again after changing this width or the body font.
+   * why: em, not ch. A ch is the width of the font's zero, and Overpass's zero is far wider
+   * than its average letter: 68ch held 94 characters.
+   * why: em is measured in the font size of the element that uses it. So set a smaller font
+   * size on the children of a block this wide, not on the block. */
+  --measure: 31em;
+  --leading: 1.55;
+
+  /* Line widths: a plain border, a step's outline, and a line between two steps. */
+  --border-thin: 2px;
+  --node-stroke: 2.5px;
+  --edge-width: 4.5px;
+
+  /* Overpass draws the headings, the step names and the body text. The computer's own
+   * monospace font draws data, such as a chunk's id.
+   * why: the site ships Overpass in these two weights only. A browser would fake any other
+   * weight from one of them. */
+  --font-body: "Overpass", system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+  --weight-regular: 400;
+  --weight-bold: 700;
+}
+
+/* Dark mode follows the visitor's setting, unless the page asks for light mode. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101418;
+    --surface: #1A2026;
+    --text: #EEF1F3;
+    --muted: #A9B1B9;
+    --line: #EEF1F3;
+    --line-soft: #7F8891;
+    --edge-taken: #EEF1F3;
+    --node-fill: #1A2026;
+    --track: #2B333B;
+    --focus: #FF7E9D;
+    --highlight: #FFC94A;
+    --plan: #839CF9;
+    --work: #6ED7FF;
+    --check: #FFC94A;
+    --end: #FF7E9D;
+    --on-plan: #101418;
+    --on-work: #101418;
+    --on-check: #101418;
+    --on-end: #101418;
+  }
+}
+
+/* The same dark colours, for a page that asks for dark mode whatever the visitor's setting:
+ * a test does, by setting data-theme on the html element. Keep both copies the same. */
+:root[data-theme="dark"] {
+  --bg: #101418;
+  --surface: #1A2026;
+  --text: #EEF1F3;
+  --muted: #A9B1B9;
+  --line: #EEF1F3;
+  --line-soft: #7F8891;
+  --edge-taken: #EEF1F3;
+  --node-fill: #1A2026;
+  --track: #2B333B;
+  --focus: #FF7E9D;
+  --highlight: #FFC94A;
+  --plan: #839CF9;
+  --work: #6ED7FF;
+  --check: #FFC94A;
+  --end: #FF7E9D;
+  --on-plan: #101418;
+  --on-work: #101418;
+  --on-check: #101418;
+  --on-end: #101418;
+}

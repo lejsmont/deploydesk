@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import subprocess
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -12,6 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "dev/demo-design/hosting-check"
+SITE = ROOT / "site"
 TOOLS = ROOT / "dev/demo-design/tools"
 SPEC = importlib.util.spec_from_file_location("demo_hosting_check", TOOLS / "hosting_check.py")
 assert SPEC is not None and SPEC.loader is not None
@@ -19,14 +21,18 @@ hosting = importlib.util.module_from_spec(SPEC)
 with pytest.MonkeyPatch.context() as imports:
     imports.syspath_prepend(str(TOOLS))
     SPEC.loader.exec_module(hosting)
+    serve = importlib.import_module("serve")
 
 DOMAIN = "private-site.example"
 URL = f"https://{DOMAIN}"
 WWW = f"https://www.{DOMAIN}"
 LOGIN = "https://private-team.cloudflareaccess.com/cdn-cgi/access/login/private?token=private-cookie"
-HEADERS = """/*
+CSP = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+HEADERS = f"""/*
   X-Robots-Tag: noindex
   Cache-Control: public, max-age=0, must-revalidate
+  Content-Security-Policy: {CSP}
+  X-Content-Type-Options: nosniff
 
 /*.woff2
   ! Cache-Control
@@ -36,6 +42,8 @@ GOOD = (
     "HTTP/2 200\r\n"
     "cache-control: public, max-age=0, must-revalidate\r\n"
     "x-robots-tag: noindex\r\n"
+    f"content-security-policy: {CSP}\r\n"
+    "x-content-type-options: nosniff\r\n"
     "content-type: text/html; charset=utf-8\r\n"
     "content-encoding: zstd\r\n"
     "set-cookie: private-cookie\r\n\r\n"
@@ -45,7 +53,7 @@ GOOD = (
 @pytest.fixture
 def setup_check(tmp_path, monkeypatch):
     """Return a one-page folder and a process stand-in with good recorded replies."""
-    folder = tmp_path / "check"
+    folder = tmp_path / "site"
     folder.mkdir()
     (folder / "index.html").write_text("A page.")
     (folder / "_headers").write_text(HEADERS)
@@ -53,7 +61,7 @@ def setup_check(tmp_path, monkeypatch):
     config.write_text(json.dumps({"routes": [{"custom_domain": True, "pattern": DOMAIN}]}))
     monkeypatch.setattr(hosting, "CONFIG", config)
     monkeypatch.setattr(hosting, "load_local_env", Mock())
-    monkeypatch.setenv("DIR", str(folder))
+    monkeypatch.setattr(hosting, "ROOT", tmp_path)
     monkeypatch.setenv("DEMO_SITE_URL", URL)
     monkeypatch.setenv("CF_ACCESS_CLIENT_ID", "private-client-id")
     monkeypatch.setenv("CF_ACCESS_CLIENT_SECRET", "private-secret")
@@ -72,6 +80,8 @@ def setup_check(tmp_path, monkeypatch):
 @pytest.mark.parametrize("plant, old, new", [
     ("cache", "public, max-age=0, must-revalidate", "public, max-age=99"),
     ("robots", "x-robots-tag: noindex\r\n", ""),
+    ("policy", CSP, "default-src 'self'"),
+    ("nosniff", "x-content-type-options: nosniff\r\n", ""),
     ("type", "text/html", "application/octet-stream"),
     ("status", "HTTP/2 200", "HTTP/2 404"),
     ("http", "HTTP/2 301", "HTTP/2 200"),
@@ -119,6 +129,8 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_ch
         "Status 200: passed.",
         "Cache-Control: passed.",
         "X-Robots-Tag: passed.",
+        "Content-Security-Policy: passed.",
+        "X-Content-Type-Options: passed.",
         "Content-Type: passed.",
         "Content-Encoding: zstd.",
         "",
@@ -143,7 +155,7 @@ def test_hosting_good_replies_keep_credentials_off_arguments_and_output(setup_ch
         assert value not in output.out
 
 
-@pytest.mark.parametrize("missing", ["DIR", "DEMO_SITE_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"])
+@pytest.mark.parametrize("missing", ["DEMO_SITE_URL", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"])
 def test_hosting_missing_setting_refuses_before_requests(setup_check, monkeypatch, capsys, missing):
     """A missing setting gives one repair line and runs no process."""
     _, process, _ = setup_check
@@ -265,16 +277,53 @@ def test_hosting_rules_join_in_order_and_detach_only_previous_values(tmp_path):
 
 
 def test_hosting_real_headers_give_every_file_one_agreed_cache_value():
-    """The real rules include /, nested fonts and the licence without duplicate cache values."""
-    rules = hosting.read_rules(SAMPLE / "_headers")
-    for file in [SAMPLE, *(path for path in SAMPLE.rglob("*") if path.is_file())]:
-        relative = "/" if file == SAMPLE else "/" + file.relative_to(SAMPLE).as_posix()
+    """The site rules cover every asset, with exceptions for the fonts and licences."""
+    rules = hosting.read_rules(SITE / "_headers")
+    for file in SITE.rglob("*"):
+        if not file.is_file() or file == SITE / "_headers":
+            continue
+        relative = hosting.asset_path(file.relative_to(SITE))
         headers = hosting.expected_headers(rules, relative)
         expected = "public, max-age=31536000" if file.suffix == ".woff2" else "public, max-age=0, must-revalidate"
         assert headers["cache-control"] == expected, relative
         assert headers["x-robots-tag"] == "noindex", relative
-        if relative == "/fonts/LICENSE":
+        assert headers["content-security-policy"] == CSP, relative
+        assert headers["x-content-type-options"] == "nosniff", relative
+        if relative in {"/fonts/overpass/LICENSE", "/fonts/overpass-dot/LICENSE"}:
             assert headers["content-type"] == "text/plain"
+
+
+@pytest.mark.parametrize("path,file", [
+    ("/", "index.html"),
+    ("/css/base.css", "css/base.css"),
+    ("/fonts/overpass/LICENSE", "fonts/overpass/LICENSE"),
+    ("/fonts/overpass-dot/LICENSE", "fonts/overpass-dot/LICENSE"),
+    ("/fonts/overpass/overpass-latin-400-normal.woff2", "fonts/overpass/overpass-latin-400-normal.woff2"),
+])
+def test_local_preview_sends_the_hosted_headers(path, file):
+    """The preview maps the served path to its file and sends the site's header rules."""
+    handler = object.__new__(serve.SiteHandler)
+    handler.folder = SITE
+    handler.rules = hosting.read_rules(SITE / "_headers")
+    handler.plants, handler.path = None, path
+    handler.send_response, handler.send_header, handler.end_headers = Mock(), Mock(), Mock()
+    handler.wfile = BytesIO()
+    handler.do_GET()
+    handler.send_response.assert_called_once_with(200)
+    sent = dict(call.args for call in handler.send_header.call_args_list)
+    assert sent.items() >= hosting.expected_headers(handler.rules, path).items()
+    assert sent["content-type"] == hosting.CONTENT_TYPES[Path(file).suffix]
+    assert handler.wfile.getvalue() == (SITE / file).read_bytes()
+
+
+@pytest.mark.parametrize("path", ["/_headers", "/__plants__/keyboard.html", "/%2e%2e/AGENTS.md"])
+def test_local_preview_serves_only_public_files(path):
+    """The preview withholds the header rules, browser plants and files outside the site."""
+    handler = object.__new__(serve.SiteHandler)
+    handler.folder, handler.path, handler.plants = SITE, path, None
+    handler.send_error = Mock()
+    handler.do_GET()
+    handler.send_error.assert_called_once_with(404)
 
 
 def test_hosting_sample_links_assets_and_preserves_font_and_licence():
@@ -290,45 +339,48 @@ def test_hosting_sample_links_assets_and_preserves_font_and_licence():
 
 
 def test_hosting_checks_every_file_in_real_folder(setup_check, monkeypatch, capsys):
-    """Replies for each sample asset pass, including the licence with its explicit text type."""
+    """Replies for every site asset pass, including both licences with their explicit type."""
     _, process, replies = setup_check
-    monkeypatch.setenv("DIR", str(SAMPLE))
+    monkeypatch.setattr(hosting, "ROOT", ROOT)
+    files = sorted(file for file in SITE.rglob("*") if file.is_file() and file != SITE / "_headers")
     replies.pop()
-    replies[3] = f"HTTP/2 308\r\nlocation: {URL}/check.css\r\n\r\n"
-    types = {
-        "index.html": "text/html", "check.css": "text/css", "check.js": "text/javascript",
-        "check.mjs": "text/javascript", "check.json": "application/json", "check.svg": "image/svg+xml",
-        "fonts/LICENSE": "text/plain", "fonts/overpass-latin-400-normal.woff2": "font/woff2",
-    }
-    for name in sorted(types):
-        reply = GOOD.replace("text/html", types[name])
-        if name.endswith(".woff2"):
+    first_file = files[0].relative_to(SITE).as_posix()
+    replies[3] = f"HTTP/2 308\r\nlocation: {URL}/{first_file}\r\n\r\n"
+    for file in files:
+        reply = GOOD.replace("text/html", hosting.CONTENT_TYPES[file.suffix])
+        if file.suffix == ".woff2":
             reply = reply.replace("public, max-age=0, must-revalidate", "public, max-age=31536000")
         replies.append(reply)
     assert hosting.main() == 0
     args = [call.args[0] for call in process.call_args_list[4:]]
-    assert len(args) == len(types)
-    assert {call[-1] for call in args} == {URL + ("/" if name == "index.html" else "/" + name) for name in types}
+    assert len(args) == len(files)
+    assert {call[-1] for call in args} == {URL + hosting.asset_path(file.relative_to(SITE)) for file in files}
     assert "Checks failed: 0." in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("failure", ["not_folder", "empty", "no_headers", "uncovered", "unknown_type"])
+@pytest.mark.parametrize("failure", ["not_folder", "empty", "no_headers", "uncovered", "unknown_type",
+                                     "no_policy", "no_nosniff"])
 def test_hosting_folder_setup_errors_refuse_before_requests(setup_check, monkeypatch, capsys, failure):
     """Each folder error gives a repair instruction and makes no request."""
     folder, process, _ = setup_check
     if failure == "not_folder":
-        monkeypatch.setenv("DIR", str(folder / "index.html"))
+        monkeypatch.setattr(hosting, "ROOT", folder)
     elif failure == "empty":
         (folder / "index.html").unlink()
     elif failure == "no_headers":
         (folder / "_headers").unlink()
     elif failure == "uncovered":
         (folder / "_headers").write_text("/other\n  X-Robots-Tag: noindex\n")
+    elif failure in {"no_policy", "no_nosniff"}:
+        header = "Content-Security-Policy" if failure == "no_policy" else "X-Content-Type-Options"
+        (folder / "_headers").write_text(HEADERS + f"/\n  ! {header}\n")
     else:
         (folder / "other.unknown").write_text("Unknown type.")
     assert hosting.main() == 1
     output = capsys.readouterr().err
-    assert len(output.splitlines()) == 1 and ";" in output
+    assert len(output.splitlines()) == 1
+    if failure in {"no_policy", "no_nosniff"}:
+        assert f"without {header}" in output
     process.assert_not_called()
 
 

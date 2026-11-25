@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from deploydesk import schema
 from deploydesk.offline.demo_recording import DemoRecording
+from tests.test_plain_language import _PATTERNS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = PROJECT_ROOT / "dev/demo-design/inventory.md"
@@ -53,9 +54,11 @@ SITE_LINK = re.compile(r"\[[^\]]+\]\(https://[^)\s]+\)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 TOKENS = PROJECT_ROOT / "dev/demo-design/tokens.css"
+SITE = PROJECT_ROOT / "site"
+SITE_TOKENS = SITE / "css/tokens.css"
 # Each variation of the flat prototype has its own colours, in a token file of its own.
 VARIATION_TOKENS = sorted((PROJECT_ROOT / "dev/demo-design/prototypes").glob("flat-*/tokens.css"))
-TOKEN_FILES = [TOKENS, *VARIATION_TOKENS]
+TOKEN_FILES = [TOKENS, *VARIATION_TOKENS, SITE_TOKENS]
 STORYBOARD = PROJECT_ROOT / "dev/demo-design/storyboard.toml"
 STEP_EVENTS = PROJECT_ROOT / "dev/demo-design/step-events.toml"
 WIREFRAMES = PROJECT_ROOT / "dev/demo-design/wireframes"
@@ -523,7 +526,7 @@ def _step_colour_problems(modes: dict[str, dict[str, str]]) -> list[str]:
 def _token_file_id(file: Path) -> str:
     """Name a token file in a test's id by its folder, such as demo-design or flat-transit."""
 
-    return file.parent.name
+    return "site" if file == SITE_TOKENS else file.parent.name
 
 
 def _pair_lines(css: str) -> set[str]:
@@ -1503,6 +1506,37 @@ def test_deep_dive_names_no_code() -> None:
                 str(data.relative_to(PROJECT_ROOT)), json.loads(data.read_text(encoding="utf-8")),
             )
     assert not problems, "Code mentions in deep dives:\n" + "\n".join(problems)
+
+
+def _site_word_problems(file: str, html: str) -> list[str]:
+    """Return code mentions and each listed word that a visitor could read."""
+    text = _page_text(html)
+    problems = _deep_dive_code_problems(file, text)
+    for _, pattern in _PATTERNS:
+        for match in pattern.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            problems.append(f"{file}:{line}: listed word {' '.join(match.group().split())!r}")
+    return problems
+
+
+def test_site_pages_use_the_readers_words() -> None:
+    """Check every page's text, including labels and text alternatives."""
+    problems = [
+        problem for page in sorted(SITE.rglob("*.html"))
+        for problem in _site_word_problems(page.relative_to(SITE).as_posix(), page.read_text())
+    ]
+    assert not problems, "\n".join(problems)
+
+
+def test_site_word_check_reads_labels_and_phrases_across_lines() -> None:
+    """A filename in an image's label and a wrapped phrase count as words a reader can meet."""
+    html = ('<!-- ADR-0018 -->\n'
+            '<svg role="img" aria-label="From search.py"></svg>\n'
+            '<p>Fail\nclosed.</p>')
+    assert _site_word_problems("page.html", html) == [
+        "page.html:2: file name 'search.py'",
+        "page.html:3: listed word 'Fail closed'",
+    ]
 
 
 @pytest.mark.parametrize(

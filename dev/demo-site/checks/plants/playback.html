@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Playback plant</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="plants.css">
+<script src="plants.js" defer></script>
+<main data-recording-player data-recording-state="ready">
+  <h1>Shifting page</h1>
+  <label>Speed
+    <select data-recording-speed>
+      <option value="4">4×</option>
+      <option value="1" selected>1×</option>
+      <option value="2">2×</option>
+      <option value="8" disabled>8×</option>
+    </select>
+  </label>
+  <button data-recording-play>Play</button>
+  <div id="arriving-event"></div>
+  <p>The recording moves these words down.</p>
+</main>
+</html>

@@ -23,14 +23,17 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: dev/skills/mermaid-c4/package-lock.json
+          cache-dependency-path: |
+            dev/skills/mermaid-c4/package-lock.json
+            dev/demo-site/checks/package-lock.json
       - uses: actions/cache@v6
         with:
           path: ~/.cache/puppeteer
           key: ${{ runner.os }}-puppeteer-${{ hashFiles('dev/skills/mermaid-c4/package-lock.json') }}
-      - name: Install diagram tools and Chrome system libraries
+      - name: Install browser check tools and Chrome system libraries
         run: |
           npm ci --prefix dev/skills/mermaid-c4
+          npm ci --prefix dev/demo-site/checks
           sudo env "PATH=$PATH" PUPPETEER_CACHE_DIR="$HOME/.cache/puppeteer" npx --prefix dev/skills/mermaid-c4 puppeteer browsers install chrome --install-deps
       - name: Run quality gate
         run: make check

@@ -1,0 +1,110 @@
+/*
+ * The layout patterns that every page is built from, after the book Every Layout. Each
+ * pattern arranges its children by the room they have, so no rule here tests the screen's
+ * width. Every length is a token from tokens.css: a step of the scale, a share of --measure,
+ * or a line width. A percentage is a share of the room the pattern has.
+ *
+ * A pattern is a class, and each of its settings is a class too:
+ *   <div class="stack gap-s2">
+ * why: the site's content security policy blocks every style attribute, so a setting can't
+ * be written on the element as a custom property.
+ * When a page needs a setting that isn't here, add it to this file as a class.
+ */
+
+/* Stack: children in a column, with the same space between each one and the next.
+ * Setting: the space, with a gap class. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+/* why: a paragraph or a heading brings a margin of its own, which would add to the space. */
+.stack > * { margin-block: 0; }
+
+/* Box: an outline and padding set one block apart from its neighbours.
+ * Setting: the padding, with a pad class. */
+.box {
+  padding: var(--s0);
+  border: var(--border-thin) solid var(--line-soft);
+}
+
+/* Center: a column in the middle of the page, with a gutter on either side.
+ * Setting: its width. It is two measures wide, and .center-measure makes it one, for text.
+ * why: content-box keeps the gutters outside the width, so the column is as wide as it says
+ * on any screen that has the room. A Box inside it needs an element of its own. */
+.center {
+  box-sizing: content-box;
+  max-inline-size: calc(var(--measure) * 2);
+  margin-inline: auto;
+  padding-inline: var(--s0);
+}
+.center-measure { max-inline-size: var(--measure); }
+
+/* Cluster: items share a row, and the next one starts a new row when it no longer fits.
+ * Setting: the space between items and between rows, with a gap class. */
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+/* Sidebar: two children side by side. The last child is the side, half a measure wide. The
+ * first child takes the rest of the row. When the first child would get less than half the
+ * row, the side moves below it.
+ * Setting: the space between the two, with a gap class. */
+.sidebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.sidebar > :first-child {
+  /* why: growing 999 times as fast as the side, this child takes almost all the spare room. */
+  flex-basis: 0;
+  flex-grow: 999;
+  min-inline-size: 50%;
+}
+.sidebar > :last-child {
+  flex-basis: calc(var(--measure) / 2);
+  flex-grow: 1;
+  /* why: a child of a row never shrinks below its content's narrowest width unless a rule
+   * says it may. Without this, a wide table in the side would push the page sideways. */
+  min-inline-size: 0;
+}
+
+/* Grid: equal columns, as many as fit. A column is at least a third of a measure wide, and
+ * never wider than the room there is.
+ * Setting: the space between columns and between rows, with a gap class. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--measure) / 3)), 1fr));
+  gap: var(--s0);
+}
+
+/* The space setting of a Stack, a Cluster, a Sidebar or a Grid: one class for each step of
+ * the scale, named after the step.
+ * why: these come after the patterns, so that a setting replaces a pattern's own space. */
+.gap-s-5 { gap: var(--s-5); }
+.gap-s-4 { gap: var(--s-4); }
+.gap-s-3 { gap: var(--s-3); }
+.gap-s-2 { gap: var(--s-2); }
+.gap-s-1 { gap: var(--s-1); }
+.gap-s0 { gap: var(--s0); }
+.gap-s1 { gap: var(--s1); }
+.gap-s2 { gap: var(--s2); }
+.gap-s3 { gap: var(--s3); }
+.gap-s4 { gap: var(--s4); }
+.gap-s5 { gap: var(--s5); }
+
+/* The padding setting of a Box, named the same way. */
+.pad-s-5 { padding: var(--s-5); }
+.pad-s-4 { padding: var(--s-4); }
+.pad-s-3 { padding: var(--s-3); }
+.pad-s-2 { padding: var(--s-2); }
+.pad-s-1 { padding: var(--s-1); }
+.pad-s0 { padding: var(--s0); }
+.pad-s1 { padding: var(--s1); }
+.pad-s2 { padding: var(--s2); }
+.pad-s3 { padding: var(--s3); }
+.pad-s4 { padding: var(--s4); }
+.pad-s5 { padding: var(--s5); }

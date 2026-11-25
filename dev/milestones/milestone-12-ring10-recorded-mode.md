@@ -654,10 +654,21 @@ suggested value below, with these values and changes:
     - `make demo-upload` takes `site/`, refuses a modified tree and stale data files, and prints
       the commit it uploads. `make demo-serve` serves `site/`.
   - Done when (each asserted):
-    - [ ] each check in `make demo-site-check` fails on its own plant, then passes
-    - [ ] a test puts markup into an account record's field, and the page shows it as text
+    - [x] each check in `make demo-site-check` fails on its own plant, then passes — run by
+      `make check` on 2026-11-25, on the whole change. Each of the 9 plants in
+      `dev/demo-site/checks/plants/` failed on its own fault, such as `Sideways overflow: 88 px`,
+      and the command stops if one passes. Then `site/index.html` passed every check at 320, 768
+      and 1440 px, in light and dark mode, with a download of 39.916 kB. No page plays a
+      recording yet, so the playback check has passed only on its plant
+    - [x] a test puts markup into an account record's field, and the page shows it as text — the
+      account-text plant shows an `img` with an error handler, a `script` and a `b` through
+      `site/js/text.js`, and printed `Account text: passed with site/js/text.js. The markup
+      stayed as text and ran nothing.` Its variant that adds an element fails with `The account
+      field made an element`
     - [ ] the hosting check reads the two new headers on the domain
-    - [ ] you looked at the shell at 320 and 1440 px, in light and dark mode
+    - [x] you looked at the shell at 320 and 1440 px, in light and dark mode — the person looked
+      on 2026-11-25 with `make demo-serve`, and accepted it. After their first look, the menu's
+      links went from 13.6 px to the body text's 17 px
     - [ ] `make check` green locally and in CI: the run's address beside this box
     - [ ] committed
 

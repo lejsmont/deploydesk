@@ -67,9 +67,9 @@ def test_check_selects_only_named_exemptions_and_propagates_diagram_status(
     )
     node.chmod(0o755)
     result = subprocess.run(
-        # why: Skip Python and lock gates in this temporary repository to test only diagrams.
+        # why: Skip the other gates in this temporary repository to test only diagrams.
         ["make", "--no-print-directory", "-o", "lock-check", "-o", "lint",
-         "-o", "typecheck", "-o", "test", "check"],
+         "-o", "typecheck", "-o", "test", "-o", "demo-site-check", "check"],
         cwd=tmp_path,
         env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
         capture_output=True,

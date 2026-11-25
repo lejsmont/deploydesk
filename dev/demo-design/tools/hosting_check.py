@@ -15,16 +15,21 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from upload import CONFIG, DOMAIN_NAME, custom_domain
+from upload import CONFIG, DOMAIN_NAME, ROOT, custom_domain
 
 from deploydesk.config import load_local_env
 
-# why: This check accepts only the file types in the hosting sample, including its font licence.
+# why: the check knows the type each of these extensions must come back with. A file of any
+# other type stops the check until its type is added here.
 CONTENT_TYPES = {
     ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
     ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
     ".woff2": "font/woff2", "": "text/plain",
 }
+REQUIRED_HEADERS = (
+    "Cache-Control", "X-Robots-Tag", "Content-Security-Policy", "X-Content-Type-Options",
+)
+_KNOWN_HEADERS = {name.lower() for name in (*REQUIRED_HEADERS, "Content-Type")}
 Rule = tuple[str, list[tuple[str, str | None]]]
 
 
@@ -32,7 +37,7 @@ def read_rules(file: Path) -> list[Rule]:
     """Read exact paths, single-star path patterns, header pairs and header removals.
 
     Rules keep file order. Raises ValueError for any other syntax, or OSError on read failure.
-    This deliberately supports only the forms used by the check folder's _headers file.
+    It supports the forms used by the site's _headers file.
     """
     rules: list[Rule] = []
     for line in file.read_text(encoding="utf-8").splitlines():
@@ -52,8 +57,8 @@ def read_rules(file: Path) -> list[Rule]:
             name, separator, content = value.partition(": ")
             if not separator or not content or ":" in content:
                 raise ValueError("Unsupported _headers value; use a plain header value.")
-        if name.lower() not in {"cache-control", "x-robots-tag", "content-type"}:
-            raise ValueError("Unsupported _headers header; use Cache-Control, X-Robots-Tag or Content-Type.")
+        if name.lower() not in _KNOWN_HEADERS:
+            raise ValueError("Unsupported _headers header. Use one of: " + ", ".join(sorted(_KNOWN_HEADERS)))
         rules[-1][1].append((name.lower(), content))
     if not rules or any(not operations for _, operations in rules):
         raise ValueError("_headers has an empty rule; add its headers.")
@@ -168,7 +173,8 @@ def _login_redirect(status: int, headers: dict[str, str]) -> bool:
     )
 
 
-def _asset_path(relative: Path) -> str:
+def asset_path(relative: Path) -> str:
+    """Return the request path Cloudflare serves for a file relative to the site folder."""
     # why: Workers' default HTML handling redirects /index.html to /; check the served page there.
     path = relative.as_posix()
     if relative.name == "index.html":
@@ -187,30 +193,29 @@ def main() -> int:
 
     Setup errors print one repair instruction and return 1 before requesting anything.
     The output uses placeholders for hostnames. Each file except _headers must have
-    a known type and both expected headers.
+    a known type and all required headers.
     """
     try:
         load_local_env()
-        raw = os.environ.get("DIR", "")
-        if not raw.strip() or not Path(raw).is_dir():
-            raise ValueError("DIR isn't a folder; run make demo-hosting-check DIR=<existing folder>.")
-        folder = Path(raw)
-        files = sorted(path for path in folder.rglob("*") if path.is_file() and path.name != "_headers")
+        folder = ROOT / "site"
+        files = sorted(path for path in folder.rglob("*") if path.is_file() and path != folder / "_headers")
         if not files:
-            raise ValueError("DIR holds no files to check; choose the hosting-check folder.")
+            raise ValueError("site/ holds no files to check. Restore the site's files.")
         site_host, token = site_settings()
         rules = read_rules(folder / "_headers")
         for file in files:
-            expected = expected_headers(rules, _asset_path(file.relative_to(folder)))
-            if not {"cache-control", "x-robots-tag"} <= expected.keys():
-                raise ValueError("_headers leaves a file without required headers; add a matching rule.")
+            path = asset_path(file.relative_to(folder))
+            expected = expected_headers(rules, path)
+            for label in REQUIRED_HEADERS:
+                if label.lower() not in expected:
+                    raise ValueError(f"site/_headers leaves {path} without {label}. Add a matching rule.")
             if file.suffix not in CONTENT_TYPES:
-                raise ValueError("DIR holds an unsupported file type; add its type to the hosting check.")
+                raise ValueError(f"File type for {path} is missing from the hosting check. Add its type.")
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 1
     except OSError:
-        print("The check folder can't be read; check DIR and its _headers file.", file=sys.stderr)
+        print("The site's files can't be read. Check site/ and its _headers file.", file=sys.stderr)
         return 1
     failed = 0
     site_origin = f"https://{site_host}"
@@ -246,7 +251,7 @@ def main() -> int:
             _print_result("www redirect request", False)
         failed += not passed
     for file in files:
-        path = _asset_path(file.relative_to(folder))
+        path = asset_path(file.relative_to(folder))
         print(f"\nCheck: <site>{quote(path, safe='/')}.")
         file_url = site_origin + quote(path, safe="/")
         try:
@@ -257,9 +262,9 @@ def main() -> int:
             expected = expected_headers(rules, path)
             checks = {
                 "Status 200": status == 200,
-                "Cache-Control": headers.get("cache-control") == expected["cache-control"],
-                "X-Robots-Tag": headers.get("x-robots-tag") == expected["x-robots-tag"],
-                "Content-Type": headers.get("content-type", "").split(";", 1)[0].strip() == CONTENT_TYPES[file.suffix],
+                **{label: headers.get(label.lower()) == expected[label.lower()] for label in REQUIRED_HEADERS},
+                "Content-Type": headers.get("content-type", "").split(";", 1)[0].strip()
+                == expected.get("content-type", CONTENT_TYPES[file.suffix]),
             }
             for label, passed in checks.items():
                 _print_result(label, passed)

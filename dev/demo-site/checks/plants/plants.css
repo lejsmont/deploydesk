@@ -1,0 +1,15 @@
+#too-wide, .after-event-overflow { width: 400px; }
+/* why: Widen the page without moving the words already on it. */
+.after-event-overflow { position: absolute; height: 1px; }
+#static-shadow { outline: none; box-shadow: 0 0 0 3px #222; }
+#changed-shadow { outline: none; box-shadow: 0 0 0 3px #222; }
+#changed-shadow:focus-visible { box-shadow: 0 0 0 4px #222; }
+#animated { animation: slide 80ms linear; }
+#transitioned { transition: transform 50ms; }
+#transitioned.move { transform: translateX(10px); }
+.after-event { height: 80px; }
+
+@keyframes slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(10px); }
+}

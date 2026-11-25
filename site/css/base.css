@@ -1,0 +1,143 @@
+/*
+ * What every page shares before its own styles: the text defaults, the focus ring, reduced
+ * motion, and the page frame. The frame is the skip link, the header with the menu, the main
+ * region and the footer. Every colour and size is a token from tokens.css.
+ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  color-scheme: light dark;
+  /* why: a phone turned on its side enlarges some of a page's text and not the rest. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* why: the header stays in view, and would cover the top of a block that a link jumps to.
+   * This keeps room for a header whose menu has wrapped onto two rows. */
+  scroll-padding-block-start: calc(var(--s5) * 2);
+}
+/* A page that asks for one mode, as a test does, gets that mode's scrollbars and controls. */
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font-body);
+  font-size: var(--s0);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading);
+  /* why: a chunk's id has no space to break at, and would push the page sideways. */
+  overflow-wrap: anywhere;
+}
+
+/* why: the space around a block comes from a layout pattern, never from the block. */
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote, pre, fieldset { margin: 0; }
+h1, h2, h3, h4 {
+  font-weight: var(--weight-bold);
+  line-height: var(--ratio);
+}
+h1 { font-size: var(--s3); }
+h2 { font-size: var(--s2); }
+h3, h4 { font-size: var(--s1); }
+ul, ol { padding-inline-start: var(--s1); }
+/* Text is at most one measure wide: a paragraph, a list item, a heading, a term and its
+ * description, a quotation and a caption.
+ * why: main is two measures wide, and text placed straight in it would run to twice the
+ * length that reads easily.
+ * why: --measure is in em, so each block holds about 66 characters at its own font size. A
+ * heading's limit is therefore wider than a paragraph's.
+ * why: :where() makes this rule weaker than every other, so one class is enough to give a
+ * block a width of its own. */
+:where(p, li, h1, h2, h3, h4, dt, dd, blockquote, figcaption) {
+  max-inline-size: var(--measure);
+}
+a { color: inherit; }
+code, kbd, samp, pre { font-family: var(--font-mono); }
+/* why: a control would otherwise keep the browser's own font and size. */
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+/* why: a layout pattern sets display, which would otherwise show a block marked hidden. */
+[hidden] { display: none !important; }
+
+/* The focus ring: an outline that shows only while a link or a control has the keyboard's
+ * focus. */
+:focus-visible {
+  outline: var(--border-thin) solid var(--focus);
+  outline-offset: var(--border-thin);
+}
+
+/* Reduced motion: when the visitor's computer asks for less motion, nothing slides or
+ * fades, and every change happens at once. The last rule covers a fade between two pages.
+ * why: these rules can't stop motion that a script makes, so a script must ask the same
+ * question before it moves anything. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* The header stays in view while the page scrolls, so the menu is always one click away. */
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  /* why: the header must cover whatever scrolls under it. A page that stacks its own layers
+   * keeps them below 1. */
+  z-index: 1;
+  padding-block: var(--s-2);
+  background: var(--surface);
+  border-block-end: var(--border-thin) solid var(--line);
+}
+
+/* The menu. The current page's link carries aria-current="page", and a thick line under it
+ * marks it. */
+.site-menu a {
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+.site-menu a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: var(--border-thin);
+  text-underline-offset: var(--s-5);
+}
+.site-menu a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: var(--edge-width);
+  text-underline-offset: var(--s-5);
+}
+/* why: the focus ring must clear the thick line under the current page's link. */
+.site-menu a:focus-visible { outline-offset: var(--s-5); }
+
+/* The skip link is the first stop for the keyboard. It lies over the menu, unseen until it
+ * has the focus, and jumps past the menu to the main region. */
+.skip-link {
+  position: absolute;
+  inset-block-start: var(--s-5);
+  inset-inline-start: var(--s-5);
+  padding: var(--s-4) var(--s-1);
+  color: var(--bg);
+  background: var(--text);
+  font-size: var(--s-1);
+  opacity: 0;
+  pointer-events: none;
+}
+.skip-link:focus {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+main { padding-block: var(--s2) var(--s5); }
+/* why: the skip link moves the focus to the main region. Drawn inside its edge, the ring
+ * stays whole on a screen as narrow as the region. */
+main:focus-visible { outline-offset: calc(var(--border-thin) * -1); }
+
+/* why: an empty footer is hidden, so a screen reader doesn't announce a region that holds
+ * nothing. It shows as soon as it has content. */
+.site-footer:empty { display: none; }
