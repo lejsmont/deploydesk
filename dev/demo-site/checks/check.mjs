@@ -1,4 +1,7 @@
-/** Prove each browser check catches its planted defect, then check the pages in site/. */
+/**
+ * Prove each browser check catches its planted defect, then check the pages in site/, then
+ * run the home page's own checks from home.mjs.
+ */
 import {spawn} from "node:child_process";
 import {once} from "node:events";
 import {readdir} from "node:fs/promises";
@@ -7,7 +10,8 @@ import {join, relative, sep} from "node:path";
 import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
 
-import {accessibility, accountText, download, keyboard, layout, observe, playback, policy} from "./browser.mjs";
+import {accessibility, accountText, download, keyboard, layout, observe, playback, policy, startPlayback} from "./browser.mjs";
+import {checkHome, proveHome} from "./home.mjs";
 
 const require = createRequire(new URL("../../skills/mermaid-c4/package.json", import.meta.url));
 const puppeteer = require("puppeteer");
@@ -84,11 +88,27 @@ async function proveChecks(browser, base) {
   }, ["Focus ring missing: #static-shadow"]);
   await expectFailure(browser, base, "motion", async (_page, seen) => [...seen.motion],
     ["Motion ran: CSSAnimation", "Motion ran: CSSTransition", "Motion ran: WebAnimation"], {reduced: true});
-  await expectFailure(browser, base, "playback", async page => (await playback(page)).problems,
-    ["Layout shifts while playing at 4×:"]);
+  const shifted = "Layout shifts while playing at 4×, apart from the parts below the answer when it shows: 1";
+  await expectFailure(browser, base, "playback", async page => (await playback(page)).problems, [shifted]);
   const steady = await withPage(browser, `${base}/__plants__/playback.html?steady`, {}, playback);
   if (steady.players !== 1 || steady.problems.length) throw new Error("The steady playback plant must pass");
   console.log("Plant playback.html?steady passed: the recording finished without a layout shift.");
+  // The answer plant: its answer grows at the last step, and the words below it move down.
+  // That alone must pass. It must fail when the words above the answer move too, when the
+  // answer itself is pushed down, and when the answer grows before the last step. Each
+  // failure must name the element that the variant moves.
+  for (const [query, moved] of [["", "p#above-words"], ["?pushed", "section#pushed-answer"], ["?early", "p#below-words"]]) {
+    const {problems} = await withPage(browser, `${base}/__plants__/playback-answer.html${query}`, {}, playback);
+    if (problems.length !== 1 || !problems[0].startsWith(shifted) || !problems[0].includes(moved)) {
+      throw new Error(`Plant playback-answer.html${query} passed or failed for the wrong reason: ${problems.join(" | ") || "no failures"}`);
+    }
+    console.log(`Plant playback-answer.html${query} failed as expected: ${problems.join(" | ")}`);
+  }
+  const below = await withPage(browser, `${base}/__plants__/playback-answer.html?below`, {}, playback);
+  if (below.players !== 1 || below.problems.length) {
+    throw new Error(`Plant playback-answer.html?below must pass: ${below.problems.join(" | ") || "it marks no player"}`);
+  }
+  console.log("Plant playback-answer.html?below passed: at the last step, only the words below the answer moved.");
   const checks = new Map();
   await withPage(browser, `${base}/__plants__/playback.html?overflow`, {}, page =>
     checkPageWithPlayback(page, (name, problems) => checks.set(name, problems)));
@@ -155,8 +175,16 @@ async function checkSite(browser, base) {
         await withPage(browser, url, {width, mode, reduced: true}, async (page, seen) => {
           visits += 1;
           report("Keyboard with reduced motion", await keyboard(page));
-          const run = await playback(page);
-          if (run.players) report("Playback with reduced motion", run.problems);
+          // why: a play to the end takes seconds. So here a page plays to its end with reduced
+          // motion once, at the first width and mode. At the others, this visit presses Play
+          // and reads what started to move. A page that plays a recording needs its own checks
+          // to play it to the end at the others, as home.mjs does for the home page.
+          if (width === WIDTHS[0] && mode === MODES[0]) {
+            const run = await playback(page);
+            if (run.players) report("Playback with reduced motion", run.problems);
+          } else {
+            await startPlayback(page);
+          }
           await settled(page);
           report("Reduced motion", [...seen.motion]);
           report("Policy with reduced motion", await policy(page, seen.errors));
@@ -183,7 +211,9 @@ async function main() {
     ]);
     browser = await puppeteer.launch({args: ["--no-sandbox", "--disable-dev-shm-usage"]});
     await proveChecks(browser, base);
+    await proveHome(browser, base, withPage, expectFailure);
     if (await checkSite(browser, base)) process.exitCode = 1;
+    if (await checkHome(browser, base, withPage)) process.exitCode = 1;
   } finally {
     try {
       if (browser) await browser.close();

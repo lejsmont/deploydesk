@@ -126,49 +126,108 @@ export async function accessibility(page) {
 }
 
 /**
- * Play each [data-recording-player] from ready to finished in its data-recording-state.
- * Choose the largest enabled numeric option in its select[data-recording-speed].
- * Click its [data-recording-play] and report any shift Chrome saw before the last paint.
+ * Wait until a player is ready, and choose the largest enabled numeric option in its
+ * select[data-recording-speed]. Returns {play, fastest}: its [data-recording-play] control
+ * and the speed chosen. Throws an Error when the player lacks a control or a numeric speed.
+ */
+export async function atFastestSpeed(page, player) {
+  await page.waitForFunction(element => element.dataset.recordingState === "ready", {}, player);
+  const speed = await player.$(SPEED), play = await player.$(PLAY);
+  if (!speed || !play) throw new Error("A recording player needs speed and play controls");
+  const fastest = await speed.evaluate(select => {
+    if (!(select instanceof HTMLSelectElement) || select.disabled) return null;
+    const available = [...select.options].filter(option => !option.matches(":disabled"));
+    const value = Math.max(...available.map(option => Number(option.value)));
+    return value > 0 && Number.isFinite(value)
+      ? available.find(option => Number(option.value) === value).value : null;
+  });
+  if (fastest === null) throw new Error("A recording player's speed control needs numeric speeds");
+  await speed.select(fastest);
+  await page.waitForFunction(element => element.dataset.recordingState === "ready", {}, player);
+  return {play, fastest};
+}
+
+/**
+ * Press Play on each [data-recording-player] at its fastest speed, and return once its
+ * data-recording-state has left "ready". It doesn't wait for the recording to finish, so it
+ * suits a check of what starts when Play is pressed. Returns the number of players.
+ */
+export async function startPlayback(page) {
+  const players = await page.$$(PLAYER);
+  for (const player of players) {
+    const {play} = await atFastestSpeed(page, player);
+    await play.click();
+    await page.waitForFunction(element => element.dataset.recordingState !== "ready", {}, player);
+  }
+  return players.length;
+}
+
+/**
+ * Play each [data-recording-player] from ready to finished in its data-recording-state, at
+ * its fastest speed. Report each shift Chrome saw before the last paint, apart from the
+ * parts below the answer, when it shows.
+ *
+ * The one shift allowed comes while the player shows its last step, when its state is
+ * "finished". In it, every element that moved lay below the top of the element marked
+ * data-answer in the player, before it moved. The answer itself must stay where it was. A
+ * page with no element marked data-answer is allowed no shift.
+ * why: an element's place is read from the screen, not from the page's source. The home
+ * page's controls come first in its source, and sit below its answer.
  */
 export async function playback(page) {
   const players = await page.$$(PLAYER);
   const problems = [];
   for (const player of players) {
-    await page.waitForFunction(element => element.dataset.recordingState === "ready", {}, player);
-    const speed = await player.$(SPEED), play = await player.$(PLAY);
-    if (!speed || !play) throw new Error("A recording player needs speed and play controls");
-    const fastest = await speed.evaluate(select => {
-      if (!(select instanceof HTMLSelectElement) || select.disabled) return null;
-      const available = [...select.options].filter(option => !option.matches(":disabled"));
-      const value = Math.max(...available.map(option => Number(option.value)));
-      return value > 0 && Number.isFinite(value)
-        ? available.find(option => Number(option.value) === value).value : null;
-    });
-    if (fastest === null) throw new Error("A recording player's speed control needs numeric speeds");
-    await speed.select(fastest);
-    await page.waitForFunction(element => element.dataset.recordingState === "ready", {}, player);
-    const shifts = await page.evaluateHandle(() => {
+    const {play, fastest} = await atFastestSpeed(page, player);
+    const shifts = await page.evaluateHandle(element => {
       if (!PerformanceObserver.supportedEntryTypes.includes("layout-shift")) {
         throw new Error("Chrome cannot measure layout shifts");
       }
-      const entries = [];
-      const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+      // `early` holds the shifts from before the player showed its last step, and `late`
+      // those since.
+      const seen = {early: [], late: [], ended: false};
+      const observer = new PerformanceObserver(list => (seen.ended ? seen.late : seen.early).push(...list.getEntries()));
       // why: Count shifts after Play even when Chrome marks them as close to a click.
       observer.observe({type: "layout-shift"});
-      return {entries, observer};
-    });
+      // why: the shifts are split by their order, not by their times. Chrome hands over a
+      // shift in the frame that moved something. So each shift it holds when the state
+      // becomes "finished" came before the last step, and each later one came with it.
+      const state = new MutationObserver(() => {
+        if (seen.ended || element.dataset.recordingState !== "finished") return;
+        seen.early.push(...observer.takeRecords());
+        seen.ended = true;
+      });
+      state.observe(element, {attributes: true, attributeFilter: ["data-recording-state"]});
+      return {seen, observer, state, element};
+    }, player);
     try {
       await play.click();
       await page.waitForFunction(element => element.dataset.recordingState === "finished", {}, player);
-      const values = await page.evaluate(async ({entries, observer}) => {
+      const found = await page.evaluate(async ({seen, observer, state, element}) => {
         // why: The last event can mark the player finished before Chrome paints it.
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        entries.push(...observer.takeRecords());
+        (seen.ended ? seen.late : seen.early).push(...observer.takeRecords());
         observer.disconnect();
-        return entries.filter(entry => entry.value > 0).map(entry => entry.value);
+        state.disconnect();
+        const answer = element.querySelector("[data-answer]");
+        const answerTop = answer?.getBoundingClientRect().top;
+        // why: Chrome names at most five elements for one shift, the ones that cover the
+        // most of the screen. An element that holds the answer moved the answer with it.
+        const belowAnswer = shift => Boolean(answer) && shift.sources.length > 0 && shift.sources.every(source =>
+          source.node !== null && !source.node.contains(answer) && source.previousRect.top > answerTop);
+        const name = node => {
+          const moved = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+          if (!moved) return "an element no longer on the page";
+          return `${moved.localName}${moved.id ? `#${moved.id}` : moved.classList.length ? `.${moved.classList[0]}` : ""}`;
+        };
+        const late = seen.late.filter(shift => shift.value > 0);
+        const allowed = late.findIndex(belowAnswer);
+        return [...seen.early.filter(shift => shift.value > 0), ...late.filter((_shift, index) => index !== allowed)]
+          .map(shift => `${shift.value.toPrecision(3)}, moved: ${shift.sources.map(source => name(source.node)).join(", ") || "not named"}`);
       }, shifts);
-      if (values.length) {
-        problems.push(`Layout shifts while playing at ${fastest}×: ${values.length} (${values.join(", ")})`);
+      if (found.length) {
+        problems.push(`Layout shifts while playing at ${fastest}×, apart from the parts below the answer when it shows: `
+          + `${found.length} (${found.join("; ")})`);
       }
     } finally {
       await shifts.dispose();

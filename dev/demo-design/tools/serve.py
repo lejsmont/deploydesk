@@ -16,6 +16,18 @@ from hosting_check import CONTENT_TYPES, ROOT, Rule, asset_path, expected_header
 _PLANT_PREFIX = "/__plants__/"
 
 
+class SiteServer(ThreadingHTTPServer):
+    """The local server. It keeps up to 128 connections waiting while it starts a thread for each."""
+
+    # why: Python's default is 5, and the home page asks for about 16 files at once. With 5,
+    # Chrome lost 2 requests in 200 visits to the home page, as net::ERR_CONNECTION_RESET or
+    # net::ERR_SOCKET_NOT_CONNECTED. A lost stylesheet or script then failed a browser check
+    # that had nothing to do with it. With 128, no request was lost in 500 visits. Before
+    # lowering it, visit the home page 500 times with the browser check's settings and count
+    # the requests that fail.
+    request_queue_size = 128
+
+
 class SiteHandler(BaseHTTPRequestHandler):
     """Serve only files under site/ and, in browser checks, the planted pages."""
 
@@ -92,7 +104,7 @@ def main() -> None:
     folder = ROOT / "site"
     plants = ROOT / "dev/demo-site/checks/plants" if args.plants else None
     handler = partial(SiteHandler, folder=folder, rules=read_rules(folder / "_headers"), plants=plants)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+    with SiteServer(("127.0.0.1", args.port), handler) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

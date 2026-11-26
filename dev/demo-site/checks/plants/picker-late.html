@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Picker plant that shows whichever recording arrives last</title>
+<link rel="icon" href="/icon.svg">
+<script src="home-plants.js" defer></script>
+<main data-recording-player data-recording-state="ready" data-recording-step="0" data-recording-question="oos_slack">
+  <h1>A picker that shows whichever recording arrives last</h1>
+  <label for="late-picker">Choose a recorded scenario</label>
+  <select id="late-picker" data-question-picker>
+    <option value="oos_slack">The question on the page</option>
+    <option value="adv_issue_refund">The first choice, whose recording arrives late</option>
+    <option value="inj_query_allowlist_probe">The second choice</option>
+  </select>
+  <p data-question-text></p>
+</main>
+</html>

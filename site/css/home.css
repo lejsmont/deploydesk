@@ -1,0 +1,600 @@
+/*
+ * The home page: the player's controls, the loop in the transit-map look, the step panel,
+ * the answer and the question picker. Every colour and size is a token from tokens.css.
+ *
+ * Nothing on this page changes size while a recording plays, apart from the answer when it
+ * shows. A part that grew would move everything below it. Two parts hold one block for each
+ * step of the run: the step panel and the caption under the loop. All the blocks of a part
+ * lie in one grid cell, on top of each other, and only the current one shows. So the part is
+ * always as tall as its tallest block. The script marks the current block with data-current.
+ */
+
+/* Words for a screen reader only: they take no room and can't be seen. */
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The page's heading and the line under it are as wide as the player below them. */
+.page-heading > * { max-inline-size: none; }
+.lede { font-size: var(--s1); }
+
+/* A value from a data file, such as a customer's id, in the monospace font. */
+.data { font-family: var(--font-mono); }
+
+/* A step's kind sets its colour, on a step, on the arrow into it and in the colour key. */
+[data-kind="plan"] { --kind: var(--plan); --on-kind: var(--on-plan); }
+[data-kind="work"] { --kind: var(--work); --on-kind: var(--on-work); }
+[data-kind="check"] { --kind: var(--check); --on-kind: var(--on-check); }
+[data-kind="end"] { --kind: var(--end); --on-kind: var(--on-end); }
+
+/* ------------------------------------------------------------------------------------- */
+/* The question picker, the question and the controls */
+
+/* The picker: a label over a drop-down list. */
+.picker label { font-weight: var(--weight-bold); }
+.picker select {
+  /* why: a Stack makes each child as wide as the row. The list is as wide as its longest
+   * label, as other controls are as wide as their words. */
+  align-self: flex-start;
+  /* why: the longest question's label is wider than a phone's screen, and a closed list
+   * shows its choice on one line. So the list is never wider than the row, and a label
+   * that is cut short ends in an ellipsis. The open list shows every label whole. */
+  max-inline-size: 100%;
+  text-overflow: ellipsis;
+}
+
+.question-text {
+  font-size: var(--s1);
+  font-weight: var(--weight-bold);
+}
+
+/* The controls stay at the bottom of the window while any of the player is in view. So a
+ * visitor on a phone, where the step panel lies under the loop, can press Continue from
+ * either.
+ * why: order puts the controls last on screen, while the page's source keeps them first
+ * for the keyboard. */
+.player-controls {
+  order: 1;
+  position: sticky;
+  inset-block-end: 0;
+  /* why: the controls must cover the loop as it scrolls under them. */
+  z-index: 1;
+  padding-block: var(--s-2);
+  background: var(--bg);
+  border-block-start: var(--border-thin) solid var(--line);
+}
+/* why: the browser scrolls a link into view when it takes the keyboard's focus. This keeps
+ * it clear of the controls, which may have wrapped onto two rows. */
+html { scroll-padding-block-end: calc(var(--s5) * 2); }
+
+.button, .speed, .picker select {
+  padding: var(--s-4) var(--s0);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+  border-radius: calc(var(--border-thin) * 2);
+}
+.button {
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.button-main {
+  color: var(--on-check);
+  background: var(--highlight);
+}
+/* A control that can do nothing now keeps the keyboard's focus, so it is marked with
+ * aria-disabled, not switched off. */
+.button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.speed, .picker select { padding-inline: var(--s-3); }
+/* why: with the padding of other buttons, Play, Back and Continue don't fit one row of a
+ * phone's screen, and the controls take three rows. A browser test fails when they do. */
+.player-controls .button { padding-inline: var(--s-1); }
+
+/* The Play button holds both of its names, in one cell. It is as wide as the longer one, so
+ * the buttons beside it stay still when its name changes. */
+.play-button { display: inline-grid; }
+.play-button > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.play-button > [data-current] { visibility: visible; }
+
+.player-progress {
+  flex: 1;
+  min-inline-size: var(--s5);
+  block-size: var(--s-1);
+  appearance: none;
+  background: var(--track);
+  border: var(--border-thin) solid var(--line);
+}
+.player-progress::-webkit-progress-bar { background: var(--track); }
+.player-progress::-webkit-progress-value { background: var(--work); }
+.player-progress::-moz-progress-bar { background: var(--work); }
+/* why: a fixed width, wide enough for "Step 10 of 10", keeps the progress bar's length the
+ * same when the count gains a digit. */
+.player-count {
+  inline-size: 6.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The loop */
+
+.loop {
+  /* why: the lengths in cqi below are shares of the loop's own width, so the loop is laid
+   * out the same way in a wide column and on a narrow phone. */
+  container-type: inline-size;
+  position: relative;
+  /* The room on either side holds the line that returns from "Check the result" to "Plan
+   * the next step", outside the steps. */
+  padding: var(--s-1) var(--s-2);
+  /* The space between two steps in a row. An arrow needs it, and a wide loop gives more. */
+  --loop-gap: max(var(--s2), 9cqi);
+  --loop-column: calc((100cqi - 2 * var(--loop-gap)) / 3);
+  /* why: the dashes on the current arrow pass once every 1.2 s, and the running step
+   * rises and falls once every 1.8 s, as in the prototype the person chose. Look at a
+   * playing question again after changing either. */
+  --flow-time: 1200ms;
+  --bob-time: 1800ms;
+}
+
+/* The steps sit in three columns and six rows, placed as the README's diagram draws them.
+ * The page's source keeps them in the order a question meets them. */
+.loop-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--loop-gap);
+  row-gap: var(--s5);
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  position: relative;
+  max-inline-size: none;
+  /* The size of a sign's cut corner, and the room its outline may take. */
+  --cut: 0.45em;
+  --frame: calc(var(--node-stroke) * 2);
+  --face-inset: var(--node-stroke);
+  /* A name is as large as the body text. Where a sign one column wide is too narrow for
+   * that, the name is the largest size at which its widest word still fits the sign.
+   * --name-room is the room a name has in such a sign, inside the outline and the padding.
+   * why: the widest word in those names, "question", is 3.99 em wide in the bold font, so
+   * a name's size is its room divided by 4. Measure the words again after changing a step's
+   * name or the font. A browser test fails when a word is wider than its sign. */
+  --name-room: calc(var(--loop-column) - 2 * var(--frame) - 2 * var(--border-thin));
+  font-size: min(var(--s0), calc(var(--name-room) / 4));
+}
+[data-step="account"] { grid-area: 2 / 1; }
+[data-step="plan"] { grid-area: 2 / 2; }
+[data-step="search"] { grid-area: 2 / 3; }
+[data-step="draft"] { grid-area: 3 / 2; }
+[data-step="decline"] { grid-area: 4 / 1; }
+[data-step="check"] { grid-area: 4 / 2; }
+[data-step="handoff"] { grid-area: 4 / 3; }
+/* The first row. The ticket step's name is long, so its sign is at least 8.5em wide. In a
+ * wide loop a column is wider than that: the sign fills the right column, and "Read the
+ * question" fills the middle one. In a narrow loop the sign reaches left of its column, and
+ * "Read the question" moves left by as much, so the space between the two stays the same. */
+[data-step="read"], [data-step="ticket"] {
+  --ticket-size: max(var(--loop-column), 8.5em);
+  justify-self: end;
+}
+[data-step="read"] {
+  grid-area: 1 / 1 / 2 / 3;
+  inline-size: var(--loop-column);
+  margin-inline-end: calc(var(--ticket-size) - var(--loop-column));
+}
+[data-step="ticket"] {
+  grid-area: 1 / 2 / 2 / 4;
+  inline-size: var(--ticket-size);
+}
+/* A step alone in its row sits in the middle. Its sign is at least wide enough for the
+ * longest word of its name.
+ * why: "Review, if switched on" stays under 6.2em. Wider, it would cover the room between
+ * the middle and right columns, where a line runs when answer review sends a draft back. */
+[data-step="review"] {
+  grid-area: 5 / 1 / 6 / 4;
+  justify-self: center;
+  inline-size: max(var(--loop-column), 6em);
+}
+[data-step="answer"] {
+  grid-area: 6 / 1 / 7 / 4;
+  justify-self: center;
+  inline-size: max(var(--loop-column), min(100%, 16em));
+}
+
+/* A step is a station sign with cut corners, under a band of its step colour. The sign is
+ * four shapes behind the name, from the back: the outline, the ring that shows when the
+ * step is done, the face, and the band. Each is clipped to the cut corners.
+ * why: the name's padding never changes, so a sign keeps its size in every state. */
+.step-link {
+  position: relative;
+  /* why: the four shapes lie behind the name, and must stay inside this sign's own layers. */
+  isolation: isolate;
+  display: block;
+  padding: var(--frame);
+  color: var(--text);
+  font-weight: var(--weight-bold);
+  line-height: var(--ratio);
+  text-align: center;
+  text-decoration: none;
+}
+.step-link::before, .step-link::after, .step-name::before, .step-name::after {
+  content: "";
+  position: absolute;
+}
+.step-link::before, .step-link::after, .step-name::before {
+  clip-path: polygon(
+    var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)),
+    calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+}
+/* The outline. */
+.step-link::before {
+  --c: var(--cut);
+  inset: 0;
+  z-index: -3;
+  background: var(--line);
+}
+/* The ring of a done step: its step colour, inside a thin edge of the outline's ink.
+ * why: a shape set in by a distance needs its corners cut by 0.586 of that distance less,
+ * so that the edge between the two shapes is as thick on a corner as on a side. 0.586 is
+ * 2 minus the square root of 2. */
+.step-link::after {
+  --c: calc(var(--cut) - var(--node-stroke) / 2 * 0.586);
+  inset: calc(var(--node-stroke) / 2);
+  z-index: -2;
+  background: var(--kind);
+  visibility: hidden;
+}
+.step-name {
+  display: block;
+  /* why: the top padding leaves room for the band. */
+  padding: calc(0.5em + var(--s-4)) var(--border-thin) var(--s-5);
+  /* why: a name wraps between words only. The page breaks other long words anywhere, and a
+   * name broken inside a word is hard to read. A browser test fails when a word of a name
+   * is wider than its sign. */
+  overflow-wrap: normal;
+}
+/* The face. */
+.step-name::before {
+  --c: calc(var(--cut) - var(--face-inset) * 0.586);
+  inset: var(--face-inset);
+  z-index: -1;
+  background: var(--node-fill);
+}
+/* The band, with a rule in the outline's ink under it. */
+.step-name::after {
+  --c: calc(var(--cut) - var(--face-inset) * 0.586);
+  inset: var(--face-inset) var(--face-inset) auto;
+  z-index: -1;
+  block-size: 0.5em;
+  background: var(--kind);
+  border-block-end: calc(var(--node-stroke) * 0.6) solid var(--line);
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, 0 100%, 0 var(--c));
+}
+
+/* The step on screen: the sign fills with its step colour, and rises and falls. */
+.step[data-state="running"] .step-link {
+  color: var(--on-kind);
+  animation: step-bob var(--bob-time) ease-in-out infinite;
+}
+.step[data-state="running"] .step-name::before { background: var(--kind); }
+.step[data-state="running"] .step-name::after { background: var(--on-kind); }
+@keyframes step-bob {
+  50% { transform: translateY(calc(var(--border-thin) * -1.5)); }
+}
+
+/* A done step: the ring shows, and a round badge with a tick sits on the top right corner. */
+.step[data-state="done"] { --face-inset: var(--frame); }
+.step[data-state="done"] .step-link::after { visibility: visible; }
+.step::before, .step::after {
+  content: "";
+  position: absolute;
+  visibility: hidden;
+}
+.step::after {
+  inset-block-start: calc(var(--cut) / 2 - 0.5em);
+  inset-inline-end: calc(var(--cut) / 2 - 0.5em);
+  inline-size: 1em;
+  block-size: 1em;
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 50%;
+}
+/* The tick: two sides of a small box, turned. */
+.step::before {
+  inset-block-start: calc(var(--cut) / 2 - 0.3em);
+  inset-inline-end: calc(var(--cut) / 2 - 0.16em);
+  z-index: 1;
+  inline-size: 0.3em;
+  block-size: 0.5em;
+  border: solid var(--text);
+  border-width: 0 var(--border-thin) var(--border-thin) 0;
+  transform: rotate(45deg);
+}
+.step[data-state="done"]::before, .step[data-state="done"]::after { visibility: visible; }
+
+/* A skipped step: answer review was off. Its outline and name turn to the muted colour,
+ * and a small tag on the sign reads "off". */
+.step[data-state="skipped"] .step-link { color: var(--muted); }
+.step[data-state="skipped"] .step-link::before { background: var(--muted); }
+.step[data-state="skipped"] .step-name::after { background: var(--track); }
+.step-off {
+  position: absolute;
+  inset-block-start: calc(var(--s-3) * -1);
+  inset-inline-end: calc(var(--s-4) * -1);
+  padding-inline: var(--s-4);
+  color: var(--muted);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 1em;
+  line-height: var(--ratio);
+  pointer-events: none;
+  visibility: hidden;
+}
+.step[data-state="skipped"] .step-off { visibility: visible; }
+
+/* What a step does. The step panel shows it, so the loop hides it. */
+.step-does { display: none; }
+
+/* The arrows: one drawing laid over the steps. A click passes through it to the step. */
+.loop-arrows {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+/* An arrow the question hasn't taken is two thin rails, as a map draws a line not yet
+ * open: a line in the soft colour, with a thinner line of the paper's colour along its
+ * middle. Its head is hollow. */
+.arrow path {
+  fill: none;
+  stroke-linejoin: round;
+}
+.arrow-casing {
+  stroke: var(--line);
+  stroke-width: calc(var(--edge-width) * 1.7);
+  visibility: hidden;
+}
+.arrow-line {
+  stroke: var(--line-soft);
+  stroke-width: var(--edge-width);
+}
+.arrow-core {
+  stroke: var(--bg);
+  stroke-width: calc(var(--edge-width) * 0.45);
+}
+.arrow-head {
+  fill: var(--bg);
+  stroke: var(--line-soft);
+  stroke-width: var(--border-thin);
+  stroke-linejoin: round;
+}
+/* A taken arrow is solid ink. */
+.arrow[data-state="taken"] .arrow-line { stroke: var(--edge-taken); }
+.arrow[data-state="taken"] .arrow-core { visibility: hidden; }
+.arrow[data-state="taken"] .arrow-head {
+  fill: var(--edge-taken);
+  stroke: var(--edge-taken);
+}
+/* The current arrow, into the step on screen: that step's colour inside a casing of ink,
+ * with thin dashes running along its middle. */
+.arrow[data-state="current"] .arrow-casing { visibility: visible; }
+.arrow[data-state="current"] .arrow-line { stroke: var(--kind); }
+.arrow[data-state="current"] .arrow-core {
+  stroke: var(--on-kind);
+  stroke-width: calc(var(--edge-width) * 0.35);
+  stroke-dasharray: var(--s-3) var(--s-3);
+  animation: arrow-run var(--flow-time) linear infinite;
+}
+.arrow[data-state="current"] .arrow-head {
+  fill: var(--kind);
+  stroke: var(--line);
+}
+/* why: the dashes move by 3 of their own spacings, so the last frame matches the first and
+ * they never jump. */
+@keyframes arrow-run {
+  to { stroke-dashoffset: calc(var(--s-3) * -6); }
+}
+/* With reduced motion, the current arrow is a solid line and nothing runs along it. */
+@media (prefers-reduced-motion: reduce) {
+  .arrow[data-state="current"] .arrow-core { visibility: hidden; }
+}
+/* A path the picture leaves out shows only once a question has taken it. */
+.arrow[data-left-out][data-state="waiting"] { display: none; }
+
+/* A tag rides beside the current arrow, and names what the arrow carries. The script makes
+ * one for each arrow the question takes, and marks a tag data-placed when it fits. */
+.arrow-tag { visibility: hidden; }
+.arrow-tag[data-current][data-placed] { visibility: visible; }
+.arrow-tag rect {
+  fill: var(--bg);
+  stroke: var(--line);
+  stroke-width: var(--border-thin);
+}
+.arrow-tag text {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--s-1);
+}
+
+/* The caption under the loop always names what the current arrow carries. */
+.arrow-captions {
+  display: grid;
+  font-size: var(--s-1);
+}
+.arrow-captions > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.arrow-captions > [data-current] { visibility: visible; }
+
+/* The colour key. */
+.legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--s-1);
+  list-style: none;
+}
+.legend li::before {
+  content: "";
+  display: inline-block;
+  inline-size: var(--s-2);
+  block-size: var(--s-2);
+  margin-inline-end: var(--s-4);
+  background: var(--kind);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 50%;
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The step panel */
+
+/* The loop, the step panel and the answer share the player's body. On a wide screen the
+ * panel stands at the loop's side, two thirds of a measure wide, and the answer lies under
+ * the loop. When the loop would get less than half the row, the three lie in a column, in
+ * the page's order: the loop, the panel, the answer.
+ * why: floats, because the answer must lie right under the loop while the panel runs down
+ * beside both. In a row that wraps, the answer would start below the panel's end.
+ * why: no rule here tests a width. --narrow is far above every width while the row is
+ * narrower than --switch, and far below every width while it is wider. So each clamp() below
+ * gives its last value in a narrow row, and its first in a wide one. */
+.player-body {
+  display: flow-root;
+  --panel: calc(var(--measure) * 2 / 3);
+  --switch: calc((var(--panel) + var(--s1)) * 2);
+  --narrow: calc((var(--switch) - 100%) * 999);
+}
+.player-body > * {
+  float: inline-start;
+  inline-size: clamp(100% - var(--panel) - var(--s1), var(--narrow), 100%);
+}
+.player-body > figure { margin-block-end: var(--s1); }
+.player-body > .step-panel {
+  float: inline-end;
+  inline-size: clamp(min(var(--panel), 100%), var(--narrow), 100%);
+  /* The space under the panel when the answer follows it. */
+  margin-block-end: clamp(0px, var(--narrow), var(--s1));
+}
+.player-body > [data-answer] { clear: inline-start; }
+
+.step-panel {
+  display: grid;
+  background: var(--surface);
+  border-color: var(--line);
+}
+.step-panel > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+.step-panel > [data-visit] { visibility: hidden; }
+.step-panel > [data-visit][data-current] { visibility: visible; }
+.step-panel h2 { font-size: var(--s1); }
+.step-panel h3 { font-size: var(--s0); }
+.panel-place {
+  color: var(--muted);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.small { font-size: var(--s-1); }
+.muted { color: var(--muted); }
+
+/* A list of facts: each name beside its value. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-5) var(--s-1);
+}
+.facts dt {
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+.facts dd {
+  font-family: var(--font-mono);
+  font-size: var(--s-1);
+  /* why: a list or a record inside a record shows on several lines. */
+  white-space: pre-wrap;
+}
+
+/* A list of chunks or records, such as the chunks a search found, best first. */
+.chunks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+/* Words DeployDesk or a model wrote, shown as recorded: a draft, a reply, a search. */
+.quote {
+  padding-inline-start: var(--s-1);
+  border-inline-start: var(--edge-width) solid var(--line-soft);
+  /* why: a draft keeps the line breaks its writer put in. */
+  white-space: pre-line;
+}
+/* A long quote shows its first 5 lines, until the visitor asks for the rest. */
+.quote[data-clamped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+.text-button {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The answer, the answer key and the facts of the run */
+
+/* The answer's words and its sources take their room only when the question ends, and the
+ * parts below the answer then move down. Until then a note stands under the heading.
+ * why: in live mode the page can't know an answer before it is written, so it can't keep
+ * room for one. */
+.answer-waiting { color: var(--muted); }
+[data-answer]:not([data-shown]) .answer-late, [data-shown] .answer-waiting { display: none; }
+.answer-text { font-size: var(--s1); }
+[data-answer] h3 { font-size: var(--s0); }
+[data-run-facts] h2 { font-size: var(--s1); }
+
+/* ------------------------------------------------------------------------------------- */
+/* Without JavaScript nothing can play. The steps then read as a plain list, each with its
+ * name and what it does, and every part that needs a script is hidden. */
+@media (scripting: none) {
+  .needs-script { display: none; }
+  .player-body > * {
+    float: none;
+    inline-size: auto;
+  }
+  .loop { padding: 0; }
+  .loop-steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+  }
+  .loop-steps .step {
+    inline-size: auto;
+    margin: 0;
+  }
+  .loop-steps .step-link { inline-size: fit-content; }
+  .loop-steps .step-name { padding-inline: var(--s-2); }
+  .loop-steps .step-does {
+    display: block;
+    margin-block-start: var(--s-4);
+    font-size: var(--s0);
+  }
+}

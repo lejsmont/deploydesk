@@ -209,6 +209,13 @@ demo-site-check:
 	@test -d dev/demo-site/checks/node_modules/axe-core || { echo "run: npm ci --prefix dev/demo-site/checks"; exit 1; }
 	@node dev/demo-site/checks/check.mjs "$(PYTHON)"
 
+# why: a frame rate depends on the computer that measures it, so `check` doesn't run this.
+.PHONY: demo-site-measure
+demo-site-measure:
+	@test -d dev/skills/mermaid-c4/node_modules/puppeteer || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }
+	@test -d dev/demo-site/checks/node_modules/axe-core || { echo "run: npm ci --prefix dev/demo-site/checks"; exit 1; }
+	@node dev/demo-site/checks/measure.mjs "$(PYTHON)"
+
 .PHONY: demo-layout-check
 demo-layout-check:
 	@test -d dev/skills/mermaid-c4/node_modules/puppeteer && test -d dev/skills/mermaid-c4/node_modules/mermaid || { echo "run: npm ci --prefix dev/skills/mermaid-c4"; exit 1; }

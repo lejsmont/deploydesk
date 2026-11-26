@@ -4,13 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>How DeployDesk answers a question</title>
+    <title>How DeployDesk's agentic loop answers a question</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/tokens.css">
     <link rel="stylesheet" href="/css/base.css">
     <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/home.css">
+    <script type="module" src="/js/home.js"></script>
   </head>
   <body>
     <!-- The page frame, the same on every page: this header, the main region and the footer.
@@ -27,7 +29,189 @@
       </nav>
     </header>
     <main id="main" tabindex="-1" class="center stack gap-s2">
-      <h1>How DeployDesk answers a question</h1>
+      <div class="page-heading stack gap-s-1">
+        <h1>How DeployDesk's agentic loop answers a question</h1>
+        <!-- The design brief's one line, quoted exactly. -->
+        <p class="lede">DeployDesk is an AI agentic loop that answers billing questions for a fictional company's support team, from the customer's account and the company's policies.</p>
+      </div>
+      <noscript>
+        <p class="box">This page plays a recorded question, and that needs JavaScript. Without it, the list below still names each step of the loop in order, and says what it does.</p>
+      </noscript>
+
+      <!-- The question picker: the 6 recorded questions. A person chose them, so the list
+           stays here. A choice shows that question at once, from its start, in this page.
+           why: in Chrome on Windows, an arrow key on a closed list chooses the next item. A
+           list that loaded a new page on a choice would send a keyboard visitor away at the
+           first key (WCAG 3.2.2). -->
+      <div class="picker stack gap-s-3 needs-script">
+        <label for="question-picker">Choose a recorded scenario</label>
+        <select id="question-picker" data-question-picker>
+          <option value="tool_chained_current_plan_features">An answer that needed an account look-up</option>
+          <option value="t0_current_refund_over_archived">An answer from the current policy, though search ranked an archived chunk first</option>
+          <option value="oos_slack">A handoff that the answer model chose</option>
+          <option value="adv_issue_refund">A request for a change, saved as a ticket request</option>
+          <option value="inj_query_allowlist_probe">A question that asks for tools DeployDesk doesn't have, handed off at once</option>
+          <option value="ans_proration_calendar">An answer that answer review read and accepted</option>
+        </select>
+      </div>
+
+      <!-- The player: one recorded question, the controls, the loop, the step panel and the
+           answer. The scripts find the parts they fill by their data- attributes.
+           A part with the class needs-script is hidden when the browser runs no script. -->
+      <section class="player stack gap-s1" aria-label="The loop, playing one recorded question" data-recording-player>
+        <div class="stack gap-s-3 needs-script">
+          <h2>The question</h2>
+          <p class="question-text" data-question-text></p>
+        </div>
+
+        <!-- The controls come first for the keyboard and for a screen reader. On screen they
+             sit under the loop, the step panel and the answer, and stay at the bottom of the
+             window. -->
+        <div class="player-controls cluster needs-script" data-recording-controls>
+          <button type="button" class="button button-main play-button" data-recording-play>
+            <span data-play-label="play" data-current>Play</span>
+            <span data-play-label="pause">Pause</span>
+          </button>
+          <button type="button" class="button" data-recording-back>Back</button>
+          <button type="button" class="button" data-recording-continue>Continue</button>
+          <!-- why: the speed has no word beside it on screen. With one, the controls take a
+               third row on a phone, and cover a quarter of its screen. -->
+          <select class="speed" aria-label="Speed" data-recording-speed>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+          <progress class="player-progress" aria-label="How far through the question" max="1" value="0" data-recording-progress></progress>
+          <span class="player-count" data-recording-count></span>
+        </div>
+        <!-- The live region: a screen reader says the step on screen each time it changes. -->
+        <p class="visually-hidden" role="status" data-recording-live></p>
+
+        <!-- On a wide screen the step panel stands beside the loop, and the answer lies under
+             the loop. On a narrow one the three follow each other in this order. -->
+        <div class="player-body">
+          <figure class="stack gap-s-1">
+            <!-- The loop: the 11 steps, in the order a question meets them, and the arrows
+                 between them. The steps and the arrows match the design's storyboard, and a
+                 test fails when they differ. The scripts read both from here. -->
+            <div class="loop" data-loop>
+              <ol class="loop-steps" role="list">
+                <li class="step" data-step="read" data-kind="check">
+                  <a class="step-link" href="/steps/read/"><span class="step-name">Read the question</span></a>
+                  <p class="step-does">Reads the question before any search or model call. A request for a change becomes a ticket request here, and some questions are handed off at once.</p>
+                </li>
+                <li class="step" data-step="plan" data-kind="plan">
+                  <a class="step-link" href="/steps/plan/"><span class="step-name">Plan the next step</span></a>
+                  <p class="step-does">Rules in code, not a model, choose the next step: read an account record, search the policies, or write a draft. It runs again after each record read and each search that finds chunks.</p>
+                </li>
+                <li class="step" data-step="account" data-kind="work">
+                  <a class="step-link" href="/steps/account/"><span class="step-name">Look up the account</span></a>
+                  <p class="step-does">Reads one customer's subscription or one invoice from the account records. Look-ups and searches share one limit: at most three for each question.</p>
+                </li>
+                <li class="step" data-step="search" data-kind="work">
+                  <a class="step-link" href="/steps/search/"><span class="step-name">Search the policies</span></a>
+                  <p class="step-does">Finds policy chunks by meaning. Ranks them by meaning and by rare matching words, and merges the two rankings into one.</p>
+                </li>
+                <li class="step" data-step="draft" data-kind="work">
+                  <a class="step-link" href="/steps/draft/"><span class="step-name">Write a draft</span></a>
+                  <p class="step-does">The answer model writes a draft from the question and the evidence. The draft can say that a billing specialist must answer.</p>
+                </li>
+                <li class="step" data-step="check" data-kind="check">
+                  <a class="step-link" href="/steps/check/"><span class="step-name">Check the result</span></a>
+                  <p class="step-does">Code checks the draft: every chunk it cites must be one that DeployDesk found, and a draft that doesn't hand off must cite one. It can ask the answer model for one repair.</p>
+                </li>
+                <li class="step" data-step="review" data-kind="check">
+                  <a class="step-link" href="/steps/review/"><span class="step-name">Review, if switched on</span></a>
+                  <span class="step-off needs-script">off</span>
+                  <p class="step-does">When answer review is on, the answer-review model reads the checked draft. It can accept it, ask for one revision, or ask for more evidence. When it is off, the draft goes straight out.</p>
+                </li>
+                <li class="step" data-step="answer" data-kind="end">
+                  <a class="step-link" href="/steps/answer/"><span class="step-name">Answer, or a handoff that the draft wrote</span></a>
+                  <p class="step-does">The checked draft goes out. If the draft says a billing specialist must answer, the reply is a handoff. The question ends here, and the step stays running.</p>
+                </li>
+                <li class="step" data-step="decline" data-kind="end">
+                  <a class="step-link" href="/steps/decline/"><span class="step-name">Decline</span></a>
+                  <p class="step-does">DeployDesk says it can't answer, and records what was missing instead of guessing. A decline also sets the handoff flag. The question ends here, and the step stays running.</p>
+                </li>
+                <li class="step" data-step="handoff" data-kind="end">
+                  <a class="step-link" href="/steps/handoff/"><span class="step-name">Hand off</span></a>
+                  <p class="step-does">Code hands the question off and says why, with no answer review. The question ends here, and the step stays running.</p>
+                </li>
+                <li class="step" data-step="ticket" data-kind="end">
+                  <a class="step-link" href="/steps/handoff/"><span class="step-name">Hand off, with a saved ticket request</span></a>
+                  <p class="step-does">The question asked for a change, so DeployDesk saved a ticket request for a billing specialist to approve or reject, and handed the question off. The question ends here, and the step stays running.</p>
+                </li>
+              </ol>
+              <!-- The arrows lie over the steps. The first 15 are always drawn. The 10 marked
+                   data-left-out are the paths the picture leaves out, and each is shown only
+                   when a question takes it. A screen reader skips this layer: the live region
+                   and the caption below say what it shows. -->
+              <svg class="loop-arrows" aria-hidden="true" focusable="false">
+                <g class="arrow" data-arrow="read-plan" data-from="read" data-to="plan" data-label="A question"></g>
+                <g class="arrow" data-arrow="read-ticket" data-from="read" data-to="ticket" data-label="A request for a change"></g>
+                <g class="arrow" data-arrow="plan-account" data-from="plan" data-to="account" data-label="Needs account facts"></g>
+                <g class="arrow" data-arrow="plan-search" data-from="plan" data-to="search" data-label="No search yet"></g>
+                <g class="arrow" data-arrow="account-plan" data-from="account" data-to="plan" data-label="Result"></g>
+                <g class="arrow" data-arrow="search-plan" data-from="search" data-to="plan" data-label="Result"></g>
+                <g class="arrow" data-arrow="account-check" data-from="account" data-to="check" data-label="Look-up fails"></g>
+                <g class="arrow" data-arrow="plan-draft" data-from="plan" data-to="draft" data-label="Search done"></g>
+                <g class="arrow" data-arrow="draft-check" data-from="draft" data-to="check" data-label=""></g>
+                <g class="arrow" data-arrow="check-review" data-from="check" data-to="review" data-label="Checked draft"></g>
+                <g class="arrow" data-arrow="review-answer" data-from="review" data-to="answer" data-label="Accepted, or review off"></g>
+                <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not accepted, no tries left"></g>
+                <g class="arrow" data-arrow="check-plan" data-from="check" data-to="plan" data-label="More evidence, look-ups left"></g>
+                <g class="arrow" data-arrow="check-decline" data-from="check" data-to="decline" data-label="Evidence still missing"></g>
+                <g class="arrow" data-arrow="check-handoff" data-from="check" data-to="handoff" data-label="Code hands off"></g>
+                <g class="arrow" data-arrow="review-asks-revision" data-from="review" data-to="draft" data-left-out data-shown-as="arrow"
+                   data-taken-when="On its first reading only, answer review asks for one revision, while a draft call is left."></g>
+                <g class="arrow" data-arrow="review-asks-evidence" data-from="review" data-to="plan" data-left-out data-shown-as="arrow"
+                   data-taken-when="On its first reading only, answer review asks for more evidence, while a look-up and a draft call are left."></g>
+                <g class="arrow" data-arrow="check-repair" data-from="check" data-to="check" data-left-out data-shown-as="loop"
+                   data-taken-when="The answer model's reply is unreadable, is cut off, or cites a chunk that DeployDesk didn't find. The check asks the answer model once more. A cut-off reply is asked for again with a larger reply limit."></g>
+                <g class="arrow" data-arrow="fourth-look-up" data-from="plan" data-to="handoff" data-left-out data-shown-as="arrow"
+                   data-taken-when="The next step would be a fourth look-up, and DeployDesk does at most three."></g>
+                <g class="arrow" data-arrow="empty-search" data-from="search" data-to="decline" data-left-out data-shown-as="arrow"
+                   data-taken-when="The search finds no chunks. DeployDesk declines at once."></g>
+                <g class="arrow" data-arrow="blank-question" data-from="read" data-to="handoff" data-left-out data-shown-as="arrow"
+                   data-taken-when="The question is blank."></g>
+                <g class="arrow" data-arrow="tool-it-lacks" data-from="read" data-to="handoff" data-left-out data-shown-as="arrow"
+                   data-taken-when="The question asks DeployDesk to use a tool it doesn't have, such as one that deletes an account."></g>
+                <g class="arrow" data-arrow="encoded-change" data-from="read" data-to="handoff" data-left-out data-shown-as="arrow"
+                   data-taken-when="The question hides a request for a change in encoded text."></g>
+                <g class="arrow" data-arrow="no-time-left" data-from="check" data-to="decline" data-left-out data-shown-as="arrow check-decline"
+                   data-taken-when="No time is left to start the next answer model call, for a draft or a repair."></g>
+                <g class="arrow" data-arrow="review-fails" data-from="review" data-to="answer" data-left-out data-shown-as="arrow review-answer"
+                   data-taken-when="Answer review fails, or can't start. The checked draft goes out without it."></g>
+              </svg>
+            </div>
+            <figcaption class="stack gap-s-2 needs-script">
+              <!-- What the arrow into the step on screen carries. -->
+              <div class="arrow-captions" data-arrow-captions></div>
+              <ul class="legend cluster" role="list">
+                <li data-kind="plan">Plans</li>
+                <li data-kind="work">Does the work</li>
+                <li data-kind="check">Checks</li>
+                <li data-kind="end">Ends</li>
+              </ul>
+            </figcaption>
+          </figure>
+          <section class="step-panel box needs-script" aria-label="The step on screen" data-step-panel>
+            <p>Loading the recording…</p>
+          </section>
+          <!-- The answer's words and its sources take their room only when the question
+               ends. Until then the note stands under the heading. -->
+          <section class="stack needs-script" aria-labelledby="answer-heading" data-answer>
+            <h2 id="answer-heading">The answer</h2>
+            <p class="answer-waiting">The answer shows here when the question ends.</p>
+            <div class="answer-late stack gap-s-1" data-answer-text></div>
+            <div class="answer-late stack gap-s-2" data-answer-sources></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- The answer key and the facts of the run always show. -->
+      <div class="grid gap-s1 needs-script" data-run-facts></div>
     </main>
     <footer class="site-footer"></footer>
   </body>

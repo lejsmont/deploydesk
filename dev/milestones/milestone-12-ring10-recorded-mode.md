@@ -221,7 +221,8 @@ third.
 
 14. **Some recordings exist only for a deep dive's example.** The 5 recorded questions can't
     show a decline, a failed look-up or answer review. A page-only recording is made with the
-    same command and the same header. The question picker never offers it.
+    same command and the same header. The question picker never offers it. On 2026-11-26 the
+    person added the recording with answer review on to the picker, as its sixth scenario.
 
 15. **The loop is boxes in HTML with arrows on an SVG layer over them,** as
     `dev/demo-design/prototypes/results.md` recommends. `storyboard.toml` changes where the
@@ -686,11 +687,22 @@ suggested value below, with these values and changes:
   - Locked:
     - The page shows, in the brief's order: one line on what DeployDesk does, the loop playing
       one recorded question, the answer with its sources, and the choice of where to go next.
+      The person changed this on 2026-11-25: the choice of another question is a drop-down list
+      above the loop, and the answer sits under the loop, above the controls. On 2026-11-26
+      they chose that a scenario chosen in the list shows at once, in the same page, with no
+      button. They added a sixth scenario: `ans_proration_calendar`, recorded with answer
+      review on.
+    - The answer takes its room only when it shows, as it must in live mode, which can't know
+      an answer before it is written. The person chose this on 2026-11-26. The parts below the
+      answer may then move down. Nothing else may move while a recording plays.
     - The loop draws all 11 steps and all 15 arrows. A left-out path appears only when a
       question takes it.
-    - The player reads a recording and nothing else. It spaces the steps by their
-      recorded times, at the speed the visitor chose.
-    - The controls are the ones agreed at kickoff. Every control and every step works from the
+    - The player reads a recording and nothing else. Each step stays on screen for a reading
+      time, plus the time it really took, at the speed the visitor chose. The step panel shows
+      that real time. The person chose this on 2026-11-25: most steps take a few milliseconds,
+      and would flash past at their real times alone.
+    - The controls are the ones agreed at kickoff, and Back, which moves the loop back by one
+      step. The person added Back on 2026-11-25. Every control and every step works from the
       keyboard, and a live region names the current step for a screen reader.
     - The step panel shows what the step on screen found: the chunks, the account record, the
       draft, the check's verdict, the step's time and its cost.
@@ -701,14 +713,22 @@ suggested value below, with these values and changes:
     - Without JavaScript, the steps read as plain HTML.
     - `storyboard.toml` changes where the built loop differs, and its test passes.
   - Done when (each asserted):
-    - [ ] for each of the 5 recordings, a browser test plays it to the end, and the arrows lit
-      match the recording's events in order
-    - [ ] a browser test opens a deep dive from a step, follows the back link, and finds the same
-      question at the same step
-    - [ ] the loop reaches 50 frames a second or more in its slowest second, with Chrome's CPU
-      slowed 4 times: the measurement in the evidence
-    - [ ] the home page's download is within 150 kB with Brotli: the number in the evidence
-    - [ ] you accept the page by eye, at 320 and 1440 px, in light and dark mode
+    - [x] for each of the 6 recordings in the list, a browser test plays it to the end, and the
+      arrows lit match the recording's events in order — `make check` on 2026-11-26, exit 0:
+      `make demo-site-check` printed a passed `Home — <question>, arrows lit` line for all 6.
+      The first question's line is its play with reduced motion
+    - [x] a browser test opens a deep dive from a step, follows the back link, and finds the same
+      question at the same step — the same run: `Home — <question>, deep dive and back` passed
+      for the 4 questions with more than 3 steps. Until T11 to T13 build the deep dives, a page
+      made for the check stands in for one
+    - [x] the loop reaches 50 frames a second or more in its slowest second, with Chrome's CPU
+      slowed 4 times: the measurement in the evidence — `make demo-site-measure` on 2026-11-26,
+      exit 0, on an Apple M2 Pro: `Frame rate, average: 59.9. Frame rate, slowest second: 59.
+      Reaches 50: yes.`
+    - [x] the home page's download is within 150 kB with Brotli: the number in the evidence —
+      the same run: `Download, Brotli: 90.811 kB across 16 files, at 1440 px. Limit: 150 kB.`
+    - [x] you accept the page by eye, at 320 and 1440 px, in light and dark mode — the person
+      looked after each of four rounds of changes, and accepted the page on 2026-11-26
     - [ ] committed
 
 - [ ] **T9 — The corpus and fixtures pages**
@@ -724,8 +744,8 @@ suggested value below, with these values and changes:
       own file.
     - The pages say which data version they show, and when it was exported.
   - Done when (each asserted):
-    - [ ] a browser test follows every citation and every look-up in the 5 recordings, and each
-      lands on an element that holds that chunk or record
+    - [ ] a browser test follows every citation and every look-up in the home page's 6
+      recordings, and each lands on an element that holds that chunk or record
     - [ ] the corpus page lists 30 documents and 79 chunks, counted from the page
     - [ ] you looked at both pages at 320 and 1440 px, in light and dark mode
     - [ ] committed

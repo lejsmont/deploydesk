@@ -13,30 +13,32 @@
 #   final punctuation. One item can cover more than one path;
 # - each example's `arrows` are arrow ids from this file, in the order the question took them.
 #
-# The looks follow the chosen direction, Drawn and warm. Colours and durations are named by their
-# custom property in dev/demo-design/tokens.css. A step's colour comes from its `kind`.
+# The looks are the transit-map look, as the site's home page draws it: each step is a station
+# sign, and each arrow a line on a map. Colours and line widths are named by their custom property
+# in site/css/tokens.css. The two durations are set in site/css/home.css, as --bob-time and
+# --flow-time. A step's colour comes from its `kind`.
 
 # ---------------------------------------------------------------------------------------------
 # The states a step can be in while a question plays. Each step lists the states it uses.
 
 [states.waiting]
 means = "The question hasn't reached this step, or never will."
-looks = "A paper-coloured box (--node-fill) with an ink outline (--line), a stripe of its step colour along the top, and its name in ink (--text)."
+looks = "A sign with cut corners: a paper-coloured face (--node-fill) with an ink outline (--line, --node-stroke wide), a band of its step colour along the top with an ink rule under it, and its name in ink (--text)."
 reduced_motion = "The same."
 
 [states.running]
 means = "The step on screen now."
-looks = "The box fills with its step colour, and its name turns to that colour's label colour, such as --on-work. The box rises and falls by 3 px, once every --dur-slow."
-reduced_motion = "The box fills the same way, and stays still."
+looks = "The sign's face fills with its step colour. Its name and its band turn to that colour's label colour, such as --on-work. The sign rises and falls by 3 px, once every --bob-time."
+reduced_motion = "The sign fills the same way, and stays still."
 
 [states.done]
 means = "The step has finished for this question. A step that runs again goes back to running."
-looks = "The outline turns to its step colour and thickens, and a round badge with a tick sits on the box's top-right corner."
-reduced_motion = "The same. The change happens at once, with no fade."
+looks = "A thick ring of its step colour shows inside a thin ink edge, and a round badge with a tick sits on the sign's top-right corner."
+reduced_motion = "The same. With motion on or off, the change happens at once, with no fade."
 
 [states.skipped]
 means = "The loop passed through the step without running it. Only \"Review, if switched on\" is ever skipped: when answer review is off."
-looks = "The dashed outline and the name fade to --muted, and a small tag on the box reads \"off\"."
+looks = "The outline and the name turn to --muted, the band turns to --track, and a small tag on the sign's top-right corner reads \"off\". The outline stays solid."
 reduced_motion = "The same."
 
 # ---------------------------------------------------------------------------------------------
@@ -44,7 +46,7 @@ reduced_motion = "The same."
 
 [arrow_states.waiting]
 means = "The question hasn't taken this arrow."
-looks = "A dotted line in --line-soft, with a small arrowhead."
+looks = "Two thin rails, as a map draws a line not yet open: a line in --line-soft, --edge-width wide, with a thinner line of the paper's colour (--bg) along its middle. Its head is hollow. Each bend is cut at 45 degrees."
 reduced_motion = "The same."
 
 [arrow_states.taken]
@@ -54,8 +56,8 @@ reduced_motion = "The same."
 
 [arrow_states.current]
 means = "The arrow into the step that is running now."
-looks = "A thicker line in the running step's colour. Dashes flow along it towards the step, once every --dur-flow. A tag riding on the line names what travels along it, from the arrow's `carries`, such as plan=Growth."
-reduced_motion = "A solid line in the running step's colour, with the same tag. Nothing flows."
+looks = "A solid line in the running step's colour, inside a casing of ink (--line). Thin dashes in that colour's label colour run along its middle towards the step, once every --flow-time. The caption under the loop shows the arrow's label, a colon, and what travels along the arrow, such as \"No search yet: The question · plan=Growth\". When the two say the same, as \"A question\" and \"The question\" do, it shows the label alone. A tag with what travels rides beside the line where it fits, clear of every step."
+reduced_motion = "The same solid line in its casing, with the same caption and tag. No dashes show, and nothing runs."
 
 # ---------------------------------------------------------------------------------------------
 # The 11 steps, in the order the README lists them. `kind` sets the step colour: plan, work,

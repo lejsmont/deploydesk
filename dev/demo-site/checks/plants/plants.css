@@ -13,3 +13,19 @@
   from { transform: translateX(0); }
   to { transform: translateX(10px); }
 }
+/* The answer plant. When its answer shows, the answer grows, and the words below it move
+ * down. In one variant, room passes from under the words above the answer to over them, so
+ * those words move down and the answer stays. In another, the room over the answer grows,
+ * and pushes the answer down.
+ * why: neither room ever reaches 0 px. An empty block of no height would let the margins
+ * on its two sides join, and the answer would move by more than the room that passed. */
+#room-above { height: 20px; }
+#room-between { height: 60px; }
+.answer-shows #answer-words { height: 60px; }
+.above-moves #room-above { height: 60px; }
+.above-moves #room-between { height: 20px; }
+.answer-pushed #room-between { height: 100px; }
+/* why: A name that can't break inside a word runs past a sign this narrow. */
+#narrow-name { display: block; width: 20px; overflow-wrap: normal; }
+/* why: Each button is as wide as the row, so three buttons take three rows. */
+#three-rows > * { display: block; width: 100%; }

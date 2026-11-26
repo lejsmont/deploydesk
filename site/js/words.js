@@ -1,0 +1,170 @@
+/**
+ * Every word the home page's scripts put on the page, apart from the words of a data file
+ * and of the page's own HTML. They are all here so that a person can read and reword them
+ * in one place.
+ *
+ * A name ending in a colon is a label: the script puts a value after it. A function takes
+ * the values and returns the whole sentence.
+ */
+
+const NUMBER = new Intl.NumberFormat("en-GB");
+
+/** Returns a whole number with commas between its thousands: 3403 gives "3,403". */
+export function count(number) {
+  return NUMBER.format(number);
+}
+
+/** Returns a place in a ranking as a word: 1 gives "1st", 30 gives "30th". */
+export function ordinal(number) {
+  const lastTwo = number % 100;
+  const ending = lastTwo >= 11 && lastTwo <= 13 ? "th" : {1: "st", 2: "nd", 3: "rd"}[number % 10] ?? "th";
+  return `${number}${ending}`;
+}
+
+/**
+ * Turns a record's key into words: "signed_order_form" gives "Signed order form".
+ * why: a key joined by underscores is a name from the code, which a visitor shouldn't have to read.
+ */
+export function keyWords(key) {
+  const words = key.replaceAll(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * Says whether two phrases say the same thing: they hold the same words once capital letters
+ * and a leading "A", "An" or "The" are set aside. "A question" and "The question" do.
+ */
+export function sayTheSame(first, second) {
+  const bare = phrase => phrase.trim().toLowerCase().replace(/^(?:an?|the)\s+/, "");
+  return bare(first) === bare(second);
+}
+
+/** Returns an amount of dollars as the page shows it: 0.009216 gives "$0.009216". */
+export function dollars(amount) {
+  // why: one model call costs a fraction of a cent. Six decimal places show one millionth of
+  // a dollar, which is what a single token costs at these prices.
+  return amount === 0 ? "$0" : `$${amount.toFixed(6)}`;
+}
+
+export const WORDS = {
+  // The controls.
+  place: (place, total) => `Step ${place} of ${total}`,
+  notStarted: "Not started",
+  // The live region, read out by a screen reader.
+  liveStep: (place, total, name) => `Step ${place} of ${total}: ${name}.`,
+  liveSkipped: (place, total, name) => `Step ${place} of ${total}: ${name}. Answer review was off, so this step was skipped.`,
+
+  // The caption under the loop, and the tags on the arrows.
+  captionBefore: "Nothing has moved yet.",
+  captionFirst: "The question arrives.",
+  captionLabel: label => `${label}:`,
+  tagQuestion: "The question",
+  tagTicket: "Ticket request saved",
+  tagRecord: "The record of",
+  tagLookUpFailed: "Look-up failed:",
+  tagChunks: "Chunks:",
+  tagRecords: "Account records:",
+  tagDraft: "The draft",
+  tagNoDraft: "No draft",
+  tagCitations: "Citations:",
+  tagDraftHandsOff: "hands off",
+  tagAnswer: "The answer",
+  tagHandoffDraft: "The handoff that the draft wrote",
+  tagReason: "Reason:",
+  tagMissing: "Missing:",
+
+  // The step panel.
+  panelBefore: "The question is ready",
+  panelBeforeBody: "Press Play to watch DeployDesk answer this question. Press Continue to move one step at a time.",
+  found: "What this step found",
+  deepDive: "How does this step work?",
+  took: "Took",
+  underOneMs: "under 1 ms",
+  ms: number => `${count(number)} ms`,
+  modelCalls: "Model calls",
+  tokens: "Tokens",
+  tokensInOut: (input, output) => `${count(input)} in, ${count(output)} out`,
+  tokensUnknown: "not known",
+  cost: "Cost",
+  costUnknown: "not known",
+  priceNote: (date, input, output) =>
+    `Cost is the tokens times the model's prices on ${date}: $${input} for a million tokens in, $${output} for a million out.`,
+  showAll: "Show all of it",
+  showLess: "Show less",
+
+  // What each step found.
+  readTicket: "It found a request for a change. So it saved a ticket request, and handed the question off.",
+  readStopped: "It found a reason to hand the question off at once.",
+  readOrdinary: "It found no request for a change and no reason to hand the question off, so the loop goes on.",
+  planNext: "It chose the next step:",
+  planEnds: "It ended the question here.",
+  lookUp: "Look-up:",
+  outcome: "Outcome",
+  record: "The record it returned",
+  noRecord: "It returned no record.",
+  seeRecord: "See this record among the account records",
+  searchedFor: "It searched for:",
+  searchedQuestion: "It searched for the question as asked.",
+  searchedWithFacts: "It searched for the question, with these account facts added:",
+  chunksToModel: "Chunks handed to the answer model:",
+  chunk: (title, number) => `${title}, chunk ${number}`,
+  places: (meaning, words) => `${meaning} by meaning, ${words} by words`,
+  noPlace: "not ranked",
+  archived: "Archived.",
+  replacedBy: "Replaced by:",
+  archivedMoved: "Archived chunks that DeployDesk moved below the current ones:",
+  moved: (from, to) => `Search ranked it ${ordinal(from)}. DeployDesk moved it to ${ordinal(to)}.`,
+  noChunks: "The search found no chunks.",
+  theDraft: "The draft:",
+  noDraft: "The answer model returned no draft.",
+  cites: "Chunks it cites:",
+  draftHandsOff: "The draft says that a billing specialist must answer.",
+  draftAnswers: "The draft doesn't hand the question off.",
+  checkVerdict: "The check's verdict:",
+  nothingToCheck: "It had no draft to check.",
+  repairAsked: "It asked the answer model for a repair. Reason:",
+  loopAgain: "It sent the loop back to planning. Rule:",
+  handoffReason: "Code handed the question off. Recorded reason:",
+  reviewOff: "Answer review was off for this run, so the checked draft went straight out.",
+  reviewVerdict: "Answer review's verdict:",
+  reviewReason: "Its reason:",
+  reviewFailed: "Answer review failed. Recorded reason:",
+  reviewNone: "The recording holds no answer review for this step.",
+  answerOut: "The checked draft went out as the answer. It shows under \"The answer\".",
+  handoffOut: "The checked draft went out as a handoff. It shows under \"The answer\".",
+  declined: "DeployDesk declined. What was missing:",
+  reply: "The reply:",
+  recordedReason: "Recorded reason:",
+  ticketSaved: "The ticket request it saved:",
+  ticketId: "Ticket request id",
+  ticketAction: "Action",
+
+  // The answer.
+  isHandoff: "DeployDesk handed this question off: a billing specialist must answer it.",
+  isDecline: "DeployDesk declined: it couldn't answer this question.",
+  sources: "Its sources",
+  citedChunks: "Chunks it cites:",
+  recordsRead: "Account records it read:",
+  subscriptionOf: "The subscription of",
+  invoice: "Invoice",
+  answerKey: "The answer key",
+  answerKeyIntro: "This question is one of the frozen 53 eval questions, which never change. Its answer key says what a good answer must do.",
+  keyDocuments: "Use these documents",
+  keyChunks: "Find these chunks",
+  keyHandoff: "Hand off",
+  keyLookUps: "Make these look-ups",
+  yes: "Yes",
+  no: "No",
+  none: "None",
+  thisRun: "This recording",
+  runDate: "Recorded on",
+  runModel: "Answer model",
+  runReviewModel: "Answer-review model",
+  runPrompt: "Prompt version",
+  runData: "Data version",
+  runTook: "All steps took",
+  runCost: "All steps cost",
+
+  // When the page can't play.
+  failed: "The recording could not load",
+};

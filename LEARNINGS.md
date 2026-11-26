@@ -3786,3 +3786,13 @@ date would fail that test after the next commit, or the next day. So the manifes
 version, and the commit and date of the newest recording. Every recording must have today's data
 version, so that commit holds the same data files. The cost: a change to `data/` fails `make
 check` until every recording is made again and the export runs.
+
+## 2026-11-25 — The local server keeps 128 connections waiting
+
+The home page asks for about 16 files at once. The local server, `dev/demo-design/tools/serve.py`,
+kept Python's default of 5 connections waiting. So Chrome lost 2 requests in 200 visits, and `make
+check` failed at random. A lost stylesheet failed the arrows check, and a lost script left the
+player never ready. Before that was found, 30 visits seemed to show that changing the page's
+address at each step stalled the play. With the server fixed, 230 plays showed no stall, so the
+address still changes at each step. The home checks now name each failed request, so a lost file
+is no longer mistaken for a fault in the page.

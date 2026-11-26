@@ -1114,6 +1114,7 @@ question set, and new questions that have no answer key.
 | [16. Compare search in Docker and PostgreSQL](#test-option-16--compare-search-in-docker-and-postgresql) | Whether the image and PostgreSQL return the same chunks in the same order | No |
 | [17. Record a question for the demo site](#test-option-17--record-a-question-for-the-demo-site) | One question's steps, arrows and answer, saved for replay | Only the model calls |
 | [18. Export the demo site's data](#test-option-18--export-the-demo-sites-data) | That the demo site's data files match the repository's files, and that every recording has today's data version | No |
+| [19. Play the demo site's home page, and measure it](#test-option-19--play-the-demo-sites-home-page-and-measure-it) | That the home page plays each recorded question through the loop. And how smooth and how large the page is | No |
 
 ---
 
@@ -1185,12 +1186,15 @@ It runs these steps in order, and stops at the first that fails:
 4. It checks the diagrams.
 5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, each check
    must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
-   768 and 1440 pixels wide, in light and dark mode.
+   768 and 1440 pixels wide, in light and dark mode. Last, it plays each recorded question on the
+   home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
+   describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
-last two lines read `Site pages checked: <n>. Browser visits: <n>.` and `Browser check time:
-<n> s.`, and no line says `FAILED`. `make demo-site-check` runs the browser checks alone, and
-`make test` runs the tests alone, without the coverage floor.
+line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
+each start with `Home —`. The last line reads `Browser check time: <n> s.`, and the only lines
+that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks alone,
+and `make test` runs the tests alone, without the coverage floor.
 
 - **If a line says `passed or failed for the wrong reason`:** a check missed the fault on the page
   made to fail it. Fix that check before you trust its results.
@@ -3290,6 +3294,115 @@ don't need an API key, Docker or a search index. Nothing here calls a model.
    # Run the standard check, which includes the comparison
    make check
    ```
+
+---
+
+## Test option 19 — Play the demo site's home page, and measure it
+
+The demo site's home page draws DeployDesk's loop: the steps it takes to answer one question. It
+plays one recorded question through that loop. A recording is one real run of one question, saved
+with each step it took. The page is `site/index.html`. It calls no language model and makes no
+search, so it costs nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000` in a browser, and press **Play** or **Continue**. Each
+step stays on screen for a reading time plus the time it really took, both divided by the speed.
+**Back** moves one step back, and pauses a question that is playing.
+
+To see another question, choose it in the list under **Choose a recorded scenario**. The page
+shows it at once, from its start, without loading a new page. A question that was playing stops,
+and the speed stays as you set it. The address becomes `/?question=<question id>`, so a reload
+returns to that question.
+
+To open a question at one step, use an address such as `/?question=<question id>&step=3`. The
+page's own address follows the step on screen, so a reload returns to that step. Each step
+links to its deep dive, at `/steps/<step>/`. Until the deep dives are built, those links lead to a
+missing page.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then play each recorded question on the home page
+make demo-site-check
+```
+
+Before it opens the site's pages, it checks the script that reads a recording, without a browser,
+and prints `Recording reader: passed.` It checks the same way when the caption under the loop shows
+an arrow's label alone, and prints `Caption words: passed.` After the lines for each page, it
+prints the home page's own lines. Each starts with `Home —`:
+
+- `Picker`: each question in the page's list has a recording, and none is in
+  `dev/demo-site/page-only-questions.jsonl`. The question on the page has its recording's wording.
+- `Picker, each scenario chosen`: the check chose each question in the list in turn, each time
+  from the last step of the question before. No choice loaded a new page, and the address became
+  `/?question=<question id>`. The page then showed what a fresh visit to that address shows, in
+  every part from the loop to the facts under **This recording**. A choice made while a question
+  played stopped the play, and left the speed as it was. When an earlier choice's recording
+  arrived after a later choice's, the page still showed the later one.
+- `<question>, arrows lit`: the question played to its end at the fastest speed. It lit the
+  arrows that its recording lists, in order, and nothing on the page moved out of place, apart
+  from the parts below the answer, when it showed. The answer's words and its sources took no
+  room before the play, and took their room at its end. The cost on the page is each model call's
+  tokens times the recording's prices. The time on the page is its steps' times added up.
+- `<question>, arrows lit with reduced motion, <n> px, <mode>`: the same play, at that width and
+  in that mode, on a computer that asks for reduced motion. Nothing on the page animated. The
+  question the page opens on gets only this line, because the checks for each page, above,
+  already play it with motion on. The last question in the list gets no such line: the plays
+  before it have taken every width and mode.
+- `Continue`: each press moved the loop on by one step.
+- `<question>, Back`: before the first step, Back did nothing. Pressed while the question played,
+  it paused it. Then the check pressed Continue to step 4, or to the last step of a shorter
+  question, and pressed Back. The page showed what a fresh visit to the address of the step
+  before shows: the steps, the arrows, the caption, the step panel, the answer, the progress bar,
+  the count and the address.
+- `<question>, deep dive and back`: a deep dive's back link returned to the same question at the
+  same step. A page made for the check stands in for the deep dive. The address that the home
+  page had when the check left it names them too. A reload of the home page returned to them
+  as well.
+- `Step names`: each step's name fits its sign, at 320, 768 and 1440 pixels wide.
+- `Controls, 320 px`: the player's controls took at most two rows.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**Step 4.** Measure the page's frame rate and its download:
+
+```bash
+# Play the first question on a slowed phone and count the frames; then measure a first visit
+make demo-site-measure
+```
+
+It serves the site itself, on a free port, so step 1's server doesn't need to run. It plays the
+first question at 1× in Chrome, on a screen of 320 × 640 pixels, with Chrome's CPU slowed 4 times.
+The design work measured the prototypes the same way, so the numbers compare. Its last two lines
+read:
+
+```text
+Frame rate, average: <n>. Frame rate, slowest second: <n>. Reaches 50: yes.
+Download, Brotli: <n> kB across <n> files, at 1440 px. Limit: 150 kB.
+```
+
+The design agreed 50 frames a second or more in the slowest second, and at most 150 kB.
+
+- **If it says `Chrome draws in software`:** the computer has no graphics card that Chrome can
+  use. Measure on one that has.
+
+A frame rate depends on the computer that measures it, so `make check` doesn't run this command.
+`make demo-site-check` holds the download's limit.
 
 ---
 

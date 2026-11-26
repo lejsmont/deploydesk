@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Playback plant with an answer</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="plants.css">
+<script src="plants.js" defer></script>
+<main id="answer-plant" data-recording-player data-recording-state="ready">
+  <h1>An answer that takes its room at the last step</h1>
+  <label>Speed
+    <select data-recording-speed>
+      <option value="4">4×</option>
+      <option value="1" selected>1×</option>
+    </select>
+  </label>
+  <button data-recording-play>Play</button>
+  <div id="room-above"></div>
+  <p id="above-words">These words lie above the answer.</p>
+  <div id="room-between"></div>
+  <section id="pushed-answer" data-answer>
+    <h2>The answer</h2>
+    <div id="answer-words"></div>
+  </section>
+  <p id="below-words">These words lie below the answer.</p>
+</main>
+</html>

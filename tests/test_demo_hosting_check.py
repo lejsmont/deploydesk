@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import socket
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -324,6 +325,22 @@ def test_local_preview_serves_only_public_files(path):
     handler.send_error = Mock()
     handler.do_GET()
     handler.send_error.assert_called_once_with(404)
+
+
+def test_local_preview_keeps_a_burst_of_connections_waiting():
+    """Chrome opens many connections at once, and the server must lose none while it is busy."""
+    # why: 64 is 4 times the 16 files the home page asks for at once. A server that listens
+    # but hasn't begun to serve stands in for a busy one. With Python's default queue of 5 it
+    # kept 19 connections on macOS and refused the next, so this test failed.
+    with serve.SiteServer(("127.0.0.1", 0), serve.SiteHandler) as server:
+        clients = []
+        try:
+            for _ in range(64):
+                clients.append(socket.create_connection(server.server_address[:2], timeout=2))
+        finally:
+            for client in clients:
+                client.close()
+    assert len(clients) == 64
 
 
 def test_hosting_sample_links_assets_and_preserves_font_and_licence():
