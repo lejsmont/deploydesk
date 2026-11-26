@@ -1,6 +1,7 @@
 /**
  * Prove each browser check catches its planted defect, then check the pages in site/, then
- * run the home page's own checks from home.mjs.
+ * run the home page's own checks from home.mjs, and those of the Policies page and the
+ * Account records page from sources.mjs.
  */
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -12,6 +13,7 @@ import {fileURLToPath} from "node:url";
 
 import {accessibility, accountText, download, keyboard, layout, observe, playback, policy, startPlayback} from "./browser.mjs";
 import {checkHome, proveHome} from "./home.mjs";
+import {checkSources, proveSources} from "./sources.mjs";
 
 const require = createRequire(new URL("../../skills/mermaid-c4/package.json", import.meta.url));
 const puppeteer = require("puppeteer");
@@ -44,6 +46,9 @@ async function withPage(browser, url, {width = 320, mode = "light", reduced = fa
 async function settled(page) {
   await page.evaluate(() => document.fonts.ready.then(() => {}));
   await page.waitForNetworkIdle({idleTime: 100});
+  // why: a page marked data-source-page fills itself from the data files after it loads. It
+  // sets data-page-state when it has, and a check that ran before would read an empty page.
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-source-page]")].every(part => part.dataset.pageState));
 }
 
 async function expectFailure(browser, base, file, check, expected, settings, query = "") {
@@ -212,8 +217,10 @@ async function main() {
     browser = await puppeteer.launch({args: ["--no-sandbox", "--disable-dev-shm-usage"]});
     await proveChecks(browser, base);
     await proveHome(browser, base, withPage, expectFailure);
+    await proveSources(browser, base, withPage, expectFailure);
     if (await checkSite(browser, base)) process.exitCode = 1;
     if (await checkHome(browser, base, withPage)) process.exitCode = 1;
+    if (await checkSources(browser, base, withPage)) process.exitCode = 1;
   } finally {
     try {
       if (browser) await browser.close();

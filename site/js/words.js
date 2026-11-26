@@ -1,7 +1,9 @@
 /**
- * Every word the home page's scripts put on the page, apart from the words of a data file
- * and of the page's own HTML. They are all here so that a person can read and reword them
- * in one place.
+ * Every word the site's scripts put on a page, apart from the words of a data file and of
+ * the page's own HTML. They are all here so that a person can read and reword them in one
+ * place. Each page has a section: `WORDS` for the home page, `POLICY_WORDS` for the Policies
+ * page, `RECORD_WORDS` for the Account records page, and `SOURCE_WORDS` for what those two
+ * pages share.
  *
  * A name ending in a colon is a label: the script puts a value after it. A function takes
  * the values and returns the whole sentence.
@@ -45,6 +47,9 @@ export function dollars(amount) {
   // a dollar, which is what a single token costs at these prices.
   return amount === 0 ? "$0" : `$${amount.toFixed(6)}`;
 }
+
+// ---------------------------------------------------------------------------------------
+// The home page.
 
 export const WORDS = {
   // The controls.
@@ -167,4 +172,60 @@ export const WORDS = {
 
   // When the page can't play.
   failed: "The recording could not load",
+};
+
+// ---------------------------------------------------------------------------------------
+// The Policies page. It also uses the home page's `chunk`, `archived` and `replacedBy`, so
+// a chunk and an archived document read the same on both pages.
+
+export const POLICY_WORDS = {
+  // The counts at the top read "Documents: 30. Chunks: 79."
+  documents: "Documents:",
+  chunks: "Chunks:",
+  // The name a screen reader gives the list of links to the documents.
+  documentList: "The policy documents",
+  replaces: "Replaces:",
+  summaryLine: "Summary line:",
+};
+
+// ---------------------------------------------------------------------------------------
+// The Account records page. It also uses the home page's `subscriptionOf` and `invoice`, so
+// a record has the same name on both pages.
+
+// The days after which a record is out of date: older than the newest record in its file by
+// more than this, and a look-up stops.
+// why: DeployDesk's code sets this number, and the page can't read the code. A test fails
+// when the two differ. Change it only there, then here.
+export const MAX_RECORD_AGE_DAYS = 90;
+
+export const RECORD_WORDS = {
+  subscriptions: "Subscriptions",
+  invoices: "Invoices",
+  ticketTemplate: "Ticket template",
+  ticketTemplateIntro: "When a billing specialist approves a ticket request, DeployDesk makes the ticket from these fields, the request and the customer's id.",
+  failures: "Records that make a look-up fail",
+  failuresIntro: "Tests point a look-up at these records, to check that DeployDesk hands the question off when a look-up fails. DeployDesk's own look-ups never read them.",
+  oneId: "Two records with one id",
+  oneIdIntro: "A look-up that finds two records stops, because it can't tell which one is meant. Ids match whatever their capital letters.",
+  outOfDate: "Out of date",
+  outOfDateIntro: days => `A look-up stops when its record is more than ${count(days)} days older than the newest record in its file.`,
+  // Under each record in "Out of date": "Days older than the newest record in its file: 91. Out of date."
+  daysOlder: "Days older than the newest record in its file:",
+  isOutOfDate: "Out of date.",
+  notOutOfDate: "Not out of date.",
+  // When the page can't show a record.
+  noFile: file => `The account records hold no file named ${file}.`,
+  noDate: "A record's date could not be read.",
+};
+
+// ---------------------------------------------------------------------------------------
+// What the Policies page and the Account records page share.
+
+export const SOURCE_WORDS = {
+  // The lines that end each page.
+  dataVersion: version => `Data version: ${version}.`,
+  sameData: "The home page's recordings were made from this same data.",
+  newestRecording: date => `Newest recording: ${date}.`,
+  // When the page can't fill itself.
+  failed: "The page's data could not load",
 };

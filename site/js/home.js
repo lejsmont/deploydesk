@@ -20,6 +20,7 @@
  * shows, so a reload and the browser's Back button return to them too. A choice in the list
  * changes the address the same way, and loads no new page.
  */
+import {dataFile} from "./data.js";
 import {setText, textElement} from "./text.js";
 import {stayMs, visitsOf} from "./run.js";
 import {drawLoop, readLoop} from "./loop.js";
@@ -28,13 +29,6 @@ import {WORDS} from "./words.js";
 
 const player = document.querySelector("[data-recording-player]");
 const part = name => document.querySelector(`[data-${name}]`);
-
-/** Fetches one of the site's data files. Throws an Error that names the file when it fails. */
-async function dataFile(path) {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-  return response.json();
-}
 
 /**
  * Reads the question and the step that the page's address asks for.

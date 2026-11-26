@@ -1115,6 +1115,7 @@ question set, and new questions that have no answer key.
 | [17. Record a question for the demo site](#test-option-17--record-a-question-for-the-demo-site) | One question's steps, arrows and answer, saved for replay | Only the model calls |
 | [18. Export the demo site's data](#test-option-18--export-the-demo-sites-data) | That the demo site's data files match the repository's files, and that every recording has today's data version | No |
 | [19. Play the demo site's home page, and measure it](#test-option-19--play-the-demo-sites-home-page-and-measure-it) | That the home page plays each recorded question through the loop. And how smooth and how large the page is | No |
+| [20. Check an answer against the demo site's policies and account records](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records) | That each link from the home page lands on the chunk or the account record it names. And that both pages show what the site's data files hold | No |
 
 ---
 
@@ -1186,15 +1187,18 @@ It runs these steps in order, and stops at the first that fails:
 4. It checks the diagrams.
 5. It runs `make demo-site-check`, which opens the demo site's pages in Chrome. First, each check
    must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
-   768 and 1440 pixels wide, in light and dark mode. Last, it plays each recorded question on the
+   768 and 1440 pixels wide, in light and dark mode. Next, it plays each recorded question on the
    home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
+   describes. Last, it follows each link from the home page to a chunk or an account record, as
+   [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
    describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
-each start with `Home —`. The last line reads `Browser check time: <n> s.`, and the only lines
-that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks alone,
-and `make test` runs the tests alone, without the coverage floor.
+each start with `Home —`. After them come the lines of the Policies page and the Account records
+page, which test option 20 lists. The last line reads `Browser check time: <n> s.`, and the only
+lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
+alone, and `make test` runs the tests alone, without the coverage floor.
 
 - **If a line says `passed or failed for the wrong reason`:** a check missed the fault on the page
   made to fail it. Fix that check before you trust its results.
@@ -3329,7 +3333,9 @@ returns to that question.
 To open a question at one step, use an address such as `/?question=<question id>&step=3`. The
 page's own address follows the step on screen, so a reload returns to that step. Each step
 links to its deep dive, at `/steps/<step>/`. Until the deep dives are built, those links lead to a
-missing page.
+missing page. A chunk or an account record in the step panel links to its place on another page.
+[Test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
+describes those two pages.
 
 **Step 3.** In another terminal, run the browser checks:
 
@@ -3375,7 +3381,8 @@ prints the home page's own lines. Each starts with `Home —`:
 - `Controls, 320 px`: the player's controls took at most two rows.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
-security policy blocks, and names it.
+security policy blocks, and names it. The lines printed after these are for the Policies page and
+the Account records page, and test option 20 lists them.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3403,6 +3410,108 @@ The design agreed 50 frames a second or more in the slowest second, and at most 
 
 A frame rate depends on the computer that measures it, so `make check` doesn't run this command.
 `make demo-site-check` holds the download's limit.
+
+---
+
+## Test option 20 — Check an answer against the demo site's policies and account records
+
+The demo site has two pages where a visitor checks an answer against its sources:
+
+- **Policies**, at `/policies/`, shows every policy document, cut into its chunks. A chunk is one
+  piece of a policy document, stored in the search index.
+- **Account records**, at `/account-records/`, shows the sample account records that DeployDesk's
+  look-ups read. It also shows the ticket template, and the records that tests use to make a
+  look-up fail.
+
+Each page is a file in `site/`, and a script fills it from the data files in `site/data/`.
+[Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. Neither page
+calls a language model, so it costs nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000` in a browser. Press **Continue** until the step panel
+lists chunks, then follow a chunk's link. The Policies page opens on that chunk, and marks it with
+a band of colour. The mark goes when you follow another link on the page.
+
+Every place on the two pages has an address of its own:
+
+| Place | Address |
+| --- | --- |
+| A policy document | `/policies/#<document id>` |
+| A chunk | `/policies/#<chunk id>` |
+| A subscription | `/account-records/#subscription-<customer id>` |
+| An invoice | `/account-records/#invoice-<invoice id>` |
+| The ticket template | `/account-records/#ticket-template` |
+| A record that makes a look-up fail | `/account-records/#<part>-<kind>-<id>-<n>` |
+
+In the last address:
+
+- `<part>` is `one-id` or `out-of-date`, and `<kind>` is `subscription` or `invoice`;
+- `<n>` is the record's place in its file, counted from 1. Two of those records share an id on
+  purpose, so the place keeps their addresses apart.
+
+Each page ends with the data version it shows. The data version is a 12-character hash of the
+policy documents, their summary file and the account records. The last line gives the date of the
+newest recording.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then follow each link from the home page to its place
+make demo-site-check
+```
+
+First, each check must fail on a page made to fail it. For some checks, that page is one of the
+site's own, which the check breaks in the browser first. Each such line ends with
+`failed as expected`, and lists what the check found.
+
+After the home page's lines, the command prints these:
+
+- `Policies — Counts`: the documents and the chunks counted on the page equal the two counts in
+  `site/data/manifest.json`. The two numbers at the top of the page say the same. The page's list
+  of documents links to every document.
+- `Policies — Addresses`: every document and every chunk in `policies.json` is on the page once,
+  in the file's order, with its id as its address. No address repeats. Each chunk shows its words
+  and its summary line exactly as the file has them.
+- `Account records — Addresses`: every record in `fixtures.json` is on the page once. Its field
+  names and values are as the file has them. Each record has an address, and no address repeats.
+  A subscription or an invoice has the address that the home page links to. Each record under
+  **Out of date** says how many days older it is than the newest record in its file. That
+  number, and whether the record is out of date, follow from the file's dates.
+- `Home — <question>, links to chunks and records`: the check followed each of that question's
+  links to a chunk or an account record. The links are in the step panels, the answer, its sources
+  and the answer key. Each link landed on an element that holds that chunk's words or that
+  record's values. The element's top was in the window, below the menu, and the page had marked
+  it. The mark went when the check followed another link on the page.
+- `<page> — A marked place, <mode>`, for each of the two pages: the check landed again on one
+  place a link led to. It did so in light and in dark mode, and axe-core's accessibility checks
+  ran while the mark showed.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**What `make check` also holds.** Its tests read both pages as files, without a browser:
+
+- Neither page's HTML, stylesheets or scripts hold a policy document's words or an account
+  record's values.
+- The Account records page names the days after which a record is out of date. Its script reads
+  them from `MAX_RECORD_AGE_DAYS` in `site/js/words.js`. A test fails when that number differs
+  from `MAX_FIXTURE_AGE_DAYS` in `src/deploydesk/tools.py`, which the look-ups use.
+- Each page marks its own link in the menu. Without JavaScript, it says in one sentence that it
+  needs JavaScript.
 
 ---
 

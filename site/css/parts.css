@@ -1,0 +1,41 @@
+/*
+ * The small parts that more than one page shows: a page's heading, a value from a data file,
+ * a list of facts, and what is hidden when the browser runs no script. A page links this file
+ * after layout.css and before its own stylesheet. Every colour and size is a token from
+ * tokens.css.
+ */
+
+/* A page's heading and the line under it are as wide as the main region. */
+.page-heading > * { max-inline-size: none; }
+.lede { font-size: var(--s1); }
+
+/* A value from a data file, such as a customer's id, in the monospace font. */
+.data { font-family: var(--font-mono); }
+
+.small { font-size: var(--s-1); }
+.muted { color: var(--muted); }
+
+/* A list of facts: each name beside its value. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-5) var(--s-1);
+}
+.facts dt {
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+.facts dd {
+  font-family: var(--font-mono);
+  font-size: var(--s-1);
+  /* why: a list or a record inside a record shows on several lines. */
+  white-space: pre-wrap;
+}
+
+/* A part with the class needs-script is hidden when the browser runs no script, because
+ * only a script fills it.
+ * why: a layout pattern or a page's own stylesheet sets display, which would otherwise show
+ * the part. */
+@media (scripting: none) {
+  .needs-script { display: none !important; }
+}

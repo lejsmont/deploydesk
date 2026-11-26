@@ -1,6 +1,8 @@
 /*
  * The home page: the player's controls, the loop in the transit-map look, the step panel,
  * the answer and the question picker. Every colour and size is a token from tokens.css.
+ * The parts this page shares with other pages are in parts.css: the page's heading, a value
+ * from a data file, a list of facts, and the rule that hides what needs a script.
  *
  * Nothing on this page changes size while a recording plays, apart from the answer when it
  * shows. A part that grew would move everything below it. Two parts hold one block for each
@@ -18,13 +20,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-/* The page's heading and the line under it are as wide as the player below them. */
-.page-heading > * { max-inline-size: none; }
-.lede { font-size: var(--s1); }
-
-/* A value from a data file, such as a customer's id, in the monospace font. */
-.data { font-family: var(--font-mono); }
 
 /* A step's kind sets its colour, on a step, on the arrow into it and in the colour key. */
 [data-kind="plan"] { --kind: var(--plan); --on-kind: var(--on-plan); }
@@ -507,26 +502,6 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
   font-size: var(--s-1);
   font-weight: var(--weight-bold);
 }
-.small { font-size: var(--s-1); }
-.muted { color: var(--muted); }
-
-/* A list of facts: each name beside its value. */
-.facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--s-5) var(--s-1);
-}
-.facts dt {
-  color: var(--muted);
-  font-size: var(--s-1);
-}
-.facts dd {
-  font-family: var(--font-mono);
-  font-size: var(--s-1);
-  /* why: a list or a record inside a record shows on several lines. */
-  white-space: pre-wrap;
-}
-
 /* A list of chunks or records, such as the chunks a search found, best first. */
 .chunks {
   display: flex;
@@ -573,9 +548,8 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
 
 /* ------------------------------------------------------------------------------------- */
 /* Without JavaScript nothing can play. The steps then read as a plain list, each with its
- * name and what it does, and every part that needs a script is hidden. */
+ * name and what it does. parts.css hides every part that needs a script. */
 @media (scripting: none) {
-  .needs-script { display: none; }
   .player-body > * {
     float: none;
     inline-size: auto;

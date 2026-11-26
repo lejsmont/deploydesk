@@ -6,67 +6,19 @@
  * never read as markup. A chunk shows as its document's title and its number, never as its
  * id.
  */
-import {appendText, textElement} from "./text.js";
+import {block, data, facts, labelled, marked, recordFacts, words} from "./parts.js";
+import {appendText} from "./text.js";
 import {costOf, pricesFor, runCost} from "./run.js";
 import {WORDS, count, dollars, keyWords, ordinal, sayTheSame} from "./words.js";
 
 // The label DeployDesk puts in front of the account facts it adds to a search.
 const FACTS_LABEL = /\n*Observed account facts:\s*/;
 
-/** Makes an element with a class and children. A child that is null or false is left out. */
-function block(tag, className, ...children) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  element.append(...children.flat(Infinity).filter(child => child !== null && child !== false && child !== undefined && child !== 0));
-  return element;
-}
-
-/** Makes an element that holds one value as text. */
-function words(tag, value, className = "") {
-  const element = textElement(tag, value);
-  if (className) element.className = className;
-  return element;
-}
-
-/**
- * Marks an element with an attribute, and returns it.
- * why: a test finds a part of the page by its mark, so the words in it can change.
- */
-function marked(element, mark) {
-  element.toggleAttribute(mark, true);
-  return element;
-}
-
-/** Makes a value from a data file, in the monospace font. */
-const data = value => words("span", value, "data");
-
-/** Makes a paragraph of the page's own words, followed by a value from a data file. */
-function labelled(label, value) {
-  const paragraph = words("p", `${label} `);
-  paragraph.append(data(value));
-  return paragraph;
-}
-
-/**
- * Makes a list of facts from [name, value] pairs. A name is the page's own words. A pair's
- * third item, if it has one, is an attribute that marks the value.
- * why: a test finds a value by its mark, so the words beside it can change.
- */
-function facts(pairs) {
-  return block("dl", "facts", pairs.map(([name, value, mark]) => {
-    const cell = words("dd", value);
-    return [words("dt", name), mark ? marked(cell, mark) : cell];
-  }));
-}
-
 /**
  * Returns a time in whole milliseconds as the page shows it. A step that took less than one
  * shows as "under 1 ms", because "0 ms" would say it took no time at all.
  */
 const timeTaken = ms => ms === 0 ? WORDS.underOneMs : WORDS.ms(ms);
-
-/** Makes a list of facts from a record, with each key turned into words. */
-const recordFacts = record => facts(Object.entries(record).map(([key, value]) => [keyWords(key), value]));
 
 /**
  * Makes a quotation of recorded words. A long one shows its first lines, with a button that

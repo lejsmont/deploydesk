@@ -743,7 +743,9 @@ suggested value below, with these values and changes:
       records that make a look-up fail, each with an address of its own.
     - Both pages draw from `site/data/`. Neither holds a document's or a record's text in its
       own file.
-    - The pages say which data version they show, and when it was exported.
+    - The pages say which data version they show, that every recording was made from it, and
+      the date of the newest recording. The person chose this on 2026-11-26: the export
+      records no date of its own, so that two runs write the same bytes.
   - Done when (each asserted):
     - [ ] a browser test follows every citation and every look-up in the home page's 6
       recordings, and each lands on an element that holds that chunk or record

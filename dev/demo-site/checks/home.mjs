@@ -11,7 +11,7 @@ import {readFile, readdir} from "node:fs/promises";
 
 import {costOf, lengthMs, stayMs, visitsOf} from "../../../site/js/run.js";
 import {WORDS, sayTheSame} from "../../../site/js/words.js";
-import {atFastestSpeed, playback, policy} from "./browser.mjs";
+import {atFastestSpeed, playback, withPolicy} from "./browser.mjs";
 
 const RECORDINGS = new URL("../../../site/data/recordings/", import.meta.url);
 const PAGE_ONLY = new URL("../page-only-questions.jsonl", import.meta.url);
@@ -45,7 +45,7 @@ const ROUND_TRIP_STEP = 3;
  * Wait until the player on the page is ready to play. Throws an Error that says what the
  * player shows when it ends in any other state, such as "failed".
  */
-async function ready(page) {
+export async function ready(page) {
   const shows = () => page.evaluate(selector => {
     const player = document.querySelector(selector);
     return `state ${player?.dataset.recordingState ?? "not set"}; the step panel reads `
@@ -61,30 +61,6 @@ async function ready(page) {
   if (await page.$eval(PLAYER, player => player.dataset.recordingState) !== "ready") {
     throw new Error(`The player isn't ready at ${page.url()}: ${await shows()}`);
   }
-}
-
-/**
- * Wrap a check so that its problems end with the policy check's problems for the visit:
- * each console error, failed request and blocked file. A check that throws gets them in its
- * message.
- * why: a file that fails to load breaks a check that has nothing to do with it. The arrows
- * check fails when a stylesheet is missing, and no player gets ready without its script.
- * These lines name the file.
- */
-function withPolicy(check) {
-  return async (page, seen) => {
-    let result;
-    try {
-      result = await check(page, seen);
-    } catch (error) {
-      // why: a page that never got ready may not respond. Then report what Chrome said so far.
-      const heard = await policy(page, seen.errors).catch(() => seen.errors);
-      if (heard.length) error.message += ` On this visit: ${heard.join(" | ")}`;
-      throw error;
-    }
-    const heard = await policy(page, seen.errors);
-    return Array.isArray(result) ? [...result, ...heard] : {...result, problems: [...result.problems, ...heard]};
-  };
 }
 
 /** Return every recording in site/data/recordings/, as a Map from question id to recording. */
@@ -239,7 +215,7 @@ export async function continues(page) {
 }
 
 /** Return the ids of the questions in the picker's list, in the list's order. */
-const offeredBy = page => page.$$eval(`${PICKER} option`, options => options.map(option => option.value));
+export const offeredBy = page => page.$$eval(`${PICKER} option`, options => options.map(option => option.value));
 
 /**
  * Report the question that the picker shows as chosen, when the question's wording on the

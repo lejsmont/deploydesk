@@ -3796,3 +3796,19 @@ player never ready. Before that was found, 30 visits seemed to show that changin
 address at each step stalled the play. With the server fixed, 230 plays showed no stall, so the
 address still changes at each step. The home checks now name each failed request, so a lost file
 is no longer mistaken for a fault in the page.
+
+## 2026-11-26 — A page that fills itself sends the browser to its own address again
+
+The demo site's Policies page and Account records page fill themselves from the data files after
+they load. A link such as `/policies/#<chunk id>` names an element that doesn't exist yet when the
+browser looks for it, so the browser stays at the top. Once the page is filled, its script calls
+`location.replace(location.hash)`. The browser then scrolls to the element and makes it the
+page's target, and the stylesheet marks the target with `:target`. The other choice was to scroll
+in code and mark the element with an attribute. That needs more code to take the mark off when
+the visitor follows another link, and the browser moves its target by itself. The cost: the
+landing relies on a browser treating a visit to its current address as a move to that `#part`.
+The HTML standard says so, and `make demo-site-check` checks it in Chrome only.
+
+The check of a mark that stays first passed on its own plant. After it followed another link, it
+looked up the element that the page's new address named, which was never the marked one. The
+plant showed the fault, and the check now keeps the address it began with.

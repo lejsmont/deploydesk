@@ -81,6 +81,13 @@
   gap: var(--s0);
 }
 
+/* The column setting of a Grid. With .grid-wide a column is at least two thirds of a measure
+ * wide, for blocks that hold a list of facts, and two columns fit the main region. A column
+ * with nothing in it keeps its room, so a lone block is as wide as one column, not the row. */
+.grid-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--measure) * 2 / 3)), 1fr));
+}
+
 /* The space setting of a Stack, a Cluster, a Sidebar or a Grid: one class for each step of
  * the scale, named after the step.
  * why: these come after the patterns, so that a setting replaces a pattern's own space. */

@@ -257,6 +257,30 @@ export async function policy(page, errors) {
   return [...new Set([...errors, ...blocked])];
 }
 
+/**
+ * Wrap a check so that its problems end with the policy check's problems for the visit:
+ * each console error, failed request and blocked file. A check that throws gets them in its
+ * message.
+ * why: a file that fails to load breaks a check that has nothing to do with it. The arrows
+ * check fails when a stylesheet is missing, and no player gets ready without its script.
+ * These lines name the file.
+ */
+export function withPolicy(check) {
+  return async (page, seen) => {
+    let result;
+    try {
+      result = await check(page, seen);
+    } catch (error) {
+      // why: a page that never got ready may not respond. Then report what Chrome said so far.
+      const heard = await policy(page, seen.errors).catch(() => seen.errors);
+      if (heard.length) error.message += ` On this visit: ${heard.join(" | ")}`;
+      throw error;
+    }
+    const heard = await policy(page, seen.errors);
+    return Array.isArray(result) ? [...result, ...heard] : {...result, problems: [...result.problems, ...heard]};
+  };
+}
+
 /** Return a problem if rendering created elements, ran code or changed the record's text. */
 export async function accountText(page) {
   const result = await page.$eval("#account-field", field => ({

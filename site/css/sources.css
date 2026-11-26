@@ -1,0 +1,61 @@
+/*
+ * The Policies page and the Account records page: the list of documents, a chunk with its
+ * summary line and its words, a record's name, and the mark on the place a link led to.
+ * Every colour and size is a token from tokens.css.
+ */
+
+/* ------------------------------------------------------------------------------------- */
+/* A place: a document, a chunk or a record that has an address of its own. */
+
+/* A chunk's or a record's name is smaller than the heading of the section that holds it. */
+.box > .place-name { font-size: var(--s0); }
+.box.place { background: var(--surface); }
+
+/* The mark on the place that the page's address names, such as a chunk that an answer
+ * cites. Its name gets a band of the highlight colour, and its outline turns to ink. The
+ * mark goes when the address names another place.
+ * why: the highlight is too pale to show on the paper alone, so the band has an edge of ink.
+ * why: the band and the outline are shadows and an outline, which take no room. So nothing
+ * on the page moves when the mark comes or goes. */
+.place:target > .place-name {
+  color: var(--on-check);
+  background: var(--highlight);
+  box-shadow:
+    0 0 0 var(--s-5) var(--highlight),
+    0 0 0 calc(var(--s-5) + var(--border-thin)) var(--line);
+}
+.box.place:target {
+  border-color: var(--line);
+  outline: var(--border-thin) solid var(--line);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The Policies page */
+
+.document-list ul {
+  padding: 0;
+  list-style: none;
+}
+
+/* A chunk is at most a measure and a half wide.
+ * why: most stored lines of a policy have up to 80 characters. That width holds one such
+ * line in the monospace font at the size below, so it breaks only where it was stored to. */
+[data-chunk] { max-inline-size: calc(var(--measure) * 1.5); }
+
+/* A chunk's summary line stands apart from the policy's words: smaller, in the muted
+ * colour, behind a line down its side, and in the page's own font. */
+.summary-line {
+  padding-inline-start: var(--s-1);
+  border-inline-start: var(--edge-width) solid var(--line-soft);
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+.summary-label { font-weight: var(--weight-bold); }
+
+/* A chunk's words, exactly as stored: every line break and space is kept.
+ * why: pre-wrap also breaks a line that is wider than the chunk, so a phone shows all of
+ * it without scrolling sideways. */
+.policy-words {
+  font-size: var(--s-1);
+  white-space: pre-wrap;
+}

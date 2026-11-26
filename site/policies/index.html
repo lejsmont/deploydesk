@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Policies — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/sources.css">
+    <script type="module" src="/js/policies.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/" aria-current="page">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">How it's tested</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <div class="page-heading stack gap-s-1">
+        <h1>Policies</h1>
+        <p class="lede">The policy documents DeployDesk searches, each cut into the chunks its search returns. Every chunk an answer cites links to its place here.</p>
+      </div>
+      <p>Each chunk shows its summary line first. A language model wrote that line, and the search reads it with the chunk. It isn't part of the policy.</p>
+      <noscript>
+        <p class="box">This page lists the policy documents, and that needs JavaScript.</p>
+      </noscript>
+
+      <!-- The script fills this part from the site's data files: the counts, a list of the
+           documents, one section for each document with its chunks, and the data version.
+           This file holds none of a document's words.
+           A part with the class needs-script is hidden when the browser runs no script. -->
+      <div class="stack gap-s2 needs-script" data-source-page>
+        <p>Loading the policy documents…</p>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>
