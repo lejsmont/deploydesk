@@ -680,7 +680,7 @@ suggested value below, with these values and changes:
     - [x] committed — `e076a19`, "T7 — The site's shell and its checks", with CI run 45621288371
       passed
 
-- [ ] **T8 — The home page: the loop, playing a recording**
+- [x] **T8 — The home page: the loop, playing a recording**
   - Tool: Fable 5.2 builds; Claude Code reviews and writes the words; Codex reviews the
     wording · you accept the page by eye.
   - Why: decision 15, and the brief's first 90 seconds.
@@ -729,7 +729,8 @@ suggested value below, with these values and changes:
       the same run: `Download, Brotli: 90.811 kB across 16 files, at 1440 px. Limit: 150 kB.`
     - [x] you accept the page by eye, at 320 and 1440 px, in light and dark mode — the person
       looked after each of four rounds of changes, and accepted the page on 2026-11-26
-    - [ ] committed
+    - [x] committed — `21dc849`, "T8 — The home page plays a recorded question through the
+      loop"
 
 - [ ] **T9 — The corpus and fixtures pages**
   - Tool: Fable 5.2 builds; Claude Code reviews and writes the words · you look at the pages.
