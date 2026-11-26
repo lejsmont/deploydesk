@@ -732,7 +732,7 @@ suggested value below, with these values and changes:
     - [x] committed — `21dc849`, "T8 — The home page plays a recorded question through the
       loop"
 
-- [ ] **T9 — The corpus and fixtures pages**
+- [x] **T9 — The corpus and fixtures pages**
   - Tool: Fable 5.2 builds; Claude Code reviews and writes the words · you look at the pages.
   - Why: a visitor must be able to check an answer against its sources.
   - Locked:
@@ -747,11 +747,16 @@ suggested value below, with these values and changes:
       the date of the newest recording. The person chose this on 2026-11-26: the export
       records no date of its own, so that two runs write the same bytes.
   - Done when (each asserted):
-    - [ ] a browser test follows every citation and every look-up in the home page's 6
-      recordings, and each lands on an element that holds that chunk or record
-    - [ ] the corpus page lists 30 documents and 79 chunks, counted from the page
-    - [ ] you looked at both pages at 320 and 1440 px, in light and dark mode
-    - [ ] committed
+    - [x] a browser test follows every citation and every look-up in the home page's 6
+      recordings, and each lands on an element that holds that chunk or record — `make check`
+      on 2026-11-26, exit 0: `make demo-site-check` printed a passed `Home — <question>, links
+      to chunks and records` line for all 6, with Links: 15, 14, 9, 0, 0 and 18, which is 56
+    - [x] the corpus page lists 30 documents and 79 chunks, counted from the page — the same
+      run: `Policies — Counts: passed. Documents: 30. Chunks: 79.`
+    - [x] you looked at both pages at 320 and 1440 px, in light and dark mode — the person
+      looked, and accepted both pages on 2026-11-26
+    - [x] committed — `a102d2e`, "T9 — The Policies page shows all 30 policy documents cut
+      into their 79 chunks"
 
 ### The deep dives
 
