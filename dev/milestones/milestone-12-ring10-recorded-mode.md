@@ -774,7 +774,7 @@ Every deep dive in T10 to T14 follows the brief's template, and is held to the s
 A finding that the code should change goes to "Carried to later rings". Until a later ring
 fixes it, the page describes the code as it is, or leaves the case out.
 
-- [ ] **T10 — "Search the policies" moves into the site**
+- [x] **T10 — "Search the policies" moves into the site**
   - Tool: Fable 5.2 rebuilds the page; Claude Code writes the captions; Codex checks each
     statement · you run the reader test and accept the page.
   - Why: the sample page describes 12 documents, and 4 of its sentences were read twice.
@@ -785,11 +785,19 @@ fixes it, the page describes the code as it is, or leaves the case out.
       meaning" is now fewer than half of them.
     - "What can go wrong" gains the empty search, as T4 left it.
   - Done when (each asserted):
-    - [ ] the statement check committed, with each number's value on today's data
-    - [ ] the reader answers all 5 questions correctly: the model, the date and the result per
-      question
-    - [ ] you accept the page by eye
-    - [ ] committed
+    - [x] the statement check committed, with each number's value on today's data —
+      `dev/reviews/2026-11-26-search-statements.md`, Codex's check on data version
+      `5b017edb5c56`: Statements checked: 132. Hold: 118. Don't hold: 14. Each row gives its
+      value on today's data. The person approved 4 changes on 2026-11-26, and they are made. The
+      record's "Decisions" says why the other 10 stay. Committed in `d7f15b8`.
+    - [x] the reader answers all 5 questions correctly: the model, the date and the result per
+      question — `claude-haiku-5-5`, the default, on 2026-11-26, on the page before the
+      statement check's 4 changes: questions 1, 2, 3, 4 and 5 each answered correctly, on the
+      first run. The reader read 6 sentences twice, none of them the 4 reworded from the sample,
+      and the person kept all 6 as they are.
+    - [x] you accept the page by eye — accepted by the person on 2026-11-26.
+    - [x] committed — `d7f15b8`, "T10 — The deep dive "Search the policies" moves into the
+      site"
 
 - [ ] **T11 — Batch 1: "Read the question", "Plan the next step", "Look up the account"**
   - Tool: as T10.
