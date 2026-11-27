@@ -3,7 +3,8 @@
  * the page's own HTML. They are all here so that a person can read and reword them in one
  * place. Each page has a section: `WORDS` for the home page, `POLICY_WORDS` for the Policies
  * page, `RECORD_WORDS` for the Account records page, and `SOURCE_WORDS` for what those two
- * pages share.
+ * pages share. A deep dive's words are in its own HTML. Its script takes from `WORDS` only
+ * a chunk's name and the labels of "This recording", so both read as on the home page.
  *
  * A name ending in a colon is a label: the script puts a value after it. A function takes
  * the values and returns the whole sentence.
@@ -50,6 +51,9 @@ export function dollars(amount) {
 
 // ---------------------------------------------------------------------------------------
 // The home page.
+
+/** Returns the end of a chunk's name, after its policy's title: 1 gives ", chunk 1". */
+const chunkNumber = number => `, chunk ${number}`;
 
 export const WORDS = {
   // The controls.
@@ -112,7 +116,10 @@ export const WORDS = {
   searchedQuestion: "It searched for the question as asked.",
   searchedWithFacts: "It searched for the question, with these account facts added:",
   chunksToModel: "Chunks handed to the answer model:",
-  chunk: (title, number) => `${title}, chunk ${number}`,
+  chunk: (title, number) => `${title}${chunkNumber(number)}`,
+  // The end of a chunk's name alone. A tile of the deep dive's board cuts a long title
+  // short, and still shows the number after it.
+  chunkNumber,
   places: (meaning, words) => `${meaning} by meaning, ${words} by words`,
   noPlace: "not ranked",
   archived: "Archived.",

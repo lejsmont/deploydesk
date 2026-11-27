@@ -88,6 +88,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--measure) * 2 / 3)), 1fr));
 }
 
+/* With .grid-half a column is at least half a measure wide, for blocks that hold a sentence
+ * or two. Unlike .grid-wide, the columns share the whole row, so a lone block fills it. */
+.grid-half {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--measure) / 2)), 1fr));
+}
+
 /* The space setting of a Stack, a Cluster, a Sidebar or a Grid: one class for each step of
  * the scale, named after the step.
  * why: these come after the patterns, so that a setting replaces a pattern's own space. */

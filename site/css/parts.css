@@ -1,8 +1,8 @@
 /*
  * The small parts that more than one page shows: a page's heading, a value from a data file,
- * a list of facts, and what is hidden when the browser runs no script. A page links this file
- * after layout.css and before its own stylesheet. Every colour and size is a token from
- * tokens.css.
+ * a list of facts, a button, words for a screen reader only, and what is hidden when the
+ * browser runs no script. A page links this file after layout.css and before its own
+ * stylesheet. Every colour and size is a token from tokens.css.
  */
 
 /* A page's heading and the line under it are as wide as the main region. */
@@ -30,6 +30,38 @@
   font-size: var(--s-1);
   /* why: a list or a record inside a record shows on several lines. */
   white-space: pre-wrap;
+}
+
+/* A button, and a drop-down list, which is drawn the same way. */
+.button, select {
+  padding: var(--s-4) var(--s0);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+  border-radius: calc(var(--border-thin) * 2);
+}
+.button {
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.button-main {
+  color: var(--on-check);
+  background: var(--highlight);
+}
+/* A control that can do nothing now keeps the keyboard's focus, so it is marked with
+ * aria-disabled, not switched off. */
+.button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Words for a screen reader only: they take no room and can't be seen. */
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A part with the class needs-script is hidden when the browser runs no script, because

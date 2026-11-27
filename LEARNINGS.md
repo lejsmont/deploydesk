@@ -3812,3 +3812,20 @@ The HTML standard says so, and `make demo-site-check` checks it in Chrome only.
 The check of a mark that stays first passed on its own plant. After it followed another link, it
 looked up the element that the page's new address named, which was never the marked one. The
 plant showed the fault, and the check now keeps the address it began with.
+
+## 2026-11-26 — A deep dive names the recording that its sentences were checked against
+
+The deep dive "Search the policies" states numbers from one recording in its own sentences, such
+as "both share place 31". The browser check compares the board, the cards and the marks with the
+data files, but no check reads a sentence. When the policy documents grew from 12 to 30, the
+sample's sentences with numbers went wrong while every check stayed green. They were found by
+hand. So the element that names the recording also carries `data-words-for`, the `run_at` of the
+recording that a person checked the sentences against. A test fails when the site's recording was
+made at another time, and says to check every sentence with a number again. The other choice was
+to mark each number in a sentence and compute it in the check, which needs code for every
+sentence on every deep dive. The cost: any new recording fails the test, even one that leaves
+every number as it was.
+
+The brief for this page said that the deep-dive tests already read every page under `site/`. One
+didn't: the test that a deep dive names no code read only the sample pages. It now reads
+`site/steps/` too.

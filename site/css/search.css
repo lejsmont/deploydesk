@@ -1,0 +1,1156 @@
+/*
+ * The deep dive "Search the policies": how a policy is loaded, the question, the pictures of
+ * the search's five parts, the board of 32 tiles with its bar, the 8 chunks handed over, and
+ * the answer's limits. deep-dive.css holds what every deep dive shares. Every colour and
+ * size is a token from tokens.css, and no rule tests the screen's width.
+ */
+
+/*
+ * An archived policy's colour, on this page only. tests/test_demo_search.py checks the two
+ * lines below in both modes.
+ * pair: --on-archived on --archived, 4.5
+ * apart: --archived from --work
+ *
+ * why: in light mode it is the look's end colour, a deep red. In dark mode that token is a
+ * bright pink, which the home page keeps for the loop's end. So dark mode takes the look's
+ * soft line grey here: an archived policy is a retired one. The look's muted grey was tried
+ * first, and is too close to the current policy's blue for readers who see red and green
+ * alike.
+ */
+:root { --archived: var(--end); --on-archived: var(--on-end); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --archived: var(--line-soft); --on-archived: var(--bg); }
+}
+:root[data-theme="dark"] { --archived: var(--line-soft); --on-archived: var(--bg); }
+
+/* A chunk's kind sets its colour: "old" for an archived policy's chunk, and "new" for a
+ * chunk of the current refund policy. A chunk of any other policy has no kind. */
+[data-kind="old"] { --kind: var(--archived); --on-kind: var(--on-archived); }
+[data-kind="new"] { --kind: var(--work); --on-kind: var(--on-work); }
+
+/* In a small drawing: an archived policy's chunk, and the line that carries it down a list. */
+.pict .old {
+  fill: var(--archived);
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.pict .core-old {
+  fill: none;
+  stroke: var(--archived);
+  stroke-width: var(--edge-width);
+  stroke-linejoin: round;
+}
+
+/* why: the browser scrolls a tile into view when it takes the keyboard's focus. This keeps
+ * it clear of the board's bar, which stays at the bottom of the window. */
+html { scroll-padding-block-end: calc(var(--s5) * 2); }
+
+/* The lists below are drawn as grids and rows, so they carry no bullets or numbers. */
+.legend, .homes, .views, .handover, .cut-chunks, .move-rows {
+  padding: 0;
+  list-style: none;
+}
+/* why: these hold a layout, not a line of text, so base.css's limit of one measure would
+ * narrow the layout. */
+.legend > li, .views > li, .handover > li, .fork, .first-places, .mini { max-inline-size: none; }
+
+/* ------------------------------------------------------------------------------------- */
+/* How a policy is loaded */
+
+/* One policy as a page, and beside it the same page cut into its chunks. */
+.cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s1);
+}
+.cut-page, .cut-pieces {
+  flex: 1 1 calc(var(--measure) / 3);
+  max-inline-size: calc(var(--measure) / 2);
+}
+.cut-chunks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.piece {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-2);
+  background: var(--node-fill);
+  border: var(--border-thin) solid var(--line);
+}
+.cut-label {
+  color: var(--muted);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.cut-title {
+  margin-block: var(--s-4) var(--s-1);
+  font-size: var(--s1);
+  font-weight: var(--weight-bold);
+  line-height: var(--ratio);
+}
+/* A paragraph, drawn as a block of ruled lines. The script sets --words to the number of
+ * words in it.
+ * why: a twentieth of the body text's size for each word draws a 40-word paragraph as
+ * about 5 ruled lines. */
+.paras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.para {
+  block-size: calc(var(--words) * var(--s0) / 20);
+  background: repeating-linear-gradient(to bottom,
+    var(--line-soft) 0 var(--border-thin), var(--node-fill) var(--border-thin) calc(var(--border-thin) * 3.5));
+}
+.cut-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--muted);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.cut-line::after {
+  content: "";
+  flex: 1;
+  border-block-start: var(--border-thin) dashed var(--line);
+}
+.chunk-label {
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+/* One real chunk in full. The summary line sits on the amber the page uses for a highlight,
+ * and the policy's own words sit on plain paper beside an ink rule. */
+.chunk-card .body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.zone { padding: var(--s-2) var(--s-1); }
+.zone-label {
+  margin-block-end: var(--s-3);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.zone.by-model {
+  background: var(--highlight);
+  border: var(--border-thin) solid var(--line);
+  color: var(--on-check);
+}
+.zone.own-words { border-inline-start: var(--edge-width) solid var(--line); }
+.own-words .zone-label { color: var(--muted); }
+.policy-heading {
+  font-size: var(--s1);
+  font-weight: var(--weight-bold);
+  line-height: var(--ratio);
+}
+/* The two stores that can hold the search index. The one the recording used has a thick edge. */
+.homes { align-items: stretch; }
+.home {
+  flex: 1 1 calc(var(--measure) * 2 / 5);
+  max-inline-size: calc(var(--measure) * 2 / 3);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-1);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+}
+.home.is-used { border-width: var(--edge-width); }
+.icon {
+  flex: none;
+  inline-size: var(--s3);
+  block-size: var(--s3);
+  fill: var(--track);
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.home-used {
+  display: block;
+  margin-block-start: var(--s-4);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The question, and the facts of its recording */
+
+.question {
+  background: var(--surface);
+  border: var(--node-stroke) solid var(--line);
+  font-size: var(--s1);
+}
+[data-this-recording] h3 { font-size: var(--s0); }
+
+/* ------------------------------------------------------------------------------------- */
+/* By meaning: the text searched for, and numbers for meaning */
+
+.search-field, .chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.search-field {
+  padding: var(--s-2);
+  background: var(--node-fill);
+  border: var(--node-stroke) solid var(--line);
+}
+.numbers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+  max-inline-size: var(--measure);
+}
+.number-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3) var(--s0);
+  padding: var(--s-2);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+}
+.number-row > p {
+  flex: 1 1 calc(var(--measure) / 4);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+/* A list of 384 numbers, drawn as 12 bars. After the bars come a short gap, three dots, and
+ * the words that say how long the list is.
+ * why: the dots are drawn on the row's own surface colour, since every colour here is a token. */
+.list-drawn {
+  flex: 2 1 calc(var(--measure) / 3);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+.bars {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-5);
+  block-size: var(--s4);
+}
+.in-all {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-3);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  white-space: nowrap;
+}
+.in-all::before {
+  content: "";
+  --dot: var(--s-5);
+  inline-size: calc(var(--dot) * 4.5);
+  block-size: var(--dot);
+  background: radial-gradient(circle at calc(var(--dot) / 2) 50%,
+    var(--line) calc(var(--dot) / 2 - 1px), var(--surface) calc(var(--dot) / 2)) 0 0 / calc(var(--dot) * 1.5) 100% repeat-x;
+}
+.bars > i {
+  flex: 1;
+  block-size: calc(var(--h) * 100%);
+  background: var(--bar, var(--work));
+  border: calc(var(--border-thin) / 2) solid var(--line);
+}
+/* A bar's height, as a share of the row's: .h-80 is 80 hundredths.
+ * why: the heights only show that two lists are alike or differ. They are no chunk's numbers. */
+.h-10 { --h: 0.1; }
+.h-15 { --h: 0.15; }
+.h-20 { --h: 0.2; }
+.h-25 { --h: 0.25; }
+.h-30 { --h: 0.3; }
+.h-35 { --h: 0.35; }
+.h-40 { --h: 0.4; }
+.h-45 { --h: 0.45; }
+.h-50 { --h: 0.5; }
+.h-55 { --h: 0.55; }
+.h-60 { --h: 0.6; }
+.h-65 { --h: 0.65; }
+.h-70 { --h: 0.7; }
+.h-75 { --h: 0.75; }
+.h-80 { --h: 0.8; }
+.h-85 { --h: 0.85; }
+.h-90 { --h: 0.9; }
+.h-95 { --h: 0.95; }
+/* The question's own numbers take the amber that marks the question everywhere on the page. */
+.number-row.asks { --bar: var(--highlight); }
+.number-row.far { --bar: var(--track); }
+
+/* ------------------------------------------------------------------------------------- */
+/* By rare matching words: the word rules. Merging: points for each place. */
+
+.dots {
+  display: grid;
+  grid-template-columns: repeat(8, var(--s-2));
+  gap: var(--s-5);
+}
+.dots > i {
+  block-size: var(--s-2);
+  border: calc(var(--border-thin) / 2) solid var(--line-soft);
+  border-radius: 50%;
+}
+.dots > i.on {
+  background: var(--highlight);
+  border-color: var(--line);
+}
+.weigh {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-2) var(--s-1);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.weight {
+  position: relative;
+  block-size: var(--s-1);
+  inline-size: calc(var(--share) * 100%);
+  background: var(--highlight);
+  border: var(--border-thin) solid var(--line);
+}
+/* The dashed outline shows where the bar would end if twice counted for twice as much. */
+.weight.ghost {
+  background: none;
+  border-style: dashed;
+  border-color: var(--line-soft);
+}
+/* How long a bar is, as a share of its row: .share-43 is 43 hundredths.
+ * why: the shares only show which bar is longer. They are not measured weights. */
+.share-43 { --share: 0.43; }
+.share-50 { --share: 0.5; }
+.share-79 { --share: 0.79; }
+.share-100 { --share: 1; }
+/* The points for each of the 32 places, as 32 bars. The drawing stretches to its box. */
+.points {
+  padding: var(--s-1) var(--s-1) 0;
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+}
+.points > svg {
+  inline-size: 100%;
+  block-size: calc(var(--s5) * 2.5);
+  fill: var(--work);
+}
+.points-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.sums {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s0);
+}
+.sum > p {
+  margin-block-end: var(--s-4);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.sum-bar { display: flex; }
+/* why: a place earns 1 / (60 + place) points, so place 1 earns the most: 1 / 61. Both bars
+ * share one scale. 30.5 is 1 / 61 as a share of the row: half of it. */
+.sum-bar > i {
+  block-size: var(--s1);
+  inline-size: calc(30.5 / (60 + var(--place)) * 100%);
+  background: var(--work);
+  border: var(--border-thin) solid var(--line);
+}
+.sum-bar > i + i {
+  border-inline-start: 0;
+  background: var(--highlight);
+}
+/* The place that a part of a bar stands for. */
+.place-1 { --place: 1; }
+.place-5 { --place: 5; }
+.place-32 { --place: 32; }
+
+/* ------------------------------------------------------------------------------------- */
+/* Moving replaced policies down, on this page's question */
+
+/* Whose words the question uses. In each block, a solid line joins the question's words to
+ * the same words, and two thin rails lead to the other words. */
+.fork {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-items: center;
+}
+.fork > * {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  inline-size: 100%;
+}
+.fork .chip {
+  text-align: center;
+  overflow-wrap: normal;
+}
+.fork-said { grid-column: 1 / -1; }
+.fork-same, .fork-other {
+  position: relative;
+  padding-block-start: var(--s1);
+  padding-inline: var(--s-4);
+}
+.fork-same::before, .fork-other::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  block-size: var(--s1);
+}
+/* The solid line: from under the question's words, left, then down to the same words. */
+.fork-same::before {
+  inset-inline: 50% 0;
+  border: 0 solid var(--line);
+  border-block-start-width: var(--edge-width);
+  border-inline-start-width: var(--edge-width);
+}
+/* The two thin rails: right, then down to the other words. */
+.fork-other::before {
+  inset-inline: 0 50%;
+  border: 0 double var(--line-soft);
+  border-block-start-width: calc(var(--edge-width) * 1.5);
+  border-inline-end-width: calc(var(--edge-width) * 1.5);
+}
+.chip.same {
+  background: var(--archived);
+  border-style: dashed;
+  color: var(--on-archived);
+}
+.chip.other {
+  background: var(--work);
+  color: var(--on-work);
+}
+/* One point in three stops: each stop's words run across, with its drawing under them.
+ * why: the stops carry no number, because their drawings are full of place numbers. */
+.chain > .stop > .stop-text, .chain > .stop > .stop-draw { flex-basis: 100%; }
+.chain > .stop > .stop-text { max-inline-size: var(--measure); }
+.chain > .stop > .stop-draw { max-inline-size: none; }
+.chain > .stop::after { content: ""; }
+
+/* A chunk as a small tile with its place. */
+.mini {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  inline-size: fit-content;
+  padding: var(--s-5) var(--s-2);
+  background: var(--kind, var(--node-fill));
+  border: var(--border-thin) solid var(--line);
+  color: var(--on-kind, var(--text));
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--ratio);
+}
+.mini[data-kind="old"] { border-style: dashed; }
+.mini .place {
+  flex: none;
+  min-inline-size: 2ch;
+  text-align: end;
+}
+.mini-name { flex: 1 1 auto; }
+.moved {
+  flex: none;
+  white-space: nowrap;
+}
+/* The archived chunk's three places.
+ * why: each place carries the sign that follows it, so the signs keep their meaning when the
+ * three places wrap into a column on a phone. The last one keeps an empty sign, so the three
+ * boxes stay the same width. */
+.first-places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--s-3);
+}
+.first-item {
+  flex: 1 1 calc(var(--measure) / 3);
+  max-inline-size: calc(var(--measure) / 2);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.first-item > .sign-mark {
+  flex: none;
+  inline-size: var(--s1);
+  font-size: var(--s1);
+  text-align: center;
+}
+.first {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-inline-size: 0;
+  padding: var(--s-3) var(--s-1);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+}
+.first-label {
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.first > b {
+  font-size: var(--s3);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+/* The merged list's first places and its last, before and after the move. */
+.move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s1) var(--s3);
+}
+.move-list {
+  flex: 1 1 calc(var(--measure) / 2);
+  max-inline-size: calc(var(--measure) * 3 / 4);
+}
+.move-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+.move-rows > .mini { inline-size: auto; }
+/* The chunks a list leaves out, as three dots down and their count. */
+.skip {
+  padding-inline-start: var(--s-2);
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+.skip::before {
+  content: "";
+  display: inline-block;
+  --dot: var(--s-5);
+  inline-size: var(--dot);
+  block-size: calc(var(--dot) * 2.5);
+  margin-inline-end: var(--s-2);
+  vertical-align: middle;
+  background: radial-gradient(circle at 50% calc(var(--dot) / 2),
+    var(--line-soft) calc(var(--dot) / 2 - 1px), var(--bg) calc(var(--dot) / 2)) 0 0 / 100% calc(var(--dot) * 1.25) repeat-y;
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The 8 chunks handed over */
+
+.handover { counter-reset: place; }
+.handover > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-1) var(--s-1) var(--s-1) calc(var(--s3) + var(--s-1));
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+  counter-increment: place;
+}
+/* The chunk's place among the 8. */
+.handover > li::before {
+  content: counter(place);
+  position: absolute;
+  inset-block-start: var(--s-1);
+  inset-inline-start: var(--s-2);
+  display: grid;
+  place-items: center;
+  inline-size: var(--s2);
+  block-size: var(--s2);
+  background: var(--highlight);
+  border: var(--border-thin) solid var(--line);
+  color: var(--on-check);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+.handover .doc { font-weight: var(--weight-bold); }
+/* A chunk of the current refund policy has its name underlined in that policy's colour. */
+.handover [data-kind="new"] .doc {
+  text-decoration: underline;
+  text-decoration-color: var(--work);
+  text-decoration-thickness: calc(var(--border-thin) * 2);
+  text-underline-offset: var(--s-5);
+}
+.handover .marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4) var(--s-2);
+  margin-block-start: auto;
+}
+.handover .marks > span {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The board: 32 tiles that the script moves between the rankings */
+
+.legend {
+  gap: var(--s-3) var(--s0);
+  font-size: var(--s-1);
+}
+.legend > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.swatch {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: var(--s2);
+  block-size: var(--s0);
+  background: var(--node-fill);
+  border: var(--border-thin) solid var(--line);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+.swatch[data-kind="old"] {
+  background: var(--archived);
+  border-style: dashed;
+  color: var(--on-archived);
+}
+.swatch[data-kind="new"] {
+  background: var(--work);
+  color: var(--on-work);
+}
+.swatch.hit, .swatch.handed { background: var(--highlight); }
+.swatch.tie {
+  inline-size: var(--s-2);
+  background: none;
+  border-width: 0 0 0 var(--border-thin);
+  border-color: var(--line);
+}
+/* A tile with a small number on each side, as the merged list draws a chunk's two places. */
+.key-places {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.key-places > b { font-weight: var(--weight-regular); }
+/* The two marks of the last view: a tick for a chunk the answer cites, and a filled dot for
+ * the chunk the test expects. */
+.mark-cited, .mark-expected {
+  flex: none;
+  inline-size: var(--s0);
+  block-size: var(--s0);
+  background: var(--node-fill);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 50%;
+}
+.mark-cited { position: relative; }
+/* The tick: two sides of a small box, turned. */
+.mark-cited::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 8%;
+  inset-inline-start: 31%;
+  inline-size: 26%;
+  block-size: 54%;
+  border: solid var(--line);
+  border-width: 0 var(--border-thin) var(--border-thin) 0;
+  transform: rotate(40deg);
+}
+.mark-expected { background: radial-gradient(circle, var(--line) 0 32%, var(--node-fill) 36%); }
+
+/* The board's picture, under a rule like a step's. The stage is the board and its bar: what
+ * the view on show found, then Back and Continue. */
+.played {
+  padding-block-start: var(--s1);
+  border-block-start: var(--edge-width) solid var(--line);
+}
+/* why: the tiles and the bar stack in layers of their own. Kept inside the stage, those
+ * layers stay under the site's menu, which must cover whatever scrolls under it. */
+.stage { isolation: isolate; }
+.board {
+  position: relative;
+  block-size: var(--board-height);
+  /* why: the tiles take 700 ms to move and the lines 160 ms to appear, as in the sample
+   * page that the person accepted. Step through the board again after changing either. */
+  --dur-move: 700ms;
+  --dur-fast: 160ms;
+  transition: block-size var(--dur-move) ease;
+}
+.board .wires {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.wires path {
+  fill: none;
+  stroke-linejoin: round;
+}
+.wires .casing {
+  stroke: var(--line);
+  stroke-width: calc(var(--wire) * 1.9);
+}
+.wires .core {
+  stroke: var(--kind, var(--highlight));
+  stroke-width: var(--wire);
+}
+.wires .tie {
+  stroke: var(--line);
+  stroke-width: var(--border-thin);
+}
+.wires .head {
+  fill: var(--kind);
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.wires [data-kind="lit"] { --kind: var(--highlight); }
+/* A line drawn for a new view waits until the tiles have moved, then appears. */
+.wires .late { animation: appear var(--dur-fast) var(--dur-move) both; }
+.board.no-motion .wires .late { animation: none; }
+@keyframes appear {
+  from { opacity: 0; }
+}
+.col-head, .asked {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform: translate(var(--x, 0), var(--y, 0));
+  transition: opacity var(--dur-fast);
+}
+/* A column's name sits just above its column, so it grows upwards when it wraps. */
+.col-head {
+  inline-size: var(--w);
+  transform: translate(var(--x, 0), calc(var(--y, 0) - 100%));
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  line-height: var(--ratio);
+  overflow-wrap: normal;
+}
+.col-head[data-align="end"] { text-align: end; }
+/* The question, as a round mark in the middle of the first view. */
+.asked {
+  display: grid;
+  place-items: center;
+  inline-size: var(--s2);
+  block-size: var(--s2);
+  margin: calc(var(--s2) / -2) 0 0 calc(var(--s2) / -2);
+  background: var(--highlight);
+  border: var(--node-stroke) solid var(--line);
+  border-radius: 50%;
+  color: var(--on-check);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+/* The amber band behind the 8 chunks handed over. */
+.band {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--w);
+  block-size: var(--h);
+  transform: translate(var(--x), var(--y));
+  background: var(--highlight);
+  border: var(--border-thin) solid var(--line);
+  transition: opacity var(--dur-move);
+}
+.is-off {
+  opacity: 0;
+  pointer-events: none;
+}
+/* why: a tile not yet on show waits at another tile's place, where its two small numbers
+ * would reach past the tile, and at the board's edge past the screen. */
+.token.is-off { overflow: hidden; }
+.token {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--join);
+  inline-size: var(--w);
+  block-size: var(--tile);
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: start;
+  transform: translate(var(--x), var(--y));
+  transition: transform var(--dur-move) cubic-bezier(0.3, 0.7, 0.2, 1), inline-size var(--dur-move), opacity var(--dur-fast);
+  /* The tiles set off one after another, from the top of the list down. */
+  transition-delay: calc(var(--order) * 9ms);
+}
+.board.no-motion, .board.no-motion * { transition: none !important; }
+.token .tile {
+  --cut: var(--s-3);
+  flex: 1 1 0;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  block-size: 100%;
+  padding-inline: var(--s-4) var(--cut);
+  border: var(--border-thin) solid var(--line);
+  /* why: the corner is cut like a page's, and the gradient redraws the ink edge along the cut. */
+  background: linear-gradient(225deg,
+    var(--line) 0 calc(var(--cut) * 0.7071 + var(--border-thin)), var(--kind, var(--node-fill)) 0) border-box;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  color: var(--on-kind, var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+}
+.token[data-kind="old"] .tile { border-style: dashed; }
+/* why: Overpass sets its letters high in the line, so a small nudge centres them in the tile. */
+.token .tile > * {
+  position: relative;
+  inset-block-start: 1px;
+}
+.token .place {
+  flex: none;
+  min-inline-size: 2ch;
+  text-align: end;
+}
+/* A tile's name: the policy's title, then the chunk's number. A title too long for its tile
+ * ends in an ellipsis, and the number after it always shows. */
+.token .name {
+  display: flex;
+  min-inline-size: 0;
+}
+.token .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.token .number { flex: none; }
+.token .from {
+  flex: none;
+  inline-size: var(--badge);
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+  text-align: center;
+}
+/* why: a handed-over tile's two small numbers stand on the amber band, where the muted grey
+ * is too faint to read in dark mode. */
+.token.is-handed .from { color: var(--on-check); }
+.token :is(.mark-cited, .mark-expected) {
+  display: none;
+  margin-inline: auto;
+}
+/* A narrow tile shows a short code in place of its name. A screen reader hears neither: the
+ * tile's first child says the chunk's name and what each number is. */
+.board[data-density="compact"] .token .name, .board[data-view="1"] .token .name, .token .code { display: none; }
+.board[data-density="compact"] .token .code, .board[data-view="1"] .token .code { display: inline; }
+/* A narrow tile keeps its place number and its code inside 50 pixels. */
+.board[data-density="compact"] .token .tile {
+  gap: var(--s-5);
+  padding-inline-start: var(--s-5);
+}
+.board[data-density="compact"] .token .place { min-inline-size: 0; }
+.board[data-view="1"] .token .place { display: none; }
+.board[data-view="1"] .token .tile {
+  justify-content: center;
+  padding-inline: 0 var(--s-4);
+}
+/* The last view puts the two marks where the merged tile's two small numbers were. */
+.board[data-marks] .token .from > b { display: none; }
+.board[data-marks] .token.is-cited .mark-cited, .board[data-marks] .token.is-expected .mark-expected { display: block; }
+.token.is-dim { opacity: 0.4; }
+.token.is-lit {
+  z-index: 2;
+  opacity: 1;
+}
+.token.is-lit .tile { box-shadow: inset 0 0 0 var(--border-thin) var(--highlight); }
+.token.is-lit::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--s-5) * -1);
+  border: var(--border-thin) solid var(--line);
+  pointer-events: none;
+}
+.token:focus-visible {
+  z-index: 3;
+  outline: var(--border-thin) solid var(--focus);
+  outline-offset: var(--s-4);
+}
+
+/* What the chosen tile's chunk covers. The script sets it just under that tile, or just over
+ * it near the board's foot, so the reader's eyes stay on the tile. */
+.chosen {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 5;
+  inline-size: var(--w);
+  padding: var(--s-2) var(--s3) var(--s-2) var(--s-1);
+  transform: translate(var(--x, 0), var(--y, 0));
+  background: var(--surface);
+  border: var(--node-stroke) solid var(--line);
+  font-size: var(--s-1);
+}
+.chosen-name { font-weight: var(--weight-bold); }
+/* why: 24 pixels each way is the smallest target WCAG 2.2 asks for. */
+.chosen-close {
+  position: absolute;
+  inset-block-start: var(--s-5);
+  inset-inline-end: var(--s-5);
+  display: grid;
+  place-items: center;
+  inline-size: max(24px, var(--s2));
+  block-size: max(24px, var(--s2));
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: var(--s1);
+  line-height: 1;
+  cursor: pointer;
+}
+.badge {
+  display: inline-block;
+  padding-inline: var(--s-3);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 1em;
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.badge[data-kind="old"] {
+  background: var(--archived);
+  border-style: dashed;
+  color: var(--on-archived);
+}
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4) var(--s0);
+}
+.places > div {
+  display: flex;
+  gap: var(--s-4);
+}
+.places dt { color: var(--muted); }
+.places dd { font-weight: var(--weight-bold); }
+.summary-label {
+  display: block;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* The bar under the board.
+ * why: the bar is the stage's last child and sticks to the bottom of the window. So it is in
+ * view only while the board is, and it rests under the board once the board's foot shows.
+ * Its words sit above its buttons, so the buttons keep their place when the words change. */
+.dock {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-5) var(--s0);
+  padding: calc(var(--s-5) * 2) var(--s-2) var(--s-5);
+  background: var(--surface);
+  border: var(--node-stroke) solid var(--line);
+}
+/* The words take a row of their own above the buttons, unless both fit side by side. */
+.views {
+  flex: 1 1 calc(var(--measure) * 3 / 4);
+  font-size: var(--s-1);
+  line-height: var(--ratio);
+}
+.view-name {
+  display: inline-block;
+  margin-inline-end: var(--s-5);
+  padding-inline: var(--s-3);
+  background: var(--work);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 1em;
+  color: var(--on-work);
+  white-space: nowrap;
+}
+.controls { flex: none; }
+.controls > .button {
+  padding-block: var(--s-5);
+  font-size: var(--s-1);
+}
+/* How far the views have come, as a strip along the bar's top edge. */
+.dock [role="progressbar"] {
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: var(--s-5);
+  background: var(--track);
+  border-block-end: var(--border-thin) solid var(--line);
+}
+.dock [role="progressbar"]::before {
+  content: "";
+  display: block;
+  inline-size: var(--progress, 0%);
+  block-size: 100%;
+  background: var(--work);
+}
+.count {
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+/* While the page's data loads, the bar shows the first view's words only, as it will once
+ * the board is ready. So nothing below the bar moves when the board starts. */
+@media (scripting: enabled) {
+  [data-source-page]:not([data-page-state]) .views > li + li { display: none; }
+}
+/* With no script, or when the data could not load, the board is its description in words,
+ * and the bar is a plain block: the seven views' words, as a list. */
+[data-page-state="failed"] .board { block-size: auto; }
+[data-page-state="failed"] .dock { position: static; }
+[data-page-state="failed"] .views > li + li { margin-block-start: var(--s-2); }
+[data-page-state="failed"] :is(.col-head, .asked) { display: none; }
+@media (scripting: none) {
+  .board { block-size: auto; }
+  .dock { position: static; }
+  .views > li + li { margin-block-start: var(--s-2); }
+  .col-head, .asked { display: none; }
+}
+
+/* The same picture as a table. */
+.as-table summary {
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.as-table table {
+  inline-size: 100%;
+  max-inline-size: calc(var(--measure) * 1.5);
+  margin-block-start: var(--s-1);
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+.as-table caption {
+  padding-block-end: var(--s-3);
+  font-weight: var(--weight-bold);
+  text-align: start;
+}
+.as-table :is(th, td) {
+  padding: var(--s-4) var(--s-5);
+  border-block-end: calc(var(--border-thin) / 2) solid var(--line-soft);
+  text-align: end;
+  vertical-align: top;
+}
+.as-table :is(th, td):first-child {
+  inline-size: 40%;
+  text-align: start;
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* After the board: the answer's two limits */
+
+.limits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s1);
+  max-inline-size: calc(var(--measure) * 4 / 3);
+}
+.limit > p { font-weight: var(--weight-bold); }
+/* A scale from 0 to --max. Each bar on it reaches --to. */
+.scale {
+  position: relative;
+  block-size: var(--s3);
+  margin-block: var(--s4) var(--s-4);
+  border-block-end: var(--border-thin) solid var(--line);
+}
+.scale > i {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--to) / var(--max) * 100%);
+}
+.scale > .then {
+  block-size: var(--s1);
+  background: var(--track);
+  border: var(--border-thin) dashed var(--line);
+  border-block-end: 0;
+}
+.scale > .now {
+  block-size: var(--s3);
+  background: var(--work);
+  border: var(--border-thin) solid var(--line);
+  border-block-end: 0;
+}
+.scale > .here {
+  inset-inline-start: calc(var(--to) / var(--max) * 100%);
+  inline-size: 0;
+  block-size: calc(var(--s3) + var(--s0));
+  border-inline-start: calc(var(--border-thin) * 2) solid var(--line);
+}
+.scale > .here > b {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 0;
+  padding-inline: var(--s-3);
+  transform: translateX(-50%);
+  background: var(--highlight);
+  border: var(--border-thin) solid var(--line);
+  color: var(--on-check);
+  font-size: var(--s-1);
+  white-space: nowrap;
+}
+/* The two scales' numbers. Each is the number in the words beside its bar: the page's text
+ * alternative and its key name the same ones.
+ * why: change a number here only together with those words. */
+.scale.days { --max: 30; }
+.scale.days > .then { --to: 30; }
+.scale.days > .now { --to: 14; }
+.scale.days > .here { --to: 11; }
+.scale.tickets { --max: 40; }
+.scale.tickets > .then { --to: 40; }
+.scale.tickets > .now { --to: 25; }
+.scale.tickets > .here { --to: 24; }
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4) var(--s0);
+  max-inline-size: none;
+  font-size: var(--s-1);
+}
+.keys > span {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+.keys i {
+  inline-size: var(--s1);
+  block-size: var(--s-1);
+  background: var(--work);
+  border: var(--border-thin) solid var(--line);
+}
+.keys i.then {
+  background: var(--track);
+  border-style: dashed;
+}
+.verdict {
+  inline-size: fit-content;
+  padding: var(--s-2) var(--s0);
+  background: var(--surface);
+  border: var(--node-stroke) solid var(--line);
+  font-weight: var(--weight-bold);
+}

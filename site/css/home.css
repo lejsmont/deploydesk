@@ -2,7 +2,8 @@
  * The home page: the player's controls, the loop in the transit-map look, the step panel,
  * the answer and the question picker. Every colour and size is a token from tokens.css.
  * The parts this page shares with other pages are in parts.css: the page's heading, a value
- * from a data file, a list of facts, and the rule that hides what needs a script.
+ * from a data file, a list of facts, a button, words for a screen reader only, and the rule
+ * that hides what needs a script.
  *
  * Nothing on this page changes size while a recording plays, apart from the answer when it
  * shows. A part that grew would move everything below it. Two parts hold one block for each
@@ -10,16 +11,6 @@
  * lie in one grid cell, on top of each other, and only the current one shows. So the part is
  * always as tall as its tallest block. The script marks the current block with data-current.
  */
-
-/* Words for a screen reader only: they take no room and can't be seen. */
-.visually-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 /* A step's kind sets its colour, on a step, on the arrow into it and in the colour key. */
 [data-kind="plan"] { --kind: var(--plan); --on-kind: var(--on-plan); }
@@ -67,26 +58,7 @@
  * it clear of the controls, which may have wrapped onto two rows. */
 html { scroll-padding-block-end: calc(var(--s5) * 2); }
 
-.button, .speed, .picker select {
-  padding: var(--s-4) var(--s0);
-  background: var(--surface);
-  border: var(--border-thin) solid var(--line);
-  border-radius: calc(var(--border-thin) * 2);
-}
-.button {
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-}
-.button-main {
-  color: var(--on-check);
-  background: var(--highlight);
-}
-/* A control that can do nothing now keeps the keyboard's focus, so it is marked with
- * aria-disabled, not switched off. */
-.button[aria-disabled="true"] {
-  opacity: 0.45;
-  cursor: default;
-}
+/* A drop-down list has less room at its sides than a button, whose look parts.css sets. */
 .speed, .picker select { padding-inline: var(--s-3); }
 /* why: with the padding of other buttons, Play, Back and Continue don't fit one row of a
  * phone's screen, and the controls take three rows. A browser test fails when they do. */

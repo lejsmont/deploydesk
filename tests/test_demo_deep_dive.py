@@ -17,11 +17,17 @@ stylesheet, its script and its data. These tests hold every page there to what t
 - for a colour that a page's stylesheet sets for itself, text that can be read on it, and a
   difference that colour-blind readers can see.
 
+A deep dive in `site/steps/` explains its step on one recording, and its sentences state
+numbers from that recording. Such a page names the recording, and the time of the recording
+that its sentences were checked against. A test fails when the recording in
+`site/data/recordings/` was made at another time.
+
 `tests/test_demo_design.py::test_deep_dive_names_no_code` checks the pages' words.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from html.parser import HTMLParser
 from math import dist
@@ -58,6 +64,11 @@ LOOK_TOKENS = DESIGN / "prototypes/flat-transit/tokens.css"
 SHARED_TOKENS = DESIGN / "tokens.css"
 LAYOUT_PATTERNS = DESIGN / "wireframes/wireframes.css"
 SITE_STYLES = ("/css/tokens.css", "/css/base.css", "/css/layout.css")
+RECORDINGS = SITE / "data/recordings"
+# What to do when a deep dive's recording was made at another time than its sentences were
+# checked against.
+RECHECK = ("Check every sentence that states a number against the new recording, "
+           "then set data-words-for to its run_at.")
 VOID_TAGS = frozenset("area base br col embed hr img input link meta param source track wbr".split())
 # The most characters one view's name and words may have, together, in the bar under the board.
 # why: measured in a browser at 320 × 640 pixels. Five lines of words make the bar 153 pixels
@@ -625,6 +636,57 @@ def _page_colour_problems(file: str, css: str) -> list[str]:
     return problems
 
 
+class _RecordingMarks(HTMLParser):
+    """Collect each element that names a recording, with the time its page's words are for.
+
+    `marks` holds (line, recording, words_for) for each element with a `data-recording`
+    attribute. `recording` is that attribute's value: a question's id. `words_for` is the
+    value of the element's `data-words-for` attribute, or "" when it has none.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.marks: list[tuple[int, str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Note an element that names a recording."""
+        fields = dict(attrs)
+        if "data-recording" in fields:
+            self.marks.append((self.getpos()[0], (fields["data-recording"] or "").strip(),
+                               (fields.get("data-words-for") or "").strip()))
+
+
+def _recording_time_problems(page: str, html: str, recordings: Path) -> list[str]:
+    """Check that a page's sentences were checked against the recording it names.
+
+    A deep dive states numbers from one recording in its own sentences, such as a chunk's
+    place, and no test reads those sentences. So the element that names the recording, with
+    `data-recording`, also says when that recording was made, with `data-words-for`. A person
+    sets that time after checking the sentences.
+
+    `recordings` is the folder of recordings, one JSON file for each question's id. Returns
+    one message for each element that names a recording when:
+    - the folder holds no recording by that id;
+    - the element has no `data-words-for`, or its time differs from `header.run_at` in the
+      recording. The message gives both times and says what to do.
+    A page that names no recording passes.
+    """
+    reader = _RecordingMarks()
+    reader.feed(html)
+    reader.close()
+    problems = []
+    for line, recording, words_for in reader.marks:
+        file = recordings / f"{recording}.json"
+        if not file.is_file():
+            problems.append(f"{page}: line {line}: no recording is named {recording!r}")
+            continue
+        run_at = json.loads(file.read_text())["header"]["run_at"]
+        if words_for != run_at:
+            problems.append(f"{page}: line {line}: data-words-for is {words_for or 'missing'}, and the "
+                            f"recording {recording} was made at {run_at}. {RECHECK}")
+    return problems
+
+
 def _pages() -> list[Path]:
     """Return every deep-dive web page; the later pages join by sitting in the folder."""
     pages = sorted(DEEP_DIVES.rglob("*.html"))
@@ -731,6 +793,58 @@ def test_site_pages_share_the_frame_and_stylesheets() -> None:
     problems = [f"{page}: {problem}" for page in _site_pages()
                 for problem in _site_markup_problems(page.read_text(), "/" + page.relative_to(SITE).as_posix(), home)]
     assert not problems, "\n".join(problems)
+
+
+def test_each_site_deep_dive_was_checked_against_the_recording_it_names() -> None:
+    """Each deep dive that names a recording says when that recording was made, and the
+    recording in the site's data was made then. So a new recording can't leave a page's
+    numbers as they were, unchecked."""
+    pages = sorted((SITE / "steps").rglob("*.html"))
+    assert pages, "No deep dive found under site/steps/"
+    problems = [problem for page in pages
+                for problem in _recording_time_problems(page.relative_to(SITE).as_posix(), page.read_text(), RECORDINGS)]
+    assert not problems, "Deep dives and their recordings:\n" + "\n".join(problems)
+
+
+PLANTED_RUN_AT = "2026-01-02T03:04:05.000006Z"
+
+
+def _planted_recording_problems(folder: Path, marks: str) -> list[str]:
+    """Check a planted deep dive whose second line carries `marks`, against one planted recording."""
+    (folder / "planted_question.json").write_text(json.dumps({"header": {"run_at": PLANTED_RUN_AT}}))
+    html = f"<main>\n<div data-source-page {marks}>\n<p>Both share place 31.</p>\n</div>\n</main>"
+    return _recording_time_problems("steps/planted/index.html", html, folder)
+
+
+@pytest.mark.parametrize("marks,times", [
+    ('data-recording="planted_question" data-words-for="2025-12-31T23:59:59.000000Z"',
+     "data-words-for is 2025-12-31T23:59:59.000000Z"),
+    ('data-recording="planted_question"', "data-words-for is missing"),
+    ('data-recording="planted_question" data-words-for=""', "data-words-for is missing"),
+])
+def test_recording_time_check_names_a_planted_page_with_another_time_or_none(
+        tmp_path: Path, marks: str, times: str) -> None:
+    """A page whose time differs from its recording's, or that has none, is reported once. The
+    message names the page, both times and what to do."""
+    assert _planted_recording_problems(tmp_path, marks) == [
+        f"steps/planted/index.html: line 2: {times}, and the recording planted_question was made at "
+        f"{PLANTED_RUN_AT}. Check every sentence that states a number against the new recording, "
+        "then set data-words-for to its run_at.",
+    ]
+
+
+def test_recording_time_check_names_a_planted_page_whose_recording_is_missing(tmp_path: Path) -> None:
+    """A page that names a recording the folder doesn't hold is reported."""
+    marks = f'data-recording="another_question" data-words-for="{PLANTED_RUN_AT}"'
+    assert _planted_recording_problems(tmp_path, marks) == [
+        "steps/planted/index.html: line 2: no recording is named 'another_question'",
+    ]
+
+
+def test_recording_time_check_accepts_the_recordings_own_time_and_a_page_with_no_recording(tmp_path: Path) -> None:
+    """A page passes with its recording's own time, and so does a page that names no recording."""
+    assert _planted_recording_problems(tmp_path, f'data-recording="planted_question" data-words-for="{PLANTED_RUN_AT}"') == []
+    assert _planted_recording_problems(tmp_path, 'data-part="how"') == []
 
 
 @pytest.mark.parametrize("original,change,problem", [

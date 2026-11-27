@@ -1,7 +1,8 @@
 /**
  * Prove each browser check catches its planted defect, then check the pages in site/, then
- * run the home page's own checks from home.mjs, and those of the Policies page and the
- * Account records page from sources.mjs.
+ * run the home page's own checks from home.mjs, those of the Policies page and the Account
+ * records page from sources.mjs, and those of the deep dive "Search the policies" from
+ * search.mjs.
  */
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -13,6 +14,7 @@ import {fileURLToPath} from "node:url";
 
 import {accessibility, accountText, download, keyboard, layout, observe, playback, policy, startPlayback} from "./browser.mjs";
 import {checkHome, proveHome} from "./home.mjs";
+import {checkSearch, proveSearch} from "./search.mjs";
 import {checkSources, proveSources} from "./sources.mjs";
 
 const require = createRequire(new URL("../../skills/mermaid-c4/package.json", import.meta.url));
@@ -218,9 +220,11 @@ async function main() {
     await proveChecks(browser, base);
     await proveHome(browser, base, withPage, expectFailure);
     await proveSources(browser, base, withPage, expectFailure);
+    await proveSearch(browser, base, withPage);
     if (await checkSite(browser, base)) process.exitCode = 1;
     if (await checkHome(browser, base, withPage)) process.exitCode = 1;
     if (await checkSources(browser, base, withPage)) process.exitCode = 1;
+    if (await checkSearch(browser, base, withPage, WIDTHS)) process.exitCode = 1;
   } finally {
     try {
       if (browser) await browser.close();

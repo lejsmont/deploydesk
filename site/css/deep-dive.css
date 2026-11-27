@@ -1,0 +1,490 @@
+/*
+ * What every deep dive shares: the page's name drawn as a station sign, the four numbered
+ * parts, a picture with its tag and caption, a route of stops, the shapes of the small
+ * drawings, a lettered step, and a case of "What can go wrong". A deep dive links this file
+ * after parts.css and before its own stylesheet. Every colour and size is a token from
+ * tokens.css. No rule here tests the screen's width: a block wraps when its own content
+ * runs out of room.
+ */
+
+/* why: base.css sets the first four heading levels. A card inside a picture inside a step
+ * needs a fifth. */
+h5 {
+  margin: 0;
+  max-inline-size: var(--measure);
+  font-size: var(--s0);
+  font-weight: var(--weight-bold);
+  line-height: var(--ratio);
+}
+/* why: these hold a layout, not a line of text, so base.css's limit of one measure would
+ * narrow the layout. */
+.stop, .hero > *, .part > h2 { max-inline-size: none; }
+svg { display: block; }
+
+/* ------------------------------------------------------------------------------------- */
+/* The page's name, and a sign */
+
+.kicker, .tag {
+  color: var(--muted);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  /* why: capital letters set this small run together without a little room between them. */
+  letter-spacing: 0.06em;
+}
+
+/* A station sign: cut corners under a band of a step's colour. The outer shape is the ink
+ * outline, and the inner one is the paper.
+ * why: a shape set in by a distance needs its corners cut by 0.586 of that distance less,
+ * so that the outline is as thick on a corner as on a side. 0.586 is 2 minus the square
+ * root of 2. */
+.sign {
+  --cut: var(--s-1);
+  --cut-in: calc(var(--cut) - var(--node-stroke) * 0.586);
+  padding: var(--node-stroke);
+  background: var(--line);
+  clip-path: polygon(
+    var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+}
+.sign > .face {
+  display: block;
+  block-size: 100%;
+  background: var(--node-fill);
+  clip-path: polygon(
+    var(--cut-in) 0, calc(100% - var(--cut-in)) 0, 100% var(--cut-in), 100% calc(100% - var(--cut-in)),
+    calc(100% - var(--cut-in)) 100%, var(--cut-in) 100%, 0 calc(100% - var(--cut-in)), 0 var(--cut-in));
+}
+/* The band. Every deep dive explains a step of the kind that does work, so the band takes
+ * that colour unless the sign names another. */
+.sign > .face::before {
+  content: "";
+  display: block;
+  block-size: var(--s-1);
+  background: var(--kind, var(--work));
+  border-block-end: calc(var(--node-stroke) * 0.6) solid var(--line);
+}
+.sign .body {
+  display: block;
+  padding: var(--s-1) var(--s0) var(--s0);
+}
+.title-sign {
+  --cut: var(--s0);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+.title-sign .body { padding: var(--s-1) var(--s2) var(--s0); }
+
+/* ------------------------------------------------------------------------------------- */
+/* A part of the template, and a picture inside it */
+
+/* Each of the four parts carries its number in a round badge before its heading. */
+[data-source-page] { counter-reset: part; }
+.part > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--s3);
+  counter-increment: part;
+}
+.part > h2::before {
+  content: counter(part);
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: var(--s3);
+  block-size: var(--s3);
+  background: var(--work);
+  border: var(--node-stroke) solid var(--line);
+  border-radius: 50%;
+  color: var(--on-work);
+  font-size: var(--s0);
+  line-height: 1;
+}
+.lead { font-size: var(--s1); }
+.note { color: var(--muted); }
+.picture { min-inline-size: 0; }
+.picture > figcaption > h3 { font-size: var(--s2); }
+.picture > figcaption > h4 { font-size: var(--s1); }
+/* A picture's tag says whether it is an illustration or drawn from real data. The dot
+ * before it is filled for real data. */
+.tag::before {
+  content: "";
+  display: inline-block;
+  inline-size: var(--s-2);
+  block-size: var(--s-2);
+  margin-inline-end: var(--s-4);
+  background: var(--node-fill);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 50%;
+}
+.tag.real::before { background: var(--work); }
+.card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.card :is(h4, h5) { font-size: var(--s0); }
+mark {
+  padding-inline: var(--s-5);
+  background: var(--highlight);
+  /* why: the highlight is too pale to show on the paper alone, so it gets an edge of ink. */
+  box-shadow: 0 0 0 calc(var(--border-thin) / 2) var(--line);
+  color: var(--on-check);
+}
+
+/* A picture that only the page's script can draw holds a paragraph that describes it in
+ * words. The paragraph shows when the browser runs no script, and when the page's data
+ * could not load. */
+.fallback {
+  display: none;
+  padding: var(--s0);
+  border: var(--border-thin) dashed var(--line-soft);
+}
+[data-page-state="failed"] .fallback { display: block; }
+@media (scripting: none) {
+  .fallback { display: block; }
+}
+/* why: parts.css hides what needs a script only when the browser runs none. When the data
+ * could not load, those parts have nothing to show either. */
+[data-page-state="failed"] .needs-script { display: none !important; }
+.hint {
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* A route: stops joined by one thick line, each with a numbered station dot */
+
+/* The stops sit in a row when the route is wider than their --threshold, and in a column
+ * when it is narrower.
+ * why: the two lengths --wide and --narrow are 0 or very large, so min() and max() turn
+ * them into "all or nothing". 100cqi is the route's own width, so no rule asks for the
+ * screen's width. */
+.route {
+  --rail: var(--s3);
+  --dot: var(--s2);
+  /* A route is a list, and its stops carry station dots in place of bullets or numbers. */
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s0);
+  container-type: inline-size;
+  counter-reset: stop;
+}
+.stop {
+  /* A route with no setting is always a column: no route is 30 measures wide.
+   * why: the lengths below multiply this by 999. A larger number here would pass the
+   * longest length a browser can hold, and a stop would then come out too wide. */
+  --threshold: calc(var(--measure) * 30);
+  --wide: max(0px, (100cqi - var(--threshold)) * 999);
+  --narrow: max(0px, (var(--threshold) - 100cqi) * 999);
+  position: relative;
+  flex: 1 1 calc((var(--threshold) - 100%) * 999);
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--s-1) var(--s0);
+  padding-block-start: min(var(--rail), var(--wide));
+  padding-inline-start: min(var(--rail), var(--narrow));
+  counter-increment: stop;
+}
+/* The settings of a route: the width from which its stops sit in a row, in measures.
+ * why: each gives a stop about a third of a measure before the row forms: four stops from
+ * 1.33 measures, five stops of words from 1.75, and five stops with drawings from 1.88.
+ * why: the setting is on the stops, which read it, so a route inside a stop keeps its own. */
+.row-from-1-33 > .stop { --threshold: calc(var(--measure) * 4 / 3); }
+.row-from-1-75 > .stop { --threshold: calc(var(--measure) * 7 / 4); }
+.row-from-1-88 > .stop { --threshold: calc(var(--measure) * 15 / 8); }
+/* The line to the next stop. */
+.stop::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--dot) / 2 - var(--edge-width) / 2);
+  inset-inline-start: calc(var(--dot) / 2 - var(--edge-width) / 2);
+  inline-size: min(100% + var(--s0), max(var(--edge-width), var(--wide)));
+  block-size: min(100% + var(--s2), max(var(--edge-width), var(--narrow)));
+  background: var(--line);
+}
+.stop:last-child::before { display: none; }
+/* The station dot, with the stop's number. */
+.stop::after {
+  content: counter(stop);
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--dot);
+  block-size: var(--dot);
+  background: var(--node-fill);
+  border: var(--node-stroke) solid var(--line);
+  border-radius: 50%;
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+.stop.is-here::after {
+  background: var(--work);
+  color: var(--on-work);
+}
+.stop > .pict {
+  flex: 0 0 auto;
+  inline-size: min(100%, calc(var(--measure) / 3));
+}
+.stop-text {
+  flex: 1 1 calc(var(--measure) * 3 / 8);
+  min-inline-size: min(100%, calc(var(--measure) * 3 / 8));
+  max-inline-size: var(--measure);
+}
+.stop-text > * + * { margin-block-start: var(--s-3); }
+.stop :is(h3, h4, h5) { font-size: var(--s0); }
+
+/* A route that runs down the page. Each stop has its words, then its drawing beside them
+ * or under them. */
+.down { gap: var(--s3) var(--s0); }
+.down > .stop { gap: var(--s0) var(--s2); }
+.down > .stop > .stop-text {
+  flex: 1 1 calc(var(--measure) * 2 / 5);
+  max-inline-size: calc(var(--measure) * 3 / 4);
+}
+.stop-draw {
+  flex: 3 1 calc(var(--measure) / 2);
+  min-inline-size: 0;
+  max-inline-size: calc(var(--measure) * 4 / 3);
+}
+/* A route of words alone: each stop is one paragraph. */
+.plain > .stop > .stop-text { flex-basis: 100%; }
+
+/* ------------------------------------------------------------------------------------- */
+/* The small drawings. Their shapes take the tokens through these classes. */
+
+.pict { overflow: visible; }
+/* why: a drawing scales with its box, and its lines must keep the look's widths. */
+.pict * { vector-effect: non-scaling-stroke; }
+.pict.wide { inline-size: min(100%, calc(var(--measure) / 2)); }
+.pict :is(.tile, .page) {
+  fill: var(--node-fill);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.pict .new {
+  fill: var(--work);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.pict .gold {
+  fill: var(--highlight);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.pict .plan {
+  fill: var(--plan);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.pict .alt {
+  fill: var(--track);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.pict .dashed { stroke-dasharray: 4 3; }
+.pict .bar {
+  fill: var(--work);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.pict .gold-bar {
+  fill: var(--highlight);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.pict .soft {
+  fill: var(--track);
+  stroke: none;
+}
+.pict .faint {
+  fill: none;
+  stroke: var(--line-soft);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+}
+.pict .ink {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pict .ink-on-gold {
+  fill: none;
+  stroke: var(--on-check);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.pict .thick {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: var(--edge-width);
+  stroke-linejoin: round;
+}
+.pict .casing {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: calc(var(--edge-width) * 1.7);
+  stroke-linejoin: round;
+}
+.pict .solid {
+  fill: var(--line);
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+/* The three dots after a row of bars: the list goes on. */
+.pict .dot {
+  fill: var(--line);
+  stroke: none;
+}
+/* A stop sign, and a part that changed: the look's own colour for an end. */
+.pict .stop-sign {
+  fill: var(--end);
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.pict .cross {
+  fill: none;
+  stroke: var(--on-end);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.pict .changed {
+  fill: var(--end);
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+/* why: a drawing's letters are sized in the drawing's own units, so they scale with it. */
+.pict text {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: var(--weight-bold);
+  text-anchor: middle;
+}
+.pict text.big { font-size: 28px; }
+.pict text.mid { font-size: 16px; }
+.pict text.on-gold { fill: var(--on-check); }
+
+/* A word or two in a small box, such as a word of the question. */
+.chip {
+  display: inline-block;
+  padding: var(--s-5) var(--s-2);
+  background: var(--node-fill);
+  border: var(--border-thin) solid var(--line);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+.chip.plan {
+  background: var(--plan);
+  color: var(--on-plan);
+}
+.chip.skipped {
+  border-style: dashed;
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--border-thin);
+}
+.chip.hit {
+  background: var(--highlight);
+  color: var(--on-check);
+}
+/* A sign between two chips, such as a plus. */
+.sign-mark { font-weight: var(--weight-bold); }
+
+/* ------------------------------------------------------------------------------------- */
+/* The step's own parts, each with a letter */
+
+/* The parts as one short line of stops. Each stop is a link to its part. */
+.map > h3 { font-size: var(--s2); }
+.map > .route {
+  --rail: var(--s2);
+  --dot: var(--s1);
+  gap: var(--s-1) var(--s0);
+}
+.map .stop::after { content: ""; }
+.map a {
+  flex: 1 1 100%;
+  padding-block-end: var(--s-3);
+  /* why: the smaller size is on the link, not on the route. The route's threshold is a
+   * share of the measure, and the measure is counted in the font size of the element that
+   * uses it. */
+  font-size: var(--s-1);
+}
+.map .letter { display: block; }
+
+/* The lettered parts, one under another, each under a rule. All of them show. */
+.step {
+  padding-block-start: var(--s1);
+  border-block-start: var(--edge-width) solid var(--line);
+}
+.step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-1);
+  max-inline-size: none;
+  font-size: var(--s2);
+}
+.step-title .letter {
+  padding: var(--s-4) var(--s-1) var(--s-5);
+  background: var(--work);
+  border: var(--node-stroke) solid var(--line);
+  border-radius: 1em;
+  color: var(--on-work);
+  font-size: var(--s0);
+  white-space: nowrap;
+}
+.step-says { font-size: var(--s1); }
+/* A small drawing with its caption beside it. */
+.small-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s0) var(--s1);
+}
+.small-picture > .pict {
+  flex: none;
+  inline-size: min(100%, calc(var(--measure) * 2 / 5));
+}
+.small-picture > figcaption {
+  flex: 0 1 var(--measure);
+  min-inline-size: min(100%, calc(var(--measure) * 2 / 5));
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* What can go wrong: one block for each case */
+
+.case {
+  padding-block-start: var(--s0);
+  border-block-start: var(--edge-width) solid var(--line);
+}
+.case > h3 { font-size: var(--s2); }
+.case > .pict { inline-size: min(100%, calc(var(--measure) * 2 / 3)); }
+/* A label and a rule of the step's colour mark where DeployDesk's response starts. */
+.response {
+  padding-inline-start: var(--s0);
+  border-inline-start: var(--edge-width) solid var(--work);
+}
+.response-label {
+  inline-size: fit-content;
+  padding: var(--s-4) var(--s-2) var(--s-5);
+  background: var(--work);
+  border: var(--border-thin) solid var(--line);
+  color: var(--on-work);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.response .card > .pict { inline-size: min(100%, calc(var(--measure) * 2 / 5)); }

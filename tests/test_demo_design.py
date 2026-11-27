@@ -1475,12 +1475,31 @@ def _data_code_problems(file: str, value: Any) -> list[str]:
             for kind, pattern in CODE_MENTIONS.items() for match in re.finditer(pattern, value)]
 
 
+def _site_deep_dive_code_problems(site: Path) -> list[str]:
+    """Return each code mention on the deep dives of a site folder, with its page and line.
+
+    The deep dives are the `index.html` files under the folder's `steps/`. Each is read as a
+    visitor meets it: its text, and the attributes in `TEXT_ATTRIBUTES`. Its `data-`
+    attributes, scripts and styles are left out. A `data-chunk` attribute holds a chunk's id,
+    which a visitor never meets. A page is named by its path from the folder that holds `site`.
+    """
+
+    return [
+        problem
+        for page in sorted((site / "steps").rglob("index.html"))
+        for problem in _deep_dive_code_problems(
+            page.relative_to(site.parent).as_posix(), _page_text(page.read_text(encoding="utf-8")),
+        )
+    ]
+
+
 def test_deep_dive_names_no_code() -> None:
     """Every deep-dive page names no code; failures identify the page and line.
 
     A Markdown page is read as it is written. A web page is read as a visitor meets it: its
     text, its pictures' text alternatives, and the words its script takes from a data file
-    beside it.
+    beside it. The site's own deep dives, under `site/steps/`, are read the same way, without
+    a data file: their scripts take their data from `site/data/`.
     """
 
     design = PROJECT_ROOT / "dev/demo-design"
@@ -1505,6 +1524,8 @@ def test_deep_dive_names_no_code() -> None:
             problems += _data_code_problems(
                 str(data.relative_to(PROJECT_ROOT)), json.loads(data.read_text(encoding="utf-8")),
             )
+    assert sorted((SITE / "steps").rglob("index.html")), "No deep dive found under site/steps/"
+    problems += _site_deep_dive_code_problems(SITE)
     assert not problems, "Code mentions in deep dives:\n" + "\n".join(problems)
 
 
@@ -1605,6 +1626,26 @@ def test_page_text_check_names_a_planted_file_name(line: int, html: str) -> None
 
     assert _deep_dive_code_problems("page.html", _page_text(html)) == [
         f"page.html:{line}: file name 'retrieve.py'",
+    ]
+
+
+def test_deep_dive_code_check_names_a_file_on_a_planted_site_page(tmp_path: Path) -> None:
+    """A file name in a site deep dive's text or text alternative is reported. A chunk's id in
+    a `data-` attribute, and a file name in a script or a style, are not."""
+
+    page = tmp_path / "site/steps/planted/index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "<title>A planted deep dive</title>\n"
+        '<script src="/js/search.js">const file = "retrieve.py";</script><style>.box::after { content: "page.css"; }</style>\n'
+        '<ol><li data-chunk="refunds-policy.md::chunk-0">Who can get a refund.</li></ol>\n'
+        "<p>The step is in retrieve.py.</p>\n"
+        '<svg role="img" aria-label="Drawn from rankings.json."></svg>\n',
+        encoding="utf-8",
+    )
+    assert _site_deep_dive_code_problems(tmp_path / "site") == [
+        "site/steps/planted/index.html:4: file name 'retrieve.py'",
+        "site/steps/planted/index.html:5: file name 'rankings.json'",
     ]
 
 

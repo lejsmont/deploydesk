@@ -7,7 +7,7 @@
  * first shows that each check fails on a page planted to break it. `checkHome` then runs
  * them on the home page.
  */
-import {readFile, readdir} from "node:fs/promises";
+import {readFile, readdir, stat} from "node:fs/promises";
 
 import {costOf, lengthMs, stayMs, visitsOf} from "../../../site/js/run.js";
 import {WORDS, sayTheSame} from "../../../site/js/words.js";
@@ -15,6 +15,7 @@ import {atFastestSpeed, playback, withPolicy} from "./browser.mjs";
 
 const RECORDINGS = new URL("../../../site/data/recordings/", import.meta.url);
 const PAGE_ONLY = new URL("../page-only-questions.jsonl", import.meta.url);
+const STEPS = new URL("../../../site/steps/", import.meta.url);
 const PLAYER = "[data-recording-player]";
 const PICKER = "[data-question-picker]";
 const BACK = "[data-recording-back]";
@@ -61,6 +62,37 @@ export async function ready(page) {
   if (await page.$eval(PLAYER, player => player.dataset.recordingState) !== "ready") {
     throw new Error(`The player isn't ready at ${page.url()}: ${await shows()}`);
   }
+}
+
+/**
+ * Return the address of each deep dive that the site holds, such as /steps/search/: each
+ * folder of site/steps/ with an index.html in it. Returns an empty Set while the site has
+ * no such folder.
+ */
+export async function readDeepDives() {
+  const folders = await readdir(STEPS, {withFileTypes: true}).catch(error => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const built = new Set();
+  for (const folder of folders.filter(entry => entry.isDirectory())) {
+    const page = await stat(new URL(`${folder.name}/index.html`, STEPS)).catch(() => null);
+    if (page?.isFile()) built.add(`/steps/${folder.name}/`);
+  }
+  return built;
+}
+
+/**
+ * Return a problem when the site holds deep dives and the round trips opened none of them.
+ * `built` holds the addresses of the site's deep dives, and `opened` those that a round
+ * trip opened.
+ * why: a round trip opens a stand-in page for a deep dive that isn't built yet. If it took
+ * every deep dive for one that isn't built, each round trip would pass on the stand-in, and
+ * no built page's back link would be checked.
+ */
+export function unopened(built, opened) {
+  return built.size && ![...opened].some(address => built.has(address))
+    ? [`Deep dives in site/steps/: ${built.size}. No round trip opened one, so no deep dive's back link was followed`] : [];
 }
 
 /** Return every recording in site/data/recordings/, as a Map from question id to recording. */
@@ -544,16 +576,20 @@ export async function controlRows(page) {
 
 /**
  * Move the home page to a step, take the deep-dive link from that step's panel, open the
- * deep dive `plant` with the same query, follow its back link, and report a problem unless
- * the home page shows the same question at the same step. A reload of the home page must
- * return to them too. The address that the home page had when the visitor left it, where the
+ * deep dive with the same query, follow its back link, and report a problem unless the home
+ * page shows the same question at the same step. A reload of the home page must return to
+ * them too. The address that the home page had when the visitor left it, where the
  * browser's Back button leads, must name them as well.
  *
- * `page` shows the home page, not yet started. `plant` is the address of a page that holds a
- * link marked data-back-link. No deep dive exists in site/ yet, so a planted page stands in
- * for one.
+ * `page` shows the home page, not yet started. `built` holds the addresses of the deep
+ * dives that the site holds, as `readDeepDives` returns them. When the step's deep dive is
+ * one of them, the check opens it. Otherwise it opens `standIn`: the address of a page that
+ * holds a link marked data-back-link, and stands in for a deep dive that isn't built yet.
+ *
+ * Returns {problems, opened}. `opened` is the address of the deep dive it opened, or null
+ * when the stand-in was opened.
  */
-export async function roundTrip(page, plant) {
+export async function roundTrip(page, standIn, built = new Set()) {
   const home = page.url();
   await ready(page);
   for (let press = 0; press < ROUND_TRIP_STEP; press += 1) await page.click("[data-recording-continue]");
@@ -582,7 +618,8 @@ export async function roundTrip(page, plant) {
   // returns to them.
   await page.reload({waitUntil: "load"});
   await returned("A reload");
-  await page.goto(plant + dive.search, {waitUntil: "load"});
+  const opened = built.has(dive.pathname) ? dive.pathname : null;
+  await page.goto((opened ? dive.origin + opened : standIn) + dive.search, {waitUntil: "load"});
   // The browser's Back button leads to the address that the home page had when the visitor
   // left it. That address must name the question and the step too.
   // why: the check reads the address from Chrome's history, and doesn't press Back. Chrome
@@ -599,7 +636,7 @@ export async function roundTrip(page, plant) {
   }
   await Promise.all([page.waitForNavigation({waitUntil: "load"}), page.click("a[data-back-link]")]);
   await returned("The back link");
-  return problems;
+  return {problems, opened};
 }
 
 /** Report each step name that is wider than its sign, which happens when one word doesn't fit. */
@@ -724,7 +761,7 @@ export async function proveHome(browser, base, withPage, expectFailure) {
       + `It reported: ${mismatch.motion.join(" | ") || "no motion"}`);
   }
   console.log(`Motion check, on a play with motion on, reported the page's animations as expected: ${mismatch.motion.join(" | ")}`);
-  const plain = await withPage(browser, `${base}/`, {}, withPolicy(page => roundTrip(page, `${base}/__plants__/deep-dive-plain.html`)));
+  const {problems: plain} = await withPage(browser, `${base}/`, {}, withPolicy(page => roundTrip(page, `${base}/__plants__/deep-dive-plain.html`)));
   if (!plain.some(problem => problem.startsWith("The back link returned to"))) {
     throw new Error(`The round trip passed with a plain back link: ${plain.join(" | ") || "no failures"}`);
   }
@@ -732,7 +769,7 @@ export async function proveHome(browser, base, withPage, expectFailure) {
   // why: the home page puts its question and step into its address as each step shows.
   // With that switched off, a reload starts the question again, and the address the visitor
   // leaves names neither. The check must say both, and the back link must still work.
-  const frozen = await withPage(browser, `${base}/__plants__/deep-dive.html`, {}, withPolicy(async page => {
+  const {problems: frozen} = await withPage(browser, `${base}/__plants__/deep-dive.html`, {}, withPolicy(async page => {
     await page.evaluateOnNewDocument(() => {
       history.replaceState = () => {};
     });
@@ -744,6 +781,12 @@ export async function proveHome(browser, base, withPage, expectFailure) {
     throw new Error(`The round trip passed or failed for the wrong reason with the address frozen: ${frozen.join(" | ") || "no failures"}`);
   }
   console.log(`Home page with its address frozen failed as expected: ${frozen.join(" | ")}`);
+  // The rule that the round trips must open a deep dive of the site, when it holds one.
+  const search = new Set(["/steps/search/"]);
+  if (unopened(search, new Set()).length !== 1 || unopened(search, search).length || unopened(new Set(), new Set()).length) {
+    throw new Error("The rule for deep dives that no round trip opened passed or failed for the wrong reason");
+  }
+  console.log(`Round trips that opened no deep dive of the site failed as expected: ${unopened(search, new Set()).join(" | ")}`);
   // why: no planted page holds a loop. So the Back check runs on the home page, with a Back
   // planted there that changes the step's number and nothing else. The check must then name
   // every part that still shows the later step. It runs on a question that ends on a
@@ -891,11 +934,19 @@ export async function checkHome(browser, base, withPage) {
   // why: at the widest screen, because a tag fits beside more arrows there, and the tag is
   // one of the parts that Back must put back.
   for (const id of played) await visit(`${id}, Back`, `${base}/?question=${id}`, {width: WIDTHS.at(-1)}, back);
+  const built = await readDeepDives(), opened = new Set();
   for (const id of played) {
     // why: a recording with fewer steps than the round trip stops on can't show it.
     const steps = recordings.get(id).events.filter(event => event.event === "step_started").length;
     if (steps <= ROUND_TRIP_STEP) continue;
-    await visit(`${id}, deep dive and back`, `${base}/?question=${id}`, {}, page => roundTrip(page, `${base}/__plants__/deep-dive.html`));
+    const trip = await visit(`${id}, deep dive and back`, `${base}/?question=${id}`, {},
+      page => roundTrip(page, `${base}/__plants__/deep-dive.html`, built),
+      result => result.opened ? `passed. Deep dive opened: ${result.opened}` : "passed. Its deep dive isn't built yet, so a stand-in page was opened");
+    if (trip.opened) opened.add(trip.opened);
+  }
+  for (const problem of unopened(built, opened)) {
+    failed = true;
+    console.error(`Home — Deep dives opened: FAILED. ${problem}`);
   }
   for (const width of WIDTHS) await visit(`Step names, ${width} px`, `${base}/`, {width}, names);
   await visit(`Controls, ${WIDTHS[0]} px`, `${base}/`, {width: WIDTHS[0]}, controlRows, result => `passed. Rows: ${result.rows}`);

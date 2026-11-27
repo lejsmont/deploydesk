@@ -1116,6 +1116,7 @@ question set, and new questions that have no answer key.
 | [18. Export the demo site's data](#test-option-18--export-the-demo-sites-data) | That the demo site's data files match the repository's files, and that every recording has today's data version | No |
 | [19. Play the demo site's home page, and measure it](#test-option-19--play-the-demo-sites-home-page-and-measure-it) | That the home page plays each recorded question through the loop. And how smooth and how large the page is | No |
 | [20. Check an answer against the demo site's policies and account records](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records) | That each link from the home page lands on the chunk or the account record it names. And that both pages show what the site's data files hold | No |
+| [21. Check the demo site's deep dive against its recording](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) | That the deep dive "Search the policies" shows the chunks' places, the chunks handed over and the answer's marks as its recorded question holds them | No |
 
 ---
 
@@ -1189,14 +1190,17 @@ It runs these steps in order, and stops at the first that fails:
    must fail on a page made to fail it. Then every page in `site/` must pass every check, at 320,
    768 and 1440 pixels wide, in light and dark mode. Next, it plays each recorded question on the
    home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
-   describes. Last, it follows each link from the home page to a chunk or an account record, as
+   describes. Next, it follows each link from the home page to a chunk or an account record, as
    [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
+   describes. Last, it steps through the board of the deep dive "Search the policies", as
+   [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording)
    describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
 each start with `Home —`. After them come the lines of the Policies page and the Account records
-page, which test option 20 lists. The last line reads `Browser check time: <n> s.`, and the only
+page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
+which test option 21 lists. The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
 
@@ -3332,8 +3336,10 @@ returns to that question.
 
 To open a question at one step, use an address such as `/?question=<question id>&step=3`. The
 page's own address follows the step on screen, so a reload returns to that step. Each step
-links to its deep dive, at `/steps/<step>/`. Until the deep dives are built, those links lead to a
-missing page. A chunk or an account record in the step panel links to its place on another page.
+links to its deep dive, at `/steps/<step>/`. The deep dive "Search the policies" is built, and
+[test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) describes
+it. Until the others are built, their links lead to a missing page. A chunk or an account record
+in the step panel links to its place on another page.
 [Test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
 describes those two pages.
 
@@ -3373,16 +3379,20 @@ prints the home page's own lines. Each starts with `Home —`:
   question, and pressed Back. The page showed what a fresh visit to the address of the step
   before shows: the steps, the arrows, the caption, the step panel, the answer, the progress bar,
   the count and the address.
-- `<question>, deep dive and back`: a deep dive's back link returned to the same question at the
-  same step. A page made for the check stands in for the deep dive. The address that the home
-  page had when the check left it names them too. A reload of the home page returned to them
-  as well.
+- `<question>, deep dive and back`: the check opened the deep dive of the step on screen, and
+  followed its back link. The link returned to the same question at the same step. When the site
+  holds that deep dive, the check opens it, and the line ends with `Deep dive opened:` and its
+  address. Otherwise a page made for the check stands in for it. The address that the home page
+  had when the check left it names the question and the step too. A reload of the home page
+  returned to them as well. The command fails when the site holds deep dives and none of these
+  lines opened one.
 - `Step names`: each step's name fits its sign, at 320, 768 and 1440 pixels wide.
 - `Controls, 320 px`: the player's controls took at most two rows.
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it. The lines printed after these are for the Policies page and
-the Account records page, and test option 20 lists them.
+the Account records page, and test option 20 lists them. The last lines are for the deep dive
+"Search the policies", and test option 21 lists them.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3512,6 +3522,97 @@ security policy blocks, and names it.
   from `MAX_FIXTURE_AGE_DAYS` in `src/deploydesk/tools.py`, which the look-ups use.
 - Each page marks its own link in the menu. Without JavaScript, it says in one sentence that it
   needs JavaScript.
+
+---
+
+## Test option 21 — Check the demo site's deep dive against its recording
+
+A deep dive is a page of the demo site that explains one step of DeployDesk's loop in pictures.
+The first one, "Search the policies", is at `/steps/search/`. It explains the search on one
+recorded question. A recording is one real run of one question, saved with each step it took.
+
+The page is `site/steps/search/index.html`, and a script fills it from the data files in
+`site/data/`. [Test option 18](#test-option-18--export-the-demo-sites-data) writes those files.
+The page calls no language model and makes no search, so it costs nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000/steps/search/` in a browser. Scroll to the picture
+**The five steps on this page's question**.
+
+That picture is a board of tiles. Each tile is one chunk that the recorded search ranked. A chunk
+is one piece of a policy document, stored in the search index. Press **Continue** to step through
+the board's views, and **Back** to return. Choose a tile to read what its chunk covers. With the
+keyboard, Tab reaches one tile, and the arrow keys move between tiles.
+
+To arrive as a visitor does, open the home page at `http://127.0.0.1:8000`. Press **Continue**
+until the step panel names **Search the policies**, then follow its link to the deep dive. The
+deep dive's link **Back to the same question and step** returns to that step.
+
+- **If the page says "The run's data could not load":** it couldn't read a file in `site/data/`.
+  Check that you opened the page at the server's address.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then step through the deep dive's board
+make demo-site-check
+```
+
+First, the deep dive's check must fail twice on the site's own page. The page is given a
+recording, an answer key and a count of chunks that differ from the site's data files. Then a
+script keeps two of the board's tiles out of order. Each of those two lines says
+`failed as expected`, then lists what the check found.
+
+After the lines of the Policies page and the Account records page, the command prints these:
+
+- `Search the policies — The worked example, <n> px`: the check stepped through the board's views
+  at that width, and read every tile. It compared the page with the recording, with the policy
+  documents, and with the answer key. An answer key says what a good answer to one question must
+  do. The line passes when all of these hold:
+  - each chunk's four places on the board are the recording's: by meaning, by rare matching
+    words, merged, and after the move;
+  - the tiles of each column stand in the order of their places;
+  - the cards under **Step E** are the chunks that the recording handed to the answer model, in
+    order, each under its name;
+  - the marks on the board's last view and on the cards are the chunks the answer cites, and the
+    chunk the answer key expects;
+  - the table under the board, the question, the count of chunks in the search index and the
+    facts under **This recording** are those of the data files.
+- `Search the policies — Accessibility on the board's last view, <mode>`: axe-core's
+  accessibility checks ran on the board's last view, in that mode. That view has colours that
+  the first view lacks.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it. The home page's line `<question>, deep dive and back`
+opens this page too, and
+[test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it) describes it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**What `make check` also holds.** Its tests read the page as a file, without a browser:
+
+- The page has a deep dive's four parts, in order, and each has a heading.
+- Every picture has a text alternative, or is marked as one that a screen reader skips.
+- The page names no code and no file, and keeps its scripts and styles in files of their own.
+- Text on the colour that the page gives an archived policy's chunks can be read, in light and
+  dark mode. Colour-blind readers can tell that colour from the current policy's.
+- The page's own sentences state numbers from its recording, such as a chunk's place. The page
+  keeps the time of the recording that a person checked those sentences against, in an
+  attribute named `data-words-for`. A test fails when the recording in `site/data/recordings/`
+  was made at another time. Then check every sentence that states a number against the new
+  recording, and set `data-words-for` to the `run_at` in its header.
 
 ---
 
