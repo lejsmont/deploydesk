@@ -1206,6 +1206,9 @@ alone, and `make test` runs the tests alone, without the coverage floor.
 
 - **If a line says `passed or failed for the wrong reason`:** a check missed the fault on the page
   made to fail it. Fix that check before you trust its results.
+- **If the browser check stops with only `Connection closed.`:** on a Mac, the screen probably
+  locked during the run, which ends the test browser. Run `caffeinate -d -i make check` instead.
+  It keeps the display awake until the check ends, so the screen doesn't lock by itself.
 
 **Optional: scan for secrets.** First install gitleaks. On a Mac, run `brew install gitleaks`. On
 Linux with an x64 processor, install the release that CI uses:
