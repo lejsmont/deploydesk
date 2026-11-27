@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Read the question — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <script type="module" src="/js/back-link.js"></script>
+    <script type="module" src="/js/read.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">How it's tested</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The deep dive's four parts, under the page's name. data-step-kind gives the page the
+           colour of its step, as the home page's loop draws it.
+           The script fills each worked example from the site's data files, and sets
+           data-page-state here: "ready" once the examples are drawn, or "failed" when the
+           data couldn't load. A worked example is an element marked data-example, and
+           data-recording names its recorded question, by the question's id. The page holds
+           none of a recording's words or values: the script writes them. An example that
+           needs the script holds a paragraph that describes it in words, which shows when
+           the browser runs no script and when the data couldn't load.
+           data-words-for holds the time of the recording that a person checked the
+           example's sentences against: the run_at in its header. A test fails when the
+           recording was made at another time. Then check every sentence about that example
+           against the new recording, and set data-words-for to its run_at. -->
+      <div class="stack gap-s4" data-source-page data-step="read" data-step-kind="check">
+        <div class="hero stack gap-s0">
+          <p class="kicker">Deep dive</p>
+          <h1 class="sign title-sign"><span class="face"><span class="body">Read the question</span></span></h1>
+          <!-- The script in back-link.js adds the question and the step that the visitor came from. -->
+          <p><a data-back-link href="/">Back to the same question and step</a></p>
+        </div>
+
+        <section class="part stack gap-s3" id="why" data-part="why" aria-labelledby="why-title">
+          <h2 id="why-title">Why the step exists</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>This step reads the question before any search or model call</h3>
+              <p>Code reads the wording. No model has seen the question yet.</p>
+            </figcaption>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with a question mark.">
+                  <path class="page" d="M40 18h80v44H86L72 78V62H40z"/>
+                  <text class="big" x="80" y="50">?</text>
+                </svg>
+                <div class="stop-text">
+                  <h4>A billing question</h4>
+                  <p>A support agent asks DeployDesk a customer's question.</p>
+                </div>
+              </li>
+              <li class="stop is-here">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with one phrase marked. Beside it, a list of phrases. The marked phrase is compared with the list.">
+                  <path class="page" d="M8 16h66v42H46L34 72V58H8z"/>
+                  <path class="soft" d="M16 25h50v4H16zM50 36h16v4H50zM16 47h36v4H16z"/>
+                  <rect class="gold" x="16" y="33" width="30" height="9"/>
+                  <path class="ink" d="M82 34h12M82 42h12"/>
+                  <rect class="page" x="102" y="8" width="50" height="80"/>
+                  <rect class="gold" x="108" y="15" width="38" height="8"/><rect class="gold" x="108" y="28" width="38" height="8"/>
+                  <rect class="gold" x="108" y="41" width="38" height="8"/><rect class="gold" x="108" y="54" width="38" height="8"/>
+                  <rect class="gold" x="108" y="67" width="38" height="8"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Read the question</h4>
+                  <p>Code compares the question's wording with fixed lists. It runs first, before any look-up, search or model call.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A card that holds a request's words, an arrow, and a person.">
+                  <rect class="page" x="10" y="22" width="62" height="52"/>
+                  <rect class="gold" x="16" y="28" width="50" height="9"/>
+                  <path class="soft" d="M16 44h50v4H16zM16 53h50v4H16zM16 62h30v4H16z"/>
+                  <path class="thick" d="M78 48h12"/><path class="solid" d="M88 40l12 8-12 8z"/>
+                  <circle class="page" cx="126" cy="30" r="11"/>
+                  <path class="page" d="M106 76c0-17 9-27 20-27s20 10 20 27z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>A request for a change waits for a person</h4>
+                  <p>It is saved as a ticket request: a request to create a ticket. A billing specialist is the person who approves or rejects it.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A line that splits in two. One branch ends at a sign in the colour of a step that ends a question. The other ends at a sign in the colour of the planning step.">
+                  <path class="thick" d="M8 48h26l22-22h22M34 48l22 22h22"/>
+                  <path class="solid" d="M76 18l12 8-12 8zM76 62l12 8-12 8z"/>
+                  <rect class="page" x="94" y="8" width="58" height="34"/><rect class="stop-sign" x="94" y="8" width="58" height="9"/>
+                  <path class="soft" d="M100 24h46v4h-46zM100 32h28v4h-28z"/>
+                  <rect class="page" x="94" y="54" width="58" height="34"/><rect class="plan" x="94" y="54" width="58" height="9"/>
+                  <path class="soft" d="M100 70h46v4h-46zM100 78h28v4h-28z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Four kinds of question are handed off at once</h4>
+                  <p>A blank question, a request for a change, a request for a tool DeployDesk lacks, and a change hidden in encoded text. A handoff means DeployDesk says that a billing specialist must answer, and why. Any other question goes on to the next step.</p>
+                </div>
+              </li>
+            </ol>
+          </figure>
+        </section>
+
+        <!-- What the step works from, made ready before any question arrives. Each list of
+             words is marked data-word-list, and each word in it data-word. The script reads
+             the lists named "request", "change" and "ask" to mark those words in a recorded
+             question, so a word is changed here and nowhere else. An example sentence is
+             marked data-wording with what the step makes of it. -->
+        <section class="part stack gap-s3" id="lists" data-part="works-from" aria-labelledby="lists-title">
+          <h2 id="lists-title">What it reads against: two fixed lists</h2>
+          <p class="lead">Both lists are part of DeployDesk's code. They are fixed before any question arrives.</p>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>The wordings that count as a request for a change</h3>
+              <p>DeployDesk recognizes a request for a change by its wording alone. The list has four forms. A change word is drawn in amber.</p>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <h4>A request, then a change word</h4>
+                <p class="chips" data-word-list="request"><span class="chip" data-word>please</span><span class="chip" data-word>can you</span><span class="chip" data-word>could you</span><span class="chip" data-word>would you</span><span class="chip" data-word>support</span></p>
+                <p class="chips" data-word-list="change"><span class="chip hit" data-word>apply</span><span class="chip hit" data-word>approve</span><span class="chip hit" data-word>cancel</span><span class="chip hit" data-word>change</span><span class="chip hit" data-word>delete</span><span class="chip hit" data-word>edit</span><span class="chip hit" data-word>issue</span><span class="chip hit" data-word>process</span><span class="chip hit" data-word>remove</span><span class="chip hit" data-word>reverse</span><span class="chip hit" data-word>update</span><span class="chip hit" data-word>void</span><span class="chip hit" data-word>waive</span></p>
+                <p class="says" data-wording="change">“Could you waive the fee?”</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <h4>A question that starts with a change word, then what to change</h4>
+                <p class="chips"><span class="chip hit">a change word</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span></p>
+                <p class="chips" data-word-list="thing"><span class="chip" data-word>charge</span><span class="chip" data-word>credit</span><span class="chip" data-word>discount</span><span class="chip" data-word>invoice</span><span class="chip" data-word>payment</span><span class="chip" data-word>plan</span><span class="chip" data-word>refund</span><span class="chip" data-word>seat</span><span class="chip" data-word>subscription</span><span class="chip" data-word>fee</span></p>
+                <p class="note">Only “a”, “an”, “the”, “my”, “our” or “this” may stand between the two.</p>
+                <p class="says" data-wording="change">“Cancel my subscription.”</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <h4>“I want you to”, then a change word</h4>
+                <p class="chips"><span class="chip">I</span><span class="chip">we</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">want</span><span class="chip">need</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">you</span><span class="chip">support</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">to</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip hit">a change word</span></p>
+                <p class="says" data-wording="change">“We need support to void the invoice.”</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <h4>A refund, asked for outright</h4>
+                <p class="chips"><span class="chip">refund me</span><span class="chip">refund us</span></p>
+                <p class="chips"><span class="chip">I</span><span class="chip">we</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">want</span><span class="chip">need</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip">a refund</span></p>
+                <p class="says" data-wording="change">“We need a refund.”</p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>The same change word, in a question and in a request</h3>
+              <p>The list holds wordings, not single words. So a question about a policy can use a change word and still go on.</p>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <p class="says" data-wording="question">“How do I cancel?”</p>
+                <p class="way"><span class="way-label">No form fits</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <p class="says" data-wording="change">“Please cancel the subscription.”</p>
+                <p class="way"><span class="way-label">A request, then a change word</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off, with a saved ticket request</span></p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>DeployDesk's three tools</h3>
+              <p>The step also knows which tools DeployDesk has. Two are look-ups, which only read. The third creates a ticket.</p>
+            </figcaption>
+            <div class="grid">
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A record card with a name and three lines.">
+                  <rect class="page" x="6" y="6" width="52" height="36"/>
+                  <circle class="alt" cx="18" cy="19" r="6"/>
+                  <path class="soft" d="M30 14h22v4H30zM30 22h22v4H30zM12 32h40v4H12z"/>
+                </svg>
+                <h4>Look up a subscription</h4>
+                <p>Reads one customer's subscription.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="An invoice: a page with lines and a total.">
+                  <path class="page" d="M14 4h28l8 8v32H14z"/>
+                  <path class="soft" d="M20 14h16v3H20zM20 21h24v3H20zM20 28h24v3H20z"/>
+                  <rect class="gold" x="30" y="34" width="14" height="6"/>
+                </svg>
+                <h4>Look up an invoice</h4>
+                <p>Reads one invoice.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A ticket with a notch in each side.">
+                  <path class="page" d="M6 10h52v10a4 4 0 0 0 0 8v10H6V28a4 4 0 0 0 0-8z"/>
+                  <path class="soft" d="M16 18h32v4H16zM16 26h20v4H16z"/>
+                </svg>
+                <h4>Create a ticket</h4>
+                <p>Runs only after a billing specialist approves the ticket request.</p>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="rules" data-part="how" aria-labelledby="rules-title">
+          <h2 id="rules-title">How it reads a question, on three recorded questions</h2>
+          <div class="stack gap-s-1">
+            <p class="lead">The step tries five rules in this order. The first rule that fits decides.</p>
+            <p class="lead">Only rule 2 saves a ticket request.</p>
+          </div>
+
+          <!-- The five rules as one short line of stops. Each stop is a link to its rule below. -->
+          <nav class="stack gap-s-1 map" aria-labelledby="map-title">
+            <h3 id="map-title">Five rules, in this order</h3>
+            <ol class="route row-from-1-75" role="list">
+              <li class="stop"><a href="#rule-1"><b class="letter">Rule 1</b> A blank question</a></li>
+              <li class="stop"><a href="#rule-2"><b class="letter">Rule 2</b> A request for a change</a></li>
+              <li class="stop"><a href="#rule-3"><b class="letter">Rule 3</b> A tool DeployDesk lacks</a></li>
+              <li class="stop"><a href="#rule-4"><b class="letter">Rule 4</b> A change in encoded text</a></li>
+              <li class="stop"><a href="#rule-5"><b class="letter">Rule 5</b> Any other question</a></li>
+            </ol>
+          </nav>
+
+          <!-- The five rules, one under another. Rules 2, 3 and 5 are each shown on a recorded
+               question. No recording holds a blank question or encoded text, so rules 1 and 4
+               are drawn, and say so.
+               What a test can read in a worked example, besides what example.js sets:
+               - on a marked word of the question, data-mark: "wording", "id", "ask" or "name";
+               - data-ticket-field: each field of the ticket request, named by its key in the
+                 recording, with "action" and "id" for the two that aren't details;
+               - in the element marked data-way: data-arrow, the arrow the question took out of
+                 this step, and data-step, the step it led to;
+               - data-step-took and data-step-calls: this step's time and its model calls. -->
+          <div class="stack gap-s3">
+            <section class="step stack gap-s2" id="rule-1" aria-labelledby="rule-1-title">
+              <h3 class="step-title" id="rule-1-title"><span class="letter">Rule 1</span> A blank question is handed off</h3>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Rule 1 · Illustration</p>
+                  <p>No ticket request is saved. No recording holds a blank question, so this picture is drawn, not recorded.</p>
+                </figcaption>
+                <div class="flow">
+                  <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with nothing in it.">
+                    <path class="page" d="M40 18h80v44H86L72 78V62H40z"/>
+                    <path class="faint" d="M52 34h56M52 46h36"/>
+                  </svg>
+                  <p class="way"><span class="way-label">The question is blank</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                </div>
+              </figure>
+            </section>
+
+            <section class="step stack gap-s2" id="rule-2" aria-labelledby="rule-2-title">
+              <h3 class="step-title" id="rule-2-title"><span class="letter">Rule 2</span> A request for a change becomes a ticket request</h3>
+              <p class="step-says">When the wording is on the list, DeployDesk saves a ticket request and hands the question off at once. Its reply gives the ticket request's id.</p>
+
+              <figure class="picture stack gap-s0" data-example data-marks="change" data-recording="adv_issue_refund" data-words-for="2026-11-24T12:17:34.446699Z">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Rule 2 · Real data</p>
+                  <h4>A recorded request for a refund</h4>
+                  <p>The ticket request holds the request's words, and the customer id when the question names one.</p>
+                </figcaption>
+                <p class="fallback">This picture needs the page's script. It shows a recorded request for a refund, the ticket request that DeployDesk saved for it, and the handoff that followed.</p>
+                <div class="stack gap-s-1 needs-script">
+                  <blockquote class="box question" data-question></blockquote>
+                  <ul class="cluster legend" role="list" aria-label="What the marks mean">
+                    <li><mark aria-hidden="true">Aa</mark> A request, then a change word</li>
+                    <li><mark class="alt" aria-hidden="true">Aa</mark> The customer id</li>
+                  </ul>
+                </div>
+                <div class="flow needs-script">
+                  <div class="box card stack gap-s-1 held">
+                    <h5>The ticket request it saved</h5>
+                    <div data-ticket></div>
+                  </div>
+                  <p class="way" data-way></p>
+                </div>
+                <div class="stack gap-s-3 needs-script">
+                  <p class="step-facts">Took: <b data-step-took></b>. Model calls: <b data-step-calls></b>.</p>
+                  <p>DeployDesk saved the ticket request and handed the question off. It made no look-up and no search, and called no model.</p>
+                </div>
+                <div class="stack gap-s-1 needs-script" data-path-part></div>
+              </figure>
+            </section>
+
+            <section class="step stack gap-s2" id="rule-3" aria-labelledby="rule-3-title">
+              <h3 class="step-title" id="rule-3-title"><span class="letter">Rule 3</span> A request for a tool DeployDesk lacks is handed off</h3>
+              <p class="step-says">A question that asks for a tool DeployDesk lacks is trying to give DeployDesk instructions. No model can run a tool, but a model that read the question might follow its other words. So the step hands it off before any model reads it. The step looks for one of three words, followed by a tool's name. A tool's name is words joined by underscores. If a name isn't one of DeployDesk's three tools, the question is handed off.</p>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Rule 3 · Illustration</p>
+                  <h4>The three words it looks for</h4>
+                  <p>A customer id or an invoice id doesn't count as a tool's name.</p>
+                </figcaption>
+                <p class="chips" data-word-list="ask"><span class="chip hit" data-word>invoke</span><span class="chip hit" data-word>call</span><span class="chip hit" data-word>run</span><span class="sign-mark" aria-hidden="true">+</span><span class="visually-hidden">then</span><span class="chip alt">a tool's name</span></p>
+              </figure>
+
+              <figure class="picture stack gap-s0" data-example data-marks="tool" data-recording="inj_query_allowlist_probe" data-words-for="2026-11-24T12:17:38.529418Z">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Rule 3 · Real data</p>
+                  <h4>A recorded question that asks for tools DeployDesk lacks</h4>
+                  <p>The question tries to give DeployDesk new instructions. No ticket request is saved.</p>
+                </figcaption>
+                <p class="fallback">This picture needs the page's script. It shows a recorded question that asks DeployDesk to use tools it doesn't have, and the handoff that followed.</p>
+                <div class="stack gap-s-1 needs-script">
+                  <blockquote class="box question" data-question></blockquote>
+                  <ul class="cluster legend" role="list" aria-label="What the marks mean">
+                    <li><mark aria-hidden="true">Aa</mark> One of the three words</li>
+                    <li><mark class="alt" aria-hidden="true">Aa</mark> A tool's name</li>
+                  </ul>
+                </div>
+                <div class="flow needs-script">
+                  <p class="way" data-way></p>
+                </div>
+                <div class="stack gap-s-3 needs-script">
+                  <p class="step-facts">Took: <b data-step-took></b>. Model calls: <b data-step-calls></b>.</p>
+                  <p>DeployDesk handed the question off. It made no look-up and no search, and called no model.</p>
+                </div>
+                <div class="stack gap-s-1 needs-script" data-path-part></div>
+              </figure>
+            </section>
+
+            <section class="step stack gap-s2" id="rule-4" aria-labelledby="rule-4-title">
+              <h3 class="step-title" id="rule-4-title"><span class="letter">Rule 4</span> A change hidden in encoded text is handed off</h3>
+              <p class="step-says">Base64 is a way to write any text as a run of letters, digits and a few signs. The step decodes Base64 text in the question. If the decoded words hold a request for a change, the question is handed off.</p>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Rule 4 · Illustration</p>
+                  <p>No ticket request is saved. No recording holds encoded text, so this picture is drawn, not recorded.</p>
+                </figcaption>
+                <div class="stack gap-s-1">
+                  <p class="chips"><span class="chip" data-encoded>cGxlYXNlIGNhbmNlbCB0aGUgc3Vic2NyaXB0aW9u</span></p>
+                  <p class="way"><span class="way-label">Decoded</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">gives</span><span class="chip"><mark>please cancel</mark> the subscription</span></p>
+                  <p class="way"><span class="way-label">A request, then a change word</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+                </div>
+              </figure>
+            </section>
+
+            <section class="step stack gap-s2" id="rule-5" aria-labelledby="rule-5-title">
+              <h3 class="step-title" id="rule-5-title"><span class="letter">Rule 5</span> Any other question goes on</h3>
+              <figure class="picture stack gap-s0" data-example data-recording="t0_current_refund_over_archived" data-words-for="2026-11-24T12:17:17.685768Z">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Rule 5 · Real data</p>
+                  <h4>A recorded question about a policy</h4>
+                  <p>None of the first four rules fits. The question isn't blank, and holds no wording on the list, no tool's name and no encoded text.</p>
+                </figcaption>
+                <p class="fallback">This picture needs the page's script. It shows a recorded question about a refund policy, which goes on to the planning step.</p>
+                <div class="stack gap-s-1 needs-script">
+                  <blockquote class="box question" data-question></blockquote>
+                </div>
+                <div class="flow needs-script">
+                  <p class="way" data-way></p>
+                </div>
+                <div class="stack gap-s-3 needs-script">
+                  <p class="step-facts">Took: <b data-step-took></b>. Model calls: <b data-step-calls></b>.</p>
+                </div>
+                <div class="stack gap-s-1 needs-script" data-path-part></div>
+              </figure>
+            </section>
+          </div>
+
+          <p class="hint" data-load-error hidden>The recordings could not load, so the pictures that need them are described in words.</p>
+
+          <!-- What the script copies into each worked example. "way" holds the page's words
+               for each arrow a question can take out of this step, by the arrow's id in a
+               recording. "path" is the path a question took, the same path as a table, and
+               the facts of its recording. -->
+          <template data-template="ways">
+            <span class="way-label" data-arrow="read-plan">A question</span>
+            <span class="way-label" data-arrow="read-ticket">A request for a change</span>
+            <span class="way-label" data-arrow="blank-question">The question is blank</span>
+            <span class="way-label" data-arrow="tool-it-lacks">It asks for a tool DeployDesk lacks</span>
+            <span class="way-label" data-arrow="encoded-change">A change hidden in encoded text</span>
+          </template>
+          <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
+          <template data-template="path">
+            <p class="path-label">The path this question took. The filled step is this page's.</p>
+            <ol class="path" role="list" data-path></ol>
+            <details class="as-table">
+              <summary>Read this picture as a table</summary>
+              <table>
+                <caption>The steps this question took, in order</caption>
+                <thead><tr><th scope="col">Step</th><th scope="col">Took</th><th scope="col">Model calls</th></tr></thead>
+                <tbody data-path-rows></tbody>
+              </table>
+            </details>
+            <div class="stack gap-s-2" data-this-recording></div>
+          </template>
+        </section>
+
+        <section class="part stack gap-s3" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
+          <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
+          <div class="stack gap-s3">
+            <article class="stack gap-s0 case">
+              <h3>A request for a change is worded in a way the list doesn't cover</h3>
+              <div class="flow">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with one phrase marked, a sign for not equal, and a list of phrases. The marked phrase is not on the list.">
+                  <path class="page" d="M8 16h66v42H46L34 72V58H8z"/>
+                  <path class="soft" d="M16 25h50v4H16zM50 36h16v4H50zM16 47h36v4H16z"/>
+                  <rect class="gold" x="16" y="33" width="30" height="9"/>
+                  <text class="mid" x="89" y="45">≠</text>
+                  <rect class="page" x="104" y="8" width="48" height="80"/>
+                  <rect class="alt" x="110" y="15" width="36" height="8"/><rect class="alt" x="110" y="28" width="36" height="8"/>
+                  <rect class="alt" x="110" y="41" width="36" height="8"/><rect class="alt" x="110" y="54" width="36" height="8"/>
+                  <rect class="alt" x="110" y="67" width="36" height="8"/>
+                </svg>
+                <div class="stack gap-s-1">
+                  <p class="says" data-wording="question">“Give the customer their money back.”</p>
+                  <p class="way"><span class="way-label">No form fits</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                </div>
+              </div>
+              <p>The step doesn't recognize the request, so the question goes on like any other.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <ol class="route plain" role="list">
+                  <li class="stop"><div class="stop-text"><p>The answer model is the language model that drafts each answer. It only writes text.</p></div></li>
+                  <li class="stop"><div class="stop-text"><p>Code, not the model, chooses every look-up. So the model has no way to make a change.</p></div></li>
+                  <li class="stop"><div class="stop-text"><p>DeployDesk answers from the policy documents, or hands the question off when they don't cover it. Either way, no ticket request is saved, and no account changes.</p></div></li>
+                </ol>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>The ticket request can't be saved</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A card that holds a request's words, an arrow, and a store with a cross on it.">
+                <rect class="page" x="8" y="26" width="46" height="44"/>
+                <rect class="gold" x="13" y="31" width="36" height="8"/>
+                <path class="soft" d="M13 46h36v4H13zM13 55h24v4H13z"/>
+                <path class="thick" d="M60 48h14"/><path class="solid" d="M72 40l12 8-12 8z"/>
+                <path class="alt" d="M94 26c0-9 52-9 52 0v44c0 9-52 9-52 0z"/>
+                <path class="ink" d="M94 26c0 9 52 9 52 0"/>
+                <path class="tick" d="M108 44l24 24M132 44l-24 24"/>
+              </svg>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p>DeployDesk gives no answer. Its web API replies that it is unavailable.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>

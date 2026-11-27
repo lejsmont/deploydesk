@@ -1117,6 +1117,7 @@ question set, and new questions that have no answer key.
 | [19. Play the demo site's home page, and measure it](#test-option-19--play-the-demo-sites-home-page-and-measure-it) | That the home page plays each recorded question through the loop. And how smooth and how large the page is | No |
 | [20. Check an answer against the demo site's policies and account records](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records) | That each link from the home page lands on the chunk or the account record it names. And that both pages show what the site's data files hold | No |
 | [21. Check the demo site's deep dive against its recording](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) | That the deep dive "Search the policies" shows the chunks' places, the chunks handed over and the answer's marks as its recorded question holds them | No |
+| [22. Check three more deep dives against their recordings](#test-option-22--check-three-more-deep-dives-against-their-recordings) | That the deep dives "Read the question", "Plan the next step" and "Look up the account" show each recorded question's arrows, ticket request, look-up and account record as its recording holds them | No |
 
 ---
 
@@ -1192,15 +1193,18 @@ It runs these steps in order, and stops at the first that fails:
    home page, as [test option 19](#test-option-19--play-the-demo-sites-home-page-and-measure-it)
    describes. Next, it follows each link from the home page to a chunk or an account record, as
    [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
-   describes. Last, it steps through the board of the deep dive "Search the policies", as
+   describes. Next, it steps through the board of the deep dive "Search the policies", as
    [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording)
+   describes. Last, it reads the worked examples of three more deep dives, as
+   [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings)
    describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
 each start with `Home —`. After them come the lines of the Policies page and the Account records
 page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
-which test option 21 lists. The last line reads `Browser check time: <n> s.`, and the only
+which test option 21 lists, and the lines of three more deep dives, which test option 22 lists.
+The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
 
@@ -3339,9 +3343,12 @@ returns to that question.
 
 To open a question at one step, use an address such as `/?question=<question id>&step=3`. The
 page's own address follows the step on screen, so a reload returns to that step. Each step
-links to its deep dive, at `/steps/<step>/`. The deep dive "Search the policies" is built, and
+links to its deep dive, at `/steps/<step>/`. Four deep dives are built. "Search the policies" is
+one, and
 [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) describes
-it. Until the others are built, their links lead to a missing page. A chunk or an account record
+it. The other three are "Read the question", "Plan the next step" and "Look up the account", and
+[test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) describes
+them. Until the rest are built, their links lead to a missing page. A chunk or an account record
 in the step panel links to its place on another page.
 [Test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
 describes those two pages.
@@ -3368,7 +3375,9 @@ prints the home page's own lines. Each starts with `Home —`:
   arrived after a later choice's, the page still showed the later one.
 - `<question>, arrows lit`: the question played to its end at the fastest speed. It lit the
   arrows that its recording lists, in order, and nothing on the page moved out of place, apart
-  from the parts below the answer, when it showed. The answer's words and its sources took no
+  from the parts below the answer, when it showed. Before the play, the check makes the window
+  as tall as the page, because Chrome reports a move only for what is on screen. The checks for
+  each page, above, do the same before they play. The answer's words and its sources took no
   room before the play, and took their room at its end. The cost on the page is each model call's
   tokens times the recording's prices. The time on the page is its steps' times added up.
 - `<question>, arrows lit with reduced motion, <n> px, <mode>`: the same play, at that width and
@@ -3394,8 +3403,9 @@ prints the home page's own lines. Each starts with `Home —`:
 
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it. The lines printed after these are for the Policies page and
-the Account records page, and test option 20 lists them. The last lines are for the deep dive
-"Search the policies", and test option 21 lists them.
+the Account records page, and test option 20 lists them. Next come the lines of the deep dive
+"Search the policies", which test option 21 lists. The last lines are for three more deep dives,
+and test option 22 lists them.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3616,6 +3626,108 @@ opens this page too, and
   attribute named `data-words-for`. A test fails when the recording in `site/data/recordings/`
   was made at another time. Then check every sentence that states a number against the new
   recording, and set `data-words-for` to the `run_at` in its header.
+
+---
+
+## Test option 22 — Check three more deep dives against their recordings
+
+Three more deep dives are built, each for a step that runs before any search or model call:
+
+- "Read the question", at `/steps/read/`;
+- "Plan the next step", at `/steps/plan/`;
+- "Look up the account", at `/steps/account/`.
+
+Each explains its step on worked examples. A worked example is one recorded question, shown with
+what the step did with it. A recording is one real run of one question, saved with each step it
+took.
+
+The pages are in `site/steps/`, and a script fills each from the data files in `site/data/`.
+[Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. The pages call
+no language model, so they cost nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000/steps/read/` in a browser, then `/steps/plan/` and
+`/steps/account/`.
+
+A picture tagged **Real data** is a worked example. Under each one, **The path this question
+took** names the steps the question reached, in order. **Read this picture as a table** shows the
+same path with each step's time. **This recording** says when the recording was made.
+
+To arrive as a visitor does, open the home page at `http://127.0.0.1:8000`. Press **Continue**
+until the step panel names one of the three steps, then follow its link to the deep dive. The
+deep dive's link **Back to the same question and step** returns to that step.
+
+- **If a page says its data "could not load":** it couldn't read a file in `site/data/`. Check
+  that you opened the page at the server's address.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then compare each worked example with its recording
+make demo-site-check
+```
+
+First, the check must fail on each of the three pages. Each page is given recordings that differ
+from the site's data files: another question, other arrows, another ticket request, another
+account record and another outcome for a failed look-up. Each of those lines says
+`failed as expected`, then lists what the check found. Two more lines prove the checks of a link
+and of the back link the same way.
+
+After the lines of the deep dive "Search the policies", the command prints these for each of the
+three pages. Each line starts with the page's name:
+
+- `The worked examples, <n> px`: the check read every worked example at that width, and compared
+  it with its recording. The line passes when all of these hold:
+  - the question and the facts under **This recording** are the recording's;
+  - the path holds the steps the question reached and the arrows it took, in order, and its
+    table holds each step's time and model calls;
+  - the arrow out of the page's step, and the step it led to, are the recording's;
+  - on "Read the question", the ticket request's action, request, customer id and id are those
+    that the first step saved. A ticket request is a request to create a ticket, saved until a
+    billing specialist decides;
+  - on "Plan the next step", each pass has the recording's arrow and next step. A pass is one
+    time the step ran. The look-ups and searches counted before each pass are the recording's;
+  - on "Look up the account", the look-up's id and outcome are the recording's. So are each
+    field of the account record it returned, what the search added, and the answer. The count
+    of records in each file is the count in `site/data/fixtures.json`.
+- `Links to the Account records page`: the check followed each link that the page makes to that
+  page. A link to an account record landed on that record, in view and marked. Any other link
+  landed on a place that holds records.
+- `Back link`: opened as the home page opens it, the page's back link names the same question
+  and step.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**What `make check` also holds.** Its tests read the pages as files, without a browser:
+
+- Each page has a deep dive's parts, in order, and each part has a heading. "Plan the next step"
+  leaves out the second part, because that step has nothing made ready before a question arrives.
+- Every picture has a text alternative, or is marked as one that a screen reader skips.
+- No page names code or a file, and each keeps its scripts and styles in files of their own.
+- Each example sentence on "Read the question" is read by DeployDesk's own code, which must make
+  of it what the page says. The page's lists of words are the lists in that code.
+- On "Plan the next step", the words that make a question need a look-up are the code's. The
+  page draws as many slots for look-ups and searches as the code allows.
+- The steps that a page names on a path are the design's, as the home page's steps are.
+- Each worked example keeps the time of the recording that a person checked its sentences
+  against, in an attribute named `data-words-for`. A test fails when the recording in
+  `site/data/recordings/` was made at another time. Then check every sentence about that
+  example against the new recording, and set `data-words-for` to the `run_at` in its header.
 
 ---
 

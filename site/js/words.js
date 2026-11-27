@@ -3,8 +3,9 @@
  * the page's own HTML. They are all here so that a person can read and reword them in one
  * place. Each page has a section: `WORDS` for the home page, `POLICY_WORDS` for the Policies
  * page, `RECORD_WORDS` for the Account records page, and `SOURCE_WORDS` for what those two
- * pages share. A deep dive's words are in its own HTML. Its script takes from `WORDS` only
- * a chunk's name and the labels of "This recording", so both read as on the home page.
+ * pages share. A deep dive's words are in its own HTML. Its script takes from here only
+ * what must read as on the home page: a chunk's name, the labels of "This recording", a
+ * step's name, the time a step took, and the labels of a look-up and of a ticket request.
  *
  * A name ending in a colon is a label: the script puts a value after it. A function takes
  * the values and returns the whole sentence.
@@ -48,6 +49,36 @@ export function dollars(amount) {
   // a dollar, which is what a single token costs at these prices.
   return amount === 0 ? "$0" : `$${amount.toFixed(6)}`;
 }
+
+/**
+ * Returns the time a step took as every page shows it: 108 gives "108 ms". A step that
+ * took less than one millisecond gives "under 1 ms", because "0 ms" would say it took no
+ * time at all.
+ */
+export function timeTaken(ms) {
+  return ms === 0 ? WORDS.underOneMs : WORDS.ms(ms);
+}
+
+// ---------------------------------------------------------------------------------------
+// The loop's 11 steps, for a deep dive: each step's id in a recording, its kind and its
+// name. A deep dive draws the path that a recorded question took from this list. The kind
+// sets a step's colour: "plan", "work", "check" or "end".
+// why: the home page's HTML holds the same names, and a deep dive can't read another page.
+// A test holds both to the design's storyboard, so a step is renamed in all three or the
+// test fails. Each line is JSON, so that the test can read the list.
+export const LOOP_STEPS = [
+  {"id": "read", "kind": "check", "name": "Read the question"},
+  {"id": "plan", "kind": "plan", "name": "Plan the next step"},
+  {"id": "account", "kind": "work", "name": "Look up the account"},
+  {"id": "search", "kind": "work", "name": "Search the policies"},
+  {"id": "draft", "kind": "work", "name": "Write a draft"},
+  {"id": "check", "kind": "check", "name": "Check the result"},
+  {"id": "review", "kind": "check", "name": "Review, if switched on"},
+  {"id": "answer", "kind": "end", "name": "Answer, or a handoff that the draft wrote"},
+  {"id": "decline", "kind": "end", "name": "Decline"},
+  {"id": "handoff", "kind": "end", "name": "Hand off"},
+  {"id": "ticket", "kind": "end", "name": "Hand off, with a saved ticket request"}
+];
 
 // ---------------------------------------------------------------------------------------
 // The home page.
@@ -179,6 +210,10 @@ export const WORDS = {
 
   // When the page can't play.
   failed: "The recording could not load",
+
+  // On a deep dive's path: the tag on "Review, if switched on" when answer review was off.
+  // The home page's HTML holds the same word.
+  stepOff: "off",
 };
 
 // ---------------------------------------------------------------------------------------

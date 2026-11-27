@@ -13,12 +13,20 @@ if (transition) {
 const arrivingEvent = document.querySelector("#arriving-event");
 const player = arrivingEvent?.closest("[data-recording-player]");
 if (player) {
+  // ?far: a tall block pushes the event far below the first screen, where the same shift
+  // then happens. Chrome reports it only when the window is as tall as the page.
+  const far = new URLSearchParams(location.search).has("far");
+  if (far) {
+    const tall = document.createElement("div");
+    tall.className = "tall";
+    arrivingEvent.before(tall);
+  }
   player.querySelector("[data-recording-play]").addEventListener("click", () => {
     player.dataset.recordingState = "playing";
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (new URLSearchParams(location.search).has("overflow")) {
         arrivingEvent.classList.add("after-event-overflow");
-      } else if (!location.search && player.querySelector("[data-recording-speed]").value === "4") {
+      } else if ((!location.search || far) && player.querySelector("[data-recording-speed]").value === "4") {
         // why: The plant only shifts when the check chooses the largest enabled speed.
         arrivingEvent.classList.add("after-event");
       }

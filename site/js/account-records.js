@@ -11,7 +11,10 @@
  *   or "out-of-date", <kind> is "subscription" or "invoice", and <n> is the record's place
  *   in its file, counted from 1. Two of those records share an id on purpose, so the place
  *   keeps their addresses apart.
- * The home page links to the first two, so they must stay as they are.
+ * The section that holds the records that make a look-up fail has an address too:
+ * /account-records/#look-up-fails.
+ * The home page and the deep dives link to the first two, and the deep dive "Look up the
+ * account" links to that section. So those three must stay as they are.
  *
  * What a test can read on the page, besides what sources.js sets:
  * - data-record: each record, and the ticket template;
@@ -33,6 +36,8 @@ const KINDS = [
   {file: "invoices.json", idField: "invoice_id", address: "invoice", name: WORDS.invoice},
 ];
 const TICKET_TEMPLATE = "ticket-create.json";
+// The address of the section that holds the records that make a look-up fail.
+const FAILURES_ADDRESS = "look-up-fails";
 // The folders of records that make a look-up fail, and the start of each one's addresses.
 const ONE_ID = {folder: "tool-failures/ambiguous/", address: "one-id"};
 const OUT_OF_DATE = {folder: "tool-failures/stale/", address: "out-of-date"};
@@ -104,19 +109,22 @@ function build(fixtures) {
     };
   };
 
+  const failures = block("section", "stack gap-s1",
+    block("div", "stack gap-s-1", words("h2", RECORD_WORDS.failures), words("p", RECORD_WORDS.failuresIntro)),
+    block("section", "stack gap-s0",
+      words("h3", RECORD_WORDS.oneId), words("p", RECORD_WORDS.oneIdIntro), side(failing(ONE_ID))),
+    block("section", "stack gap-s0",
+      words("h3", RECORD_WORDS.outOfDate),
+      marked(words("p", RECORD_WORDS.outOfDateIntro(MAX_RECORD_AGE_DAYS)), "data-out-of-date-rule"),
+      side(failing(OUT_OF_DATE, ageNote))));
+  failures.id = FAILURES_ADDRESS;
+
   return [
     block("section", "stack gap-s0", words("h2", RECORD_WORDS.subscriptions), side(ordinary[0])),
     block("section", "stack gap-s0", words("h2", RECORD_WORDS.invoices), side(ordinary[1])),
     block("section", "stack gap-s0",
       words("h2", RECORD_WORDS.ticketTemplate), words("p", RECORD_WORDS.ticketTemplateIntro), side(ticket)),
-    block("section", "stack gap-s1",
-      block("div", "stack gap-s-1", words("h2", RECORD_WORDS.failures), words("p", RECORD_WORDS.failuresIntro)),
-      block("section", "stack gap-s0",
-        words("h3", RECORD_WORDS.oneId), words("p", RECORD_WORDS.oneIdIntro), side(failing(ONE_ID))),
-      block("section", "stack gap-s0",
-        words("h3", RECORD_WORDS.outOfDate),
-        marked(words("p", RECORD_WORDS.outOfDateIntro(MAX_RECORD_AGE_DAYS)), "data-out-of-date-rule"),
-        side(failing(OUT_OF_DATE, ageNote)))),
+    failures,
   ];
 }
 

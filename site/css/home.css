@@ -12,12 +12,6 @@
  * always as tall as its tallest block. The script marks the current block with data-current.
  */
 
-/* A step's kind sets its colour, on a step, on the arrow into it and in the colour key. */
-[data-kind="plan"] { --kind: var(--plan); --on-kind: var(--on-plan); }
-[data-kind="work"] { --kind: var(--work); --on-kind: var(--on-work); }
-[data-kind="check"] { --kind: var(--check); --on-kind: var(--on-check); }
-[data-kind="end"] { --kind: var(--end); --on-kind: var(--on-end); }
-
 /* ------------------------------------------------------------------------------------- */
 /* The question picker, the question and the controls */
 

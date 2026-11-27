@@ -6,19 +6,10 @@
  * never read as markup. A chunk shows as its document's title and its number, never as its
  * id.
  */
-import {block, data, facts, labelled, marked, recordFacts, words} from "./parts.js";
+import {block, data, facts, labelled, marked, recordFacts, recordLink, words} from "./parts.js";
 import {appendText} from "./text.js";
-import {costOf, pricesFor, runCost} from "./run.js";
-import {WORDS, count, dollars, keyWords, ordinal, sayTheSame} from "./words.js";
-
-// The label DeployDesk puts in front of the account facts it adds to a search.
-const FACTS_LABEL = /\n*Observed account facts:\s*/;
-
-/**
- * Returns a time in whole milliseconds as the page shows it. A step that took less than one
- * shows as "under 1 ms", because "0 ms" would say it took no time at all.
- */
-const timeTaken = ms => ms === 0 ? WORDS.underOneMs : WORDS.ms(ms);
+import {costOf, pricesFor, runCost, searchParts} from "./run.js";
+import {WORDS, count, dollars, keyWords, ordinal, sayTheSame, timeTaken} from "./words.js";
 
 /**
  * Makes a quotation of recorded words. A long one shows its first lines, with a button that
@@ -113,18 +104,6 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     return note;
   }
 
-  /** Makes a link to the record one look-up read, or returns null when it read none. */
-  function recordLink(lookUp, label) {
-    if (lookUp.outcome !== "ok") return null;
-    const {invoice_id: invoice, customer_id: customer} = lookUp.args;
-    const [place, name, id] = invoice !== undefined
-      ? [`invoice-${invoice}`, WORDS.invoice, invoice] : [`subscription-${customer}`, WORDS.subscriptionOf, customer];
-    const link = words("a", label ?? `${name} `);
-    if (!label) link.append(data(id));
-    link.href = `/account-records/#${encodeURI(place)}`;
-    return link;
-  }
-
   /** The id a look-up asked for, such as cus_acme. */
   const lookedFor = lookUp => Object.values(lookUp.args).join(", ");
 
@@ -145,8 +124,8 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
     if (event.draft) return carries(event.draft);
     if (arrow.to === "account") return lookedFor(trace.tool_calls[visit.pass - 1]);
     if (arrow.to === "search") {
-      const added = trace.retrieval_steps[visit.pass - 1].query.split(FACTS_LABEL)[1];
-      return added ? `${WORDS.tagQuestion} · ${added.trim()}` : WORDS.tagQuestion;
+      const [, added] = searchParts(trace.retrieval_steps[visit.pass - 1].query);
+      return added ? `${WORDS.tagQuestion} · ${added}` : WORDS.tagQuestion;
     }
     if (arrow.from === "search" && arrow.to === "plan") {
       return `${WORDS.tagChunks} ${trace.retrieval_steps[from.pass - 1].hits.length}`;
@@ -226,11 +205,11 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
         .filter(row => row.status !== "active" && row.base_rank <= handed.size && row.rank > handed.size)
         .map(row => block("li", "", chunkLink(row.chunk_id), " ",
           words("span", WORDS.moved(row.base_rank, row.rank), "muted"), " ", archivedNote(row.chunk_id)));
-      const [asked, added] = search.query.split(FACTS_LABEL);
+      const [asked, added] = searchParts(search.query);
       // why: the question is on the page already. So the panel says only what the search
       // added to it, and quotes the whole search only when it isn't the question.
       const searched = asked !== recording.question.question ? [words("p", WORDS.searchedFor), ...quote(search.query)]
-        : added ? [labelled(WORDS.searchedWithFacts, added.trim())] : [words("p", WORDS.searchedQuestion)];
+        : added ? [labelled(WORDS.searchedWithFacts, added)] : [words("p", WORDS.searchedQuestion)];
       return [
         ...searched,
         words("h3", `${WORDS.chunksToModel} ${count(hits.length)}`), block("ol", "chunks small", hits),

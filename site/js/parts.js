@@ -1,6 +1,7 @@
 /**
  * Builds the small parts that more than one page shows: a block with its children, a line of
- * words, a value from a data file, and a record's fields as a list of facts.
+ * words, a value from a data file, a record's fields as a list of facts, and a link to the
+ * record that a look-up read.
  *
  * Every value from a data file reaches the page through text.js, so it shows as text and is
  * never read as markup.
@@ -8,7 +9,7 @@
  * `recordFacts`. So one record reads the same on both pages.
  */
 import {textElement} from "./text.js";
-import {keyWords} from "./words.js";
+import {WORDS, keyWords} from "./words.js";
 
 /** Makes an element with a class and children. A child that is null or false is left out. */
 export function block(tag, className, ...children) {
@@ -61,3 +62,22 @@ export function facts(pairs) {
  * as the data file stores it. A list or a record inside the record shows as its JSON text.
  */
 export const recordFacts = record => facts(Object.entries(record).map(([key, value]) => [keyWords(key), value]));
+
+/**
+ * Makes a link to the record that one look-up read, at its place on the Account records
+ * page, or returns null when the look-up read none. `lookUp` is one item of a recording's
+ * `tool_evidence`. The link reads `label`. Without a label it reads the record's name, such
+ * as "The subscription of" and the customer's id.
+ * why: the home page and the deep dives make the same link, so both lead to the same place.
+ * The Account records page gives a record that address, and a browser check follows it.
+ */
+export function recordLink(lookUp, label) {
+  if (lookUp.outcome !== "ok") return null;
+  const {invoice_id: invoice, customer_id: customer} = lookUp.args;
+  const [place, name, id] = invoice !== undefined
+    ? [`invoice-${invoice}`, WORDS.invoice, invoice] : [`subscription-${customer}`, WORDS.subscriptionOf, customer];
+  const link = words("a", label ?? `${name} `);
+  if (!label) link.append(data(id));
+  link.href = `/account-records/#${encodeURI(place)}`;
+  return link;
+}

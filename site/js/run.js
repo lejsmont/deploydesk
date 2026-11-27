@@ -1,6 +1,6 @@
 /**
- * Reads one recording: which steps the question reached, how long each stays on screen, and
- * what each step's model calls cost.
+ * Reads one recording: which steps the question reached, how long each stays on screen,
+ * what each step's model calls cost, and what a search added to the question's words.
  *
  * Nothing here touches the page, so a test can load this module without a browser.
  */
@@ -13,6 +13,19 @@ export const READING_MS = 1500;
 
 // why: the recording's prices are dollars for a million tokens.
 const TOKENS_PER_PRICE = 1_000_000;
+
+// The label DeployDesk puts in front of the account facts it adds to a search.
+const FACTS_LABEL = /\n*Observed account facts:\s*/;
+
+/**
+ * Takes the words of one recorded search. Returns [asked, added]: the words before the
+ * account facts that DeployDesk added, and those facts, such as "plan=Growth". `added` is
+ * undefined when the search added none.
+ */
+export function searchParts(query) {
+  const [asked, added] = query.split(FACTS_LABEL);
+  return [asked, added?.trim()];
+}
 
 /**
  * Takes a recording, and returns its visits in order. A visit is one time the question

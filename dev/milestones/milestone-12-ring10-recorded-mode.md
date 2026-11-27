@@ -800,7 +800,10 @@ fixes it, the page describes the code as it is, or leaves the case out.
       site"
 
 - [ ] **T11 — Batch 1: "Read the question", "Plan the next step", "Look up the account"**
-  - Tool: as T10.
+  - Tool: Fable 5.2 builds each page, its pictures and its words together; Claude Code checks
+    the words against the code and proposes changes; Codex checks each statement · you run the
+    reader test, proofread each page as built and accept it. The person chose this on
+    2026-11-27: words are easier to judge beside their pictures.
   - Why: decision 16. These three steps run before any search or model call.
   - Locked:
     - **Read the question:** code reads the wording before any model. A request for a change
@@ -1058,6 +1061,29 @@ fixes it, the page describes the code as it is, or leaves the case out.
 - **The command line's `--k` accepts 0 or a negative number.** The search then returns no chunks
   without reading the index. `POST /query` reads the service's `RETRIEVE_K` instead, and answers
   503 when it isn't positive (T0, 2026-11-22).
+- **A policy question worded like a request becomes a ticket request.** "Can you cancel a
+  subscription in the middle of a year?" fits the first step's first wording form, so DeployDesk
+  saves a ticket request and hands the question off. The deep dive "Read the question" found it
+  (T11, 2026-11-27).
+- **A ticket request that can't be saved leaves the support agent without a next step.**
+  DeployDesk's web API replies only that it is unavailable, that the request couldn't be saved
+  and that no account change was made. The reply should tell the support agent what to do, such
+  as raising a technical support ticket that says ticket requests can't be saved. The deep dive
+  "Read the question" found it (T11, 2026-11-27).
+- **A question that needs three or more look-ups is always handed off.** Each id it names, with
+  a word that asks about that record, needs its own look-up. Look-ups and searches share the
+  limit of 3, so the search can't run. Look-ups cost no model call, so a fix could count them
+  apart from searches. The deep dive "Plan the next step" found it (T11, 2026-11-27).
+- **A word that contains a look-up word starts a look-up.** "Does cus_acme get a discount on
+  airplanes?" gets a subscription look-up, because "airplanes" contains "plan". The deep dive
+  "Plan the next step" found it (T11, 2026-11-27).
+- **An account file that isn't valid text reads as a missing record.** When a file's bytes
+  aren't UTF-8, the look-up reports that no record has the id, not that the file can't be read.
+  The question is still handed off. The deep dive "Look up the account" found it (T11,
+  2026-11-27).
+- **Nothing checks the account facts in a draft.** With answer review off, after a successful
+  look-up, the check accepted a stand-in answer model's draft that said 99 seats where the
+  record said 12. The deep dive "Look up the account" found it (T11, 2026-11-27).
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason

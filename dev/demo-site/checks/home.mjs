@@ -11,7 +11,7 @@ import {readFile, readdir, stat} from "node:fs/promises";
 
 import {costOf, lengthMs, stayMs, visitsOf} from "../../../site/js/run.js";
 import {WORDS, sayTheSame} from "../../../site/js/words.js";
-import {atFastestSpeed, playback, withPolicy} from "./browser.mjs";
+import {atFastestSpeed, playback, showWholePage, withPolicy} from "./browser.mjs";
 
 const RECORDINGS = new URL("../../../site/data/recordings/", import.meta.url);
 const PAGE_ONLY = new URL("../page-only-questions.jsonl", import.meta.url);
@@ -154,11 +154,9 @@ function timeText(recording) {
  */
 export async function arrows(page, recording) {
   await ready(page);
-  // why: Chrome reports a layout shift only for what is on screen, and the answer lies below
-  // the first screen. So the window is made as tall as the page, and the play then shows
-  // what moves when the answer takes its room. The two frames let the page settle first.
-  await page.setViewport({...page.viewport(), height: await page.evaluate(() => document.documentElement.scrollHeight)});
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // why: the answer lies below the first screen. The page is shown whole before anything
+  // is measured, so the play then shows what moves when the answer takes its room.
+  await showWholePage(page);
   const drawing = await page.evaluate(() => {
     const leftOut = [...document.querySelectorAll("[data-arrow][data-left-out]")];
     window.arrowsLit = [];

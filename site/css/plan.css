@@ -1,0 +1,99 @@
+/*
+ * The deep dive "Plan the next step": a pass of the step as a card, the rule that decided
+ * in it, and the slots that count a question's look-ups and searches. deep-dive.css holds
+ * what every deep dive shares. Every colour and size is a token from tokens.css, and no
+ * rule tests the screen's width.
+ */
+
+/* ------------------------------------------------------------------------------------- */
+/* The limit: one slot for each look-up or search a question may make */
+
+.meter {
+  max-inline-size: none;
+  font-size: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+.slots, .tally {
+  display: inline-flex;
+  gap: var(--s-5);
+  vertical-align: middle;
+}
+.slots { margin-inline-start: var(--s-3); }
+/* The drawn limit's slots are larger than a card's, so the cross on the fourth can be read. */
+.tally, .tally-list { --slot: var(--s2); }
+/* A slot is empty until a look-up or a search has used it. */
+:is(.slots, .tally, .tally-list) i {
+  position: relative;
+  flex: none;
+  inline-size: var(--slot, var(--s0));
+  block-size: var(--slot, var(--s0));
+  background: var(--node-fill);
+  border: var(--border-thin) solid var(--line);
+}
+:is(.slots, .tally, .tally-list) i.on { background: var(--plan); }
+/* The slot that a question may not use: a dashed edge, with a cross in the colour of a
+ * step that ends a question. */
+:is(.tally, .tally-list) i.over { border-style: dashed; }
+:is(.tally, .tally-list) i.over::before {
+  content: "";
+  position: absolute;
+  inset: 10%;
+  background: var(--end);
+  clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%);
+}
+/* The same slots down a list, each with what used it. */
+.tally-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.tally-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* A pass: one time the step ran */
+
+.pass > h5 { font-size: var(--s1); }
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+/* A rule in a pass. The rule that decided has a thick edge in the planning step's colour,
+ * and its verdict is filled with it. A rule the step never reached is dashed and muted. */
+.rules > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-5) var(--s-2);
+  padding: var(--s-3) var(--s-2);
+  border: var(--border-thin) solid var(--line-soft);
+  font-size: var(--s-1);
+}
+.rule-says { flex: 1 1 calc(var(--measure) / 3); }
+.rule-name { margin-inline-end: var(--s-4); }
+.rule-verdict {
+  padding-inline: var(--s-3);
+  border: var(--border-thin) solid var(--line-soft);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.rule-detail { flex: 1 1 100%; }
+.rules > [data-rule-state="decided"] {
+  border-color: var(--line);
+  border-inline-start: var(--edge-width) solid var(--plan);
+}
+[data-rule-state="decided"] > .rule-verdict {
+  background: var(--plan);
+  border-color: var(--line);
+  color: var(--on-plan);
+}
+.rules > [data-rule-state="unreached"] {
+  border-style: dashed;
+  color: var(--muted);
+}

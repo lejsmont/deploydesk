@@ -1,9 +1,16 @@
 /*
- * The small parts that more than one page shows: a page's heading, a value from a data file,
- * a list of facts, a button, words for a screen reader only, and what is hidden when the
- * browser runs no script. A page links this file after layout.css and before its own
- * stylesheet. Every colour and size is a token from tokens.css.
+ * The small parts that more than one page shows: a step's colour, a page's heading, a value
+ * from a data file, a list of facts, a button, words for a screen reader only, and what is
+ * hidden when the browser runs no script. A page links this file after layout.css and before
+ * its own stylesheet. Every colour and size is a token from tokens.css.
  */
+
+/* A step's kind sets its colour: on the home page's loop, on the arrow into a step and in
+ * the colour key, and on a deep dive wherever it names a step. */
+[data-kind="plan"] { --kind: var(--plan); --on-kind: var(--on-plan); }
+[data-kind="work"] { --kind: var(--work); --on-kind: var(--on-work); }
+[data-kind="check"] { --kind: var(--check); --on-kind: var(--on-check); }
+[data-kind="end"] { --kind: var(--end); --on-kind: var(--on-end); }
 
 /* A page's heading and the line under it are as wide as the main region. */
 .page-heading > * { max-inline-size: none; }

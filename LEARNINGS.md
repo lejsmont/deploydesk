@@ -3829,3 +3829,15 @@ every number as it was.
 The brief for this page said that the deep-dive tests already read every page under `site/`. One
 didn't: the test that a deep dive names no code read only the sample pages. It now reads
 `site/steps/` too.
+
+## 2026-11-27 — A deep dive that shows the code's lists is tested against the code
+
+"Read the question" and "Plan the next step" show lists that DeployDesk's code holds: the
+wordings that count as a request for a change, the three words that ask for a tool, the words
+that make a question need a look-up, and the limit of 3. The browser check reads the recordings,
+not the code, and a statement check proves a list only on the day it runs. So a later change to
+a pattern would leave the page wrong while every check stayed green. `tests/test_demo_steps.py`
+reads the words that a page marks with `data-word` and compares them with the code's patterns.
+It also runs each example sentence through the first step's code, and decodes the page's Base64
+example. The limit: it compares the word lists of the first two wording forms and of the tool
+words, not the words of forms 3 and 4.

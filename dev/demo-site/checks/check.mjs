@@ -1,8 +1,8 @@
 /**
  * Prove each browser check catches its planted defect, then check the pages in site/, then
  * run the home page's own checks from home.mjs, those of the Policies page and the Account
- * records page from sources.mjs, and those of the deep dive "Search the policies" from
- * search.mjs.
+ * records page from sources.mjs, those of the deep dive "Search the policies" from
+ * search.mjs, and those of the deep dives with worked examples from steps.mjs.
  */
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -16,6 +16,7 @@ import {accessibility, accountText, download, keyboard, layout, observe, playbac
 import {checkHome, proveHome} from "./home.mjs";
 import {checkSearch, proveSearch} from "./search.mjs";
 import {checkSources, proveSources} from "./sources.mjs";
+import {checkSteps, proveSteps} from "./steps.mjs";
 
 const require = createRequire(new URL("../../skills/mermaid-c4/package.json", import.meta.url));
 const puppeteer = require("puppeteer");
@@ -100,6 +101,13 @@ async function proveChecks(browser, base) {
   const steady = await withPage(browser, `${base}/__plants__/playback.html?steady`, {}, playback);
   if (steady.players !== 1 || steady.problems.length) throw new Error("The steady playback plant must pass");
   console.log("Plant playback.html?steady passed: the recording finished without a layout shift.");
+  // The far plant: the same shift, 2000 px down the page. The window opens 900 px tall, so
+  // the check must make it as tall as the page to see the shift.
+  const far = await withPage(browser, `${base}/__plants__/playback.html?far`, {}, playback);
+  if (far.problems.length !== 1 || !far.problems[0].startsWith(shifted)) {
+    throw new Error(`Plant playback.html?far passed or failed for the wrong reason: ${far.problems.join(" | ") || "no failures"}`);
+  }
+  console.log(`Plant playback.html?far failed as expected, below the first screen: ${far.problems.join(" | ")}`);
   // The answer plant: its answer grows at the last step, and the words below it move down.
   // That alone must pass. It must fail when the words above the answer move too, when the
   // answer itself is pushed down, and when the answer grows before the last step. Each
@@ -221,10 +229,12 @@ async function main() {
     await proveHome(browser, base, withPage, expectFailure);
     await proveSources(browser, base, withPage, expectFailure);
     await proveSearch(browser, base, withPage);
+    await proveSteps(browser, base, withPage);
     if (await checkSite(browser, base)) process.exitCode = 1;
     if (await checkHome(browser, base, withPage)) process.exitCode = 1;
     if (await checkSources(browser, base, withPage)) process.exitCode = 1;
     if (await checkSearch(browser, base, withPage, WIDTHS)) process.exitCode = 1;
+    if (await checkSteps(browser, base, withPage, WIDTHS)) process.exitCode = 1;
   } finally {
     try {
       if (browser) await browser.close();

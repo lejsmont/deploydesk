@@ -1,8 +1,9 @@
 /*
- * The deep dive "Search the policies": how a policy is loaded, the question, the pictures of
- * the search's five parts, the board of 32 tiles with its bar, the 8 chunks handed over, and
- * the answer's limits. deep-dive.css holds what every deep dive shares. Every colour and
- * size is a token from tokens.css, and no rule tests the screen's width.
+ * The deep dive "Search the policies": how a policy is loaded, the pictures of the search's
+ * five parts, the board of 32 tiles with its bar, the 8 chunks handed over, and the answer's
+ * limits. deep-dive.css holds what every deep dive shares, such as the question's box and a
+ * picture's table. Every colour and size is a token from tokens.css, and no rule tests the
+ * screen's width.
  */
 
 /*
@@ -47,13 +48,13 @@
 html { scroll-padding-block-end: calc(var(--s5) * 2); }
 
 /* The lists below are drawn as grids and rows, so they carry no bullets or numbers. */
-.legend, .homes, .views, .handover, .cut-chunks, .move-rows {
+.homes, .views, .handover, .cut-chunks, .move-rows {
   padding: 0;
   list-style: none;
 }
 /* why: these hold a layout, not a line of text, so base.css's limit of one measure would
  * narrow the layout. */
-.legend > li, .views > li, .handover > li, .fork, .first-places, .mini { max-inline-size: none; }
+.views > li, .handover > li, .fork, .first-places, .mini { max-inline-size: none; }
 
 /* ------------------------------------------------------------------------------------- */
 /* How a policy is loaded */
@@ -181,25 +182,13 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
 }
 
 /* ------------------------------------------------------------------------------------- */
-/* The question, and the facts of its recording */
-
-.question {
-  background: var(--surface);
-  border: var(--node-stroke) solid var(--line);
-  font-size: var(--s1);
-}
-[data-this-recording] h3 { font-size: var(--s0); }
-
-/* ------------------------------------------------------------------------------------- */
 /* By meaning: the text searched for, and numbers for meaning */
 
-.search-field, .chips {
+.search-field {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
-}
-.search-field {
   padding: var(--s-2);
   background: var(--node-fill);
   border: var(--node-stroke) solid var(--line);
@@ -598,15 +587,6 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
 /* ------------------------------------------------------------------------------------- */
 /* The board: 32 tiles that the script moves between the rankings */
 
-.legend {
-  gap: var(--s-3) var(--s0);
-  font-size: var(--s-1);
-}
-.legend > li {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
 .swatch {
   flex: none;
   display: grid;
@@ -1027,38 +1007,6 @@ html { scroll-padding-block-end: calc(var(--s5) * 2); }
   .dock { position: static; }
   .views > li + li { margin-block-start: var(--s-2); }
   .col-head, .asked { display: none; }
-}
-
-/* The same picture as a table. */
-.as-table summary {
-  font-size: var(--s-1);
-  font-weight: var(--weight-bold);
-  text-decoration: underline;
-  cursor: pointer;
-}
-.as-table table {
-  inline-size: 100%;
-  max-inline-size: calc(var(--measure) * 1.5);
-  margin-block-start: var(--s-1);
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: var(--s-1);
-  font-variant-numeric: tabular-nums;
-}
-.as-table caption {
-  padding-block-end: var(--s-3);
-  font-weight: var(--weight-bold);
-  text-align: start;
-}
-.as-table :is(th, td) {
-  padding: var(--s-4) var(--s-5);
-  border-block-end: calc(var(--border-thin) / 2) solid var(--line-soft);
-  text-align: end;
-  vertical-align: top;
-}
-.as-table :is(th, td):first-child {
-  inline-size: 40%;
-  text-align: start;
 }
 
 /* ------------------------------------------------------------------------------------- */

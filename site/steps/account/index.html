@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Look up the account — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <script type="module" src="/js/back-link.js"></script>
+    <script type="module" src="/js/account.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">How it's tested</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The deep dive's four parts, under the page's name. This step does work, so the
+           page takes that kind's colour, which is the deep dives' own.
+           The script fills each worked example from the site's data files, and sets
+           data-page-state here: "ready" once the examples are drawn, or "failed" when the
+           data couldn't load. A worked example is an element marked data-example, and
+           data-recording names its recorded question, by the question's id. The page holds
+           none of a recording's words or values, and none of an account record's: the
+           script writes them. An example that needs the script holds a paragraph that
+           describes it in words, which shows when the browser runs no script and when the
+           data couldn't load.
+           data-words-for holds the time of the recording that a person checked the
+           example's sentences against: the run_at in its header. A test fails when the
+           recording was made at another time. Then check every sentence about that example
+           against the new recording, and set data-words-for to its run_at. -->
+      <div class="stack gap-s4" data-source-page data-step="account">
+        <div class="hero stack gap-s0">
+          <p class="kicker">Deep dive</p>
+          <h1 class="sign title-sign"><span class="face"><span class="body">Look up the account</span></span></h1>
+          <!-- The script in back-link.js adds the question and the step that the visitor came from. -->
+          <p><a data-back-link href="/">Back to the same question and step</a></p>
+        </div>
+
+        <section class="part stack gap-s3" id="why" data-part="why" aria-labelledby="why-title">
+          <h2 id="why-title">Why the step exists</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Some answers depend on one customer's account</h3>
+              <p>This step reads one customer's subscription or one invoice from the account records. Each such reading is a look-up.</p>
+            </figcaption>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with a question mark and a small label for a customer's id.">
+                  <path class="page" d="M30 16h100v48H92L78 80V64H30z"/>
+                  <text class="big" x="62" y="50">?</text>
+                  <rect class="new" x="84" y="30" width="36" height="16"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>A question about one customer</h4>
+                  <p>Such as which plan a customer is on. No policy document says that.</p>
+                </div>
+              </li>
+              <li class="stop is-here">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="The label for a customer's id, an arrow, and a pile of record cards. One card in the pile carries the same label.">
+                  <rect class="new" x="6" y="40" width="36" height="16"/>
+                  <path class="thick" d="M48 48h14"/><path class="solid" d="M60 40l12 8-12 8z"/>
+                  <rect class="page" x="96" y="10" width="56" height="34"/><rect class="page" x="88" y="22" width="56" height="34"/>
+                  <rect class="page" x="80" y="34" width="56" height="50"/>
+                  <rect class="new" x="86" y="40" width="30" height="10"/>
+                  <path class="soft" d="M86 57h44v4H86zM86 66h44v4H86zM86 75h26v4H86z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Look up the account</h4>
+                  <p>Code finds the record with that id. A look-up only reads: it changes no record.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A record card, an arrow, and a sign in the colour of the planning step.">
+                  <rect class="page" x="8" y="22" width="56" height="52"/>
+                  <rect class="new" x="14" y="28" width="30" height="10"/>
+                  <path class="soft" d="M14 45h44v4H14zM14 54h44v4H14zM14 63h26v4H14z"/>
+                  <path class="thick" d="M70 48h16"/><path class="solid" d="M84 40l12 8-12 8z"/>
+                  <rect class="page" x="102" y="26" width="50" height="44"/><rect class="plan" x="102" y="26" width="50" height="9"/>
+                  <path class="soft" d="M108 44h38v4h-38zM108 54h24v4h-24z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>The record goes back to planning</h4>
+                  <p>Plan the next step, the step that chose the look-up, then chooses what comes next.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A record card beside a page being written.">
+                  <rect class="page" x="8" y="26" width="50" height="46"/>
+                  <rect class="new" x="14" y="32" width="26" height="9"/>
+                  <path class="soft" d="M14 47h38v4H14zM14 56h38v4H14z"/>
+                  <path class="ink" d="M66 48h14"/>
+                  <rect class="page" x="90" y="14" width="56" height="68"/>
+                  <path class="soft" d="M96 24h44v4H96zM96 34h44v4H96zM96 44h44v4H96zM96 54h24v4H96z"/>
+                  <path class="gold" d="M124 78l15-15 6 6-15 15-8 2z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>The answer model reads the record</h4>
+                  <p>The answer model is the language model that drafts each answer. It is told to use the record only as account facts.</p>
+                </div>
+              </li>
+            </ol>
+          </figure>
+        </section>
+
+        <!-- What the step works from, made ready before any question arrives: the account
+             records, and the list of look-ups allowed. Each pile names its file of records
+             in data-file, and the script writes how many records that file holds. -->
+        <section class="part stack gap-s3" id="records" data-part="works-from" aria-labelledby="records-title">
+          <h2 id="records-title">What it reads: the account records</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag real">Real data</p>
+              <h3>Two files of sample account records</h3>
+              <p>Each record carries an “as of” date. DeployDesk serves a fictional company, so every record is made up.</p>
+            </figcaption>
+            <p class="fallback">This picture needs the page's script. It shows how many subscriptions and how many invoices the account records hold.</p>
+            <ul class="grid grid-half bare needs-script" role="list">
+              <li class="box card stack gap-s-1" data-file="subscriptions.json">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A pile of record cards. Each card has a name and lines.">
+                  <rect class="page" x="56" y="8" width="72" height="44"/><rect class="page" x="44" y="20" width="72" height="44"/>
+                  <rect class="page" x="32" y="32" width="72" height="56"/>
+                  <circle class="alt" cx="46" cy="46" r="7"/>
+                  <path class="soft" d="M60 42h36v4H60zM60 51h36v4H60zM40 63h56v4H40zM40 72h56v4H40z"/>
+                </svg>
+                <h4>Subscriptions: <span data-field="count"></span></h4>
+                <p>A look-up finds one by its customer id.</p>
+              </li>
+              <li class="box card stack gap-s-1" data-file="invoices.json">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A pile of invoices. Each is a page with lines and a total.">
+                  <path class="page" d="M66 6h44l12 12v36H66z"/><path class="page" d="M54 18h44l12 12v36H54z"/>
+                  <path class="page" d="M42 30h44l12 12v46H42z"/>
+                  <path class="soft" d="M50 44h28v4H50zM50 53h40v4H50zM50 62h40v4H50z"/>
+                  <rect class="gold" x="66" y="72" width="24" height="9"/>
+                </svg>
+                <h4>Invoices: <span data-field="count"></span></h4>
+                <p>A look-up finds one by its invoice id.</p>
+              </li>
+            </ul>
+            <p><a href="/account-records/">See every record on the Account records page</a></p>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Two look-ups are allowed, and both only read</h3>
+              <p>Code checks each look-up against this list before it runs.</p>
+            </figcaption>
+            <div class="grid">
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A record card with a tick beside it.">
+                  <rect class="page" x="4" y="6" width="38" height="36"/>
+                  <circle class="alt" cx="13" cy="16" r="5"/>
+                  <path class="soft" d="M22 13h14v3H22zM9 26h28v3H9zM9 33h28v3H9z"/>
+                  <path class="tick" d="M47 26l5 6 9-14"/>
+                </svg>
+                <h4>A customer's subscription, by customer id</h4>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="An invoice with a tick beside it.">
+                  <path class="page" d="M6 4h26l8 8v32H6z"/>
+                  <path class="soft" d="M11 16h16v3H11zM11 23h24v3H11z"/>
+                  <rect class="gold" x="21" y="33" width="14" height="6"/>
+                  <path class="tick" d="M47 26l5 6 9-14"/>
+                </svg>
+                <h4>An invoice, by invoice id</h4>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A dashed outline with a cross beside it.">
+                  <rect class="faint" x="4" y="6" width="38" height="36"/>
+                  <path class="tick" d="M48 17l12 14M60 17L48 31"/>
+                </svg>
+                <h4>Anything else</h4>
+                <p>It doesn't run, and code hands the question off.</p>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="works" data-part="how" aria-labelledby="works-title">
+          <h2 id="works-title">How a look-up works, on one recorded question</h2>
+
+          <!-- The worked example: one recorded question, followed from the id it names to
+               the answer that used the record.
+               What a test can read in a worked example, besides what example.js sets:
+               - on a marked word of the question, data-mark: "id";
+               - data-look-up-name: the look-up, in words; data-look-up-field: each of its
+                 fields, named by its key in the recording, with "outcome" for the outcome;
+               - data-record-field: each field of the record returned, named by its key;
+               - in the element marked data-record-link: the link to the record's place;
+               - in the element marked data-way: data-arrow, the arrow the question took out
+                 of this step, and data-step, the step it led to;
+               - data-step-took and data-step-calls: this step's time and its model calls;
+               - data-run-calls: the model calls of every step together;
+               - data-search-added: what the search added to the question's words;
+               - data-answer: the answer's words, with data-mark="value" on each marked one. -->
+          <div class="stack gap-s2" data-example data-recording="tool_chained_current_plan_features" data-words-for="2026-11-24T12:17:07.882178Z">
+            <div class="stack gap-s-1">
+              <p>This question is one of the questions the site replays from a recorded run:</p>
+              <p class="fallback">This part needs the page's script. It follows a recorded question about one customer's plan: the look-up it needed, the record that came back, and the answer that used the record.</p>
+              <blockquote class="box question needs-script" data-question></blockquote>
+              <ul class="cluster legend needs-script" role="list" aria-label="What the mark means">
+                <li><mark class="alt" aria-hidden="true">Aa</mark> The customer id</li>
+              </ul>
+            </div>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data</p>
+                <h3>One look-up, from the id to the answer</h3>
+              </figcaption>
+              <ol class="route down" role="list">
+                <li class="stop">
+                  <div class="stop-text">
+                    <h4>Planning names the look-up</h4>
+                    <p>Plan the next step finds a customer id in the question, with a word that asks about the account. So it asks for that customer's subscription.</p>
+                  </div>
+                  <div class="stop-draw needs-script">
+                    <div class="box card stack gap-s-1 held" data-look-up></div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h4>Code checks the look-up against the list</h4>
+                    <p>It is one of the two allowed, so it runs.</p>
+                  </div>
+                  <div class="stop-draw">
+                    <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A record card, an arrow, a short list with one row marked, and a tick.">
+                      <rect class="page" x="6" y="8" width="40" height="44"/>
+                      <circle class="alt" cx="16" cy="19" r="5"/>
+                      <path class="soft" d="M25 16h15v3H25zM12 30h28v3H12zM12 38h28v3H12z"/>
+                      <path class="thick" d="M52 30h12"/><path class="solid" d="M62 22l12 8-12 8z"/>
+                      <rect class="page" x="82" y="8" width="44" height="44"/>
+                      <rect class="gold" x="88" y="15" width="32" height="9"/><rect class="alt" x="88" y="30" width="32" height="9"/>
+                      <path class="tick" d="M134 30l6 8 12-18"/>
+                    </svg>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h4>The look-up returns the record with that id</h4>
+                    <p>It reads the file of subscriptions, and returns the one record with the id.</p>
+                  </div>
+                  <div class="stop-draw needs-script">
+                    <div class="box card stack gap-s-1 held">
+                      <h5>The record it returned</h5>
+                      <div data-record></div>
+                      <p data-record-link></p>
+                    </div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h4>The record goes back to planning</h4>
+                    <p>The look-up counts as one of the question's 3 look-ups and searches.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1 needs-script">
+                    <p class="way" data-way></p>
+                    <p class="step-facts">Took: <b data-step-took></b>. Model calls: <b data-step-calls></b>.</p>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h4>The search includes the plan found</h4>
+                    <p>This question asks about the customer's current plan. So the search that follows adds the plan to the question's words.</p>
+                  </div>
+                  <div class="stop-draw needs-script">
+                    <p class="box card">Added to the search: <span class="data" data-search-added></span></p>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h4>The answer uses the record</h4>
+                    <p>The answer model read the record with the policy chunks. The marked words in its answer are values from the record.</p>
+                  </div>
+                  <div class="stop-draw needs-script">
+                    <blockquote class="box question answer" data-answer></blockquote>
+                  </div>
+                </li>
+              </ol>
+            </figure>
+            <div class="stack gap-s-1 needs-script" data-path-part></div>
+          </div>
+
+          <p class="hint" data-load-error hidden>The page's data could not load, so the pictures that need it are described in words.</p>
+
+          <!-- What the script copies into each worked example. "ways" holds the page's words
+               for each arrow a question can take out of this step, by the arrow's id in a
+               recording. "path" is the path a question took, the same path as a table, and
+               the facts of its recording. -->
+          <template data-template="ways">
+            <span class="way-label" data-arrow="account-plan">The record</span>
+            <span class="way-label" data-arrow="account-check">The look-up fails</span>
+          </template>
+          <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
+          <template data-template="path">
+            <p class="path-label">The path this question took. The filled step is this page's.</p>
+            <ol class="path" role="list" data-path></ol>
+            <details class="as-table">
+              <summary>Read this picture as a table</summary>
+              <table>
+                <caption>The steps this question took, in order</caption>
+                <thead><tr><th scope="col">Step</th><th scope="col">Took</th><th scope="col">Model calls</th></tr></thead>
+                <tbody data-path-rows></tbody>
+              </table>
+            </details>
+            <div class="stack gap-s-2" data-this-recording></div>
+          </template>
+        </section>
+
+        <section class="part stack gap-s3" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
+          <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
+          <div class="stack gap-s3">
+            <article class="stack gap-s0 case">
+              <h3>A look-up fails</h3>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Illustration</p>
+                  <h4>The five ways a look-up fails</h4>
+                </figcaption>
+                <ul class="grid bare" role="list">
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A dashed outline where a record card would be, with a question mark.">
+                      <rect class="faint" x="10" y="6" width="44" height="36"/>
+                      <text class="mid" x="32" y="30">?</text>
+                    </svg>
+                    <h5>No record has that id</h5>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Two record cards that carry the same label.">
+                      <rect class="page" x="4" y="6" width="36" height="26"/><rect class="new" x="8" y="10" width="18" height="6"/>
+                      <rect class="page" x="24" y="16" width="36" height="26"/><rect class="new" x="28" y="20" width="18" height="6"/>
+                      <path class="soft" d="M28 30h28v3H28zM28 36h18v3H28z"/>
+                    </svg>
+                    <h5>More than one record has it</h5>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A record card whose date is marked, beside a clock.">
+                      <rect class="page" x="4" y="6" width="34" height="36"/>
+                      <path class="soft" d="M9 13h24v3H9zM9 20h24v3H9z"/>
+                      <rect class="changed" x="9" y="29" width="18" height="7"/>
+                      <circle class="page" cx="50" cy="24" r="10"/><path class="ink" d="M50 18v6l4 3"/>
+                    </svg>
+                    <h5>The record is out of date</h5>
+                    <p>It is more than <span data-max-age-days>90</span> days older than the newest record in its file.</p>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with a cross on it.">
+                      <path class="page" d="M16 4h24l8 8v32H16z"/>
+                      <path class="tick" d="M24 20l16 16M40 20L24 36"/>
+                    </svg>
+                    <h5>The file can't be read, or a record has no usable date</h5>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A clock beside a stop sign.">
+                      <circle class="page" cx="22" cy="24" r="16"/><path class="ink" d="M22 13v11l8 5"/>
+                      <path class="stop-sign" d="M46 14h8l6 6v8l-6 6h-8l-6-6v-8z"/>
+                    </svg>
+                    <h5>The look-up times out</h5>
+                  </li>
+                </ul>
+                <p><a href="/account-records/#look-up-fails">The Account records page shows the records that make a look-up fail</a></p>
+              </figure>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p>Code hands the question off, with no draft and no answer review. So no model guesses the account facts that the look-up didn't find.</p>
+                <p class="note">A handoff means DeployDesk says that a billing specialist must answer, and why. Answer review is an optional step, where a second language model reads a draft before it goes out.</p>
+              </div>
+
+              <figure class="picture stack gap-s0" data-example data-recording="page_unknown_customer_plan" data-words-for="2026-11-24T12:17:42.419356Z">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Real data</p>
+                  <h4>A recorded look-up that found no record</h4>
+                  <p>No subscription has the customer id that this question names.</p>
+                </figcaption>
+                <p class="fallback">This picture needs the page's script. It shows a recorded question that names a customer id no record has, the look-up that failed, and the handoff that followed.</p>
+                <div class="stack gap-s-1 needs-script">
+                  <blockquote class="box question" data-question></blockquote>
+                  <ul class="cluster legend" role="list" aria-label="What the mark means">
+                    <li><mark class="alt" aria-hidden="true">Aa</mark> The customer id</li>
+                  </ul>
+                </div>
+                <div class="flow needs-script">
+                  <div class="box card stack gap-s-1 held" data-look-up></div>
+                  <p class="way" data-way></p>
+                </div>
+                <div class="stack gap-s-3 needs-script">
+                  <p class="step-facts">Took: <b data-step-took></b>. Model calls, in every step together: <b data-run-calls></b>.</p>
+                  <p>The step that follows, Check the result, had no draft to check. Code handed the question off, and no model was called.</p>
+                </div>
+                <div class="stack gap-s-1 needs-script" data-path-part></div>
+              </figure>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>

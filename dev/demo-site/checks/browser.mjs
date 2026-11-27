@@ -126,6 +126,16 @@ export async function accessibility(page) {
 }
 
 /**
+ * Make the window as tall as the page, and wait two frames for the page to settle.
+ * why: Chrome reports a layout shift only for what is on screen. So a check that plays a
+ * recording calls this first, and a shift below the first screen is then reported too.
+ */
+export async function showWholePage(page) {
+  await page.setViewport({...page.viewport(), height: await page.evaluate(() => document.documentElement.scrollHeight)});
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+/**
  * Wait until a player is ready, and choose the largest enabled numeric option in its
  * select[data-recording-speed]. Returns {play, fastest}: its [data-recording-play] control
  * and the speed chosen. Throws an Error when the player lacks a control or a numeric speed.
@@ -165,7 +175,8 @@ export async function startPlayback(page) {
 /**
  * Play each [data-recording-player] from ready to finished in its data-recording-state, at
  * its fastest speed. Report each shift Chrome saw before the last paint, apart from the
- * parts below the answer, when it shows.
+ * parts below the answer, when it shows. A page with a player is first shown whole, in a
+ * window as tall as the page, so that a shift below the first screen is among them.
  *
  * The one shift allowed comes while the player shows its last step, when its state is
  * "finished". In it, every element that moved lay below the top of the element marked
@@ -177,6 +188,7 @@ export async function startPlayback(page) {
 export async function playback(page) {
   const players = await page.$$(PLAYER);
   const problems = [];
+  if (players.length) await showWholePage(page);
   for (const player of players) {
     const {play, fastest} = await atFastestSpeed(page, player);
     const shifts = await page.evaluateHandle(element => {

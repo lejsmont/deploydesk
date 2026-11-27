@@ -11,7 +11,9 @@
  * - the number of chunks in the search index, from manifest.json.
  *
  * Every word on the page is in its HTML, apart from a chunk's name and the labels of "This
- * recording", which come from words.js so that they read as on the home page.
+ * recording", which come from words.js so that they read as on the home page. example.js
+ * draws the parts that every deep dive's worked example has: the question's marked words
+ * and the facts of the recording.
  *
  * What a test can read on the element the page marks data-source-page:
  * - data-page-state: "ready" once the pictures are drawn, or "failed" when the data
@@ -24,10 +26,10 @@
  * - what search-board.js sets on the board.
  */
 import {dataFile} from "./data.js";
-import {facts, words} from "./parts.js";
+import {showRecording, spansOf, writeMarked} from "./example.js";
 import {runBoard} from "./search-board.js";
 import {copy, fill} from "./templates.js";
-import {appendText, setText, textElement} from "./text.js";
+import {setText, textElement} from "./text.js";
 import {WORDS, count} from "./words.js";
 
 const page = document.querySelector("[data-source-page]");
@@ -89,29 +91,7 @@ const picture = name => page.querySelector(`[data-picture="${name}"]`);
  */
 function drawQuestion(question) {
   const phrases = [...page.querySelectorAll("[data-question-words]")].map(chip => chip.textContent).filter(Boolean);
-  const box = page.querySelector("[data-question]");
-  box.replaceChildren();
-  let rest = question;
-  for (;;) {
-    // The phrase that comes first in what is left of the question.
-    const [next] = phrases.map(phrase => ({phrase, at: rest.indexOf(phrase)})).filter(found => found.at >= 0).sort((a, b) => a.at - b.at);
-    if (!next) break;
-    appendText(box, rest.slice(0, next.at)).append(textElement("mark", next.phrase));
-    rest = rest.slice(next.at + next.phrase.length);
-  }
-  appendText(box, rest);
-}
-
-/** Shows the facts of the recording under the question, with the home page's labels. */
-function drawRecording(header) {
-  const part = page.querySelector("[data-this-recording]");
-  part.replaceChildren(words("h3", WORDS.thisRun), facts([
-    [WORDS.runDate, header.run_at.slice(0, 10), "data-run-date"],
-    [WORDS.runModel, header.answer_model.name, "data-run-model"],
-    [WORDS.runPrompt, header.prompt_version, "data-run-prompt"],
-    [WORDS.runData, header.data_version, "data-run-data"],
-  ]));
-  part.hidden = false;
+  writeMarked(page.querySelector("[data-question]"), question, phrases.flatMap(phrase => spansOf(question, phrase)));
 }
 
 /**
@@ -244,7 +224,7 @@ try {
   const example = chunks.find(chunk => chunk.expected);
   if (!example) throw new Error("The search found no chunk that the answer key expects.");
   drawQuestion(recording.question.question);
-  drawRecording(recording.header);
+  showRecording(page, recording.header);
   setText(page.querySelector("[data-chunks-in-index]"), count(manifest.chunks));
   drawLoading(example);
   drawMove(chunks, handed);
