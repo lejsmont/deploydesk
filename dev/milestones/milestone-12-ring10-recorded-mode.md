@@ -799,7 +799,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - [x] committed — `d7f15b8`, "T10 — The deep dive "Search the policies" moves into the
       site"
 
-- [ ] **T11 — Batch 1: "Read the question", "Plan the next step", "Look up the account"**
+- [x] **T11 — Batch 1: "Read the question", "Plan the next step", "Look up the account"**
   - Tool: Fable 5.2 builds each page, its pictures and its words together; Claude Code checks
     the words against the code and proposes changes; Codex checks each statement · you run the
     reader test, proofread each page as built and accept it. The person chose this on
@@ -815,9 +815,25 @@ fixes it, the page describes the code as it is, or leaves the case out.
       returned; a failed look-up makes code hand the question off.
     - Each example comes from a recording. The failed look-up uses its page-only recording.
   - Done when (each asserted):
-    - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
-      and your acceptance, with its date
-    - [ ] committed
+    - [x] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
+      and your acceptance, with its date — Codex checked each page on data version
+      `5b017edb5c56`. The person decided each statement that doesn't hold on 2026-11-27, and
+      each record's "Decisions" says why the others stay. The 3 records are committed in
+      `fa9993e`. The reader was `claude-haiku-5-5`, the default, on 2026-11-27, on each page
+      after its statement check's changes: questions 1, 2, 3, 4 and 5 answered correctly on
+      each page, on the first run. The person accepted all 3 pages on 2026-11-27.
+      - **Read the question:** `dev/reviews/2026-11-27-read-statements.md`. Statements
+        checked: 51. Hold: 44. Don't hold: 7. Changed on the page: 1. Kept: 6. The reader read
+        5 sentences twice, and the person kept all 5.
+      - **Plan the next step:** `dev/reviews/2026-11-27-plan-statements.md`. Statements
+        checked: 44. Hold: 34. Don't hold: 10. Changed on the page: 2. Kept: 8. The reader read
+        6 sentences twice. The person said on the page what "declines" means, and kept the
+        other 5.
+      - **Look up the account:** `dev/reviews/2026-11-27-account-statements.md`. Statements
+        checked: 52. Hold: 51. Don't hold: 1. Changed on the page: 1. The reader read 5
+        sentences twice, and the person kept all 5.
+    - [x] committed — `fa9993e`, "T11 — The deep dives "Read the question", "Plan the next
+      step" and "Look up the account" move into the site"
 
 - [ ] **T12 — Batch 2: "Write a draft", "Check the result", "Answer review"**
   - Tool: as T10.
