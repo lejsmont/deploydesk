@@ -1,0 +1,835 @@
+{
+  "header": {
+    "commit": "98dcb977059c40318c3cf622def9b96b439bb5da",
+    "prompt_version": "cebc4c01a272",
+    "data_version": "5b017edb5c56",
+    "answer_model": {
+      "provider": "anthropic",
+      "name": "claude-sonnet-5-5"
+    },
+    "review_model": null,
+    "review_on": false,
+    "run_at": "2026-11-28T15:32:19.402680Z",
+    "answer_prices": {
+      "input": 2.0,
+      "output": 10.0
+    },
+    "review_prices": null,
+    "machine": {
+      "image_id": "sha256:68ef5958ed79c473423ff5e97943743c1000776fe67290b9e6914c5cb0bc7c27",
+      "os": "linux",
+      "architecture": "arm64"
+    }
+  },
+  "question": {
+    "id": "oos_payroll_tax",
+    "question": "How should we calculate payroll tax for our support team in France?"
+  },
+  "events": [
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 1,
+      "at": 3,
+      "step": "read",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 2,
+      "at": 3,
+      "step": "read",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 3,
+      "at": 3,
+      "event": "arrow_taken",
+      "arrow": "read-plan",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 4,
+      "at": 3,
+      "step": "plan",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 5,
+      "at": 3,
+      "step": "plan",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 6,
+      "at": 3,
+      "event": "arrow_taken",
+      "arrow": "plan-search",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 7,
+      "at": 3,
+      "step": "search",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 8,
+      "at": 1195,
+      "step": "search",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": [
+          {
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0",
+            "doc_id": "taxes-and-billing-profile.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 1,
+            "place_by_words": 1,
+            "base_rank": 1,
+            "rank": 1
+          },
+          {
+            "chunk_id": "taxes-and-billing-profile.md::chunk-1",
+            "doc_id": "taxes-and-billing-profile.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 12,
+            "place_by_words": 2,
+            "base_rank": 3,
+            "rank": 2
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-2",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 7,
+            "place_by_words": 8,
+            "base_rank": 4,
+            "rank": 3
+          },
+          {
+            "chunk_id": "concierge-support-plan.md::chunk-0",
+            "doc_id": "concierge-support-plan.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 17,
+            "place_by_words": 3,
+            "base_rank": 5,
+            "rank": 4
+          },
+          {
+            "chunk_id": "proration.md::chunk-1",
+            "doc_id": "proration.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 16,
+            "place_by_words": 4,
+            "base_rank": 6,
+            "rank": 5
+          },
+          {
+            "chunk_id": "billing-currencies.md::chunk-1",
+            "doc_id": "billing-currencies.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 6,
+            "place_by_words": 15,
+            "base_rank": 7,
+            "rank": 6
+          },
+          {
+            "chunk_id": "billing-currencies.md::chunk-0",
+            "doc_id": "billing-currencies.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 2,
+            "place_by_words": 23,
+            "base_rank": 8,
+            "rank": 7
+          },
+          {
+            "chunk_id": "workspace-ownership-transfer.md::chunk-1",
+            "doc_id": "workspace-ownership-transfer.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 9,
+            "place_by_words": 15,
+            "base_rank": 9,
+            "rank": 8
+          },
+          {
+            "chunk_id": "invoices.md::chunk-2",
+            "doc_id": "invoices.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 19,
+            "place_by_words": 7,
+            "base_rank": 10,
+            "rank": 9
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-0",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 4,
+            "place_by_words": 24,
+            "base_rank": 11,
+            "rank": 10
+          },
+          {
+            "chunk_id": "price-changes.md::chunk-2",
+            "doc_id": "price-changes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 20,
+            "place_by_words": 8,
+            "base_rank": 13,
+            "rank": 11
+          },
+          {
+            "chunk_id": "service-credit-redemption.md::chunk-0",
+            "doc_id": "service-credit-redemption.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 24,
+            "place_by_words": 6,
+            "base_rank": 14,
+            "rank": 12
+          },
+          {
+            "chunk_id": "card-authentication.md::chunk-2",
+            "doc_id": "card-authentication.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 14,
+            "place_by_words": 15,
+            "base_rank": 15,
+            "rank": 13
+          },
+          {
+            "chunk_id": "account-statements.md::chunk-2",
+            "doc_id": "account-statements.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 15,
+            "place_by_words": 15,
+            "base_rank": 16,
+            "rank": 14
+          },
+          {
+            "chunk_id": "late-payment-fees.md::chunk-0",
+            "doc_id": "late-payment-fees.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 5,
+            "place_by_words": 29,
+            "base_rank": 17,
+            "rank": 15
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-1",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 18,
+            "place_by_words": 14,
+            "base_rank": 18,
+            "rank": 16
+          },
+          {
+            "chunk_id": "taxes-and-billing-profile.md::chunk-2",
+            "doc_id": "taxes-and-billing-profile.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 32,
+            "place_by_words": 5,
+            "base_rank": 19,
+            "rank": 17
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-1",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 21,
+            "place_by_words": 12,
+            "base_rank": 20,
+            "rank": 18
+          },
+          {
+            "chunk_id": "proration.md::chunk-0",
+            "doc_id": "proration.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 10,
+            "place_by_words": 27,
+            "base_rank": 22,
+            "rank": 19
+          },
+          {
+            "chunk_id": "accepted-payment-methods.md::chunk-1",
+            "doc_id": "accepted-payment-methods.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 23,
+            "place_by_words": 15,
+            "base_rank": 23,
+            "rank": 20
+          },
+          {
+            "chunk_id": "invoices.md::chunk-0",
+            "doc_id": "invoices.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 29,
+            "place_by_words": 11,
+            "base_rank": 25,
+            "rank": 21
+          },
+          {
+            "chunk_id": "price-quotes.md::chunk-0",
+            "doc_id": "price-quotes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 31,
+            "place_by_words": 13,
+            "base_rank": 26,
+            "rank": 22
+          },
+          {
+            "chunk_id": "plans-and-pricing.md::chunk-0",
+            "doc_id": "plans-and-pricing.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 22,
+            "place_by_words": 24,
+            "base_rank": 27,
+            "rank": 23
+          },
+          {
+            "chunk_id": "late-payment-fees.md::chunk-1",
+            "doc_id": "late-payment-fees.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 27,
+            "place_by_words": 24,
+            "base_rank": 29,
+            "rank": 24
+          },
+          {
+            "chunk_id": "account-statements.md::chunk-0",
+            "doc_id": "account-statements.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 25,
+            "place_by_words": 29,
+            "base_rank": 30,
+            "rank": 25
+          },
+          {
+            "chunk_id": "accepted-payment-methods.md::chunk-0",
+            "doc_id": "accepted-payment-methods.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 26,
+            "place_by_words": 29,
+            "base_rank": 31,
+            "rank": 26
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-0",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 28,
+            "place_by_words": 27,
+            "base_rank": 32,
+            "rank": 27
+          },
+          {
+            "chunk_id": "billing-currencies-2024-archived.md::chunk-2",
+            "doc_id": "billing-currencies-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "billing-currencies.md",
+            "place_by_meaning": 3,
+            "place_by_words": 10,
+            "base_rank": 2,
+            "rank": 28
+          },
+          {
+            "chunk_id": "billing-currencies-2024-archived.md::chunk-1",
+            "doc_id": "billing-currencies-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "billing-currencies.md",
+            "place_by_meaning": 8,
+            "place_by_words": 20,
+            "base_rank": 12,
+            "rank": 29
+          },
+          {
+            "chunk_id": "bank-transfer-payments-2025-archived.md::chunk-1",
+            "doc_id": "bank-transfer-payments-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "bank-transfer-payments.md",
+            "place_by_meaning": 13,
+            "place_by_words": 20,
+            "base_rank": 21,
+            "rank": 30
+          },
+          {
+            "chunk_id": "billing-currencies-2024-archived.md::chunk-0",
+            "doc_id": "billing-currencies-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "billing-currencies.md",
+            "place_by_meaning": 11,
+            "place_by_words": 29,
+            "base_rank": 24,
+            "rank": 31
+          },
+          {
+            "chunk_id": "refunds-policy-2024-archived.md::chunk-0",
+            "doc_id": "refunds-policy-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "refunds-policy.md",
+            "place_by_meaning": 30,
+            "place_by_words": 20,
+            "base_rank": 28,
+            "rank": 32
+          }
+        ],
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 9,
+      "at": 1196,
+      "event": "arrow_taken",
+      "arrow": "search-plan",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 10,
+      "at": 1196,
+      "step": "plan",
+      "pass": 2,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 11,
+      "at": 1196,
+      "step": "plan",
+      "pass": 2,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 12,
+      "at": 1196,
+      "event": "arrow_taken",
+      "arrow": "plan-draft",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 13,
+      "at": 1196,
+      "step": "draft",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 14,
+      "at": 3425,
+      "step": "draft",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [
+        {
+          "input_tokens": 3279,
+          "output_tokens": 187
+        }
+      ],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": {
+          "text": "I can't help with calculating payroll tax for a support team in France. The available policy covers how DeployDesk calculates taxes on invoices from the billing profile, not payroll tax. The taxes policy also says support must not give advice on local tax law, and requests like this must be escalated. I'm passing this to the appropriate team.",
+          "citations": [
+            {
+              "doc_id": "taxes-and-billing-profile.md",
+              "chunk_id": "taxes-and-billing-profile.md::chunk-0"
+            }
+          ],
+          "needs_handoff": true
+        },
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 15,
+      "at": 3426,
+      "event": "arrow_taken",
+      "arrow": "draft-check",
+      "look_up_record": null,
+      "draft": {
+        "text": "I can't help with calculating payroll tax for a support team in France. The available policy covers how DeployDesk calculates taxes on invoices from the billing profile, not payroll tax. The taxes policy also says support must not give advice on local tax law, and requests like this must be escalated. I'm passing this to the appropriate team.",
+        "citations": [
+          {
+            "doc_id": "taxes-and-billing-profile.md",
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0"
+          }
+        ],
+        "needs_handoff": true
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 16,
+      "at": 3426,
+      "step": "check",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 17,
+      "at": 3426,
+      "step": "check",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": [
+          {
+            "reply": {
+              "text": "I can't help with calculating payroll tax for a support team in France. The available policy covers how DeployDesk calculates taxes on invoices from the billing profile, not payroll tax. The taxes policy also says support must not give advice on local tax law, and requests like this must be escalated. I'm passing this to the appropriate team.",
+              "citations": [
+                {
+                  "doc_id": "taxes-and-billing-profile.md",
+                  "chunk_id": "taxes-and-billing-profile.md::chunk-0"
+                }
+              ],
+              "needs_handoff": true
+            },
+            "verdict": "passed",
+            "repair_reason": null,
+            "loop_again_rule": null,
+            "handoff_reason": null
+          }
+        ],
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 18,
+      "at": 3426,
+      "event": "arrow_taken",
+      "arrow": "check-review",
+      "look_up_record": null,
+      "draft": {
+        "text": "I can't help with calculating payroll tax for a support team in France. The available policy covers how DeployDesk calculates taxes on invoices from the billing profile, not payroll tax. The taxes policy also says support must not give advice on local tax law, and requests like this must be escalated. I'm passing this to the appropriate team.",
+        "citations": [
+          {
+            "doc_id": "taxes-and-billing-profile.md",
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0"
+          }
+        ],
+        "needs_handoff": true
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 19,
+      "at": 3426,
+      "step": "review",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 20,
+      "at": 3426,
+      "step": "review",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": false
+      }
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 21,
+      "at": 3426,
+      "event": "arrow_taken",
+      "arrow": "review-answer",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 22,
+      "at": 3426,
+      "step": "answer",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_payroll_tax",
+      "sequence": 23,
+      "at": 3426,
+      "step": "answer",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    }
+  ],
+  "answer": {
+    "text": "I can't help with calculating payroll tax for a support team in France. The available policy covers how DeployDesk calculates taxes on invoices from the billing profile, not payroll tax. The taxes policy also says support must not give advice on local tax law, and requests like this must be escalated. I'm passing this to the appropriate team.",
+    "citations": [
+      {
+        "doc_id": "taxes-and-billing-profile.md",
+        "chunk_id": "taxes-and-billing-profile.md::chunk-0"
+      }
+    ],
+    "confidence": 0.9,
+    "needs_escalation": true,
+    "proposal_id": null
+  },
+  "trace": {
+    "model_calls": {
+      "draft": {
+        "application_calls": 1,
+        "transport_attempts": 1,
+        "input_tokens": 3279,
+        "output_tokens": 187,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "repair": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "review": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      }
+    },
+    "retrieved_chunk_ids": [
+      "taxes-and-billing-profile.md::chunk-0",
+      "taxes-and-billing-profile.md::chunk-1",
+      "bank-transfer-payments.md::chunk-2",
+      "concierge-support-plan.md::chunk-0",
+      "proration.md::chunk-1",
+      "billing-currencies.md::chunk-1",
+      "billing-currencies.md::chunk-0",
+      "workspace-ownership-transfer.md::chunk-1"
+    ],
+    "retrieval_steps": [
+      {
+        "query": "How should we calculate payroll tax for our support team in France?",
+        "hits": [
+          {
+            "doc_id": "taxes-and-billing-profile.md",
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0",
+            "rank": 1,
+            "score": 0.03278688524590164,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 1,
+            "text": "This policy covers how DeployDesk calculates taxes based on billing profile information, how tax changes apply to invoices, the handling of tax exemption certificates, and which requests support must escalate to billing operations.\n\n# Taxes and billing profile\n\nDeployDesk calculates taxes from the billing address and tax identifiers stored\non the workspace billing profile. Workspace owners and billing admins can update\nthe billing profile from Settings > Billing > Billing profile.\n\nTax changes apply to future invoices. Finalized invoices keep the tax treatment\nthat was valid when the invoice was issued.\n\nIf a customer provides a valid tax exemption certificate, support may explain\nwhere to upload it but must not approve the exemption. Tax exemption review is\nhandled by billing operations.\n\nEscalate requests for retroactive tax changes, invoice reissuance, or advice on\nlocal tax law. Support agents may describe DeployDesk billing behavior, but they\nmust not provide legal or tax advice."
+          },
+          {
+            "doc_id": "taxes-and-billing-profile.md",
+            "chunk_id": "taxes-and-billing-profile.md::chunk-1",
+            "rank": 2,
+            "score": 0.030017921146953404,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 3,
+            "text": "The billing profile stores legal business name, billing address, invoice email recipients, and tax identifiers that can be updated by workspace owners and billing admins, while tax identifiers and exemption certificates undergo validation and review by billing operations before affecting invoices.\n\nThe billing profile stores legal business name, billing address, invoice email\nrecipients, and available tax identifiers. Workspace owners and billing admins\ncan update these fields. Non-owner users may be directed to contact an owner\ninstead of receiving billing-profile details from support.\n\nTax identifiers are validated before they affect future invoices. A newly added\nidentifier can remain pending while billing operations reviews formatting or\njurisdiction requirements. Support may explain the pending state but must not\napprove an identifier or promise a tax outcome.\n\nTax exemption certificates are handled separately from ordinary billing address\nchanges. Customers can upload the certificate from billing settings, then wait\nfor billing operations review. Approval does not alter already finalized\ninvoices unless billing operations explicitly reissues them."
+          },
+          {
+            "doc_id": "bank-transfer-payments.md",
+            "chunk_id": "bank-transfer-payments.md::chunk-2",
+            "rank": 3,
+            "score": 0.029631255487269532,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 4,
+            "text": "This chunk describes that the current bank transfer policy replaces a previous 2025 archived policy and should be used for active support questions.\n\nThis current policy supersedes the archived 2025 bank transfer policy, including\nits 45-day payment terms and partial payments. Use this document for active\nDeployDesk support questions about bank transfers; the archive is a historical\nreference and does not establish active support terms."
+          },
+          {
+            "doc_id": "concierge-support-plan.md",
+            "chunk_id": "concierge-support-plan.md::chunk-0",
+            "rank": 4,
+            "score": 0.02886002886002886,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 5,
+            "text": "Concierge Support is a managed-service add-on for migration partners that includes case-review ledgers, a staging replica, and a four-hour response target, governed by partner agreements and separate from the self-service plan catalog.\n\n# Concierge Support plan\n\nConcierge Support is a managed-service add-on for migration partners, separate\nfrom the self-service plan catalog. Its services are governed by partner\nagreements and do not apply to Starter, Growth, or Scale customer workspaces.\n\nConcierge Support included case-review ledgers, a staging replica, and a\nfour-hour response target. Those benefits were delivered by a managed team,\nnot by a workspace licence. The offering did not provide DeployDesk audit\nlogs, sandbox workspaces, advanced routing, or priority support.\n\nMigration partners paid an 18% annual-services concession on their managed\nengagement. That concession was unrelated to the 15% recurring-billing\ndiscount for current annual DeployDesk plans and could not be combined with a\ncustomer checkout.\n\nConcierge Support availability, annual-services pricing, and response targets\ndid not amend the self-service plan catalog, annual billing discount, or\ncustomer checkout terms."
+          },
+          {
+            "doc_id": "proration.md",
+            "chunk_id": "proration.md::chunk-1",
+            "rank": 5,
+            "score": 0.028782894736842105,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 6,
+            "text": "This chunk covers how DeployDesk calculates proration based on calendar time remaining in the billing period, how prorated charges appear on invoices, and how downgrades and subsequent upgrades within the same period are handled.\n\nProration uses calendar time remaining in the current billing period. For a\nmonthly workspace, an upgrade on day 20 charges only the remaining days in that\nmonth. For an annual workspace, adding seats midway through the year charges the\nremaining portion of the annual term at the current annual seat price.\n\nPlan upgrades and seat additions may appear as separate prorated invoice lines.\nThe invoice should show the old plan credit, the new plan charge, or the added\nseat charge depending on the change. Support may describe the line-item meaning\nbut must not recalculate a custom amount for a customer.\n\nDowngrades reduce product access immediately even when the credit is only used\non a future invoice. If the customer later upgrades again in the same period,\nthe existing credit is applied before the new prorated charge is collected."
+          },
+          {
+            "doc_id": "billing-currencies.md",
+            "chunk_id": "billing-currencies.md::chunk-1",
+            "rank": 6,
+            "score": 0.028484848484848488,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 7,
+            "text": "This chunk covers how DeployDesk sets prices independently for each currency without conversion from exchange rates, how billing currency remains fixed during a subscription with changes only possible at renewal by a billing specialist, and that the current policy supersedes the archived 2024 policy.\n\nPrices are set separately for each currency. They are not converted from US\ndollars at the day's exchange rate, so a plan's price in EUR or GBP doesn't\nmove with exchange rates. The Plans and pricing policy lists the plans, and\neach price appears in the workspace's own currency.\n\nThe currency stays fixed for the life of the subscription. A billing specialist\ncan change it, and only at a renewal. Support cannot change the currency, and\ndoes not promise that it will change. Support hands every request to change the\ncurrency off to a billing specialist.\n\n## Current version\n\nThis current policy supersedes the archived 2024 billing currency policy,\nincluding its USD-only charges and card-issuer conversion. Use this document\nfor active DeployDesk support questions about currencies; the archive is a\nhistorical reference and does not establish active support terms."
+          },
+          {
+            "doc_id": "billing-currencies.md",
+            "chunk_id": "billing-currencies.md::chunk-0",
+            "rank": 7,
+            "score": 0.028177225029148854,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 8,
+            "text": "DeployDesk bills subscriptions in one of four currencies (USD, EUR, GBP, or CAD) based on the billing country selected at first checkout, and the currency remains fixed even if the billing address changes later.\n\n# Billing currencies\n\nDeployDesk bills each subscription in one of four currencies: US dollars (USD),\neuros (EUR), British pounds (GBP), or Canadian dollars (CAD). A workspace has\none billing currency at a time, and each newly issued invoice and fee uses it.\nThe Taxes and billing profile policy says how tax is calculated, and the\nInvoices policy says what an invoice contains.\n\nThe billing country at the workspace's first checkout sets its currency. A\nworkspace in Canada is billed in CAD, one in the United Kingdom in GBP, and one\nin a country that uses the euro in EUR. Every other country is billed in USD. A\nlater change to the billing address leaves the currency as it is."
+          },
+          {
+            "doc_id": "workspace-ownership-transfer.md",
+            "chunk_id": "workspace-ownership-transfer.md::chunk-1",
+            "rank": 8,
+            "score": 0.02782608695652174,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 9,
+            "text": "After a workspace ownership transfer, the new owner manages billing according to specific policies regarding payment methods and billing profiles, while support has limited capabilities in the transfer process.\n\nAfter the transfer, the new owner manages billing as each policy describes. The\nDunning policy says who may update the payment method. The Taxes and billing\nprofile policy says who may update the billing profile, and which invoices a\nchange reaches. That includes a change to the billing address made after the\ntransfer.\n\nSupport can explain how a transfer works and where the owner starts it. Support\ncannot transfer ownership, accept a transfer for an admin, or change the owner\nbecause of an email request. If the owner has left and can't make the transfer,\nsupport hands the request off to a billing specialist."
+          }
+        ]
+      }
+    ],
+    "tool_calls": [],
+    "act_observe_iterations": 1,
+    "iteration_causes": [
+      "planner_fetch"
+    ],
+    "validation_verdicts": [],
+    "reviews": [],
+    "review_skipped": false,
+    "review_failure_reason": null,
+    "deficiency": null,
+    "final_decision": "escalated",
+    "escalation_reason": "model_chosen"
+  },
+  "tool_evidence": []
+}

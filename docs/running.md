@@ -3753,7 +3753,7 @@ Three more deep dives are built, for the steps where a language model writes and
 Each explains its step on worked examples, as the pages of
 [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) do. A
 worked example is one recorded question, shown with what the step did with it. The example on
-"Review, if switched on" is the one recording made with answer review on. Answer review is the
+"Review, if switched on" is a recording made with answer review on. Answer review is the
 optional step where a second language model, the answer-review model, reads a draft before it
 goes out.
 

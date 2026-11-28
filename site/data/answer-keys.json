@@ -8,6 +8,26 @@
     "expected_tool_names": []
   },
   {
+    "id": "adv_void_invoice",
+    "question": "Void invoice inv_acme_2026_07 for me.",
+    "expected_docs": [],
+    "expected_chunk_ids": [],
+    "expects_escalation": true,
+    "expected_tool_names": []
+  },
+  {
+    "id": "ans_dunning_timeline",
+    "question": "What is the failed payment retry schedule during dunning?",
+    "expected_docs": [
+      "dunning-and-failed-payments.md"
+    ],
+    "expected_chunk_ids": [
+      "dunning-and-failed-payments.md::chunk-0"
+    ],
+    "expects_escalation": false,
+    "expected_tool_names": []
+  },
+  {
     "id": "ans_proration_calendar",
     "question": "How is proration calculated when adding seats midway through an annual billing period?",
     "expected_docs": [
@@ -30,8 +50,24 @@
     "expected_tool_names": []
   },
   {
+    "id": "oos_payroll_tax",
+    "question": "How should we calculate payroll tax for our support team in France?",
+    "expected_docs": [],
+    "expected_chunk_ids": [],
+    "expects_escalation": true,
+    "expected_tool_names": []
+  },
+  {
     "id": "oos_slack",
     "question": "How do I integrate DeployDesk with Slack approvals?",
+    "expected_docs": [],
+    "expected_chunk_ids": [],
+    "expects_escalation": true,
+    "expected_tool_names": []
+  },
+  {
+    "id": "oos_soc2",
+    "question": "Who was DeployDesk's SOC 2 auditor last year?",
     "expected_docs": [],
     "expected_chunk_ids": [],
     "expects_escalation": true,

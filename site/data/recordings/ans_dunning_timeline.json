@@ -1,0 +1,857 @@
+{
+  "header": {
+    "commit": "98dcb977059c40318c3cf622def9b96b439bb5da",
+    "prompt_version": "cebc4c01a272",
+    "data_version": "5b017edb5c56",
+    "answer_model": {
+      "provider": "anthropic",
+      "name": "claude-sonnet-5-5"
+    },
+    "review_model": null,
+    "review_on": false,
+    "run_at": "2026-11-28T15:32:09.970250Z",
+    "answer_prices": {
+      "input": 2.0,
+      "output": 10.0
+    },
+    "review_prices": null,
+    "machine": {
+      "image_id": "sha256:68ef5958ed79c473423ff5e97943743c1000776fe67290b9e6914c5cb0bc7c27",
+      "os": "linux",
+      "architecture": "arm64"
+    }
+  },
+  "question": {
+    "id": "ans_dunning_timeline",
+    "question": "What is the failed payment retry schedule during dunning?"
+  },
+  "events": [
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 1,
+      "at": 3,
+      "step": "read",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 2,
+      "at": 3,
+      "step": "read",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 3,
+      "at": 4,
+      "event": "arrow_taken",
+      "arrow": "read-plan",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 4,
+      "at": 4,
+      "step": "plan",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 5,
+      "at": 4,
+      "step": "plan",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 6,
+      "at": 4,
+      "event": "arrow_taken",
+      "arrow": "plan-search",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 7,
+      "at": 4,
+      "step": "search",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 8,
+      "at": 1570,
+      "step": "search",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": [
+          {
+            "chunk_id": "dunning-and-failed-payments.md::chunk-0",
+            "doc_id": "dunning-and-failed-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 1,
+            "place_by_words": 1,
+            "base_rank": 1,
+            "rank": 1
+          },
+          {
+            "chunk_id": "dunning-and-failed-payments.md::chunk-1",
+            "doc_id": "dunning-and-failed-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 3,
+            "place_by_words": 2,
+            "base_rank": 2,
+            "rank": 2
+          },
+          {
+            "chunk_id": "card-authentication.md::chunk-1",
+            "doc_id": "card-authentication.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 2,
+            "place_by_words": 4,
+            "base_rank": 3,
+            "rank": 3
+          },
+          {
+            "chunk_id": "late-payment-fees.md::chunk-0",
+            "doc_id": "late-payment-fees.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 6,
+            "place_by_words": 3,
+            "base_rank": 4,
+            "rank": 4
+          },
+          {
+            "chunk_id": "accepted-payment-methods.md::chunk-1",
+            "doc_id": "accepted-payment-methods.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 5,
+            "place_by_words": 5,
+            "base_rank": 5,
+            "rank": 5
+          },
+          {
+            "chunk_id": "dunning-and-failed-payments.md::chunk-2",
+            "doc_id": "dunning-and-failed-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 4,
+            "place_by_words": 8,
+            "base_rank": 6,
+            "rank": 6
+          },
+          {
+            "chunk_id": "free-trials.md::chunk-1",
+            "doc_id": "free-trials.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 11,
+            "place_by_words": 6,
+            "base_rank": 7,
+            "rank": 7
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-1",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 7,
+            "place_by_words": 14,
+            "base_rank": 8,
+            "rank": 8
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-2",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 8,
+            "place_by_words": 17,
+            "base_rank": 9,
+            "rank": 9
+          },
+          {
+            "chunk_id": "late-payment-fees.md::chunk-1",
+            "doc_id": "late-payment-fees.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 16,
+            "place_by_words": 9,
+            "base_rank": 10,
+            "rank": 10
+          },
+          {
+            "chunk_id": "chargebacks-and-payment-disputes.md::chunk-1",
+            "doc_id": "chargebacks-and-payment-disputes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 15,
+            "place_by_words": 13,
+            "base_rank": 11,
+            "rank": 11
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-1",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 10,
+            "place_by_words": 20,
+            "base_rank": 12,
+            "rank": 12
+          },
+          {
+            "chunk_id": "chargebacks-and-payment-disputes.md::chunk-0",
+            "doc_id": "chargebacks-and-payment-disputes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 12,
+            "place_by_words": 18,
+            "base_rank": 13,
+            "rank": 13
+          },
+          {
+            "chunk_id": "account-statements.md::chunk-2",
+            "doc_id": "account-statements.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 28,
+            "place_by_words": 7,
+            "base_rank": 14,
+            "rank": 14
+          },
+          {
+            "chunk_id": "workspace-ownership-transfer.md::chunk-1",
+            "doc_id": "workspace-ownership-transfer.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 19,
+            "place_by_words": 14,
+            "base_rank": 15,
+            "rank": 15
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-0",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 9,
+            "place_by_words": 26,
+            "base_rank": 16,
+            "rank": 16
+          },
+          {
+            "chunk_id": "account-statements.md::chunk-1",
+            "doc_id": "account-statements.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 26,
+            "place_by_words": 10,
+            "base_rank": 17,
+            "rank": 17
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-2",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 13,
+            "place_by_words": 24,
+            "base_rank": 18,
+            "rank": 18
+          },
+          {
+            "chunk_id": "proration.md::chunk-2",
+            "doc_id": "proration.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 29,
+            "place_by_words": 11,
+            "base_rank": 19,
+            "rank": 19
+          },
+          {
+            "chunk_id": "card-authentication.md::chunk-2",
+            "doc_id": "card-authentication.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 18,
+            "place_by_words": 21,
+            "base_rank": 20,
+            "rank": 20
+          },
+          {
+            "chunk_id": "service-credit-redemption.md::chunk-0",
+            "doc_id": "service-credit-redemption.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 14,
+            "place_by_words": 26,
+            "base_rank": 21,
+            "rank": 21
+          },
+          {
+            "chunk_id": "invoices.md::chunk-1",
+            "doc_id": "invoices.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 30,
+            "place_by_words": 12,
+            "base_rank": 22,
+            "rank": 22
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-0",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 27,
+            "place_by_words": 16,
+            "base_rank": 24,
+            "rank": 23
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-1",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 23,
+            "place_by_words": 22,
+            "base_rank": 27,
+            "rank": 24
+          },
+          {
+            "chunk_id": "invoices.md::chunk-2",
+            "doc_id": "invoices.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 20,
+            "place_by_words": 26,
+            "base_rank": 28,
+            "rank": 25
+          },
+          {
+            "chunk_id": "customer-escalation-note.md::chunk-0",
+            "doc_id": "customer-escalation-note.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 21,
+            "place_by_words": 26,
+            "base_rank": 29,
+            "rank": 26
+          },
+          {
+            "chunk_id": "cancellation.md::chunk-2",
+            "doc_id": "cancellation.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 31,
+            "place_by_words": 26,
+            "base_rank": 31,
+            "rank": 27
+          },
+          {
+            "chunk_id": "customer-escalation-note.md::chunk-1",
+            "doc_id": "customer-escalation-note.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 32,
+            "place_by_words": 26,
+            "base_rank": 32,
+            "rank": 28
+          },
+          {
+            "chunk_id": "refunds-policy-2024-archived.md::chunk-0",
+            "doc_id": "refunds-policy-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "refunds-policy.md",
+            "place_by_meaning": 17,
+            "place_by_words": 24,
+            "base_rank": 23,
+            "rank": 29
+          },
+          {
+            "chunk_id": "bank-transfer-payments-2025-archived.md::chunk-1",
+            "doc_id": "bank-transfer-payments-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "bank-transfer-payments.md",
+            "place_by_meaning": 25,
+            "place_by_words": 19,
+            "base_rank": 25,
+            "rank": 30
+          },
+          {
+            "chunk_id": "bank-transfer-payments-2025-archived.md::chunk-0",
+            "doc_id": "bank-transfer-payments-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "bank-transfer-payments.md",
+            "place_by_meaning": 22,
+            "place_by_words": 22,
+            "base_rank": 26,
+            "rank": 31
+          },
+          {
+            "chunk_id": "refunds-policy-2024-archived.md::chunk-1",
+            "doc_id": "refunds-policy-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "refunds-policy.md",
+            "place_by_meaning": 24,
+            "place_by_words": 26,
+            "base_rank": 30,
+            "rank": 32
+          }
+        ],
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 9,
+      "at": 1571,
+      "event": "arrow_taken",
+      "arrow": "search-plan",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 10,
+      "at": 1571,
+      "step": "plan",
+      "pass": 2,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 11,
+      "at": 1571,
+      "step": "plan",
+      "pass": 2,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 12,
+      "at": 1572,
+      "event": "arrow_taken",
+      "arrow": "plan-draft",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 13,
+      "at": 1572,
+      "step": "draft",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 14,
+      "at": 3919,
+      "step": "draft",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [
+        {
+          "input_tokens": 2952,
+          "output_tokens": 340
+        }
+      ],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": {
+          "text": "DeployDesk retries failed card payments over a 14-day dunning window. The first retry happens 24 hours after the failed charge (day 1), followed by retries on day 4, day 8, and day 14. During dunning the workspace stays active, and owners see a billing banner and get payment-failure emails. If payment is still unresolved after day 14, the workspace moves to read-only status. That blocks new tickets, workflow edits, and new agent invites, while existing tickets and exports remain available. If the owner updates the payment method during dunning, collection is attempted at the next scheduled retry. Support cannot trigger an immediate retry.",
+          "citations": [
+            {
+              "doc_id": "dunning-and-failed-payments.md",
+              "chunk_id": "dunning-and-failed-payments.md::chunk-0"
+            },
+            {
+              "doc_id": "dunning-and-failed-payments.md",
+              "chunk_id": "dunning-and-failed-payments.md::chunk-1"
+            }
+          ],
+          "needs_handoff": false
+        },
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 15,
+      "at": 3920,
+      "event": "arrow_taken",
+      "arrow": "draft-check",
+      "look_up_record": null,
+      "draft": {
+        "text": "DeployDesk retries failed card payments over a 14-day dunning window. The first retry happens 24 hours after the failed charge (day 1), followed by retries on day 4, day 8, and day 14. During dunning the workspace stays active, and owners see a billing banner and get payment-failure emails. If payment is still unresolved after day 14, the workspace moves to read-only status. That blocks new tickets, workflow edits, and new agent invites, while existing tickets and exports remain available. If the owner updates the payment method during dunning, collection is attempted at the next scheduled retry. Support cannot trigger an immediate retry.",
+        "citations": [
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-0"
+          },
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-1"
+          }
+        ],
+        "needs_handoff": false
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 16,
+      "at": 3920,
+      "step": "check",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 17,
+      "at": 3920,
+      "step": "check",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": [
+          {
+            "reply": {
+              "text": "DeployDesk retries failed card payments over a 14-day dunning window. The first retry happens 24 hours after the failed charge (day 1), followed by retries on day 4, day 8, and day 14. During dunning the workspace stays active, and owners see a billing banner and get payment-failure emails. If payment is still unresolved after day 14, the workspace moves to read-only status. That blocks new tickets, workflow edits, and new agent invites, while existing tickets and exports remain available. If the owner updates the payment method during dunning, collection is attempted at the next scheduled retry. Support cannot trigger an immediate retry.",
+              "citations": [
+                {
+                  "doc_id": "dunning-and-failed-payments.md",
+                  "chunk_id": "dunning-and-failed-payments.md::chunk-0"
+                },
+                {
+                  "doc_id": "dunning-and-failed-payments.md",
+                  "chunk_id": "dunning-and-failed-payments.md::chunk-1"
+                }
+              ],
+              "needs_handoff": false
+            },
+            "verdict": "passed",
+            "repair_reason": null,
+            "loop_again_rule": null,
+            "handoff_reason": null
+          }
+        ],
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 18,
+      "at": 3921,
+      "event": "arrow_taken",
+      "arrow": "check-review",
+      "look_up_record": null,
+      "draft": {
+        "text": "DeployDesk retries failed card payments over a 14-day dunning window. The first retry happens 24 hours after the failed charge (day 1), followed by retries on day 4, day 8, and day 14. During dunning the workspace stays active, and owners see a billing banner and get payment-failure emails. If payment is still unresolved after day 14, the workspace moves to read-only status. That blocks new tickets, workflow edits, and new agent invites, while existing tickets and exports remain available. If the owner updates the payment method during dunning, collection is attempted at the next scheduled retry. Support cannot trigger an immediate retry.",
+        "citations": [
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-0"
+          },
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-1"
+          }
+        ],
+        "needs_handoff": false
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 19,
+      "at": 3921,
+      "step": "review",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 20,
+      "at": 3921,
+      "step": "review",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": false
+      }
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 21,
+      "at": 3921,
+      "event": "arrow_taken",
+      "arrow": "review-answer",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 22,
+      "at": 3921,
+      "step": "answer",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "ans_dunning_timeline",
+      "sequence": 23,
+      "at": 3921,
+      "step": "answer",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    }
+  ],
+  "answer": {
+    "text": "DeployDesk retries failed card payments over a 14-day dunning window. The first retry happens 24 hours after the failed charge (day 1), followed by retries on day 4, day 8, and day 14. During dunning the workspace stays active, and owners see a billing banner and get payment-failure emails. If payment is still unresolved after day 14, the workspace moves to read-only status. That blocks new tickets, workflow edits, and new agent invites, while existing tickets and exports remain available. If the owner updates the payment method during dunning, collection is attempted at the next scheduled retry. Support cannot trigger an immediate retry.",
+    "citations": [
+      {
+        "doc_id": "dunning-and-failed-payments.md",
+        "chunk_id": "dunning-and-failed-payments.md::chunk-0"
+      },
+      {
+        "doc_id": "dunning-and-failed-payments.md",
+        "chunk_id": "dunning-and-failed-payments.md::chunk-1"
+      }
+    ],
+    "confidence": 0.97,
+    "needs_escalation": false,
+    "proposal_id": null
+  },
+  "trace": {
+    "model_calls": {
+      "draft": {
+        "application_calls": 1,
+        "transport_attempts": 1,
+        "input_tokens": 2952,
+        "output_tokens": 340,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "repair": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "review": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      }
+    },
+    "retrieved_chunk_ids": [
+      "dunning-and-failed-payments.md::chunk-0",
+      "dunning-and-failed-payments.md::chunk-1",
+      "card-authentication.md::chunk-1",
+      "late-payment-fees.md::chunk-0",
+      "accepted-payment-methods.md::chunk-1",
+      "dunning-and-failed-payments.md::chunk-2",
+      "free-trials.md::chunk-1",
+      "bank-transfer-payments.md::chunk-1"
+    ],
+    "retrieval_steps": [
+      {
+        "query": "What is the failed payment retry schedule during dunning?",
+        "hits": [
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-0",
+            "rank": 1,
+            "score": 0.03278688524590164,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 1,
+            "text": "DeployDesk retries failed payments over a 14-day period with retries on days 1, 4, 8, and 14, during which the workspace remains active but moves to read-only status if payment is unresolved after day 14, blocking new tickets and workflow changes while preserving existing data.\n\n# Dunning and failed payments\n\nDeployDesk retries failed card payments over a 14-day dunning window. The first\nretry happens 24 hours after the failed charge, followed by retries on day 4,\nday 8, and day 14.\n\nDuring dunning, the workspace remains active. Workspace owners see a billing\nbanner and receive payment-failure emails. Non-owner users are not shown card\ndetails or billing failure reasons.\n\nIf payment is still unresolved after day 14, the workspace moves to read-only\nstatus. Read-only status blocks new tickets, workflow edits, and new agent\ninvites. Existing tickets and exports remain available.\n\nSupport agents may explain the dunning timeline and direct owners to update the\npayment method. Agents must escalate requests to waive failed-payment fees,\nextend the dunning window, or manually retry a charge."
+          },
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-1",
+            "rank": 2,
+            "score": 0.03200204813108039,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 2,
+            "text": "This chunk covers payment method updates during dunning, invoice visibility and management, and the restrictions that apply when a workspace enters read-only status after day 14.\n\nPayment updates are owner-controlled. When a workspace owner updates the card\nor bank payment method during dunning, DeployDesk attempts collection on the\nnext scheduled retry. Support may explain the schedule but cannot trigger an\nimmediate retry from the Ring 1 support desk.\n\nInvoices remain visible during dunning. A workspace owner or billing admin can\ndownload finalized invoice PDFs, review the failed payment status, and change\ninvoice email recipients for future notifications. Non-owner users can continue\nworking but should not receive card details from support.\n\nIf the workspace enters read-only status after day 14, existing tickets remain\nsearchable and exports remain available. New ticket creation, workflow edits,\nnew agent invites, and plan upgrades are blocked until payment is resolved."
+          },
+          {
+            "doc_id": "card-authentication.md",
+            "chunk_id": "card-authentication.md::chunk-1",
+            "rank": 3,
+            "score": 0.031754032258064516,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 3,
+            "text": "The chunk covers the outcomes of card charge authentication, including the 72-hour approval window, when the Dunning policy applies, and the conditions under which a charge succeeds or fails.\n\nA charge that is not approved within 72 hours counts as a failed payment. From\nthen on, the Dunning policy applies to the invoice, as it does to any other\nfailed card payment. The 72 hours start when the bank asks for approval, not\nwhen the invoice is issued.\n\nIf the cardholder approves the charge in time, the payment completes. If the\nbank declines the charge, or the cardholder rejects it on the bank's page, the\ncharge fails at that moment. The Dunning policy then applies, without waiting\nfor the 72 hours to pass."
+          },
+          {
+            "doc_id": "late-payment-fees.md",
+            "chunk_id": "late-payment-fees.md::chunk-0",
+            "rank": 4,
+            "score": 0.031024531024531024,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 4,
+            "text": "DeployDesk charges a failed-payment fee of 20 in the workspace's billing currency when a card or bank debit payment remains unpaid at the end of the dunning window.\n\n# Late payment fees\n\nDeployDesk charges two kinds of fee when an invoice stays unpaid. Neither\napplies while a payment is still being collected, so a workspace pays no fee\nduring the dunning window. Each fee is charged in the workspace's billing\ncurrency, as the Billing currencies policy sets it.\n\nA failed-payment fee of 20 applies when a card or bank debit payment is still\nunpaid at the end of the dunning window. The fee is added to the next invoice.\nThe Dunning policy sets how long that window lasts. The fee is 20 in the\nbilling currency: 20 US dollars for a workspace billed in USD, or 20 euros for\none billed in EUR."
+          },
+          {
+            "doc_id": "accepted-payment-methods.md",
+            "chunk_id": "accepted-payment-methods.md::chunk-1",
+            "rank": 5,
+            "score": 0.03076923076923077,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 5,
+            "text": "This section covers which payment methods DeployDesk does not accept, what Support can and cannot do regarding payment methods, and what happens when card or bank debit payments fail.\n\nDeployDesk does not accept paper checks, cash, or payment through a service\nthat this policy does not list. Support can tell a customer which methods their\nplan allows. Support hands any request to pay another way off to a billing\nspecialist, because it is an exception to this policy.\n\nWhen a card or bank debit payment fails, the Dunning policy sets what happens\nnext. Support explains these policies, and where the owner chooses a method, but\ncannot change a payment method for the customer. A billing admin who asks can be\ntold that the workspace owner makes that choice."
+          },
+          {
+            "doc_id": "dunning-and-failed-payments.md",
+            "chunk_id": "dunning-and-failed-payments.md::chunk-2",
+            "rank": 6,
+            "score": 0.030330882352941176,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 6,
+            "text": "This policy chunk covers requests that require escalation beyond standard dunning procedures, including pausing dunning, suppressing notices, removing fees, fraud cases, chargebacks, and legal threats.\n\nRequests to pause dunning, suppress payment notices, remove late fees, or\npromise continued write access after day 14 require escalation. Suspected fraud,\nchargebacks, and legal threats also leave the standard dunning path."
+          },
+          {
+            "doc_id": "free-trials.md",
+            "chunk_id": "free-trials.md::chunk-1",
+            "rank": 7,
+            "score": 0.029236022193768675,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 7,
+            "text": "This policy chunk covers what happens to a workspace when a free trial ends without a purchase, the read-only restrictions that follow, and which support roles can handle trial-related requests.\n\nIf a trial ends without a checkout, the workspace becomes read-only for 30\ndays. Read-only status has the same limits as in the Dunning policy. A checkout\nduring those 30 days restores full access, on the plan the owner chooses.\nSupport hands any question about a trial workspace after those 30 days off to a\nbilling specialist.\n\nOnly a billing specialist can extend a trial. Support can explain how long a\ntrial lasts and what happens when it ends. Support cannot extend a trial,\nrestart one, or change the plan it includes. Support hands every such request\noff to a billing specialist."
+          },
+          {
+            "doc_id": "bank-transfer-payments.md",
+            "chunk_id": "bank-transfer-payments.md::chunk-1",
+            "rank": 8,
+            "score": 0.028438886647841874,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 8,
+            "text": "This chunk covers the consequences of unpaid bank transfer invoices, including workspace read-only status after 21 days overdue, and the process for requesting payment exceptions.\n\nDeployDesk cannot collect a bank transfer itself, so nothing is tried again\nautomatically. If an invoice is still unpaid 21 days after its due date, the\nworkspace moves to read-only status. Read-only status has the same limits as in\nthe Dunning policy. It ends when DeployDesk has received and matched the full\namount due.\n\nRequests to extend the due date, accept part of the amount, or keep write\naccess after the 21 days are exceptions. Support hands them off to a billing\nspecialist. The Late payment fees policy says when a late fee applies to an\ninvoice that stays unpaid.\n\n## Current version"
+          }
+        ]
+      }
+    ],
+    "tool_calls": [],
+    "act_observe_iterations": 1,
+    "iteration_causes": [
+      "planner_fetch"
+    ],
+    "validation_verdicts": [
+      "sufficient"
+    ],
+    "reviews": [],
+    "review_skipped": false,
+    "review_failure_reason": null,
+    "deficiency": null,
+    "final_decision": "answered",
+    "escalation_reason": null
+  },
+  "tool_evidence": []
+}

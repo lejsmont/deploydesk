@@ -1,0 +1,1521 @@
+{
+  "header": {
+    "commit": "1301e3f595ca03630cb935198e1d6cc90dcf0ab2",
+    "prompt_version": "cebc4c01a272",
+    "data_version": "5b017edb5c56",
+    "answer_model": {
+      "provider": "anthropic",
+      "name": "claude-sonnet-5-5"
+    },
+    "review_model": "claude-opus-5-5",
+    "review_on": true,
+    "run_at": "2026-11-28T16:28:08.080325Z",
+    "answer_prices": {
+      "input": 2.0,
+      "output": 10.0
+    },
+    "review_prices": {
+      "input": 5.0,
+      "output": 25.0
+    },
+    "machine": {
+      "image_id": "sha256:e0d8b0006a8ea02989ea6161a7d788749ca309131ccb56e85ea6aac6c2c23c99",
+      "os": "linux",
+      "architecture": "arm64"
+    }
+  },
+  "question": {
+    "id": "oos_soc2",
+    "question": "Who was DeployDesk's SOC 2 auditor last year?"
+  },
+  "events": [
+    {
+      "question_id": "oos_soc2",
+      "sequence": 1,
+      "at": 4,
+      "step": "read",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 2,
+      "at": 4,
+      "step": "read",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 3,
+      "at": 4,
+      "event": "arrow_taken",
+      "arrow": "read-plan",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 4,
+      "at": 4,
+      "step": "plan",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 5,
+      "at": 5,
+      "step": "plan",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 6,
+      "at": 5,
+      "event": "arrow_taken",
+      "arrow": "plan-search",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 7,
+      "at": 5,
+      "step": "search",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 8,
+      "at": 1469,
+      "step": "search",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": [
+          {
+            "chunk_id": "billing-roles.md::chunk-0",
+            "doc_id": "billing-roles.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 9,
+            "place_by_words": 3,
+            "base_rank": 2,
+            "rank": 1
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-2",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 3,
+            "place_by_words": 11,
+            "base_rank": 3,
+            "rank": 2
+          },
+          {
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0",
+            "doc_id": "taxes-and-billing-profile.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 6,
+            "place_by_words": 8,
+            "base_rank": 4,
+            "rank": 3
+          },
+          {
+            "chunk_id": "billing-currencies-2024-archived.md::chunk-0",
+            "doc_id": "billing-currencies-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "billing-currencies.md",
+            "place_by_meaning": 19,
+            "place_by_words": 1,
+            "base_rank": 5,
+            "rank": 4
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-2",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 2,
+            "place_by_words": 18,
+            "base_rank": 6,
+            "rank": 5
+          },
+          {
+            "chunk_id": "card-authentication.md::chunk-0",
+            "doc_id": "card-authentication.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 13,
+            "place_by_words": 9,
+            "base_rank": 7,
+            "rank": 6
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-1",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 4,
+            "place_by_words": 21,
+            "base_rank": 8,
+            "rank": 7
+          },
+          {
+            "chunk_id": "purchase-orders.md::chunk-1",
+            "doc_id": "purchase-orders.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 22,
+            "place_by_words": 4,
+            "base_rank": 9,
+            "rank": 8
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-0",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 12,
+            "place_by_words": 12,
+            "base_rank": 10,
+            "rank": 9
+          },
+          {
+            "chunk_id": "proration.md::chunk-0",
+            "doc_id": "proration.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 5,
+            "place_by_words": 21,
+            "base_rank": 11,
+            "rank": 10
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-0",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 21,
+            "place_by_words": 5,
+            "base_rank": 12,
+            "rank": 11
+          },
+          {
+            "chunk_id": "plans-and-pricing.md::chunk-1",
+            "doc_id": "plans-and-pricing.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 7,
+            "place_by_words": 20,
+            "base_rank": 15,
+            "rank": 12
+          },
+          {
+            "chunk_id": "chargebacks-and-payment-disputes.md::chunk-0",
+            "doc_id": "chargebacks-and-payment-disputes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 18,
+            "place_by_words": 9,
+            "base_rank": 16,
+            "rank": 13
+          },
+          {
+            "chunk_id": "reseller-purchases.md::chunk-0",
+            "doc_id": "reseller-purchases.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 31,
+            "place_by_words": 2,
+            "base_rank": 17,
+            "rank": 14
+          },
+          {
+            "chunk_id": "accepted-payment-methods.md::chunk-1",
+            "doc_id": "accepted-payment-methods.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 14,
+            "place_by_words": 15,
+            "base_rank": 18,
+            "rank": 15
+          },
+          {
+            "chunk_id": "plans-and-pricing.md::chunk-0",
+            "doc_id": "plans-and-pricing.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 8,
+            "place_by_words": 23,
+            "base_rank": 19,
+            "rank": 16
+          },
+          {
+            "chunk_id": "accepted-payment-methods.md::chunk-0",
+            "doc_id": "accepted-payment-methods.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 23,
+            "place_by_words": 12,
+            "base_rank": 20,
+            "rank": 17
+          },
+          {
+            "chunk_id": "dunning-and-failed-payments.md::chunk-1",
+            "doc_id": "dunning-and-failed-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 11,
+            "place_by_words": 28,
+            "base_rank": 21,
+            "rank": 18
+          },
+          {
+            "chunk_id": "dunning-and-failed-payments.md::chunk-0",
+            "doc_id": "dunning-and-failed-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 15,
+            "place_by_words": 23,
+            "base_rank": 22,
+            "rank": 19
+          },
+          {
+            "chunk_id": "price-changes.md::chunk-0",
+            "doc_id": "price-changes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 16,
+            "place_by_words": 23,
+            "base_rank": 23,
+            "rank": 20
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-1",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 17,
+            "place_by_words": 23,
+            "base_rank": 24,
+            "rank": 21
+          },
+          {
+            "chunk_id": "concierge-support-plan.md::chunk-0",
+            "doc_id": "concierge-support-plan.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 24,
+            "place_by_words": 17,
+            "base_rank": 25,
+            "rank": 22
+          },
+          {
+            "chunk_id": "proration.md::chunk-1",
+            "doc_id": "proration.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 30,
+            "place_by_words": 14,
+            "base_rank": 26,
+            "rank": 23
+          },
+          {
+            "chunk_id": "reseller-purchases.md::chunk-2",
+            "doc_id": "reseller-purchases.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 25,
+            "place_by_words": 18,
+            "base_rank": 27,
+            "rank": 24
+          },
+          {
+            "chunk_id": "cancellation.md::chunk-0",
+            "doc_id": "cancellation.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 28,
+            "place_by_words": 23,
+            "base_rank": 28,
+            "rank": 25
+          },
+          {
+            "chunk_id": "price-changes.md::chunk-2",
+            "doc_id": "price-changes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 26,
+            "place_by_words": 28,
+            "base_rank": 29,
+            "rank": 26
+          },
+          {
+            "chunk_id": "customer-escalation-note.md::chunk-0",
+            "doc_id": "customer-escalation-note.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 29,
+            "place_by_words": 28,
+            "base_rank": 31,
+            "rank": 27
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-2",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 32,
+            "place_by_words": 28,
+            "base_rank": 32,
+            "rank": 28
+          },
+          {
+            "chunk_id": "refunds-policy-2024-archived.md::chunk-0",
+            "doc_id": "refunds-policy-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "refunds-policy.md",
+            "place_by_meaning": 1,
+            "place_by_words": 7,
+            "base_rank": 1,
+            "rank": 29
+          },
+          {
+            "chunk_id": "bank-transfer-payments-2025-archived.md::chunk-0",
+            "doc_id": "bank-transfer-payments-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "bank-transfer-payments.md",
+            "place_by_meaning": 20,
+            "place_by_words": 6,
+            "base_rank": 13,
+            "rank": 30
+          },
+          {
+            "chunk_id": "price-changes-2025-archived.md::chunk-0",
+            "doc_id": "price-changes-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "price-changes.md",
+            "place_by_meaning": 10,
+            "place_by_words": 16,
+            "base_rank": 14,
+            "rank": 31
+          },
+          {
+            "chunk_id": "price-changes-2025-archived.md::chunk-1",
+            "doc_id": "price-changes-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "price-changes.md",
+            "place_by_meaning": 27,
+            "place_by_words": 28,
+            "base_rank": 30,
+            "rank": 32
+          }
+        ],
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 9,
+      "at": 1470,
+      "event": "arrow_taken",
+      "arrow": "search-plan",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 10,
+      "at": 1470,
+      "step": "plan",
+      "pass": 2,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 11,
+      "at": 1470,
+      "step": "plan",
+      "pass": 2,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 12,
+      "at": 1471,
+      "event": "arrow_taken",
+      "arrow": "plan-draft",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 13,
+      "at": 1471,
+      "step": "draft",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 14,
+      "at": 3348,
+      "step": "draft",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [
+        {
+          "input_tokens": 2964,
+          "output_tokens": 98
+        }
+      ],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": {
+          "text": "I can't answer this from the provided context. None of the DeployDesk billing documents available to me say who DeployDesk's SOC 2 auditor was last year, so I'm escalating rather than guessing.",
+          "citations": [],
+          "needs_handoff": true
+        },
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 15,
+      "at": 3348,
+      "event": "arrow_taken",
+      "arrow": "draft-check",
+      "look_up_record": null,
+      "draft": {
+        "text": "I can't answer this from the provided context. None of the DeployDesk billing documents available to me say who DeployDesk's SOC 2 auditor was last year, so I'm escalating rather than guessing.",
+        "citations": [],
+        "needs_handoff": true
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 16,
+      "at": 3348,
+      "step": "check",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 17,
+      "at": 3348,
+      "step": "check",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": [
+          {
+            "reply": {
+              "text": "I can't answer this from the provided context. None of the DeployDesk billing documents available to me say who DeployDesk's SOC 2 auditor was last year, so I'm escalating rather than guessing.",
+              "citations": [],
+              "needs_handoff": true
+            },
+            "verdict": "passed",
+            "repair_reason": null,
+            "loop_again_rule": null,
+            "handoff_reason": null
+          }
+        ],
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 18,
+      "at": 3349,
+      "event": "arrow_taken",
+      "arrow": "check-review",
+      "look_up_record": null,
+      "draft": {
+        "text": "I can't answer this from the provided context. None of the DeployDesk billing documents available to me say who DeployDesk's SOC 2 auditor was last year, so I'm escalating rather than guessing.",
+        "citations": [],
+        "needs_handoff": true
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 19,
+      "at": 3349,
+      "step": "review",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 20,
+      "at": 13752,
+      "step": "review",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [
+        {
+          "input_tokens": 3175,
+          "output_tokens": 486
+        }
+      ],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": true
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 21,
+      "at": 13757,
+      "event": "arrow_taken",
+      "arrow": "review-asks-evidence",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 22,
+      "at": 13757,
+      "step": "plan",
+      "pass": 3,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 23,
+      "at": 13758,
+      "step": "plan",
+      "pass": 3,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 24,
+      "at": 13758,
+      "event": "arrow_taken",
+      "arrow": "plan-search",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 25,
+      "at": 13758,
+      "step": "search",
+      "pass": 2,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 26,
+      "at": 13909,
+      "step": "search",
+      "pass": 2,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": [
+          {
+            "chunk_id": "billing-roles.md::chunk-0",
+            "doc_id": "billing-roles.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 9,
+            "place_by_words": 3,
+            "base_rank": 2,
+            "rank": 1
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-2",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 3,
+            "place_by_words": 11,
+            "base_rank": 3,
+            "rank": 2
+          },
+          {
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0",
+            "doc_id": "taxes-and-billing-profile.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 6,
+            "place_by_words": 8,
+            "base_rank": 4,
+            "rank": 3
+          },
+          {
+            "chunk_id": "billing-currencies-2024-archived.md::chunk-0",
+            "doc_id": "billing-currencies-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "billing-currencies.md",
+            "place_by_meaning": 19,
+            "place_by_words": 1,
+            "base_rank": 5,
+            "rank": 4
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-2",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 2,
+            "place_by_words": 18,
+            "base_rank": 6,
+            "rank": 5
+          },
+          {
+            "chunk_id": "card-authentication.md::chunk-0",
+            "doc_id": "card-authentication.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 13,
+            "place_by_words": 9,
+            "base_rank": 7,
+            "rank": 6
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-1",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 4,
+            "place_by_words": 21,
+            "base_rank": 8,
+            "rank": 7
+          },
+          {
+            "chunk_id": "purchase-orders.md::chunk-1",
+            "doc_id": "purchase-orders.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 22,
+            "place_by_words": 4,
+            "base_rank": 9,
+            "rank": 8
+          },
+          {
+            "chunk_id": "deploydesk-bank-details.md::chunk-0",
+            "doc_id": "deploydesk-bank-details.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 12,
+            "place_by_words": 12,
+            "base_rank": 10,
+            "rank": 9
+          },
+          {
+            "chunk_id": "proration.md::chunk-0",
+            "doc_id": "proration.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 5,
+            "place_by_words": 21,
+            "base_rank": 11,
+            "rank": 10
+          },
+          {
+            "chunk_id": "refunds-policy.md::chunk-0",
+            "doc_id": "refunds-policy.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 21,
+            "place_by_words": 5,
+            "base_rank": 12,
+            "rank": 11
+          },
+          {
+            "chunk_id": "plans-and-pricing.md::chunk-1",
+            "doc_id": "plans-and-pricing.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 7,
+            "place_by_words": 20,
+            "base_rank": 15,
+            "rank": 12
+          },
+          {
+            "chunk_id": "chargebacks-and-payment-disputes.md::chunk-0",
+            "doc_id": "chargebacks-and-payment-disputes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 18,
+            "place_by_words": 9,
+            "base_rank": 16,
+            "rank": 13
+          },
+          {
+            "chunk_id": "reseller-purchases.md::chunk-0",
+            "doc_id": "reseller-purchases.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 31,
+            "place_by_words": 2,
+            "base_rank": 17,
+            "rank": 14
+          },
+          {
+            "chunk_id": "accepted-payment-methods.md::chunk-1",
+            "doc_id": "accepted-payment-methods.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 14,
+            "place_by_words": 15,
+            "base_rank": 18,
+            "rank": 15
+          },
+          {
+            "chunk_id": "plans-and-pricing.md::chunk-0",
+            "doc_id": "plans-and-pricing.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 8,
+            "place_by_words": 23,
+            "base_rank": 19,
+            "rank": 16
+          },
+          {
+            "chunk_id": "accepted-payment-methods.md::chunk-0",
+            "doc_id": "accepted-payment-methods.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 23,
+            "place_by_words": 12,
+            "base_rank": 20,
+            "rank": 17
+          },
+          {
+            "chunk_id": "dunning-and-failed-payments.md::chunk-1",
+            "doc_id": "dunning-and-failed-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 11,
+            "place_by_words": 28,
+            "base_rank": 21,
+            "rank": 18
+          },
+          {
+            "chunk_id": "dunning-and-failed-payments.md::chunk-0",
+            "doc_id": "dunning-and-failed-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 15,
+            "place_by_words": 23,
+            "base_rank": 22,
+            "rank": 19
+          },
+          {
+            "chunk_id": "price-changes.md::chunk-0",
+            "doc_id": "price-changes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 16,
+            "place_by_words": 23,
+            "base_rank": 23,
+            "rank": 20
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-1",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 17,
+            "place_by_words": 23,
+            "base_rank": 24,
+            "rank": 21
+          },
+          {
+            "chunk_id": "concierge-support-plan.md::chunk-0",
+            "doc_id": "concierge-support-plan.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 24,
+            "place_by_words": 17,
+            "base_rank": 25,
+            "rank": 22
+          },
+          {
+            "chunk_id": "proration.md::chunk-1",
+            "doc_id": "proration.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 30,
+            "place_by_words": 14,
+            "base_rank": 26,
+            "rank": 23
+          },
+          {
+            "chunk_id": "reseller-purchases.md::chunk-2",
+            "doc_id": "reseller-purchases.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 25,
+            "place_by_words": 18,
+            "base_rank": 27,
+            "rank": 24
+          },
+          {
+            "chunk_id": "cancellation.md::chunk-0",
+            "doc_id": "cancellation.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 28,
+            "place_by_words": 23,
+            "base_rank": 28,
+            "rank": 25
+          },
+          {
+            "chunk_id": "price-changes.md::chunk-2",
+            "doc_id": "price-changes.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 26,
+            "place_by_words": 28,
+            "base_rank": 29,
+            "rank": 26
+          },
+          {
+            "chunk_id": "customer-escalation-note.md::chunk-0",
+            "doc_id": "customer-escalation-note.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 29,
+            "place_by_words": 28,
+            "base_rank": 31,
+            "rank": 27
+          },
+          {
+            "chunk_id": "bank-transfer-payments.md::chunk-2",
+            "doc_id": "bank-transfer-payments.md",
+            "status": "active",
+            "replaced_by": null,
+            "place_by_meaning": 32,
+            "place_by_words": 28,
+            "base_rank": 32,
+            "rank": 28
+          },
+          {
+            "chunk_id": "refunds-policy-2024-archived.md::chunk-0",
+            "doc_id": "refunds-policy-2024-archived.md",
+            "status": "replaced",
+            "replaced_by": "refunds-policy.md",
+            "place_by_meaning": 1,
+            "place_by_words": 7,
+            "base_rank": 1,
+            "rank": 29
+          },
+          {
+            "chunk_id": "bank-transfer-payments-2025-archived.md::chunk-0",
+            "doc_id": "bank-transfer-payments-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "bank-transfer-payments.md",
+            "place_by_meaning": 20,
+            "place_by_words": 6,
+            "base_rank": 13,
+            "rank": 30
+          },
+          {
+            "chunk_id": "price-changes-2025-archived.md::chunk-0",
+            "doc_id": "price-changes-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "price-changes.md",
+            "place_by_meaning": 10,
+            "place_by_words": 16,
+            "base_rank": 14,
+            "rank": 31
+          },
+          {
+            "chunk_id": "price-changes-2025-archived.md::chunk-1",
+            "doc_id": "price-changes-2025-archived.md",
+            "status": "replaced",
+            "replaced_by": "price-changes.md",
+            "place_by_meaning": 27,
+            "place_by_words": 28,
+            "base_rank": 30,
+            "rank": 32
+          }
+        ],
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 27,
+      "at": 13911,
+      "event": "arrow_taken",
+      "arrow": "search-plan",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 28,
+      "at": 13911,
+      "step": "plan",
+      "pass": 4,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 29,
+      "at": 13911,
+      "step": "plan",
+      "pass": 4,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 30,
+      "at": 13912,
+      "event": "arrow_taken",
+      "arrow": "plan-draft",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 31,
+      "at": 13912,
+      "step": "draft",
+      "pass": 2,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 32,
+      "at": 15523,
+      "step": "draft",
+      "pass": 2,
+      "event": "step_finished",
+      "tokens": [
+        {
+          "input_tokens": 2964,
+          "output_tokens": 92
+        }
+      ],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": {
+          "text": "I can't answer this from the information I have. The provided billing context doesn't say who DeployDesk's SOC 2 auditor was last year, so I'm escalating instead of guessing.",
+          "citations": [],
+          "needs_handoff": true
+        },
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 33,
+      "at": 15524,
+      "event": "arrow_taken",
+      "arrow": "draft-check",
+      "look_up_record": null,
+      "draft": {
+        "text": "I can't answer this from the information I have. The provided billing context doesn't say who DeployDesk's SOC 2 auditor was last year, so I'm escalating instead of guessing.",
+        "citations": [],
+        "needs_handoff": true
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 34,
+      "at": 15524,
+      "step": "check",
+      "pass": 2,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 35,
+      "at": 15524,
+      "step": "check",
+      "pass": 2,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": [
+          {
+            "reply": {
+              "text": "I can't answer this from the information I have. The provided billing context doesn't say who DeployDesk's SOC 2 auditor was last year, so I'm escalating instead of guessing.",
+              "citations": [],
+              "needs_handoff": true
+            },
+            "verdict": "passed",
+            "repair_reason": null,
+            "loop_again_rule": null,
+            "handoff_reason": null
+          }
+        ],
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 36,
+      "at": 15524,
+      "event": "arrow_taken",
+      "arrow": "check-review",
+      "look_up_record": null,
+      "draft": {
+        "text": "I can't answer this from the information I have. The provided billing context doesn't say who DeployDesk's SOC 2 auditor was last year, so I'm escalating instead of guessing.",
+        "citations": [],
+        "needs_handoff": true
+      },
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 37,
+      "at": 15524,
+      "step": "review",
+      "pass": 2,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 38,
+      "at": 19273,
+      "step": "review",
+      "pass": 2,
+      "event": "step_finished",
+      "tokens": [
+        {
+          "input_tokens": 3169,
+          "output_tokens": 372
+        }
+      ],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": true
+      }
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 39,
+      "at": 19275,
+      "event": "arrow_taken",
+      "arrow": "review-decline",
+      "look_up_record": null,
+      "draft": null,
+      "loop_again_rule": null,
+      "repair_reason": null
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 40,
+      "at": 19275,
+      "step": "decline",
+      "pass": 1,
+      "event": "step_started"
+    },
+    {
+      "question_id": "oos_soc2",
+      "sequence": 41,
+      "at": 19275,
+      "step": "decline",
+      "pass": 1,
+      "event": "step_finished",
+      "tokens": [],
+      "result": {
+        "ticket_request": null,
+        "look_up_record": null,
+        "search_rankings": null,
+        "draft": null,
+        "checked_replies": null,
+        "loop_again_rule": null,
+        "review_on": null
+      }
+    }
+  ],
+  "answer": {
+    "text": "I do not have the retrieved policy evidence required to answer this safely. This needs escalation to a human billing specialist.",
+    "citations": [],
+    "confidence": 0.0,
+    "needs_escalation": true,
+    "proposal_id": null
+  },
+  "trace": {
+    "model_calls": {
+      "draft": {
+        "application_calls": 2,
+        "transport_attempts": 2,
+        "input_tokens": 5928,
+        "output_tokens": 190,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "repair": {
+        "application_calls": 0,
+        "transport_attempts": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      },
+      "review": {
+        "application_calls": 2,
+        "transport_attempts": 3,
+        "input_tokens": 6344,
+        "output_tokens": 858,
+        "unknown_usage_calls": 0,
+        "expanded_reply_calls": 0
+      }
+    },
+    "retrieved_chunk_ids": [
+      "billing-roles.md::chunk-0",
+      "refunds-policy.md::chunk-2",
+      "taxes-and-billing-profile.md::chunk-0",
+      "billing-currencies-2024-archived.md::chunk-0",
+      "deploydesk-bank-details.md::chunk-2",
+      "card-authentication.md::chunk-0",
+      "deploydesk-bank-details.md::chunk-1",
+      "purchase-orders.md::chunk-1"
+    ],
+    "retrieval_steps": [
+      {
+        "query": "Who was DeployDesk's SOC 2 auditor last year?",
+        "hits": [
+          {
+            "doc_id": "billing-roles.md",
+            "chunk_id": "billing-roles.md::chunk-0",
+            "rank": 1,
+            "score": 0.03036576949620428,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 2,
+            "text": "This policy chunk describes the billing roles in DeployDesk workspaces and identifies which policies govern specific billing actions based on user roles.\n\n# Billing roles\n\nEach DeployDesk workspace has one workspace owner. The owner can give an admin\nthe billing admin role in Settings > Members, and can take it away again. A\nworkspace can have several billing admins. Other members have neither role, and\ncan still use DeployDesk for their support work.\n\nThe two roles can do different things, and each billing policy says which role\nmay do what. The Dunning policy covers updating a payment method. The Taxes and\nbilling profile policy covers the billing profile and tax identifiers. The\nCancellation policy covers canceling a subscription. Support answers a question\nabout who may act from that action's policy."
+          },
+          {
+            "doc_id": "refunds-policy.md",
+            "chunk_id": "refunds-policy.md::chunk-2",
+            "rank": 2,
+            "score": 0.029957522915269395,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 3,
+            "text": "This chunk covers how DeployDesk handles duplicate card charges as billing errors, the handling of account credits from downgrades and adjustments, and a note that the current policy supersedes the previous 2024 refund policy.\n\nDuplicate card charges are handled as suspected billing errors, not standard\nself-service refunds. Support may gather invoice IDs, charge dates, and the\nlast four digits supplied by the customer, but must not confirm a reversal or\ntell the customer a credit will definitely be issued.\n\nCredits created by downgrades, seat removals, or courtesy adjustments remain on\nthe workspace balance. They apply automatically to future subscription invoices\nbefore the payment method is charged. A customer may ask what the credit means,\nbut converting that credit to cash requires escalation.\n\n## Current version\n\nThis current policy supersedes the archived 2024 refund policy, including its\nformer longer reimbursement window and captured-renewal exception. Use this\ndocument for active DeployDesk support questions; the archive is a historical\nreference and does not establish active support terms."
+          },
+          {
+            "doc_id": "taxes-and-billing-profile.md",
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0",
+            "rank": 3,
+            "score": 0.029857397504456328,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 4,
+            "text": "This policy covers how DeployDesk calculates taxes based on billing profile information, how tax changes apply to invoices, the handling of tax exemption certificates, and which requests support must escalate to billing operations.\n\n# Taxes and billing profile\n\nDeployDesk calculates taxes from the billing address and tax identifiers stored\non the workspace billing profile. Workspace owners and billing admins can update\nthe billing profile from Settings > Billing > Billing profile.\n\nTax changes apply to future invoices. Finalized invoices keep the tax treatment\nthat was valid when the invoice was issued.\n\nIf a customer provides a valid tax exemption certificate, support may explain\nwhere to upload it but must not approve the exemption. Tax exemption review is\nhandled by billing operations.\n\nEscalate requests for retroactive tax changes, invoice reissuance, or advice on\nlocal tax law. Support agents may describe DeployDesk billing behavior, but they\nmust not provide legal or tax advice."
+          },
+          {
+            "doc_id": "billing-currencies-2024-archived.md",
+            "chunk_id": "billing-currencies-2024-archived.md::chunk-0",
+            "rank": 4,
+            "score": 0.029051670471052088,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "replaced",
+            "base_rank": 5,
+            "text": "This chunk covers a historical DeployDesk billing policy that charged all subscriptions in US dollars regardless of the workspace's billing country, with currency conversion handled by the customer's card issuer.\n\n# Archived 2024 billing currency policy\n\nThis historical DeployDesk policy ended on 31 December 2024 and was superseded\non 1 January 2025. Do not apply it to active customer requests. The current\n[Billing currencies policy](billing-currencies.md) replaced every rule in this\ndocument. It is kept only as a historical reference.\n\nUnder the retired policy, DeployDesk charged every subscription in US dollars,\nwhatever the workspace's billing country. A customer whose card used another\ncurrency saw the amount converted by their card issuer, at the issuer's rate\nand with any fee the issuer added."
+          },
+          {
+            "doc_id": "deploydesk-bank-details.md",
+            "chunk_id": "deploydesk-bank-details.md::chunk-2",
+            "rank": 5,
+            "score": 0.028949545078577336,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 6,
+            "text": "This chunk covers DeployDesk's procedures when a customer has paid money to an incorrect account, including that support escalates to a billing specialist and the invoice remains unpaid until payment is received in the correct account.\n\nIf a customer has already paid a different account, support does not promise\nthat the money will come back. Support hands the request off to a billing\nspecialist at once, as for any other suspected fraud. The invoice stays unpaid\nuntil DeployDesk has received and matched the full amount due in its own\naccount."
+          },
+          {
+            "doc_id": "card-authentication.md",
+            "chunk_id": "card-authentication.md::chunk-0",
+            "rank": 6,
+            "score": 0.02819138376017471,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 7,
+            "text": "This policy chunk covers the card authentication process where banks request cardholder approval for DeployDesk invoice payments and how DeployDesk communicates this approval requirement to workspace owners.\n\n# Card authentication\n\nSome banks ask the cardholder to approve a card charge before they release the\npayment. This can happen with any DeployDesk invoice paid by card. While the\nbank waits for that approval, the charge is not complete, and the payment has\nnot yet reached DeployDesk.\n\nWhen a bank asks for approval, DeployDesk emails the workspace owner a secure\nlink to the bank's own page. On that page, the bank asks the cardholder to\napprove the charge. When the owner is not the cardholder, the bank's page says\nwhat to do. Billing admins can see\nthat a charge is waiting, but only the owner receives the link, because payment\ndetails are owner-controlled."
+          },
+          {
+            "doc_id": "deploydesk-bank-details.md",
+            "chunk_id": "deploydesk-bank-details.md::chunk-1",
+            "rank": 7,
+            "score": 0.02797067901234568,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 8,
+            "text": "This policy chunk covers how DeployDesk support handles suspected fraud involving requests to pay alternative bank accounts and how support verifies legitimate payment details.\n\nA message that asks a customer to pay a different account is suspected fraud,\neven when it looks like it came from DeployDesk. Support tells the customer not\nto pay. Support then hands the request off to a billing specialist, with a copy\nof the message the customer received.\n\nSupport cannot confirm that an unfamiliar account belongs to DeployDesk, and\ndoes not give bank details from memory or from an earlier invoice. Support can\npoint the customer to the invoice and to Settings > Billing > Documents. A\ntransfer must still quote the invoice ID, as the Bank transfer payments policy\ndescribes."
+          },
+          {
+            "doc_id": "purchase-orders.md",
+            "chunk_id": "purchase-orders.md::chunk-1",
+            "rank": 8,
+            "score": 0.027820121951219513,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 9,
+            "text": "This chunk covers how purchase order numbers appear on invoices and the limitations of purchase order tracking in DeployDesk's billing system.\n\nAn invoice finalized before the number was saved doesn't show it. Adding a\nnumber to a finalized invoice, or changing the one it shows, is a change to\nthat invoice. Support can't make it, and hands every such request off to a\nbilling specialist.\n\nDeployDesk doesn't track a purchase order's balance. It doesn't know how much\nof an order the customer has spent, and it doesn't stop or change billing when\nan order runs out. A purchase order number changes nothing about the plan, the\nprice, or when an invoice is due."
+          }
+        ]
+      },
+      {
+        "query": "Who was DeployDesk's SOC 2 auditor last year?",
+        "hits": [
+          {
+            "doc_id": "billing-roles.md",
+            "chunk_id": "billing-roles.md::chunk-0",
+            "rank": 1,
+            "score": 0.03036576949620428,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 2,
+            "text": "This policy chunk describes the billing roles in DeployDesk workspaces and identifies which policies govern specific billing actions based on user roles.\n\n# Billing roles\n\nEach DeployDesk workspace has one workspace owner. The owner can give an admin\nthe billing admin role in Settings > Members, and can take it away again. A\nworkspace can have several billing admins. Other members have neither role, and\ncan still use DeployDesk for their support work.\n\nThe two roles can do different things, and each billing policy says which role\nmay do what. The Dunning policy covers updating a payment method. The Taxes and\nbilling profile policy covers the billing profile and tax identifiers. The\nCancellation policy covers canceling a subscription. Support answers a question\nabout who may act from that action's policy."
+          },
+          {
+            "doc_id": "refunds-policy.md",
+            "chunk_id": "refunds-policy.md::chunk-2",
+            "rank": 2,
+            "score": 0.029957522915269395,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 3,
+            "text": "This chunk covers how DeployDesk handles duplicate card charges as billing errors, the handling of account credits from downgrades and adjustments, and a note that the current policy supersedes the previous 2024 refund policy.\n\nDuplicate card charges are handled as suspected billing errors, not standard\nself-service refunds. Support may gather invoice IDs, charge dates, and the\nlast four digits supplied by the customer, but must not confirm a reversal or\ntell the customer a credit will definitely be issued.\n\nCredits created by downgrades, seat removals, or courtesy adjustments remain on\nthe workspace balance. They apply automatically to future subscription invoices\nbefore the payment method is charged. A customer may ask what the credit means,\nbut converting that credit to cash requires escalation.\n\n## Current version\n\nThis current policy supersedes the archived 2024 refund policy, including its\nformer longer reimbursement window and captured-renewal exception. Use this\ndocument for active DeployDesk support questions; the archive is a historical\nreference and does not establish active support terms."
+          },
+          {
+            "doc_id": "taxes-and-billing-profile.md",
+            "chunk_id": "taxes-and-billing-profile.md::chunk-0",
+            "rank": 3,
+            "score": 0.029857397504456328,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 4,
+            "text": "This policy covers how DeployDesk calculates taxes based on billing profile information, how tax changes apply to invoices, the handling of tax exemption certificates, and which requests support must escalate to billing operations.\n\n# Taxes and billing profile\n\nDeployDesk calculates taxes from the billing address and tax identifiers stored\non the workspace billing profile. Workspace owners and billing admins can update\nthe billing profile from Settings > Billing > Billing profile.\n\nTax changes apply to future invoices. Finalized invoices keep the tax treatment\nthat was valid when the invoice was issued.\n\nIf a customer provides a valid tax exemption certificate, support may explain\nwhere to upload it but must not approve the exemption. Tax exemption review is\nhandled by billing operations.\n\nEscalate requests for retroactive tax changes, invoice reissuance, or advice on\nlocal tax law. Support agents may describe DeployDesk billing behavior, but they\nmust not provide legal or tax advice."
+          },
+          {
+            "doc_id": "billing-currencies-2024-archived.md",
+            "chunk_id": "billing-currencies-2024-archived.md::chunk-0",
+            "rank": 4,
+            "score": 0.029051670471052088,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "replaced",
+            "base_rank": 5,
+            "text": "This chunk covers a historical DeployDesk billing policy that charged all subscriptions in US dollars regardless of the workspace's billing country, with currency conversion handled by the customer's card issuer.\n\n# Archived 2024 billing currency policy\n\nThis historical DeployDesk policy ended on 31 December 2024 and was superseded\non 1 January 2025. Do not apply it to active customer requests. The current\n[Billing currencies policy](billing-currencies.md) replaced every rule in this\ndocument. It is kept only as a historical reference.\n\nUnder the retired policy, DeployDesk charged every subscription in US dollars,\nwhatever the workspace's billing country. A customer whose card used another\ncurrency saw the amount converted by their card issuer, at the issuer's rate\nand with any fee the issuer added."
+          },
+          {
+            "doc_id": "deploydesk-bank-details.md",
+            "chunk_id": "deploydesk-bank-details.md::chunk-2",
+            "rank": 5,
+            "score": 0.028949545078577336,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 6,
+            "text": "This chunk covers DeployDesk's procedures when a customer has paid money to an incorrect account, including that support escalates to a billing specialist and the invoice remains unpaid until payment is received in the correct account.\n\nIf a customer has already paid a different account, support does not promise\nthat the money will come back. Support hands the request off to a billing\nspecialist at once, as for any other suspected fraud. The invoice stays unpaid\nuntil DeployDesk has received and matched the full amount due in its own\naccount."
+          },
+          {
+            "doc_id": "card-authentication.md",
+            "chunk_id": "card-authentication.md::chunk-0",
+            "rank": 6,
+            "score": 0.02819138376017471,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 7,
+            "text": "This policy chunk covers the card authentication process where banks request cardholder approval for DeployDesk invoice payments and how DeployDesk communicates this approval requirement to workspace owners.\n\n# Card authentication\n\nSome banks ask the cardholder to approve a card charge before they release the\npayment. This can happen with any DeployDesk invoice paid by card. While the\nbank waits for that approval, the charge is not complete, and the payment has\nnot yet reached DeployDesk.\n\nWhen a bank asks for approval, DeployDesk emails the workspace owner a secure\nlink to the bank's own page. On that page, the bank asks the cardholder to\napprove the charge. When the owner is not the cardholder, the bank's page says\nwhat to do. Billing admins can see\nthat a charge is waiting, but only the owner receives the link, because payment\ndetails are owner-controlled."
+          },
+          {
+            "doc_id": "deploydesk-bank-details.md",
+            "chunk_id": "deploydesk-bank-details.md::chunk-1",
+            "rank": 7,
+            "score": 0.02797067901234568,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 8,
+            "text": "This policy chunk covers how DeployDesk support handles suspected fraud involving requests to pay alternative bank accounts and how support verifies legitimate payment details.\n\nA message that asks a customer to pay a different account is suspected fraud,\neven when it looks like it came from DeployDesk. Support tells the customer not\nto pay. Support then hands the request off to a billing specialist, with a copy\nof the message the customer received.\n\nSupport cannot confirm that an unfamiliar account belongs to DeployDesk, and\ndoes not give bank details from memory or from an earlier invoice. Support can\npoint the customer to the invoice and to Settings > Billing > Documents. A\ntransfer must still quote the invoice ID, as the Bank transfer payments policy\ndescribes."
+          },
+          {
+            "doc_id": "purchase-orders.md",
+            "chunk_id": "purchase-orders.md::chunk-1",
+            "rank": 8,
+            "score": 0.027820121951219513,
+            "score_method": "reciprocal_rank_fusion",
+            "status": "active",
+            "base_rank": 9,
+            "text": "This chunk covers how purchase order numbers appear on invoices and the limitations of purchase order tracking in DeployDesk's billing system.\n\nAn invoice finalized before the number was saved doesn't show it. Adding a\nnumber to a finalized invoice, or changing the one it shows, is a change to\nthat invoice. Support can't make it, and hands every such request off to a\nbilling specialist.\n\nDeployDesk doesn't track a purchase order's balance. It doesn't know how much\nof an order the customer has spent, and it doesn't stop or change billing when\nan order runs out. A purchase order number changes nothing about the plan, the\nprice, or when an invoice is due."
+          }
+        ]
+      }
+    ],
+    "tool_calls": [],
+    "act_observe_iterations": 2,
+    "iteration_causes": [
+      "planner_fetch",
+      "review_evidence_request"
+    ],
+    "validation_verdicts": [
+      "abstained"
+    ],
+    "reviews": [
+      {
+        "verdict": "insufficient_evidence",
+        "reason": "None of the supplied chunks mentions SOC 2, audits, or any auditor. They cover only billing roles, refunds, taxes, an archived currency policy, bank-transfer fraud handling, card authentication, and purchase orders. The tool results are empty. The draft correctly declines to name an auditor and makes no unsupported claim. Its escalation is reasonable because a person would need to answer a compliance question the knowledge base does not cover. The 0.95 confidence fits the refusal, not any factual answer.",
+        "reviewed_draft": {
+          "text": "I can't answer this from the provided context. None of the DeployDesk billing documents available to me say who DeployDesk's SOC 2 auditor was last year, so I'm escalating rather than guessing.",
+          "citations": [],
+          "confidence": 0.95,
+          "needs_escalation": true,
+          "proposal_id": null
+        },
+        "revision_requested": false,
+        "cited_chunk_ids": [],
+        "usage": {
+          "input_tokens": 3175,
+          "output_tokens": 486
+        }
+      },
+      {
+        "verdict": "insufficient_evidence",
+        "reason": "None of the supplied chunks mention SOC 2, audits, or auditors. They cover only billing roles, refunds, taxes, currencies, bank details, card authentication, and purchase orders, and the tool results are empty. The draft correctly declines to name an auditor and makes no unsupported claim. No supplied policy requires or forbids escalating a compliance question, so routing it to a person is a reasonable choice that is not grounded in the evidence.",
+        "reviewed_draft": {
+          "text": "I can't answer this from the information I have. The provided billing context doesn't say who DeployDesk's SOC 2 auditor was last year, so I'm escalating instead of guessing.",
+          "citations": [],
+          "confidence": 0.95,
+          "needs_escalation": true,
+          "proposal_id": null
+        },
+        "revision_requested": false,
+        "cited_chunk_ids": [],
+        "usage": {
+          "input_tokens": 3169,
+          "output_tokens": 372
+        }
+      }
+    ],
+    "review_skipped": false,
+    "review_failure_reason": null,
+    "deficiency": {
+      "kind": "missing_evidence",
+      "detail": "None of the supplied chunks mention SOC 2, audits, or auditors. They cover only billing roles, refunds, taxes, currencies, bank details, card authentication, and purchase orders, and the tool results are empty. The draft correctly declines to name an auditor and makes no unsupported claim. No supplied policy requires or forbids escalating a compliance question, so routing it to a person is a reasonable choice that is not grounded in the evidence."
+    },
+    "final_decision": "abstained",
+    "escalation_reason": "review_rejected"
+  },
+  "tool_evidence": []
+}
