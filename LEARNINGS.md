@@ -3858,3 +3858,17 @@ a setting, so each now says "by default", as the pages already did for 120 secon
 They also found a reason with no source: "so that a support agent isn't kept waiting" for the
 120-second budget. ADR-0031 says the budget doesn't cap how long a question takes. The sentence
 now gives only the reason ADR-0031 does give.
+
+## 2026-11-28 — Answer review reads the JSON object in the reply
+
+With answer review on, two recordings of `oos_soc2` ended in `review-fails`, so the draft went
+out without answer review. The same request was sent again three times. `claude-opus-5-5` put
+two of its three replies inside a code fence: Markdown's three backticks around a block. Answer
+review read the whole reply as JSON, so it refused a fenced reply as `invalid_reply`. A draft's
+reply never had this problem, because `extract_json_object` reads from the first opening brace to
+the last closing brace.
+
+Answer review now uses the same function. A reply passes with a fence, closed or left open, with
+a sentence before or after it, or with one object inside an array. Two fenced objects, cut-off
+JSON and a reply with no object still fail. The strict field checks stay: an extra field, a
+verdict outside the three and a chunk id the search didn't return still fail.

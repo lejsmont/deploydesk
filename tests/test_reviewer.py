@@ -149,6 +149,37 @@ def test_review_sdk_returns_fields_and_accumulates_separate_usage(
                                   _build_prompt("When is payment due?", CHUNKS, TOOLS, DRAFT)}]
 
 
+@pytest.mark.parametrize("reply_format", [
+    pytest.param("```json\n{}\n```", id="json-fence"),
+    pytest.param("```\n{}\n```", id="unlabeled-fence"),
+    pytest.param(" \n```JSON\r\n{}\r\n```\n ", id="uppercase-label-with-whitespace"),
+    pytest.param("Here is the review.\n```json\n{}\n```", id="sentence-before-fence"),
+    pytest.param("```json\n{}\n```\nEnd of review.", id="sentence-after-fence"),
+    pytest.param("```json\n{}", id="unclosed-fence"),
+    pytest.param("```json\n[{}]\n```", id="one-object-in-array"),
+    pytest.param("Here is the review.\n{}", id="sentence-before-bare-json"),
+])
+def test_review_sdk_reads_json_object_in_reply(
+    sdk: tuple[LLMClient, Mock, list[object]], reply_format: str,
+) -> None:
+    """Text around the JSON object leaves the critique and billed usage intact."""
+
+    client, create, pending = sdk
+    critique = "The draft has no support for the claim in `{note}`."
+    pending.append(reply_format.format(_reply(
+        verdict="insufficient_evidence", critique=critique, cited_chunk_ids=[],
+    )))
+
+    result = review_answer("When is payment due?", CHUNKS, TOOLS, DRAFT, client=client,
+                           calls=RequestCalls())
+
+    assert result.verdict == "insufficient_evidence"
+    assert result.critique == critique
+    assert result.cited_chunk_ids == []
+    assert result.usage == LLMUsage(input_tokens=11, output_tokens=7)
+    create.assert_called_once()
+
+
 def test_review_sdk_missing_counts_stops_client_and_records_unknown_usage(
     sdk: tuple[LLMClient, Mock, list[object]],
 ) -> None:
@@ -237,6 +268,11 @@ def test_review_cut_off_reply_raises_without_retry_and_keeps_billed_usage(
 
 @pytest.mark.parametrize("payload,expected_reason", [
     ("not-json", "invalid_reply"), ("[]", "invalid_reply"),
+    (f"```json\n{_reply()}\n```\n```json\n{_reply()}\n```", "invalid_reply"),
+    ('```json\n{"verdict":"accept",\n```', "invalid_reply"),
+    (f"```json\n{_reply(text='A replacement customer answer')}\n```", "invalid_reply"),
+    (f"```json\n{_reply(verdict='approve')}\n```", "verdict_outside_set"),
+    (f"```json\n{_reply(cited_chunk_ids=['invented-piece'])}\n```", "cited_chunk_missing"),
     (_reply(verdict="approve"), "verdict_outside_set"),
     (_reply(verdict=1), "verdict_outside_set"),
     (_reply(critique=""), "invalid_reply"), (_reply(critique="   "), "invalid_reply"),

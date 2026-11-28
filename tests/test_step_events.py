@@ -57,12 +57,13 @@ def _search(*_args: object) -> list[Chunk]:
     return [_CHUNK]
 
 
-def _review(*verdicts: str) -> Mock:
+def _review(*verdicts: str, reply_format: str = "{}") -> Mock:
     """Give answer review its verdicts in the order it runs."""
 
-    return Mock(usage=LLMUsage(), generate=Mock(side_effect=[json.dumps({
+    replies = [reply_format.format(json.dumps({
         "verdict": verdict, "critique": "Check the payment deadline.", "cited_chunk_ids": [],
-    }) for verdict in verdicts]))
+    })) for verdict in verdicts]
+    return Mock(usage=LLMUsage(), generate=Mock(side_effect=replies))
 
 
 def _arrows(events: list[StepEvent]) -> list[str]:
@@ -566,19 +567,22 @@ def test_empty_search_declines_without_check_events() -> None:
     _assert_order(events, "empty-search")
 
 
-@pytest.mark.parametrize(("draft", "retry_arrow", "prior_verdicts", "review_verdicts"), [
-    pytest.param(_UNKNOWN_CITATION, "check-plan", ["validator_rejection"], [], id="check-retry"),
-    pytest.param(_DRAFT, "review-asks-evidence", ["sufficient"], ["insufficient_evidence"], id="review-retry"),
-    pytest.param(_HANDOFF, "review-asks-evidence", [], ["insufficient_evidence"], id="review-of-handoff"),
+@pytest.mark.parametrize(("draft", "retry_arrow", "prior_verdicts", "review_verdicts", "reply_format"), [
+    pytest.param(_UNKNOWN_CITATION, "check-plan", ["validator_rejection"], [], "{}", id="check-retry"),
+    pytest.param(_DRAFT, "review-asks-evidence", ["sufficient"], ["insufficient_evidence"], "{}", id="review-retry"),
+    pytest.param(_HANDOFF, "review-asks-evidence", [], ["insufficient_evidence"], "{}", id="review-of-handoff"),
+    pytest.param(_HANDOFF, "review-asks-evidence", [], ["insufficient_evidence"], "```json\n{}\n```",
+                 id="fenced-review-of-handoff"),
 ])
 def test_empty_retry_search_declines_without_another_model_call(
     draft: str, retry_arrow: str, prior_verdicts: list[str], review_verdicts: list[str],
+    reply_format: str,
 ) -> None:
     """Keep the earlier check and answer review when the second search finds nothing."""
 
     events: list[StepEvent] = []
     client = Mock(generate=Mock(return_value=draft))
-    reviewer = _review("insufficient_evidence")
+    reviewer = _review("insufficient_evidence", reply_format=reply_format)
     retriever = Mock(side_effect=[[_CHUNK], []])
     run = answer_with_trace(_QUESTION, client=client, retriever=retriever, max_parse_attempts=1,
                             reviewer_client=reviewer, listener=("empty-retry", events.append))

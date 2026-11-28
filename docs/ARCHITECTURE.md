@@ -740,8 +740,10 @@ A search that found nothing never reaches the check: it declines at once.
 Answer review is off unless `REVIEWER_MODEL` is set. When it is on, the answer-review model gets
 the question, every chunk found, the account facts with their look-up arguments, and the draft.
 It has its own client and its own key. It replies with a verdict: accept, revise or insufficient
-evidence. A critique of limited length comes with the verdict, and so do the chunk ids it
-checked. Code checks that the search returned those chunks. It doesn't check that the critique
+evidence. Code reads the JSON object in the reply and ignores any text around it, as it does for
+a draft.
+A critique of limited length comes with the verdict, and so do the chunk ids it checked.
+Code checks that the search returned those chunks. It doesn't check that the critique
 follows from them. A question gets at most two reviews.
 
 **Where it goes:**

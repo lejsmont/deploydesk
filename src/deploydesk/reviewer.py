@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from deploydesk.config import configured_reviewer_max_critique_chars
-from deploydesk.llm import LLMClient, LLMUsage
+from deploydesk.llm import LLMClient, LLMUsage, extract_json_object
 from deploydesk.prompting import REVIEWER_PROMPT_MARKERS, render_prompt
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
@@ -78,6 +78,8 @@ def review_answer(
 ) -> ReviewResult:
     """Make one review call and return a checked verdict with a capped critique.
 
+    Read the JSON object in the answer-review model's reply and ignore text around it.
+
     Args:
         question: Original user request.
         chunks: Every retrieved chunk given to the answerer, including uncited ones.
@@ -108,8 +110,12 @@ def review_answer(
     totals = calls.totals["review"]
     if totals.unknown_usage_calls != before.unknown_usage_calls:
         raise ReviewResponseError("usage_unavailable")
+    # why: The answer-review model sometimes wraps its JSON in a code fence.
+    # Read its reply the same way as a draft's reply.
     try:
-        reply = _ReviewReply.model_validate_json(raw_response)
+        reply = _ReviewReply.model_validate_json(extract_json_object(raw_response))
+    except json.JSONDecodeError:
+        raise ReviewResponseError("invalid_reply") from None
     except ValidationError as exc:
         # why: Pydantic diagnostics include model text, which must stay out of saved errors.
         # why: Pydantic calls a verdict outside ReviewVerdict literal_error; the reviewer test pins it.

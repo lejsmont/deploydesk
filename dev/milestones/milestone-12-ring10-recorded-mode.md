@@ -1149,6 +1149,19 @@ fixes it, the page describes the code as it is, or leaves the case out.
   the draft prompt has that sentence. So a revision may hand off a question that the first draft
   answered. It matters only with answer review on. The deep dive "Write a draft" found it (T12,
   2026-11-28).
+- **A failed answer review saves no cause.** When code can't use the answer-review model's
+  reply, the trace saves only `invalid_reply`. It keeps neither the reply nor the check that
+  failed, so the cause can't be found afterwards. Finding that a code fence caused two failed
+  recordings took three more paid calls. A later ring saves the error's kind and field, such as
+  `json_invalid`, and never the model's text. The recording for the deep dive "Decline" found it
+  (T13, 2026-11-28).
+- **A draft that rightly hands off gets the verdict "not enough evidence".** For `oos_soc2`,
+  "Who was DeployDesk's SOC 2 auditor last year?", the draft hands off because no chunk covers
+  the question. All 3 readings of it gave `insufficient_evidence`, and each one's reason said
+  the handoff was right. Code then searches again with the same words, which finds the same
+  chunks, and declines after a second such verdict. The review prompt doesn't say which verdict
+  fits a correct handoff. A later ring changes the prompt or the rule. The recording for the
+  deep dive "Decline" found it (T13, 2026-11-28).
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason
