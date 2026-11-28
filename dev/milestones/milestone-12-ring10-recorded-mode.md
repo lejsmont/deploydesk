@@ -835,7 +835,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - [x] committed — `fa9993e`, "T11 — The deep dives "Read the question", "Plan the next
       step" and "Look up the account" move into the site"
 
-- [ ] **T12 — Batch 2: "Write a draft", "Check the result", "Answer review"**
+- [x] **T12 — Batch 2: "Write a draft", "Check the result", "Answer review"**
   - Tool: as T11.
   - Why: decision 16. These three steps are where a model writes and where code decides.
   - Locked:
@@ -850,9 +850,26 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - Neither page links to the prompt loop's deep dive: the menu leads to it, and its prompt
       edit of 2026-11-15 is T14's example. Changed at the proofread on 2026-11-28.
   - Done when (each asserted):
-    - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
-      and your acceptance, with its date
-    - [ ] committed
+    - [x] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
+      and your acceptance, with its date — Codex checked each page on data version
+      `5b017edb5c56`. The person decided each statement that doesn't hold on 2026-11-28, and
+      each record's "Decisions" says why the others stay. The 3 records are committed in
+      `4f9291d`. The reader was `claude-haiku-5-5`, the default, on 2026-11-28, on each page
+      after its statement check's changes: questions 1, 2, 3, 4 and 5 answered correctly on
+      each page, on the first run. The person accepted all 3 pages on 2026-11-28.
+      - **Write a draft:** `dev/reviews/2026-11-28-draft-statements.md`. Statements checked: 63.
+        Hold: 55. Don't hold: 8. Changed on the page: 3. Kept: 5. The reader read 4 sentences
+        twice, and the person kept all 4.
+      - **Check the result:** `dev/reviews/2026-11-28-check-statements.md`. Statements
+        checked: 43. Hold: 36. Don't hold: 7. Changed on the page: 3. Kept: 4. The reader read
+        3 sentences twice, and the person kept all 3.
+      - **Review, if switched on:** `dev/reviews/2026-11-28-review-statements.md`. Statements
+        checked: 77. Hold: 65. Don't hold: 12. Changed on the page: 9. Kept: 3. The reader read
+        8 sentences twice, and the person kept all 8. After the reader test, one more sentence
+        changed, because the reader couldn't work out "answer key": "Both new failures were
+        handoffs that the questions didn't need." The reader test ran before that change.
+    - [x] committed — `4f9291d`, "T12 — The deep dives "Write a draft", "Check the result" and
+      "Review, if switched on" move into the site"
 
 - [ ] **T13 — Batch 3: "Answer, or a handoff the draft wrote", "Decline", "Hand off"**
   - Tool: as T10.
