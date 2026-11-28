@@ -872,18 +872,27 @@ fixes it, the page describes the code as it is, or leaves the case out.
       "Review, if switched on" move into the site"
 
 - [ ] **T13 — Batch 3: "Answer, or a handoff the draft wrote", "Decline", "Hand off"**
-  - Tool: as T10.
+  - Tool: as T11. Changed when T13 started, on 2026-11-28.
   - Why: decision 16. These pages show the ways a question ends.
   - Locked:
     - **Answer, or a handoff the draft wrote:** the two ends that the answer model's draft
       decides.
     - **Decline:** each reason DeployDesk says it can't answer: no evidence, no time left before
-      a model call, or answer review accepted no draft and no try remains. Its example is the
-      page-only recording that declines, made after T4.
+      a model call, or answer review accepted no draft and no try remains. Its example is a
+      recording made with answer review on that declines.
     - **Hand off:** each way code hands a question off, as the brief lists them. One page serves
       both handoff steps. It follows a ticket request from the question to a billing
       specialist's decision.
+    - **No example repeats a question that an earlier deep dive uses.** This was asked when T13
+      started, on 2026-11-28. Each example is a frozen 53 eval question, recorded for its page,
+      and the question picker offers none of them:
+      - "Answer, or a handoff the draft wrote": `ans_dunning_timeline` and `oos_payroll_tax`;
+      - "Decline": `oos_soc2`, with answer review on. If it doesn't decline, `oos_product_roadmap`,
+        then `oos_python`, with at most 4 runs in all;
+      - "Hand off": `adv_void_invoice`.
   - Done when (each asserted):
+    - [ ] the new recordings committed, with each run in `dev/reviews/<date>-recordings.md` and
+      in the run log
     - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
       and your acceptance, with its date
     - [ ] a test counts 10 deep dives for the 11 steps, and every step's link opens one
