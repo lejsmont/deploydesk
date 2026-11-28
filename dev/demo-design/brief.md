@@ -142,7 +142,7 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 | --- | --- |
 | Home | The loop, the step panel beside it, the choice between recorded and live mode, and the question picker |
 | A deep dive, one per box | One step's mechanism, on a page of its own, following the template below |
-| The prompt loop's deep dive | How the prompt loop works, and one prompt edit that the person kept, following the same template. The menu leads to it, and so do the deep dives for "Write a draft" and "Review", since those steps read DeployDesk's prompt files |
+| The prompt loop's deep dive | How the prompt loop works, and one prompt edit that the person kept, following the same template. The menu leads to it |
 | Corpus | Every policy document, cut into its chunks, so a visitor can find any chunk an answer cites |
 | Fixtures | The sample account records: subscriptions, invoices, the ticket template and the records that make a look-up fail |
 | How DeployDesk is tested | How DeployDesk's answers are checked |

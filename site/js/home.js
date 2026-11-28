@@ -24,7 +24,8 @@ import {dataFile} from "./data.js";
 import {setText, textElement} from "./text.js";
 import {stayMs, visitsOf} from "./run.js";
 import {drawLoop, readLoop} from "./loop.js";
-import {chunkIndex, describeRun, fitQuotes} from "./panels.js";
+import {describeRun, fitQuotes} from "./panels.js";
+import {chunkIndex} from "./parts.js";
 import {WORDS} from "./words.js";
 
 const player = document.querySelector("[data-recording-player]");

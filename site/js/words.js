@@ -1,6 +1,6 @@
 /**
  * Every word the site's scripts put on a page, apart from the words of a data file and of
- * the page's own HTML. They are all here so that a person can read and reword them in one
+ * the page's own HTML. They are all here so that they can be read and reworded in one
  * place. Each page has a section: `WORDS` for the home page, `POLICY_WORDS` for the Policies
  * page, `RECORD_WORDS` for the Account records page, and `SOURCE_WORDS` for what those two
  * pages share. A deep dive's words are in its own HTML. Its script takes from here only

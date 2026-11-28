@@ -105,8 +105,10 @@ class Answer(BaseModel):
             escalation explanation when support is insufficient.
         citations: Source chunks that support ``text``. Escalation-only answers
             may omit citations when no relevant policy is available.
-        confidence: Score from 0.0 to 1.0, derived from how well retrieval supports
-            the answer.
+        confidence: Score from 0.0 to 1.0. The answer model gives its own. In the offline
+            fallback, three quarters come from the largest share of the question's words
+            that one cited chunk holds, and a quarter from the first cited chunk's search
+            score. No step decides anything on it.
         needs_escalation: Whether a human billing specialist should handle the
             request.
         proposal_id: Persisted pending proposal created for a write request,

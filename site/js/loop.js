@@ -73,7 +73,7 @@ export function readLoop(loop) {
  * a step's name, and every offset is a share of it. `rightLane` is where a line can run
  * down the loop's right side, outside the steps.
  *
- * why: every arrow has its own bends, as in the prototype the person chose. When arrows
+ * why: every arrow has its own bends, as in the prototype that was chosen. When arrows
  * shared a line, a reader couldn't tell which branch the evidence came back along.
  */
 function routesFor(boxes, u, rightLane) {

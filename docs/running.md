@@ -1118,6 +1118,7 @@ question set, and new questions that have no answer key.
 | [20. Check an answer against the demo site's policies and account records](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records) | That each link from the home page lands on the chunk or the account record it names. And that both pages show what the site's data files hold | No |
 | [21. Check the demo site's deep dive against its recording](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) | That the deep dive "Search the policies" shows the chunks' places, the chunks handed over and the answer's marks as its recorded question holds them | No |
 | [22. Check three more deep dives against their recordings](#test-option-22--check-three-more-deep-dives-against-their-recordings) | That the deep dives "Read the question", "Plan the next step" and "Look up the account" show each recorded question's arrows, ticket request, look-up and account record as its recording holds them | No |
+| [23. Check the deep dives about a draft against their recordings](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) | That the deep dives "Write a draft", "Check the result" and "Review, if switched on" show each recorded question's chunks, draft, verdicts and answer review as its recording holds them | No |
 
 ---
 
@@ -1195,15 +1196,17 @@ It runs these steps in order, and stops at the first that fails:
    [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
    describes. Next, it steps through the board of the deep dive "Search the policies", as
    [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording)
-   describes. Last, it reads the worked examples of three more deep dives, as
-   [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings)
-   describes.
+   describes. Last, it reads the worked examples of six more deep dives, as
+   [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) and
+   [test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
+   describe.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
 each start with `Home —`. After them come the lines of the Policies page and the Account records
 page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
-which test option 21 lists, and the lines of three more deep dives, which test option 22 lists.
+which test option 21 lists, and the lines of six more deep dives, which test options 22 and 23
+list.
 The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
@@ -3343,13 +3346,15 @@ returns to that question.
 
 To open a question at one step, use an address such as `/?question=<question id>&step=3`. The
 page's own address follows the step on screen, so a reload returns to that step. Each step
-links to its deep dive, at `/steps/<step>/`. Four deep dives are built. "Search the policies" is
+links to its deep dive, at `/steps/<step>/`. Seven deep dives are built. "Search the policies" is
 one, and
 [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) describes
-it. The other three are "Read the question", "Plan the next step" and "Look up the account", and
+it. Three more are "Read the question", "Plan the next step" and "Look up the account", and
 [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) describes
-them. Until the rest are built, their links lead to a missing page. A chunk or an account record
-in the step panel links to its place on another page.
+them. The last three are "Write a draft", "Check the result" and "Review, if switched on", and
+[test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
+describes them. Until the rest are built, their links lead to a missing page. A chunk or an
+account record in the step panel links to its place on another page.
 [Test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
 describes those two pages.
 
@@ -3404,8 +3409,8 @@ prints the home page's own lines. Each starts with `Home —`:
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it. The lines printed after these are for the Policies page and
 the Account records page, and test option 20 lists them. Next come the lines of the deep dive
-"Search the policies", which test option 21 lists. The last lines are for three more deep dives,
-and test option 22 lists them.
+"Search the policies", which test option 21 lists. The last lines are for six more deep dives,
+and test options 22 and 23 list them.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3682,11 +3687,15 @@ make demo-site-check
 First, the check must fail on each of the three pages. Each page is given recordings that differ
 from the site's data files: another question, other arrows, another ticket request, another
 account record and another outcome for a failed look-up. Each of those lines says
-`failed as expected`, then lists what the check found. Two more lines prove the checks of a link
-and of the back link the same way.
+`failed as expected`, then lists what the check found. Three more lines prove the checks of a
+link to the Account records page, of a link to the Policies page and of the back link the same
+way.
 
 After the lines of the deep dive "Search the policies", the command prints these for each of the
-three pages. Each line starts with the page's name:
+three pages. Each line starts with the page's name. The command takes the deep dives in the order
+of their addresses, so the lines of
+[test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)'s
+pages come between them:
 
 - `The worked examples, <n> px`: the check read every worked example at that width, and compared
   it with its recording. The line passes when all of these hold:
@@ -3705,6 +3714,8 @@ three pages. Each line starts with the page's name:
 - `Links to the Account records page`: the check followed each link that the page makes to that
   page. A link to an account record landed on that record, in view and marked. Any other link
   landed on a place that holds records.
+- `Links to the Policies page`: the check followed each link that the page makes to a chunk.
+  These three pages make none, so the line ends `Links: 0`.
 - `Back link`: opened as the home page opens it, the page's back link names the same question
   and step.
 
@@ -3728,6 +3739,132 @@ security policy blocks, and names it.
   against, in an attribute named `data-words-for`. A test fails when the recording in
   `site/data/recordings/` was made at another time. Then check every sentence about that
   example against the new recording, and set `data-words-for` to the `run_at` in its header.
+
+---
+
+## Test option 23 — Check the deep dives about a draft against their recordings
+
+Three more deep dives are built, for the steps where a language model writes and code decides:
+
+- "Write a draft", at `/steps/draft/`;
+- "Check the result", at `/steps/check/`;
+- "Review, if switched on", at `/steps/review/`.
+
+Each explains its step on worked examples, as the pages of
+[test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) do. A
+worked example is one recorded question, shown with what the step did with it. The example on
+"Review, if switched on" is the one recording made with answer review on. Answer review is the
+optional step where a second language model, the answer-review model, reads a draft before it
+goes out.
+
+The pages are in `site/steps/`, and a script fills each from the data files in `site/data/`.
+[Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. The pages call
+no language model, so they cost nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000/steps/draft/` in a browser, then `/steps/check/` and
+`/steps/review/`.
+
+A picture tagged **Real data** is a worked example. A chunk is one piece of a policy document,
+and each page shows a chunk as a link: its document's title and its number. The link opens that
+chunk on the Policies page. Under each example, **The path this question took** names the steps
+the question reached, in order, and **This recording** says when the recording was made.
+
+One link on these pages leads to a page that isn't built yet: `/testing/#answer-review`, on
+"Review, if switched on". Until that page is built, the link leads to a missing page.
+
+- **If a page says its data "could not load":** it couldn't read a file in `site/data/`. Check
+  that you opened the page at the server's address.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then compare each worked example with its recording
+make demo-site-check
+```
+
+First, the check must fail on each of the three pages. Each page is given recordings that differ
+from the site's data files:
+
+- the first two chunks found change places;
+- a draft loses a citation, and makes the other choice about a handoff;
+- the customer's message that one chunk quotes gains a word, and the account record gets another
+  plan;
+- the check's verdict, answer review's verdict, its reason and its answer-review model change,
+  and answer review names one chunk fewer;
+- the answer gains words, so it is no longer the draft.
+
+Each of those lines says `failed as expected`, then lists what the check found.
+
+After the lines of the deep dive "Search the policies", the command prints these for each of the
+three pages. Each line starts with the page's name:
+
+- `The worked examples, <n> px`: the check read every worked example at that width, and compared
+  it with its recording. The line passes when all of these hold:
+  - the question, the path, its table and the facts under **This recording** are the
+    recording's, as test option 22 lists them;
+  - each chunk is a link to its place on the Policies page, named by its document's title and
+    its number. No chunk shows its id;
+  - on "Write a draft", the chunks handed to the answer model are the recording's, in order. So
+    are the account record that a look-up returned, and the customer's message that one chunk
+    quotes. The draft has the recording's words, citations, handoff choice and confidence. The
+    count of ticket requests saved and the step's tokens are the recording's too;
+  - on "Check the result", the reply's draft, the chunks found and the chunks marked as cited
+    are the recording's. So are the counts beside each check, and the check's verdict;
+  - on "Review, if switched on", the draft and the check's verdict are the recording's. So are
+    answer review's verdict, its reason and the chunks its reason relies on. Each chunk id in
+    the recorded reason shows as that chunk's link. The page names the recording's
+    answer-review model, and says that the answer is the draft only when it is. Each bar is as
+    long as its step's time.
+- `Links to the Account records page`: the check followed each link that the page makes to that
+  page. "Write a draft" links one account record, which landed in view and marked.
+- `Links to the Policies page`: the check followed each link that the page makes to a chunk.
+  Each landed on that chunk, in view and marked.
+- `Back link`: opened as the home page opens it, the page's back link names the same question
+  and step.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**What `make check` also holds.** Its tests read the pages as files, without a browser:
+
+- Each page has a deep dive's parts, in order, and each part has a heading. "Check the result"
+  leaves out the second part, because its rules are code and nothing is made ready before a
+  question arrives.
+- Every picture has a text alternative, or is marked as one that a screen reader skips.
+- No page names code or a file, and each keeps its scripts and styles in files of their own.
+- Each number that DeployDesk's code sets is the code's default, wherever a page states it:
+  - the chunks handed to the answer model;
+  - the tokens of a reply, and of the larger reply after one that was cut off;
+  - the time allowed for a question;
+  - the look-ups and searches, the drafts, and the repairs for each draft;
+  - the tokens of answer review's reply, and the characters kept of its reason.
+- The four fields of the reply on "Write a draft" are the fields that the code asks the answer
+  model for.
+- Each worked example keeps the time of the recording that its sentences were checked
+  against. Test option 22 describes that attribute, `data-words-for`.
+- No page or script under `site/` holds the words "a person" or "piece of a word". The data
+  files are left out. A page names who it means, and it gives the reason for a limit in tokens
+  without explaining a token.
+
+The figures of answer review's measured result, on "Review, if switched on", come from the
+sections "Quality, latency, and cost", "Frozen case changes", "Fresh reviewer effect inside one
+request" and "Acceptance decision" of the answer review comparison's report in `evals/reports/`.
+No test reads them, so check them against those sections when the page's words change.
 
 ---
 

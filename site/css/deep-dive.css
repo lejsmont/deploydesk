@@ -3,8 +3,9 @@
  * parts, a picture with its tag and caption, a route of stops, the shapes of the small
  * drawings, a lettered step, a case of "What can go wrong", and the parts of a worked
  * example: the question, a step's name as a station, the path a question took, a card of
- * facts and a picture's table. A deep dive links this file after parts.css and before its
- * own stylesheet. Every colour and size is a token from tokens.css. No rule here tests the
+ * facts and a picture's table. The deep dives that show a draft also share a part of a
+ * request between its marks, the chunks found, a draft, a list of checks and a row of
+ * bars. A deep dive links this file after parts.css and before its own stylesheet. Every colour and size is a token from tokens.css. No rule here tests the
  * screen's width: a block wraps when its own content runs out of room.
  */
 
@@ -701,3 +702,170 @@ mark.alt, .chip.alt {
   text-align: start;
 }
 
+/* ------------------------------------------------------------------------------------- */
+/* A request to a model, the chunks found, a draft, a list of checks, and a row of bars */
+
+/* One part of a request, between its start mark and its end mark. Each mark is its name
+ * on a dashed rule. */
+.marked-off {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  max-inline-size: var(--measure);
+}
+.mark-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--muted);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.mark-line::after {
+  content: "";
+  flex: 1;
+  border-block-start: var(--border-thin) dashed var(--line-soft);
+}
+/* Words that a part of a request held, such as the question. */
+.held-text {
+  padding: var(--s-3) var(--s-1);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line-soft);
+}
+.held-text:empty { display: none; }
+
+/* Chunks, one to a row, each a link to its place on the Policies page. A numbered list
+ * shows each chunk's place in the search's order. A chunk with a tag has a thick edge. */
+.chunk-list {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-inline-size: var(--measure);
+  counter-reset: chunk;
+}
+.chunk-list:empty { display: none; }
+.chunk-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-5) var(--s-2);
+  max-inline-size: none;
+  padding: var(--s-4) var(--s-2);
+  background: var(--node-fill);
+  border: var(--border-thin) solid var(--line-soft);
+  font-size: var(--s-1);
+  counter-increment: chunk;
+}
+ol.chunk-list > li::before {
+  content: counter(chunk);
+  flex: none;
+  min-inline-size: 1.25em;
+  color: var(--muted);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.chunk-list > li:not([data-tags=""]) {
+  border-color: var(--line);
+  border-inline-start: var(--edge-width) solid var(--line);
+}
+/* A tag on a chunk, such as "Cited by the draft". A second kind of tag takes the colour of
+ * a step that does work. */
+.chunk-tag {
+  padding-inline: var(--s-3);
+  background: var(--highlight);
+  border: var(--border-thin) solid var(--line);
+  color: var(--on-check);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.chunk-tag.alt {
+  background: var(--work);
+  color: var(--on-work);
+}
+
+/* A count before a list, such as the chunks a draft cites. */
+.meter {
+  max-inline-size: none;
+  font-size: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+/* A word that a recording holds, such as a verdict, in a small box. */
+.recorded-word {
+  display: inline-block;
+  padding: var(--s-5) var(--s-2);
+  background: var(--highlight);
+  border: var(--border-thin) solid var(--line);
+  color: var(--on-check);
+  font-family: var(--font-mono);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+}
+/* A model's words, quoted, with any chunk they name as a link. */
+.reason {
+  padding-inline-start: var(--s0);
+  border-inline-start: var(--edge-width) solid var(--line-soft);
+}
+
+/* Checks, one to a row: what a check asks, then its result in a small box. */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.checks > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4) var(--s0);
+  /* why: the measure is counted in this row's smaller font size, so the row gets one step
+   * of the scale more of it, and is as wide as a paragraph. */
+  max-inline-size: calc(var(--measure) * var(--ratio));
+  padding: var(--s-3) var(--s-1);
+  background: var(--surface);
+  border: var(--border-thin) solid var(--line);
+  font-size: var(--s-1);
+}
+.checks > li > :first-child { flex: 1 1 calc(var(--measure) / 2); }
+.check-result {
+  padding-inline: var(--s-3);
+  border: var(--border-thin) solid var(--line);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.check-result.met {
+  background: var(--highlight);
+  color: var(--on-check);
+}
+.check-result.unmet {
+  background: var(--end);
+  color: var(--on-end);
+}
+
+/* Bars, one to a row: a name, a bar and its value. A bar is a drawing as wide as its row,
+ * and the script or the page sets how much of it is filled. */
+.bar-rows {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(calc(var(--measure) / 6), 1fr) max-content;
+  align-items: center;
+  gap: var(--s-3) var(--s-1);
+  max-inline-size: calc(var(--measure) * 1.5);
+  font-size: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+/* why: each row takes the list's three columns, so every bar starts at the same place. */
+.bar-rows > li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  max-inline-size: none;
+}
+.bar-rows .pict {
+  inline-size: 100%;
+  block-size: var(--s1);
+}

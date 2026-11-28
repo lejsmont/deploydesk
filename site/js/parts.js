@@ -1,10 +1,11 @@
 /**
  * Builds the small parts that more than one page shows: a block with its children, a line of
- * words, a value from a data file, a record's fields as a list of facts, and a link to the
- * record that a look-up read.
+ * words, a value from a data file, a record's fields as a list of facts, a link to the
+ * record that a look-up read, and a link to a chunk.
  *
  * Every value from a data file reaches the page through text.js, so it shows as text and is
- * never read as markup.
+ * never read as markup. A chunk shows as its document's title and its number, never as its
+ * id.
  * why: the home page's step panel and the Account records page both show a record through
  * `recordFacts`. So one record reads the same on both pages.
  */
@@ -79,5 +80,41 @@ export function recordLink(lookUp, label) {
   const link = words("a", label ?? `${name} `);
   if (!label) link.append(data(id));
   link.href = `/account-records/#${encodeURI(place)}`;
+  return link;
+}
+
+/**
+ * Takes the policy documents from policies.json. Returns a Map from each chunk's id to
+ * {title, number, archived, replacedBy}: its document's title, its number in the document
+ * counted from 1, whether the document is archived, and the title of the document that
+ * replaced it, or null.
+ */
+export function chunkIndex(policies) {
+  const titles = new Map(policies.map(document => [document.id, document.title]));
+  const chunks = new Map();
+  for (const document of policies) {
+    document.chunks.forEach((chunk, index) => chunks.set(chunk.id, {
+      title: document.title,
+      number: index + 1,
+      archived: document.status !== "active",
+      replacedBy: document.replaced_by === null ? null : titles.get(document.replaced_by) ?? null,
+    }));
+  }
+  return chunks;
+}
+
+/**
+ * Makes a link to a chunk's place on the Policies page, named by its document's title and
+ * its number. `chunks` is the Map from `chunkIndex`, and `id` the chunk's id.
+ * why: the home page and the deep dives make the same link, so a chunk has one name on
+ * every page. The Policies page gives a chunk that address, and a browser check follows it.
+ *
+ * Throws an Error when the policy documents don't hold the chunk.
+ */
+export function chunkLink(chunks, id) {
+  const chunk = chunks.get(id);
+  if (!chunk) throw new Error("The recording names a chunk that the policy documents don't hold.");
+  const link = words("a", WORDS.chunk(chunk.title, chunk.number));
+  link.href = `/policies/#${encodeURI(id)}`;
   return link;
 }

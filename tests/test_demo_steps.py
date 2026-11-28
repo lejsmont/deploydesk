@@ -1,4 +1,4 @@
-"""Hold three of the demo site's deep dives to the code and the design they describe.
+"""Hold six of the demo site's deep dives to the code and the design they describe.
 
 "Read the question", "Plan the next step" and "Look up the account" explain steps that run
 before any search or model call. Their pages state lists that DeployDesk's code holds, and no
@@ -12,13 +12,19 @@ browser check reads the code. So these tests do:
 - the steps that a deep dive names on a question's path are the storyboard's, as the home
   page's are.
 
+"Write a draft", "Check the result" and "Review, if switched on" state numbers that the code
+sets, such as the most tokens a reply may have. These tests hold each number to the code, and
+the four fields of the answer model's reply to the fields that the code asks for.
+
 A page marks what a test reads: `data-word-list` on a list and `data-word` on each word,
-`data-wording` on an example sentence, `data-encoded` on encoded text, and the template named
-`limit` for the slots.
+`data-wording` on an example sentence, `data-encoded` on encoded text, the template named
+`limit` for the slots, `data-limit` on a number that the code sets, and `data-reply-field` on a
+field of the reply.
 """
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import tomllib
@@ -27,12 +33,24 @@ from pathlib import Path
 
 import pytest
 
-from deploydesk import answer, tools
+from deploydesk import answer, config, schema, tools
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 READ_PAGE = SITE / "steps/read/index.html"
 PLAN_PAGE = SITE / "steps/plan/index.html"
+DRAFT_PAGE = SITE / "steps/draft/index.html"
+CHECK_PAGE = SITE / "steps/check/index.html"
+REVIEW_PAGE = SITE / "steps/review/index.html"
+# The limits each of the three pages must state, by the name it marks them with. A page that
+# drops one of these marks fails, so a number can't lose its check.
+STATED_LIMITS = {
+    DRAFT_PAGE: {"chunks", "reply-tokens", "seconds"},
+    CHECK_PAGE: {"reply-tokens", "larger-reply-tokens", "look-ups", "drafts", "repairs", "seconds"},
+    REVIEW_PAGE: {"review-tokens", "reason-characters"},
+}
+# A count that a page writes as a word.
+NUMBER_WORDS = {"one": 1}
 WORDS = SITE / "js/words.js"
 STORYBOARD = ROOT / "dev/demo-design/storyboard.toml"
 # The list of steps in the site's words, which a deep dive draws a question's path from.
@@ -188,3 +206,121 @@ def test_loop_steps_reader_reads_a_planted_list_and_needs_the_line() -> None:
     assert _loop_steps(script) == [{"id": "read", "kind": "check", "name": "Read"}]
     with pytest.raises(AssertionError, match="no longer sets LOOP_STEPS"):
         _loop_steps("export const OTHER = [];")
+
+
+class _Limits(HTMLParser):
+    """Collect the numbers a deep dive states from DeployDesk's code, and the reply's fields.
+
+    - `limits`: each number marked `data-limit`, as (the mark's name, the number's text);
+    - `fields`: the name on each element marked `data-reply-field`, in page order;
+    - `other_text`: the page's words outside every element marked `data-limit`.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.limits: list[tuple[str, str]] = []
+        self.fields: list[str] = []
+        self.other_text: list[str] = []
+        # The open elements, each as (tag, the name of the limit it marks, the pieces of its text).
+        self._open: list[tuple[str, str, list[str]]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Note a field of the reply, and start collecting the text of a marked number."""
+        if tag in VOID_TAGS:
+            return
+        fields = dict(attrs)
+        if "data-reply-field" in fields:
+            self.fields.append(fields["data-reply-field"] or "")
+        self._open.append((tag, fields.get("data-limit") or "", []))
+
+    def handle_data(self, data: str) -> None:
+        """Add text to the marked number it sits in, or to the page's other words."""
+        marked = [pieces for _, name, pieces in self._open if name]
+        if marked:
+            marked[-1].append(data)
+        else:
+            self.other_text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        """Keep the number that a closing element marked."""
+        while self._open:
+            opened, name, pieces = self._open.pop()
+            if name:
+                self.limits.append((name, "".join(pieces).strip()))
+            if opened == tag:
+                break
+
+
+def _limits(page: Path) -> _Limits:
+    reader = _Limits()
+    reader.feed(page.read_text(encoding="utf-8"))
+    reader.close()
+    return reader
+
+
+def _number(text: str) -> float:
+    """Return the number that a page writes as digits, with or without commas, or as a word."""
+    return NUMBER_WORDS[text] if text in NUMBER_WORDS else float(text.replace(",", ""))
+
+
+def _code_limits() -> dict[str, float]:
+    """Return each limit that the three pages state, as DeployDesk's code sets it by default."""
+    defaults = {name: parameter.default for name, parameter in inspect.signature(answer.answer_with_trace).parameters.items()}
+    assert defaults["k"] == config.DEFAULT_RETRIEVE_K, "answer_with_trace and config.py must hand over the same number of chunks"
+    return {
+        "chunks": config.DEFAULT_RETRIEVE_K,
+        "reply-tokens": config.DEFAULT_LLM_MAX_OUTPUT_TOKENS,
+        "larger-reply-tokens": config.DEFAULT_LLM_TRUNCATION_MAX_OUTPUT_TOKENS,
+        "seconds": config.configured_request_deadline_seconds(),
+        "look-ups": answer.MAX_PLAN_STEPS,
+        # why: a draft is one model call, and the code stops asking for drafts at `max_steps`.
+        "drafts": defaults["max_steps"],
+        # why: `max_parse_attempts` counts the first reply too, so one fewer is a repair.
+        "repairs": defaults["max_parse_attempts"] - 1,
+        "review-tokens": config.DEFAULT_REVIEWER_MAX_OUTPUT_TOKENS,
+        "reason-characters": config.DEFAULT_REVIEWER_MAX_CRITIQUE_CHARS,
+    }
+
+
+def test_limits_reader_collects_marked_numbers_fields_and_the_other_words() -> None:
+    """The reader keeps each marked number under its name, each field in order, and the words
+    outside the marks."""
+    html = ('<p>At most <span data-limit="reply-tokens"> 700\n</span> tokens, <br>then <b data-limit="larger-reply-tokens">1,400</b>.</p>'
+            '<ol><li data-reply-field="text">The text</li><li data-reply-field="citations">The citations</li></ol>')
+    reader = _Limits()
+    reader.feed(html)
+    reader.close()
+    assert reader.limits == [("reply-tokens", "700"), ("larger-reply-tokens", "1,400")]
+    assert reader.fields == ["text", "citations"]
+    assert "".join(reader.other_text) == "At most  tokens, then .The textThe citations"
+    assert [_number(text) for text in ("700", "1,400", "one")] == [700, 1400, 1]
+
+
+@pytest.mark.parametrize("page", sorted(STATED_LIMITS), ids=lambda page: page.parent.name)
+def test_draft_check_and_review_pages_state_the_codes_limits(page: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each number a page marks is the one that the code sets by default: the chunks handed
+    over, the tokens of a reply and of a larger reply, the seconds for a question, the drafts,
+    the repairs for each draft, and the tokens and characters that answer review keeps. A page
+    states every limit listed for it, and writes none of the larger numbers without a mark."""
+    # why: a developer's own setting must not change what the code's default is here.
+    monkeypatch.delenv("REQUEST_DEADLINE_SECONDS", raising=False)
+    code = _code_limits()
+    reader = _limits(page)
+    for name, text in reader.limits:
+        assert name in code, f"{page}: no limit in the code is named {name!r} here"
+        assert _number(text) == code[name], f"{page}: the page states {text} for {name}, and the code sets {code[name]:g}"
+    assert {name for name, _ in reader.limits} == STATED_LIMITS[page]
+    words = " ".join(reader.other_text)
+    for name in ("reply-tokens", "larger-reply-tokens", "seconds", "review-tokens", "reason-characters"):
+        number = f"{code[name]:,.0f}"
+        assert not re.search(rf"(?<![\d,.]){number}(?![\d,])", words), (
+            f"{page}: the page states {number} outside a data-limit mark, so no test holds it to the code")
+
+
+def test_draft_page_names_the_four_fields_that_the_code_asks_for() -> None:
+    """The reply's fields on "Write a draft" are those the code asks the answer model for, in
+    the code's order. The id of a ticket request isn't one: the code drops it from a reply."""
+    asked = [name for name in schema.Answer.model_fields if f'"{name}"' in answer.ANSWER_JSON_SHAPE]
+    assert asked == [name for name in schema.Answer.model_fields if name != "proposal_id"]
+    assert _limits(DRAFT_PAGE).fields == asked
+    assert len(asked) == 4

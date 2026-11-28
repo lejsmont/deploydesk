@@ -5,7 +5,7 @@
  * Nothing here touches the page, so a test can load this module without a browser.
  */
 
-// why: the person chose about 1.5 s on 2026-11-25. Most steps really take a few
+// why: about 1.5 s was chosen on 2026-11-25. Most steps really take a few
 // milliseconds, and would flash past at their real times alone. Before changing it, play
 // each recorded question again at 1× and at the fastest speed. Check that a visitor can
 // read a step's name, and that the fastest still ends within the browser check's 15 s wait.

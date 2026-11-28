@@ -1,8 +1,9 @@
 /**
  * The browser check of the deep dives that explain a step on worked examples: "Read the
- * question", "Plan the next step" and "Look up the account". A worked example is an element
- * marked data-example, which names its recorded question in data-recording. This check
- * holds everything an example shows of that question to the files in site/data/:
+ * question", "Plan the next step", "Look up the account", "Write a draft", "Check the
+ * result" and "Review, if switched on". A worked example is an element marked data-example,
+ * which names its recorded question in data-recording. This check holds everything an
+ * example shows of that question to the files in site/data/:
  * - the question, and the facts under "This recording";
  * - the path: the steps the question reached and the arrows it took, in order, and each
  *   step's time and model calls in the path's table;
@@ -11,9 +12,21 @@
  * - on "Plan the next step": each pass's arrow, the step it led to, and the look-ups and
  *   searches finished before it;
  * - on "Look up the account": the look-up's id and outcome, each field of the record it
- *   returned, what the search added, the answer, and the count of records in each file.
- * It also follows each link a page makes to the Account records page, and reads the back
- * link that returns to the home page.
+ *   returned, what the search added, the answer, and the count of records in each file;
+ * - on "Write a draft": the chunks handed to the answer model, in order, the record that a
+ *   look-up returned, the customer's message that one chunk quotes, the draft's words, its
+ *   citations, its handoff choice and its confidence, the ticket requests saved, and the
+ *   step's tokens;
+ * - on "Check the result": the reply's draft, the chunks found with those the reply
+ *   cites, the counts beside each check, and the check's verdict;
+ * - on "Review, if switched on": the draft, the chunks found with those the draft cites
+ *   and those the reason names, the check's verdict, answer review's verdict, its reason
+ *   and the chunks it names, the answer-review model, whether the answer is the draft,
+ *   the times in the row of bars, and the step's tokens.
+ * A chunk must show as a link to its place on the Policies page, named by its document's
+ * title and its number, never by its id.
+ * It also follows each link a page makes to the Account records page and to the Policies
+ * page, and reads the back link that returns to the home page.
  *
  * A deep dive joins this check by sitting in site/steps/ and marking a worked example. The
  * deep dive "Search the policies" marks none, and search.mjs checks it.
@@ -23,8 +36,9 @@
  * then runs it on the site.
  *
  * The check reads what a page must show from the files in site/data/, never from the
- * page's own code. It takes two things from site/js/words.js: the function that turns a
- * field's key into words, and the words for a step's time.
+ * page's own code. It takes four things from site/js/words.js: the function that turns a
+ * field's key into words, and the words for a step's time, for a count of tokens and for a
+ * chunk's name.
  */
 import {readFile} from "node:fs/promises";
 
@@ -36,6 +50,11 @@ import {lands, namedBy, readData} from "./sources.mjs";
 const DATA = new URL("../../../site/data/", import.meta.url);
 const PAGE = "[data-source-page]";
 const RECORDS = "/account-records/";
+const POLICIES = "/policies/";
+// A message that a chunk quotes: the words between a pair of straight double quotes.
+const QUOTED = /"([^"]+)"/;
+// A chunk's id, as a recorded reason writes it.
+const CHUNK_ID = /[\w.-]+::chunk-\d+/g;
 // The recording's facts that an example shows under "This recording": the page's mark for
 // each, and what a problem calls it.
 const FACTS = [["data-run-date", "Recorded on"], ["data-run-model", "Answer model"], ["data-run-prompt", "Prompt version"], ["data-run-data", "Data version"]];
@@ -56,6 +75,16 @@ const shown = value => typeof value === "string" ? value : JSON.stringify(value,
 /** Return a time in whole milliseconds as a page shows it. */
 const timeText = ms => ms === 0 ? WORDS.underOneMs : WORDS.ms(ms);
 
+/** Return the tokens of a visit's model calls as a page shows them: all in, then all out. */
+const tokensText = visit => WORDS.tokensInOut(...["input_tokens", "output_tokens"].map(key => visit.tokens.reduce((sum, call) => sum + call[key], 0)));
+
+/**
+ * Return a Map from each chunk's id to the name a page must show for it: its document's
+ * title and its number in the document, counted from 1.
+ * why: the check states this itself, without site/js/parts.js, so the two can be compared.
+ */
+const chunkNames = policies => new Map(policies.flatMap(policy => policy.chunks.map((chunk, index) => [chunk.id, WORDS.chunk(policy.title, index + 1)])));
+
 /** Return the recording of the question `id`, read from site/data/recordings/. */
 async function readRecording(id) {
   return JSON.parse(await readFile(new URL(`recordings/${encodeURIComponent(id)}.json`, DATA), "utf8"));
@@ -63,9 +92,9 @@ async function readRecording(id) {
 
 /**
  * Return a recording's visits, in order: each time the question reached a step. Each is
- * {step, pass, arrow, took, calls, result}: `arrow` is the id of the arrow that led there,
- * or null for the first, `took` the whole milliseconds the step took, and `calls` its
- * model calls.
+ * {step, pass, arrow, took, calls, tokens, result}: `arrow` is the id of the arrow that led
+ * there, or null for the first, `took` the whole milliseconds the step took, `calls` its
+ * model calls, and `tokens` the tokens of each call.
  * why: the check reads the events itself, without site/js/run.js, so the two can be compared.
  */
 function visitsIn(recording) {
@@ -75,7 +104,7 @@ function visitsIn(recording) {
     if (event.event === "arrow_taken") arrow = event.arrow;
     if (event.event === "step_started") started = event.at;
     if (event.event === "step_finished") {
-      visits.push({step: event.step, pass: event.pass, arrow, took: event.at - started, calls: event.tokens.length, result: event.result});
+      visits.push({step: event.step, pass: event.pass, arrow, took: event.at - started, calls: event.tokens.length, tokens: event.tokens, result: event.result});
       arrow = null;
     }
   }
@@ -99,6 +128,25 @@ function read(page) {
     const text = (root, selector) => root.querySelector(selector)?.textContent ?? null;
     const keyed = (root, mark) => Object.fromEntries([...root.querySelectorAll(`[${mark}]`)].map(cell => [cell.getAttribute(mark), cell.textContent]));
     const way = element => element ? {arrow: element.dataset.arrow ?? null, step: element.dataset.step ?? null} : null;
+    // Each chunk of a list: the id it is marked with, its tags, and its link's words and address.
+    const chunkList = list => [...list?.children ?? []].map(item => ({
+      chunk: item.dataset.chunk ?? null, tags: item.dataset.tags ?? null,
+      name: item.querySelector("a")?.textContent ?? null, href: item.querySelector("a")?.getAttribute("href") ?? null,
+    }));
+    const draft = slot => slot && {
+      handsOff: slot.dataset.handsOff ?? null, text: text(slot, "[data-draft-text]"), cites: chunkList(slot.querySelector("[data-draft-cites]")),
+      citesShown: text(slot, '[data-field="cites"]'), confidence: text(slot, '[data-field="confidence"]'),
+    };
+    const note = held => held && {
+      chunk: held.dataset.chunk ?? null, place: held.dataset.place ?? null, link: chunkList(held.querySelector("[data-note-chunk]")),
+      text: text(held, "[data-note-text]"), quote: text(held, '[data-mark="quote"]'),
+    };
+    const review = (example, reason) => reason && {
+      verdict: text(example, "[data-review-verdict]"), reason: reason.textContent,
+      links: [...reason.querySelectorAll("a")].map(link => link.getAttribute("href")),
+      names: chunkList(example.querySelector("[data-review-names]")), namesShown: text(example, '[data-field="names"]'),
+      model: text(example, "[data-run-review-model]"), same: example.querySelector("[data-went-out]")?.dataset.same ?? null,
+    };
     const root = document.querySelector(pageSelector);
     return {
       piles: [...root.querySelectorAll("[data-file]")].map(pile => ({file: pile.dataset.file, count: text(pile, '[data-field="count"]')})),
@@ -126,6 +174,22 @@ function read(page) {
         usedInAll: example.querySelector("[data-used-in-all]")?.dataset.usedInAll ?? null,
         searchAdded: text(example, "[data-search-added]"),
         answer: text(example, "[data-answer]"),
+        chunksFound: chunkList(example.querySelector("[data-chunks-found]")),
+        chunksCount: text(example, "[data-chunks-count]"),
+        requestQuestion: text(example, "[data-request-question]"),
+        recordsCount: text(example, "[data-records-count]"),
+        draft: draft(example.querySelector("[data-draft]")),
+        note: note(example.querySelector("[data-note]")),
+        ticketsSaved: text(example, "[data-tickets-saved]"),
+        tokens: text(example, "[data-step-tokens]"),
+        verdict: text(example, "[data-check-verdict]"),
+        found: text(example, '[data-field="found"]'),
+        citesFound: text(example, '[data-field="cites-found"]'),
+        review: review(example, example.querySelector("[data-review-reason]")),
+        bars: [...example.querySelectorAll("[data-bar-step]")].map(row => ({
+          step: row.dataset.barStep, took: row.dataset.took ?? null, shown: text(row, '[data-field="took"]'),
+          share: Number(row.querySelector("[data-bar]")?.getAttribute("width")) / Number(row.querySelector("svg")?.getAttribute("viewBox").split(" ")[2]),
+        })),
       })),
     };
   }, FACTS, PAGE);
@@ -133,16 +197,41 @@ function read(page) {
 
 /**
  * Compare one worked example, as `read` returns it, with its recording. `step` is the id
- * of the step that the page explains, and `fixtures` what fixtures.json holds. Returns
- * {problems, arrows, values}: the counts of arrows and of other values it compared.
+ * of the step that the page explains, and `data` what `readData` returns: the policy
+ * documents and the account records. Returns {problems, arrows, values}: the counts of
+ * arrows and of other values it compared.
  */
-function compare(on, recording, step, fixtures) {
+function compare(on, recording, step, data) {
   const problems = [], id = on.recording, visits = visitsIn(recording);
+  const {fixtures} = data, names = chunkNames(data.policies);
   let values = 0;
   /** Report a problem unless the page shows `wanted` for the thing a problem calls `name`. */
   const hold = (name, found, wanted) => {
     values += 1;
     if (found !== wanted) problems.push(`${name}, for ${id}: ${found}. In the recording: ${wanted}`);
+  };
+  /**
+   * Report a problem unless a list of chunks on the page holds the chunks `ids`, in order,
+   * each as a link to its place on the Policies page, named by its title and number.
+   * `tags` maps a tag's name to the ids of the chunks that must carry it.
+   */
+  const holdChunks = (name, shown, ids, tags = {}) => {
+    hold(name, shown.map(item => item.chunk).join(", ") || "none", ids.join(", ") || "none");
+    for (const item of shown) {
+      if (item.name !== names.get(item.chunk) || item.href !== `${POLICIES}#${encodeURI(item.chunk)}`) {
+        problems.push(`A chunk isn't a link to its place, named by its title and number, for ${id}: "${item.name}" at ${item.href}`);
+      }
+      const due = Object.keys(tags).filter(tag => tags[tag].includes(item.chunk)).join(" ");
+      if (item.tags !== due) problems.push(`The tags on a chunk, for ${id}: "${item.tags}" on ${item.chunk}. In the recording: "${due}"`);
+    }
+  };
+  /** Report a problem unless the page shows `draft`: its words, its citations and its handoff choice. */
+  const holdDraft = draft => {
+    if (!on.draft || typeof draft?.text !== "string") return problems.push(`The example shows no draft, or its recording holds none, for ${id}`);
+    hold("The draft's words", on.draft.text, draft.text);
+    holdChunks("The draft's citations", on.draft.cites, draft.citations.map(cited => cited.chunk_id));
+    hold("The draft's count of citations", on.draft.citesShown, String(draft.citations.length));
+    return hold("The draft's handoff choice", on.draft.handsOff, String(draft.needs_handoff));
   };
   if (on.question !== recording.question.question) problems.push(`The question on the page differs from its recording's, for ${id}: "${on.question}"`);
   const {header} = recording;
@@ -234,6 +323,77 @@ function compare(on, recording, step, fixtures) {
     }
     if (on.answer !== null) hold("The answer", on.answer, recording.answer.text);
   }
+
+  const found = recording.trace.retrieved_chunk_ids;
+  // The request for a draft, and the draft.
+  if (step === "draft") {
+    const draft = here.result.draft;
+    holdDraft(draft);
+    hold("Chunks handed to the answer model, as a count", on.chunksCount, String(found.length));
+    if (on.chunksFound.length) holdChunks("The chunks handed to the answer model", on.chunksFound, found);
+    if (on.requestQuestion !== null) hold("The question in the request", on.requestQuestion, recording.question.question);
+    // why: the answer's confidence is this draft's only when the draft went out unchanged.
+    if (recording.answer.text === draft?.text) hold("The draft's confidence", on.draft?.confidence ?? "not shown", shown(recording.answer.confidence));
+    const returned = recording.tool_evidence.filter(lookUp => lookUp.outcome === "ok");
+    if (Object.keys(on.record).length || on.recordLink) {
+      const record = returned[0]?.data ?? {};
+      for (const [key, value] of Object.entries(record)) hold(`The record's field ${key}`, on.record[key] ?? "not shown", shown(value));
+      if (returned.length !== 1 || Object.keys(on.record).length !== Object.keys(record).length) problems.push(`The record shown isn't the one record that a look-up returned, for ${id}`);
+      const linked = on.recordLink ? namedBy(on.recordLink, {policies: [], fixtures})?.record : null;
+      if (!same(linked, record)) problems.push(`The record's link doesn't name the record that the look-up returned, for ${id}: ${on.recordLink}`);
+      hold("Records in the request", on.recordsCount, String(returned.length));
+    }
+    if (on.note) {
+      const text = recording.trace.retrieval_steps.flatMap(search => search.hits).find(hit => hit.chunk_id === on.note.chunk)?.text ?? "";
+      const paragraph = text.split(/\n\s*\n/).find(words => QUOTED.test(words));
+      hold("The quoted message", on.note.quote, paragraph ? QUOTED.exec(paragraph)[1] : "none");
+      hold("The paragraph that quotes the message", on.note.text, paragraph ?? "none");
+      hold("The place of the chunk that quotes the message", on.note.place, String(found.indexOf(on.note.chunk) + 1));
+      holdChunks("The chunk that quotes the message", on.note.link, [on.note.chunk]);
+    }
+    if (on.ticketsSaved !== null) hold("Ticket requests saved", on.ticketsSaved, String(visits.filter(visit => visit.result.ticket_request).length));
+    hold("The step's tokens", on.tokens, tokensText(here));
+  }
+
+  // The reply that the check read, and its verdict.
+  if (step === "check") {
+    const checked = here.result.checked_replies?.at(-1), cited = checked?.reply?.citations?.map(held => held.chunk_id) ?? [];
+    holdDraft(checked?.reply);
+    hold("The check's verdict", on.verdict, checked?.verdict);
+    if (on.chunksFound.length) holdChunks("The chunks found", on.chunksFound, found, {cited});
+    if (on.found !== null) hold("Chunks found, as a count", on.found, String(found.length));
+    if (on.citesFound !== null) hold("Cited chunks that DeployDesk found", on.citesFound, String(cited.filter(chunk => found.includes(chunk)).length));
+  }
+
+  // The draft that answer review read, and what answer review made of it.
+  if (step === "review") {
+    const review = recording.trace.reviews[here.pass - 1], checked = visits[at - 1]?.result.checked_replies?.at(-1);
+    if (!review || !on.review) return {problems: [...problems, `The example shows no answer review, or its recording holds none, for ${id}`], arrows: arrows.length, values};
+    const draft = checked?.reply, cited = draft?.citations?.map(held => held.chunk_id) ?? [];
+    holdDraft(draft);
+    hold("The check's verdict", on.verdict, checked?.verdict);
+    holdChunks("The chunks found", on.chunksFound, found, {cited, named: review.cited_chunk_ids});
+    hold("Chunks found, as a count", on.found, String(found.length));
+    hold("Answer review's verdict", on.review.verdict, review.verdict);
+    // The reason, with each chunk's id replaced by the chunk's name, and one link for each.
+    hold("Answer review's reason", on.review.reason, review.reason.replace(CHUNK_ID, named => names.get(named) ?? named));
+    hold("The links in answer review's reason", on.review.links.join(", ") || "none",
+      [...review.reason.matchAll(CHUNK_ID)].map(([named]) => `${POLICIES}#${encodeURI(named)}`).join(", ") || "none");
+    holdChunks("The chunks that the reason relies on", on.review.names, review.cited_chunk_ids);
+    hold("Chunks that the reason relies on, as a count", on.review.namesShown, String(review.cited_chunk_ids.length));
+    hold("The answer-review model", on.review.model, recording.header.review_model);
+    const {answer} = recording;
+    const isDraft = answer.text === draft?.text && same(answer.citations.map(held => held.chunk_id), cited) && answer.needs_escalation === draft?.needs_handoff;
+    hold("Whether the answer is the draft", on.review.same, String(isDraft));
+    const longest = Math.max(1, ...on.bars.map(bar => visits.find(visit => visit.step === bar.step)?.took ?? 0));
+    for (const bar of on.bars) {
+      const took = visits.find(visit => visit.step === bar.step)?.took;
+      hold(`The time on the bar of ${bar.step}`, bar.shown, took === undefined ? "no such step" : timeText(took));
+      if (Math.abs(bar.share - took / longest) > 0.01) problems.push(`The bar of ${bar.step} isn't as long as its time, for ${id}: ${bar.share} of the row. In the recording: ${took / longest}`);
+    }
+    if (on.bars.length < 2) problems.push(`The example compares fewer than two steps' times, for ${id}`);
+    hold("The step's tokens", on.tokens, tokensText(here));
+  }
   return {problems, arrows: arrows.length, values};
 }
 
@@ -241,11 +401,12 @@ function compare(on, recording, step, fixtures) {
  * Compare every worked example on the page on show with the files in site/data/. Returns
  * {problems, examples, arrows, values, shows}: the counts of what it compared, and `shows`,
  * the kinds of thing that the page's examples hold: "ticket", "record", "failed" for a
- * look-up that failed, and "passes".
+ * look-up that failed, "passes", "draft" for the request and its draft, "check" for a
+ * checked reply, and "review" for an answer review.
  */
 export async function examples(page) {
   const step = await filled(page);
-  const on = await read(page), {fixtures} = await readData();
+  const on = await read(page), data = await readData(), {fixtures} = data;
   const problems = [], shows = new Set();
   let arrows = 0, values = 0;
   if (!on.examples.length) problems.push("The page marks no worked example");
@@ -255,7 +416,7 @@ export async function examples(page) {
   }
   for (const example of on.examples) {
     const recording = await readRecording(example.recording);
-    const result = compare(example, recording, step, fixtures);
+    const result = compare(example, recording, step, data);
     problems.push(...result.problems);
     arrows += result.arrows;
     values += result.values;
@@ -263,6 +424,7 @@ export async function examples(page) {
     if (step === "read" && visit?.result.ticket_request) shows.add("ticket");
     if (step === "plan") shows.add("passes");
     if (step === "account") shows.add(visit?.result.look_up_record ? "record" : "failed");
+    if (["draft", "check", "review"].includes(step)) shows.add(step);
   }
   return {problems, examples: on.examples.length, arrows, values, shows};
 }
@@ -282,6 +444,34 @@ export async function recordLinks(page) {
   for (const href of links) {
     const wanted = namedBy(href, data), url = new URL(href, home).href;
     problems.push(...wanted ? await lands(page, url, wanted) : await landsOnRecords(page, url));
+  }
+  return {problems, links: links.length};
+}
+
+/**
+ * Follow one link to the Policies page. `href` is the link's address, `home` the address of
+ * the page that holds it, and `data` what `readData` returns. The link must name a chunk in
+ * the data files, and land on that chunk, in view and marked. Returns the problems.
+ */
+async function chunkLanding(page, home, href, data) {
+  const wanted = namedBy(href, data);
+  return wanted?.chunk ? lands(page, new URL(href, home).href, wanted) : [`A link names no chunk in the data files: ${href}`];
+}
+
+/**
+ * Follow each link that the page on show makes to the Policies page. Each must land on the
+ * chunk it names. `followed` is a Map from each address already followed to its problems,
+ * so an address that several pages share is loaded once. Returns {problems, links}.
+ */
+export async function chunkLinks(page, followed) {
+  await filled(page);
+  const home = page.url(), data = await readData();
+  const links = [...new Set(await page.$$eval("main a[href]", (anchors, start) => anchors.map(anchor => anchor.getAttribute("href"))
+    .filter(href => href.startsWith(`${start}#`)), POLICIES))];
+  const problems = [];
+  for (const href of links) {
+    if (!followed.has(href)) followed.set(href, await chunkLanding(page, home, href, data));
+    problems.push(...followed.get(href));
   }
   return {problems, links: links.length};
 }
@@ -333,13 +523,27 @@ export async function backLink(page) {
  * - each arrow becomes another arrow that the same page has words for;
  * - a saved ticket request gets another action and another customer id;
  * - the record that a look-up returned gets another plan;
- * - a look-up that failed gets another outcome.
+ * - a look-up that failed gets another outcome;
+ * - the first two chunks found change places, and a message that a chunk quotes gains a word;
+ * - a draft loses its last citation and makes the other choice about a handoff, and each
+ *   model call gains an output token;
+ * - a checked reply gets another verdict;
+ * - an answer review gets another verdict, another reason and one chunk fewer, and the
+ *   answer-review model another name;
+ * - the answer gains words, so it is no longer the draft.
+ * An arrow with one way out of its step keeps its id: the page has words for no other.
  */
 function plantData() {
   const others = {
     "read-plan": "read-ticket", "read-ticket": "read-plan", "tool-it-lacks": "blank-question",
     "plan-account": "plan-search", "plan-search": "plan-draft", "plan-draft": "plan-account",
     "account-plan": "account-check", "account-check": "account-plan",
+    "check-review": "check-plan", "review-answer": "review-decline",
+  };
+  const otherDraft = draft => {
+    if (!draft?.citations) return;
+    draft.citations.pop();
+    draft.needs_handoff = !draft.needs_handoff;
   };
   const fetchFile = window.fetch;
   window.fetch = async (...request) => {
@@ -356,10 +560,27 @@ function plantData() {
         result.ticket_request.details.customer_id = "cus_planted";
       }
       if (result.look_up_record) result.look_up_record.data.plan = "Planted";
+      otherDraft(result.draft);
+      for (const checked of result.checked_replies ?? []) {
+        checked.verdict = "planted";
+        otherDraft(checked.reply);
+      }
+      for (const call of event.tokens ?? []) call.output_tokens += 1;
     }
     for (const lookUp of held.tool_evidence) {
       if (lookUp.outcome !== "ok") lookUp.outcome = "planted_outcome";
+      if (lookUp.data) lookUp.data.plan = "Planted";
     }
+    const found = held.trace.retrieved_chunk_ids;
+    if (found.length > 1) [found[0], found[1]] = [found[1], found[0]];
+    for (const hit of held.trace.retrieval_steps.flatMap(search => search.hits)) hit.text = hit.text.replace(/"([^"]+)"/, '"Planted. $1"');
+    for (const review of held.trace.reviews) {
+      review.verdict = "planted";
+      review.reason = `Planted words. ${review.reason}`;
+      review.cited_chunk_ids.pop();
+    }
+    if (held.header.review_model) held.header.review_model = "planted-model";
+    held.answer.text += " Planted words.";
     return new Response(JSON.stringify(held), {status: 200, headers: {"content-type": "application/json"}});
   };
 }
@@ -372,6 +593,11 @@ const PLANTED = {
   passes: ["The arrow out of pass 1", "The rule marked as deciding pass 1"],
   record: ["The record's field plan", "The arrow out of this step"],
   failed: ["The look-up's outcome"],
+  draft: ["The chunks handed to the answer model", "The record's field plan", "The quoted message", "The draft's citations",
+    "The draft's handoff choice", "The draft's confidence", "The step's tokens"],
+  check: ["The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict", "The arrow out of this step"],
+  review: ["The check's verdict", "Answer review's verdict", "Answer review's reason", "The chunks that the reason relies on",
+    "The answer-review model", "Whether the answer is the draft", "The step's tokens", "The arrow out of this step"],
 };
 
 /** Return the address of each deep dive in site/steps/ that marks a worked example. */
@@ -410,7 +636,8 @@ export async function proveSteps(browser, base, withPage) {
     console.log(`Deep dive at ${address}, given planted recordings, failed as expected: ${planted.join(" | ")}`);
   }
   // why: the proof above covers only what the pages hold today. If no page showed a ticket
-  // request, a record, a failed look-up or a pass, that part of the check would go unproven.
+  // request, a record, a failed look-up, a pass, a draft, a checked reply or an answer
+  // review, that part of the check would go unproven.
   const unproven = Object.keys(PLANTED).filter(kind => kind !== "every" && !proven.has(kind));
   if (unproven.length) throw new Error(`No deep dive holds an example to prove these parts of the check on: ${unproven.join(", ")}`);
 
@@ -419,6 +646,11 @@ export async function proveSteps(browser, base, withPage) {
     throw new Error(`The check of a link to the Account records page passed or failed for the wrong reason: ${nowhere.join(" | ") || "no failures"}`);
   }
   console.log(`Account records page with an address that no element has failed as expected: ${nowhere.join(" | ")}`);
+  const noChunk = await withPage(browser, `${base}${POLICIES}`, {}, async page => chunkLanding(page, `${base}/`, `${POLICIES}#no-such-chunk`, await readData()));
+  if (!same(noChunk, [`A link names no chunk in the data files: ${POLICIES}#no-such-chunk`])) {
+    throw new Error(`The check of a link to the Policies page passed or failed for the wrong reason: ${noChunk.join(" | ") || "no failures"}`);
+  }
+  console.log(`A link to the Policies page that names no chunk failed as expected: ${noChunk.join(" | ")}`);
   const plain = await withPage(browser, `${base}/__plants__/deep-dive-plain.html?question=planted_question&step=2`, {}, backLink);
   if (!same(plain, ["The back link leads to /, not to /?question=planted_question&step=2"])) {
     throw new Error(`The back link check passed or failed for the wrong reason on a plain back link: ${plain.join(" | ") || "no failures"}`);
@@ -428,7 +660,9 @@ export async function proveSteps(browser, base, withPage) {
 
 /**
  * Run the checks on each of the site's deep dives that marks a worked example, print one
- * line for each visit, and return true if any failed. Each line holds the check's problems
+ * line for each visit, and return true if any failed. A visit compares the worked examples,
+ * follows the page's links to the Account records page or to the Policies page, or reads
+ * the back link. Each line holds the check's problems
  * and the policy check's for that visit: each console error, failed request and blocked
  * file.
  *
@@ -437,6 +671,8 @@ export async function proveSteps(browser, base, withPage) {
  */
 export async function checkSteps(browser, base, withPage, widths) {
   let failed = false;
+  // The links to the Policies page already followed, so a chunk that two pages link is loaded once.
+  const followed = new Map();
   for (const address of await pagesWithExamples(browser, base, withPage)) {
     let name = address, question = null;
     const visit = (label, query, settings, check, detail = () => "passed") =>
@@ -458,6 +694,7 @@ export async function checkSteps(browser, base, withPage, widths) {
         result => `passed. Examples: ${result.examples}. Arrows compared: ${result.arrows}. Other values compared: ${result.values}`);
     }
     await visit("Links to the Account records page", "", {}, recordLinks, result => `passed. Links: ${result.links}`);
+    await visit("Links to the Policies page", "", {}, page => chunkLinks(page, followed), result => `passed. Links: ${result.links}`);
     await visit("Back link", `?question=${question}&step=2`, {}, backLink);
   }
   return failed;

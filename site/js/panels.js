@@ -6,7 +6,7 @@
  * never read as markup. A chunk shows as its document's title and its number, never as its
  * id.
  */
-import {block, data, facts, labelled, marked, recordFacts, recordLink, words} from "./parts.js";
+import {block, chunkLink as linkToChunk, data, facts, labelled, marked, recordFacts, recordLink, words} from "./parts.js";
 import {appendText} from "./text.js";
 import {costOf, pricesFor, runCost, searchParts} from "./run.js";
 import {WORDS, count, dollars, keyWords, ordinal, sayTheSame, timeTaken} from "./words.js";
@@ -44,30 +44,10 @@ export function fitQuotes(root) {
 }
 
 /**
- * Takes the policy documents from policies.json. Returns a Map from each chunk's id to
- * {title, number, archived, replacedBy}: its document's title, its number in the document
- * counted from 1, whether the document is archived, and the title of the document that
- * replaced it, or null.
- */
-export function chunkIndex(policies) {
-  const titles = new Map(policies.map(document => [document.id, document.title]));
-  const chunks = new Map();
-  for (const document of policies) {
-    document.chunks.forEach((chunk, index) => chunks.set(chunk.id, {
-      title: document.title,
-      number: index + 1,
-      archived: document.status !== "active",
-      replacedBy: document.replaced_by === null ? null : titles.get(document.replaced_by) ?? null,
-    }));
-  }
-  return chunks;
-}
-
-/**
  * Makes everything the page shows for one recording. `recording` is the recording, `visits`
- * its visits from run.js, `board` the loop from loop.js, `chunks` the Map from `chunkIndex`,
- * `titles` a Map from each policy document's id to its title, and `answerKey` the
- * question's answer key, or undefined.
+ * its visits from run.js, `board` the loop from loop.js, `chunks` the Map from `chunkIndex`
+ * in parts.js, `titles` a Map from each policy document's id to its title, and `answerKey`
+ * the question's answer key, or undefined.
  *
  * Returns {before, captionBefore, panels, captions, tags, answerText, answerSources, runFacts}:
  * - `before` and `captionBefore`: the panel and the caption shown until the question starts;
@@ -87,13 +67,7 @@ export function describeRun({recording, visits, board, chunks, titles, answerKey
   const stepName = id => board.steps.get(id).name;
 
   /** Makes a link to a chunk's place among the policies, named by its title and number. */
-  function chunkLink(id) {
-    const chunk = chunks.get(id);
-    if (!chunk) throw new Error("The recording names a chunk that the policy documents don't hold.");
-    const link = words("a", WORDS.chunk(chunk.title, chunk.number));
-    link.href = `/policies/#${encodeURI(id)}`;
-    return link;
-  }
+  const chunkLink = id => linkToChunk(chunks, id);
 
   /** Says that a chunk's document is archived, and which document replaced it. */
   function archivedNote(id) {

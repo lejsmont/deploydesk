@@ -8,11 +8,7 @@
 /* ------------------------------------------------------------------------------------- */
 /* The limit: one slot for each look-up or search a question may make */
 
-.meter {
-  max-inline-size: none;
-  font-size: var(--s-1);
-  font-variant-numeric: tabular-nums;
-}
+/* deep-dive.css sets .meter, the line that holds a count. */
 .slots, .tally {
   display: inline-flex;
   gap: var(--s-5);

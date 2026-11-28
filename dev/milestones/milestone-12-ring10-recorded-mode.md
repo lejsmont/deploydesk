@@ -836,7 +836,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
       step" and "Look up the account" move into the site"
 
 - [ ] **T12 — Batch 2: "Write a draft", "Check the result", "Answer review"**
-  - Tool: as T10.
+  - Tool: as T11.
   - Why: decision 16. These three steps are where a model writes and where code decides.
   - Locked:
     - **Write a draft:** what the answer model is given, the reply it must return, the
@@ -847,7 +847,8 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - **Answer review:** accept, ask for a revision, or ask for more evidence; its limits; and
       the measured result that left it switched off. The page links that result's table.
     - The Answer review page's example is the page-only recording with answer review on.
-    - Both the draft's page and answer review's page link to the prompt loop's deep dive.
+    - Neither page links to the prompt loop's deep dive: the menu leads to it, and its prompt
+      edit of 2026-11-15 is T14's example. Changed at the proofread on 2026-11-28.
   - Done when (each asserted):
     - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
       and your acceptance, with its date
@@ -910,6 +911,8 @@ fixes it, the page describes the code as it is, or leaves the case out.
       files from before `change-0003`. The page says that nothing has measured DeployDesk with
       30 documents.
     - It tells the failure the evals caught and the tradeoff, as chosen at kickoff.
+    - The table of answer review's measured result is at `/testing/#answer-review`, where the
+      deep dive "Review, if switched on" links to it (T12).
     - Each figure names its date, its answer model and its report, as agreed at kickoff.
     - `brief.md` changes in the same task, with your approval and its date: the failure and the
       tradeoff, the kept prompt edit, and each sentence T0 listed.
@@ -1100,6 +1103,26 @@ fixes it, the page describes the code as it is, or leaves the case out.
 - **Nothing checks the account facts in a draft.** With answer review off, after a successful
   look-up, the check accepted a stand-in answer model's draft that said 99 seats where the
   record said 12. The deep dive "Look up the account" found it (T11, 2026-11-27).
+- **Searching again after missing evidence finds the same chunks.** When the check or answer
+  review finds evidence missing, Plan the next step searches again with the same words and the
+  same index, so the search returns the chunks the first one found. Only the new draft can
+  differ. A later ring fixes it, because a second search that can only repeat the first gains
+  nothing. The deep dive "Check the result" found it (T12, 2026-11-27).
+- **Nothing defines or uses a draft's confidence.** The prompt asks the answer model for a number
+  from 0 to 1, but never says how to judge it. The number goes out with the answer and is saved,
+  and no step decides anything on it. A later ring either defines it, measures it and acts on it,
+  or drops the field. The deep dive "Write a draft" found it (T12, 2026-11-28).
+- **Only the prompt asks for the reply's four fields.** The model call doesn't fix the reply's
+  shape, so a reply can leave a field out and spend the draft's repair. The Anthropic API can
+  hold a reply to a JSON schema, and DeployDesk's other provider needs its own way to do the
+  same. A reply cut off at its limit still needs the larger reply. The deep dive "Write a
+  draft" found it (T12, 2026-11-28).
+- **The revision prompt lacks the draft prompt's sentence about archived options.** The prompt
+  edit kept on 2026-11-15 says that an archived option the current policy doesn't offer counts
+  as covered, so the draft says it isn't active and doesn't hand off for that reason alone. Only
+  the draft prompt has that sentence. So a revision may hand off a question that the first draft
+  answered. It matters only with answer review on. The deep dive "Write a draft" found it (T12,
+  2026-11-28).
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason

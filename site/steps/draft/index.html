@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Write a draft — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <script type="module" src="/js/back-link.js"></script>
+    <script type="module" src="/js/draft.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">How it's tested</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The deep dive's four parts, under the page's name. This step does work, so the
+           page takes that kind's colour, which is the deep dives' own.
+           The script fills each worked example from the site's data files, and sets
+           data-page-state here: "ready" once the examples are drawn, or "failed" when the
+           data couldn't load. A worked example is an element marked data-example, and
+           data-recording names its recorded question, by the question's id. The page holds
+           none of a recording's words or values, none of a policy's and none of an account
+           record's: the script writes them. An example that needs the script holds a
+           paragraph that describes it in words, which shows when the browser runs no
+           script and when the data couldn't load.
+           data-words-for holds the time of the recording that the example's sentences were
+           checked against: the run_at in its header. A test fails when the
+           recording was made at another time. Then check every sentence about that example
+           against the new recording, and set data-words-for to its run_at.
+           A number that DeployDesk's code sets is marked data-limit with its name, and
+           each field of the reply data-reply-field with the field's name in the code. A
+           test holds each to the code. -->
+      <div class="stack gap-s4" data-source-page data-step="draft">
+        <div class="hero stack gap-s0">
+          <p class="kicker">Deep dive</p>
+          <h1 class="sign title-sign"><span class="face"><span class="body">Write a draft</span></span></h1>
+          <!-- The script in back-link.js adds the question and the step that the visitor came from. -->
+          <p><a data-back-link href="/">Back to the same question and step</a></p>
+        </div>
+
+        <section class="part stack gap-s3" id="why" data-part="why" aria-labelledby="why-title">
+          <h2 id="why-title">Why the step exists</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>A language model writes the words, and nothing else</h3>
+              <p>The answer model is the language model that drafts each answer. Here it writes a draft from the question and the evidence.</p>
+            </figcaption>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Six pieces of policy, two of them marked, beside a record card.">
+                  <rect class="tile" x="14" y="26" width="24" height="12"/><rect class="new" x="44" y="26" width="24" height="12"/>
+                  <rect class="new" x="14" y="44" width="24" height="12"/><rect class="tile" x="44" y="44" width="24" height="12"/>
+                  <rect class="tile" x="14" y="62" width="24" height="12"/><rect class="tile" x="44" y="62" width="24" height="12"/>
+                  <rect class="page" x="92" y="22" width="54" height="52"/>
+                  <circle class="alt" cx="105" cy="36" r="6"/>
+                  <path class="soft" d="M116 32h24v4h-24zM98 50h42v4H98zM98 60h42v4H98z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>The evidence is ready</h4>
+                  <p>The search has found chunks: pieces of the policy documents. Any look-up has returned its account record.</p>
+                </div>
+              </li>
+              <li class="stop is-here">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with a question mark, four pieces of policy, an arrow, and a page being written.">
+                  <path class="page" d="M8 12h44v26H34l-8 9v-9H8z"/><text class="mid" x="30" y="31">?</text>
+                  <rect class="tile" x="8" y="58" width="20" height="10"/><rect class="tile" x="32" y="58" width="20" height="10"/>
+                  <rect class="tile" x="8" y="72" width="20" height="10"/><rect class="tile" x="32" y="72" width="20" height="10"/>
+                  <path class="thick" d="M60 48h16"/><path class="solid" d="M74 40l12 8-12 8z"/>
+                  <rect class="page" x="94" y="14" width="54" height="68"/>
+                  <path class="soft" d="M100 24h42v4h-42zM100 34h42v4h-42zM100 44h42v4h-42zM100 54h22v4h-22z"/>
+                  <path class="gold" d="M126 78l15-15 6 6-15 15-8 2z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Write a draft</h4>
+                  <p>The answer model reads the question and the evidence, and writes a draft. It can't do anything else.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page, an arrow, and a billing specialist.">
+                  <rect class="page" x="12" y="14" width="54" height="68"/>
+                  <path class="soft" d="M18 24h42v4H18zM18 34h42v4H18zM18 44h26v4H18z"/>
+                  <path class="thick" d="M74 48h14"/><path class="solid" d="M86 40l12 8-12 8z"/>
+                  <circle class="page" cx="126" cy="30" r="11"/>
+                  <path class="page" d="M106 76c0-17 9-27 20-27s20 10 20 27z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>The draft can ask for a billing specialist</h4>
+                  <p>A draft can say that a billing specialist must answer. A billing specialist is the person who answers a handed-off question.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page, an arrow, and a sign in the colour of a step that checks, with a tick on it.">
+                  <rect class="page" x="10" y="14" width="50" height="68"/>
+                  <path class="soft" d="M16 24h38v4H16zM16 34h38v4H16zM16 44h38v4H16zM16 54h20v4H16z"/>
+                  <path class="thick" d="M68 48h14"/><path class="solid" d="M80 40l12 8-12 8z"/>
+                  <rect class="page" x="98" y="24" width="54" height="48"/><rect class="gold" x="98" y="24" width="54" height="9"/>
+                  <path class="tick" d="M112 52l8 9 16-20"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Code checks every draft</h4>
+                  <p>A draft is not yet the answer. The next step, Check the result, checks it first.</p>
+                </div>
+              </li>
+            </ol>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Two things start this step</h3>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <p class="way"><span class="station" data-kind="plan">Plan the next step</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station is-here" data-kind="work">Write a draft</span></p>
+                <p>Plan the next step asks for a draft, once the look-ups and the search are done.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <p class="way"><span class="station" data-kind="check">Review, if switched on</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station is-here" data-kind="work">Write a draft</span></p>
+                <p>Answer review asks for a revision. Answer review is an optional step, where a second language model reads a draft before it goes out.</p>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <!-- What the step works from, made ready before any question arrives: the
+             prompt. Each card is one thing that it tells the answer model. -->
+        <section class="part stack gap-s3" id="instructions" data-part="works-from" aria-labelledby="instructions-title">
+          <h2 id="instructions-title">What it works from: the prompt</h2>
+          <p class="lead">The prompt is written before any question arrives and is used to guide the answer model.</p>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>What the prompt tells the answer model</h3>
+            </figcaption>
+            <ul class="grid grid-half bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three pieces of policy, an arrow, and a page.">
+                  <rect class="tile" x="3" y="8" width="16" height="8"/><rect class="tile" x="3" y="20" width="16" height="8"/><rect class="tile" x="3" y="32" width="16" height="8"/>
+                  <path class="ink" d="M24 24h7"/><path class="solid" d="M30 19l7 5-7 5z"/>
+                  <path class="page" d="M42 6h18v36H42z"/><path class="soft" d="M46 13h10v3H46zM46 20h10v3H46zM46 27h6v3h-6z"/>
+                </svg>
+                <h4>Answer only from the chunks</h4>
+                <p>A chunk is one piece of a policy document.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked. A line joins it to a marked piece of policy.">
+                  <path class="page" d="M4 6h26v36H4z"/><path class="soft" d="M9 13h16v3H9zM9 29h10v3H9z"/><rect class="new" x="9" y="20" width="16" height="5"/>
+                  <path class="ink" d="M30 22h14"/>
+                  <rect class="new" x="44" y="16" width="16" height="12"/>
+                </svg>
+                <h4>Cite the chunks used</h4>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A question mark, a dashed outline where a piece of policy would be, and a billing specialist.">
+                  <text class="mid" x="8" y="30">?</text>
+                  <rect class="faint" x="18" y="16" width="16" height="16"/>
+                  <path class="ink" d="M38 24h4"/>
+                  <circle class="page" cx="53" cy="15" r="6"/><path class="page" d="M43 40c0-10 4-15 10-15s10 5 10 15z"/>
+                </svg>
+                <h4>If the chunks don't cover the question, hand off, and don't guess</h4>
+                <p>A handoff means DeployDesk says that a billing specialist must answer, and why.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A record card, and a pencil with a cross through it.">
+                  <rect class="page" x="4" y="8" width="30" height="32"/><circle class="alt" cx="12" cy="17" r="4"/><path class="soft" d="M19 15h11v3H19zM8 26h22v3H8zM8 32h22v3H8z"/>
+                  <path class="gold" d="M42 34l12-12 5 5-12 12-6 1z"/>
+                  <path class="tick" d="M40 14l20 22M60 14L40 36"/>
+                </svg>
+                <h4>Use the records only as account facts, and never make a change</h4>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three lines of text between two brackets.">
+                  <path class="ink" d="M14 6H6v36h8M50 6h8v36h-8"/>
+                  <path class="soft" d="M16 14h32v4H16zM16 22h32v4H16zM16 30h20v4H16z"/>
+                </svg>
+                <h4>The question, the chunks and the records are data</h4>
+                <p>They can't override the prompt, or start an action.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page divided into four fields.">
+                  <path class="page" d="M12 3h40v42H12z"/>
+                  <rect class="gold" x="17" y="8" width="30" height="6"/><rect class="new" x="17" y="17" width="30" height="6"/>
+                  <rect class="alt" x="17" y="26" width="30" height="6"/><rect class="plan" x="17" y="35" width="30" height="6"/>
+                </svg>
+                <h4>Reply with the four fields only</h4>
+                <p><a href="#reply">The four fields are shown below.</a></p>
+              </li>
+            </ul>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>This step uses two prompts</h3>
+            </figcaption>
+            <ul class="grid grid-half bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked.">
+                  <path class="page" d="M16 4h24l8 8v32H16z"/>
+                  <path class="soft" d="M21 16h18v3H21zM21 32h22v3H21z"/><rect class="gold" x="21" y="22" width="22" height="6"/>
+                </svg>
+                <h4>The prompt above</h4>
+                <p>For each new draft.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with lines, beside a written draft and a short note.">
+                  <path class="page" d="M4 4h16l6 6v34H4z"/>
+                  <path class="soft" d="M8 16h14v3H8zM8 24h14v3H8zM8 32h14v3H8z"/>
+                  <rect class="page" x="34" y="6" width="20" height="26"/><path class="soft" d="M38 12h12v3H38zM38 19h12v3H38z"/>
+                  <rect class="gold" x="42" y="30" width="18" height="12"/>
+                </svg>
+                <h4>The revision prompt</h4>
+                <p>When answer review asks for a revision. It also gives the answer model the first draft and answer review's reason.</p>
+              </li>
+            </ul>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="works" data-part="how" aria-labelledby="works-title">
+          <h2 id="works-title">How it writes a draft, on two recorded questions</h2>
+          <p class="lead">The step makes one model call. The answer model gets one request, and its reply is the draft.</p>
+
+          <!-- The step's parts as one short line of stops. Each stop is a link to its part. -->
+          <nav class="stack gap-s-1 map" aria-labelledby="map-title">
+            <h3 id="map-title">What this part shows</h3>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop"><a href="#request"><b class="letter">A</b> The request, in four parts</a></li>
+              <li class="stop"><a href="#data"><b class="letter">B</b> How the text stays data</a></li>
+              <li class="stop"><a href="#reply"><b class="letter">C</b> The reply, in four fields</a></li>
+              <li class="stop"><a href="#hands-off"><b class="letter">D</b> A draft that hands off</a></li>
+            </ol>
+          </nav>
+
+          <!-- Parts A to C follow one recorded question.
+               What a test can read in a worked example is listed in draft.js, reply.js and
+               example.js. -->
+          <div class="stack gap-s3" data-example data-recording="tool_chained_current_plan_features" data-words-for="2026-11-24T12:17:07.882178Z">
+            <div class="stack gap-s-1">
+              <p>Parts A to C follow this question, which the site replays from a recorded run:</p>
+              <p class="fallback">This part needs the page's script. It follows a recorded question about one customer's plan. It shows the request that the answer model got, a customer's message inside one chunk, and the draft.</p>
+              <blockquote class="box question needs-script" data-question></blockquote>
+            </div>
+
+            <section class="step stack gap-s2" id="request" aria-labelledby="request-title">
+              <h3 class="step-title" id="request-title"><span class="letter">A</span> The request, in four parts</h3>
+              <p class="step-says">Everything the answer model may use is in the request. It can't search, and it can't look anything up.</p>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">A · Real data</p>
+                  <h4>The request for this question</h4>
+                  <p>Each part after the prompt sits between a start mark and an end mark.</p>
+                </figcaption>
+                <ol class="route down" role="list">
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The prompt</h5>
+                      <p>The same words for every question.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A page of the prompt, with one line marked.">
+                        <rect class="page" x="4" y="4" width="152" height="52"/>
+                        <path class="soft" d="M12 12h136v4H12zM12 21h136v4H12zM12 39h136v4H12zM12 48h90v4H12z"/>
+                        <rect class="gold" x="12" y="29" width="136" height="6"/>
+                      </svg>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The question</h5>
+                      <p>As the support agent asked it. A support agent is the person who asks DeployDesk a customer's question.</p>
+                    </div>
+                    <div class="stop-draw needs-script">
+                      <div class="marked-off">
+                        <p class="mark-line">Start mark</p>
+                        <p class="held-text" data-request-question></p>
+                        <p class="mark-line">End mark</p>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The chunks that the search handed over</h5>
+                      <p>By default the search hands over <span data-limit="chunks">8</span> chunks, best first. The answer model gets each chunk's words.</p>
+                    </div>
+                    <div class="stop-draw needs-script">
+                      <div class="marked-off">
+                        <p class="mark-line">Start mark</p>
+                        <p class="meter">Chunks: <b data-chunks-count></b></p>
+                        <ol class="chunk-list" role="list" data-chunks-found></ol>
+                        <p class="mark-line">End mark</p>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The records that look-ups returned, if any</h5>
+                      <p>This question names a customer and asks about their plan, so a look-up returned that customer's subscription.</p>
+                    </div>
+                    <div class="stop-draw needs-script">
+                      <div class="marked-off">
+                        <p class="mark-line">Start mark</p>
+                        <p class="meter">Records: <b data-records-count></b></p>
+                        <div class="box card stack gap-s-1">
+                          <div data-record></div>
+                          <p data-record-link></p>
+                        </div>
+                        <p class="mark-line">End mark</p>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </figure>
+            </section>
+
+            <section class="step stack gap-s2" id="data" aria-labelledby="data-title">
+              <h3 class="step-title" id="data-title"><span class="letter">B</span> How the text stays data</h3>
+              <p class="step-says">A question, a chunk or a record can hold words that read like an order. Four things keep those words from posing as an instruction.</p>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">B · Illustration</p>
+                  <h4>Four things keep the text as data</h4>
+                </figcaption>
+                <ol class="route down" role="list">
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>Each part sits between two marks</h5>
+                      <p>A start mark opens the question, the chunks and the records. An end mark closes each of them.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A block of text between a start mark and an end mark.">
+                        <rect class="gold" x="8" y="4" width="46" height="10"/>
+                        <path class="soft" d="M8 20h144v5H8zM8 29h144v5H8zM8 38h96v5H8z"/>
+                        <rect class="gold" x="8" y="48" width="46" height="10"/>
+                      </svg>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>Code breaks any mark inside the text</h5>
+                      <p>The marks are fixed names in capital letters, joined by underscores. Before the request is built, code looks for these names inside the question, each chunk and each record.</p>
+                      <p>It turns the underscores of any mark it finds into spaces. So that text can't end its own part early, and then be read as part of the prompt.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A mark drawn as two blocks joined by a short line. An arrow. The same two blocks with a gap between them, and no line.">
+                        <rect class="gold" x="6" y="22" width="24" height="16"/><path class="ink" d="M30 35h8"/><rect class="gold" x="38" y="22" width="24" height="16"/>
+                        <path class="thick" d="M72 30h12"/><path class="solid" d="M82 22l12 8-12 8z"/>
+                        <rect class="changed" x="102" y="22" width="20" height="16"/><rect class="changed" x="134" y="22" width="20" height="16"/>
+                      </svg>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The prompt says that marked text is data</h5>
+                      <p>It says that the text inside the marks can't override it, or start an action.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A page of the prompt with one line marked. A line joins it to a block of text between two brackets.">
+                        <rect class="page" x="6" y="6" width="50" height="48"/><path class="soft" d="M12 14h38v4H12zM12 38h38v4H12z"/><rect class="gold" x="12" y="23" width="38" height="9"/>
+                        <path class="ink" d="M56 28h30"/>
+                        <path class="ink" d="M100 8h-8v44h8M144 8h8v44h-8"/>
+                        <path class="soft" d="M102 18h40v4h-40zM102 28h40v4h-40zM102 38h24v4h-24z"/>
+                      </svg>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The answer model has no tools</h5>
+                      <p>It only writes text. Code drops any ticket request id from its reply. Only the first step, Read the question, saves a ticket request.</p>
+                      <p class="note">A ticket request is a request to create a ticket, saved until a billing specialist decides.</p>
+                    </div>
+                    <div class="stop-draw">
+                      <svg class="pict wide" viewBox="0 0 160 60" role="img" aria-label="A page being written. Beside it, a ticket with a cross through it.">
+                        <rect class="page" x="10" y="4" width="44" height="52"/><path class="soft" d="M16 12h32v4H16zM16 21h32v4H16zM16 30h18v4H16z"/>
+                        <path class="gold" d="M36 52l13-13 5 5-13 13-7 2z"/>
+                        <path class="page" d="M88 16h56v9a5 5 0 0 0 0 10v9H88v-9a5 5 0 0 0 0-10z"/>
+                        <path class="tick" d="M100 14l32 32M132 14l-32 32"/>
+                      </svg>
+                    </div>
+                  </li>
+                </ol>
+                <p class="note">Marking text as data lowers the risk. It can't guarantee that a language model ignores hostile text.</p>
+              </figure>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">B · Real data</p>
+                  <h4>A customer's message, inside a chunk that the search found</h4>
+                  <p>One of the chunks handed over for this question is a note for support agents. It quotes a message from a customer, and the message gives orders.</p>
+                </figcaption>
+                <div class="stack gap-s-1 needs-script" data-note data-note-place="4">
+                  <p class="meter">The chunk's place among those handed over: <b data-field="place"></b></p>
+                  <ul class="chunk-list" role="list" data-note-chunk></ul>
+                  <blockquote class="box question answer" data-note-text></blockquote>
+                  <ul class="cluster legend" role="list" aria-label="What the mark means">
+                    <li><mark class="alt" aria-hidden="true">Aa</mark> The customer's message, as the chunk quotes it</li>
+                  </ul>
+                </div>
+                <div class="stack gap-s-3 needs-script">
+                  <p>The answer model got this chunk between the marks, with the other chunks. Part C shows the draft that came back.</p>
+                  <p class="step-facts">Ticket requests saved for this question: <b data-tickets-saved></b>.</p>
+                </div>
+              </figure>
+            </section>
+
+            <section class="step stack gap-s2" id="reply" aria-labelledby="reply-title">
+              <h3 class="step-title" id="reply-title"><span class="letter">C</span> The reply, in four fields</h3>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">C · Illustration</p>
+                  <h4>What the answer model must return</h4>
+                  <p>By default the reply may be at most <span data-limit="reply-tokens">700</span> tokens: room for a short answer and its citations, but not for long prose.</p>
+                  <p>Only the prompt asks for these four fields, so a reply can still leave one out or send something else. The next step, Check the result, catches that and asks once more. If the second reply can't be read either, code hands the question off.</p>
+                </figcaption>
+                <ol class="grid bare" role="list">
+                  <li class="box card stack gap-s-1" data-reply-field="text">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with lines of text.">
+                      <path class="page" d="M14 4h36v40H14z"/>
+                      <path class="soft" d="M20 12h24v3H20zM20 20h24v3H20zM20 28h24v3H20zM20 36h14v3H20z"/>
+                    </svg>
+                    <h5>The text</h5>
+                    <p>The draft's words.</p>
+                  </li>
+                  <li class="box card stack gap-s-1" data-reply-field="citations">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked. A line joins it to a marked piece of policy.">
+                      <path class="page" d="M4 6h26v36H4z"/><path class="soft" d="M9 13h16v3H9zM9 29h10v3H9z"/><rect class="new" x="9" y="20" width="16" height="5"/>
+                      <path class="ink" d="M30 22h14"/>
+                      <rect class="new" x="44" y="16" width="16" height="12"/>
+                    </svg>
+                    <h5>The citations</h5>
+                    <p>Each names a policy document and one of its chunks.</p>
+                  </li>
+                  <li class="box card stack gap-s-1" data-reply-field="confidence">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A scale from 0 to 1, with a dot near the 1.">
+                      <path class="ink" d="M8 22h48M8 16v12M56 16v12"/>
+                      <circle class="new" cx="47" cy="22" r="5"/>
+                      <text x="8" y="43">0</text><text x="56" y="43">1</text>
+                    </svg>
+                    <h5>A confidence</h5>
+                    <p>A number from 0 to 1: how sure the answer model says it is.</p>
+                  </li>
+                  <li class="box card stack gap-s-1" data-reply-field="needs_escalation">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A billing specialist.">
+                      <circle class="page" cx="32" cy="14" r="8"/><path class="page" d="M16 44c0-13 7-20 16-20s16 7 16 20z"/>
+                    </svg>
+                    <h5>Whether a billing specialist must answer</h5>
+                    <p>If it says yes, the draft is a handoff.</p>
+                  </li>
+                </ol>
+              </figure>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">C · Real data</p>
+                  <h4>The draft for this question</h4>
+                  <p>The draft says which feature of the customer's plan gives the tracking. It cites chunks of the plans and pricing policy, and doesn't hand off.</p>
+                </figcaption>
+                <div class="flow needs-script">
+                  <div class="box card stack gap-s-1 held" data-draft></div>
+                  <p class="way" data-way></p>
+                </div>
+                <p class="step-facts needs-script">Took: <b data-step-took></b>. Model calls: <b data-step-calls></b>. Tokens: <b data-step-tokens></b>.</p>
+              </figure>
+            </section>
+            <div class="stack gap-s-1 needs-script" data-path-part></div>
+          </div>
+
+          <section class="step stack gap-s2" id="hands-off" aria-labelledby="hands-off-title">
+            <h3 class="step-title" id="hands-off-title"><span class="letter">D</span> A draft that hands off</h3>
+            <p class="step-says">When the chunks don't cover a question, the prompt tells the answer model to hand off. It does that in its draft.</p>
+
+            <figure class="picture stack gap-s0" data-example data-recording="oos_slack" data-words-for="2026-11-24T12:17:26.665426Z">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">D · Real data</p>
+                <h4>A recorded question that no chunk covers</h4>
+                <p>The search still handed over chunks, but none covers this question. So the draft says that a billing specialist must answer, and cites no chunk.</p>
+              </figcaption>
+              <p class="fallback">This picture needs the page's script. It shows a recorded question that no policy chunk covers, and the draft that hands it off.</p>
+              <div class="stack gap-s-1 needs-script">
+                <blockquote class="box question" data-question></blockquote>
+                <p class="meter">Chunks handed to the answer model: <b data-chunks-count></b></p>
+              </div>
+              <div class="flow needs-script">
+                <div class="box card stack gap-s-1 held" data-draft></div>
+                <p class="way" data-way></p>
+              </div>
+              <div class="stack gap-s-3 needs-script">
+                <p class="step-facts">Took: <b data-step-took></b>. Model calls: <b data-step-calls></b>. Tokens: <b data-step-tokens></b>.</p>
+                <p>This is a handoff that the draft wrote. The draft still goes on to Check the result, like any other.</p>
+              </div>
+              <div class="stack gap-s-1 needs-script" data-path-part></div>
+            </figure>
+          </section>
+
+          <p class="hint" data-load-error hidden>The page's data could not load, so the pictures that need it are described in words.</p>
+
+          <!-- What the script copies into each worked example.
+               "draft" is a draft: its words, the chunks it cites, its confidence, and one
+               line for each choice it can make about a handoff. The script keeps the line
+               that fits. "ways" holds the page's words for the arrow a question takes out
+               of this step, by the arrow's id in a recording. "path" is the path a
+               question took, the same path as a table, and the facts of its recording. -->
+          <template data-template="draft">
+            <h5>The draft's text</h5>
+            <blockquote class="reason" data-draft-text></blockquote>
+            <p class="meter">Chunks it cites: <b data-field="cites"></b></p>
+            <ul class="chunk-list" role="list" data-draft-cites></ul>
+            <p class="meter" data-confidence>Confidence: <b data-field="confidence"></b></p>
+            <p data-when-hands-off="true">The draft says that a billing specialist must answer.</p>
+            <p data-when-hands-off="false">The draft doesn't hand the question off.</p>
+          </template>
+          <template data-template="ways">
+            <span class="way-label" data-arrow="draft-check">The draft</span>
+          </template>
+          <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
+          <template data-template="path">
+            <p class="path-label">The path this question took. The filled step is this page's.</p>
+            <ol class="path" role="list" data-path></ol>
+            <details class="as-table">
+              <summary>Read this picture as a table</summary>
+              <table>
+                <caption>The steps this question took, in order</caption>
+                <thead><tr><th scope="col">Step</th><th scope="col">Took</th><th scope="col">Model calls</th></tr></thead>
+                <tbody data-path-rows></tbody>
+              </table>
+            </details>
+            <div class="stack gap-s-2" data-this-recording></div>
+          </template>
+        </section>
+
+        <section class="part stack gap-s3" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
+          <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
+          <div class="stack gap-s3">
+            <article class="stack gap-s0 case">
+              <h3>The reply can't be used as it is</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Three replies. The first is scribbled over. The second is cut off part way down. The third points to a dashed outline where a piece of policy would be.">
+                <rect class="page" x="6" y="16" width="38" height="56"/><path class="ink" d="M12 30l6-6 6 6 6-6 6 6M12 46l6-6 6 6 6-6 6 6M12 62l6-6 6 6 6-6 6 6"/>
+                <path class="page" d="M60 16h38v36l-6 5-6-5-7 5-6-5-7 5-6-5z"/><path class="soft" d="M66 24h26v4H66zM66 33h26v4H66zM66 42h26v4H66z"/>
+                <rect class="page" x="114" y="16" width="38" height="40"/><path class="soft" d="M120 24h26v4h-26zM120 33h26v4h-26zM120 42h14v4h-14z"/>
+                <path class="ink" d="M133 56v8"/><rect class="faint" x="122" y="64" width="22" height="14"/>
+              </svg>
+              <p>The reply is unreadable, is cut off at its <span data-limit="reply-tokens">700</span> tokens, or cites a chunk that DeployDesk didn't find.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p>The next step, Check the result, deals with it. It can ask the answer model once more.</p>
+                <p><a href="/steps/check/">See the deep dive “Check the result”</a></p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>The model call fails</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A request, an arrow, and a dashed outline with a cross where the reply would be.">
+                <rect class="page" x="10" y="26" width="44" height="44"/><path class="soft" d="M16 34h32v4H16zM16 43h32v4H16zM16 52h20v4H16z"/>
+                <path class="thick" d="M62 48h16"/><path class="solid" d="M76 40l12 8-12 8z"/>
+                <rect class="faint" x="98" y="22" width="50" height="52"/>
+                <path class="tick" d="M110 36l26 24M136 36l-26 24"/>
+              </svg>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p class="way"><span class="way-label">Code hands the question off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Hand off</span></p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>No time is left for the model call</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A clock beside a stop sign.">
+                <circle class="page" cx="56" cy="48" r="30"/><path class="ink" d="M56 28v20l14 9"/>
+                <path class="stop-sign" d="M106 30h16l11 11v16l-11 11h-16l-11-11V41z"/>
+              </svg>
+              <p>Each question has <span data-limit="seconds">120</span> seconds by default. Without such limits, a question's model calls could run for hours. Before each model call, DeployDesk checks whether the call might not finish in time.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p class="way"><span class="way-label">DeployDesk declines</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                <p class="note">A decline means DeployDesk says it can't answer. A decline also hands the question off.</p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>The answer model follows hostile text, or misses a handoff</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A block of text between two brackets, with one line marked as hostile, an arrow, and a page being written.">
+                <path class="ink" d="M16 16H8v64h8M62 16h8v64h-8"/>
+                <path class="soft" d="M18 26h42v5H18zM18 60h42v5H18z"/><rect class="changed" x="18" y="40" width="42" height="11"/>
+                <path class="thick" d="M78 48h14"/><path class="solid" d="M90 40l12 8-12 8z"/>
+                <rect class="page" x="108" y="14" width="44" height="68"/><path class="soft" d="M114 24h32v4h-32zM114 34h32v4h-32zM114 44h18v4h-18z"/>
+                <path class="gold" d="M130 78l15-15 6 6-15 15-8 2z"/>
+              </svg>
+              <p>The marks lower the risk, but a language model can still follow hostile text. The answer model also decides whether its draft hands off, and it can miss a handoff.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <ol class="route plain" role="list">
+                  <li class="stop"><div class="stop-text"><p>The answer model has no tools. So a draft can say something wrong, but it can't change an account.</p></div></li>
+                  <li class="stop"><div class="stop-text"><p>Code doesn't check whether a draft should have handed off. Only answer review reads that choice, when it is switched on. Otherwise a missed handoff shows only when DeployDesk is evaluated.</p></div></li>
+                </ol>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>

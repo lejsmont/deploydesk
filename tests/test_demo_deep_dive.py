@@ -22,6 +22,9 @@ numbers from that recording. Such a page names the recording, and the time of th
 that its sentences were checked against. A test fails when the recording in
 `site/data/recordings/` was made at another time.
 
+No page or script in `site/`, apart from its data files, says "a person", or explains a token
+as a "piece of a word".
+
 `tests/test_demo_design.py::test_deep_dive_names_no_code` checks the pages' words.
 """
 
@@ -70,6 +73,13 @@ RECORDINGS = SITE / "data/recordings"
 RECHECK = ("Check every sentence that states a number against the new recording, "
            "then set data-words-for to its run_at.")
 VOID_TAGS = frozenset("area base br col embed hr img input link meta param source track wbr".split())
+# The phrases that no page or script of the site may hold, each with what to write instead.
+# why: the proofread of 2026-11-28 ruled both out for the whole site. A reader can't tell who
+# "a person" is. And a page gives the reason for a limit in tokens, never what a token is.
+BARRED_PHRASES = {
+    "a person": "name who it is, such as a billing specialist, or use the passive",
+    "piece of a word": "a page never explains what a token is",
+}
 # The most characters one view's name and words may have, together, in the bar under the board.
 # why: measured in a browser at 320 × 640 pixels. Five lines of words make the bar 153 pixels
 # tall, under a quarter of that screen. A sixth line makes it 170, which is over. 170
@@ -687,6 +697,38 @@ def _recording_time_problems(page: str, html: str, recordings: Path) -> list[str
     return problems
 
 
+def _barred_phrase_problems(file: str, text: str) -> list[str]:
+    """Return one message for each barred phrase in a file's text, with its line.
+
+    The whole file is read as it is written, so comments and text alternatives count. A phrase
+    is found as whole words, in any case, with any spaces or line breaks between its words. So
+    "A person" at the start of a sentence counts, and "a personal plan" doesn't. A phrase that
+    runs over two lines is reported at the line it starts on.
+    """
+    problems = []
+    for phrase, instead in BARRED_PHRASES.items():
+        pattern = re.compile(r"\b" + r"\s+".join(re.escape(word) for word in phrase.split()) + r"\b", re.IGNORECASE)
+        problems += [f'{file}: line {text.count(chr(10), 0, match.start()) + 1}: "{phrase}": {instead}'
+                     for match in pattern.finditer(text)]
+    return problems
+
+
+def _site_pages_and_scripts(site: Path) -> list[Path]:
+    """Return every page and script under a site folder, apart from those in its `data/` folder."""
+    return sorted(file for file in site.rglob("*")
+                  if file.suffix in {".html", ".js", ".mjs"} and site / "data" not in file.parents)
+
+
+def _site_phrase_problems(site: Path) -> list[str]:
+    """Return each barred phrase in a site folder's pages and scripts, with its file and line.
+
+    A file is named by its path from `site`. The files under `site/data/` are left out: they
+    hold the words of the policy documents, the account records and the recordings.
+    """
+    return [problem for file in _site_pages_and_scripts(site)
+            for problem in _barred_phrase_problems(file.relative_to(site).as_posix(), file.read_text(encoding="utf-8"))]
+
+
 def _pages() -> list[Path]:
     """Return every deep-dive web page; the later pages join by sitting in the folder."""
     pages = sorted(DEEP_DIVES.rglob("*.html"))
@@ -845,6 +887,64 @@ def test_recording_time_check_accepts_the_recordings_own_time_and_a_page_with_no
     """A page passes with its recording's own time, and so does a page that names no recording."""
     assert _planted_recording_problems(tmp_path, f'data-recording="planted_question" data-words-for="{PLANTED_RUN_AT}"') == []
     assert _planted_recording_problems(tmp_path, 'data-part="how"') == []
+
+
+def test_no_site_page_or_script_holds_a_barred_phrase() -> None:
+    """No page or script of the site says "a person", or explains a token as a "piece of a
+    word". That covers comments and text alternatives, and leaves out the site's data files."""
+    suffixes = {file.suffix for file in _site_pages_and_scripts(SITE)}
+    assert {".html", ".js"} <= suffixes, "No page, or no script, found under site/"
+    problems = _site_phrase_problems(SITE)
+    assert not problems, "Barred phrases in the site:\n" + "\n".join(problems)
+
+
+@pytest.mark.parametrize("words,phrase", [
+    ("<p>The prompt loop suggests each prompt edit, and a person decides on it.</p>", "a person"),
+    ('<svg role="img" aria-label="A person."></svg>', "a person"),
+    ("<!-- A PERSON chose them. -->", "a person"),
+    ("<p>The request waits for a\n   person's decision.</p>", "a person"),
+    ("<p>A token is a short piece of a word.</p>", "piece of a word"),
+    ("<p>A token is a short Piece of\n   a word.</p>", "piece of a word"),
+])
+def test_barred_phrase_check_names_a_planted_page_for_each_phrase(tmp_path: Path, words: str, phrase: str) -> None:
+    """A planted page that holds a barred phrase is reported once, with its line and what to
+    write instead. The phrase counts in a sentence, a text alternative or a comment, in any
+    case, and when a line break splits it."""
+    page = tmp_path / "steps/planted/index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(f"<main>\n{words}\n</main>\n", encoding="utf-8")
+    assert _site_phrase_problems(tmp_path) == [
+        f'steps/planted/index.html: line 2: "{phrase}": {BARRED_PHRASES[phrase]}',
+    ]
+
+
+def test_barred_phrase_check_reads_scripts_and_leaves_out_the_data_files(tmp_path: Path) -> None:
+    """A barred phrase in a script is reported, and each phrase on one page gets its own
+    message. The same words in the site's data files are not reported."""
+    planted = {
+        "index.html": "<p>A token is a piece of a word, and a person decides.</p>\n",
+        "js/planted.js": "// The first line.\n// A person reads this.\nconst words = 'piece of a word';\n",
+        "data/recordings/planted.json": '{"answer": "A person can ask for a piece of a word."}\n',
+        "data/planted.html": "<p>A person wrote this policy.</p>\n",
+    }
+    for name, text in planted.items():
+        file = tmp_path / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+    assert _site_phrase_problems(tmp_path) == [
+        f'index.html: line 1: "a person": {BARRED_PHRASES["a person"]}',
+        f'index.html: line 1: "piece of a word": {BARRED_PHRASES["piece of a word"]}',
+        f'js/planted.js: line 2: "a person": {BARRED_PHRASES["a person"]}',
+        f'js/planted.js: line 3: "piece of a word": {BARRED_PHRASES["piece of a word"]}',
+    ]
+
+
+def test_barred_phrase_check_accepts_other_words_about_people_and_pieces() -> None:
+    """The person who does a named job, a longer word that starts the same way, and a piece of
+    something else all pass."""
+    text = ("<p>A billing specialist is the person who answers a handed-off question.</p>\n"
+            "<p>A personal plan covers one person. A chunk is one piece of a policy document.</p>\n")
+    assert _barred_phrase_problems("page.html", text) == []
 
 
 @pytest.mark.parametrize("original,change,problem", [

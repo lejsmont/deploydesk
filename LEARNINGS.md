@@ -3841,3 +3841,20 @@ reads the words that a page marks with `data-word` and compares them with the co
 It also runs each example sentence through the first step's code, and decodes the page's Base64
 example. The limit: it compares the word lists of the first two wording forms and of the tool
 words, not the words of forms 3 and 4.
+
+## 2026-11-28 — The site's two barred phrases are held by a test
+
+The proofread of "Write a draft", "Check the result" and "Review, if switched on" found two
+wordings that no page may use. "A person" doesn't say who acts: a page names the role, such as
+a billing specialist, or uses the passive. And a page never explains what a token is; it gives
+the limit's reason instead. A rule that each page's builder must remember is missed again on the
+next page. So `tests/test_demo_deep_dive.py` fails when a page or script under `site/` holds
+either phrase, in any case and across line breaks. It leaves out `site/data/`, which holds the
+policy documents, the account records and the recordings. The limit: it bars only the two exact
+phrases, so a page can still explain a token in other words.
+
+The statement checks of the same three pages found four limits stated as fixed numbers. Each is
+a setting, so each now says "by default", as the pages already did for 120 seconds and 8 chunks.
+They also found a reason with no source: "so that a support agent isn't kept waiting" for the
+120-second budget. ADR-0031 says the budget doesn't cap how long a question takes. The sentence
+now gives only the reason ADR-0031 does give.

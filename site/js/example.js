@@ -19,7 +19,8 @@
  * - data-path-rows: the same steps as a table's rows, each with data-step;
  * - in an element marked data-way: data-arrow, an arrow's id, and data-step, the step it
  *   led to;
- * - data-run-date, data-run-model, data-run-prompt and data-run-data: the recording's facts.
+ * - data-run-date, data-run-model, data-run-prompt and data-run-data: the recording's facts,
+ *   with data-run-review-model when the recording was made with answer review on.
  */
 import {dataFile} from "./data.js";
 import {block, facts, words} from "./parts.js";
@@ -131,13 +132,15 @@ export function keyedFacts(rows, mark) {
 
 /**
  * Fills the element marked data-this-recording under `root` with the facts of a recording,
- * from its header, with the home page's labels.
+ * from its header, with the home page's labels. A recording made with answer review on
+ * names its answer-review model too, as the home page does.
  */
 export function showRecording(root, header) {
   const part = root.querySelector("[data-this-recording]");
   part.replaceChildren(words("h3", WORDS.thisRun), facts([
     [WORDS.runDate, header.run_at.slice(0, 10), "data-run-date"],
     [WORDS.runModel, header.answer_model.name, "data-run-model"],
+    ...header.review_on ? [[WORDS.runReviewModel, header.review_model, "data-run-review-model"]] : [],
     [WORDS.runPrompt, header.prompt_version, "data-run-prompt"],
     [WORDS.runData, header.data_version, "data-run-data"],
   ]));

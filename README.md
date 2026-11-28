@@ -100,7 +100,8 @@ flowchart LR
    - Answer review is off by default.
 6. **Hand off.** Some questions need a person. They are outside billing, or need legal or tax
    advice, or an account look-up failed. For these, DeployDesk hands off the question and says
-   why. The answer model decides most handoffs, and it sometimes misses one.
+   why. The answer model decides whether its draft hands off, and it sometimes misses a
+   handoff.
 
 The diagram leaves out the second search and the decline.
 [How DeployDesk decides what to do](#how-deploydesk-decides-what-to-do) shows them.

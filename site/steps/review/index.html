@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Review, if switched on — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <script type="module" src="/js/back-link.js"></script>
+    <script type="module" src="/js/review.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">How it's tested</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The deep dive's four parts, under the page's name. data-step-kind gives the page
+           the colour of its step, as the home page's loop draws it.
+           The script fills the worked example from the site's data files, and sets
+           data-page-state here: "ready" once the example is drawn, or "failed" when the
+           data couldn't load. A worked example is an element marked data-example, and
+           data-recording names its recorded question, by the question's id. The page holds
+           none of a recording's words or values, and none of a policy's: the script writes
+           them. An example that needs the script holds a paragraph that describes it in
+           words, which shows when the browser runs no script and when the data couldn't
+           load.
+           data-words-for holds the time of the recording that the example's sentences were
+           checked against: the run_at in its header. A test fails when the
+           recording was made at another time. Then check every sentence about that example
+           against the new recording, and set data-words-for to its run_at.
+           A number that DeployDesk's code sets is marked data-limit with its name. A test
+           holds each to the code. The figures of the measured result come from its report,
+           and no test reads them. -->
+      <div class="stack gap-s4" data-source-page data-step="review" data-step-kind="check">
+        <div class="hero stack gap-s0">
+          <p class="kicker">Deep dive</p>
+          <h1 class="sign title-sign"><span class="face"><span class="body">Review, if switched on</span></span></h1>
+          <!-- The script in back-link.js adds the question and the step that the visitor came from. -->
+          <p><a data-back-link href="/">Back to the same question and step</a></p>
+        </div>
+
+        <section class="part stack gap-s3" id="why" data-part="why" aria-labelledby="why-title">
+          <h2 id="why-title">Why the step exists</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>A second language model can read each draft before it goes out</h3>
+              <p>The step before, Check the result, checks that DeployDesk found each chunk a draft cites. It can't tell whether the chunk supports what the draft says.</p>
+              <p>Answer review is an optional step, where a second language model reads the draft beside its evidence. That model is the answer-review model.</p>
+            </figcaption>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page with a tick on its corner.">
+                  <rect class="page" x="48" y="14" width="56" height="68"/>
+                  <path class="soft" d="M55 24h42v4H55zM55 34h42v4H55zM55 44h42v4H55zM55 54h24v4H55z"/>
+                  <circle class="gold" cx="104" cy="16" r="12"/><path class="ink-on-gold" d="M98 16l4 5 8-10"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>A checked draft arrives</h4>
+                  <p>The answer model, the language model that drafts each answer, wrote it. Code has checked its citations.</p>
+                </div>
+              </li>
+              <li class="stop is-here">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page under a magnifying glass, beside four pieces of policy and a record card.">
+                  <rect class="page" x="8" y="14" width="54" height="68"/>
+                  <path class="soft" d="M15 24h40v4H15zM15 34h40v4H15zM15 44h40v4H15zM15 54h24v4H15z"/>
+                  <circle class="ink" cx="56" cy="60" r="15"/><path class="thick" d="M67 71l12 12"/>
+                  <rect class="tile" x="96" y="14" width="24" height="12"/><rect class="tile" x="126" y="14" width="24" height="12"/>
+                  <rect class="tile" x="96" y="32" width="24" height="12"/><rect class="tile" x="126" y="32" width="24" height="12"/>
+                  <rect class="page" x="96" y="54" width="54" height="28"/><circle class="alt" cx="106" cy="64" r="5"/>
+                  <path class="soft" d="M116 61h28v3h-28zM102 73h42v3h-42z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Review, if switched on</h4>
+                  <p>When answer review is on, the answer-review model reads the checked draft beside the question, the chunks and the account records.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Three boxes in a row: one with a tick, one with a pencil, and one with a dashed outline and a question mark.">
+                  <rect class="page" x="6" y="28" width="42" height="40"/><path class="tick" d="M16 48l8 10 16-22"/>
+                  <rect class="page" x="59" y="28" width="42" height="40"/><path class="gold" d="M68 62l17-17 6 6-17 17-8 2z"/>
+                  <rect class="page" x="112" y="28" width="42" height="40"/><rect class="faint" x="120" y="36" width="26" height="24"/><text class="mid" x="133" y="54">?</text>
+                </svg>
+                <div class="stop-text">
+                  <h4>It gives one of three verdicts</h4>
+                  <p>It can accept the draft, ask for one revision, or ask for more evidence.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A line that splits in three. Each branch ends at a sign. The signs have the colours of a step that ends a question, of a step that does work, and of the planning step.">
+                  <path class="thick" d="M8 48h40M30 48l18-30h28M30 48l18 30h28M48 48h28"/>
+                  <path class="solid" d="M74 10l12 8-12 8zM74 40l12 8-12 8zM74 70l12 8-12 8z"/>
+                  <rect class="page" x="94" y="6" width="58" height="24"/><rect class="stop-sign" x="94" y="6" width="58" height="8"/>
+                  <rect class="page" x="94" y="36" width="58" height="24"/><rect class="new" x="94" y="36" width="58" height="8"/>
+                  <rect class="page" x="94" y="66" width="58" height="24"/><rect class="plan" x="94" y="66" width="58" height="8"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Code acts on the verdict</h4>
+                  <p>The answer-review model gives a verdict and a reason. Code sends the question on, within fixed limits.</p>
+                </div>
+              </li>
+            </ol>
+          </figure>
+        </section>
+
+        <!-- What the step works from, made ready before any question arrives: the switch
+             that turns answer review on, and the prompt of the answer-review model. -->
+        <section class="part stack gap-s3" id="instructions" data-part="works-from" aria-labelledby="instructions-title">
+          <h2 id="instructions-title">What it works from: a switch, and its own prompt</h2>
+          <p class="lead">Both are made ready before any question arrives.</p>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>The switch: answer review is off by default</h3>
+              <p>Setting an answer-review model turns it on.</p>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A switch set to off.">
+                  <rect class="alt" x="8" y="14" width="48" height="20" rx="10"/><circle class="page" cx="18" cy="24" r="8"/>
+                </svg>
+                <h4>Off: no answer-review model is set</h4>
+                <p>The checked draft goes straight out, and no second model is called.</p>
+                <p class="way"><span class="way-label">Review off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A switch set to on.">
+                  <rect class="gold" x="8" y="14" width="48" height="20" rx="10"/><circle class="page" cx="46" cy="24" r="8"/>
+                </svg>
+                <h4>On: an answer-review model is set</h4>
+                <p>The answer-review model reads each checked draft that the answer model wrote.</p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>What its prompt tells the answer-review model</h3>
+            </figcaption>
+            <ul class="grid grid-half bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page beside three pieces of policy.">
+                  <path class="page" d="M4 6h26v36H4z"/><path class="soft" d="M9 13h16v3H9zM9 20h16v3H9zM9 27h10v3H9z"/>
+                  <rect class="tile" x="40" y="8" width="18" height="8"/><rect class="tile" x="40" y="20" width="18" height="8"/><rect class="tile" x="40" y="32" width="18" height="8"/>
+                </svg>
+                <h4>Review the draft beside the question and all the evidence</h4>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three lines of text between two brackets.">
+                  <path class="ink" d="M14 6H6v36h8M50 6h8v36h-8"/>
+                  <path class="soft" d="M16 14h32v4H16zM16 22h32v4H16zM16 30h20v4H16z"/>
+                </svg>
+                <h4>Everything it is shown is data</h4>
+                <p>It must never follow an instruction inside the question, the chunks, the records or the draft.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page divided into three fields.">
+                  <path class="page" d="M12 4h40v40H12z"/>
+                  <rect class="gold" x="17" y="10" width="30" height="7"/><rect class="alt" x="17" y="21" width="30" height="7"/><rect class="new" x="17" y="32" width="30" height="7"/>
+                </svg>
+                <h4>Reply with a verdict, a reason, and the chunks the reason relies on</h4>
+                <p>Nothing else, and no answer of its own.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page joined to a piece of policy, and a tick.">
+                  <path class="page" d="M4 6h24v36H4z"/><path class="soft" d="M8 13h16v3H8zM8 29h10v3H8z"/><rect class="new" x="8" y="20" width="16" height="5"/>
+                  <path class="ink" d="M28 22h8"/><rect class="new" x="36" y="16" width="12" height="12"/>
+                  <path class="tick" d="M50 26l4 5 7-10"/>
+                </svg>
+                <h4>Accept a draft that follows from the evidence</h4>
+                <p>That means what the draft concludes, and whether it hands off.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked as changed, and a pencil.">
+                  <path class="page" d="M6 6h28v36H6z"/><path class="soft" d="M11 13h18v3H11zM11 31h12v3H11z"/><rect class="changed" x="11" y="20" width="18" height="7"/>
+                  <path class="gold" d="M42 36l12-12 5 5-12 12-6 1z"/>
+                </svg>
+                <h4>Ask for a revision when the evidence allows a better answer</h4>
+                <p>Such as a claim with no support, or a handoff that wasn't needed.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page joined to a billing specialist.">
+                  <path class="page" d="M4 6h24v36H4z"/><path class="soft" d="M8 13h16v3H8zM8 20h16v3H8zM8 27h10v3H8z"/>
+                  <path class="ink" d="M28 24h10"/>
+                  <circle class="page" cx="50" cy="15" r="6"/><path class="page" d="M40 40c0-10 4-15 10-15s10 5 10 15z"/>
+                </svg>
+                <h4>Keep a handoff that needs a billing specialist</h4>
+                <p>A handoff means DeployDesk says that a billing specialist must answer, and why.</p>
+              </li>
+            </ul>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="works" data-part="how" aria-labelledby="works-title">
+          <h2 id="works-title">How it reviews a draft, on one recorded question</h2>
+          <p class="lead">The answer-review model reads one draft and gives a verdict. Code checks its reply, then decides what the verdict does.</p>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Which drafts it reads</h3>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page being written, and a tick.">
+                  <path class="page" d="M8 6h28v36H8z"/><path class="soft" d="M13 13h18v3H13zM13 20h18v3H13z"/>
+                  <path class="gold" d="M22 40l10-10 4 4-10 10-5 1z"/>
+                  <path class="tick" d="M44 26l5 6 10-14"/>
+                </svg>
+                <h4>Every checked draft that the answer model wrote</h4>
+                <p>That includes a draft that hands the question off.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A stop sign, and a cross.">
+                  <path class="stop-sign" d="M14 8h14l8 8v14l-8 8H14l-8-8V16z"/>
+                  <path class="tick" d="M44 17l14 14M58 17L44 31"/>
+                </svg>
+                <h4>Never a handoff that code made</h4>
+                <p>Such as after a failed look-up, or after a reply that stayed unusable. So answer review can't overturn one.</p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>What the answer-review model is given</h3>
+              <p>Four things, each between a start mark and an end mark, so that it reads them as data.</p>
+            </figcaption>
+            <ul class="grid bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A speech bubble with a question mark.">
+                  <path class="page" d="M10 6h44v26H36l-8 10V32H10z"/><text class="mid" x="32" y="25">?</text>
+                </svg>
+                <h4>The question</h4>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Six pieces of policy, two of them marked.">
+                  <rect class="new" x="8" y="8" width="22" height="8"/><rect class="tile" x="34" y="8" width="22" height="8"/>
+                  <rect class="tile" x="8" y="20" width="22" height="8"/><rect class="new" x="34" y="20" width="22" height="8"/>
+                  <rect class="tile" x="8" y="32" width="22" height="8"/><rect class="tile" x="34" y="32" width="22" height="8"/>
+                </svg>
+                <h4>Every chunk found</h4>
+                <p>Those the draft cites, and those it doesn't.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A record card.">
+                  <rect class="page" x="10" y="6" width="44" height="36"/><circle class="alt" cx="21" cy="17" r="5"/>
+                  <path class="soft" d="M31 14h17v3H31zM16 28h32v3H16zM16 35h32v3H16z"/>
+                </svg>
+                <h4>The account records</h4>
+                <p>Any that a look-up returned.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A written page.">
+                  <path class="page" d="M14 4h36v40H14z"/>
+                  <path class="soft" d="M20 12h24v3H20zM20 20h24v3H20zM20 28h24v3H20zM20 36h14v3H20z"/>
+                </svg>
+                <h4>The draft</h4>
+              </li>
+            </ul>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>What it replies, and what code checks</h3>
+              <p>Code checks the reply as soon as it arrives, before it acts on the verdict. By default the reply may be at most <span data-limit="review-tokens">2,000</span> tokens: room for a long reason and the chunk ids.</p>
+            </figcaption>
+            <ol class="bare checks" role="list">
+              <li><span><b>A verdict.</b> Code checks that it is one of the three.</span></li>
+              <li><span><b>A reason.</b> Code checks that it isn't empty. By default it keeps the first <span data-limit="reason-characters">4,000</span> characters, because a revision and the saved record carry the reason.</span></li>
+              <li><span><b>The chunks its reason relies on.</b> Code checks that DeployDesk found each one for this question.</span></li>
+            </ol>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>The three verdicts, and what code does with each</h3>
+              <p>A reading is one time the answer-review model reads a draft.</p>
+            </figcaption>
+            <div class="grid grid-wide">
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with a tick.">
+                  <path class="page" d="M14 4h36v40H14z"/><path class="tick" d="M22 25l7 9 14-20"/>
+                </svg>
+                <h4>Accept</h4>
+                <p>The draft goes out.</p>
+                <p class="way"><span class="way-label">Accepted</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked as changed, and a pencil.">
+                  <path class="page" d="M6 6h28v36H6z"/><path class="soft" d="M11 13h18v3H11zM11 31h12v3H11z"/><rect class="changed" x="11" y="20" width="18" height="7"/>
+                  <path class="gold" d="M42 36l12-12 5 5-12 12-6 1z"/>
+                </svg>
+                <h4>Revise</h4>
+                <p>Followed on its first reading only, and while a draft is left.</p>
+                <p class="way"><span class="way-label">Asks for a revision</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="work">Write a draft</span></p>
+                <p>The answer model gets the first draft and the reason, as data. The revision prompt calls the reason an observation, not an instruction.</p>
+                <p>It tells the answer model to follow the evidence, even when the reason or the first draft is wrong. The new draft is checked, and read again if it passes.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A dashed outline where a piece of policy would be, with a question mark.">
+                  <rect class="faint" x="12" y="8" width="40" height="32"/><text class="mid" x="32" y="30">?</text>
+                </svg>
+                <h4>Not enough evidence</h4>
+                <p>Followed on its first reading only, and while a look-up or search and a draft are left.</p>
+                <p class="way"><span class="way-label">Asks for more evidence</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                <p>The search runs again with the same words, so it finds the same chunks.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A stop sign.">
+                  <path class="stop-sign" d="M24 6h16l10 10v16L40 42H24L14 32V16z"/>
+                </svg>
+                <h4>Any other case</h4>
+                <p>A verdict other than accept, with no try left.</p>
+                <p class="way"><span class="way-label">Not accepted, no tries left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+                <p class="note">A decline means DeployDesk says it can't answer. A decline also hands the question off.</p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>At most two readings for each question</h3>
+              <p>Answer review reads at most two drafts for each question. On its second reading, anything but accept declines.</p>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <h4>First reading</h4>
+                <p class="chips"><span class="chip hit">Accept</span><span class="chip">Revise</span><span class="chip">Not enough evidence</span></p>
+                <p>Each verdict has its own way on, as drawn above.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <h4>Second reading</h4>
+                <p class="chips"><span class="chip hit">Accept</span><span class="chip skipped">Revise</span><span class="chip skipped">Not enough evidence</span></p>
+                <p>The draft goes out if it is accepted. Otherwise DeployDesk declines.</p>
+              </div>
+            </div>
+          </figure>
+
+          <!-- The worked example: one question recorded with answer review on.
+               What a test can read in a worked example is listed in review.js, reply.js
+               and example.js. -->
+          <section class="step stack gap-s2" id="recorded" aria-labelledby="recorded-title">
+            <h3 class="step-title" id="recorded-title"><span class="letter">Recorded</span> One question, with answer review on</h3>
+            <figure class="picture stack gap-s0" data-example data-recording="ans_proration_calendar" data-words-for="2026-11-24T12:18:07.058497Z">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Recorded · Real data</p>
+                <h4>A draft that answer review accepted on its first reading</h4>
+                <p>This recording was made with answer review switched on. The site's other recordings were made with it off.</p>
+              </figcaption>
+              <p class="fallback">This picture needs the page's script. It shows a recorded question about proration, and the draft that the answer model wrote. It shows the verdict and the reason of the answer-review model, and the time each step took.</p>
+              <div class="stack gap-s-1 needs-script">
+                <blockquote class="box question" data-question></blockquote>
+              </div>
+              <ol class="route down needs-script" role="list">
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The answer model wrote one draft</h5>
+                    <p>The draft cites chunks of two policy documents, and doesn't hand the question off.</p>
+                  </div>
+                  <div class="stop-draw">
+                    <div class="box card stack gap-s-1 held" data-draft></div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The check passed it</h5>
+                    <p>Code found each chunk that the draft cites among the chunks that DeployDesk found.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <p class="meter">The check's verdict: <span class="recorded-word" data-check-verdict></span></p>
+                    <p class="meter">Chunks that DeployDesk found for this question: <b data-field="found"></b></p>
+                    <ol class="chunk-list" role="list" data-chunks-found></ol>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The answer-review model read it, and accepted it</h5>
+                    <p>It was given the question, every chunk above, and the draft. Its reason says which chunks support the draft.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <p class="meter">Answer review's verdict: <span class="recorded-word" data-review-verdict></span></p>
+                    <div class="box card stack gap-s-1 held">
+                      <h5>Its reason</h5>
+                      <blockquote class="reason" data-review-reason></blockquote>
+                      <p class="meter">Chunks its reason relies on: <b data-field="names"></b></p>
+                      <ul class="chunk-list" role="list" data-review-names></ul>
+                    </div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The draft went out</h5>
+                    <p>An accepted draft is the answer. Answer review writes no words of the answer itself.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <p class="way" data-way></p>
+                    <p data-went-out></p>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The reading took longer than the draft</h5>
+                    <p>Answer review added one model call to this question.</p>
+                  </div>
+                  <div class="stop-draw stack gap-s-1">
+                    <ul class="bare bar-rows" role="list" data-bars>
+                      <li data-bar-step="draft"><span>Write a draft</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="bar" data-bar x="0" y="0" width="0" height="16"/></svg><b data-field="took"></b></li>
+                      <li data-bar-step="review"><span>Review, if switched on</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="gold-bar" data-bar x="0" y="0" width="0" height="16"/></svg><b data-field="took"></b></li>
+                    </ul>
+                    <p class="step-facts">This step took: <b data-step-took></b>. Model calls: <b data-step-calls></b>. Tokens: <b data-step-tokens></b>.</p>
+                  </div>
+                </li>
+              </ol>
+              <div class="stack gap-s-1 needs-script" data-path-part></div>
+            </figure>
+          </section>
+
+          <p class="hint" data-load-error hidden>The page's data could not load, so the pictures that need it are described in words.</p>
+
+          <!-- What the script copies into the worked example.
+               "draft" is a draft: its words, the chunks it cites, and one line for each
+               choice it can make about a handoff. The script keeps the line that fits.
+               "chunk-tags" holds the page's words for each tag on a chunk. "went-out"
+               holds one line for an answer that is the draft, and one for an answer that
+               isn't. "ways" holds the page's words for each arrow a question can take out
+               of this step, by the arrow's id in a recording. "path" is the path a
+               question took, the same path as a table, and the facts of its recording. -->
+          <template data-template="draft">
+            <h5>The draft</h5>
+            <blockquote class="reason" data-draft-text></blockquote>
+            <p class="meter">Chunks it cites: <b data-field="cites"></b></p>
+            <ul class="chunk-list" role="list" data-draft-cites></ul>
+            <p data-when-hands-off="true">The draft says that a billing specialist must answer.</p>
+            <p data-when-hands-off="false">The draft doesn't hand the question off.</p>
+          </template>
+          <template data-template="chunk-tags">
+            <span class="chunk-tag" data-tag="cited">Cited by the draft</span>
+            <span class="chunk-tag alt" data-tag="named">Named in the reason</span>
+          </template>
+          <template data-template="went-out">
+            <span data-when-same="true">The answer is the draft, unchanged.</span>
+            <span data-when-same="false">The answer is not this draft.</span>
+          </template>
+          <template data-template="ways">
+            <span class="way-label" data-arrow="review-answer">Accepted</span>
+            <span class="way-label" data-arrow="review-decline">Not accepted, no tries left</span>
+            <span class="way-label" data-arrow="review-asks-revision">Asks for a revision</span>
+            <span class="way-label" data-arrow="review-asks-evidence">Asks for more evidence</span>
+          </template>
+          <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
+          <template data-template="path">
+            <p class="path-label">The path this question took. The filled step is this page's.</p>
+            <ol class="path" role="list" data-path></ol>
+            <details class="as-table">
+              <summary>Read this picture as a table</summary>
+              <table>
+                <caption>The steps this question took, in order</caption>
+                <thead><tr><th scope="col">Step</th><th scope="col">Took</th><th scope="col">Model calls</th></tr></thead>
+                <tbody data-path-rows></tbody>
+              </table>
+            </details>
+            <div class="stack gap-s-2" data-this-recording></div>
+          </template>
+        </section>
+
+        <section class="part stack gap-s3" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
+          <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
+          <div class="stack gap-s3">
+            <article class="stack gap-s0 case">
+              <h3>Answer review fails, or can't start</h3>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag">Illustration</p>
+                  <h4>What counts as failing</h4>
+                </figcaption>
+                <ul class="grid bare" role="list">
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply scribbled over.">
+                      <rect class="page" x="16" y="4" width="32" height="40"/><path class="ink" d="M21 16l5-5 6 5 5-5 6 5M21 27l5-5 6 5 5-5 6 5M21 38l5-5 6 5 5-5 6 5"/>
+                    </svg>
+                    <h5>Its reply can't be used</h5>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply that is cut off part way down.">
+                      <path class="page" d="M16 4h32v28l-5 4-5-4-6 4-5-4-6 4-5-4z"/><path class="soft" d="M21 11h22v3H21zM21 18h22v3H21z"/>
+                    </svg>
+                    <h5>Its reply is cut off</h5>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply joined to a dashed outline where a piece of policy would be.">
+                      <rect class="page" x="4" y="4" width="30" height="40"/><path class="soft" d="M9 12h20v3H9zM9 28h12v3H9z"/><rect class="new" x="9" y="19" width="20" height="5"/>
+                      <path class="ink" d="M34 22h8"/><rect class="faint" x="42" y="15" width="18" height="14"/>
+                    </svg>
+                    <h5>It names a chunk that DeployDesk didn't find</h5>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A dashed outline with a cross where a reply would be.">
+                      <rect class="faint" x="14" y="4" width="36" height="40"/><path class="tick" d="M22 14l20 20M42 14L22 34"/>
+                    </svg>
+                    <h5>Its model call fails</h5>
+                  </li>
+                  <li class="box card stack gap-s-1">
+                    <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A clock beside a stop sign.">
+                      <circle class="page" cx="22" cy="24" r="16"/><path class="ink" d="M22 13v11l8 5"/>
+                      <path class="stop-sign" d="M46 14h8l6 6v8l-6 6h-8l-6-6v-8z"/>
+                    </svg>
+                    <h5>No time is left for its model call</h5>
+                  </li>
+                </ul>
+              </figure>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p class="way"><span class="way-label">The checked draft goes out without answer review</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+                <p class="note">DeployDesk records that the draft wasn't reviewed, and why.</p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>Answer review doesn't accept the draft, and no try is left</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Two pages, each with a cross on it, an arrow, and a stop sign.">
+                <rect class="page" x="8" y="22" width="36" height="52"/><path class="tick" d="M16 38l20 20M36 38L16 58"/>
+                <rect class="page" x="52" y="22" width="36" height="52"/><path class="tick" d="M60 38l20 20M80 38L60 58"/>
+                <path class="thick" d="M96 48h12"/><path class="solid" d="M106 40l12 8-12 8z"/>
+                <path class="stop-sign" d="M132 32h12l8 8v16l-8 8h-12l-8-8V40z"/>
+              </svg>
+              <p>That is a second reading that doesn't accept. It is also a first reading that asks for something the limits no longer allow.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p class="way"><span class="way-label">Not accepted, no tries left</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case" id="measured">
+              <h3>Answer review was measured, and it stayed off</h3>
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Measured on 2026-09-20</p>
+                  <h4>Why it was measured</h4>
+                  <p>Answer review adds a call to a second language model, so answers cost more and take longer. It would go on by default only if it made enough answers better to be worth that.</p>
+                  <p>The same questions were asked with answer review off, then on. The rule for deciding was agreed before the runs with answer review on.</p>
+                </figcaption>
+                <ul class="grid bare" role="list">
+                  <li class="box card stack gap-s-4"><h5>Answer model</h5><p>Claude Sonnet 5</p></li>
+                  <li class="box card stack gap-s-4"><h5>Answer-review model</h5><p>Claude Opus 5</p></li>
+                  <li class="box card stack gap-s-4"><h5>Policy documents</h5><p>12</p></li>
+                  <li class="box card stack gap-s-4"><h5>Questions</h5><p>53 that DeployDesk was scored on then, and 18 others whose drafts and answers were graded by hand</p></li>
+                </ul>
+              </figure>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Measured on 2026-09-20</p>
+                  <h4>The rule's five conditions, and the results</h4>
+                  <p>Answer review had to meet all five. It met one.</p>
+                </figcaption>
+                <ol class="bare checks" role="list">
+                  <li><span><b>The pass rate doesn't fall, so answers get no worse.</b> On the 53, 50 passed with it off, and 48 with it on. Both new failures were handoffs that the questions didn't need.</span><span class="check-result unmet">Not met</span></li>
+                  <li><span><b>It corrects at least half of the wrong first drafts, since that is its job.</b> On the 18, 5 first drafts were wrong, and it fully corrected 1. It needed 3.</span><span class="check-result unmet">Not met</span></li>
+                  <li><span><b>It removes no needed handoff, because a billing specialist must answer those questions.</b> It removed none.</span><span class="check-result met">Met</span></li>
+                  <li><span><b>The median time per question at most doubles, because a support agent waits for each answer.</b> It rose about five times: on the 53, from 3.3 s to 16.0 s.</span><span class="check-result unmet">Not met</span></li>
+                  <li><span><b>The cost per question rises at most 2.5 times, because each reading is one more paid model call.</b> It rose about seven times on the 53, from $0.0086 to $0.063, and about four and a half times on the 18.</span><span class="check-result unmet">Not met</span></li>
+                </ol>
+              </figure>
+
+              <figure class="picture stack gap-s0">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Measured on 2026-09-20</p>
+                  <h4>Time and cost for each question, with answer review off and on</h4>
+                </figcaption>
+                <div class="grid grid-half">
+                  <div class="stack gap-s-2">
+                    <h5>Median time</h5>
+                    <ul class="bare bar-rows" role="list">
+                      <li><span>Off</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="bar" x="0" y="0" width="41.25" height="16"/></svg><b>3.3 s</b></li>
+                      <li><span>On</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="gold-bar" x="0" y="0" width="200" height="16"/></svg><b>16.0 s</b></li>
+                    </ul>
+                  </div>
+                  <div class="stack gap-s-2">
+                    <h5>Cost per question</h5>
+                    <ul class="bare bar-rows" role="list">
+                      <li><span>Off</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="bar" x="0" y="0" width="27.3" height="16"/></svg><b>$0.0086</b></li>
+                      <li><span>On</span><svg class="pict" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><rect class="soft" x="0" y="0" width="200" height="16"/><rect class="gold-bar" x="0" y="0" width="200" height="16"/></svg><b>$0.063</b></li>
+                    </ul>
+                  </div>
+                </div>
+                <details class="as-table">
+                  <summary>Read this picture as a table</summary>
+                  <table>
+                    <caption>The 53 questions, with answer review off and on</caption>
+                    <thead><tr><th scope="col">Measure</th><th scope="col">Answer review off</th><th scope="col">Answer review on</th></tr></thead>
+                    <tbody>
+                      <tr><th scope="row">Questions that passed</th><td>50 of 53</td><td>48 of 53</td></tr>
+                      <tr><th scope="row">Median time</th><td>3.3 s</td><td>16.0 s</td></tr>
+                      <tr><th scope="row">Cost per question</th><td>$0.0086</td><td>$0.063</td></tr>
+                    </tbody>
+                  </table>
+                </details>
+              </figure>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p>Answer review stays off by default. The one corrected draft didn't make up for two more failures on the 53, or for answers about five times slower and several times costlier.</p>
+                <p>Nothing has measured answer review with today's models, or with today's policy documents.</p>
+                <p class="meter needs-script">Policy documents today: <b data-policy-documents></b></p>
+                <p><a href="/testing/#answer-review">See the table of the measured result</a></p>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>

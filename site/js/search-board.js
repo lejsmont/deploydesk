@@ -37,7 +37,7 @@ const BADGE = 18, JOIN = 4;
 // why: a bracket is drawn 5 pixels out from its column and is 2 pixels thick.
 const SIDE_ROOM = 8;
 // The narrowest and widest space between two columns; the lines between columns run in it.
-// why: the sample page's values, which the person accepted. Step through the board at a
+// why: the sample page's values, which were accepted. Step through the board at a
 // phone's width and at the widest again after changing either.
 const GAP_MIN = 30, GAP_MAX = 150;
 // The least space between two columns whose tiles show names.
@@ -72,7 +72,7 @@ const CLOUD_ROOM = 32;
 // the next line at the spacing NAMED_GAP gives.
 const BEND = 5, WIRE = 3;
 // The widest the chosen chunk's panel grows, and the space between it and its tile.
-// why: the sample page's values, which the person accepted. Choose a tile at the widest
+// why: the sample page's values, which were accepted. Choose a tile at the widest
 // screen and at a phone's width again after changing either.
 const PANEL_WIDTH = 416, PANEL_GAP = 8;
 // The board counts as in sight when this much of it shows between the menu and its bar: as

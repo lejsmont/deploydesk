@@ -30,7 +30,7 @@ import {MAX_RECORD_AGE_DAYS, RECORD_WORDS, WORDS, count} from "./words.js";
 // The two kinds of record a look-up reads: the file that holds each kind, the field that
 // holds a record's id, the start of its address, and the words before its id in its name.
 // why: this list stays in code, because a new kind of record needs a heading and a name
-// that a person has reviewed. A new record of either kind is a line in the data file.
+// that have been reviewed. A new record of either kind is a line in the data file.
 const KINDS = [
   {file: "subscriptions.json", idField: "customer_id", address: "subscription", name: WORDS.subscriptionOf},
   {file: "invoices.json", idField: "invoice_id", address: "invoice", name: WORDS.invoice},
