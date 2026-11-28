@@ -3872,3 +3872,16 @@ Answer review now uses the same function. A reply passes with a fence, closed or
 a sentence before or after it, or with one object inside an array. Two fenced objects, cut-off
 JSON and a reply with no object still fail. The strict field checks stay: an extra field, a
 verdict outside the three and a chunk id the search didn't return still fail.
+
+## 2026-11-28 — ONNX Runtime's telemetry is switched off when DeployDesk loads
+
+ONNX Runtime 1.30, which Chroma and FastEmbed load for the search, runs Microsoft's telemetry
+library. On macOS, each run kept a database and a device id in
+`~/Library/Application Support/Microsoft/DeveloperTools/.onnxruntime/`. Under Codex's sandbox,
+which blocks that folder, it wrote `:memory:.ses` in the working folder instead, and
+`make demo-record` stopped on the untracked file. DeployDesk already switched Chroma's own
+telemetry off, but not this one.
+
+The `deploydesk` package and the tests' `conftest.py` now set `ORT_DISABLE_TELEMETRY=1` before
+ONNX Runtime can load, unless the environment already sets it. A setting in one developer's shell
+would leave the Docker image and every other checkout running the telemetry.

@@ -167,6 +167,9 @@ What stays open:
 
 Controls:
 
+- **Telemetry** from the search's libraries is off. Chroma's is switched off in code. For ONNX
+  Runtime, DeployDesk sets `ORT_DISABLE_TELEMETRY=1` unless the environment already sets it:
+  [`test_onnxruntime_telemetry_default_at_startup`](../tests/test_telemetry.py).
 - **Keys** come from environment settings:
   [`test_configured_llm_api_key_requires_secret`](../tests/test_config.py),
   [`test_configured_api_key_requires_nonblank_value`](../tests/test_config.py).
