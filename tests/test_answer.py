@@ -18,7 +18,7 @@ from deploydesk.config import suppress_chroma_telemetry_logging
 from deploydesk.ingest import COLLECTION_NAME, DEFAULT_CORPUS_DIR, ingest_corpus
 from deploydesk.offline.eval import load_cases
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import Answer, AnswerRun, AnswerTrace, Proposal
+from deploydesk.schema import Answer, AnswerRun, AnswerTrace, ArrowTakenEvent, Proposal, StepEvent
 from deploydesk.tools import (
     DEFAULT_FIXTURES_DIR,
     ToolCall,
@@ -204,25 +204,10 @@ def test_product_answer_graph_has_locked_bounded_iteration_topology() -> None:
         ("validate", "review"),
         ("review", "__end__"),
         ("review", "generate"),
-        ("review", "plan"),
         ("review", "abstain"),
         ("abstain", "__end__"),
         ("validate", "__end__"),
     }
-
-
-def test_answer_graph_plan_rejects_generation_before_validator_retry_observes_evidence() -> None:
-    """Assert a future planner change cannot skip retry evidence collection."""
-
-    with pytest.raises(RuntimeError, match="validator retry observes new evidence"):
-        answer_module._plan_node(
-            {
-                "question": "Can I get a refund after 40 days on a renewal?",
-                "tool_results": [],
-                "has_retrieved": True,
-                "retry_pending": True,
-            }
-        )
 
 
 @pytest.mark.parametrize(
@@ -1598,69 +1583,49 @@ def test_answer_graph_does_not_mark_failed_generation_as_sufficient(
     assert client.generate.call_count == max_parse_attempts
 
 
-def test_answer_graph_validator_retries_missing_retrieval_with_existing_action_budget(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+def test_answer_graph_redrafts_from_the_same_chunks_after_a_failed_repair(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Assert a structural validator rejection drives the extra retrieval action.
+    """A new draft can pass after the look-up and search have spent the action allowance."""
 
-    Args:
-        tmp_path: Pytest-managed directory passed through injected dependencies.
-        monkeypatch: Pytest fixture for spying on the existing citation check.
-        caplog: Pytest log capture fixture for terminal trace records.
-    """
-
-    target_chunk = Chunk(
-        doc_id="refunds-policy.md",
-        chunk_id="refunds-policy.md::chunk-0",
-        text="Renewals are not refundable after the renewal charge is captured.",
-        score=1.0,
-    )
-    other_chunk = Chunk(
-        doc_id="invoices.md", chunk_id="invoices.md::chunk-0",
-        text="An invoice records the amount charged.", score=1.0,
-    )
-    retrievals = [[other_chunk], [target_chunk]]
-    citation_validator = Mock(wraps=answer_module._validate_answer_citations)
-    monkeypatch.setattr(answer_module, "_validate_answer_citations", citation_validator)
+    chunks = [
+        Chunk(doc_id="plans.md", chunk_id="plans.md::chunk-0",
+              text="Growth includes renewal reminders.", score=1.0),
+        Chunk(doc_id="renewals.md", chunk_id="renewals.md::chunk-0",
+              text="Renewal reminders go out by email.", score=0.8),
+    ]
+    bad = _answer_json(text="An unsupported answer.", citations=[("missing.md", "missing.md::chunk-0")])
+    good = _answer_json(text=chunks[0].text, citations=[(chunks[0].doc_id, chunks[0].chunk_id)])
+    client = Mock(generate=Mock(side_effect=[bad, bad, good]))
+    retriever = Mock(return_value=chunks)
+    lookup = Mock(return_value={"plan": "Growth"})
+    events: list[StepEvent] = []
     caplog.set_level("INFO", logger="deploydesk.answer")
 
-    def retrieve_after_validator_rejection(
-        question: str,
-        k: int,
-        chroma_dir: Path,
-    ) -> list[Chunk]:
-        """Return policy chunks both before and after the check rejects a citation."""
-
-        assert question == "Can I get a refund after 40 days on a renewal?"
-        assert k == 8
-        assert chroma_dir == tmp_path / "unused-chroma"
-        return retrievals.pop(0)
-
-    client = Mock()
-    client.generate.return_value = _answer_json(
-        text=target_chunk.text, citations=[(target_chunk.doc_id, target_chunk.chunk_id)],
-    )
-
     run = answer_with_trace(
-        "Can I get a refund after 40 days on a renewal?",
-        client=client,
-        chroma_dir=tmp_path / "unused-chroma",
-        retriever=retrieve_after_validator_rejection,
-        max_parse_attempts=1,
-        max_steps=2,
+        "Does the current plan for customer cus_acme include renewal reminders?",
+        client=client, retriever=retriever, tool_registry={"get_subscription": lookup},
+        max_steps=2, listener=("redraft", events.append),
     )
 
     assert run.answer.needs_escalation is False
-    assert run.trace.retrieved_chunk_ids == ["refunds-policy.md::chunk-0"]
+    assert run.answer.text == chunks[0].text
+    retriever.assert_called_once()
+    lookup.assert_called_once()
+    search, = run.trace.retrieval_steps
+    assert [hit.chunk_id for hit in search.hits] == [chunk.chunk_id for chunk in chunks]
     assert run.trace.act_observe_iterations == 2
-    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection"]
+    assert run.trace.iteration_causes == ["planner_fetch", "planner_fetch"]
     assert run.trace.validation_verdicts == ["validator_rejection", "sufficient"]
     assert run.trace.deficiency is None
-    # why: One generation per observed action proves the validator made no model/judge call.
-    assert client.generate.call_count == 2
-    assert citation_validator.call_count == 2
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 2
+    assert run.trace.model_calls["repair"].application_calls == 1
+    first, _, second = [call.args[0] for call in client.generate.call_args_list]
+    assert second == first
+    assert all(chunk.text in second for chunk in chunks)
+    arrows = [event.arrow for event in events if isinstance(event, ArrowTakenEvent)]
+    assert arrows[arrows.index("check-plan"):][:2] == ["check-plan", "plan-draft"]
     trace_records = [record for record in caplog.records if record.message == "answer_trace"]
     assert len(trace_records) == 1
     assert trace_records[0].final_decision == "answered"
@@ -1683,15 +1648,12 @@ def test_answer_graph_without_validator_retry_edge_abstains_instead_of_recoverin
         text="Renewals are not refundable after the renewal charge is captured.",
         score=1.0,
     )
-    other_chunk = Chunk(
-        doc_id="invoices.md", chunk_id="invoices.md::chunk-0",
-        text="An invoice records the amount charged.", score=1.0,
-    )
-    retriever = Mock(side_effect=[[other_chunk], [target_chunk]])
-    client = Mock()
-    client.generate.return_value = _answer_json(
+    retriever = Mock(return_value=[target_chunk])
+    bad = _answer_json(text="An unsupported answer.", citations=[("missing.md", "missing.md::chunk-0")])
+    good = _answer_json(
         text=target_chunk.text, citations=[(target_chunk.doc_id, target_chunk.chunk_id)],
     )
+    client = Mock(generate=Mock(side_effect=[bad, good]))
 
     def route_without_retry(_state: object) -> str:
         """Abstain where the product graph would re-enter planning."""
@@ -1913,8 +1875,8 @@ def test_answer_with_trace_rejects_citations_not_present_in_retrieved_context(
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency is not None
     assert run.trace.deficiency.kind == "missing_evidence"
-    assert run.trace.act_observe_iterations == 2
-    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection"]
+    assert run.trace.act_observe_iterations == 1
+    assert run.trace.iteration_causes == ["planner_fetch"]
     assert client.generate.call_count == 2
 
 

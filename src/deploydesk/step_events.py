@@ -94,7 +94,6 @@ STORYBOARD: _Storyboard = {
         },
         ("review", END): {None: ("review-answer", "answer"), "review_skipped": ("review-fails", "answer")},
         ("review", "generate"): "review-asks-revision",
-        ("review", "plan"): "review-asks-evidence",
         ("review", "abstain"): "review-decline",
         ("abstain", END): None,
     },

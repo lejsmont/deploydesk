@@ -267,10 +267,6 @@ arrow = "review-asks-revision"
 saved = ["trace.reviews.reason", "trace.reviews.revision_requested"]
 
 [[carries]]
-arrow = "review-asks-evidence"
-saved = ["trace.reviews.reason", "trace.iteration_causes"]
-
-[[carries]]
 arrow = "check-repair"
 saved = ["trace.model_calls.repair.application_calls"]
 sent = ["repair_reason"]

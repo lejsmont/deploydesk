@@ -127,8 +127,6 @@ function routesFor(boxes, u, rightLane) {
       [rightLane, low12], [b.plan.cx + u * 1.8, low12], top("plan", u * 1.8)],
     // The paths the picture leaves out.
     "review-asks-revision": [right("review"), [channel, b.review.cy], [channel, b.draft.cy], right("draft")],
-    "review-asks-evidence": [right("review"), [channel, b.review.cy], [channel, low12],
-      [b.plan.cx + u * 1.8, low12], top("plan", u * 1.8)],
     // why: the one repair leaves "Check the result" and comes straight back, so it is a
     // small loop under that step, left of the arrow to answer review.
     "check-repair": [bottom("check", -u * 0.8), [b.check.cx - u * 0.8, b.check.bottom + u * 1.3],

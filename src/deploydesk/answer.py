@@ -1,9 +1,10 @@
 """Generate grounded support answers from retrieved chunks.
 
-The compiled LangGraph product path calls an injected LLM client with retrieved
-context, validates the returned structured answer, and retries structural evidence
-gaps through the existing planner, which stops after its action limit. An extractor that
-calls no model remains in this module only as a labeled baseline for later eval reporting.
+The compiled LangGraph path calls the answer model with the retrieved chunks and checks each
+draft's citations. A draft that still fails its check after its repair is drafted again from
+the same chunks, without another search, until the draft limit; then DeployDesk declines.
+Answer review, when it is on, accepts a draft, asks for one revision, or declines. The offline
+fallback copies sentences from the chunks without calling a model.
 """
 
 from __future__ import annotations
@@ -126,12 +127,11 @@ class _AnswerGraphState(TypedDict):
     retrieval_steps: list[RetrievalStep]
     act_observe_iterations: int
     iteration_causes: list[IterationCause]
-    planned_iteration_cause: IterationCause | None
     retry_pending: bool
     validation_verdicts: list[ValidationVerdict]
     reviews: list[AnswerReview]
     reviewer_client: LLMClient | None
-    review_route: Literal["end", "generate", "plan", "abstain"] | None
+    review_route: Literal["end", "generate", "abstain"] | None
     review_revision: bool
     reviewed_draft: Answer | None
     review_reason: str | None
@@ -153,8 +153,9 @@ MIN_COVERAGE = 0.30
 MAX_BASELINE_SENTENCES = 4
 # why: The validator classifies this established citation-subset failure without adding a check.
 INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
-# why: One account lookup, one policy retrieval, and one further lookup fit within this limit;
-# this hard ceiling stays below LangGraph's recursion limit and makes runaway tool loops impossible.
+# why: Two account look-ups and one policy search fit. The limit keeps the graph below
+# LangGraph's recursion limit and makes runaway tool loops impossible. It also limits drafts,
+# so recheck graph depth and model-call counts before changing it.
 MAX_PLAN_STEPS = 3
 PROMPT_BOUNDARY_MARKERS = ANSWER_SECTION_MARKERS
 REVISION_BOUNDARY_MARKERS = ANSWER_PROMPT_MARKERS
@@ -214,9 +215,8 @@ def answer_with_trace(
         k: Maximum number of retrieval chunks to include as context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
-        max_parse_attempts: Number of model calls allowed before the graph gives up
-            and escalates.
-        max_steps: Maximum retrieval or individual tool actions before the graph escalates.
+        max_parse_attempts: Number of model calls allowed for each draft, including its first call.
+        max_steps: Limit on drafts and a separate limit on searches and look-ups combined.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
         proposal_store: Where a pending proposal is saved when the question asks to
@@ -647,9 +647,8 @@ def _run_answer_graph(
         k: Maximum number of retrieval chunks for model context.
         chroma_dir: Directory containing the local Chroma collection.
         retriever: Injectable retrieval function so tests can return fixed chunks.
-        max_parse_attempts: Number of model calls allowed before the graph gives up
-            and escalates.
-        max_steps: Maximum retrieval or individual tool actions before escalation.
+        max_parse_attempts: Number of model calls allowed for each draft, including its first call.
+        max_steps: Limit on drafts and a separate limit on searches and look-ups combined.
         fixtures_dir: Directory containing synthetic account fixtures.
         tool_registry: Read-only tool implementations keyed by allowlisted name.
         proposal_store: Where a pending proposal is saved. The default opens
@@ -690,7 +689,6 @@ def _run_answer_graph(
         "retrieval_steps": [],
         "act_observe_iterations": 0,
         "iteration_causes": [],
-        "planned_iteration_cause": None,
         "retry_pending": False,
         "validation_verdicts": [],
         "reviews": [],
@@ -811,21 +809,18 @@ def _route_after_gate(state: _AnswerGraphState) -> Literal["plan", "validate"]:
 
 
 def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Choose the next read-only action, within ``max_steps``, from what the graph has seen."""
+    """Plan a look-up or search within its limit, or use the chunks already found for a draft."""
 
-    iteration_cause: IterationCause = (
-        "review_evidence_request" if state["retry_pending"] and state.get("review_route") == "plan"
-        else "validator_rejection" if state["retry_pending"] else "planner_fetch"
-    )
+    if state["retry_pending"]:
+        # why: The check has already counted the drafts. The same question and look-up
+        # results would send the same query to the same index.
+        return {"next_action": "generate", "retry_pending": False, "deficiency": None}
     next_tool_call = _next_tool_call(state["question"], state["tool_results"])
     if next_tool_call is not None:
         if state["act_observe_iterations"] >= state["max_steps"]:
             return _action_limit_escalation()
         return {
             "planned_tool_call": next_tool_call,
-            "planned_iteration_cause": iteration_cause,
-            "retry_pending": False,
-            "deficiency": None,
             "next_action": "tool",
         }
     if not state["has_retrieved"]:
@@ -833,14 +828,8 @@ def _plan_node(state: _AnswerGraphState) -> dict[str, object]:
             return _action_limit_escalation()
         return {
             "retrieval_query": _policy_retrieval_query(state["question"], state["tool_results"]),
-            "planned_iteration_cause": iteration_cause,
-            "retry_pending": False,
-            "deficiency": None,
             "next_action": "retrieve",
         }
-    # why: A validator retry must observe fresh evidence before another draft can be generated.
-    if state["retry_pending"]:
-        raise RuntimeError("planner cannot generate before a validator retry observes new evidence")
     return {"next_action": "generate"}
 
 
@@ -872,10 +861,7 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
         chunks = retriever(retrieval_query, state["k"], state["chroma_dir"])
     result: dict[str, object] = {
         "chunks": chunks,
-        "retrieval_steps": [
-            *state["retrieval_steps"],
-            retrieval_step(retrieval_query, chunks),
-        ],
+        "retrieval_steps": [retrieval_step(retrieval_query, chunks)],
         "has_retrieved": True,
     }
     if not chunks:
@@ -883,8 +869,6 @@ def _act_retrieve_node(state: _AnswerGraphState) -> dict[str, object]:
             kind="missing_evidence",
             detail="No retrieved policy evidence covers the requested support information.",
         )
-        # why: A prior draft may have handed off before answer review asked for a new search.
-        result["escalation_reason"] = None
     return result
 
 
@@ -947,12 +931,9 @@ def _route_after_action(state: _AnswerGraphState) -> Literal["observe", "validat
 def _observe_node(state: _AnswerGraphState) -> dict[str, object]:
     """Record a completed action before the planner reads its new state."""
 
-    iteration_cause = state["planned_iteration_cause"]
-    if iteration_cause is None:
-        raise RuntimeError("observe node did not receive an action cause")
     return {
         "act_observe_iterations": state["act_observe_iterations"] + 1,
-        "iteration_causes": [*state["iteration_causes"], iteration_cause],
+        "iteration_causes": [*state["iteration_causes"], "planner_fetch"],
     }
 
 
@@ -1002,7 +983,7 @@ def _generate_node(state: _AnswerGraphState) -> dict[str, object]:
 
 
 def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Send an answer missing evidence back to the planner, or stop and say it cannot answer."""
+    """Send a draft that still fails its citation check back to plan, or decline at the draft limit."""
 
     if state["deficiency"] is not None and state["deficiency"].kind == "request_deadline_exhausted":
         return {"retry_pending": False}
@@ -1037,15 +1018,12 @@ def _validate_node(state: _AnswerGraphState) -> dict[str, object]:
         if events is not None:
             _record_checked_reply(events, generated)
         if deficiency is not None:
-            rejection_verdicts = [*validation_verdicts, "validator_rejection"]
-            if (state["act_observe_iterations"] < state["max_steps"]
-                    and state["calls"].totals["draft"].application_calls < state["max_steps"]):
-                return _validator_retry_state(state, deficiency, rejection_verdicts)
+            retry_pending = state["calls"].totals["draft"].application_calls < state["max_steps"]
             return {
                 "deficiency": deficiency,
-                "retry_pending": False,
-                "validation_verdicts": rejection_verdicts,
-                "escalation_reason": escalation_reason,
+                "retry_pending": retry_pending,
+                "validation_verdicts": [*validation_verdicts, "validator_rejection"],
+                "escalation_reason": None if retry_pending else escalation_reason,
             }
         if not answer.needs_escalation:
             validation_verdicts = [*validation_verdicts, "sufficient"]
@@ -1119,31 +1097,6 @@ def _record_checked_reply(events: StepEvents, generated: _GeneratedAnswerValidat
         events.checked(CheckedReply(reply=reply, verdict="passed"))
 
 
-def _validator_retry_state(
-    state: _AnswerGraphState,
-    deficiency: Deficiency,
-    validation_verdicts: list[ValidationVerdict],
-) -> dict[str, object]:
-    """Reset retrievable evidence and the prior review route before planning again."""
-
-    return {
-        "answer": None,
-        "chunks": [],
-        "has_retrieved": False,
-        "next_action": None,
-        "planned_tool_call": None,
-        "retrieval_query": None,
-        "planned_iteration_cause": None,
-        "retry_pending": True,
-        "validation_verdicts": validation_verdicts,
-        "deficiency": deficiency,
-        "prompt": None,
-        "raw_response": None,
-        # why: A later validator rejection must keep its own cause in the action count.
-        "review_route": None,
-    }
-
-
 def _abstention_state(
     state: _AnswerGraphState,
     deficiency: Deficiency,
@@ -1196,7 +1149,7 @@ def _route_after_validate(state: _AnswerGraphState) -> Literal["plan", "abstain"
 
 
 def _review_node(state: _AnswerGraphState) -> dict[str, object]:
-    """Review an eligible draft and select one of four next steps."""
+    """Review a checked draft and choose to send it, ask for one revision, or decline."""
 
     answer = state["answer"]
     if answer is None:
@@ -1240,7 +1193,7 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
                 state, answer, state["validation_verdicts"], state["escalation_reason"],
                 review_skipped=True, review_failure_reason=reason,
                 review_failure_message=failure_message,
-                # why: A second draft may follow a rewrite or another evidence lookup.
+                # why: A prior verdict means answer review asked for a revision.
                 unreviewed_after_revision=bool(state["reviews"]),
             ),
             "review_route": "end",
@@ -1272,19 +1225,6 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
             "answer": None, "prompt": None, "raw_response": None,
             "escalation_reason": None, "reviewer_client": client,
         }
-    if first_look and result.verdict == "insufficient_evidence" and (
-        state["act_observe_iterations"] < state["max_steps"]
-        and state["calls"].totals["draft"].application_calls < state["max_steps"]
-    ):
-        # why: Reuse the validator's evidence retry, including its action counter.
-        return {
-            **_validator_retry_state(
-                state,
-                Deficiency(kind="missing_evidence", detail=result.critique),
-                state["validation_verdicts"],
-            ),
-            "reviews": reviews, "review_route": "plan", "reviewer_client": client,
-        }
     return {
         "reviews": reviews,
         "deficiency": Deficiency(
@@ -1298,7 +1238,7 @@ def _review_node(state: _AnswerGraphState) -> dict[str, object]:
     }
 
 
-def _route_after_review(state: _AnswerGraphState) -> Literal["end", "generate", "plan", "abstain"]:
+def _route_after_review(state: _AnswerGraphState) -> Literal["end", "generate", "abstain"]:
     """Follow only the route chosen by the checked review result."""
 
     route = state["review_route"]
@@ -1345,7 +1285,7 @@ def _policy_retrieval_query(question: str, tool_results: list[ToolResult]) -> st
 
 
 def _validate_max_steps(max_steps: int) -> None:
-    """Validate the public action bound before invoking the compiled graph."""
+    """Check the setting for the action and draft limits before running the graph."""
 
     if not 1 <= max_steps <= MAX_PLAN_STEPS:
         raise ValueError(f"max_steps must be between 1 and {MAX_PLAN_STEPS}")
@@ -1533,7 +1473,7 @@ def _repair_reason(error: Exception) -> RepairReason:
 
 
 def _deficiency_from_repair_reason(reason: RepairReason) -> Deficiency | None:
-    """Map the existing citation checks to the problems that send the check back to planning."""
+    """Name the evidence problem when a draft still fails a citation check."""
 
     if reason == "unknown_citation":
         return Deficiency(
@@ -1648,7 +1588,7 @@ def _build_answer_graph() -> CompiledStateGraph[
     )
     graph.add_conditional_edges(
         "review", _route_after_review,
-        {"end": END, "generate": "generate", "plan": "plan", "abstain": "abstain"},
+        {"end": END, "generate": "generate", "abstain": "abstain"},
     )
     graph.add_edge("abstain", END)
     return graph.compile()

@@ -1,6 +1,6 @@
 """Check the demo site's home page as a file, without a browser.
 
-The home page draws DeployDesk's loop: its 11 steps, its 15 arrows, and the 10 paths that the
+The home page draws DeployDesk's loop: its 11 steps, its 15 arrows, and the 9 paths that the
 README's diagram leaves out. The page's HTML holds them, and the page's script reads them from
 there. These tests hold that HTML to the design's storyboard, `dev/demo-design/storyboard.toml`:
 - each step's id, name, kind and the sentences that say what it does, in the storyboard's order;
@@ -143,9 +143,9 @@ def _storyboard() -> dict[str, Any]:
 
 
 def test_home_page_holds_the_storyboards_steps_arrows_and_paths() -> None:
-    """The page's 11 steps, 15 arrows and 10 left-out paths are the storyboard's, word for word."""
+    """The page's 11 steps, 15 arrows and 9 left-out paths are the storyboard's, word for word."""
     storyboard = _storyboard()
-    assert (len(storyboard["step"]), len(storyboard["arrow"]), len(storyboard["path"])) == (11, 15, 10)
+    assert (len(storyboard["step"]), len(storyboard["arrow"]), len(storyboard["path"])) == (11, 15, 9)
     problems = _loop_problems(HOME.read_text(encoding="utf-8"), storyboard)
     assert not problems, "The home page's loop differs from storyboard.toml:\n" + "\n".join(problems)
 

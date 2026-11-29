@@ -379,22 +379,26 @@ def test_failed_account_look_up_runs_check_before_handoff() -> None:
     assert _finished(events, "check")[0].result.checked_replies == []
 
 
-@pytest.mark.parametrize(("verdict", "path", "target"), [
-    ("revise", "review-asks-revision", "draft"),
-    ("insufficient_evidence", "review-asks-evidence", "plan"),
-], ids=["review-asks-revision", "review-asks-evidence"])
-def test_answer_review_return_paths(verdict: str, path: str, target: str) -> None:
-    """Answer review can ask for a revised draft or for another look-up."""
+def test_answer_review_revision_returns_to_draft_for_one_second_reading() -> None:
+    """The first reading can ask for a revision and the second can accept it."""
 
     events: list[StepEvent] = []
-    answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=_DRAFT)), retriever=_search,
-                      reviewer_client=_review(verdict, "accept"), listener=(path, events.append))
+    path = "review-asks-revision"
+    run = answer_with_trace(
+        _QUESTION, client=Mock(generate=Mock(return_value=_DRAFT)), retriever=_search,
+        reviewer_client=_review("revise", "accept"), listener=(path, events.append),
+    )
 
     timeline = _timeline(events)
     index = timeline.index(("arrow_taken", path))
     assert timeline[index - 1] == ("step_finished", "review")
-    assert timeline[index + 1] == ("step_started", target)
+    assert timeline[index + 1] == ("step_started", "draft")
     assert _arrows(events)[-1] == "review-answer"
+    assert [review.verdict for review in run.trace.reviews] == ["revise", "accept"]
+    assert len(run.trace.retrieval_steps) == 1
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 2
+    assert run.trace.model_calls["review"].application_calls == 2
     _assert_order(events, path)
 
 
@@ -537,14 +541,39 @@ def test_review_fails_path_sends_the_checked_draft() -> None:
     ]
 
 
-def test_review_decline_runs_the_decline_step() -> None:
-    """An answer-review model that asks for evidence with no try left leads to a decline."""
+@pytest.mark.parametrize(("draft", "reply_format"), [
+    pytest.param(_DRAFT, "{}", id="answer"),
+    pytest.param(_HANDOFF, "{}", id="handoff"),
+    pytest.param(_HANDOFF, "```json\n{}\n```", id="fenced-review-of-handoff"),
+])
+def test_first_review_with_insufficient_evidence_declines(draft: str, reply_format: str) -> None:
+    """The first reading can decline for missing evidence while drafts remain."""
 
     events: list[StepEvent] = []
-    answer_with_trace(_QUESTION, client=Mock(generate=Mock(return_value=_DRAFT)), retriever=_search,
-                      max_steps=1, reviewer_client=_review("insufficient_evidence"),
-                      listener=("review-decline", events.append))
+    client = Mock(generate=Mock(return_value=draft))
+    reviewer = _review("insufficient_evidence", "accept", reply_format=reply_format)
+    retriever = Mock(side_effect=_search)
+    run = answer_with_trace(_QUESTION, client=client, retriever=retriever, reviewer_client=reviewer,
+                            listener=("review-decline", events.append))
 
+    assert run.answer.needs_escalation is True
+    assert run.answer.text == (
+        "I do not have the retrieved policy evidence required to answer this safely. "
+        "This needs escalation to a human billing specialist."
+    )
+    assert run.trace.final_decision == "abstained"
+    assert run.trace.escalation_reason == "review_rejected"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert run.trace.deficiency.detail == "Check the payment deadline."
+    assert len(run.trace.retrieval_steps) == 1
+    assert [review.verdict for review in run.trace.reviews] == ["insufficient_evidence"]
+    assert run.trace.model_calls is not None
+    assert run.trace.model_calls["draft"].application_calls == 1
+    assert run.trace.model_calls["review"].application_calls == 1
+    retriever.assert_called_once()
+    client.generate.assert_called_once()
+    reviewer.generate.assert_called_once()
     assert _timeline(events)[-4:] == [
         ("step_finished", "review"), ("arrow_taken", "review-decline"),
         ("step_started", "decline"), ("step_finished", "decline"),
@@ -565,48 +594,6 @@ def test_empty_search_declines_without_check_events() -> None:
         ("step_started", "decline"), ("step_finished", "decline"),
     ]
     _assert_order(events, "empty-search")
-
-
-@pytest.mark.parametrize(("draft", "retry_arrow", "prior_verdicts", "review_verdicts", "reply_format"), [
-    pytest.param(_UNKNOWN_CITATION, "check-plan", ["validator_rejection"], [], "{}", id="check-retry"),
-    pytest.param(_DRAFT, "review-asks-evidence", ["sufficient"], ["insufficient_evidence"], "{}", id="review-retry"),
-    pytest.param(_HANDOFF, "review-asks-evidence", [], ["insufficient_evidence"], "{}", id="review-of-handoff"),
-    pytest.param(_HANDOFF, "review-asks-evidence", [], ["insufficient_evidence"], "```json\n{}\n```",
-                 id="fenced-review-of-handoff"),
-])
-def test_empty_retry_search_declines_without_another_model_call(
-    draft: str, retry_arrow: str, prior_verdicts: list[str], review_verdicts: list[str],
-    reply_format: str,
-) -> None:
-    """Keep the earlier check and answer review when the second search finds nothing."""
-
-    events: list[StepEvent] = []
-    client = Mock(generate=Mock(return_value=draft))
-    reviewer = _review("insufficient_evidence", reply_format=reply_format)
-    retriever = Mock(side_effect=[[_CHUNK], []])
-    run = answer_with_trace(_QUESTION, client=client, retriever=retriever, max_parse_attempts=1,
-                            reviewer_client=reviewer, listener=("empty-retry", events.append))
-
-    assert _arrows(events)[-3:] == [retry_arrow, "plan-search", "empty-search"]
-    assert _timeline(events)[-5:] == [
-        ("step_started", "search"), ("step_finished", "search"), ("arrow_taken", "empty-search"),
-        ("step_started", "decline"), ("step_finished", "decline"),
-    ]
-    assert retriever.call_count == 2
-    client.generate.assert_called_once()
-    assert reviewer.generate.call_count == len(review_verdicts)
-    assert [review.verdict for review in run.trace.reviews] == review_verdicts
-    first, second = run.trace.retrieval_steps
-    assert [hit.chunk_id for hit in first.hits] == [_CHUNK.chunk_id]
-    assert second.hits == []
-    assert run.trace.validation_verdicts == [*prior_verdicts, "abstained"]
-    assert run.trace.act_observe_iterations == 1
-    assert run.trace.iteration_causes == ["planner_fetch"]
-    assert run.trace.final_decision == "abstained"
-    assert run.trace.deficiency is not None
-    assert run.trace.deficiency.kind == "missing_evidence"
-    assert run.trace.deficiency.detail == "No retrieved policy evidence covers the requested support information."
-    assert run.trace.escalation_reason is None
 
 
 def test_check_rejection_at_limit_takes_check_decline() -> None:

@@ -12,7 +12,7 @@ from deploydesk.answer import answer_with_trace
 from deploydesk.llm import LLMUsage
 from deploydesk.request_calls import RequestCalls
 from deploydesk.retrieve import Chunk
-from deploydesk.schema import AnswerTrace
+from deploydesk.schema import AnswerTrace, ArrowTakenEvent, StepEvent
 
 
 @pytest.mark.parametrize("usage", [{"input_tokens": 12}, object(), None,
@@ -66,15 +66,27 @@ def _retrieve(question: str, k: int, path: Path) -> list[Chunk]:
 
 
 def test_graph_counts_drafts_repairs_and_http_attempts_at_six_call_limit() -> None:
-    """Drive all three evidence iterations through both parse attempts and real abstain."""
+    """Use all three drafts and their repairs before declining with the last failed check."""
 
-    client = CountingClient(["invalid", _reply("unretrieved")] * 3)
-    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve)
+    client = CountingClient([_reply("unretrieved")] * 6)
+    events: list[StepEvent] = []
+    run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve,
+                            listener=("draft-limit", events.append))
 
     assert len(client.prompts) == 6
-    assert run.trace.act_observe_iterations == 3
-    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection", "validator_rejection"]
+    assert len(run.trace.retrieval_steps) == 1
+    assert run.trace.act_observe_iterations == 1
+    assert run.trace.iteration_causes == ["planner_fetch"]
     assert run.trace.final_decision == "abstained"
+    assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == "missing_evidence"
+    assert run.trace.validation_verdicts == ["validator_rejection"] * 3 + ["abstained"]
+    arrows = [event.arrow for event in events if isinstance(event, ArrowTakenEvent)]
+    assert arrows == [
+        "read-plan", "plan-search", "search-plan", "plan-draft",
+        *["draft-check", "check-repair", "check-plan", "plan-draft"] * 2,
+        "draft-check", "check-repair", "check-decline",
+    ]
     assert run.trace.model_calls is not None
     for kind in ("draft", "repair"):
         totals = run.trace.model_calls[kind]
@@ -197,7 +209,7 @@ def test_mixed_evidence_repair_and_injected_review_share_deadline_and_counts(
     run = answer_with_trace("What is the policy?", client=client, retriever=_retrieve)
     assert now[0] == 75.0 < 120.0
     assert len(client.prompts) == 5
-    assert run.trace.iteration_causes == ["planner_fetch", "validator_rejection"]
+    assert run.trace.iteration_causes == ["planner_fetch"]
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency.kind == "request_deadline_exhausted"
     assert run.trace.model_calls["draft"].application_calls == 2

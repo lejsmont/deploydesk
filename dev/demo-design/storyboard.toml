@@ -279,15 +279,6 @@ taken_when = "On its first reading only, answer review asks for one revision, wh
 carries = "Answer review's notes for the revision."
 
 [[path]]
-id = "review-asks-evidence"
-readme = "review's two return arrows, and the check's one repair"
-from = "review"
-to = "plan"
-shown_as = "arrow"
-taken_when = "On its first reading only, answer review asks for more evidence, while a look-up and a draft call are left."
-carries = "What evidence answer review asked for."
-
-[[path]]
 id = "check-repair"
 readme = "review's two return arrows, and the check's one repair"
 from = "check"

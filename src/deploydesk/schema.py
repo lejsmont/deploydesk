@@ -20,6 +20,7 @@ from deploydesk.llm import LLMUsage
 from deploydesk.retrieval.store import DocumentStatus
 
 MISSING_GROUNDED_CITATIONS_ERROR = "grounded answers must include at least one citation"
+# why: Saved answers can still record a search after a failed check or an answer-review verdict.
 IterationCause = Literal["planner_fetch", "validator_rejection", "review_evidence_request"]
 RetrievalScoreMethod = Literal["reciprocal_rank_fusion"]
 ValidationVerdict = Literal["sufficient", "validator_rejection", "abstained"]
@@ -442,9 +443,9 @@ class AnswerTrace(BaseModel):
         tool_calls: Read-only tool calls attempted while answering, with each outcome.
         act_observe_iterations: Completed retrieval or tool action/observation
             pairs before generation.
-        iteration_causes: Why each completed action was scheduled. A
-            ``validator_rejection`` marks a validator-driven retry rather than
-            ordinary planner work.
+        iteration_causes: Why each completed action was scheduled. Current runs record
+            ``planner_fetch``. Older runs may record ``validator_rejection`` or
+            ``review_evidence_request`` for a repeat search.
         validation_verdicts: Structural validator outcomes in graph order.
         reviews: Checked reviewer verdicts in call order, including their drafts and usage.
         review_skipped: Whether an eligible draft finished after reviewer setup or a call

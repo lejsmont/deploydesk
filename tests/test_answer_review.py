@@ -278,8 +278,12 @@ def test_injection_detection_allows_benign_refund_questions_to_reach_review(ques
     proposal_store.create_pending.assert_not_called()
 
 
+@pytest.mark.parametrize(("second_verdict", "deficiency"), [
+    ("revise", "unmet_subquestion"),
+    ("insufficient_evidence", "missing_evidence"),
+])
 def test_hostile_review_revises_once_then_reaches_terminal_abstain(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, second_verdict: str, deficiency: str,
 ) -> None:
     """A second hostile verdict cannot deliver either unchecked draft or loop again."""
 
@@ -295,7 +299,7 @@ def test_hostile_review_revises_once_then_reaches_terminal_abstain(
     monkeypatch.setattr(answer_module, "_abstain_node", observed_abstain)
     monkeypatch.setattr(answer_module, "_ANSWER_GRAPH", answer_module._build_answer_graph())
     answerer = ScriptedClient([_draft(), _draft(text="Still wrong.")])
-    reviewer = ScriptedClient([_review("revise"), _review("revise", reason="Still unsupported.")])
+    reviewer = ScriptedClient([_review("revise"), _review(second_verdict, reason="Still unsupported.")])
 
     run = answer_with_trace(
         "When is payment due?", client=answerer, reviewer_client=reviewer,
@@ -305,9 +309,11 @@ def test_hostile_review_revises_once_then_reaches_terminal_abstain(
     assert terminal_calls == ["Still unsupported."]
     assert run.trace.final_decision == "abstained"
     assert run.trace.deficiency is not None
+    assert run.trace.deficiency.kind == deficiency
     assert run.trace.deficiency.detail == "Still unsupported."
     assert run.trace.escalation_reason == "review_rejected"
-    assert [review.verdict for review in run.trace.reviews] == ["revise", "revise"]
+    assert [review.verdict for review in run.trace.reviews] == ["revise", second_verdict]
+    assert len(run.trace.retrieval_steps) == 1
     assert [review.revision_requested for review in run.trace.reviews] == [True, False]
     assert [review.reviewed_draft.text for review in run.trace.reviews] == [
         "Payment is due in ten days.", "Still wrong.",
@@ -380,60 +386,6 @@ def test_configured_reviewer_is_built_and_called_without_injected_client(
     assert len(reviewer.prompts) == 1
     assert [review.verdict for review in run.trace.reviews] == ["accept"]
     assert run.trace.final_decision == "answered"
-
-
-def test_insufficient_review_fetches_again_then_accepts() -> None:
-    """An evidence objection spends an existing lookup before the second review."""
-
-    answerer = ScriptedClient([_draft(), _draft()])
-    reviewer = ScriptedClient([_review("insufficient_evidence"), _review("accept")])
-    run = answer_with_trace(
-        "When is payment due?", client=answerer, reviewer_client=reviewer,
-        retriever=_retrieve,
-    )
-
-    assert run.trace.final_decision == "answered"
-    assert run.trace.act_observe_iterations == 2
-    assert run.trace.iteration_causes == ["planner_fetch", "review_evidence_request"]
-    assert [review.verdict for review in run.trace.reviews] == ["insufficient_evidence", "accept"]
-    assert run.trace.model_calls is not None
-    assert run.trace.model_calls["review"].application_calls == 2
-
-
-def test_insufficient_review_at_action_limit_abstains_without_another_lookup() -> None:
-    """The same objection at the existing action cap uses the terminal abstain."""
-
-    answerer = ScriptedClient([_draft()])
-    reviewer = ScriptedClient([_review("insufficient_evidence", reason="A needed fact is missing.")])
-    run = answer_with_trace(
-        "When is payment due?", client=answerer, reviewer_client=reviewer,
-        retriever=_retrieve, max_steps=1,
-    )
-
-    assert run.trace.final_decision == "abstained"
-    assert run.trace.deficiency is not None
-    assert run.trace.deficiency.detail == "A needed fact is missing."
-    assert run.trace.act_observe_iterations == 1
-    assert run.trace.model_calls is not None
-    assert run.trace.model_calls["review"].application_calls == 1
-
-
-def test_validator_retry_after_review_evidence_request_gets_its_own_cause() -> None:
-    """A later citation rejection must not inherit the reviewer's earlier retry label."""
-
-    answerer = ScriptedClient([_draft(), _draft(citation="never-retrieved"), _draft()])
-    reviewer = ScriptedClient([_review("insufficient_evidence"), _review("accept")])
-    run = answer_with_trace(
-        "When is payment due?", client=answerer, reviewer_client=reviewer,
-        retriever=_retrieve, max_parse_attempts=1,
-    )
-
-    assert run.trace.final_decision == "answered"
-    assert run.trace.iteration_causes == [
-        "planner_fetch", "review_evidence_request", "validator_rejection",
-    ]
-    assert "validator_rejection" in run.trace.validation_verdicts
-    assert len(run.trace.reviews) == 2
 
 
 def test_reviewer_setup_failure_returns_checked_answer_with_skip_in_trace_and_log(
@@ -584,31 +536,6 @@ def test_dead_reviewer_is_not_saved_as_accepted_in_a_case_record(
     assert saved.trace.unreviewed_after_revision is second_look
     assert [review.verdict for review in saved.trace.reviews] == (["revise"] if second_look else [])
     assert ("unreviewed_after_revision" in record.model_dump_json()) is second_look
-
-
-def test_failed_second_review_after_more_evidence_keeps_first_verdict() -> None:
-    """A second draft after another lookup is also marked when its review fails."""
-
-    revised = "Payment is due in ten days under this policy."
-    answerer = ScriptedClient([_draft(), _draft(text=revised)])
-    reviewer = ScriptedClient([
-        _review("insufficient_evidence", reason="Check another policy passage."),
-        RuntimeError("private provider text"),
-    ])
-
-    run = answer_with_trace(
-        "When is payment due?", client=answerer, reviewer_client=reviewer,
-        retriever=_retrieve,
-    )
-
-    assert run.answer.text == revised
-    assert run.trace.final_decision == "answered"
-    assert run.trace.iteration_causes == ["planner_fetch", "review_evidence_request"]
-    assert [review.verdict for review in run.trace.reviews] == ["insufficient_evidence"]
-    assert run.trace.review_skipped is True
-    assert run.trace.review_failure_reason == "RuntimeError"
-    assert run.trace.unreviewed_after_revision is True
-    assert len(reviewer.prompts) == 2
 
 
 @pytest.mark.parametrize("second_look", [False, True])
