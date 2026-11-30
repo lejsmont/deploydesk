@@ -76,3 +76,5 @@ docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	59	1 of 
 docs/adr/0047-review-on-a-local-page-and-save-choices-in-the-history.md	75	2 of 4	Decision: worked example of a review with 4 failures, in ADR-0047
 docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md	77	10 ms	Decision: Cloudflare Workers free-plan limit, CPU time per HTTP request, from Cloudflare's Workers limits page, read 2026-11-14
 docs/adr/0052-demo-site-static-pages-on-cloudflare-workers.md	208	10 ms	Decision: Cloudflare Workers free-plan limit, CPU time per HTTP request, from Cloudflare's Workers limits page, read 2026-11-14
+docs/adr/0057-each-question-searches-once.md	179	$0.035363	Source: dev/reviews/2026-11-29-oos-soc2-recorded-again.md
+docs/adr/0057-each-question-searches-once.md	180	$0.066926	Source: dev/reviews/2026-11-28-recordings.md

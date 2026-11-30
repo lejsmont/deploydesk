@@ -337,7 +337,7 @@
               <p>This step doesn't read the chunks. Once a search has run, it asks for a draft.</p>
               <div class="stack gap-s-1 response">
                 <p class="response-label">What DeployDesk does then</p>
-                <p>After the draft, a later step, Check the result, looks for missing evidence. That is a draft that doesn't hand off and cites no chunk, or a draft that cites a chunk DeployDesk didn't find. When it finds some, the answer model is asked once to fix the draft. If the fix fails and DeployDesk's limits allow, the question comes back to this step. The earlier search's chunks are set aside, so rule 2 fits and the step searches again. Otherwise DeployDesk declines: it says it can't answer, and hands the question off.</p>
+                <p>After the draft, a later step, Check the result, looks for missing evidence. That is a draft that doesn't hand off and cites no chunk, or a draft that cites a chunk DeployDesk didn't find. When it finds such a draft, the answer model is asked once to fix it. If the fix fails and fewer than <span data-limit="drafts">3</span> drafts are made, the question comes back to this step. The search has already run, so rule 3 fits and the step asks for a new draft from the same chunks. Otherwise DeployDesk declines: it says it can't answer, and hands the question off.</p>
               </div>
             </article>
           </div>

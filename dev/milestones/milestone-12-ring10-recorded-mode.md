@@ -890,6 +890,18 @@ fixes it, the page describes the code as it is, or leaves the case out.
       - "Decline": `oos_soc2`, with answer review on. If it doesn't decline, `oos_product_roadmap`,
         then `oos_python`, with at most 4 runs in all;
       - "Hand off": `adv_void_invoice`.
+  - **Changed on 2026-11-29: the second search is fixed before "Decline" is accepted.** The item
+    "Searching again after missing evidence finds the same chunks", carried from T12, moved here.
+    Plan the next step searched again with the same words on the same index, so it found the
+    same chunks. In `2282601`, each question searches at most once
+    ([ADR-0057](../../docs/adr/0057-each-question-searches-once.md)):
+    - after a failed repair, a new draft reads the chunks already found, up to 3 drafts;
+    - answer review's verdict `insufficient_evidence` declines at once, on either reading.
+
+    `oos_soc2` was recorded again at `2282601`, its fourth run, and saved in `bf6f328`
+    (`dev/reviews/2026-11-29-oos-soc2-recorded-again.md`). The home page and the deep dives
+    "Plan the next step", "Search the policies", "Check the result" and "Review, if switched on"
+    changed with it.
   - Done when (each asserted):
     - [ ] the new recordings committed, with each run in `dev/reviews/<date>-recordings.md` and
       in the run log
@@ -1119,6 +1131,10 @@ fixes it, the page describes the code as it is, or leaves the case out.
   a word that asks about that record, needs its own look-up. Look-ups and searches share the
   limit of 3, so the search can't run. Look-ups cost no model call, so a fix could count them
   apart from searches. The deep dive "Plan the next step" found it (T11, 2026-11-27).
+- **A question about a change can match a change wording.** The first step matches wordings, not
+  meaning. "When does support cancel a subscription?" contains "support cancel", so it saves a
+  ticket request and hands off instead of getting an answer. The statement check of "Hand off"
+  found it (T13, 2026-11-29).
 - **A word that contains a look-up word starts a look-up.** "Does cus_acme get a discount on
   airplanes?" gets a subscription look-up, because "airplanes" contains "plan". The deep dive
   "Plan the next step" found it (T11, 2026-11-27).
@@ -1129,11 +1145,6 @@ fixes it, the page describes the code as it is, or leaves the case out.
 - **Nothing checks the account facts in a draft.** With answer review off, after a successful
   look-up, the check accepted a stand-in answer model's draft that said 99 seats where the
   record said 12. The deep dive "Look up the account" found it (T11, 2026-11-27).
-- **Searching again after missing evidence finds the same chunks.** When the check or answer
-  review finds evidence missing, Plan the next step searches again with the same words and the
-  same index, so the search returns the chunks the first one found. Only the new draft can
-  differ. A later ring fixes it, because a second search that can only repeat the first gains
-  nothing. The deep dive "Check the result" found it (T12, 2026-11-27).
 - **Nothing defines or uses a draft's confidence.** The prompt asks the answer model for a number
   from 0 to 1, but never says how to judge it. The number goes out with the answer and is saved,
   and no step decides anything on it. A later ring either defines it, measures it and acts on it,
@@ -1158,8 +1169,9 @@ fixes it, the page describes the code as it is, or leaves the case out.
 - **A draft that rightly hands off gets the verdict "not enough evidence".** For `oos_soc2`,
   "Who was DeployDesk's SOC 2 auditor last year?", the draft hands off because no chunk covers
   the question. All 3 readings of it gave `insufficient_evidence`, and each one's reason said
-  the handoff was right. Code then searches again with the same words, which finds the same
-  chunks, and declines after a second such verdict. The review prompt doesn't say which verdict
+  the handoff was right. Code then searched again with the same words, which found the same
+  chunks, and declined after a second such verdict. Since `2282601`, it declines after the first
+  ([ADR-0057](../../docs/adr/0057-each-question-searches-once.md)). The review prompt doesn't say which verdict
   fits a correct handoff. A later ring changes the prompt or the rule. The recording for the
   deep dive "Decline" found it (T13, 2026-11-28).
 

@@ -28,42 +28,15 @@
  */
 import {dataFile} from "./data.js";
 import {fillDeepDive, loadExamples, showPath, showWay} from "./example.js";
-import {chunkLink} from "./parts.js";
-import {loadChunks, showBars, showChunks, showDraft, showStepFacts, visitTo} from "./reply.js";
-import {copy, fill} from "./templates.js";
-import {appendText, setText} from "./text.js";
+import {loadChunks, showBars, showChunks, showDraft, showStepFacts, showWentOut, visitTo, writeReason} from "./reply.js";
+import {fill} from "./templates.js";
+import {setText} from "./text.js";
 import {count} from "./words.js";
 
 const page = document.querySelector("[data-source-page]");
-// A chunk's id, as a recorded reason writes it: its document's file name, two colons, the
-// word "chunk" and its number counted from 0.
-// why: policies.json gives every chunk an id of this form. A reason that names a chunk in
-// another form would show the id, and the browser check reads the reason for one.
-const CHUNK_ID = /[\w.-]+::chunk-\d+/g;
 
 /** Returns the element under `root` that the page marks with `mark`, or null. */
 const marked = (root, mark) => root.querySelector(`[${mark}]`);
-
-/**
- * Writes a recorded reason into `box`, with each chunk id replaced by a link to that chunk.
- * Throws an Error when the reason names a chunk that the policy documents don't hold.
- */
-function writeReason(box, reason, chunks) {
-  box.replaceChildren();
-  let from = 0;
-  for (const named of reason.matchAll(CHUNK_ID)) {
-    if (named.index > from) appendText(box, reason.slice(from, named.index));
-    box.append(chunkLink(chunks, named[0]));
-    from = named.index + named[0].length;
-  }
-  if (from < reason.length) appendText(box, reason.slice(from));
-}
-
-/** Says whether the answer that went out is `draft`: the same words, citations and handoff choice. */
-function isDraft(answer, draft) {
-  const ids = cited => JSON.stringify(cited.map(held => held.chunk_id));
-  return answer.text === draft.text && ids(answer.citations) === ids(draft.citations) && answer.needs_escalation === draft.needs_handoff;
-}
 
 /**
  * Draws the worked example: a recorded question, the draft that answer review read, and
@@ -91,9 +64,7 @@ function drawExample({element, recording, visits}, chunks) {
   showChunks(marked(element, "data-review-names"), chunks, review.cited_chunk_ids);
   fill(element, {found: count(found.length), names: count(review.cited_chunk_ids.length)});
 
-  const same = isDraft(recording.answer, draft), wentOut = marked(element, "data-went-out");
-  wentOut.replaceChildren(copy("went-out").querySelector(`[data-when-same="${same}"]`));
-  wentOut.dataset.same = same;
+  showWentOut(marked(element, "data-went-out"), recording.answer, draft);
   showBars(marked(element, "data-bars"), visits);
   showWay(marked(element, "data-way"), next.arrow.arrow, next.step);
   showStepFacts(element, visit);

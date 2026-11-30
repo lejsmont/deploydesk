@@ -11,6 +11,10 @@ They also hold the question picker to the recordings: every question it offers h
 and none is in `dev/demo-site/page-only-questions.jsonl`, the questions in no question set that
 were recorded for a deep dive. `make demo-site-check` plays the page in a browser;
 `dev/demo-site/checks/home.mjs` holds those checks.
+
+Each step links to its deep dive. These tests count 10 deep dives for the 11 steps, and hold the
+links to the pages in `site/steps/`: every link opens a page that the folder holds, and the
+folder holds no page that no step links to.
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / "site/index.html"
+# The folder of the deep dives: one folder for each page, with the page as its `index.html`.
+DEEP_DIVES = ROOT / "site/steps"
 STORYBOARD = ROOT / "dev/demo-design/storyboard.toml"
 RECORDINGS = ROOT / "site/data/recordings"
 PAGE_ONLY = ROOT / "dev/demo-site/page-only-questions.jsonl"
@@ -174,15 +180,67 @@ def test_loop_check_names_each_planted_difference(original: str, change: str, pr
     assert any(found.startswith(problem) for found in _loop_problems(planted, _storyboard()))
 
 
+def _deep_dive_problems(links: dict[str, str], deep_dives: Path) -> list[str]:
+    """Return messages that name where the steps' links and the deep dives' folder differ.
+
+    Args:
+        links: Each step's id, with the address that its link opens, such as `/steps/read/`.
+        deep_dives: The folder that holds the deep dives. A link to `/steps/read/` opens the
+            page `read/index.html` in it.
+
+    Returns:
+        One message for each link that isn't `/steps/<name>/`, for each step whose link opens
+        no page, and for each page in the folder that no step links to. An empty list means
+        every link opens a page, and the folder holds those pages and no other.
+    """
+    pages = {page.relative_to(deep_dives).as_posix() for page in deep_dives.rglob("*.html")}
+    linked: dict[str, list[str]] = {}
+    problems = []
+    for step, address in links.items():
+        if not address.startswith("/steps/") or not address.endswith("/"):
+            problems.append(f"step {step}: its link is {address}, not /steps/<name>/")
+            continue
+        linked.setdefault(f"{address.removeprefix('/steps/')}index.html", []).append(step)
+    problems += [f"step {step}: its link opens no page: site/steps/{page} is missing"
+                 for page, steps in linked.items() if page not in pages for step in steps]
+    problems += [f"site/steps/{page}: no step links to this page" for page in sorted(pages - set(linked))]
+    return problems
+
+
 def test_each_step_links_to_its_deep_dive_and_the_two_handoff_steps_share_one() -> None:
     """A step's link is /steps/<its id>/, except the ticket step's, which is the handoff page's.
 
-    The 11 steps then link to 10 deep dives, as the design brief plans.
+    The 11 steps then link to 10 deep dives, as the design brief plans. Every link opens a page
+    in `site/steps/`, and that folder holds those 10 pages and no other.
     """
     links = {step["id"]: step["link"] for step in _read(HOME.read_text(encoding="utf-8")).steps}
+    assert len(links) == 11
+    problems = _deep_dive_problems(links, DEEP_DIVES)
+    assert not problems, "The steps' links and site/steps/ differ:\n" + "\n".join(problems)
+    assert len(list(DEEP_DIVES.rglob("*.html"))) == 10
     assert links.pop("ticket") == links["handoff"] == "/steps/handoff/"
     assert links == {step: f"/steps/{step}/" for step in links}
     assert len(set(links.values())) == 10
+
+
+def test_deep_dive_check_names_a_planted_missing_page_a_stray_page_and_a_link_elsewhere(tmp_path: Path) -> None:
+    """A step whose link opens no page is reported, once for each step that shares the link. So
+    is a page that no step links to, and a link that leads outside the deep dives."""
+    for page in ("read/index.html", "stray/index.html", "read/notes.html"):
+        file = tmp_path / page
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("<main></main>\n", encoding="utf-8")
+    links = {"read": "/steps/read/", "handoff": "/steps/handoff/", "ticket": "/steps/handoff/", "plan": "/policies/"}
+    assert _deep_dive_problems(links, tmp_path) == [
+        "step plan: its link is /policies/, not /steps/<name>/",
+        "step handoff: its link opens no page: site/steps/handoff/index.html is missing",
+        "step ticket: its link opens no page: site/steps/handoff/index.html is missing",
+        "site/steps/read/notes.html: no step links to this page",
+        "site/steps/stray/index.html: no step links to this page",
+    ]
+    assert _deep_dive_problems({"read": "/steps/read/", "stray": "/steps/stray/"}, tmp_path) == [
+        "site/steps/read/notes.html: no step links to this page",
+    ]
 
 
 def test_picker_offers_only_recorded_questions_and_none_recorded_for_a_page_alone() -> None:

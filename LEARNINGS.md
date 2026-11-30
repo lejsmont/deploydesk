@@ -3885,3 +3885,22 @@ telemetry off, but not this one.
 The `deploydesk` package and the tests' `conftest.py` now set `ORT_DISABLE_TELEMETRY=1` before
 ONNX Runtime can load, unless the environment already sets it. A setting in one developer's shell
 would leave the Docker image and every other checkout running the telemetry.
+
+## 2026-11-29 — Each question searches at most once
+
+The check and answer review could send a question back to Plan the next step for more evidence.
+Both set the chunks aside, so planning searched again, with words built from the same question and
+the same look-ups, on the same index. In `evals/results/`, 9 of 2,829 saved traces searched twice,
+and all 9 found the same chunks. The deep dive "Check the result" found it in T12, and it was
+carried. Building "Decline" showed what it cost: `oos_soc2` searched, drafted and was read twice,
+for $0.066926, and declined with the same reply.
+
+Now a draft sent back after a failed repair is drafted again from the chunks already found, up to
+3 drafts. In 4 of the 6 saved runs that took this route, the new draft passed or handed off.
+Answer review's `insufficient_evidence` declines at once: in all 3 saved runs, the question
+declined after the second reading anyway. Recorded again, `oos_soc2` cost $0.035363.
+[ADR-0057](docs/adr/0057-each-question-searches-once.md) records the choice.
+
+A label on the home page's loop is held to the README's diagram and to the storyboard, and the
+storyboard's `readme` field to the README's list of left-out paths. A changed label or path
+changes in all of them at once, or `make check` fails.

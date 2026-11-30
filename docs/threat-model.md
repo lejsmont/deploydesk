@@ -443,11 +443,12 @@ What stays open:
 Controls:
 
 - **Citations checked while DeployDesk answers.** Each citation must name a chunk that the
-  search returned. When evidence is missing, DeployDesk searches again within its limits, or
-  declines: [validator](../src/deploydesk/answer.py),
+  search returned. When evidence is still missing after a repair, the answer model writes a new
+  draft from the same chunks. At the draft limit, DeployDesk declines:
+  [validator](../src/deploydesk/answer.py),
   [`test_answer_with_trace_rejects_citations_not_present_in_retrieved_context`](../tests/test_answer.py),
-  [`test_answer_graph_validator_retries_missing_retrieval_with_existing_action_budget`](../tests/test_answer.py),
-  [`test_answer_graph_abstains_with_typed_deficiency_when_evidence_remains_absent`](../tests/test_answer.py).
+  [`test_answer_graph_redrafts_from_the_same_chunks_after_a_failed_repair`](../tests/test_answer.py),
+  [`test_graph_counts_drafts_repairs_and_http_attempts_at_six_call_limit`](../tests/test_request_calls.py).
 - **Support checked afterwards.** The judge model reads each saved answer with all its chunks,
   cited or not, and says whether they support it:
   [`test_judge_prompt_includes_uncited_retrieved_policy_text`](../tests/offline/test_judge.py).

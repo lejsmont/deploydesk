@@ -1,4 +1,4 @@
-"""Hold six of the demo site's deep dives to the code and the design they describe.
+"""Hold eight of the demo site's deep dives to the code and the design they describe.
 
 "Read the question", "Plan the next step" and "Look up the account" explain steps that run
 before any search or model call. Their pages state lists that DeployDesk's code holds, and no
@@ -13,13 +13,19 @@ browser check reads the code. So these tests do:
   page's are.
 
 "Write a draft", "Check the result" and "Review, if switched on" state numbers that the code
-sets, such as the most tokens a reply may have. These tests hold each number to the code, and
-the four fields of the answer model's reply to the fields that the code asks for.
+sets, such as the most tokens a reply may have. So do "Decline" and "Hand off". These tests hold
+each number to the code, and the four fields of the answer model's reply to the fields that the
+code asks for.
+
+"Hand off" also names the one change that a ticket request can ask for. These tests hold it to
+the code's list of allowed changes. The page says that DeployDesk builds a ticket from the ticket
+template, and links to the template on the Account records page. So these tests also hold the
+site's copy of the template to the one that the code builds a ticket from.
 
 A page marks what a test reads: `data-word-list` on a list and `data-word` on each word,
 `data-wording` on an example sentence, `data-encoded` on encoded text, the template named
 `limit` for the slots, `data-limit` on a number that the code sets, and `data-reply-field` on a
-field of the reply.
+field of the reply. "Hand off" marks the allowed change with `data-allowed-change`.
 """
 
 from __future__ import annotations
@@ -42,13 +48,21 @@ PLAN_PAGE = SITE / "steps/plan/index.html"
 DRAFT_PAGE = SITE / "steps/draft/index.html"
 CHECK_PAGE = SITE / "steps/check/index.html"
 REVIEW_PAGE = SITE / "steps/review/index.html"
-# The limits each of the three pages must state, by the name it marks them with. A page that
+DECLINE_PAGE = SITE / "steps/decline/index.html"
+HANDOFF_PAGE = SITE / "steps/handoff/index.html"
+# The limits each of the five pages must state, by the name it marks them with. A page that
 # drops one of these marks fails, so a number can't lose its check.
 STATED_LIMITS = {
     DRAFT_PAGE: {"chunks", "reply-tokens", "seconds"},
     CHECK_PAGE: {"reply-tokens", "larger-reply-tokens", "look-ups", "drafts", "repairs", "seconds"},
     REVIEW_PAGE: {"review-tokens", "reason-characters"},
+    DECLINE_PAGE: {"drafts", "seconds"},
+    HANDOFF_PAGE: {"look-ups"},
 }
+# The ticket template that the code reads, and its copy in the site's data, which the Account
+# records page shows.
+TICKET_TEMPLATE = tools.DEFAULT_FIXTURES_DIR / "ticket-create.json"
+SITE_FIXTURES = SITE / "data/fixtures.json"
 # A count that a page writes as a word.
 NUMBER_WORDS = {"one": 1}
 WORDS = SITE / "js/words.js"
@@ -264,7 +278,7 @@ def _number(text: str) -> float:
 
 
 def _code_limits() -> dict[str, float]:
-    """Return each limit that the three pages state, as DeployDesk's code sets it by default."""
+    """Return each limit that the five pages state, as DeployDesk's code sets it by default."""
     defaults = {name: parameter.default for name, parameter in inspect.signature(answer.answer_with_trace).parameters.items()}
     assert defaults["k"] == config.DEFAULT_RETRIEVE_K, "answer_with_trace and config.py must hand over the same number of chunks"
     return {
@@ -297,11 +311,12 @@ def test_limits_reader_collects_marked_numbers_fields_and_the_other_words() -> N
 
 
 @pytest.mark.parametrize("page", sorted(STATED_LIMITS), ids=lambda page: page.parent.name)
-def test_draft_check_and_review_pages_state_the_codes_limits(page: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_deep_dives_state_the_codes_limits(page: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each number a page marks is the one that the code sets by default: the chunks handed
-    over, the tokens of a reply and of a larger reply, the seconds for a question, the drafts,
-    the repairs for each draft, and the tokens and characters that answer review keeps. A page
-    states every limit listed for it, and writes none of the larger numbers without a mark."""
+    over, the tokens of a reply and of a larger reply, the seconds for a question, the look-ups
+    and searches, the drafts, the repairs for each draft, and the tokens and characters that
+    answer review keeps. A page states every limit listed for it, and writes none of the larger
+    numbers without a mark."""
     # why: a developer's own setting must not change what the code's default is here.
     monkeypatch.delenv("REQUEST_DEADLINE_SECONDS", raising=False)
     code = _code_limits()
@@ -324,3 +339,76 @@ def test_draft_page_names_the_four_fields_that_the_code_asks_for() -> None:
     assert asked == [name for name in schema.Answer.model_fields if name != "proposal_id"]
     assert _limits(DRAFT_PAGE).fields == asked
     assert len(asked) == 4
+
+
+class _TicketMarks(HTMLParser):
+    """Collect what "Hand off" marks about a ticket request.
+
+    `changes` holds each change marked `data-allowed-change`, as (its name in the code, its
+    words), in page order.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.changes: list[tuple[str, str]] = []
+        # The open elements, each as (tag, whether it marks a change, the pieces of its text).
+        self._open: list[tuple[str, bool, list[str]]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Start collecting the words of a change, after its name in the code."""
+        if tag in VOID_TAGS:
+            return
+        fields = dict(attrs)
+        marks_change = "data-allowed-change" in fields
+        self._open.append((tag, marks_change, [fields.get("data-allowed-change") or ""] if marks_change else []))
+
+    def handle_data(self, data: str) -> None:
+        """Add text to every open element that marks a change."""
+        for _, marks_change, pieces in self._open:
+            if marks_change:
+                pieces.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        """Keep the words that a closing element collected."""
+        while self._open:
+            opened, marks_change, pieces = self._open.pop()
+            if marks_change:
+                self.changes.append((pieces[0], " ".join("".join(pieces[1:]).split())))
+            if opened == tag:
+                break
+
+
+def _ticket_marks(html: str) -> _TicketMarks:
+    reader = _TicketMarks()
+    reader.feed(html)
+    reader.close()
+    return reader
+
+
+def test_ticket_marks_reader_collects_each_change_with_its_words() -> None:
+    """The reader keeps each change with its words, joined across child elements and line breaks."""
+    html = ('<p>What it asks for: <b data-allowed-change="ticket_create">Create a\n <i>ticket</i></b><br></p>'
+            '<p>Another line.</p><span data-allowed-change="note_add">Add a note</span>')
+    assert _ticket_marks(html).changes == [("ticket_create", "Create a ticket"), ("note_add", "Add a note")]
+
+
+def test_handoff_page_names_each_change_that_the_code_allows_a_ticket_request_to_ask_for() -> None:
+    """The changes the page marks are the code's allowed changes, each once and in words. The
+    code allows one, and refuses to save a ticket request for any other."""
+    changes = _ticket_marks(HANDOFF_PAGE.read_text(encoding="utf-8")).changes
+    assert sorted(name for name, _ in changes) == sorted(tools.WRITE_TOOL_ALLOWLIST)
+    assert len(tools.WRITE_TOOL_ALLOWLIST) == 1, "The page says that a ticket request can ask for one change"
+    for name, words in changes:
+        assert words and "_" not in words, f"The page needs its own words for the change {name!r}"
+    with pytest.raises(tools.ToolNotAllowedError):
+        tools.assert_write_tool("refund_create")
+
+
+def test_sites_ticket_template_is_the_one_that_the_code_builds_a_ticket_from() -> None:
+    """The site's copy of the ticket template, which the Account records page shows, is the
+    template that the code reads. The code builds a ticket from it, as "Hand off" says: the
+    ticket holds each field of the template, unchanged."""
+    template = json.loads(TICKET_TEMPLATE.read_text(encoding="utf-8"))
+    assert json.loads(SITE_FIXTURES.read_text(encoding="utf-8"))[TICKET_TEMPLATE.name] == template
+    ticket = tools.ticket_create("Void the invoice.")
+    assert {key: ticket[key] for key in template} == template

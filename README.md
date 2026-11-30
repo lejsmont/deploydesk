@@ -87,11 +87,13 @@ flowchart LR
    what DeployDesk found. The answer names its sources, unless it hands off the question (step 6).
 4. **Check.** Code checks the draft's format. It also checks that every source the draft cites
    is one that DeployDesk found. It doesn't check whether the cited wording supports each claim.
-   If evidence is missing, DeployDesk searches again. When its limits allow no more tries, it
-   **declines** instead: it says that it found no evidence to answer from.
+   If evidence is missing, code asks the answer model once to fix the draft. If it is still
+   missing, the answer model drafts again from the same chunks, up to three drafts. Then
+   DeployDesk **declines**: it says that it can't answer.
 5. **Answer review (optional).** If **answer review** is on, a second language model, the
    **answer-review model**, reads the checked answer before it goes out. That model can accept
-   the answer, ask for one revision, or ask for more evidence.
+   the answer or ask for one revision. If it finds the evidence isn't enough, DeployDesk
+   declines.
    - The answer-review model reads a question's answer at most
      twice. If it doesn't accept the second one, DeployDesk declines instead of
      revising again.
@@ -103,7 +105,7 @@ flowchart LR
    why. The answer model decides whether its draft hands off, and it sometimes misses a
    handoff.
 
-The diagram leaves out the second search and the decline.
+The diagram leaves out the new draft after a failed check, and the decline.
 [How DeployDesk decides what to do](#how-deploydesk-decides-what-to-do) shows them.
 
 DeployDesk never changes anything without a person:
@@ -374,8 +376,8 @@ flowchart LR
   draft --> check
   check -. "Checked draft" .-> review
   review -. "Accepted, or<br>review off" .-> answer
-  review -. "Not accepted,<br>no tries left" .-> decline
-  check -. "More evidence,<br>look-ups left" .-> plan
+  review -. "Not enough evidence,<br>or no try left" .-> decline
+  check -. "Evidence missing,<br>drafts left" .-> plan
   check -. "Evidence still missing" .-> decline
   check -. "Code hands off" .-> handoff
 
@@ -414,17 +416,18 @@ flowchart LR
   chunk that DeployDesk didn't find, the check can ask for one repair. Repairs do not count
   against the three look-ups.
 - **Review, if switched on.** A second model reads every checked draft, including one that hands
-  off. It can accept the draft, ask for one revision, or ask for more evidence. A revision goes
-  back to drafting, and a request for more evidence goes back to planning. With review off, a
+  off. It can accept the draft or ask for one revision, which goes back to drafting. If it finds
+  the evidence isn't enough, DeployDesk declines. With review off, a
   checked draft goes straight out. If answer review fails or can't start, the checked draft goes
   out without it.
 - **Answer, decline or hand off.**
   - A checked draft that goes out is the answer. If the draft says that a person must answer, the
     answer is a handoff.
-  - If evidence is missing, and a look-up and a draft are left, DeployDesk plans again.
-  - DeployDesk declines when evidence is still missing and no look-ups are left. It also declines
-    when answer review doesn't accept a draft and the limits allow no other try. It records what
-    was missing instead of guessing.
+  - If evidence is still missing after the repair, and a draft is left, DeployDesk plans again.
+    It asks for a new draft from the same chunks, because each question searches at most once.
+  - DeployDesk declines when evidence is still missing and no draft is left. It also declines
+    when answer review finds the evidence isn't enough, or asks for a revision when none is left.
+    It records what was missing instead of guessing.
   - If no time is left for a draft or a repair, DeployDesk declines too.
   - A search that finds no chunks declines at once.
   - Code hands off, with no answer review, when an account look-up fails. So DeployDesk never
@@ -433,7 +436,7 @@ flowchart LR
 
 To stay readable, the picture leaves out:
 
-- review's two return arrows, and the check's one repair;
+- review's return arrow, and the check's one repair;
 - the handoff when a question would need a fourth look-up;
 - the decline when no time is left for a model call, which takes the arrow "Evidence still
   missing";

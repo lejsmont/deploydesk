@@ -285,7 +285,7 @@
           </template>
           <template data-template="ways">
             <span class="way-label" data-arrow="check-review">Checked draft</span>
-            <span class="way-label" data-arrow="check-plan">Evidence is missing, and tries are left</span>
+            <span class="way-label" data-arrow="check-plan">Evidence is missing, and drafts are left</span>
             <span class="way-label" data-arrow="check-decline">Evidence is still missing</span>
             <span class="way-label" data-arrow="check-handoff">Code hands off</span>
           </template>
@@ -356,8 +356,8 @@
                     </svg>
                     <h5>Its evidence is still missing</h5>
                     <p>It still cites a chunk that DeployDesk didn't find, or cites none without handing off.</p>
-                    <p class="way"><span class="way-label">Fewer than <span data-limit="look-ups">3</span> look-ups and searches used, and fewer than <span data-limit="drafts">3</span> drafts</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
-                    <p>There, the search runs again with the same words, so it finds the same chunks.</p>
+                    <p class="way"><span class="way-label">Fewer than <span data-limit="drafts">3</span> drafts made</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="plan">Plan the next step</span></p>
+                    <p>There, the step asks for a new draft from the chunks already found, with no new look-up or search.</p>
                     <p class="way"><span class="way-label">Otherwise</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Decline</span></p>
                   </div>
                 </div>

@@ -1,10 +1,13 @@
 /**
- * What three deep dives share: "Write a draft", "Check the result" and "Review, if switched
- * on". Each shows a draft that the answer model wrote, beside the chunks that DeployDesk
- * found for the question. This module loads the policy documents, so that a chunk shows as
- * its document's title and its number, and draws:
+ * What the deep dives that show a draft share: "Write a draft", "Check the result",
+ * "Review, if switched on", "Answer, or a handoff that the draft wrote" and "Decline". Each
+ * shows a draft that the answer model wrote, beside the chunks that DeployDesk found for
+ * the question. This module loads the policy documents, so that a chunk shows as its
+ * document's title and its number, and draws:
  * - a list of chunks, each a link to its place on the Policies page, with the page's tags;
  * - a draft: its words, the chunks it cites, and whether it hands the question off;
+ * - a reason that the answer-review model gave, with a link for each chunk it names;
+ * - whether the answer that went out is a draft, unchanged;
  * - a step's time, its model calls and its tokens;
  * - a row of bars, one for each step whose time the page compares.
  *
@@ -19,6 +22,7 @@
  * - on the element that a draft is drawn in: data-hands-off, "true" or "false". Inside it,
  *   data-draft-text holds the draft's words, and each item under data-draft-cites has
  *   data-chunk;
+ * - on the element that says whether the answer is a draft: data-same, "true" or "false";
  * - data-step-took, data-step-calls and data-step-tokens: a step's time, its model calls
  *   and its tokens;
  * - on each bar's row: data-bar-step, the step's id, and data-took, its milliseconds.
@@ -26,8 +30,14 @@
 import {dataFile} from "./data.js";
 import {block, chunkIndex, chunkLink} from "./parts.js";
 import {copy, fill} from "./templates.js";
-import {setText} from "./text.js";
+import {appendText, setText} from "./text.js";
 import {WORDS, count, timeTaken} from "./words.js";
+
+// A chunk's id, as a recorded reason writes it: its document's file name, two colons, the
+// word "chunk" and its number counted from 0.
+// why: policies.json gives every chunk an id of this form. A reason that names a chunk in
+// another form would show the id, and the browser check reads the reason for one.
+const CHUNK_ID = /[\w.-]+::chunk-\d+/g;
 
 /** Loads the policy documents, and returns the Map from each chunk's id that parts.js makes. */
 export async function loadChunks() {
@@ -93,6 +103,39 @@ export function showDraft(slot, draft, chunks, values = {}) {
   }
   slot.replaceChildren(drawn);
   slot.dataset.handsOff = draft.needs_handoff;
+}
+
+/**
+ * Writes a recorded reason into `box`, with each chunk id replaced by a link to that chunk.
+ * A page never shows a chunk's id. Throws an Error when the reason names a chunk that the
+ * policy documents don't hold.
+ */
+export function writeReason(box, reason, chunks) {
+  box.replaceChildren();
+  let from = 0;
+  for (const named of reason.matchAll(CHUNK_ID)) {
+    if (named.index > from) appendText(box, reason.slice(from, named.index));
+    box.append(chunkLink(chunks, named[0]));
+    from = named.index + named[0].length;
+  }
+  if (from < reason.length) appendText(box, reason.slice(from));
+}
+
+/** Says whether the answer that went out is `draft`: the same words, citations and handoff choice. */
+function isDraft(answer, draft) {
+  const ids = cited => JSON.stringify(cited.map(held => held.chunk_id));
+  return answer.text === draft.text && ids(answer.citations) === ids(draft.citations) && answer.needs_escalation === draft.needs_handoff;
+}
+
+/**
+ * Writes into `slot` whether the answer that went out is `draft`, unchanged. The page's
+ * template "went-out" holds one line for each case, marked data-when-same with "true" or
+ * "false". The slot gets data-same, so that a test can read it.
+ */
+export function showWentOut(slot, answer, draft) {
+  const same = isDraft(answer, draft);
+  slot.replaceChildren(copy("went-out").querySelector(`[data-when-same="${same}"]`));
+  slot.dataset.same = same;
 }
 
 /** Returns the tokens of a visit's model calls as a page shows them, or the home page's words for "not known". */

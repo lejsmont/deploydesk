@@ -125,7 +125,7 @@
                 <li class="step" data-step="review" data-kind="check">
                   <a class="step-link" href="/steps/review/"><span class="step-name">Review, if switched on</span></a>
                   <span class="step-off needs-script">off</span>
-                  <p class="step-does">When answer review is on, the answer-review model reads the checked draft. It can accept it, ask for one revision, or ask for more evidence. When it is off, the draft goes straight out.</p>
+                  <p class="step-does">When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for one revision. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out.</p>
                 </li>
                 <li class="step" data-step="answer" data-kind="end">
                   <a class="step-link" href="/steps/answer/"><span class="step-name">Answer, or a handoff that the draft wrote</span></a>
@@ -160,8 +160,8 @@
                 <g class="arrow" data-arrow="draft-check" data-from="draft" data-to="check" data-label=""></g>
                 <g class="arrow" data-arrow="check-review" data-from="check" data-to="review" data-label="Checked draft"></g>
                 <g class="arrow" data-arrow="review-answer" data-from="review" data-to="answer" data-label="Accepted, or review off"></g>
-                <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not accepted, no tries left"></g>
-                <g class="arrow" data-arrow="check-plan" data-from="check" data-to="plan" data-label="More evidence, look-ups left"></g>
+                <g class="arrow" data-arrow="review-decline" data-from="review" data-to="decline" data-label="Not enough evidence, or no try left"></g>
+                <g class="arrow" data-arrow="check-plan" data-from="check" data-to="plan" data-label="Evidence missing, drafts left"></g>
                 <g class="arrow" data-arrow="check-decline" data-from="check" data-to="decline" data-label="Evidence still missing"></g>
                 <g class="arrow" data-arrow="check-handoff" data-from="check" data-to="handoff" data-label="Code hands off"></g>
                 <g class="arrow" data-arrow="review-asks-revision" data-from="review" data-to="draft" data-left-out data-shown-as="arrow"

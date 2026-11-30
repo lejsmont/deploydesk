@@ -5,7 +5,8 @@
  * page, `RECORD_WORDS` for the Account records page, and `SOURCE_WORDS` for what those two
  * pages share. A deep dive's words are in its own HTML. Its script takes from here only
  * what must read as on the home page: a chunk's name, the labels of "This recording", a
- * step's name, the time a step took, and the labels of a look-up and of a ticket request.
+ * step's name, the time a step took, what a question's model calls cost, and the labels of
+ * a look-up and of a ticket request.
  *
  * A name ending in a colon is a label: the script puts a value after it. A function takes
  * the values and returns the whole sentence.

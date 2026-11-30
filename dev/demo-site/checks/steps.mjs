@@ -1,9 +1,10 @@
 /**
  * The browser check of the deep dives that explain a step on worked examples: "Read the
  * question", "Plan the next step", "Look up the account", "Write a draft", "Check the
- * result" and "Review, if switched on". A worked example is an element marked data-example,
- * which names its recorded question in data-recording. This check holds everything an
- * example shows of that question to the files in site/data/:
+ * result", "Review, if switched on", "Answer, or a handoff that the draft wrote", "Decline"
+ * and "Hand off". A worked example is an element marked data-example, which names its
+ * recorded question in data-recording. This check holds everything an example shows of that
+ * question to the files in site/data/:
  * - the question, and the facts under "This recording";
  * - the path: the steps the question reached and the arrows it took, in order, and each
  *   step's time and model calls in the path's table;
@@ -22,7 +23,17 @@
  * - on "Review, if switched on": the draft, the chunks found with those the draft cites
  *   and those the reason names, the check's verdict, answer review's verdict, its reason
  *   and the chunks it names, the answer-review model, whether the answer is the draft,
- *   the times in the row of bars, and the step's tokens.
+ *   the times in the row of bars, and the step's tokens;
+ * - on the three pages of the steps that end a question: the arrow into the last step, and
+ *   the reply's words, its citations and its handoff choice;
+ * - on "Answer, or a handoff that the draft wrote": the draft with its citations and its
+ *   handoff choice, the chunks found, the check's verdict, whether answer review was on,
+ *   whether the reply is the draft, and the draft's time and tokens;
+ * - on "Decline": the chunks found; each draft and its check's verdict; each reading's
+ *   verdict, reason, time and tokens; the answer-review model; the times in the row of
+ *   bars; and what the question's model calls cost;
+ * - on "Hand off": the ticket request's change, its words, its customer id and its id, the
+ *   first step's time, the look-ups and searches made, and the cost.
  * A chunk must show as a link to its place on the Policies page, named by its document's
  * title and its number, never by its id.
  * It also follows each link a page makes to the Account records page and to the Policies
@@ -62,6 +73,14 @@ const FACTS = [["data-run-date", "Recorded on"], ["data-run-model", "Answer mode
 const COUNTED = ["account", "search"];
 // The label DeployDesk puts in front of the account facts it adds to a search.
 const FACTS_LABEL = /\n*Observed account facts:\s*/;
+// The deep dives of the steps that end a question, by the step each page names: the ids of
+// the steps a recording on that page may end at.
+// why: the loop's two handoff steps share one deep dive, as the home page's links show.
+const ENDS = {answer: ["answer"], decline: ["decline"], handoff: ["handoff", "ticket"]};
+// The parts of a ticket request that "Hand off" has a place for.
+const TICKET_DETAILS = ["request", "customer_id"];
+// why: the recording's prices are dollars for a million tokens.
+const TOKENS_PER_PRICE = 1_000_000;
 
 const same = (first, second) => JSON.stringify(first) === JSON.stringify(second);
 
@@ -84,6 +103,21 @@ const tokensText = visit => WORDS.tokensInOut(...["input_tokens", "output_tokens
  * why: the check states this itself, without site/js/parts.js, so the two can be compared.
  */
 const chunkNames = policies => new Map(policies.flatMap(policy => policy.chunks.map((chunk, index) => [chunk.id, WORDS.chunk(policy.title, index + 1)])));
+
+/**
+ * Return what a recording's model calls cost, as a page shows it: each call's tokens times
+ * its model's prices, added up. Answer review is the only step that calls the
+ * answer-review model.
+ * why: the check states this itself, without site/js/run.js, so the two can be compared.
+ */
+function costText(recording, visits) {
+  let millionths = 0;
+  for (const visit of visits) {
+    const prices = visit.step === "review" ? recording.header.review_prices : recording.header.answer_prices;
+    for (const call of visit.tokens) millionths += call.input_tokens * prices.input + call.output_tokens * prices.output;
+  }
+  return millionths === 0 ? "$0" : `$${(millionths / TOKENS_PER_PRICE).toFixed(6)}`;
+}
 
 /** Return the recording of the question `id`, read from site/data/recordings/. */
 async function readRecording(id) {
@@ -141,6 +175,11 @@ function read(page) {
       chunk: held.dataset.chunk ?? null, place: held.dataset.place ?? null, link: chunkList(held.querySelector("[data-note-chunk]")),
       text: text(held, "[data-note-text]"), quote: text(held, '[data-mark="quote"]'),
     };
+    const reply = slot => slot && {
+      handsOff: slot.dataset.handsOff ?? null, text: text(slot, "[data-reply-text]"), citesShown: text(slot, '[data-field="cites"]'),
+      hasCites: Boolean(slot.querySelector("[data-reply-cites]")), cites: chunkList(slot.querySelector("[data-reply-cites]")),
+      confidence: text(slot, '[data-field="confidence"]'),
+    };
     const review = (example, reason) => reason && {
       verdict: text(example, "[data-review-verdict]"), reason: reason.textContent,
       links: [...reason.querySelectorAll("a")].map(link => link.getAttribute("href")),
@@ -186,6 +225,22 @@ function read(page) {
         found: text(example, '[data-field="found"]'),
         citesFound: text(example, '[data-field="cites-found"]'),
         review: review(example, example.querySelector("[data-review-reason]")),
+        reply: reply(example.querySelector("[data-reply]")),
+        wentOut: example.querySelector("[data-went-out]")?.dataset.same ?? null,
+        reviewOn: example.querySelector("[data-review-state]")?.dataset.reviewOn ?? null,
+        reviewModel: text(example, "[data-run-review-model]"),
+        drafted: [...example.querySelectorAll("[data-drafted]")].map(place => ({draft: draft(place.querySelector("[data-draft]")), verdict: text(place, "[data-check-verdict]")})),
+        readings: [...example.querySelectorAll("[data-reading]")].map(place => ({
+          verdict: place.querySelector("[data-review-verdict]")?.dataset.verdict ?? null, reason: text(place, "[data-review-reason]"),
+          links: [...place.querySelectorAll("[data-review-reason] a")].map(link => link.getAttribute("href")),
+          took: text(place, "[data-step-took]"), calls: text(place, "[data-step-calls]"), tokens: text(place, "[data-step-tokens]"),
+        })),
+        runCost: text(example, "[data-run-cost]"),
+        runFetches: text(example, "[data-run-fetches]"),
+        ticketChange: example.querySelector("[data-ticket-change]")?.dataset.change ?? null,
+        ticketWords: text(example, "[data-ticket-words]"),
+        ticketId: text(example, "[data-ticket-id]"),
+        ticketCustomer: example.querySelector("[data-ticket-customer]")?.dataset.customer ?? null,
         bars: [...example.querySelectorAll("[data-bar-step]")].map(row => ({
           step: row.dataset.barStep, took: row.dataset.took ?? null, shown: text(row, '[data-field="took"]'),
           share: Number(row.querySelector("[data-bar]")?.getAttribute("width")) / Number(row.querySelector("svg")?.getAttribute("viewBox").split(" ")[2]),
@@ -225,13 +280,41 @@ function compare(on, recording, step, data) {
       if (item.tags !== due) problems.push(`The tags on a chunk, for ${id}: "${item.tags}" on ${item.chunk}. In the recording: "${due}"`);
     }
   };
-  /** Report a problem unless the page shows `draft`: its words, its citations and its handoff choice. */
-  const holdDraft = draft => {
-    if (!on.draft || typeof draft?.text !== "string") return problems.push(`The example shows no draft, or its recording holds none, for ${id}`);
-    hold("The draft's words", on.draft.text, draft.text);
-    holdChunks("The draft's citations", on.draft.cites, draft.citations.map(cited => cited.chunk_id));
-    hold("The draft's count of citations", on.draft.citesShown, String(draft.citations.length));
-    return hold("The draft's handoff choice", on.draft.handsOff, String(draft.needs_handoff));
+  /**
+   * Report a problem unless the page shows `draft`: its words, its citations and its handoff
+   * choice. `drawn` is the draft as the page shows it, and `which` what a problem calls it.
+   */
+  const holdDraft = (draft, drawn = on.draft, which = "The draft") => {
+    if (!drawn || typeof draft?.text !== "string") return problems.push(`The example shows no draft, or its recording holds none, for ${id}`);
+    hold(`${which}'s words`, drawn.text, draft.text);
+    holdChunks(`${which}'s citations`, drawn.cites, draft.citations.map(cited => cited.chunk_id));
+    hold(`${which}'s count of citations`, drawn.citesShown, String(draft.citations.length));
+    return hold(`${which}'s handoff choice`, drawn.handsOff, String(draft.needs_handoff));
+  };
+  /** Report a problem unless the page shows the recording's answer as the reply: its words, its citations and its handoff choice. */
+  const holdReply = () => {
+    const {answer} = recording, cited = answer.citations.map(held => held.chunk_id);
+    if (!on.reply) {
+      problems.push(`The example shows no reply, for ${id}`);
+      return;
+    }
+    hold("The reply's words", on.reply.text, answer.text);
+    hold("The reply's handoff choice", on.reply.handsOff, String(answer.needs_escalation));
+    hold("The reply's count of citations", on.reply.citesShown, String(cited.length));
+    if (on.reply.hasCites) holdChunks("The reply's citations", on.reply.cites, cited);
+    else if (cited.length) problems.push(`The reply cites chunks, and the page has no place for them, for ${id}`);
+    if (on.reply.confidence !== null) hold("The reply's confidence", on.reply.confidence, shown(answer.confidence));
+  };
+  /** Report a problem unless each bar on the page is as long as its step's time, against the longest of them. */
+  const holdBars = () => {
+    const tookBy = bar => visits.find(visit => visit.step === bar.step)?.took;
+    const longest = Math.max(1, ...on.bars.map(bar => tookBy(bar) ?? 0));
+    for (const bar of on.bars) {
+      const took = tookBy(bar);
+      hold(`The time on the bar of ${bar.step}`, bar.shown, took === undefined ? "no such step" : timeText(took));
+      if (Math.abs(bar.share - took / longest) > 0.01) problems.push(`The bar of ${bar.step} isn't as long as its time, for ${id}: ${bar.share} of the row. In the recording: ${took / longest}`);
+    }
+    if (on.bars.length < 2) problems.push(`The example compares fewer than two steps' times, for ${id}`);
   };
   if (on.question !== recording.question.question) problems.push(`The question on the page differs from its recording's, for ${id}: "${on.question}"`);
   const {header} = recording;
@@ -255,6 +338,81 @@ function compare(on, recording, step, data) {
     }
   });
 
+  const found = recording.trace.retrieved_chunk_ids, runCalls = String(visits.reduce((sum, visit) => sum + visit.calls, 0));
+  // A page that explains a step that ends a question: the way into the last step, the
+  // reply, and what its own examples show besides.
+  if (ENDS[step]) {
+    const last = visits.at(-1);
+    if (!ENDS[step].includes(last.step) || visits.length < 2) {
+      return {problems: [...problems, `The recording of ${id} doesn't end at a step that this page explains`], arrows: arrows.length, values};
+    }
+    hold("The arrow into this step", on.way?.arrow ?? "not shown", last.arrow);
+    hold("The step that the arrow led to", on.way?.step ?? "not shown", last.step);
+    holdReply();
+
+    if (step === "answer") {
+      const wrote = visits.findLast(visit => visit.step === "draft");
+      const checked = visits.findLast(visit => visit.step === "check")?.result.checked_replies?.at(-1);
+      const draft = checked?.reply, cited = draft?.citations?.map(held => held.chunk_id) ?? [], {answer} = recording;
+      holdDraft(draft);
+      hold("The check's verdict", on.verdict, checked?.verdict);
+      hold("Chunks found, as a count", on.found, String(found.length));
+      if (on.chunksFound.length) holdChunks("The chunks found", on.chunksFound, found, {cited});
+      hold("Whether answer review was on", on.reviewOn, String(recording.header.review_on));
+      const isDraft = answer.text === draft?.text && same(answer.citations.map(held => held.chunk_id), cited) && answer.needs_escalation === draft?.needs_handoff;
+      hold("Whether the reply is the draft", on.wentOut, String(isDraft));
+      hold("The draft's time", on.took, wrote ? timeText(wrote.took) : "no draft");
+      hold("The draft's model calls", on.calls, String(wrote?.calls));
+      hold("The draft's tokens", on.tokens, wrote ? tokensText(wrote) : "no draft");
+    }
+
+    if (step === "decline") {
+      const reviews = recording.trace.reviews;
+      const checks = visits.filter(visit => visit.step === "check"), readings = visits.filter(visit => visit.step === "review");
+      holdChunks("The chunks found", on.chunksFound, found);
+      hold("Chunks found, as a count", on.found, String(found.length));
+      if (on.drafted.length !== checks.length) problems.push(`Drafts on the page, for ${id}: ${on.drafted.length}. In the recording: ${checks.length}`);
+      on.drafted.forEach((drafted, index) => {
+        const checked = checks[index]?.result.checked_replies?.at(-1);
+        holdDraft(checked?.reply, drafted.draft, `Draft ${index + 1}`);
+        hold(`The verdict of check ${index + 1}`, drafted.verdict, checked?.verdict);
+      });
+      if (on.readings.length !== reviews.length) problems.push(`Readings on the page, for ${id}: ${on.readings.length}. In the recording: ${reviews.length}`);
+      on.readings.forEach((reading, index) => {
+        const review = reviews[index], visit = readings[index], name = `reading ${index + 1}`;
+        if (!review || !visit) return;
+        hold(`The verdict of ${name}`, reading.verdict, review.verdict);
+        // The reason, with each chunk's id replaced by the chunk's name, and one link for each.
+        hold(`The reason of ${name}`, reading.reason, review.reason.replace(CHUNK_ID, named => names.get(named) ?? named));
+        hold(`The links in the reason of ${name}`, reading.links.join(", ") || "none",
+          [...review.reason.matchAll(CHUNK_ID)].map(([named]) => `${POLICIES}#${encodeURI(named)}`).join(", ") || "none");
+        hold(`The time of ${name}`, reading.took, timeText(visit.took));
+        hold(`The model calls of ${name}`, reading.calls, String(visit.calls));
+        hold(`The tokens of ${name}`, reading.tokens, tokensText(visit));
+      });
+      hold("The answer-review model", on.reviewModel, recording.header.review_model);
+      holdBars();
+      hold("Model calls in every step together", on.runCalls, runCalls);
+      hold("What every step cost together", on.runCost, costText(recording, visits));
+    }
+
+    if (step === "handoff") {
+      const ticket = last.result.ticket_request;
+      if (!ticket) return {problems: [...problems, `The example shows a ticket request, and the recording of ${id} ends without one`], arrows: arrows.length, values};
+      hold("The ticket request's change", on.ticketChange ?? "not shown", ticket.action);
+      hold("The ticket request's words", on.ticketWords, ticket.details.request);
+      hold("The ticket request's customer id", on.ticketCustomer, ticket.details.customer_id ?? "");
+      hold("The ticket request's id", on.ticketId, shown(recording.answer.proposal_id));
+      const unshown = Object.keys(ticket.details).filter(key => !TICKET_DETAILS.includes(key));
+      if (unshown.length) problems.push(`The ticket request holds details that the page has no place for, for ${id}: ${unshown.join(", ")}`);
+      hold("The first step's time", on.took, timeText(visits[0].took));
+      hold("Look-ups and searches made", on.runFetches, String(visits.filter(visit => COUNTED.includes(visit.step)).length));
+      hold("Model calls in every step together", on.runCalls, runCalls);
+      hold("What every step cost together", on.runCost, costText(recording, visits));
+    }
+    return {problems, arrows: arrows.length, values};
+  }
+
   // The way out of the page's step, with its time and its model calls. A page that shows
   // one pass after another has no single way out.
   const at = visits.findIndex(visit => visit.step === step);
@@ -268,7 +426,7 @@ function compare(on, recording, step, data) {
   } else if (!on.passes.length) {
     problems.push(`The example shows no way out of its step, for ${id}`);
   }
-  if (on.runCalls !== null) hold("Model calls in every step together", on.runCalls, String(visits.reduce((sum, visit) => sum + visit.calls, 0)));
+  if (on.runCalls !== null) hold("Model calls in every step together", on.runCalls, runCalls);
 
   // The ticket request that the first step saved.
   const ticket = step === "read" ? here.result.ticket_request : null;
@@ -324,7 +482,6 @@ function compare(on, recording, step, data) {
     if (on.answer !== null) hold("The answer", on.answer, recording.answer.text);
   }
 
-  const found = recording.trace.retrieved_chunk_ids;
   // The request for a draft, and the draft.
   if (step === "draft") {
     const draft = here.result.draft;
@@ -385,13 +542,7 @@ function compare(on, recording, step, data) {
     const {answer} = recording;
     const isDraft = answer.text === draft?.text && same(answer.citations.map(held => held.chunk_id), cited) && answer.needs_escalation === draft?.needs_handoff;
     hold("Whether the answer is the draft", on.review.same, String(isDraft));
-    const longest = Math.max(1, ...on.bars.map(bar => visits.find(visit => visit.step === bar.step)?.took ?? 0));
-    for (const bar of on.bars) {
-      const took = visits.find(visit => visit.step === bar.step)?.took;
-      hold(`The time on the bar of ${bar.step}`, bar.shown, took === undefined ? "no such step" : timeText(took));
-      if (Math.abs(bar.share - took / longest) > 0.01) problems.push(`The bar of ${bar.step} isn't as long as its time, for ${id}: ${bar.share} of the row. In the recording: ${took / longest}`);
-    }
-    if (on.bars.length < 2) problems.push(`The example compares fewer than two steps' times, for ${id}`);
+    holdBars();
     hold("The step's tokens", on.tokens, tokensText(here));
   }
   return {problems, arrows: arrows.length, values};
@@ -402,7 +553,8 @@ function compare(on, recording, step, data) {
  * {problems, examples, arrows, values, shows}: the counts of what it compared, and `shows`,
  * the kinds of thing that the page's examples hold: "ticket", "record", "failed" for a
  * look-up that failed, "passes", "draft" for the request and its draft, "check" for a
- * checked reply, and "review" for an answer review.
+ * checked reply, "review" for an answer review, and "answer", "decline" or "handoff" for
+ * the end of a question on the page of that step.
  */
 export async function examples(page) {
   const step = await filled(page);
@@ -424,7 +576,7 @@ export async function examples(page) {
     if (step === "read" && visit?.result.ticket_request) shows.add("ticket");
     if (step === "plan") shows.add("passes");
     if (step === "account") shows.add(visit?.result.look_up_record ? "record" : "failed");
-    if (["draft", "check", "review"].includes(step)) shows.add(step);
+    if (["draft", "check", "review"].includes(step) || ENDS[step]) shows.add(step);
   }
   return {problems, examples: on.examples.length, arrows, values, shows};
 }
@@ -478,7 +630,8 @@ export async function chunkLinks(page, followed) {
 
 /**
  * Load the address `url` afresh, and report a problem unless the element it names is in
- * view, below the menu, and holds at least one record.
+ * view, below the menu, and is a record or holds at least one. The ticket template is a
+ * record with an address of its own.
  */
 async function landsOnRecords(page, url) {
   await page.goto("about:blank");
@@ -491,7 +644,7 @@ async function landsOnRecords(page, url) {
       top: Math.round(target.getBoundingClientRect().top),
       menuBottom: Math.round(document.querySelector("body > header")?.getBoundingClientRect().bottom ?? 0),
       windowHeight: innerHeight,
-      records: target.querySelectorAll("[data-record]").length,
+      records: Number(target.matches("[data-record]")) + target.querySelectorAll("[data-record]").length,
     };
   }, address.slice(1));
   if (!found) return [`No element has the address ${address}`];
@@ -521,28 +674,39 @@ export async function backLink(page) {
  * so the page shows a run that the files in site/data/ don't hold:
  * - the question and the prompt version gain words;
  * - each arrow becomes another arrow that the same page has words for;
- * - a saved ticket request gets another action and another customer id;
+ * - a saved ticket request gets another action and another customer id, and its words gain
+ *   some;
  * - the record that a look-up returned gets another plan;
  * - a look-up that failed gets another outcome;
  * - the first two chunks found change places, and a message that a chunk quotes gains a word;
- * - a draft loses its last citation and makes the other choice about a handoff, and each
- *   model call gains an output token;
+ * - a draft loses its last citation, or gains one when it cites none, and makes the other
+ *   choice about a handoff, and each model call gains an output token;
  * - a checked reply gets another verdict;
  * - an answer review gets another verdict, another reason and one chunk fewer, and the
  *   answer-review model another name;
  * - the answer gains words, so it is no longer the draft.
- * An arrow with one way out of its step keeps its id: the page has words for no other.
+ *
+ * `others` lists, for an arrow, the arrows it may become. A page that has words for the
+ * arrow takes the first of them that it has words for too, and keeps the arrow when it has
+ * words for none: the page could not draw it. A page with no words for the arrow draws it
+ * only on a question's path, and takes the first.
  */
 function plantData() {
   const others = {
-    "read-plan": "read-ticket", "read-ticket": "read-plan", "tool-it-lacks": "blank-question",
-    "plan-account": "plan-search", "plan-search": "plan-draft", "plan-draft": "plan-account",
-    "account-plan": "account-check", "account-check": "account-plan",
-    "check-review": "check-plan", "review-answer": "review-decline",
+    "read-plan": ["read-ticket"], "read-ticket": ["read-plan", "blank-question"], "tool-it-lacks": ["blank-question"],
+    "plan-account": ["plan-search"], "plan-search": ["plan-draft"], "plan-draft": ["plan-account"],
+    "account-plan": ["account-check"], "account-check": ["account-plan"],
+    "check-review": ["check-plan"], "review-answer": ["review-decline", "review-fails"], "review-decline": ["check-decline"],
   };
-  const otherDraft = draft => {
+  const worded = arrow => Boolean(document.querySelector('template[data-template="ways"]')?.content.querySelector(`[data-arrow="${arrow}"]`));
+  const other = arrow => {
+    const choices = others[arrow] ?? [];
+    return (worded(arrow) ? choices.find(worded) : choices[0]) ?? arrow;
+  };
+  const otherDraft = (draft, spare) => {
     if (!draft?.citations) return;
-    draft.citations.pop();
+    if (draft.citations.length) draft.citations.pop();
+    else if (spare) draft.citations.push({doc_id: spare.split("::")[0], chunk_id: spare});
     draft.needs_handoff = !draft.needs_handoff;
   };
   const fetchFile = window.fetch;
@@ -552,18 +716,21 @@ function plantData() {
     const held = await response.json();
     held.question.question += " Planted words.";
     held.header.prompt_version = "planted";
+    // A chunk that a draft with no citation can cite: one that the question's search found.
+    const spare = held.trace.retrieved_chunk_ids[0];
     for (const event of held.events) {
-      if (event.event === "arrow_taken") event.arrow = others[event.arrow] ?? event.arrow;
+      if (event.event === "arrow_taken") event.arrow = other(event.arrow);
       const result = event.result ?? {};
       if (result.ticket_request) {
         result.ticket_request.action = "planted_action";
         result.ticket_request.details.customer_id = "cus_planted";
+        result.ticket_request.details.request += " Planted words.";
       }
       if (result.look_up_record) result.look_up_record.data.plan = "Planted";
-      otherDraft(result.draft);
+      otherDraft(result.draft, spare);
       for (const checked of result.checked_replies ?? []) {
         checked.verdict = "planted";
-        otherDraft(checked.reply);
+        otherDraft(checked.reply, spare);
       }
       for (const call of event.tokens ?? []) call.output_tokens += 1;
     }
@@ -598,6 +765,13 @@ const PLANTED = {
   check: ["The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict", "The arrow out of this step"],
   review: ["The check's verdict", "Answer review's verdict", "Answer review's reason", "The chunks that the reason relies on",
     "The answer-review model", "Whether the answer is the draft", "The step's tokens", "The arrow out of this step"],
+  answer: ["The arrow into this step", "The chunks found", "The draft's citations", "The draft's handoff choice", "The check's verdict",
+    "The reply's words", "Whether the reply is the draft", "The draft's tokens"],
+  decline: ["The arrow into this step", "The chunks found", "Draft 1's citations", "Draft 1's handoff choice", "The verdict of check 1",
+    "The verdict of reading 1", "The reason of reading 1", "The tokens of reading 1", "The answer-review model", "The reply's words",
+    "What every step cost together"],
+  handoff: ["The arrow into this step", "The ticket request's change", "The ticket request's words", "The ticket request's customer id",
+    "The reply's words"],
 };
 
 /** Return the address of each deep dive in site/steps/ that marks a worked example. */
@@ -636,8 +810,8 @@ export async function proveSteps(browser, base, withPage) {
     console.log(`Deep dive at ${address}, given planted recordings, failed as expected: ${planted.join(" | ")}`);
   }
   // why: the proof above covers only what the pages hold today. If no page showed a ticket
-  // request, a record, a failed look-up, a pass, a draft, a checked reply or an answer
-  // review, that part of the check would go unproven.
+  // request, a record, a failed look-up, a pass, a draft, a checked reply, an answer review
+  // or the end of a question, that part of the check would go unproven.
   const unproven = Object.keys(PLANTED).filter(kind => kind !== "every" && !proven.has(kind));
   if (unproven.length) throw new Error(`No deep dive holds an example to prove these parts of the check on: ${unproven.join(", ")}`);
 

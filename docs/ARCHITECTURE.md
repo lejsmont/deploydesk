@@ -23,11 +23,13 @@ For each question, DeployDesk works through the six steps that the README names:
    from the question and what DeployDesk found. Unless it hands off, the draft cites the policy
    chunks it used.
 4. **Check.** Code checks the draft's format, and that DeployDesk found every cited chunk. If
-   evidence is missing, DeployDesk searches again. When its limits allow no more tries, it
-   **declines**: it says that it found no evidence to answer from.
+   evidence is missing, code asks the answer model once to fix the draft. If it is still missing,
+   the answer model drafts again from the same chunks, up to three drafts. Then DeployDesk
+   **declines**: it says that it can't answer.
 5. **Answer review (optional).** It is off by default. When it is on, a second language model,
-   the **answer-review model**, reads the checked draft. It can accept the draft, ask for one
-   revision, or ask for more evidence. An accepted draft goes to the support agent. With answer
+   the **answer-review model**, reads the checked draft. It can accept the draft or ask for one
+   revision. If it finds the evidence isn't enough, DeployDesk declines. An accepted draft goes
+   to the support agent. With answer
    review off, every checked draft goes to the support agent.
 6. **Hand off.** The answer model can hand off in its draft. Code hands off in a few
    cases, for example when an account look-up or a model call fails.
@@ -154,11 +156,11 @@ chooses which tool to call next. The sections below explain everything else it d
 | **Code decides, the model writes** | Fixed rules in Python choose every step. They decide whether to stop at once, which account record to read, when to search, and what follows each check. The answer model only writes text: it can't call a tool or add a step. So the provider is easy to swap: Anthropic, or any API that accepts OpenAI's request format. This page draws every route between the steps, and a test checks the drawing against the code. | [Graph](#graph-steps-and-routing) |
 | **Nothing changes without a person** | DeployDesk's only action is creating a ticket, and only after a billing specialist approves the ticket request. The first step saves a request for a change that it recognizes by its wording, before any model sees it. A request worded differently reaches the model, which has no way to make the change. Approval runs once, in one database transaction. This holds however DeployDesk runs: from a terminal, a web API, Docker or a private Cloud Run service. AI tools connected through MCP can request a ticket, but never approve one. The application only adds rows to a ticket request's history; no code changes or deletes one. *Limit:* the database itself doesn't block an edit. | [Ticket requests](#ticket-requests-and-approval) |
 | **Answers show their sources** | An answer that isn't a handoff cites the policy chunks it used, and code rejects any citation that search didn't return. Each citation names the policy document and the chunk, so a support agent can check it. Declines, handoffs and ticket-request replies can have no citation. *Limit:* code checks that search found each cited chunk, not that the chunk supports the claim. | [Checks](#validate-check-the-draft) |
-| **It declines instead of guessing** | A search that finds no chunks declines at once. When a draft's evidence is missing, DeployDesk searches again if its limits allow, and otherwise declines. When a question needs a person, it hands off and says why. The answer model hands off when the chunks don't cover the question, or when a policy says that a person must decide. The tax policy, for example, says to hand off requests for legal or tax advice. A failed account look-up also leads to a handoff. *Limit:* the answer model can miss a handoff. The measurements count those misses. | [Steps](#what-each-step-decides) |
-| **Predictable cost and time** | Every question has fixed limits: three look-ups in all, searches and account reads together; three drafts; one repair per draft; two answer reviews. Each request has a time budget, 120 seconds by default. Before each model call, DeployDesk declines if the call might not finish within it. A recognized request for a change costs no model call at all. The HTTP API also allows its key 30 requests a minute by default. | [Steps](#what-each-step-decides) |
+| **It declines instead of guessing** | A search that finds no chunks declines at once. Each question searches at most once. When a draft's evidence is still missing after its repair, DeployDesk asks for a new draft from the same chunks. After three drafts, it declines ([ADR-0057](adr/0057-each-question-searches-once.md)). When a question needs a person, it hands off and says why. The answer model hands off when the chunks don't cover the question, or when a policy says that a person must decide. The tax policy, for example, says to hand off requests for legal or tax advice. A failed account look-up also leads to a handoff. *Limit:* the answer model can miss a handoff. The measurements count those misses. | [Steps](#what-each-step-decides) |
+| **Predictable cost and time** | Every question has fixed limits: one search; three look-ups in all, searches and account reads together; three drafts; one repair per draft; two answer reviews. Each request has a time budget, 120 seconds by default. Before each draft or repair call, DeployDesk declines if the call might not finish within it. A recognized request for a change costs no model call at all. The HTTP API also allows its key 30 requests a minute by default. | [Steps](#what-each-step-decides) |
 | **Hostile text stays data** | DeployDesk marks questions, documents and look-up results as data, and escapes them, before they reach the model. Some hostile wording stops before any model call: a request to run an unknown tool, or a request for a change hidden in Base64 text. DeployDesk has three tools, two account reads and the ticket action, and the model can't call any of them directly. *Limit:* this lowers the risk, but can't guarantee that a model ignores hostile text. | [Prompts](#generate-draft-the-answer) |
 | **Search that knows which policy is current** | Search ranks the candidate chunks twice, then merges the two rankings by position. One ranking comes from the search model. With the bge-small search model, a chunk can match by meaning, even when it uses different words from the question. The other ranking counts the words a chunk shares with the question, and gives more weight to words that few chunks contain. A document can say that another one replaced it, as the archived 2024 refund policy does. If both versions are among the candidates, the replaced chunk moves behind all the others. The model sees the top eight by default, so a moved chunk drops out whenever at least eight chunks come before it. With the bge-small search model, each chunk also starts with a one-line summary of what it covers. The summary keeps a short chunk tied to its document. Anthropic's `claude-haiku-4-5` wrote those lines once, in a paid run that a person confirmed. `data/chunk-summaries.jsonl` holds them, and loading checks that they still match the current chunks. *Limit:* the Docker image and Cloud Run use the bge-small search model, but the code's default is the hash search model, for tests. | [Search](#how-a-request-ranks-those-chunks) · [Summaries](#summary-writing-is-a-separate-paid-job) |
-| **A second opinion, measured before use** | An optional answer-review model can read each checked draft. It can accept the draft, ask for a revision, or ask for more evidence. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and answer review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question may rise at most 2.5 times, with every call's usage known. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires that every source report ran on a clean worktree. The one setup measured so far met only one condition: it removed no needed handoff. So answer review stays off by default. | [Answer review](#review-optional-answer-review) |
+| **A second opinion, measured before use** | An optional answer-review model can read each checked draft. It can accept the draft or ask for a revision. When it finds the evidence isn't enough, DeployDesk declines. A paid comparison measured it against a rule agreed before those runs. The pass rate may not fall, and answer review must correct at least half the defects that it sees, removing no needed handoff. Median time may at most double, and cost per question may rise at most 2.5 times, with every call's usage known. [The full rule](../evals/reports/2026-09-20-t12-reviewer-comparison.md#acceptance-decision) also requires that every source report ran on a clean worktree. The one setup measured so far met only one condition: it removed no needed handoff. So answer review stays off by default. | [Answer review](#review-optional-answer-review) |
 | **Measured, with the evidence kept** | The repository has its own measuring tools, and the README's quality numbers come from them. One command runs every question in the question set through DeployDesk, and code scores each answer against its answer key. A free run uses the stand-in answer model; a paid run uses the answer model. With `--report`, a run saves every answer with the exact chunks, look-ups, token counts and timings, and writes a report. This repository holds the reports behind the published numbers. | [Evaluations](#running-evaluations) |
 | **Prompt edits that a person decides** | The prompt loop improves DeployDesk by editing only its four prompt files. The judge model finds failures in saved answers, and the proposer model suggests a prompt edit for them. A person decides three times, on review pages that only their own machine can reach. A retest measures each approved prompt edit on questions the proposer model never saw. It also answers the frozen 53 eval questions, which code checks score with no model. The history file records every change, and `make check` fails if a prompt file differs from it. *Limit:* on 2026-11-15, the person kept a prompt edit for the first time, against its retest's verdict. It fixed the question it aimed to fix. But one frozen 53 eval question failed twice with it, and that question had failed in 2 of 3 earlier runs too. [The pass's report](../evals/reports/2026-11-15-prompt-loop-pass.md) gives the person's reason. | [Prompt loop](#improving-the-prompt-files) |
 | **An audit trail, private by default** | Each answered HTTP question writes one log line. It records a request id, the prompt version, the answer model, the ids of the chunks found, and each look-up with its outcome. It also records why each search or look-up ran, the checks' verdicts, the final decision and the time taken. The question, the answer, the chunk text and the account records stay out of the log unless the `LOG_ANSWER_TEXT` setting is on. Answer review's drafts and reasons never appear. | [Logs](#returned-data-and-logs) |
@@ -490,7 +492,7 @@ title: Answer graph — from question to checked answer
 flowchart LR
   %% Review retries and early exits cross other arrows; crossings are not graph steps.
   %% mermaid-c4: allow CROSSING
-  accDescr: The planner selects account reads or policy search. Observation counts each read or search that found something, and returns to planning. A search that finds nothing goes straight to the decline. Generation passes a draft to validation. Checked drafts reach review, which can accept, ask for a revision, ask for more evidence, or decline.
+  accDescr: The planner selects account reads or policy search. Observation counts each read or search that found something, and returns to planning. A search that finds nothing goes straight to the decline. Generation passes a draft to validation. Checked drafts reach review, which can accept, ask for a revision, or decline.
   gate(gate)
   plan(plan)
   act_retrieve(act_retrieve)
@@ -515,7 +517,6 @@ flowchart LR
   validate -.-> review
   review -. end .-> done
   review -.-> generate
-  review -.-> plan
   review -.-> abstain
   abstain --> done
   gate -.-> validate
@@ -610,6 +611,8 @@ can lower it with `max_steps`; the API and the terminal program use three.
   - Every named record has been read, and no search has run yet (rule 2).
 - `generate`:
   - Every named record has been read, and a search has run (rule 3).
+  - `validate` sent a draft back. The planner skips its rules, and the new draft reads the same
+    chunks ([ADR-0057](adr/0057-each-question-searches-once.md)).
 - `validate`:
   - Rule 1 or 2 applies, but three searches and look-ups have already run. The planner hands off.
 
@@ -658,9 +661,9 @@ loaded, or whose vectors don't fit the search model. Any other search error gets
 
 #### `observe`: count the work
 
-It adds one to the count of searches and account look-ups. It also records why that step ran: an
-ordinary step, a retry after `validate`, or a request for more evidence from answer review. It
-makes no model call.
+It adds one to the count of searches and account look-ups, and records the step's cause in the
+trace as `planner_fetch`. Answers saved before [ADR-0057](adr/0057-each-question-searches-once.md) can also hold `validator_rejection` or
+`review_evidence_request`, for a search that a retry repeated. It makes no model call.
 
 **Where it goes:**
 
@@ -721,10 +724,10 @@ A search that found nothing never reaches the check: it declines at once.
   - The draft passed every check.
   - The answer model chose to hand off, and its reply passed the checks.
 - `plan`:
-  - Evidence is missing, and the limits allow another search and another draft. The retry drops
-    the draft and the chunks but keeps the account facts, so the planner searches again.
+  - Evidence is missing, and fewer than three drafts have been written. The planner asks for a new
+    draft from the same chunks and account facts, with no search or look-up ([ADR-0057](adr/0057-each-question-searches-once.md)).
 - `abstain`:
-  - Evidence is missing, and the limit on searches or drafts has been reached.
+  - Evidence is missing, and three drafts have been written.
   - The time check refused a draft or repair call.
 - `answer returned`:
   - An earlier box already wrote a handoff: `gate`, `plan` at its limit, `act_tool` after a failed
@@ -733,7 +736,7 @@ A search that found nothing never reaches the check: it declines at once.
     `validate` hands off.
 
 **Code:** `answer.py`: `_validate_node`, `_validate_generated_answer`, `_parse_model_answer`,
-`_validate_answer_citations`, `_retry_prompt`, `_validator_retry_state`, `_route_after_validate`.
+`_validate_answer_citations`, `_retry_prompt`, `_route_after_validate`.
 
 #### `review`: optional answer review
 
@@ -759,12 +762,10 @@ follows from them. A question gets at most two reviews.
 - `generate`:
   - The first verdict is "revise", and fewer than three drafts have been written. The critique
     goes to the answer model as data.
-- `plan`:
-  - The first verdict is "insufficient evidence", and the limits allow another search and draft.
-    The planner searches again, as after a retry from `validate`.
 - `abstain`:
-  - The second verdict is anything but "accept".
-  - The first verdict asks for a revision or more evidence, but the limits leave no room for it.
+  - The verdict is "insufficient evidence", on either review ([ADR-0057](adr/0057-each-question-searches-once.md)).
+  - The second verdict is "revise".
+  - The first verdict is "revise", but three drafts have been written.
 
 **Code:** `answer.py`: `_review_node`, `_route_after_review`. `reviewer.py`: `review_answer`.
 `config.py`: `configured_reviewer_llm_settings`.
@@ -2032,7 +2033,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`auth.py`](../src/deploydesk/auth.py) | Checks the HTTP API key, and counts each key's requests inside this one process. |
 | [`cli.py`](../src/deploydesk/cli.py) | Reads terminal arguments, prints results, and runs the local approve and reject commands. |
 | [`config.py`](../src/deploydesk/config.py) | Reads every setting from the environment. The answer model and the answer-review model each get their own provider, model, key, address, output limit and request values. It also reads the search, store and data-file settings. Its `load_local_env()` reads a local `.env` file without replacing a variable that is already set; the service and the commands call it first. |
-| [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limit of three searches or look-ups, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision, more evidence, or a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. With a listener, it reports each step through `step_events.py`. |
+| [`answer.py`](../src/deploydesk/answer.py) | The answer graph, with its limit of three searches or look-ups, and the check that retries or gives up. Its review node accepts a checked draft, or sends it to one revision or to a decline with a handoff. It also holds the offline fallback, which copies sentences from chunks without a model. With a listener, it reports each step through `step_events.py`. |
 | [`step_events.py`](../src/deploydesk/step_events.py) | Sends the demo site's step events while the answer graph runs, with what the steps found. Its table maps each graph node and route to a step, arrow or left-out path of the storyboard. `answer.py` calls it only when the caller passes a listener. See [step events](#step-events-for-the-demo-site). |
 | [`reviewer.py`](../src/deploydesk/reviewer.py) | Reads a checked draft beside every chunk and look-up result, with the answer-review model's own client. `answer.py` calls it and routes its verdict. It checks the reply's verdict, cited chunk ids and token counts, and returns the critique, cut to a set length, with those counts. See [answer review](#review-optional-answer-review). |
 | [`prompting.py`](../src/deploydesk/prompting.py) | Loads one named prompt file, rejects missing or unknown fields, and escapes ordinary values before inserting them. `prompt_version()` hashes DeployDesk's prompt files into the value that saved answers carry. |
@@ -2135,8 +2136,9 @@ design.
 - **Answering:** [LangGraph](adr/0009-langgraph-orchestrator.md),
   [answer checks](adr/0011-runtime-validator.md),
   [injection checks](adr/0013-deterministic-injection-escalation.md),
-  [record dates](adr/0014-stale-account-data.md), and
-  [declining at once after an empty search](adr/0056-an-empty-search-declines-at-once.md).
+  [record dates](adr/0014-stale-account-data.md),
+  [declining at once after an empty search](adr/0056-an-empty-search-declines-at-once.md), and
+  [searching at most once for each question](adr/0057-each-question-searches-once.md).
 - **Models and prompts:** [provider registry](adr/0022-runtime-model-provider-registry.md),
   [answer and judge models](adr/0026-answerer-and-judge-models.md),
   [answering with Sonnet 5.5](adr/0044-answer-with-sonnet-5-5.md), and

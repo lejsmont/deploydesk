@@ -12,11 +12,12 @@
 /* A deep dive's accents take the colour of the step it explains. The element marked
  * data-source-page names the step's kind in data-step-kind, as the home page's loop does
  * for the same step. A page that names none explains a step that does work, and takes that
- * colour.
+ * colour. The colour of a step that ends a question shows on the paper in both modes.
  * why: in light mode the amber of a step that checks is too pale to show on the paper as a
  * bare line. So the rule beside DeployDesk's response is drawn in ink on such a page. */
 [data-step-kind="plan"] { --step: var(--plan); --on-step: var(--on-plan); }
 [data-step-kind="check"] { --step: var(--check); --on-step: var(--on-check); --step-rule: var(--line); }
+[data-step-kind="end"] { --step: var(--end); --on-step: var(--on-end); }
 
 /* why: base.css sets the first four heading levels. A card inside a picture inside a step
  * needs a fifth. */

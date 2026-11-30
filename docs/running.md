@@ -145,7 +145,7 @@ In `.env`, set these values:
 Answer review is optional, and off by default. In answer review, a second model, the answer-review
 model, reads each checked draft before it goes out. To switch it on, also set `REVIEWER_MODEL` and
 `REVIEWER_API_KEY`. Answer review can add two calls to the answer-review model. It can also ask the
-answer model for one revision, or for another evidence search, within the same limit of 3 drafts.
+answer model for one revision, within the same limit of 3 drafts.
 
 **Step 3.** Load the policy documents:
 
@@ -1119,6 +1119,7 @@ question set, and new questions that have no answer key.
 | [21. Check the demo site's deep dive against its recording](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) | That the deep dive "Search the policies" shows the chunks' places, the chunks handed over and the answer's marks as its recorded question holds them | No |
 | [22. Check three more deep dives against their recordings](#test-option-22--check-three-more-deep-dives-against-their-recordings) | That the deep dives "Read the question", "Plan the next step" and "Look up the account" show each recorded question's arrows, ticket request, look-up and account record as its recording holds them | No |
 | [23. Check the deep dives about a draft against their recordings](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) | That the deep dives "Write a draft", "Check the result" and "Review, if switched on" show each recorded question's chunks, draft, verdicts and answer review as its recording holds them | No |
+| [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That the deep dives "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" show each recorded question's last arrow, drafts, readings, ticket request and reply as its recording holds them | No |
 
 ---
 
@@ -1196,17 +1197,19 @@ It runs these steps in order, and stops at the first that fails:
    [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
    describes. Next, it steps through the board of the deep dive "Search the policies", as
    [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording)
-   describes. Last, it reads the worked examples of six more deep dives, as
-   [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) and
+   describes. Last, it reads the worked examples of nine more deep dives, as
+   [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings),
    [test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
+   and
+   [test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
    describe.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
 each start with `Home —`. After them come the lines of the Policies page and the Account records
 page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
-which test option 21 lists, and the lines of six more deep dives, which test options 22 and 23
-list.
+which test option 21 lists, and the lines of nine more deep dives, which test options 22, 23 and
+24 list.
 The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
@@ -1574,8 +1577,8 @@ What each question costs:
 
 - A question that the gate stops makes no model call. The gate is DeployDesk's first check: it
   stops a blank question, a request to change an account, and some hostile questions.
-- Every other question makes from 1 to 6 calls to the answer model. It makes one draft at first.
-  If code rejects a draft, DeployDesk searches again and drafts again, up to 3 drafts. Each draft
+- Every other question makes at most 6 calls to the answer model. It makes one draft at first.
+  If code rejects a draft, DeployDesk drafts again from the same chunks, up to 3 drafts. Each draft
   can have one repair call. It follows a reply that code can't read, that was cut off, or that
   cites a chunk DeployDesk didn't find.
 - Account look-ups are code, not model calls, so they cost nothing.
@@ -2497,7 +2500,8 @@ The command rebuilds only these routes, each with at most one search and one dra
 - a handoff at the first step, either with a ticket request or for a tool DeployDesk doesn't have.
 
 It stops on every other route, rather than guess it. Examples are a repair call, a rejected draft,
-answer review, a second search and a failed look-up. A repair call asks the answer model to try
+answer review, a second search, which only answers saved before ADR-0057 hold, and a failed
+look-up. A repair call asks the answer model to try
 again. It follows a reply that code couldn't read, that was cut off, or that cited a chunk the
 search didn't find. For some of these routes, the row can't give the events at all.
 It saves only the final answer, so an earlier draft is lost.
@@ -3346,14 +3350,17 @@ returns to that question.
 
 To open a question at one step, use an address such as `/?question=<question id>&step=3`. The
 page's own address follows the step on screen, so a reload returns to that step. Each step
-links to its deep dive, at `/steps/<step>/`. Seven deep dives are built. "Search the policies" is
-one, and
+links to its deep dive, at `/steps/<step>/`. The two handoff steps share one deep dive, so the 11
+steps have 10. "Search the policies" is one, and
 [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording) describes
 it. Three more are "Read the question", "Plan the next step" and "Look up the account", and
 [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) describes
-them. The last three are "Write a draft", "Check the result" and "Review, if switched on", and
+them. Three more are "Write a draft", "Check the result" and "Review, if switched on", and
 [test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
-describes them. Until the rest are built, their links lead to a missing page. A chunk or an
+describes them. The last three are "Answer, or a handoff that the draft wrote", "Decline" and
+"Hand off", and
+[test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
+describes them. A chunk or an
 account record in the step panel links to its place on another page.
 [Test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
 describes those two pages.
@@ -3409,8 +3416,8 @@ prints the home page's own lines. Each starts with `Home —`:
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it. The lines printed after these are for the Policies page and
 the Account records page, and test option 20 lists them. Next come the lines of the deep dive
-"Search the policies", which test option 21 lists. The last lines are for six more deep dives,
-and test options 22 and 23 list them.
+"Search the policies", which test option 21 lists. The last lines are for nine more deep dives,
+and test options 22, 23 and 24 list them.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3693,9 +3700,10 @@ way.
 
 After the lines of the deep dive "Search the policies", the command prints these for each of the
 three pages. Each line starts with the page's name. The command takes the deep dives in the order
-of their addresses, so the lines of
-[test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)'s
-pages come between them:
+of their addresses. So the lines of the pages of
+[test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
+and [test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
+come between them:
 
 - `The worked examples, <n> px`: the check read every worked example at that width, and compared
   it with its recording. The line passes when all of these hold:
@@ -3799,7 +3807,8 @@ First, the check must fail on each of the three pages. Each page is given record
 from the site's data files:
 
 - the first two chunks found change places;
-- a draft loses a citation, and makes the other choice about a handoff;
+- a draft loses a citation, or gains one when it cites none, and makes the other choice about a
+  handoff;
 - the customer's message that one chunk quotes gains a word, and the account record gets another
   plan;
 - the check's verdict, answer review's verdict, its reason and its answer-review model change,
@@ -3865,6 +3874,127 @@ The figures of answer review's measured result, on "Review, if switched on", com
 sections "Quality, latency, and cost", "Frozen case changes", "Fresh reviewer effect inside one
 request" and "Acceptance decision" of the answer review comparison's report in `evals/reports/`.
 No test reads them, so check them against those sections when the page's words change.
+
+---
+
+## Test option 24 — Check the deep dives about a question's end against their recordings
+
+The last three deep dives are built, for the steps that end a question:
+
+- "Answer, or a handoff that the draft wrote", at `/steps/answer/`;
+- "Decline", at `/steps/decline/`;
+- "Hand off", at `/steps/handoff/`. This one page explains two steps: "Hand off" and "Hand off,
+  with a saved ticket request". So the loop's 11 steps have 10 deep dives.
+
+Each explains its step on worked examples, as the pages of
+[test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings) do. A
+worked example is one recorded question, shown with what the step did with it. The example on
+"Decline" is a recording made with answer review on. Answer review is the optional step where a
+second language model, the answer-review model, reads a draft before it goes out. A decline means
+DeployDesk says it can't answer.
+
+The pages are in `site/steps/`, and a script fills each from the data files in `site/data/`.
+[Test option 18](#test-option-18--export-the-demo-sites-data) writes those files. The pages call
+no language model, so they cost nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000/steps/answer/` in a browser, then `/steps/decline/` and
+`/steps/handoff/`.
+
+A picture tagged **Real data** is a worked example. Under each one, **The path this question
+took** names the steps the question reached, in order, and **This recording** says when the
+recording was made. On "Decline", it names the answer-review model too.
+
+On "Hand off", a picture tagged **Illustration** follows the worked example. It shows what a
+billing specialist can do with a ticket request. A ticket request is a request to create a
+ticket, saved until a billing specialist decides. That decision comes after the recording, so the
+picture is drawn.
+
+- **If a page says its data "could not load":** it couldn't read a file in `site/data/`. Check
+  that you opened the page at the server's address.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then compare each worked example with its recording
+make demo-site-check
+```
+
+First, the check must fail on each of the three pages. Each page is given data that differs from
+the site's data files:
+
+- the last arrow becomes another arrow that the page has words for;
+- the first two chunks found change places;
+- a draft gains or loses a citation, and makes the other choice about a handoff;
+- the check's verdict, each reading's verdict and its reason change, and the answer-review model
+  gets another name. A reading is one time the answer-review model reads a draft;
+- the ticket request gets another change, more words and a customer id;
+- the reply gains words.
+
+Each of those lines says `failed as expected`, then lists what the check found.
+
+After the lines of the deep dive "Search the policies", the command prints these for each of the
+three pages. Each line starts with the page's name:
+
+- `The worked examples, <n> px`: the check read every worked example at that width, and compared
+  it with its recording. The line passes when all of these hold:
+  - the question, the path, its table and the facts under **This recording** are the
+    recording's, as test option 22 lists them;
+  - the arrow into the step that ends the question is the recording's last arrow;
+  - the reply has the recording's words, citations and handoff choice;
+  - on "Answer, or a handoff that the draft wrote", the draft has the recording's words,
+    citations and handoff choice. The chunks found, the check's verdict and the draft's time and
+    tokens are the recording's too. The page says that the reply is the draft only when it is.
+    It says that answer review was off only when it was;
+  - on "Decline", each draft and each check's verdict are the recording's. So are each reading's
+    verdict, reason, time and tokens. The chunks found are the recording's. The cost is each
+    model call's tokens times the recording's prices;
+  - on "Hand off", the ticket request's change, words, customer id and id are the recording's.
+- `Links to the Account records page`: the check followed each link that the page makes to that
+  page. "Hand off" links the ticket template, which landed in view. The other two pages make no
+  such link, so their lines end `Links: 0`.
+- `Links to the Policies page`: the check followed each link that the page makes to a chunk.
+  Each landed on that chunk, in view and marked. "Hand off" makes none.
+- `Back link`: opened as the home page opens it, the page's back link names the same question
+  and step.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**What `make check` also holds.** Its tests read the pages as files, without a browser:
+
+- Each page has a deep dive's parts, in order, and each part has a heading. "Answer, or a handoff
+  that the draft wrote", "Decline" and "Hand off" leave out the second part. Nothing is made ready
+  for the first two steps before a question arrives. "Hand off" shows the one change a ticket
+  request can ask for in its worked example, and links to the ticket template.
+- Every picture has a text alternative, or is marked as one that a screen reader skips.
+- No page names code or a file, and each keeps its scripts and styles in files of their own.
+- Each number that DeployDesk's code sets is the code's default, wherever "Decline" or "Hand off"
+  states it. Those are the look-ups and searches, the drafts, and the time allowed for a question.
+- The one change that "Hand off" says a ticket request can ask for is the one change that the
+  code allows.
+- The site's copy of the ticket template, which the Account records page shows, is
+  `data/fixtures/ticket-create.json`. A ticket that the code builds holds each of its fields,
+  unchanged.
+- Each of the 11 steps on the home page links to a deep dive in `site/steps/`. That folder holds
+  those 10 pages and no other.
+- Each worked example keeps the time of the recording that its sentences were checked
+  against. Test option 22 describes that attribute, `data-words-for`.
+- No page or script under `site/` holds the two phrases that test option 23 lists.
 
 ---
 

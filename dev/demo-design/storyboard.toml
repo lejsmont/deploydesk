@@ -111,7 +111,7 @@ name = "Review, if switched on"
 kind = "check"
 optional = true
 states = ["waiting", "running", "done", "skipped"]
-does = "When answer review is on, the answer-review model reads the checked draft. It can accept it, ask for one revision, or ask for more evidence. When it is off, the draft goes straight out."
+does = "When answer review is on, the answer-review model reads the checked draft. It can accept it or ask for one revision. If it says the evidence isn't enough, DeployDesk declines. When it is off, the draft goes straight out."
 
 [[step]]
 id = "answer"
@@ -236,16 +236,16 @@ carries = "The answer with its citations, or the handoff that the draft wrote."
 id = "review-decline"
 from = "review"
 to = "decline"
-label = "Not accepted, no tries left"
-taken_when = "Answer review doesn't accept the draft, and the limits allow no other try."
+label = "Not enough evidence, or no try left"
+taken_when = "Answer review says the evidence isn't enough, or asks for a revision when none is left."
 carries = "Why answer review didn't accept the draft."
 
 [[arrow]]
 id = "check-plan"
 from = "check"
 to = "plan"
-label = "More evidence, look-ups left"
-taken_when = "Evidence is missing, because the draft still cites a chunk that DeployDesk didn't find, or doesn't hand off and cites none. A look-up and a draft are left."
+label = "Evidence missing, drafts left"
+taken_when = "Evidence is missing, because the draft still cites a chunk that DeployDesk didn't find, or doesn't hand off and cites none. A draft is left."
 carries = "What evidence is missing."
 
 [[arrow]]
@@ -253,7 +253,7 @@ id = "check-decline"
 from = "check"
 to = "decline"
 label = "Evidence still missing"
-taken_when = "Evidence is still missing, and no look-up is left."
+taken_when = "Evidence is still missing, and no draft is left."
 carries = "What was missing."
 
 [[arrow]]
@@ -271,7 +271,7 @@ carries = "The reason for the handoff."
 
 [[path]]
 id = "review-asks-revision"
-readme = "review's two return arrows, and the check's one repair"
+readme = "review's return arrow, and the check's one repair"
 from = "review"
 to = "draft"
 shown_as = "arrow"
@@ -280,7 +280,7 @@ carries = "Answer review's notes for the revision."
 
 [[path]]
 id = "check-repair"
-readme = "review's two return arrows, and the check's one repair"
+readme = "review's return arrow, and the check's one repair"
 from = "check"
 to = "check"
 shown_as = "loop"

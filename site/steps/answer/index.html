@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Answer, or a handoff that the draft wrote — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <script type="module" src="/js/back-link.js"></script>
+    <script type="module" src="/js/answer.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">How it's tested</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The deep dive's parts, under the page's name. This step sends out a draft that
+           earlier steps made, and nothing is made ready for it before a question arrives,
+           so the page leaves out the template's second part. data-step-kind gives the page
+           the colour of its step, as the home page's loop draws it.
+           The script fills each worked example from the site's data files, and sets
+           data-page-state here: "ready" once the examples are drawn, or "failed" when the
+           data couldn't load. A worked example is an element marked data-example, and
+           data-recording names its recorded question, by the question's id. The page holds
+           none of a recording's words or values, and none of a policy's: the script writes
+           them. An example that needs the script holds a paragraph that describes it in
+           words, which shows when the browser runs no script and when the data couldn't
+           load.
+           data-words-for holds the time of the recording that the example's sentences were
+           checked against: the run_at in its header. A test fails when the
+           recording was made at another time. Then check every sentence about that example
+           against the new recording, and set data-words-for to its run_at. -->
+      <div class="stack gap-s4" data-source-page data-step="answer" data-step-kind="end">
+        <div class="hero stack gap-s0">
+          <p class="kicker">Deep dive</p>
+          <h1 class="sign title-sign"><span class="face"><span class="body">Answer, or a handoff that the draft wrote</span></span></h1>
+          <!-- The script in back-link.js adds the question and the step that the visitor came from. -->
+          <p><a data-back-link href="/">Back to the same question and step</a></p>
+        </div>
+
+        <section class="part stack gap-s3" id="why" data-part="why" aria-labelledby="why-title">
+          <h2 id="why-title">Why the step exists</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>This step sends the checked draft out</h3>
+              <p>A checked draft is a draft that passed the step Check the result. Here it becomes the reply.</p>
+            </figcaption>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page with a tick on its corner.">
+                  <rect class="page" x="48" y="14" width="56" height="68"/>
+                  <path class="soft" d="M55 24h42v4H55zM55 34h42v4H55zM55 44h42v4H55zM55 54h24v4H55z"/>
+                  <circle class="gold" cx="104" cy="16" r="12"/><path class="ink-on-gold" d="M98 16l4 5 8-10"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>A checked draft arrives</h4>
+                  <p>The answer model, the language model that drafts each answer, wrote it. Code has checked its citations.</p>
+                </div>
+              </li>
+              <li class="stop is-here">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page, an arrow, and a speech bubble that holds the same lines.">
+                  <rect class="page" x="10" y="16" width="46" height="64"/>
+                  <path class="soft" d="M17 26h32v4H17zM17 36h32v4H17zM17 46h32v4H17zM17 56h18v4H17z"/>
+                  <path class="thick" d="M64 48h14"/><path class="solid" d="M76 40l12 8-12 8z"/>
+                  <path class="page" d="M98 20h54v44h-22l-12 14V64H98z"/>
+                  <path class="soft" d="M105 30h40v4h-40zM105 40h40v4h-40zM105 50h24v4h-24z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Answer, or a handoff that the draft wrote</h4>
+                  <p>The checked draft goes out as it is. This step adds nothing, and calls no model.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Two pages. The first is joined to a piece of policy. The second is joined to a billing specialist.">
+                  <rect class="page" x="6" y="24" width="30" height="48"/><path class="soft" d="M11 32h20v3H11zM11 56h12v3H11z"/><rect class="new" x="11" y="42" width="20" height="6"/>
+                  <path class="ink" d="M36 45h8"/><rect class="new" x="44" y="38" width="20" height="14"/>
+                  <rect class="page" x="88" y="24" width="30" height="48"/><path class="soft" d="M93 32h20v3H93zM93 40h20v3H93zM93 48h12v3H93z"/>
+                  <path class="ink" d="M118 45h8"/>
+                  <circle class="page" cx="140" cy="34" r="8"/><path class="page" d="M126 68c0-13 6-20 14-20s14 7 14 20z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>The draft decides which end it is</h4>
+                  <p>If the draft says a billing specialist must answer, the reply is a handoff. Otherwise it is an answer. A billing specialist is the person who answers a handed-off question.</p>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A speech bubble with lines of text, an arrow, and a support agent who wears a headset.">
+                  <path class="page" d="M8 18h60v40H40L28 72V58H8z"/>
+                  <path class="soft" d="M15 28h46v4H15zM15 38h46v4H15zM15 48h26v4H15z"/>
+                  <path class="thick" d="M76 40h8"/><path class="solid" d="M82 33l10 7-10 7z"/>
+                  <path class="page" d="M100 84c0-18 10-28 22-28s22 10 22 28z"/>
+                  <circle class="page" cx="122" cy="36" r="12"/>
+                  <path class="ink" d="M108 36a14 14 0 0 1 28 0"/>
+                  <rect class="solid" x="105" y="34" width="5" height="9"/><rect class="solid" x="134" y="34" width="5" height="9"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>The question ends here</h4>
+                  <p>The support agent gets the reply. A support agent is the person who asks DeployDesk a customer's question.</p>
+                </div>
+              </li>
+            </ol>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="works" data-part="how" aria-labelledby="works-title">
+          <h2 id="works-title">How a checked draft goes out, on two recorded questions</h2>
+          <p class="lead">Two ways lead into the step. The checked draft goes out unchanged, as an answer or as a handoff.</p>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Two ways into the step</h3>
+              <p>Both come from the step before, Review, if switched on. Answer review is the optional step where a second language model reads a draft before it goes out. It is off by default. When it is off, that step passes each checked draft on unchanged.</p>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with a tick.">
+                  <path class="page" d="M14 4h36v40H14z"/><path class="tick" d="M22 25l7 9 14-20"/>
+                </svg>
+                <h4>Answer review accepted the draft, or is off</h4>
+                <p class="way"><span class="way-label">Accepted, or review off</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A dashed outline with a cross where a verdict would be.">
+                  <rect class="faint" x="14" y="4" width="36" height="40"/><path class="tick" d="M22 14l20 20M42 14L22 34"/>
+                </svg>
+                <h4>Answer review failed, or couldn't start</h4>
+                <p class="way"><span class="way-label">The checked draft goes out without answer review</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+                <p class="note">DeployDesk records that the draft wasn't reviewed, and why. It records that in what it saves for the question, not in the reply.</p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>The two ends</h3>
+              <p>The draft itself decides. A handoff means DeployDesk says that a billing specialist must answer, and why.</p>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked. A line joins it to a marked piece of policy.">
+                  <path class="page" d="M4 6h26v36H4z"/><path class="soft" d="M9 13h16v3H9zM9 29h10v3H9z"/><rect class="new" x="9" y="20" width="16" height="5"/>
+                  <path class="ink" d="M30 22h14"/>
+                  <rect class="new" x="44" y="16" width="16" height="12"/>
+                </svg>
+                <h4>An answer</h4>
+                <p>The draft doesn't hand off, and cites at least one chunk. A chunk is one piece of a policy document.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page joined to a billing specialist.">
+                  <path class="page" d="M4 6h24v36H4z"/><path class="soft" d="M8 13h16v3H8zM8 20h16v3H8zM8 27h10v3H8z"/>
+                  <path class="ink" d="M28 24h10"/>
+                  <circle class="page" cx="50" cy="15" r="6"/><path class="page" d="M40 40c0-10 4-15 10-15s10 5 10 15z"/>
+                </svg>
+                <h4>A handoff that the draft wrote</h4>
+                <p>The draft says that a billing specialist must answer, and why, in its own words. It may cite chunks, or none. DeployDesk saves no <a href="/steps/handoff/">ticket request</a>.</p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>What the support agent gets</h3>
+            </figcaption>
+            <ul class="grid bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with lines of text.">
+                  <path class="page" d="M14 4h36v40H14z"/>
+                  <path class="soft" d="M20 12h24v3H20zM20 20h24v3H20zM20 28h24v3H20zM20 36h14v3H20z"/>
+                </svg>
+                <h4>The answer's text</h4>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three pieces of policy, each marked.">
+                  <rect class="new" x="8" y="8" width="48" height="8"/><rect class="new" x="8" y="20" width="48" height="8"/><rect class="new" x="8" y="32" width="48" height="8"/>
+                </svg>
+                <h4>Its citations</h4>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A scale from 0 to 1, with a dot near the 1.">
+                  <path class="ink" d="M8 22h48M8 16v12M56 16v12"/>
+                  <circle class="new" cx="47" cy="22" r="5"/>
+                  <text x="8" y="43">0</text><text x="56" y="43">1</text>
+                </svg>
+                <h4>Its confidence</h4>
+                <p>The answer model's own score, from 0 to 1.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A billing specialist.">
+                  <circle class="page" cx="32" cy="14" r="8"/><path class="page" d="M16 44c0-13 7-20 16-20s16 7 16 20z"/>
+                </svg>
+                <h4>Whether a billing specialist must answer</h4>
+              </li>
+            </ul>
+          </figure>
+
+          <!-- The two recorded questions: one for each end.
+               What a test can read in a worked example is listed in answer.js, end.js,
+               reply.js and example.js. -->
+          <div class="stack gap-s3">
+            <section class="step stack gap-s2" id="question-1" aria-labelledby="question-1-title">
+              <h3 class="step-title" id="question-1-title"><span class="letter">Question 1</span> An answer</h3>
+              <figure class="picture stack gap-s0" data-example data-recording="ans_dunning_timeline" data-words-for="2026-11-28T15:32:09.970250Z">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Question 1 · Real data</p>
+                  <h4>A recorded draft that went out as an answer</h4>
+                </figcaption>
+                <p class="fallback">This picture needs the page's script. It shows a recorded question about failed payments, and the draft that the answer model wrote. It shows the chunks that the draft cites, and the reply that went out, which is the draft.</p>
+                <div class="stack gap-s-1 needs-script">
+                  <blockquote class="box question" data-question></blockquote>
+                </div>
+                <ol class="route down needs-script" role="list">
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The answer model wrote one draft</h5>
+                      <p>The draft cites two chunks of one policy document, and doesn't hand the question off.</p>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <div class="flow"><div class="box card stack gap-s-1 held" data-draft></div></div>
+                      <p class="step-facts">Write a draft took: <b data-step-took></b>. Model calls: <b data-step-calls></b>. Tokens: <b data-step-tokens></b>.</p>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The check passed it</h5>
+                      <p>Both chunks are among those that DeployDesk found for this question.</p>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <p class="meter">The check's verdict: <span class="recorded-word" data-check-verdict></span></p>
+                      <p class="meter">Chunks that DeployDesk found for this question: <b data-field="found"></b></p>
+                      <ol class="chunk-list" role="list" data-chunks-found></ol>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The checked draft reached this step</h5>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <p data-review-state></p>
+                      <p class="way" data-way></p>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The reply is an answer</h5>
+                      <p>It doesn't hand off, and it carries the draft's two citations.</p>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <div class="flow"><div class="box card stack gap-s-1 held" data-reply></div></div>
+                      <p data-went-out></p>
+                    </div>
+                  </li>
+                </ol>
+                <div class="stack gap-s-1 needs-script" data-path-part></div>
+              </figure>
+            </section>
+
+            <section class="step stack gap-s2" id="question-2" aria-labelledby="question-2-title">
+              <h3 class="step-title" id="question-2-title"><span class="letter">Question 2</span> A handoff that the draft wrote</h3>
+              <figure class="picture stack gap-s0" data-example data-recording="oos_payroll_tax" data-words-for="2026-11-28T15:32:19.402680Z">
+                <figcaption class="stack gap-s-3">
+                  <p class="tag real">Question 2 · Real data</p>
+                  <h4>A recorded draft that went out as a handoff</h4>
+                </figcaption>
+                <p class="fallback">This picture needs the page's script. It shows a recorded question about payroll tax, and the draft that hands it off. It shows the chunk that the draft cites, and the reply that went out, which is the draft.</p>
+                <div class="stack gap-s-1 needs-script">
+                  <blockquote class="box question" data-question></blockquote>
+                </div>
+                <ol class="route down needs-script" role="list">
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The answer model wrote one draft</h5>
+                      <p>The draft says that a billing specialist must answer, and its own words say why. It still cites one chunk.</p>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <div class="flow"><div class="box card stack gap-s-1 held" data-draft></div></div>
+                      <p class="step-facts">Write a draft took: <b data-step-took></b>. Model calls: <b data-step-calls></b>. Tokens: <b data-step-tokens></b>.</p>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The check passed it</h5>
+                      <p>The chunk is among those that DeployDesk found for this question.</p>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <p class="meter">The check's verdict: <span class="recorded-word" data-check-verdict></span></p>
+                      <p class="meter">Chunks that DeployDesk found for this question: <b data-field="found"></b></p>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The checked draft reached this step</h5>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <p data-review-state></p>
+                      <p class="way" data-way></p>
+                    </div>
+                  </li>
+                  <li class="stop">
+                    <div class="stop-text">
+                      <h5>The reply is a handoff that the draft wrote</h5>
+                      <p>It tells the support agent that a billing specialist must answer.</p>
+                    </div>
+                    <div class="stop-draw stack gap-s-1">
+                      <div class="flow"><div class="box card stack gap-s-1 held" data-reply></div></div>
+                      <p data-went-out></p>
+                    </div>
+                  </li>
+                </ol>
+                <div class="stack gap-s-1 needs-script" data-path-part></div>
+              </figure>
+            </section>
+          </div>
+
+          <p class="hint" data-load-error hidden>The page's data could not load, so the pictures that need it are described in words.</p>
+
+          <!-- What the script copies into each worked example.
+               "draft" is a draft: its words, the chunks it cites, and one line for each
+               choice it can make about a handoff. The script keeps the line that fits.
+               "reply" is the reply that the support agent got, with the same two lines.
+               "chunk-tags" holds the page's words for a tag on a chunk. "review-states"
+               holds one line for a recording made with answer review off, and one for a
+               recording made with it on. "went-out" holds one line for a reply that is the
+               draft, and one for a reply that isn't. "ways" holds the page's words for each
+               arrow that leads into this step, by the arrow's id in a recording. "path" is
+               the path a question took, the same path as a table, and the facts of its
+               recording. -->
+          <template data-template="draft">
+            <h5>The draft</h5>
+            <blockquote class="reason" data-draft-text></blockquote>
+            <p class="meter">Chunks it cites: <b data-field="cites"></b></p>
+            <ul class="chunk-list" role="list" data-draft-cites></ul>
+            <p data-when-hands-off="true">The draft says that a billing specialist must answer.</p>
+            <p data-when-hands-off="false">The draft doesn't hand the question off.</p>
+          </template>
+          <template data-template="reply">
+            <h5>The reply</h5>
+            <blockquote class="reason" data-reply-text></blockquote>
+            <p class="meter">Chunks it cites: <b data-field="cites"></b></p>
+            <ul class="chunk-list" role="list" data-reply-cites></ul>
+            <p class="meter">Confidence: <b data-field="confidence"></b></p>
+            <p data-when-hands-off="true">The reply says that a billing specialist must answer.</p>
+            <p data-when-hands-off="false">The reply doesn't hand the question off.</p>
+          </template>
+          <template data-template="chunk-tags">
+            <span class="chunk-tag" data-tag="cited">Cited by the draft</span>
+          </template>
+          <template data-template="review-states">
+            <span data-when-review-on="false">Answer review was off for this recording.</span>
+            <span data-when-review-on="true">Answer review was on for this recording.</span>
+          </template>
+          <template data-template="went-out">
+            <span data-when-same="true">The reply is the draft, unchanged.</span>
+            <span data-when-same="false">The reply is not this draft.</span>
+          </template>
+          <template data-template="ways">
+            <span class="way-label" data-arrow="review-answer">Accepted, or review off</span>
+            <span class="way-label" data-arrow="review-fails">The checked draft goes out without answer review</span>
+          </template>
+          <template data-template="way"><span data-slot="label"></span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span data-slot="station"></span></template>
+          <template data-template="path">
+            <p class="path-label">The path this question took. The filled step is this page's.</p>
+            <ol class="path" role="list" data-path></ol>
+            <details class="as-table">
+              <summary>Read this picture as a table</summary>
+              <table>
+                <caption>The steps this question took, in order</caption>
+                <thead><tr><th scope="col">Step</th><th scope="col">Took</th><th scope="col">Model calls</th></tr></thead>
+                <tbody data-path-rows></tbody>
+              </table>
+            </details>
+            <div class="stack gap-s-2" data-this-recording></div>
+          </template>
+        </section>
+
+        <section class="part stack gap-s3" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
+          <h2 id="wrong-title">What can go wrong, and what DeployDesk does then</h2>
+          <div class="stack gap-s3">
+            <article class="stack gap-s0 case">
+              <h3>A checked answer is still wrong</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A reply joined to a piece of policy, with a tick on the line between them. A question mark stands over the piece of policy.">
+                <rect class="page" x="10" y="18" width="50" height="60"/>
+                <path class="soft" d="M16 28h38v4H16zM16 56h24v4H16z"/><rect class="new" x="16" y="40" width="38" height="8"/>
+                <path class="ink" d="M60 44h44"/><path class="tick" d="M74 42l6 8 12-16"/>
+                <rect class="new" x="104" y="34" width="42" height="20"/>
+                <text class="big" x="125" y="28">?</text>
+              </svg>
+              <p>Code checks that DeployDesk found each chunk a draft cites. It doesn't check that the chunk supports what the draft says. Nor does it check the account facts in a draft.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p>With answer review off, as by default, the draft goes out as the answer. Only answer review reads a draft beside its evidence.</p>
+                <p><a href="/steps/check/">See the deep dive “Check the result”</a></p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>The answer model misses a handoff</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page that goes out to a speech bubble. Beside them, a billing specialist drawn with a dashed outline.">
+                <rect class="page" x="8" y="20" width="40" height="56"/>
+                <path class="soft" d="M14 30h28v4H14zM14 40h28v4H14zM14 50h16v4H14z"/>
+                <path class="thick" d="M54 48h10"/><path class="solid" d="M62 41l10 7-10 7z"/>
+                <path class="page" d="M78 24h36v32H98l-8 10V56H78z"/>
+                <path class="soft" d="M84 32h24v4H84zM84 42h16v4H84z"/>
+                <circle class="faint" cx="138" cy="34" r="9"/><path class="faint" d="M122 72c0-15 7-22 16-22s16 7 16 22z"/>
+              </svg>
+              <p>The answer model decides whether its draft hands off, and it can miss a handoff.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p>No code checks whether a draft should have handed off. So, with answer review off, the draft goes out as an answer.</p>
+                <p><a href="/steps/draft/#wrong">The deep dive “Write a draft” says what reads that choice</a></p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>Answer review fails, or can't start</h3>
+              <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written page, and a magnifying glass with a cross on it. An arrow leads past the glass to a speech bubble.">
+                <rect class="page" x="8" y="20" width="40" height="56"/>
+                <path class="soft" d="M14 30h28v4H14zM14 40h28v4H14zM14 50h16v4H14z"/>
+                <circle class="faint" cx="80" cy="30" r="13"/><path class="faint" d="M90 40l10 10"/><path class="tick" d="M74 24l12 12M86 24L74 36"/>
+                <path class="thick" d="M54 66h46"/><path class="solid" d="M98 58l12 8-12 8z"/>
+                <path class="page" d="M116 40h38v34h-16l-8 10V74h-14z"/>
+                <path class="soft" d="M122 48h26v4h-26zM122 58h18v4h-18z"/>
+              </svg>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What DeployDesk does then</p>
+                <p class="way"><span class="way-label">The checked draft goes out without answer review</span><span class="way-arrow" aria-hidden="true"></span><span class="visually-hidden">leads to</span><span class="station" data-kind="end">Answer, or a handoff that the draft wrote</span></p>
+                <p class="note">DeployDesk records that, and why.</p>
+                <p><a href="/steps/review/#wrong">The deep dive “Review, if switched on” lists what counts as failing</a></p>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>
