@@ -871,7 +871,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - [x] committed — `4f9291d`, "T12 — The deep dives "Write a draft", "Check the result" and
       "Review, if switched on" move into the site"
 
-- [ ] **T13 — Batch 3: "Answer, or a handoff the draft wrote", "Decline", "Hand off"**
+- [x] **T13 — Batch 3: "Answer, or a handoff the draft wrote", "Decline", "Hand off"**
   - Tool: as T11. Changed when T13 started, on 2026-11-28.
   - Why: decision 16. These pages show the ways a question ends.
   - Locked:
@@ -903,12 +903,42 @@ fixes it, the page describes the code as it is, or leaves the case out.
     "Plan the next step", "Search the policies", "Check the result" and "Review, if switched on"
     changed with it.
   - Done when (each asserted):
-    - [ ] the new recordings committed, with each run in `dev/reviews/<date>-recordings.md` and
-      in the run log
-    - [ ] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
-      and your acceptance, with its date
-    - [ ] a test counts 10 deep dives for the 11 steps, and every step's link opens one
-    - [ ] committed
+    - [x] the new recordings committed, with each run in `dev/reviews/<date>-recordings.md` and
+      in the run log — `80a3bb5` holds the 4 recordings, their 6 runs in
+      `dev/demo-site/recording-runs.jsonl`, and `dev/reviews/2026-11-28-recordings.md`.
+      `bf6f328` holds the new recording of `oos_soc2` and its run, and `14c1ad4` its record,
+      `dev/reviews/2026-11-29-oos-soc2-recorded-again.md`.
+    - [x] for each of the 3 pages: the statement check committed, the reader's 5 answers correct,
+      and your acceptance, with its date — Codex checked each page on data version
+      `5b017edb5c56`, and each record's "Decisions" says what changed and why the others stay.
+      The records are committed in `14c1ad4`. The reader was `claude-haiku-5-5`, the default,
+      on each page after its statement check's changes. The person accepted all 3 pages on
+      2026-11-30.
+      - **Answer, or a handoff that the draft wrote:**
+        `dev/reviews/2026-11-29-answer-statements.md`. Statements checked: 28. Hold: 24. Don't
+        hold: 4. Changed on the page: 3. Kept: 1. On 2026-11-29 the reader answered questions 1
+        to 5 correctly, on the first run. It read 5 sentences twice, and none changed. After the
+        reader test, the words "ticket request" link to the deep dive "Hand off".
+      - **Decline:** `dev/reviews/2026-11-29-decline-statements.md`. Statements checked: 26.
+        Hold: 20. Don't hold: 6. Changed on the page: 3. Kept: 3. On 2026-11-29 the reader
+        answered questions 1 to 5 correctly, on the first run. It read 4 sentences twice, and
+        none changed.
+      - **Hand off:** `dev/reviews/2026-11-29-handoff-statements.md`. Statements checked: 25.
+        Hold: 20. Don't hold: 5. Changed on the page: 3. Kept: 2. On the first run, on
+        2026-11-29, the reader couldn't tell whether approving voids the invoice, so one
+        sentence changed: "So approving one never makes the change itself, such as voiding the
+        invoice." On the second run, on 2026-11-30, it answered questions 1 to 5 correctly. It
+        read 5 sentences twice, and none changed.
+      - **The pages already accepted:** `dev/reviews/2026-11-29-one-search-statements.md` checks
+        the sentences that changed with ADR-0057 on the home page and the deep dives "Plan the
+        next step", "Search the policies", "Check the result" and "Review, if switched on".
+        Statements checked: 28. Hold: 20. Don't hold: 8. Changed: 4. Kept: 4.
+    - [x] a test counts 10 deep dives for the 11 steps, and every step's link opens one —
+      `tests/test_demo_home.py::test_each_step_links_to_its_deep_dive_and_the_two_handoff_steps_share_one`.
+      `make check` passed on the tree committed in `14c1ad4`: exit 0, coverage 99.35%, 51/51
+      diagrams.
+    - [x] committed — `14c1ad4`, "T13 — The deep dives "Answer, or a handoff that the draft
+      wrote", "Decline" and "Hand off" move into the site"
 
 - [ ] **T14 — The prompt loop's deep dive**
   - Tool: as T10.
