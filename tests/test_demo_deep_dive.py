@@ -22,6 +22,10 @@ numbers from that recording. Such a page names the recording, and the time of th
 that its sentences were checked against. A test fails when the recording in
 `site/data/recordings/` was made at another time.
 
+The site's deep dives are the pages under `site/steps/` and the prompt loop's page,
+`site/prompt-loop/index.html`. The template's parts and the check of a named recording read
+them all. `tests/test_demo_prompt_loop.py` holds the prompt loop's page to the history file.
+
 No page or script in `site/`, apart from its data files, says "a person", or explains a token
 as a "piece of a word".
 
@@ -49,6 +53,7 @@ from tests.test_demo_design import (
     _linear_colour,
     _multiply,
     _oklab,
+    _site_deep_dives,
     _token_modes,
     _width_media_problems,
 )
@@ -745,19 +750,32 @@ def _files(*suffixes: str) -> list[Path]:
     return sorted(file for file in DEEP_DIVES.rglob("*") if file.suffix in suffixes)
 
 
+def _site_part_problems(site: Path, template: list[tuple[str, bool]]) -> list[str]:
+    """Check the parts of each deep dive in a site folder against the template's, by role.
+
+    The deep dives are the pages that `_site_deep_dives` returns: those under `steps/`, and
+    the prompt loop's page. Returns `_part_problems`' messages, each after its page's path
+    from `site`.
+    """
+    return [f"{page.relative_to(site).as_posix()}: {problem}" for page in _site_deep_dives(site)
+            for problem in _part_problems(page.read_text(encoding="utf-8"), template)]
+
+
 def test_every_page_has_the_template_parts_in_order() -> None:
     """Each page's parts have the roles of the deep-dive wireframe's parts, in the same order.
 
     A page words each heading for its own step, so parts are compared by role, not by heading.
     A page may leave out the part that the wireframe marks optional. Both wireframes are
-    checked too: the prompt loop's deep dive follows the same template.
+    checked too: the prompt loop's deep dive follows the same template. So are the site's own
+    deep dives, the prompt loop's page among them.
     """
     template = _template(WIREFRAME.read_text())
     assert len(template) == 4 and [optional for _, optional in template].count(True) == 1, (
         "The deep-dive wireframe must name the template's four parts, and mark one optional")
-    site_steps = sorted((SITE / "steps").rglob("*.html"))
-    problems = [f"{page}: {problem}" for page in [WIREFRAME, PROMPT_LOOP_WIREFRAME, *_pages(), *site_steps]
+    assert SITE / "prompt-loop/index.html" in _site_deep_dives(SITE), "The prompt loop's page is missing from site/"
+    problems = [f"{page}: {problem}" for page in [WIREFRAME, PROMPT_LOOP_WIREFRAME, *_pages()]
                 for problem in _part_problems(page.read_text(), template)]
+    problems += _site_part_problems(SITE, template)
     assert not problems, "Template parts:\n" + "\n".join(problems)
 
 
@@ -837,14 +855,23 @@ def test_site_pages_share_the_frame_and_stylesheets() -> None:
     assert not problems, "\n".join(problems)
 
 
+def _site_recording_problems(site: Path, recordings: Path) -> list[str]:
+    """Check each deep dive in a site folder against the recording it names, if it names one.
+
+    The deep dives are the pages that `_site_deep_dives` returns. Returns
+    `_recording_time_problems`' messages for them all.
+    """
+    return [problem for page in _site_deep_dives(site)
+            for problem in _recording_time_problems(page.relative_to(site).as_posix(), page.read_text(encoding="utf-8"), recordings)]
+
+
 def test_each_site_deep_dive_was_checked_against_the_recording_it_names() -> None:
     """Each deep dive that names a recording says when that recording was made, and the
     recording in the site's data was made then. So a new recording can't leave a page's
-    numbers as they were, unchecked."""
-    pages = sorted((SITE / "steps").rglob("*.html"))
-    assert pages, "No deep dive found under site/steps/"
-    problems = [problem for page in pages
-                for problem in _recording_time_problems(page.relative_to(SITE).as_posix(), page.read_text(), RECORDINGS)]
+    numbers as they were, unchecked. The prompt loop's page is read too, though it names no
+    recording today."""
+    assert sorted((SITE / "steps").rglob("*.html")), "No deep dive found under site/steps/"
+    problems = _site_recording_problems(SITE, RECORDINGS)
     assert not problems, "Deep dives and their recordings:\n" + "\n".join(problems)
 
 
@@ -1050,6 +1077,33 @@ def test_part_check_names_each_planted_part(html: str, problems: list[str]) -> N
     """A part out of order, missing, or with no heading is reported. So is a part with a role the
     template lacks, a role used twice, or no role at all."""
     assert _part_problems(html, PLANTED_TEMPLATE) == problems
+
+
+def test_site_deep_dive_checks_read_a_planted_prompt_loop_page(tmp_path: Path) -> None:
+    """A planted prompt loop page with a part missing, and with a recording made at another
+    time, is reported by both checks. A planted step's page with its parts out of order is
+    reported by the part check. A page in a folder that holds no deep dives is not reported."""
+    planted = {
+        "prompt-loop/index.html": _parted_page("why", "works-from", "how")
+                                  + '\n<div data-recording="planted_question" data-words-for="2025-12-31T23:59:59.000000Z"></div>',
+        "steps/planted/index.html": _parted_page("how", "why", "wrong"),
+        "policies/index.html": "<h2>A heading in no part</h2>\n<div data-recording=\"another_question\"></div>",
+    }
+    for name, html in planted.items():
+        page = tmp_path / "site" / name
+        page.parent.mkdir(parents=True)
+        page.write_text(html, encoding="utf-8")
+    recordings = tmp_path / "recordings"
+    recordings.mkdir()
+    (recordings / "planted_question.json").write_text(json.dumps({"header": {"run_at": PLANTED_RUN_AT}}))
+    assert _site_part_problems(tmp_path / "site", PLANTED_TEMPLATE) == [
+        'prompt-loop/index.html: no part has the role "wrong"',
+        'steps/planted/index.html: line 2: the part "why" comes after "how", and the template puts it before',
+    ]
+    assert _site_recording_problems(tmp_path / "site", recordings) == [
+        "prompt-loop/index.html: line 4: data-words-for is 2025-12-31T23:59:59.000000Z, and the recording "
+        f"planted_question was made at {PLANTED_RUN_AT}. {RECHECK}",
+    ]
 
 
 @pytest.mark.parametrize("html,problems", [

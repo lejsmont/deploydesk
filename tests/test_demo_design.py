@@ -1475,18 +1475,35 @@ def _data_code_problems(file: str, value: Any) -> list[str]:
             for kind, pattern in CODE_MENTIONS.items() for match in re.finditer(pattern, value)]
 
 
+# The folders of a site folder that hold its deep dives: one page for each step of the loop,
+# and the prompt loop's page.
+# why: the brief's site map lists these as the site's deep dives. A new kind of deep dive
+# needs its folder added here, in a reviewed change.
+DEEP_DIVE_FOLDERS = ("prompt-loop", "steps")
+
+
+def _site_deep_dives(site: Path) -> list[Path]:
+    """Return the deep dives of a site folder: each `index.html` under `DEEP_DIVE_FOLDERS`.
+
+    A page joins by sitting in one of those folders, so adding a page needs no edit to a list.
+    """
+
+    return sorted(page for folder in DEEP_DIVE_FOLDERS for page in (site / folder).rglob("index.html"))
+
+
 def _site_deep_dive_code_problems(site: Path) -> list[str]:
     """Return each code mention on the deep dives of a site folder, with its page and line.
 
-    The deep dives are the `index.html` files under the folder's `steps/`. Each is read as a
+    The deep dives are the pages that `_site_deep_dives` returns. Each is read as a
     visitor meets it: its text, and the attributes in `TEXT_ATTRIBUTES`. Its `data-`
     attributes, scripts and styles are left out. A `data-chunk` attribute holds a chunk's id,
-    which a visitor never meets. A page is named by its path from the folder that holds `site`.
+    and a `data-history` attribute a field of the history file. A visitor meets neither. A
+    page is named by its path from the folder that holds `site`.
     """
 
     return [
         problem
-        for page in sorted((site / "steps").rglob("index.html"))
+        for page in _site_deep_dives(site)
         for problem in _deep_dive_code_problems(
             page.relative_to(site.parent).as_posix(), _page_text(page.read_text(encoding="utf-8")),
         )
@@ -1498,8 +1515,9 @@ def test_deep_dive_names_no_code() -> None:
 
     A Markdown page is read as it is written. A web page is read as a visitor meets it: its
     text, its pictures' text alternatives, and the words its script takes from a data file
-    beside it. The site's own deep dives, under `site/steps/`, are read the same way, without
-    a data file: their scripts take their data from `site/data/`.
+    beside it. The site's own deep dives are read the same way, without a data file: the
+    pages under `site/steps/`, whose scripts take their data from `site/data/`, and the prompt
+    loop's page, `site/prompt-loop/index.html`.
     """
 
     design = PROJECT_ROOT / "dev/demo-design"
@@ -1524,7 +1542,8 @@ def test_deep_dive_names_no_code() -> None:
             problems += _data_code_problems(
                 str(data.relative_to(PROJECT_ROOT)), json.loads(data.read_text(encoding="utf-8")),
             )
-    assert sorted((SITE / "steps").rglob("index.html")), "No deep dive found under site/steps/"
+    for folder in DEEP_DIVE_FOLDERS:
+        assert sorted((SITE / folder).rglob("index.html")), f"No deep dive found under site/{folder}/"
     problems += _site_deep_dive_code_problems(SITE)
     assert not problems, "Code mentions in deep dives:\n" + "\n".join(problems)
 
@@ -1646,6 +1665,31 @@ def test_deep_dive_code_check_names_a_file_on_a_planted_site_page(tmp_path: Path
     assert _site_deep_dive_code_problems(tmp_path / "site") == [
         "site/steps/planted/index.html:4: file name 'retrieve.py'",
         "site/steps/planted/index.html:5: file name 'rankings.json'",
+    ]
+
+
+def test_deep_dive_code_check_reads_a_planted_prompt_loop_page(tmp_path: Path) -> None:
+    """A question's id, a file name and a decision record's number on the prompt loop's page
+    are reported. A question's id in a `data-history` attribute is not, and nor is a page in
+    a folder that holds no deep dives."""
+
+    page = tmp_path / "site/prompt-loop/index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "<title>A planted prompt loop page</title>\n"
+        '<p>Passes: <b data-history="26:targets.fresh_14.after">3</b> of 3.</p>\n'
+        "<p>The one failed question tool_signed_order failed again.</p>\n"
+        '<svg role="img" aria-label="Rows of history.jsonl, as ADR-0043 asks."></svg>\n',
+        encoding="utf-8",
+    )
+    other = tmp_path / "site/policies/index.html"
+    other.parent.mkdir(parents=True)
+    other.write_text("<p>Read from policies.json.</p>\n", encoding="utf-8")
+    assert _site_deep_dives(tmp_path / "site") == [page]
+    assert _site_deep_dive_code_problems(tmp_path / "site") == [
+        "site/prompt-loop/index.html:3: word joined by underscores 'tool_signed_order'",
+        "site/prompt-loop/index.html:4: file name 'history.jsonl'",
+        "site/prompt-loop/index.html:4: decision-record number 'ADR-0043'",
     ]
 
 

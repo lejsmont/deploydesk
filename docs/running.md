@@ -1120,6 +1120,7 @@ question set, and new questions that have no answer key.
 | [22. Check three more deep dives against their recordings](#test-option-22--check-three-more-deep-dives-against-their-recordings) | That the deep dives "Read the question", "Plan the next step" and "Look up the account" show each recorded question's arrows, ticket request, look-up and account record as its recording holds them | No |
 | [23. Check the deep dives about a draft against their recordings](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) | That the deep dives "Write a draft", "Check the result" and "Review, if switched on" show each recorded question's chunks, draft, verdicts and answer review as its recording holds them | No |
 | [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That the deep dives "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" show each recorded question's last arrow, drafts, readings, ticket request and reply as its recording holds them | No |
+| [25. Check the prompt loop's deep dive against the history file](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) | That the prompt loop's deep dive shows the figures that the history file holds. In Chrome: the page fits the screen with every table open; the links in its main region lead to places that exist and show; its loop's controls change which station is on show, and no word; and every explanation shows when JavaScript is off | No |
 
 ---
 
@@ -1197,19 +1198,22 @@ It runs these steps in order, and stops at the first that fails:
    [test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
    describes. Next, it steps through the board of the deep dive "Search the policies", as
    [test option 21](#test-option-21--check-the-demo-sites-deep-dive-against-its-recording)
-   describes. Last, it reads the worked examples of nine more deep dives, as
+   describes. Next, it reads the worked examples of nine more deep dives, as
    [test option 22](#test-option-22--check-three-more-deep-dives-against-their-recordings),
    [test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
    and
    [test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
-   describe.
+   describe. Last, it opens every table on the prompt loop's deep dive, presses the controls of
+   its loop, loads the page with JavaScript off and follows that page's links, as
+   [test option 25](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file)
+   describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
 each start with `Home —`. After them come the lines of the Policies page and the Account records
 page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
 which test option 21 lists, and the lines of nine more deep dives, which test options 22, 23 and
-24 list.
+24 list. The lines of the prompt loop's deep dive come after those, and test option 25 lists them.
 The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
@@ -3360,7 +3364,9 @@ them. Three more are "Write a draft", "Check the result" and "Review, if switche
 describes them. The last three are "Answer, or a handoff that the draft wrote", "Decline" and
 "Hand off", and
 [test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
-describes them. A chunk or an
+describes them. The menu's **Prompt loop** link opens one more deep dive, at `/prompt-loop/`,
+and [test option 25](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file)
+describes it. A chunk or an
 account record in the step panel links to its place on another page.
 [Test option 20](#test-option-20--check-an-answer-against-the-demo-sites-policies-and-account-records)
 describes those two pages.
@@ -3416,8 +3422,9 @@ prints the home page's own lines. Each starts with `Home —`:
 Each of these lines also fails on a console error, a failed request or a file that the content
 security policy blocks, and names it. The lines printed after these are for the Policies page and
 the Account records page, and test option 20 lists them. Next come the lines of the deep dive
-"Search the policies", which test option 21 lists. The last lines are for nine more deep dives,
-and test options 22, 23 and 24 list them.
+"Search the policies", which test option 21 lists. Then come the lines of nine more deep dives,
+and test options 22, 23 and 24 list them. The last lines are for the prompt loop's deep dive, and
+test option 25 lists them.
 
 **Success:** the only lines that say `FAILED` say `FAILED as expected`.
 
@@ -3994,7 +4001,180 @@ security policy blocks, and names it.
   those 10 pages and no other.
 - Each worked example keeps the time of the recording that its sentences were checked
   against. Test option 22 describes that attribute, `data-words-for`.
-- No page or script under `site/` holds the two phrases that test option 23 lists.
+- No page or script under `site/`, apart from its data files, holds the two phrases that test
+  option 23 lists.
+
+---
+
+## Test option 25 — Check the prompt loop's deep dive against the history file
+
+The prompt loop's deep dive is built, at `/prompt-loop/`. The menu on every page leads to it. The
+prompt loop is the process that may edit only DeployDesk's prompt files: the four prompts that
+its language models read. A prompt edit is one exact change to one of those files.
+
+The page's third part has two sections:
+
+- **How the prompt loop works.** A picture shows the loop as it would run in production: nine
+  stations on one closed line, from a customer's question to the next deploy. A box beside the
+  loop explains the station on show. On a narrow screen the box lies under the loop.
+- **The prompt loop on one pass.** Steps 1 to 8 of the loop on one prompt edit, `change-0003`,
+  the first that was kept. It follows that prompt edit from its suggestion to the decision to
+  keep it.
+
+The page's last part shows five things that can go wrong with a prompt edit, in general. It
+shows none of this project's runs.
+
+Before a prompt edit is kept or rejected, a **retest** asks DeployDesk the same questions without
+it and with it. A retest asks three groups of questions:
+
+- the **target questions**, which the prompt edit aims to fix;
+- the **held-out questions**, which the proposer model never sees. The proposer model is the
+  language model that suggests prompt edits;
+- the **frozen 53 eval questions**, a question set that never changes.
+
+The page differs from the other deep dives in two ways:
+
+- **No script fills it.** Its figures are written in `site/prompt-loop/index.html` itself. Its one
+  script, `site/js/prompt-loop.js`, runs the loop's picture: it lights the line from station to
+  station, shows that station's explanation in the box, and writes no word. With JavaScript off,
+  the page shows the same words and the whole picture, without the picture's three controls.
+  Every explanation then shows, one under another.
+- **Its figures come from the history file,** `prompt_loop/data/history.jsonl`, which records
+  every change to DeployDesk's prompt files. The other figures come from the report of that
+  pass, in `evals/reports/`. The page's tags give the date of the pass.
+
+The page calls no language model, so it costs nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000/prompt-loop/` in a browser.
+
+In the third part, the page opens with the loop's first station on show, and that station's
+explanation in the box. The picture has three controls under it:
+
+- **Play** lights the line from station to station, until it is back at the first. While a
+  round plays, the button reads **Pause**, and stops it.
+- **Continue** moves one station on, and **Back** one station back.
+
+A press on a station puts that station on show. If its explanation isn't in view, the page
+then scrolls to it. An address that ends in an explanation's name, such as
+`/prompt-loop/#loop-4`, opens the page with that station on show. When your computer asks for
+less motion, the stations still change one by one, and nothing slides.
+
+A picture tagged **Real data** carries the date of the pass or the retest it shows. Where a
+picture offers **Read this picture as a table**, that opens the same figures as a table.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then open every table on the prompt loop's deep dive
+make demo-site-check
+```
+
+First, each check must fail on a page made to fail it:
+
+- the page fits the screen until its table is opened;
+- it links to a place it doesn't have, to a place that its menu covers, to a place that doesn't
+  show, and to a page that the site doesn't have;
+- two stations of its loop carry each other's numbers;
+- two of its explanations show at once, and the third never shows;
+- without a script, its controls show, and one station's link names no explanation;
+- one of its blocks moves when the page loads;
+- a script rewrites a block that is marked as a figure;
+- a page has no table to open, or no loop. The page with no loop is tried with JavaScript on and
+  off.
+
+Each of those lines says `failed as expected`, then lists what the check found.
+
+The command opens the page with every other page of the site, as
+[test option 1](#test-option-1--the-standard-check) describes. Those lines start with
+`prompt-loop/index.html`. After the lines of the other deep dives, it prints these eight. Each
+starts with `The prompt loop —`:
+
+- `Every table open, 320 px` and `Every table open, 1440 px`: the check opened every table on the
+  page, and the page still fit the screen. The line ends with the count: `Tables: <n>`.
+- `The loop's controls, 320 px` and `The loop's controls, 1440 px`: the check pressed the three
+  controls of the loop's picture, and one station. The box lies under the loop at the first
+  width, and beside it at the second.
+  - Before a press, the first station was on show.
+  - Each press of Continue put the next station on show, by number, and only that one. After the
+    last station came the first again.
+  - Back stepped back. Play moved on by itself, and stopped when it was pressed again.
+  - A press on the last station put it on show.
+  - Each time, the box showed the explanation that the station on show leads to, and no other.
+  - The loop and the box had the same sizes after the presses as before them, and the page still
+    fit the screen.
+  - After the presses, the words in the page's main region were those it was served with. So was
+    each figure marked `data-history`, the mark that names its row in the history file.
+
+  The line ends with two counts: `Stations: <n>. Marked figures: <n>`.
+- `Without a script, 320 px` and `Without a script, 1440 px`: the check loaded the page again
+  with JavaScript off. No control showed. Every explanation showed, one under another, and each
+  station's link named its own explanation. The page still fit the screen. The line ends with
+  the count: `Explanations on show: <n>`.
+- `The loop's controls, with reduced motion`: the same presses, with reduced motion asked for.
+  The stations changed as above, and no animation or transition ran.
+- `Links`: the check followed each link in the page's main region. A link to a place on the page
+  brought that place into view, below the menu, and the place showed. A link to another page of
+  the site opened a page.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**What `make check` also holds.** Its tests read the page as a file, without a browser:
+
+- Each figure marked with `data-history` is the one that the history file holds. The mark is a
+  row's number, a colon and the path to a field, such as
+  `data-history="26:targets.fresh_14.after"`. A count is written as the row holds it, and a cost
+  in dollars, to the cent. A list is written as the count of its items.
+- The page marks these figures of `change-0003`'s retest:
+  - each target question's and each held-out question's passes, without the prompt edit and with
+    it;
+  - the passes of the frozen 53 eval questions, without it and with it;
+  - the verdict and the cost.
+- The page loads one script, `site/js/prompt-loop.js`. That script names none of a list of ways to
+  load a file, write a word or build an element, and sets only the attributes on a short list.
+- The loop's stations are numbered in order, and each links to its own explanation. The
+  explanations follow the loop's order, and carry their stations' numbers. The page marks the
+  first explanation, and only it, as the one on show, so the box shows it before the script runs.
+  The worked example names the steps in order, each once, from step 1, and none past the last
+  station. It may stop before the last step.
+- The page has no link back to a question.
+- The page has the parts of the deep dives' template, in order, and each part has a heading.
+- Every picture has a text alternative, or is marked as one that a screen reader skips.
+- The page names no code and no file: no question's id, no file name and no decision record's
+  number.
+- No page or script under `site/`, apart from its data files, holds the two phrases that test
+  option 23 lists.
+
+**When a figure changes.** The history file's rows are only added, so a marked figure changes
+only when the page takes another example. Then change the dots beside the figure, the drawing's
+text alternative and the picture's table too. No test reads the dots or the text alternative. In
+the table, the test reads only the figures marked `data-history`.
+
+**The figures that no test reads.** These come from the report, and from the two question sets:
+
+- how many saved answers the judge model passed, and how many it failed. The judge model is the
+  language model that grades saved answers;
+- what the whole pass cost;
+- the reference run's results for the two questions whose result changed. The reference run is 3
+  earlier runs of the frozen 53 eval questions, kept to compare scores before and after a change;
+- what each question asks.
+
+Check them against the report when the page's words change.
 
 ---
 

@@ -391,7 +391,9 @@ def test_comparison_reuse_requires_complete_clean_matching_run(runtime, mismatch
     records = retest.read_rows(before_path)
     ids = {record["case_id"] for record in records}
     version = records[0]["prompt_version"]
-    root_result = runtime.root / "evals/results/2026-12-01-live.jsonl"
+    # why: the retest reuses the qualifying run whose name sorts last, and a retest's folder is
+    # named by the time it ran. A date that no retest can reach keeps this planted run last.
+    root_result = runtime.root / "evals/results/9999-12-31-live.jsonl"
     assert retest.reusable_comparison(runtime.root, ids, version, "anthropic", "answer") == before_path
     root_result.write_bytes(before_path.read_bytes())
     assert retest.reusable_comparison(runtime.root, ids, version, "anthropic", "answer") == root_result

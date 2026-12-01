@@ -236,6 +236,16 @@ Rules for every deep dive:
 - Before a page goes out, a reviewer checks every statement against the code. That check is
   recorded under `dev/reviews/`, not on the page.
 
+On 2026-11-30 the person ordered the prompt loop's page differently from the steps' pages. It
+first says why the prompt loop exists, then which prompts DeployDesk uses, where and what for.
+Next it explains how the prompt loop works, with the three groups of questions a retest asks.
+Only then does it show the steps on the worked example. The template's part 3 holds those last
+two, as two sections.
+
+Rule for every page of the site, set by the person on 2026-11-30:
+
+- Text that lists two or more items gives them as bullet points.
+
 ## What the site never shows
 
 - The answer to a visitor's own question, to anyone but that visitor.

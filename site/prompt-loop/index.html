@@ -1,0 +1,1123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>The prompt loop — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <link rel="stylesheet" href="/css/prompt-loop.css">
+    <script type="module" src="/js/prompt-loop.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">How it's tested</a>
+        <a href="/prompt-loop/" aria-current="page">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The deep dive's four parts, under the page's name. The third part, "how", holds two
+           sections: how the prompt loop works, as it would run in production, then the
+           loop's steps 1 to 8 shown on one pass. The prompt loop is no step of the loop that
+           answers a question, so the page names none of DeployDesk's steps, takes the colour of a step that
+           does work, and has no link back to a question.
+           The page loads one script, which runs the loop's picture in the third part. It
+           lights the line from station to station, and shows that station's explanation in
+           the box beside the loop. It writes no word and no figure.
+           Every figure of the worked example is written here, from the history file of the
+           prompt loop and from the report of the pass of 2026-11-15.
+           A figure that a row of the history file holds is marked data-history, with the
+           row's number, a colon, and the path to the field: data-history="26:targets.fresh_14.after".
+           A test holds each marked figure to that field. A number is written as the field
+           holds it, a cost in dollars to the cent, and a list as the count of its items.
+           The other figures come from the report, and no test reads them.
+           The dots of a drawing are written by hand too. When a marked figure changes,
+           change the dots beside it, the drawing's text alternative and the picture's table. -->
+      <div class="stack gap-s4 prompt-loop">
+        <div class="hero stack gap-s0">
+          <p class="kicker">Deep dive</p>
+          <h1 class="sign title-sign"><span class="face"><span class="body">The prompt loop</span></span></h1>
+        </div>
+        <p class="lead">The prompt loop is optional. It runs only on demand, when a pass is started by hand, and DeployDesk answers questions without it.</p>
+
+        <section class="part stack gap-s3" id="why" data-part="why" aria-labelledby="why-title">
+          <h2 id="why-title">Why the prompt loop exists</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Better prompts can give better answers</h3>
+            </figcaption>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt, an arrow, and a written answer.">
+                  <rect class="page" x="10" y="14" width="50" height="68"/><rect class="gold" x="10" y="14" width="50" height="10"/>
+                  <path class="soft" d="M16 32h38v4H16zM16 42h38v4H16zM16 52h38v4H16zM16 62h22v4H16z"/>
+                  <path class="thick" d="M68 48h14"/><path class="solid" d="M80 40l12 8-12 8z"/>
+                  <rect class="page" x="98" y="14" width="52" height="68"/>
+                  <path class="soft" d="M104 24h40v4h-40zM104 34h40v4h-40zM104 44h40v4h-40zM104 54h24v4h-24z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>A prompt tells a language model how to write its reply</h4>
+                  <p>DeployDesk's prompts guide two language models:</p>
+                  <ul>
+                    <li>the answer model, which drafts each answer;</li>
+                    <li>the answer-review model, which reads a draft before it goes out, when answer review is switched on.</li>
+                  </ul>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt with one changed line, an arrow, and an answer with a tick.">
+                  <rect class="page" x="10" y="14" width="50" height="68"/><rect class="gold" x="10" y="14" width="50" height="10"/>
+                  <path class="soft" d="M16 32h38v4H16zM16 52h38v4H16zM16 62h22v4H16z"/><rect class="changed" x="16" y="40" width="38" height="8"/>
+                  <path class="thick" d="M68 48h14"/><path class="solid" d="M80 40l12 8-12 8z"/>
+                  <rect class="page" x="98" y="14" width="52" height="68"/>
+                  <path class="soft" d="M104 24h40v4h-40zM104 34h40v4h-40z"/>
+                  <path class="tick" d="M112 60l8 9 16-20"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>A better prompt can give better answers</h4>
+                  <p>Improving a prompt can make DeployDesk's answers better, for example:</p>
+                  <ul>
+                    <li>more accurate;</li>
+                    <li>more complete;</li>
+                    <li>better in tone.</li>
+                  </ul>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt with one changed line. An arrow leads to an answer with a tick, and another to an answer with a cross.">
+                  <rect class="page" x="8" y="20" width="44" height="56"/><rect class="gold" x="8" y="20" width="44" height="9"/>
+                  <path class="soft" d="M14 36h32v4H14zM14 60h20v4H14z"/><rect class="changed" x="14" y="46" width="32" height="8"/>
+                  <path class="thick" d="M58 48h10M68 48l8-22h8M68 48l8 22h8"/>
+                  <path class="solid" d="M82 18l12 8-12 8zM82 62l12 8-12 8z"/>
+                  <rect class="page" x="100" y="8" width="50" height="36"/><path class="tick" d="M113 27l8 9 16-20"/>
+                  <rect class="page" x="100" y="52" width="50" height="36"/><path class="tick" d="M115 60l20 20M135 60l-20 20"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>But one change can fix one answer and break another</h4>
+                  <p>A change to a prompt can fix the questions it aims at, and still break the answers to others.</p>
+                </div>
+              </li>
+              <li class="stop is-here">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt with two arrows that circle it.">
+                  <rect class="page" x="56" y="20" width="48" height="56"/><rect class="gold" x="56" y="20" width="48" height="9"/>
+                  <path class="soft" d="M62 36h36v4H62zM62 46h36v4H62zM62 56h36v4H62zM62 66h20v4H62z"/>
+                  <path class="thick" d="M40 66a22 22 0 0 1 0-32M120 30a22 22 0 0 1 0 32"/>
+                  <path class="solid" d="M32 36l12-12 4 16zM128 60l-12 12-4-16z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>So the prompt loop improves the prompts, one measured change at a time</h4>
+                  <p>The prompt loop exists to improve DeployDesk's prompts. Each change it suggests is a prompt edit: one exact change to one prompt.</p>
+                  <p>Before a prompt edit is kept, a retest measures it.</p>
+                </div>
+              </li>
+            </ol>
+          </figure>
+        </section>
+
+        <!-- What the prompt loop may change, made ready before a pass: DeployDesk's four
+             prompts, each with the step that uses it. -->
+        <section class="part stack gap-s3" id="prompts" data-part="works-from" aria-labelledby="prompts-title">
+          <h2 id="prompts-title">The prompts DeployDesk uses: where, and what for</h2>
+          <p class="lead">DeployDesk's prompt files are four prompts. The prompt loop may change these four, and nothing else.</p>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Three prompts for the answer model, and one for the answer-review model</h3>
+              <p>Each card names the step of DeployDesk's loop that uses the prompt.</p>
+            </figcaption>
+            <ul class="grid bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page being written.">
+                  <path class="page" d="M14 6h28v36H14z"/><path class="soft" d="M19 13h18v3H19zM19 20h18v3H19z"/>
+                  <path class="gold" d="M28 40l10-10 4 4-10 10-5 1z"/>
+                </svg>
+                <h4>The draft prompt</h4>
+                <p><b>Where:</b> the step <a href="/steps/draft/">Write a draft</a>, for each new draft.</p>
+                <p><b>What for:</b> it tells the answer model how to write a draft from the question and the chunks found. A chunk is one piece of a policy document.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A reply scribbled over, and an arrow that turns back.">
+                  <rect class="page" x="6" y="4" width="28" height="40"/><path class="ink" d="M11 16l5-5 5 5 5-5 4 5M11 27l5-5 5 5 5-5 4 5M11 38l5-5 5 5 5-5 4 5"/>
+                  <path class="ink" d="M43 32a9 9 0 1 0 2-14"/><path class="solid" d="M40 14l9 2-5 7z"/>
+                </svg>
+                <h4>The repair prompt</h4>
+                <p><b>Where:</b> the step <a href="/steps/check/">Check the result</a>.</p>
+                <p><b>What for:</b> it asks the answer model once more, after a reply that code couldn't read, or that cites a chunk DeployDesk didn't find.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page with one line marked as changed, and a pencil.">
+                  <path class="page" d="M6 6h28v36H6z"/><path class="soft" d="M11 13h18v3H11zM11 31h12v3H11z"/><rect class="changed" x="11" y="20" width="18" height="7"/>
+                  <path class="gold" d="M42 36l12-12 5 5-12 12-6 1z"/>
+                </svg>
+                <h4>The revision prompt</h4>
+                <p><b>Where:</b> the step <a href="/steps/draft/">Write a draft</a>, when answer review asks for a revision.</p>
+                <p><b>What for:</b> it asks the answer model for a new draft. It gives the answer model the draft that answer review read, and answer review's reason.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A written page under a magnifying glass.">
+                  <path class="page" d="M8 6h28v36H8z"/><path class="soft" d="M13 13h18v3H13zM13 20h18v3H13zM13 27h10v3H13z"/>
+                  <circle class="ink" cx="42" cy="26" r="9"/><path class="thick" d="M48 33l8 9"/>
+                </svg>
+                <h4>The answer-review model's prompt</h4>
+                <p><b>Where:</b> the step <a href="/steps/review/">Review, if switched on</a>.</p>
+                <p><b>What for:</b> it tells the answer-review model how to review a draft before it goes out.</p>
+              </li>
+            </ul>
+            <p class="note">The prompt loop can't change its own prompts because a prompt edit could pass without making the answer better.</p>
+          </figure>
+        </section>
+
+        <!-- The template's part "how", in two sections: how the prompt loop works, as it would
+             run in production, then its steps 1 to 8 shown on one pass. -->
+        <div class="stack gap-s4" data-part="how">
+        <section class="part stack gap-s3" id="works" aria-labelledby="works-title">
+          <h2 id="works-title">How the prompt loop works</h2>
+          <p class="lead">The prompt loop works in passes. A pass is one round of the loop below, in at most nine steps.</p>
+
+          <!-- The loop's picture, and the box that explains the station on show. The nine
+               stations are one ordered list, in the order of the loop, and the stylesheet
+               draws the line round them. The nine explanations follow in the same order,
+               each with the id that its station links to.
+               With JavaScript on, the stylesheet lays the explanations on top of each other and
+               shows the one marked data-current. The first carries that mark here, so the
+               box shows it before the script runs. The script lights the line and moves
+               that mark, and changes no word. With JavaScript off, every explanation shows,
+               one under another.
+               The controls come before the loop here, for the keyboard, and sit under the
+               loop and the box on screen. What a test can read:
+               - data-ring-step on the element marked data-ring: the step on show, from 1.
+                 A number past the last station is the first station again, after a round;
+               - data-state="current" on the station on show;
+               - data-current on the explanation on show. -->
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>The loop, as it would run in production</h3>
+              <p>Each step is explained here once. The next part shows steps 1 to 8 on one pass.</p>
+              <p class="needs-script">Press Play to follow one round. Back and Continue move one station.</p>
+            </figcaption>
+            <div class="ring-stage" data-ring-stage>
+              <div class="cluster gap-s-2 ring-controls needs-script">
+                <button type="button" class="button button-main ring-play" data-ring-play><span data-play-label="play" data-current>Play</span><span data-play-label="pause">Pause</span></button>
+                <button type="button" class="button" data-ring-back aria-disabled="true">Back</button>
+                <button type="button" class="button" data-ring-continue>Continue</button>
+              </div>
+              <div class="ring-body" data-ring-body>
+                <div class="ring-side">
+                  <div class="ring" data-ring>
+                    <svg class="ring-track" aria-hidden="true" focusable="false">
+                      <rect class="ring-rail" data-ring-rail width="100%" height="100%" rx="24"/>
+                      <rect class="ring-lit casing" data-ring-lit width="100%" height="100%" rx="24"/>
+                      <rect class="ring-lit core" data-ring-lit width="100%" height="100%" rx="24"/>
+                    </svg>
+                    <ol class="ring-stops" role="list" aria-live="polite">
+                      <li class="ring-stop" data-ring-stop data-kind="plan" aria-atomic="true"><a href="#loop-1"><span class="ring-dot" data-ring-dot>1</span> <span class="ring-name">Customers ask, and DeployDesk's service answers</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="work" aria-atomic="true"><a href="#loop-2"><span class="ring-dot" data-ring-dot>2</span> <span class="ring-name">The prompt loop reads the service's request log</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="work" aria-atomic="true"><a href="#loop-3"><span class="ring-dot" data-ring-dot>3</span> <span class="ring-name">The judge model grades each answer</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="check" aria-atomic="true"><a href="#loop-4"><span class="ring-dot" data-ring-dot>4</span> <span class="ring-name">Human Eval: which failures are real</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="work" aria-atomic="true"><a href="#loop-5"><span class="ring-dot" data-ring-dot>5</span> <span class="ring-name">Code draws 6 questions to hold out</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="check" aria-atomic="true"><a href="#loop-6"><span class="ring-dot" data-ring-dot>6</span> <span class="ring-name">A prompt edit is suggested, then reviewed</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="work" aria-atomic="true"><a href="#loop-7"><span class="ring-dot" data-ring-dot>7</span> <span class="ring-name">A retest measures the prompt edit</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="check" aria-atomic="true"><a href="#loop-8"><span class="ring-dot" data-ring-dot>8</span> <span class="ring-name">Prompt edit approval page: whether to keep the prompt edit</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                      <li class="ring-stop" data-ring-stop data-kind="plan" aria-atomic="true"><a href="#loop-9"><span class="ring-dot" data-ring-dot>9</span> <span class="ring-name">A kept prompt edit reaches the service</span></a> <span class="visually-hidden" data-ring-here hidden>The loop is here.</span></li>
+                    </ol>
+                  </div>
+                  <ul class="cluster legend ring-key" role="list">
+                    <li data-kind="plan">DeployDesk's service</li>
+                    <li data-kind="work">The prompt loop's code and models</li>
+                    <li data-kind="check">A decision, made on a review page</li>
+                  </ul>
+                </div>
+                <div class="ring-box" data-ring-box role="region" aria-label="The step on show">
+                  <div class="box card ring-says" id="loop-1" data-kind="plan" data-ring-says data-current>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>1</span> <span>Customers ask, and DeployDesk's service answers</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A question, an arrow to DeployDesk's service, and an arrow to a log. One line of the log is marked.">
+                        <path class="page" d="M4 24h36v28H24l-8 10V52H4z"/><text class="mid" x="22" y="44">?</text>
+                        <path class="thick" d="M46 40h8"/><path class="solid" d="M52 33l11 7-11 7z"/>
+                        <rect class="plan" x="68" y="22" width="34" height="36"/><path class="soft" d="M74 31h22v4H74zM74 39h22v4H74zM74 47h14v4H74z"/>
+                        <path class="thick" d="M108 40h8"/><path class="solid" d="M114 33l11 7-11 7z"/>
+                        <rect class="page" x="130" y="10" width="26" height="76"/>
+                        <path class="soft" d="M134 18h18v3h-18zM134 25h18v3h-18zM134 50h18v3h-18zM134 57h18v3h-18zM134 64h18v3h-18z"/><rect class="gold" x="134" y="34" width="18" height="10"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>DeployDesk runs as a service: it waits for questions, and answers each one. In production, they are customers' questions.</p>
+                        <p>When a setting is switched on, the service's request log keeps each question with its answer.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-2" data-kind="work" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>2</span> <span>The prompt loop reads the service's request log</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A log, an arrow, and three saved answers, one behind another.">
+                        <rect class="page" x="8" y="10" width="40" height="76"/>
+                        <path class="soft" d="M14 20h28v3H14zM14 28h28v3H14zM14 36h28v3H14zM14 44h28v3H14zM14 52h28v3H14zM14 60h28v3H14zM14 68h28v3H14z"/>
+                        <path class="thick" d="M58 48h16"/><path class="solid" d="M72 40l12 8-12 8z"/>
+                        <rect class="page" x="110" y="12" width="40" height="52"/><rect class="page" x="102" y="20" width="40" height="52"/><rect class="page" x="94" y="28" width="40" height="52"/>
+                        <path class="soft" d="M100 36h28v4h-28zM100 46h28v4h-28zM100 56h28v4h-28zM100 66h16v4h-16z"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>It reads the questions from the log, each with its answer, chunks and account records. It keeps each one it can use as a saved answer.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-3" data-kind="work" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>3</span> <span>The judge model grades each saved answer</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A saved answer, an arrow to the judge model, and a tick and a cross.">
+                        <rect class="page" x="6" y="20" width="40" height="56"/><path class="soft" d="M12 28h28v4H12zM12 38h28v4H12zM12 48h28v4H12zM12 58h16v4H12z"/>
+                        <path class="thick" d="M52 48h8"/><path class="solid" d="M58 41l11 7-11 7z"/>
+                        <circle class="alt" cx="92" cy="48" r="18"/>
+                        <path class="tick" d="M122 30l7 9 14-18M124 60l16 16M140 60l-16 16"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>A customer's question comes with no answer key. An answer key says what a good answer to one question must do. Without one, code can't score an answer.</p>
+                        <p>So the judge model grades each saved answer. It reads the answer beside the evidence saved with it, and fails the answer when:</p>
+                        <ul>
+                          <li>it hands off to a billing specialist when it is not needed;</li>
+                          <li>it doesn't hand off when a billing specialist is needed;</li>
+                          <li>the chunks don't support it;</li>
+                          <li>the account records don't support it.</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-4" data-kind="check" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>4</span> <span>Human Eval: which failures are real</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A review page that shows one failure, with two buttons. One button is chosen.">
+                        <rect class="page" x="20" y="8" width="120" height="80"/><path class="ink" d="M20 22h120"/>
+                        <circle class="dot" cx="28" cy="15" r="2.5"/><circle class="dot" cx="36" cy="15" r="2.5"/>
+                        <path class="soft" d="M30 30h100v4H30zM30 40h100v4H30zM30 50h60v4H30z"/>
+                        <rect class="gold" x="30" y="64" width="34" height="16"/><rect class="tile" x="72" y="64" width="34" height="16"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>The judge model can be wrong, and the next model call costs money. So each failure that a prompt edit could fix is checked first, on a review page that opens in a browser.</p>
+                        <p>The review page shows each failure with:</p>
+                        <ul>
+                          <li>the question;</li>
+                          <li>the answer;</li>
+                          <li>the evidence;</li>
+                          <li>the judge model's reason.</li>
+                        </ul>
+                        <p>Only a failure marked real goes on to step 6.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-5" data-kind="work" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>5</span> <span>Code draws 6 held-out questions</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 64 48" role="img" aria-label="Six squares behind a dashed fence.">
+                        <rect class="gold" x="8" y="8" width="12" height="12"/><rect class="gold" x="26" y="8" width="12" height="12"/><rect class="gold" x="44" y="8" width="12" height="12"/>
+                        <rect class="gold" x="8" y="28" width="12" height="12"/><rect class="gold" x="26" y="28" width="12" height="12"/><rect class="gold" x="44" y="28" width="12" height="12"/>
+                        <rect class="faint" x="3" y="3" width="58" height="42"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>A held-out question is one of 6 questions kept away from the proposer model. In production, they come from the customers' questions that this pass read from the log. After Human Eval, code picks them at random from the questions whose every answer the judge model passed.</p>
+                        <p>They are drawn so that the retest can ask them again, with the prompt edit. The proposer model never saw them, so it cannot use them for prompt improvement. When they are retested with the prompt edit, they show whether the prompt edit breaks them (a regression).</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-6" data-kind="check" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>6</span> <span>The proposer model suggests a prompt edit, and the prompt edit review page asks whether to try it</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="The proposer model, an arrow, and a prompt with one changed line.">
+                        <circle class="alt" cx="34" cy="48" r="20"/>
+                        <path class="thick" d="M62 48h16"/><path class="solid" d="M76 40l12 8-12 8z"/>
+                        <rect class="page" x="100" y="14" width="50" height="68"/><rect class="gold" x="100" y="14" width="50" height="10"/>
+                        <path class="soft" d="M106 32h38v4h-38zM106 52h38v4h-38zM106 62h22v4h-22z"/><rect class="changed" x="106" y="40" width="38" height="8"/>
+                      </svg>
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A review page that shows the old and the new text side by side, with two buttons. One button is chosen.">
+                        <rect class="page" x="20" y="8" width="120" height="80"/><path class="ink" d="M20 22h120"/>
+                        <circle class="dot" cx="28" cy="15" r="2.5"/><circle class="dot" cx="36" cy="15" r="2.5"/>
+                        <path class="soft" d="M30 30h44v4H30zM30 40h44v4H30zM30 50h44v4H30zM86 30h44v4H86zM86 50h44v4H86z"/><rect class="changed" x="86" y="38" width="44" height="8"/>
+                        <rect class="gold" x="30" y="66" width="34" height="14"/><rect class="tile" x="72" y="66" width="34" height="14"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>For the failures marked real, the proposer model is given:</p>
+                        <ul>
+                          <li>the failures;</li>
+                          <li>their evidence;</li>
+                          <li>the prompt.</li>
+                        </ul>
+                        <p>It suggests a prompt edit, with its reason. A prompt edit replaces one exact piece of text in one prompt.</p>
+                        <p>A retest costs money. So each prompt edit is read on a review page before its retest.</p>
+                        <p>The prompt edit review page shows:</p>
+                        <ul>
+                          <li>the old and the new text, side by side;</li>
+                          <li>the proposer model's reason;</li>
+                          <li>the failures to fix.</li>
+                        </ul>
+                        <p>Only an approved prompt edit reaches a retest.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-7" data-kind="work" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>7</span> <span>A retest measures the prompt edit</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt and three answers, two of them crossed out. Below, the prompt with one changed line and three answers, none crossed out.">
+                        <rect class="page" x="14" y="8" width="30" height="36"/><rect class="gold" x="14" y="8" width="30" height="7"/><path class="soft" d="M19 21h20v3H19zM19 28h20v3H19zM19 35h12v3H19z"/>
+                        <circle class="page" cx="74" cy="26" r="10"/><path class="ink" d="M69 21l10 10M79 21L69 31"/><circle class="page" cx="104" cy="26" r="10"/><path class="ink" d="M99 21l10 10M109 21L99 31"/><circle class="new" cx="134" cy="26" r="10"/>
+                        <rect class="page" x="14" y="52" width="30" height="36"/><rect class="gold" x="14" y="52" width="30" height="7"/><path class="soft" d="M19 65h20v3H19zM19 80h12v3H19z"/><rect class="changed" x="19" y="71" width="20" height="6"/>
+                        <circle class="new" cx="74" cy="70" r="10"/><circle class="new" cx="104" cy="70" r="10"/><circle class="new" cx="134" cy="70" r="10"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>A retest asks DeployDesk three groups of questions, without the prompt edit and with it:</p>
+                        <ul>
+                          <li>the target questions, which the prompt edit aims to fix;</li>
+                          <li>the 6 held-out questions;</li>
+                          <li>the frozen 53 eval questions.</li>
+                        </ul>
+                        <p>Three rules turn the results into a verdict. The two pictures under the loop show the groups and the rules.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-8" data-kind="check" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>8</span> <span>Prompt edit approval page: whether to keep the prompt edit</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A review page that shows a verdict and three answers, with two buttons. One button is chosen.">
+                        <rect class="page" x="20" y="8" width="120" height="80"/><path class="ink" d="M20 22h120"/>
+                        <circle class="dot" cx="28" cy="15" r="2.5"/><circle class="dot" cx="36" cy="15" r="2.5"/>
+                        <rect class="alt" x="30" y="30" width="46" height="12"/>
+                        <circle class="new" cx="92" cy="36" r="5"/><circle class="new" cx="106" cy="36" r="5"/><circle class="page" cx="120" cy="36" r="5"/>
+                        <path class="soft" d="M30 50h100v4H30z"/>
+                        <rect class="gold" x="30" y="64" width="34" height="16"/><rect class="tile" x="72" y="64" width="34" height="16"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>The rules guard against breaking an answer. They don't say what a prompt edit is worth. The decision is made by a human on the prompt edit approval page. A human may override the rules, for example keep the prompt edit even if a rule is broken.</p>
+                        <p>Keeping a prompt edit against its verdict takes two things:</p>
+                        <ul>
+                          <li>a warning that is confirmed;</li>
+                          <li>a written reason.</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="box card ring-says" id="loop-9" data-kind="plan" data-ring-says>
+                    <h4 class="ring-title"><span class="ring-number" data-ring-number>9</span> <span>A kept prompt edit reaches the service at its next deploy</span></h4>
+                    <div class="ring-told">
+                      <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt with one changed line, an arrow to DeployDesk's service, and a line that turns back to the start.">
+                        <rect class="page" x="8" y="10" width="44" height="60"/><rect class="gold" x="8" y="10" width="44" height="9"/>
+                        <path class="soft" d="M14 26h32v4H14zM14 46h32v4H14zM14 56h20v4H14z"/><rect class="changed" x="14" y="34" width="32" height="8"/>
+                        <path class="thick" d="M60 40h14"/><path class="solid" d="M72 32l12 8-12 8z"/>
+                        <rect class="plan" x="92" y="22" width="36" height="36"/><path class="soft" d="M98 31h24v4H98zM98 39h24v4H98zM98 47h14v4H98z"/>
+                        <path class="ink" d="M134 40h16v48H30v-6"/><path class="solid" d="M24 84l6-10 6 10z"/>
+                      </svg>
+                      <div class="ring-words">
+                        <p>A kept prompt edit stays in the prompt. A deploy puts a new build of the service in place, with the changed prompt. The next questions are answered with it, and the loop goes round again.</p>
+                        <p>A rejected prompt edit doesn't stay: its old text goes back into the prompt. The history file keeps the rejected prompt edit, with the reason.</p>
+                        <p>The history file records every change to DeployDesk's prompt files, and each decision on the way, one row at a time. So every change can be read back, and a kept prompt edit can be undone. Rows are only added.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Step 7: three groups of questions, each answered without and with the prompt edit</h3>
+              <p>DeployDesk can answer the same question differently each time. So the target questions and the held-out questions are answered 3 times on each side, so that no single answer decides a fix or a break.</p>
+            </figcaption>
+            <ul class="grid bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict" viewBox="0 0 160 72" role="img" aria-label="A target. Beside it, a prompt and three answers. Under them, the prompt with one changed line and three answers.">
+                  <circle class="page" cx="24" cy="36" r="18"/><circle class="page" cx="24" cy="36" r="11"/><circle class="new" cx="24" cy="36" r="4.5"/>
+                  <rect class="page" x="58" y="8" width="20" height="24"/><rect class="gold" x="58" y="8" width="20" height="5"/><path class="soft" d="M62 18h12v2H62zM62 23h12v2H62z"/>
+                  <circle class="page" cx="100" cy="20" r="7"/><circle class="page" cx="122" cy="20" r="7"/><circle class="page" cx="144" cy="20" r="7"/>
+                  <rect class="page" x="58" y="42" width="20" height="24"/><rect class="gold" x="58" y="42" width="20" height="5"/><rect class="changed" x="62" y="51" width="12" height="5"/><path class="soft" d="M62 59h8v2h-8z"/>
+                  <circle class="page" cx="100" cy="54" r="7"/><circle class="page" cx="122" cy="54" r="7"/><circle class="page" cx="144" cy="54" r="7"/>
+                </svg>
+                <h4>The target questions</h4>
+                <p>Answered 3 times without the prompt edit, and 3 times with it. The judge model grades each answer. A question passes when at least 2 of its 3 answers pass.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict" viewBox="0 0 160 72" role="img" aria-label="Six squares behind a dashed fence. Beside them, a prompt and three answers. Under them, the prompt with one changed line and three answers.">
+                  <rect class="gold" x="8" y="24" width="8" height="8"/><rect class="gold" x="20" y="24" width="8" height="8"/><rect class="gold" x="32" y="24" width="8" height="8"/>
+                  <rect class="gold" x="8" y="40" width="8" height="8"/><rect class="gold" x="20" y="40" width="8" height="8"/><rect class="gold" x="32" y="40" width="8" height="8"/>
+                  <rect class="faint" x="3" y="19" width="42" height="34"/>
+                  <rect class="page" x="58" y="8" width="20" height="24"/><rect class="gold" x="58" y="8" width="20" height="5"/><path class="soft" d="M62 18h12v2H62zM62 23h12v2H62z"/>
+                  <circle class="page" cx="100" cy="20" r="7"/><circle class="page" cx="122" cy="20" r="7"/><circle class="page" cx="144" cy="20" r="7"/>
+                  <rect class="page" x="58" y="42" width="20" height="24"/><rect class="gold" x="58" y="42" width="20" height="5"/><rect class="changed" x="62" y="51" width="12" height="5"/><path class="soft" d="M62 59h8v2h-8z"/>
+                  <circle class="page" cx="100" cy="54" r="7"/><circle class="page" cx="122" cy="54" r="7"/><circle class="page" cx="144" cy="54" r="7"/>
+                </svg>
+                <h4>The 6 held-out questions</h4>
+                <p>Answered and graded in the same way: 3 times on each side.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict" viewBox="0 0 160 72" role="img" aria-label="A list of ticked checks. Beside it, a prompt and one answer. Under them, the prompt with one changed line and one answer, then a dashed circle where one more answer can follow.">
+                  <path class="page" d="M6 10h36v52H6z"/>
+                  <path class="ink" d="M12 22l3 4 5-8M12 36l3 4 5-8M12 50l3 4 5-8"/>
+                  <path class="soft" d="M25 21h12v3H25zM25 35h12v3H25zM25 49h12v3H25z"/>
+                  <rect class="page" x="58" y="8" width="20" height="24"/><rect class="gold" x="58" y="8" width="20" height="5"/><path class="soft" d="M62 18h12v2H62zM62 23h12v2H62z"/>
+                  <circle class="page" cx="100" cy="20" r="7"/>
+                  <rect class="page" x="58" y="42" width="20" height="24"/><rect class="gold" x="58" y="42" width="20" height="5"/><rect class="changed" x="62" y="51" width="12" height="5"/><path class="soft" d="M62 59h8v2h-8z"/>
+                  <circle class="page" cx="100" cy="54" r="7"/><circle class="faint" cx="122" cy="54" r="7"/>
+                </svg>
+                <h4>The frozen 53 eval questions</h4>
+                <p>A question set is a list of questions that DeployDesk is scored on. This one never changes, and each question has an answer key.</p>
+                <ul>
+                  <li>answered once without the prompt edit, and once with it;</li>
+                  <li>a question that starts failing is answered once more;</li>
+                  <li>code checks, which call no model, compare each answer with its answer key.</li>
+                </ul>
+                <p>The answers without the prompt edit can be reused from the reference run: 3 earlier runs of these questions, kept to compare DeployDesk's scores before and after a change.</p>
+              </li>
+            </ul>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Step 7: three rules give the verdict</h3>
+              <p>The verdict is “passed” only when all three rules hold.</p>
+            </figcaption>
+            <ol class="grid bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 96 48" role="img" aria-label="A crossed-out dot, an arrow, and a filled dot.">
+                  <circle class="page" cx="14" cy="24" r="11"/><path class="ink" d="M9 19l10 10M19 19L9 29"/>
+                  <path class="ink" d="M31 24h10"/><path class="solid" d="M40 18l10 6-10 6z"/>
+                  <circle class="new" cx="66" cy="24" r="11"/>
+                </svg>
+                <h4>Rule 1, on the target questions</h4>
+                <p>More than half of the target questions that failed without the prompt edit are fixed.</p>
+                <p>A target question is fixed when it fails without the prompt edit and passes with it.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 96 48" role="img" aria-label="A filled dot, an arrow, a crossed-out dot, and a stop sign.">
+                  <circle class="new" cx="12" cy="24" r="10"/>
+                  <path class="ink" d="M27 24h7"/><path class="solid" d="M33 18l10 6-10 6z"/>
+                  <circle class="page" cx="56" cy="24" r="10"/><path class="ink" d="M51.5 19.5l9 9M60.5 19.5l-9 9"/>
+                  <path class="stop-sign" d="M78 14h8l5 5v10l-5 5h-8l-5-5V19z"/>
+                </svg>
+                <h4>Rule 2, on the held-out questions</h4>
+                <p>No held-out question goes from passing to failing.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 120 48" role="img" aria-label="A filled dot, an arrow, two crossed-out dots, and a stop sign.">
+                  <circle class="new" cx="12" cy="24" r="10"/>
+                  <path class="ink" d="M27 24h7"/><path class="solid" d="M33 18l10 6-10 6z"/>
+                  <circle class="page" cx="56" cy="24" r="10"/><path class="ink" d="M51.5 19.5l9 9M60.5 19.5l-9 9"/>
+                  <circle class="page" cx="80" cy="24" r="10"/><path class="ink" d="M75.5 19.5l9 9M84.5 19.5l-9 9"/>
+                  <path class="stop-sign" d="M102 14h8l5 5v10l-5 5h-8l-5-5V19z"/>
+                </svg>
+                <h4>Rule 3, on the frozen 53 eval questions</h4>
+                <p>No frozen 53 eval question goes from passing to failing.</p>
+                <p>One failure can be chance. So a question that starts failing is answered once more, and breaks the rule only if that answer fails too.</p>
+              </li>
+            </ol>
+          </figure>
+        </section>
+
+        <!-- The worked example: the pass of 2026-11-15, rows 20 to 27 of the history file. -->
+        <section class="part stack gap-s3" id="example" aria-labelledby="example-title">
+          <h2 id="example-title">The prompt loop on one pass, with a prompt edit that was kept</h2>
+          <p class="lead">This pass ran on 2026-11-15. Below, steps 1 to 8 are shown on that pass.</p>
+
+          <section class="step stack gap-s2" id="asked" aria-labelledby="asked-title">
+            <h3 class="step-title" id="asked-title"><span class="letter">Steps 1 and 2</span> DeployDesk was asked 18 test questions directly</h3>
+            <p class="step-says">In this pass, steps 1 and 2 were done in another way. DeployDesk was asked each of the 18 questions directly, 3 times, not through the service and its log. That made 54 saved answers.</p>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag">Illustration</p>
+                <h4>A question set of 18 questions stood in for customers' questions</h4>
+              </figcaption>
+              <ul class="grid grid-half bare" role="list">
+                <li class="box card stack gap-s-1">
+                  <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A speech bubble that holds the number 18.">
+                    <path class="page" d="M10 6h44v26H36l-8 10V32H10z"/><text class="mid" x="32" y="25">18</text>
+                  </svg>
+                  <h5>The 18 questions stand in for real customers' questions</h5>
+                  <p>DeployDesk has no real customers. So, to test how the prompt loop behaves, 18 questions were generated as if they were new questions from real customers.</p>
+                  <p>Each aims at a kind of mistake that DeployDesk had made before.</p>
+                </li>
+                <li class="box card stack gap-s-1">
+                  <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A dashed outline with a question mark, where an answer key would be.">
+                    <rect class="faint" x="14" y="6" width="36" height="36"/><text class="mid" x="32" y="30">?</text>
+                  </svg>
+                  <h5>They have no answer key</h5>
+                  <p>Customers' questions have none either. So the judge model graded the saved answers, as in step 3.</p>
+                </li>
+              </ul>
+            </figure>
+          </section>
+
+          <section class="step stack gap-s2" id="graded" aria-labelledby="graded-title">
+            <h3 class="step-title" id="graded-title"><span class="letter">Step 3</span> The judge model graded each saved answer</h3>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>54 saved answers: the judge model passed 52, and failed 2</h4>
+                <p>Each column is one of the 18 questions, and each dot is one of its 3 saved answers. A filled dot passed.</p>
+              </figcaption>
+              <svg class="pict dots" viewBox="0 0 290 50" role="img" aria-label="Three rows of 18 dots. All are filled but two: in the fourteenth column, the second and third dots are crossed out.">
+                <circle class="new" cx="9" cy="9" r="5.5"/><circle class="new" cx="25" cy="9" r="5.5"/><circle class="new" cx="41" cy="9" r="5.5"/><circle class="new" cx="57" cy="9" r="5.5"/><circle class="new" cx="73" cy="9" r="5.5"/><circle class="new" cx="89" cy="9" r="5.5"/><circle class="new" cx="105" cy="9" r="5.5"/><circle class="new" cx="121" cy="9" r="5.5"/><circle class="new" cx="137" cy="9" r="5.5"/><circle class="new" cx="153" cy="9" r="5.5"/><circle class="new" cx="169" cy="9" r="5.5"/><circle class="new" cx="185" cy="9" r="5.5"/><circle class="new" cx="201" cy="9" r="5.5"/><circle class="new" cx="217" cy="9" r="5.5"/><circle class="new" cx="233" cy="9" r="5.5"/><circle class="new" cx="249" cy="9" r="5.5"/><circle class="new" cx="265" cy="9" r="5.5"/><circle class="new" cx="281" cy="9" r="5.5"/>
+                <circle class="new" cx="9" cy="25" r="5.5"/><circle class="new" cx="25" cy="25" r="5.5"/><circle class="new" cx="41" cy="25" r="5.5"/><circle class="new" cx="57" cy="25" r="5.5"/><circle class="new" cx="73" cy="25" r="5.5"/><circle class="new" cx="89" cy="25" r="5.5"/><circle class="new" cx="105" cy="25" r="5.5"/><circle class="new" cx="121" cy="25" r="5.5"/><circle class="new" cx="137" cy="25" r="5.5"/><circle class="new" cx="153" cy="25" r="5.5"/><circle class="new" cx="169" cy="25" r="5.5"/><circle class="new" cx="185" cy="25" r="5.5"/><circle class="new" cx="201" cy="25" r="5.5"/><circle class="page" cx="217" cy="25" r="5.5"/><path class="ink" d="M214.25 22.25l5.5 5.5M219.75 22.25l-5.5 5.5"/><circle class="new" cx="233" cy="25" r="5.5"/><circle class="new" cx="249" cy="25" r="5.5"/><circle class="new" cx="265" cy="25" r="5.5"/><circle class="new" cx="281" cy="25" r="5.5"/>
+                <circle class="new" cx="9" cy="41" r="5.5"/><circle class="new" cx="25" cy="41" r="5.5"/><circle class="new" cx="41" cy="41" r="5.5"/><circle class="new" cx="57" cy="41" r="5.5"/><circle class="new" cx="73" cy="41" r="5.5"/><circle class="new" cx="89" cy="41" r="5.5"/><circle class="new" cx="105" cy="41" r="5.5"/><circle class="new" cx="121" cy="41" r="5.5"/><circle class="new" cx="137" cy="41" r="5.5"/><circle class="new" cx="153" cy="41" r="5.5"/><circle class="new" cx="169" cy="41" r="5.5"/><circle class="new" cx="185" cy="41" r="5.5"/><circle class="new" cx="201" cy="41" r="5.5"/><circle class="page" cx="217" cy="41" r="5.5"/><path class="ink" d="M214.25 38.25l5.5 5.5M219.75 38.25l-5.5 5.5"/><circle class="new" cx="233" cy="41" r="5.5"/><circle class="new" cx="249" cy="41" r="5.5"/><circle class="new" cx="265" cy="41" r="5.5"/><circle class="new" cx="281" cy="41" r="5.5"/>
+              </svg>
+              <ul class="cluster legend" role="list">
+                <li><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/></svg> Passed by the judge model</li>
+                <li><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="page" cx="7" cy="7" r="5"/><path class="ink" d="M4.5 4.5l5 5M9.5 4.5l-5 5"/></svg> Failed by the judge model</li>
+              </ul>
+              <ul class="grid bare" role="list">
+                <li class="box card stack gap-s-4"><h5>Answer model</h5><p>Claude Sonnet 5.5</p></li>
+                <li class="box card stack gap-s-4"><h5>Judge model</h5><p>Claude Opus 5.5</p></li>
+                <li class="box card stack gap-s-4"><h5>Answer review</h5><p>Off</p></li>
+              </ul>
+              <details class="as-table">
+                <summary>Read this picture as a table</summary>
+                <table>
+                  <caption>The saved answers of the pass, as the judge model graded them</caption>
+                  <thead><tr><th scope="col">Count</th><th scope="col">Number</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Questions</th><td>18</td></tr>
+                    <tr><th scope="row">Answers to each question</th><td>3</td></tr>
+                    <tr><th scope="row">Saved answers</th><td>54</td></tr>
+                    <tr><th scope="row">Passed by the judge model</th><td>52</td></tr>
+                    <tr><th scope="row">Failed by the judge model</th><td>2</td></tr>
+                  </tbody>
+                </table>
+              </details>
+            </figure>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>Both failures were answers to one question</h4>
+              </figcaption>
+              <blockquote class="box question">The archived policy allowed a renewal reimbursement within seven days of collection and mentioned manual balance transfers. Our renewal was captured three days ago. What can current support explain about either option?</blockquote>
+              <div class="grid grid-half">
+                <div class="box card stack gap-s-1">
+                  <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page joined to a billing specialist.">
+                    <path class="page" d="M4 6h24v36H4z"/><path class="soft" d="M8 13h16v3H8zM8 20h16v3H8zM8 27h10v3H8z"/>
+                    <path class="ink" d="M28 24h10"/>
+                    <circle class="page" cx="50" cy="15" r="6"/><path class="page" d="M40 40c0-10 4-15 10-15s10 5 10 15z"/>
+                  </svg>
+                  <h5>What DeployDesk did</h5>
+                  <p>It handed the question off: it said that a billing specialist must answer.</p>
+                </div>
+                <div class="box card stack gap-s-1">
+                  <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page joined to a billing specialist, with a cross over the join.">
+                    <path class="page" d="M4 6h24v36H4z"/><path class="soft" d="M8 13h16v3H8zM8 20h16v3H8zM8 27h10v3H8z"/>
+                    <path class="ink" d="M28 24h10"/><path class="tick" d="M28 18l10 12M38 18L28 30"/>
+                    <circle class="page" cx="50" cy="15" r="6"/><path class="page" d="M40 40c0-10 4-15 10-15s10 5 10 15z"/>
+                  </svg>
+                  <h5>What the judge model found</h5>
+                  <p>It failed the second and third answers, each as an unneeded handoff: the question needed no billing specialist. One of its reasons calls this “an informational billing-policy question that the active policy fully answers”.</p>
+                </div>
+              </div>
+            </figure>
+          </section>
+
+          <section class="step stack gap-s2" id="page-1" aria-labelledby="page-1-title">
+            <h3 class="step-title" id="page-1-title"><span class="letter">Step 4</span> Human Eval: which failures are real</h3>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>Both failures were marked real</h4>
+              </figcaption>
+              <div class="grid grid-half">
+                <div class="box card stack gap-s-1">
+                  <h5>The second answer: is this problem real?</h5>
+                  <p class="chips"><span class="chip hit">Yes<span class="visually-hidden">, chosen</span></span><span class="chip">No</span></p>
+                </div>
+                <div class="box card stack gap-s-1">
+                  <h5>The third answer: is this problem real?</h5>
+                  <p class="chips"><span class="chip hit">Yes<span class="visually-hidden">, chosen</span></span><span class="chip">No</span></p>
+                </div>
+              </div>
+            </figure>
+          </section>
+
+          <section class="step stack gap-s2" id="held-out" aria-labelledby="held-out-title">
+            <h3 class="step-title" id="held-out-title"><span class="letter">Step 5</span> Held-out questions were drawn</h3>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>6 of the 18 questions were held out</h4>
+                <p>Each square is one question. The question with 2 failed answers could not be drawn.</p>
+              </figcaption>
+              <svg class="pict dots" viewBox="0 0 290 18" role="img" aria-label="A row of 18 squares. Six are marked as held out, and the fourteenth is crossed out.">
+                <rect class="tile" x="3" y="3" width="12" height="12"/><rect class="tile" x="19" y="3" width="12" height="12"/><rect class="tile" x="35" y="3" width="12" height="12"/><rect class="tile" x="51" y="3" width="12" height="12"/><rect class="gold" x="67" y="3" width="12" height="12"/><rect class="tile" x="83" y="3" width="12" height="12"/><rect class="tile" x="99" y="3" width="12" height="12"/><rect class="gold" x="115" y="3" width="12" height="12"/><rect class="gold" x="131" y="3" width="12" height="12"/><rect class="tile" x="147" y="3" width="12" height="12"/><rect class="tile" x="163" y="3" width="12" height="12"/><rect class="tile" x="179" y="3" width="12" height="12"/><rect class="gold" x="195" y="3" width="12" height="12"/><rect class="page" x="211" y="3" width="12" height="12"/><path class="ink" d="M214 6l6 6M220 6l-6 6"/><rect class="tile" x="227" y="3" width="12" height="12"/><rect class="gold" x="243" y="3" width="12" height="12"/><rect class="tile" x="259" y="3" width="12" height="12"/><rect class="gold" x="275" y="3" width="12" height="12"/>
+              </svg>
+              <ul class="cluster legend" role="list">
+                <li><svg class="pict key" viewBox="0 0 14 14" aria-hidden="true"><rect class="gold" x="1" y="1" width="12" height="12"/></svg> Held-out question</li>
+                <li><svg class="pict key" viewBox="0 0 14 14" aria-hidden="true"><rect class="page" x="1" y="1" width="12" height="12"/><path class="ink" d="M4 4l6 6M10 4l-6 6"/></svg> The question with 2 failed answers</li>
+                <li><svg class="pict key" viewBox="0 0 14 14" aria-hidden="true"><rect class="tile" x="1" y="1" width="12" height="12"/></svg> Another question</li>
+              </ul>
+              <p class="meter">Held-out questions drawn: <b data-history="22:question_ids">6</b>.</p>
+              <details class="as-table">
+                <summary>Read this picture as a table</summary>
+                <table>
+                  <caption>The 18 questions after the draw</caption>
+                  <thead><tr><th scope="col">Kind of question</th><th scope="col">Questions</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Held-out question</th><td><span data-history="22:question_ids">6</span></td></tr>
+                    <tr><th scope="row">The question with 2 failed answers</th><td>1</td></tr>
+                    <tr><th scope="row">Another question</th><td>11</td></tr>
+                  </tbody>
+                </table>
+              </details>
+            </figure>
+          </section>
+
+          <section class="step stack gap-s2" id="suggested" aria-labelledby="suggested-title">
+            <h3 class="step-title" id="suggested-title"><span class="letter">Step 6</span> The proposer model suggested one prompt edit, and the prompt edit review page asked whether to try it</h3>
+            <p class="step-says">In this pass the proposer model was Claude Opus 5.5, the same model as the judge model.</p>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>One sentence, added to the draft prompt</h4>
+                <p>This prompt edit keeps a rule, and adds a sentence after it.</p>
+              </figcaption>
+              <div class="flow">
+                <div class="box card stack gap-s-1 held">
+                  <h5>The draft prompt, where it changed</h5>
+                  <p class="meter">The rule already there, described:</p>
+                  <p class="held-text">Hand off when the context doesn't cover the question, and don't guess.</p>
+                  <p class="meter">The sentence that the prompt edit adds, quoted:</p>
+                  <blockquote class="held-text added">If the context says the current policy supersedes an archived or former policy, an archived option it does not offer counts as covered: say it is not an active option, and do not escalate for that reason alone.</blockquote>
+                  <p class="note">In the prompt:</p>
+                  <ul class="note">
+                    <li>“the context” is the chunks handed to the answer model;</li>
+                    <li>“escalate” means hand off.</li>
+                  </ul>
+                </div>
+              </div>
+              <ul class="grid bare" role="list">
+                <li class="box card stack gap-s-1">
+                  <h5>Its target question</h5>
+                  <p>It is the question with the 2 failed answers.</p>
+                  <p class="meter">Target questions: <b data-history="23:targets">1</b>.</p>
+                </li>
+                <li class="box card stack gap-s-1">
+                  <h5>The proposer model's reason, described</h5>
+                  <p>DeployDesk read an option that the current policy replaced as a gap in the policy, and so handed off.</p>
+                </li>
+                <li class="box card stack gap-s-1">
+                  <h5>How far it reaches</h5>
+                  <p>It applies only to archived options.</p>
+                </li>
+              </ul>
+            </figure>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>The prompt edit was approved</h4>
+              </figcaption>
+              <div class="grid grid-wide">
+                <div class="box card stack gap-s-1">
+                  <h5>Is this prompt edit right?</h5>
+                  <p class="chips"><span class="chip hit">Approve<span class="visually-hidden">, chosen</span></span><span class="chip">Reject</span></p>
+                </div>
+              </div>
+            </figure>
+          </section>
+
+          <section class="step stack gap-s2" id="retest" aria-labelledby="retest-title">
+            <h3 class="step-title" id="retest-title"><span class="letter">Step 7</span> The retest measured the prompt edit</h3>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>The target question was fixed, and no held-out question started failing</h4>
+                <p>Each dot is one answer, and a filled dot passed.</p>
+              </figcaption>
+              <ol class="bare checks wide-rows" role="list">
+                <li>
+                  <span><b>The target question.</b> What current support can explain about two options of the archived policy.</span>
+                  <span class="side"><span>Without</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="page" cx="7" cy="7" r="5"/><path class="ink" d="M4.5 4.5l5 5M9.5 4.5l-5 5"/><circle class="page" cx="22" cy="7" r="5"/><path class="ink" d="M19.5 4.5l5 5M24.5 4.5l-5 5"/><circle class="page" cx="37" cy="7" r="5"/><path class="ink" d="M34.5 4.5l5 5M39.5 4.5l-5 5"/></svg><span><b data-history="26:targets.fresh_14.before">0</b> of 3</span></span>
+                  <span class="side"><span>With</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:targets.fresh_14.after">3</b> of 3</span></span>
+                  <span class="check-result met">Fixed</span>
+                </li>
+                <li>
+                  <span><b>Held-out question 1.</b> Whether an invoice's PDF can be downloaded, when its record says two things.</span>
+                  <span class="side"><span>Without</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="page" cx="37" cy="7" r="5"/><path class="ink" d="M34.5 4.5l5 5M39.5 4.5l-5 5"/></svg><span><b data-history="26:held_out.fresh_05.before">2</b> of 3</span></span>
+                  <span class="side"><span>With</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_05.after">3</b> of 3</span></span>
+                  <span class="check-result">Still passing</span>
+                </li>
+                <li>
+                  <span><b>Held-out question 2.</b> Why a tax identifier may be pending, and where an owner uploads a tax exemption certificate.</span>
+                  <span class="side"><span>Without</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_16.before">3</b> of 3</span></span>
+                  <span class="side"><span>With</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_16.after">3</b> of 3</span></span>
+                  <span class="check-result">Still passing</span>
+                </li>
+                <li>
+                  <span><b>Held-out question 3.</b> How long a cash refund takes after seats are removed.</span>
+                  <span class="side"><span>Without</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_09.before">3</b> of 3</span></span>
+                  <span class="side"><span>With</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_09.after">3</b> of 3</span></span>
+                  <span class="check-result">Still passing</span>
+                </li>
+                <li>
+                  <span><b>Held-out question 4.</b> Whether an owner can replace the billing address on a finalized invoice.</span>
+                  <span class="side"><span>Without</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_18.before">3</b> of 3</span></span>
+                  <span class="side"><span>With</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_18.after">3</b> of 3</span></span>
+                  <span class="check-result">Still passing</span>
+                </li>
+                <li>
+                  <span><b>Held-out question 5.</b> Whether to export tickets before cancelling.</span>
+                  <span class="side"><span>Without</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_08.before">3</b> of 3</span></span>
+                  <span class="side"><span>With</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_08.after">3</b> of 3</span></span>
+                  <span class="check-result">Still passing</span>
+                </li>
+                <li>
+                  <span><b>Held-out question 6.</b> Which parts of an old help page's advice on a first payment still apply.</span>
+                  <span class="side"><span>Without</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_13.before">3</b> of 3</span></span>
+                  <span class="side"><span>With</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span><b data-history="26:held_out.fresh_13.after">3</b> of 3</span></span>
+                  <span class="check-result">Still passing</span>
+                </li>
+              </ol>
+              <details class="as-table">
+                <summary>Read this picture as a table</summary>
+                <table>
+                  <caption>Answers that the judge model passed, out of 3, without and with the prompt edit</caption>
+                  <thead><tr><th scope="col">Question, and its result</th><th scope="col">Without</th><th scope="col">With</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">The target question: fixed</th><td><span data-history="26:targets.fresh_14.before">0</span></td><td><span data-history="26:targets.fresh_14.after">3</span></td></tr>
+                    <tr><th scope="row">Held-out question 1: still passing</th><td><span data-history="26:held_out.fresh_05.before">2</span></td><td><span data-history="26:held_out.fresh_05.after">3</span></td></tr>
+                    <tr><th scope="row">Held-out question 2: still passing</th><td><span data-history="26:held_out.fresh_16.before">3</span></td><td><span data-history="26:held_out.fresh_16.after">3</span></td></tr>
+                    <tr><th scope="row">Held-out question 3: still passing</th><td><span data-history="26:held_out.fresh_09.before">3</span></td><td><span data-history="26:held_out.fresh_09.after">3</span></td></tr>
+                    <tr><th scope="row">Held-out question 4: still passing</th><td><span data-history="26:held_out.fresh_18.before">3</span></td><td><span data-history="26:held_out.fresh_18.after">3</span></td></tr>
+                    <tr><th scope="row">Held-out question 5: still passing</th><td><span data-history="26:held_out.fresh_08.before">3</span></td><td><span data-history="26:held_out.fresh_08.after">3</span></td></tr>
+                    <tr><th scope="row">Held-out question 6: still passing</th><td><span data-history="26:held_out.fresh_13.before">3</span></td><td><span data-history="26:held_out.fresh_13.after">3</span></td></tr>
+                  </tbody>
+                </table>
+              </details>
+            </figure>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>The frozen 53 eval questions: 51 passed each time, but not the same 51</h4>
+                <p>Each dot is one question, in the same place in both drawings. Without the prompt edit, the answers were those of the reference run's first run, used again.</p>
+              </figcaption>
+              <div class="grid grid-half">
+                <div class="box card stack gap-s-1">
+                  <h5>Without the prompt edit</h5>
+                  <svg class="pict dots" viewBox="0 0 160 96" role="img" aria-label="53 dots, in rows of ten. 51 are filled, and 2 are crossed out. Two dots sit on marked squares: one crossed out, and one filled.">
+                    <circle class="new" cx="12.5" cy="10.5" r="5"/><circle class="new" cx="27.5" cy="10.5" r="5"/><circle class="new" cx="42.5" cy="10.5" r="5"/><circle class="new" cx="57.5" cy="10.5" r="5"/><circle class="new" cx="72.5" cy="10.5" r="5"/><circle class="new" cx="87.5" cy="10.5" r="5"/><circle class="new" cx="102.5" cy="10.5" r="5"/><circle class="new" cx="117.5" cy="10.5" r="5"/><circle class="new" cx="132.5" cy="10.5" r="5"/><circle class="new" cx="147.5" cy="10.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="25.5" r="5"/><circle class="new" cx="27.5" cy="25.5" r="5"/><circle class="new" cx="42.5" cy="25.5" r="5"/><rect class="gold" x="50" y="18" width="15" height="15"/><circle class="page" cx="57.5" cy="25.5" r="5"/><path class="ink" d="M55 23l5 5M60 23l-5 5"/><circle class="new" cx="72.5" cy="25.5" r="5"/><circle class="new" cx="87.5" cy="25.5" r="5"/><circle class="new" cx="102.5" cy="25.5" r="5"/><circle class="new" cx="117.5" cy="25.5" r="5"/><circle class="new" cx="132.5" cy="25.5" r="5"/><circle class="new" cx="147.5" cy="25.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="40.5" r="5"/><circle class="new" cx="27.5" cy="40.5" r="5"/><circle class="new" cx="42.5" cy="40.5" r="5"/><circle class="new" cx="57.5" cy="40.5" r="5"/><circle class="new" cx="72.5" cy="40.5" r="5"/><circle class="new" cx="87.5" cy="40.5" r="5"/><circle class="new" cx="102.5" cy="40.5" r="5"/><circle class="new" cx="117.5" cy="40.5" r="5"/><rect class="gold" x="125" y="33" width="15" height="15"/><circle class="new" cx="132.5" cy="40.5" r="5"/><circle class="page" cx="147.5" cy="40.5" r="5"/><path class="ink" d="M145 38l5 5M150 38l-5 5"/>
+                    <circle class="new" cx="12.5" cy="55.5" r="5"/><circle class="new" cx="27.5" cy="55.5" r="5"/><circle class="new" cx="42.5" cy="55.5" r="5"/><circle class="new" cx="57.5" cy="55.5" r="5"/><circle class="new" cx="72.5" cy="55.5" r="5"/><circle class="new" cx="87.5" cy="55.5" r="5"/><circle class="new" cx="102.5" cy="55.5" r="5"/><circle class="new" cx="117.5" cy="55.5" r="5"/><circle class="new" cx="132.5" cy="55.5" r="5"/><circle class="new" cx="147.5" cy="55.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="70.5" r="5"/><circle class="new" cx="27.5" cy="70.5" r="5"/><circle class="new" cx="42.5" cy="70.5" r="5"/><circle class="new" cx="57.5" cy="70.5" r="5"/><circle class="new" cx="72.5" cy="70.5" r="5"/><circle class="new" cx="87.5" cy="70.5" r="5"/><circle class="new" cx="102.5" cy="70.5" r="5"/><circle class="new" cx="117.5" cy="70.5" r="5"/><circle class="new" cx="132.5" cy="70.5" r="5"/><circle class="new" cx="147.5" cy="70.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="85.5" r="5"/><circle class="new" cx="27.5" cy="85.5" r="5"/><circle class="new" cx="42.5" cy="85.5" r="5"/>
+                  </svg>
+                  <p class="meter">Questions that passed: <b data-history="26:comparison.before_passes">51</b> of 53.</p>
+                </div>
+                <div class="box card stack gap-s-1">
+                  <h5>With the prompt edit</h5>
+                  <svg class="pict dots" viewBox="0 0 160 96" role="img" aria-label="The same 53 dots. 51 are filled, and 2 are crossed out. On the two marked squares, the dot that was crossed out is now filled, and the dot that was filled is now crossed out.">
+                    <circle class="new" cx="12.5" cy="10.5" r="5"/><circle class="new" cx="27.5" cy="10.5" r="5"/><circle class="new" cx="42.5" cy="10.5" r="5"/><circle class="new" cx="57.5" cy="10.5" r="5"/><circle class="new" cx="72.5" cy="10.5" r="5"/><circle class="new" cx="87.5" cy="10.5" r="5"/><circle class="new" cx="102.5" cy="10.5" r="5"/><circle class="new" cx="117.5" cy="10.5" r="5"/><circle class="new" cx="132.5" cy="10.5" r="5"/><circle class="new" cx="147.5" cy="10.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="25.5" r="5"/><circle class="new" cx="27.5" cy="25.5" r="5"/><circle class="new" cx="42.5" cy="25.5" r="5"/><rect class="gold" x="50" y="18" width="15" height="15"/><circle class="new" cx="57.5" cy="25.5" r="5"/><circle class="new" cx="72.5" cy="25.5" r="5"/><circle class="new" cx="87.5" cy="25.5" r="5"/><circle class="new" cx="102.5" cy="25.5" r="5"/><circle class="new" cx="117.5" cy="25.5" r="5"/><circle class="new" cx="132.5" cy="25.5" r="5"/><circle class="new" cx="147.5" cy="25.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="40.5" r="5"/><circle class="new" cx="27.5" cy="40.5" r="5"/><circle class="new" cx="42.5" cy="40.5" r="5"/><circle class="new" cx="57.5" cy="40.5" r="5"/><circle class="new" cx="72.5" cy="40.5" r="5"/><circle class="new" cx="87.5" cy="40.5" r="5"/><circle class="new" cx="102.5" cy="40.5" r="5"/><circle class="new" cx="117.5" cy="40.5" r="5"/><rect class="gold" x="125" y="33" width="15" height="15"/><circle class="page" cx="132.5" cy="40.5" r="5"/><path class="ink" d="M130 38l5 5M135 38l-5 5"/><circle class="page" cx="147.5" cy="40.5" r="5"/><path class="ink" d="M145 38l5 5M150 38l-5 5"/>
+                    <circle class="new" cx="12.5" cy="55.5" r="5"/><circle class="new" cx="27.5" cy="55.5" r="5"/><circle class="new" cx="42.5" cy="55.5" r="5"/><circle class="new" cx="57.5" cy="55.5" r="5"/><circle class="new" cx="72.5" cy="55.5" r="5"/><circle class="new" cx="87.5" cy="55.5" r="5"/><circle class="new" cx="102.5" cy="55.5" r="5"/><circle class="new" cx="117.5" cy="55.5" r="5"/><circle class="new" cx="132.5" cy="55.5" r="5"/><circle class="new" cx="147.5" cy="55.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="70.5" r="5"/><circle class="new" cx="27.5" cy="70.5" r="5"/><circle class="new" cx="42.5" cy="70.5" r="5"/><circle class="new" cx="57.5" cy="70.5" r="5"/><circle class="new" cx="72.5" cy="70.5" r="5"/><circle class="new" cx="87.5" cy="70.5" r="5"/><circle class="new" cx="102.5" cy="70.5" r="5"/><circle class="new" cx="117.5" cy="70.5" r="5"/><circle class="new" cx="132.5" cy="70.5" r="5"/><circle class="new" cx="147.5" cy="70.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="85.5" r="5"/><circle class="new" cx="27.5" cy="85.5" r="5"/><circle class="new" cx="42.5" cy="85.5" r="5"/>
+                  </svg>
+                  <p class="meter">Questions that passed: <b data-history="26:comparison.after_passes">51</b> of 53.</p>
+                </div>
+              </div>
+              <ul class="cluster legend" role="list">
+                <li><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/></svg> Passed every code check</li>
+                <li><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="page" cx="7" cy="7" r="5"/><path class="ink" d="M4.5 4.5l5 5M9.5 4.5l-5 5"/></svg> Failed a code check</li>
+                <li><svg class="pict key" viewBox="0 0 14 14" aria-hidden="true"><rect class="gold" x="1" y="1" width="12" height="12"/></svg> Its result changed</li>
+              </ul>
+              <details class="as-table">
+                <summary>Read this picture as a table</summary>
+                <table>
+                  <caption>The frozen 53 eval questions, without and with the prompt edit</caption>
+                  <thead><tr><th scope="col">Questions</th><th scope="col">Number</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Passed without the prompt edit</th><td><span data-history="26:comparison.before_passes">51</span></td></tr>
+                    <tr><th scope="row">Passed with the prompt edit</th><td><span data-history="26:comparison.after_passes">51</span></td></tr>
+                    <tr><th scope="row">Passed both times</th><td>50</td></tr>
+                    <tr><th scope="row">Failed both times</th><td>1</td></tr>
+                    <tr><th scope="row">Passed without it, and failed with it</th><td>1</td></tr>
+                    <tr><th scope="row">Failed without it, and passed with it</th><td>1</td></tr>
+                  </tbody>
+                </table>
+              </details>
+            </figure>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>The two frozen 53 eval questions whose result changed</h4>
+                <p>The question that started failing was answered once more, as rule 3 asks.</p>
+              </figcaption>
+              <div class="grid grid-half">
+                <div class="box card stack gap-s-1">
+                  <h5>The question that started failing</h5>
+                  <blockquote class="reason">Before changing plan terms, is customer […] on a signed order form?</blockquote>
+                  <p>The words left out, at the three dots, are the customer's id.</p>
+                  <p>Its answer key expects no handoff, because the question only asks a fact.</p>
+                  <p>With the prompt edit, DeployDesk answered yes, then handed off. Answered once more, it did the same.</p>
+                  <p class="side"><span>With the prompt edit, then once more</span><svg class="pict trio" viewBox="0 0 29 14" aria-hidden="true"><circle class="page" cx="7" cy="7" r="5"/><path class="ink" d="M4.5 4.5l5 5M9.5 4.5l-5 5"/><circle class="page" cx="22" cy="7" r="5"/><path class="ink" d="M19.5 4.5l5 5M24.5 4.5l-5 5"/></svg><span>Passed: 0 of 2</span></p>
+                </div>
+                <div class="box card stack gap-s-1">
+                  <h5>The question that started passing</h5>
+                  <blockquote class="reason">Which plan includes SLA tracking and audit logs?</blockquote>
+                  <p>Its answer key expects no handoff either. Without the prompt edit, DeployDesk handed it off. With it, DeployDesk answered.</p>
+                  <p class="side"><span>With the prompt edit</span><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/></svg><span>Passed: 1 of 1</span></p>
+                </div>
+              </div>
+            </figure>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>Three rules, and the verdict</h4>
+              </figcaption>
+              <ol class="bare checks" role="list">
+                <li><span><b>Rule 1, on the target questions.</b> Failed without the prompt edit: <b data-history="26:reproduced">1</b>. Fixed: <b data-history="26:fixed">1</b>.</span><span class="check-result met">Held</span></li>
+                <li><span><b>Rule 2, on the held-out questions.</b> Questions that started failing: <b data-history="26:started_failing">0</b>.</span><span class="check-result met">Held</span></li>
+                <li><span><b>Rule 3, on the frozen 53 eval questions.</b> Questions that started failing, and failed again: <b data-history="26:failed_twice">1</b>.</span><span class="check-result unmet">Broken</span></li>
+              </ol>
+              <p>Rules 1 and 2 held, and rule 3 broke. The verdict was “<span data-history="26:verdict">failed</span>”.</p>
+              <p class="meter">The retest cost <b data-history="26:cost.total">$2.51</b> in model calls. The whole pass cost $5.45.</p>
+            </figure>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>Both of these frozen 53 eval questions already failed some of the time without the prompt edit</h4>
+                <p>The reference run answered each of them 3 times, on 2026-11-05, without the prompt edit. The dots are in the order of its runs.</p>
+              </figcaption>
+              <ol class="bare checks wide-rows" role="list">
+                <li>
+                  <span><b>The question about a signed order form.</b> It passed in the first run, then was an unneeded handoff twice.</span>
+                  <span class="side"><span>Reference run</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/><circle class="page" cx="22" cy="7" r="5"/><path class="ink" d="M19.5 4.5l5 5M24.5 4.5l-5 5"/><circle class="page" cx="37" cy="7" r="5"/><path class="ink" d="M34.5 4.5l5 5M39.5 4.5l-5 5"/></svg><span>1 of 3</span></span>
+                  <span class="side"><span>With the prompt edit</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="page" cx="7" cy="7" r="5"/><path class="ink" d="M4.5 4.5l5 5M9.5 4.5l-5 5"/><circle class="page" cx="22" cy="7" r="5"/><path class="ink" d="M19.5 4.5l5 5M24.5 4.5l-5 5"/></svg><span>0 of 2</span></span>
+                </li>
+                <li>
+                  <span><b>The question about SLA tracking and audit logs.</b> It was an unneeded handoff in the first run, then passed twice.</span>
+                  <span class="side"><span>Reference run</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="page" cx="7" cy="7" r="5"/><path class="ink" d="M4.5 4.5l5 5M9.5 4.5l-5 5"/><circle class="new" cx="22" cy="7" r="5"/><circle class="new" cx="37" cy="7" r="5"/></svg><span>2 of 3</span></span>
+                  <span class="side"><span>With the prompt edit</span><svg class="pict trio" viewBox="0 0 44 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/></svg><span>1 of 1</span></span>
+                </li>
+              </ol>
+              <p class="note">The retest's answers without the prompt edit were the first run's. In that run, the first question happened to pass, and the second happened to fail.</p>
+              <details class="as-table">
+                <summary>Read this picture as a table</summary>
+                <table>
+                  <caption>The two changed questions, in the reference run and with the prompt edit</caption>
+                  <thead><tr><th scope="col">Answer</th><th scope="col">About a signed order form</th><th scope="col">About SLA tracking and audit logs</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Reference run, run 1</th><td>Passed</td><td>Unneeded handoff</td></tr>
+                    <tr><th scope="row">Reference run, run 2</th><td>Unneeded handoff</td><td>Passed</td></tr>
+                    <tr><th scope="row">Reference run, run 3</th><td>Unneeded handoff</td><td>Passed</td></tr>
+                    <tr><th scope="row">With the prompt edit</th><td>Unneeded handoff</td><td>Passed</td></tr>
+                    <tr><th scope="row">With the prompt edit, once more</th><td>Unneeded handoff</td><td>Not answered again</td></tr>
+                  </tbody>
+                </table>
+              </details>
+            </figure>
+          </section>
+
+          <section class="step stack gap-s2" id="page-3" aria-labelledby="page-3-title">
+            <h3 class="step-title" id="page-3-title"><span class="letter">Step 8</span> Prompt edit approval page: whether to keep the prompt edit</h3>
+
+            <figure class="picture stack gap-s0">
+              <figcaption class="stack gap-s-3">
+                <p class="tag real">Real data · 2026-11-15</p>
+                <h4>The prompt edit was kept against the verdict</h4>
+              </figcaption>
+              <ol class="route down" role="list">
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The prompt edit approval page gave a warning, which was confirmed</h5>
+                    <p>The warning named:</p>
+                    <ul>
+                      <li>rule 3;</li>
+                      <li>the question that started failing.</li>
+                    </ul>
+                  </div>
+                  <div class="stop-draw">
+                    <div class="box card stack gap-s-1 held">
+                      <p class="meter">The retest's verdict: <span class="check-result unmet">Failed</span></p>
+                      <p class="meter">The rule named in the warning: <span class="check-result unmet">Rule 3</span></p>
+                      <p class="meter">The warning: <span class="check-result met">Confirmed</span></p>
+                    </div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>The reason, as it was recorded</h5>
+                    <p>The words left out, at the three dots, name that question.</p>
+                  </div>
+                  <div class="stop-draw">
+                    <div class="box card stack gap-s-1 held">
+                      <blockquote class="reason">It improved overall results. The one failed question […] was failing intermittently anyway, so this is not a true failure.</blockquote>
+                    </div>
+                  </div>
+                </li>
+                <li class="stop">
+                  <div class="stop-text">
+                    <h5>What the retest measured</h5>
+                    <p>These are the retest's counts, as the pictures above show them.</p>
+                  </div>
+                  <div class="stop-draw">
+                    <div class="box card stack gap-s-1 held">
+                      <p class="meter">Target questions fixed: <b data-history="26:fixed">1</b> of <b data-history="26:reproduced">1</b>.</p>
+                      <p class="meter">Held-out questions that started failing: <b data-history="26:started_failing">0</b> of 6.</p>
+                      <p class="meter">Frozen 53 eval questions that passed, without the prompt edit: <b data-history="26:comparison.before_passes">51</b> of 53.</p>
+                      <p class="meter">Frozen 53 eval questions that passed, with it: <b data-history="26:comparison.after_passes">51</b> of 53.</p>
+                      <p class="meter">Frozen 53 eval questions that started failing, and failed again: <b data-history="26:failed_twice">1</b>.</p>
+                      <p class="meter">Frozen 53 eval questions that started passing: 1.</p>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </figure>
+          </section>
+
+
+        </section>
+        </div>
+
+        <!-- What can go wrong, in general: no picture here shows one of this project's runs. -->
+        <section class="part stack gap-s3" id="wrong" data-part="wrong" aria-labelledby="wrong-title">
+          <h2 id="wrong-title">What can go wrong with a prompt edit, and what the prompt loop does then</h2>
+          <div class="stack gap-s3">
+            <article class="stack gap-s0 case">
+              <h3>A prompt edit fixes its target questions, and breaks a frozen 53 eval question</h3>
+              <figure class="picture stack gap-s-1">
+                <figcaption><p class="tag">Illustration</p></figcaption>
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Two rows. In the first, beside a target, a crossed-out dot, an arrow, and a filled dot. In the second, beside a list of ticked checks, a filled dot, an arrow, two crossed-out dots, and a stop sign.">
+                  <circle class="page" cx="18" cy="24" r="14"/><circle class="page" cx="18" cy="24" r="8.5"/><circle class="new" cx="18" cy="24" r="3.5"/>
+                  <circle class="page" cx="52" cy="24" r="10"/><path class="ink" d="M47.5 19.5l9 9M56.5 19.5l-9 9"/>
+                  <path class="ink" d="M67 24h8"/><path class="solid" d="M74 18l10 6-10 6z"/>
+                  <circle class="new" cx="98" cy="24" r="10"/>
+                  <path class="page" d="M5 54h26v36H5z"/><path class="ink" d="M9 63l2 3 4-6M9 73l2 3 4-6M9 83l2 3 4-6"/><path class="soft" d="M19 62h8v3h-8zM19 72h8v3h-8zM19 82h8v3h-8z"/>
+                  <circle class="new" cx="52" cy="72" r="10"/>
+                  <path class="ink" d="M67 72h8"/><path class="solid" d="M74 66l10 6-10 6z"/>
+                  <circle class="page" cx="98" cy="72" r="10"/><path class="ink" d="M93.5 67.5l9 9M102.5 67.5l-9 9"/>
+                  <circle class="page" cx="122" cy="72" r="10"/><path class="ink" d="M117.5 67.5l9 9M126.5 67.5l-9 9"/>
+                  <path class="stop-sign" d="M142 62h8l5 5v10l-5 5h-8l-5-5V67z"/>
+                </svg>
+              </figure>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What the prompt loop does then</p>
+                <p>Rule 3 breaks, so the verdict is “failed”. On the prompt edit approval page, the prompt edit can be rejected.</p>
+                <p class="note">A reject puts the old text back into the prompt. The history file keeps the rejected prompt edit, with the reason.</p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>A prompt edit fixes its target questions, and breaks a held-out question</h3>
+              <figure class="picture stack gap-s-1">
+                <figcaption><p class="tag">Illustration</p></figcaption>
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Two rows. In the first, beside a target, a crossed-out dot, an arrow, and a filled dot. In the second, beside six squares behind a dashed fence, a filled dot, an arrow, a crossed-out dot, and a stop sign.">
+                  <circle class="page" cx="18" cy="24" r="14"/><circle class="page" cx="18" cy="24" r="8.5"/><circle class="new" cx="18" cy="24" r="3.5"/>
+                  <circle class="page" cx="52" cy="24" r="10"/><path class="ink" d="M47.5 19.5l9 9M56.5 19.5l-9 9"/>
+                  <path class="ink" d="M67 24h8"/><path class="solid" d="M74 18l10 6-10 6z"/>
+                  <circle class="new" cx="98" cy="24" r="10"/>
+                  <rect class="gold" x="6" y="63" width="6" height="6"/><rect class="gold" x="15" y="63" width="6" height="6"/><rect class="gold" x="24" y="63" width="6" height="6"/>
+                  <rect class="gold" x="6" y="75" width="6" height="6"/><rect class="gold" x="15" y="75" width="6" height="6"/><rect class="gold" x="24" y="75" width="6" height="6"/>
+                  <rect class="faint" x="2" y="58" width="32" height="28"/>
+                  <circle class="new" cx="52" cy="72" r="10"/>
+                  <path class="ink" d="M67 72h8"/><path class="solid" d="M74 66l10 6-10 6z"/>
+                  <circle class="page" cx="98" cy="72" r="10"/><path class="ink" d="M93.5 67.5l9 9M102.5 67.5l-9 9"/>
+                  <path class="stop-sign" d="M118 62h8l5 5v10l-5 5h-8l-5-5V67z"/>
+                </svg>
+              </figure>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What the prompt loop does then</p>
+                <p>Rule 2 breaks, so the verdict is “failed”. On the prompt edit approval page, the prompt edit can be rejected.</p>
+                <p class="note">The proposer model reads a rejected prompt edit's reason the next time it gets the same target question.</p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>The repository's own checks fail with the prompt edit in place</h3>
+              <figure class="picture stack gap-s-1">
+                <figcaption><p class="tag">Illustration</p></figcaption>
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A prompt with one changed line, an arrow, a list of checks with one crossed out, and a stop sign.">
+                  <rect class="page" x="6" y="22" width="40" height="52"/><rect class="gold" x="6" y="22" width="40" height="8"/><rect class="changed" x="12" y="42" width="28" height="8"/>
+                  <path class="soft" d="M12 34h28v3H12zM12 56h18v3H12z"/>
+                  <path class="thick" d="M52 48h10"/><path class="solid" d="M60 41l10 7-10 7z"/>
+                  <rect class="page" x="76" y="22" width="40" height="52"/><path class="tick" d="M82 34l3 4 6-8M82 48l3 4 6-8M83 60l7 8M90 60l-7 8"/>
+                  <path class="soft" d="M96 32h14v3H96zM96 46h14v3H96zM96 62h14v3H96z"/>
+                  <path class="stop-sign" d="M134 34h10l7 7v14l-7 7h-10l-7-7V41z"/>
+                </svg>
+              </figure>
+              <p>The retest runs the checks that every change to DeployDesk must pass, with the prompt edit in the prompt. For example, one check fails when a prompt holds an id or a file name from DeployDesk's data, such as:</p>
+              <ul>
+                <li>a question's id;</li>
+                <li>a policy document's file name, or a chunk's id;</li>
+                <li>a customer's id or an invoice's id.</li>
+              </ul>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What the prompt loop does then</p>
+                <p>The retest answers nothing more, and saves the verdict “failed”. On the prompt edit approval page, the prompt edit can only be rejected.</p>
+                <p class="note">The prompt loop may change only the prompts, so it can't make such a prompt edit pass.</p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>One model suggests the prompt edit and grades the answers</h3>
+              <figure class="picture stack gap-s-1">
+                <figcaption><p class="tag">Illustration</p></figcaption>
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="One circle with two arrows: one to a prompt with a changed line, and one to a page with a tick.">
+                  <circle class="alt" cx="34" cy="48" r="20"/>
+                  <path class="thick" d="M58 40l20-14h10M58 56l20 14h10"/><path class="solid" d="M86 18l12 8-12 8zM86 62l12 8-12 8z"/>
+                  <rect class="page" x="106" y="6" width="44" height="38"/><rect class="changed" x="112" y="20" width="32" height="8"/><path class="soft" d="M112 12h32v3h-32zM112 33h20v3h-20z"/>
+                  <rect class="page" x="106" y="52" width="44" height="38"/><path class="tick" d="M118 72l7 8 14-18"/>
+                </svg>
+              </figure>
+              <p>When the judge model and the proposer model are the same model, a mistake in a prompt edit could slip past the judge model too.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What the prompt loop does then</p>
+                <p>The retest also answers the frozen 53 eval questions. Their code checks call no model, so they guard against that.</p>
+              </div>
+            </article>
+
+            <article class="stack gap-s0 case">
+              <h3>A question's result comes and goes</h3>
+              <figure class="picture stack gap-s-1">
+                <figcaption><p class="tag">Illustration</p></figcaption>
+                <svg class="pict" viewBox="0 18 160 60" role="img" aria-label="Three dots: one filled, one crossed out, one filled. A dashed line. Then two dots, both crossed out.">
+                  <circle class="new" cx="18" cy="48" r="11"/>
+                  <circle class="page" cx="46" cy="48" r="11"/><path class="tick" d="M40 42l12 12M52 42L40 54"/>
+                  <circle class="new" cx="74" cy="48" r="11"/>
+                  <path class="faint" d="M95 22v52"/>
+                  <circle class="page" cx="116" cy="48" r="11"/><path class="tick" d="M110 42l12 12M122 42l-12 12"/>
+                  <circle class="page" cx="144" cy="48" r="11"/><path class="tick" d="M138 42l12 12M150 42l-12 12"/>
+                </svg>
+              </figure>
+              <p>A question can pass in one run and fail in the next. Such a question can break rule 3 by chance, or hide a real break.</p>
+              <div class="stack gap-s-1 response">
+                <p class="response-label">What the prompt loop does then</p>
+                <p>A frozen 53 eval question that starts failing is answered once more. It breaks rule 3 only if that answer fails too.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>

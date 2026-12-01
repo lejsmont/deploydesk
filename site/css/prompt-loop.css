@@ -1,0 +1,446 @@
+/*
+ * What only the prompt loop's deep dive draws: the count of its parts, its bullets, a drawing made of
+ * dots, a short row of dots beside its count, a key to a drawing's marks, a row that
+ * compares answers without and with a prompt edit, the sentence that a prompt edit adds, and
+ * the loop: nine stations on one closed line, with its controls, and the box beside it that
+ * explains the station on show.
+ * The page links this file after deep-dive.css. Every colour and size is a token from
+ * tokens.css. No rule here tests the screen's width: a row wraps when it runs out of room,
+ * and the loop measures its own width.
+ */
+
+/* why: deep-dive.css starts the count of a page's parts on the element that a script
+ * fills. No script fills this page, so the count starts here. */
+.prompt-loop { counter-reset: part; }
+
+/* A list in the text: the same filled bullet everywhere.
+ * why: a browser gives a list inside a card, which is itself a list item, a hollow bullet. */
+.prompt-loop ul:not([role="list"]) { list-style-type: disc; }
+
+/* A drawing made of dots or squares, one for each answer or each question. Outside a card
+ * it is one measure wide, so that 18 dots in a row stay easy to tell apart. */
+.pict.dots { inline-size: min(100%, var(--measure)); }
+/* why: a card gives a small drawing a third of a measure. The 53 dots need more room. */
+.card > .pict.dots { inline-size: min(100%, calc(var(--measure) / 2)); }
+
+/* A short row of dots, as tall as a letter of the body text. Its width follows its height. */
+.pict.trio {
+  flex: none;
+  inline-size: auto;
+  block-size: var(--s0);
+}
+/* One mark in a key to a drawing. */
+.pict.key {
+  flex: none;
+  inline-size: var(--s-1);
+  block-size: var(--s-1);
+}
+
+/* A label, a row of dots and its count, kept together on one line. */
+.side {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4) var(--s-3);
+  max-inline-size: none;
+  font-size: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rows that compare a question's answers without and with a prompt edit: what the question
+ * asks, each side's dots and count, then the result.
+ * why: such a row holds more than a check's row does, so it may grow as wide as the main
+ * region. */
+.wide-rows > li {
+  justify-content: flex-start;
+  max-inline-size: none;
+}
+/* why: the result sits at the row's end, whether or not the sides wrap. Every result is as
+ * wide as the longest, "Started failing", so the dots of one row sit under those of the row
+ * above. */
+.wide-rows > li > .check-result {
+  min-inline-size: 9em;
+  margin-inline-start: auto;
+  text-align: center;
+}
+
+/* why: where a row's two sides sit one under the other, their labels are as wide as each
+ * other, so the dots line up. "Without" is the longer of the two short labels. */
+.wide-rows .side > span:first-child { min-inline-size: 4.25em; }
+
+/* The sentence that a prompt edit adds to a prompt: on the highlight colour, with a thick
+ * edge of ink. */
+.added {
+  background: var(--highlight);
+  border-color: var(--line);
+  border-inline-start: var(--edge-width) solid var(--line);
+  color: var(--on-check);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The loop: nine stations on one closed line, in the transit-map look, and its box */
+
+/* The loop and the box that explains the station on show share a row, as the loop and the
+ * step panel do on the home page: the loop on the left, and the box on the right, one
+ * measure wide. When that would leave the loop less than two thirds of a measure, the box
+ * goes under the loop, and each takes the whole row.
+ * why: no rule here tests a width. The loop's side starts from no width and takes all the
+ * room that the box leaves. A row that can't give it its least width wraps. */
+.ring-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+/* The loop's side: the loop, then the key to its dots' colours. */
+.ring-side {
+  flex: 999 1 0;
+  min-inline-size: min(100%, calc(var(--measure) * 2 / 3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+/* The stations are one ordered list, and the line is drawn round the list. Where the loop is
+ * wide, the first five stations run along the top of the line and the last four run back
+ * along the bottom. Where it is narrow, all nine run down its left side, and the line comes
+ * back up the right. Beside the box the loop is narrow too, so a wide screen and a phone
+ * show the same form. Every part of the picture is in the page, so it shows whole when the
+ * browser runs no script. The script only lights the line, station by station.
+ * why: no rule here tests the screen's width. --over is far below every length while the
+ * loop is narrower than --ring-switch, and far above every length while it is wider. So each
+ * clamp() below gives one of its two outer values, as the routes in deep-dive.css do.
+ * why: --ring-switch is counted in rem, not in em, so every part of the loop switches at the
+ * same width whatever its own font size. At 40 times the body text's size, a station in a
+ * row of five still has room for two words on a line. Look at the loop at 768 px again
+ * after changing it. */
+.ring {
+  container-type: inline-size;
+  position: relative;
+  /* why: beside the box, the loop takes the box's height, less the key's under it. The list
+   * of stations then takes the height that is left, and spreads its stations over it. */
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  --dot: var(--s2);
+  --arrow: var(--s-1);
+  /* The room between the line and the names, and the space between two stations. */
+  --ring-in: var(--s1);
+  --ring-gap: var(--s0);
+  --ring-switch: calc(var(--s0) * 40);
+  --over: calc((100cqi - var(--ring-switch)) * 999);
+  --wide: max(0px, var(--over));
+  --narrow: max(0px, calc(var(--over) * -1));
+  /* Where a station's dot sits beside the first line of its name, in a narrow loop. */
+  --dot-rest: calc((var(--s0) * var(--ratio) - var(--dot)) / 2);
+  /* How long the lit line takes to run from one station to the next.
+   * why: the script waits three times as long before the next station, so the line arrives
+   * and rests before it moves on. Watch a round again after changing either. */
+  --ring-run: 500ms;
+  /* why: a dot sits half outside the line, and must stay inside the picture. */
+  padding: calc(var(--dot) / 2);
+}
+
+/* The line: one rounded rectangle round the list, drawn by the browser from the list's own
+ * size. A screen reader skips it. The lit part lies over it: the highlight colour inside a
+ * casing of ink, because the highlight is too pale to show on the paper alone. */
+.ring-track {
+  position: absolute;
+  inset: calc(var(--dot) / 2);
+  inline-size: calc(100% - var(--dot));
+  block-size: calc(100% - var(--dot));
+  overflow: visible;
+  pointer-events: none;
+}
+.ring-track rect { fill: none; }
+.ring-rail {
+  stroke: var(--line);
+  stroke-width: var(--edge-width);
+}
+.ring-lit {
+  visibility: hidden;
+  transition: stroke-dasharray var(--ring-run) linear, stroke-dashoffset var(--ring-run) linear;
+}
+.ring-lit.casing {
+  stroke: var(--line);
+  stroke-width: calc(var(--edge-width) * 2);
+}
+.ring-lit.core {
+  stroke: var(--highlight);
+  stroke-width: var(--edge-width);
+}
+.ring[data-lit] .ring-lit { visibility: visible; }
+/* why: the lit line takes its new length at once when the loop changes size, when the
+ * reader steps back, and when a new round starts. Only a step forward runs along the line. */
+.ring[data-jump] .ring-lit { transition: none; }
+
+.ring-stops {
+  /* why: the list lies over the line's drawing, so a dot covers the line under it. */
+  position: relative;
+  display: grid;
+  /* Five equal columns in a wide loop, and one in a narrow loop.
+   * why: 1px less than a fifth, so that rounding never leaves room for only four. */
+  grid-template-columns: repeat(auto-fill, minmax(clamp(
+    (100% - 4 * var(--ring-gap)) / 5 - 1px, var(--over) * -1, 100%), 1fr));
+  gap: var(--s2) var(--ring-gap);
+  flex: 1 1 auto;
+  align-content: space-between;
+  margin: 0;
+  /* why: in a narrow loop the first and the last station sit on the left side, and need
+   * room to clear the bends at its two ends. */
+  padding: var(--ring-in);
+  padding-block: calc(var(--ring-in) + min(var(--s0), var(--narrow)));
+  list-style: none;
+}
+.ring-stop {
+  position: relative;
+  max-inline-size: none;
+  min-block-size: var(--dot);
+}
+/* In a wide loop the last four stations run from right to left, and end one column short
+ * of the first station: each takes the place of the station opposite it in a row of five.
+ * The page's source keeps all nine in the order of the loop, for the keyboard and for a
+ * screen reader.
+ * why: a share of 100% here is a share of the station's own column. */
+.ring-stop:nth-child(n+6) { align-self: end; }
+.ring-stop:nth-child(6) { inset-inline-start: clamp(0px, var(--over), 4 * (100% + var(--ring-gap))); }
+.ring-stop:nth-child(7) { inset-inline-start: clamp(0px, var(--over), 2 * (100% + var(--ring-gap))); }
+.ring-stop:nth-child(9) { inset-inline-start: clamp(-2 * (100% + var(--ring-gap)), var(--over) * -1, 0px); }
+
+/* A station is a link to its explanation: a numbered dot on the line, and its name. With a
+ * script, a press puts the station on show and its explanation in the box. */
+.ring-stop > a {
+  display: block;
+  color: inherit;
+  /* why: the same size as the words in the box beside the loop. */
+  font-size: var(--s0);
+  font-weight: var(--weight-bold);
+  line-height: var(--ratio);
+  text-decoration: none;
+  /* why: the controls stay at the bottom of the window. A station that takes the keyboard's
+   * focus must scroll clear of them. */
+  scroll-margin-block-end: calc(var(--s5) * 2);
+}
+.ring-stop > a:hover .ring-name { text-decoration: underline; }
+/* The dot takes the colour of who does the step. It sits on the top of the line for the
+ * first five stations of a wide loop, on the bottom for the last four, and on the left side
+ * for every station of a narrow loop. */
+.ring-dot {
+  position: absolute;
+  inset-block-start: clamp(-1 * var(--ring-in) - var(--dot) / 2, var(--over) * -1, var(--dot-rest));
+  inset-inline-start: clamp(-1 * var(--ring-in) - var(--dot) / 2, var(--over), 0px);
+  display: grid;
+  place-items: center;
+  inline-size: var(--dot);
+  block-size: var(--dot);
+  background: var(--kind);
+  border: var(--node-stroke) solid var(--line);
+  border-radius: 50%;
+  color: var(--on-kind);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: scale var(--ring-run);
+}
+.ring-stop:nth-child(n+6) .ring-dot {
+  inset-block-start: clamp(var(--dot-rest), var(--over), 100% + var(--ring-in) - var(--dot) / 2);
+}
+
+/* An arrowhead on the line before each station shows which way the loop runs. A station
+ * holds two: one for a wide loop and one for a narrow loop. Each has no size in the other.
+ * The first station has none: the line reaches it round a bend. */
+.ring-stop::before, .ring-stop::after, .ring-stops::before, .ring-stops::after, .ring::before, .ring::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+}
+.ring-stop:first-child::before, .ring-stop:first-child::after { display: none; }
+/* In a wide loop: pointing right, before a dot on the top of the line. */
+.ring-stop::before {
+  inset-block-start: calc(-1 * var(--ring-in) - var(--arrow) / 2);
+  inset-inline-start: calc(-1 * var(--arrow) - var(--s-4));
+  inline-size: min(var(--arrow), var(--wide));
+  block-size: min(var(--arrow), var(--wide));
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+/* Pointing left, before a dot on the bottom of the line. */
+.ring-stop:nth-child(n+6)::before {
+  inset-block-start: calc(100% + var(--ring-in) - var(--arrow) / 2);
+  inset-inline-start: calc(var(--dot) + var(--s-4));
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+/* In a narrow loop: pointing down, above a dot on the left side of the line. */
+.ring-stop::after {
+  inset-block-start: calc(var(--dot-rest) - var(--arrow) - var(--s-4));
+  inset-inline-start: calc(-1 * var(--ring-in) - var(--arrow) / 2);
+  inline-size: min(var(--arrow), var(--narrow));
+  block-size: min(var(--arrow), var(--narrow));
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+/* Where the line turns back. In a wide loop: down the right side, and up the left side. */
+.ring-stops::before, .ring-stops::after {
+  inset-block-start: calc(50% - var(--arrow) / 2);
+  inline-size: min(var(--arrow), var(--wide));
+  block-size: min(var(--arrow), var(--wide));
+}
+.ring-stops::before {
+  inset-inline-start: calc(var(--arrow) / -2);
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+}
+.ring-stops::after {
+  inset-inline-end: calc(var(--arrow) / -2);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+/* In a narrow loop: along the bottom, and up the right side. */
+.ring::before, .ring::after {
+  inline-size: min(var(--arrow), var(--narrow));
+  block-size: min(var(--arrow), var(--narrow));
+}
+.ring::before {
+  inset-block-end: calc(var(--dot) / 2 - var(--arrow) / 2);
+  inset-inline-start: calc(50% - var(--arrow) / 2);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.ring::after {
+  inset-block-start: calc(50% - var(--arrow) / 2);
+  inset-inline-end: calc(var(--dot) / 2 - var(--arrow) / 2);
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+}
+
+/* The station that the lit line has reached: its dot grows, and its name is marked as the
+ * page marks a word, on the highlight colour with an edge of ink. */
+.ring-stop[data-state="current"] .ring-dot { scale: 1.25; }
+.ring-stop[data-state="current"] .ring-name {
+  padding-inline: var(--s-5);
+  background: var(--highlight);
+  box-shadow: 0 0 0 calc(var(--border-thin) / 2) var(--line);
+  color: var(--on-check);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* The loop and the box, then the controls. The controls come first in the page's source,
+ * for the keyboard, and sit under both on screen. They stay at the bottom of the window
+ * while the loop or the box is in view, because a narrow loop with its box is taller than
+ * a phone's screen. */
+.ring-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.ring-controls {
+  order: 1;
+  position: sticky;
+  inset-block-end: 0;
+  /* why: the controls must cover the loop as it scrolls under them. */
+  z-index: 1;
+  padding-block: var(--s-2);
+  background: var(--bg);
+  border-block-start: var(--border-thin) solid var(--line);
+}
+/* The Play button holds both of its names in one cell, so it keeps its width when its name
+ * changes, as on the home page. */
+/* why: with the padding of other buttons, the three controls take two rows on a phone. */
+.ring-controls .button { padding-inline: var(--s-1); }
+.ring-play { display: inline-grid; }
+.ring-play > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.ring-play > [data-current] { visibility: visible; }
+
+/* The key to the dots' colours. */
+.ring-key > li::before {
+  content: "";
+  flex: none;
+  inline-size: var(--s-1);
+  block-size: var(--s-1);
+  background: var(--kind);
+  border: var(--border-thin) solid var(--line);
+  border-radius: 50%;
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* The box: the explanation of the station on show */
+
+/* The box holds one explanation for each station. All of them lie in one cell, on top of
+ * each other, and only the one marked data-current shows. So the box is always as tall as
+ * its longest explanation, and nothing under it moves when the station changes, as in the
+ * home page's step panel. The page marks the first explanation, and the script moves the
+ * mark. */
+.ring-box {
+  flex: 1 1 var(--measure);
+  min-inline-size: 0;
+  display: grid;
+}
+.ring-says {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  visibility: hidden;
+}
+.ring-says[data-current] { visibility: visible; }
+/* An explanation's heading starts with its station's dot: the same number and colour. */
+.ring-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+/* why: the first line of the heading sits level with the middle of the dot. */
+.ring-title > :last-child { padding-block-start: calc((var(--s2) - var(--s0) * var(--ratio)) / 2); }
+.ring-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: var(--s2);
+  block-size: var(--s2);
+  background: var(--kind);
+  border: var(--node-stroke) solid var(--line);
+  border-radius: 50%;
+  color: var(--on-kind);
+  font-size: var(--s-1);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+/* An explanation's drawings, then its words. The words sit beside the drawings only where
+ * they still get a whole measure. In the box beside the loop they don't, so the drawings sit
+ * over the words there. Two drawings share a row, on a phone too. */
+.ring-told {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-1) var(--s0);
+}
+.ring-told > .pict {
+  flex: 1 1 calc(var(--measure) / 5);
+  /* why: a drawing has no width of its own, and a browser then gives it a least width of
+   * 300 px. With that, two drawings would never share a phone's row. */
+  min-inline-size: 0;
+  max-inline-size: calc(var(--measure) / 3);
+}
+.ring-words {
+  flex: 1 1 var(--measure);
+  max-inline-size: var(--measure);
+}
+.ring-words > * + * { margin-block-start: var(--s-3); }
+
+/* With JavaScript off, no station can be put on show. Every explanation then shows, one
+ * under another in the loop's order, under the loop. Each station still leads to its own. */
+@media (scripting: none) {
+  .ring-body { display: grid; }
+  .ring-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s0);
+  }
+  .ring-says { visibility: visible; }
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* What can go wrong: a case's drawing, under its tag */
+
+/* why: deep-dive.css sizes a drawing that lies straight in a case. Here each drawing lies in
+ * a picture with its tag, and takes the same width. */
+.case > .picture > .pict { inline-size: min(100%, calc(var(--measure) * 2 / 3)); }

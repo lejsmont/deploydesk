@@ -1,0 +1,58 @@
+<!-- A figure taken off the prompt loop's deep dive, site/prompt-loop/index.html, at its
+     proofread on 2026-11-30: the frozen 53 eval questions, their five code checks, and the
+     reference run. The page "How DeployDesk is tested" (T15 of
+     dev/milestones/milestone-12-ring10-recorded-mode.md) will show the same things, and may
+     start from it. It is kept as it was on the page, a fragment with the page's classes. No statement
+     check has read its figures. -->
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Step 8: the frozen 53 eval questions, and the reference run</h3>
+              <p>The frozen 53 eval questions are a question set that never changes. So a run saved earlier stays comparable with a new one.</p>
+            </figcaption>
+            <ul class="grid bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict dots" viewBox="0 0 160 96" role="img" aria-label="53 dots, in rows of ten.">
+                  <circle class="new" cx="12.5" cy="10.5" r="5"/><circle class="new" cx="27.5" cy="10.5" r="5"/><circle class="new" cx="42.5" cy="10.5" r="5"/><circle class="new" cx="57.5" cy="10.5" r="5"/><circle class="new" cx="72.5" cy="10.5" r="5"/><circle class="new" cx="87.5" cy="10.5" r="5"/><circle class="new" cx="102.5" cy="10.5" r="5"/><circle class="new" cx="117.5" cy="10.5" r="5"/><circle class="new" cx="132.5" cy="10.5" r="5"/><circle class="new" cx="147.5" cy="10.5" r="5"/>
+                  <circle class="new" cx="12.5" cy="25.5" r="5"/><circle class="new" cx="27.5" cy="25.5" r="5"/><circle class="new" cx="42.5" cy="25.5" r="5"/><circle class="new" cx="57.5" cy="25.5" r="5"/><circle class="new" cx="72.5" cy="25.5" r="5"/><circle class="new" cx="87.5" cy="25.5" r="5"/><circle class="new" cx="102.5" cy="25.5" r="5"/><circle class="new" cx="117.5" cy="25.5" r="5"/><circle class="new" cx="132.5" cy="25.5" r="5"/><circle class="new" cx="147.5" cy="25.5" r="5"/>
+                  <circle class="new" cx="12.5" cy="40.5" r="5"/><circle class="new" cx="27.5" cy="40.5" r="5"/><circle class="new" cx="42.5" cy="40.5" r="5"/><circle class="new" cx="57.5" cy="40.5" r="5"/><circle class="new" cx="72.5" cy="40.5" r="5"/><circle class="new" cx="87.5" cy="40.5" r="5"/><circle class="new" cx="102.5" cy="40.5" r="5"/><circle class="new" cx="117.5" cy="40.5" r="5"/><circle class="new" cx="132.5" cy="40.5" r="5"/><circle class="new" cx="147.5" cy="40.5" r="5"/>
+                  <circle class="new" cx="12.5" cy="55.5" r="5"/><circle class="new" cx="27.5" cy="55.5" r="5"/><circle class="new" cx="42.5" cy="55.5" r="5"/><circle class="new" cx="57.5" cy="55.5" r="5"/><circle class="new" cx="72.5" cy="55.5" r="5"/><circle class="new" cx="87.5" cy="55.5" r="5"/><circle class="new" cx="102.5" cy="55.5" r="5"/><circle class="new" cx="117.5" cy="55.5" r="5"/><circle class="new" cx="132.5" cy="55.5" r="5"/><circle class="new" cx="147.5" cy="55.5" r="5"/>
+                  <circle class="new" cx="12.5" cy="70.5" r="5"/><circle class="new" cx="27.5" cy="70.5" r="5"/><circle class="new" cx="42.5" cy="70.5" r="5"/><circle class="new" cx="57.5" cy="70.5" r="5"/><circle class="new" cx="72.5" cy="70.5" r="5"/><circle class="new" cx="87.5" cy="70.5" r="5"/><circle class="new" cx="102.5" cy="70.5" r="5"/><circle class="new" cx="117.5" cy="70.5" r="5"/><circle class="new" cx="132.5" cy="70.5" r="5"/><circle class="new" cx="147.5" cy="70.5" r="5"/>
+                  <circle class="new" cx="12.5" cy="85.5" r="5"/><circle class="new" cx="27.5" cy="85.5" r="5"/><circle class="new" cx="42.5" cy="85.5" r="5"/>
+                </svg>
+                <h4>53 questions, each with an answer key</h4>
+                <p>The answer key names:</p>
+                <ul>
+                  <li>the documents a good answer cites;</li>
+                  <li>the account look-ups it makes;</li>
+                  <li>whether it hands off.</li>
+                </ul>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A list of five ticked checks.">
+                  <path class="page" d="M12 2h40v44H12z"/>
+                  <path class="tick" d="M17 8l2 3 4-6M17 16l2 3 4-6M17 24l2 3 4-6M17 32l2 3 4-6M17 40l2 3 4-6"/>
+                  <path class="soft" d="M28 7h18v3H28zM28 15h18v3H28zM28 23h18v3H28zM28 31h18v3H28zM28 39h18v3H28z"/>
+                </svg>
+                <h4>Five code checks score each answer</h4>
+                <p>The checks call no model. They test that:</p>
+                <ul>
+                  <li>the search found the chunks that the answer key names;</li>
+                  <li>every citation names a document that the search found;</li>
+                  <li>the answer cites the documents that the answer key names;</li>
+                  <li>DeployDesk made the account look-ups that the answer key names;</li>
+                  <li>its handoff decision matches the answer key.</li>
+                </ul>
+                <p>An answer passes only when all five pass.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three pages, one behind another.">
+                  <rect class="page" x="26" y="3" width="28" height="34"/><rect class="page" x="18" y="7" width="28" height="34"/><rect class="page" x="10" y="11" width="28" height="34"/>
+                  <path class="soft" d="M15 18h18v3H15zM15 25h18v3H15zM15 32h10v3H15z"/>
+                </svg>
+                <h4>The reference run</h4>
+                <p>The reference run is 3 runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a change.</p>
+                <p>A retest can use one of those runs again, as its answers without the prompt edit.</p>
+              </li>
+            </ul>
+          </figure>

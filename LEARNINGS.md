@@ -3904,3 +3904,75 @@ declined after the second reading anyway. Recorded again, `oos_soc2` cost $0.035
 A label on the home page's loop is held to the README's diagram and to the storyboard, and the
 storyboard's `readme` field to the README's list of left-out paths. A changed label or path
 changes in all of them at once, or `make check` fails.
+
+## 2026-11-30 — The prompt loop's deep dive is held to the history file
+
+The prompt loop's deep dive, `site/prompt-loop/index.html`, explains the prompt loop on one
+prompt edit that was kept, `change-0003`. The other deep dives fill their worked examples from
+the recordings in `site/data/`, and the browser check compares what they show with those files.
+This page has no recording. Its figures come from the history file,
+`prompt_loop/data/history.jsonl`, and from the report of the pass. The page's brief asked for
+them in the page itself, as "Review, if switched on" writes its measured result. So no script
+fills the page, and no browser check can compare it with a data file.
+
+A figure that a row of the history file holds is marked `data-history`, with the row's number
+and the path to the field. `tests/test_demo_prompt_loop.py` compares each marked figure with
+that field. A count is written as the row holds it, a cost in dollars to the cent, and a list
+as the count of its items. A second test requires a mark on each of `change-0003`'s retest
+counts, on its verdict and on its cost, so a figure can't lose its check by losing its mark.
+
+The limits:
+
+- no test reads the figures that come only from the report, such as how many saved answers the
+  judge model passed;
+- no test compares a drawing's dots with the figure beside it.
+
+The page's statement check covers both, on the day it runs.
+
+The tests that read `site/steps/` now find the site's deep dives through one list of folders,
+which holds `prompt-loop` too. The browser check already opened every page under `site/`. It
+gained two checks for this page: every table opened, at the narrowest and the widest screen, and
+each link in the main region followed. A table is shut when a page loads, so the layout check
+never measured one. On the first build, the widest table broke its words letter by letter on a
+phone, and no check failed. That table now has one row for each time its two questions were answered.
+
+Later the same day the page gained a picture of the loop that plays: one script,
+`site/js/prompt-loop.js`, lights the line from station to station. The tests read the page's
+figures as a file. So a script that could write text could change a figure after that check,
+and no test would see it. Two checks keep the script from writing:
+
+- `tests/test_demo_prompt_loop.py` fails when the script names anything on a list of ways to
+  load a file or write a word, or sets an attribute outside a short list;
+- the browser check presses the loop's controls. It then compares the main region's words and
+  each marked figure with the page as it was served.
+
+The list in the first check can't name every way to write a word. The second check covers the
+words in the main region, but not an accessible name, such as an `aria-label`.
+
+On 2026-12-01 a box beside the loop took the place of the list of explanations. All nine
+explanations stay in the page, laid on top of each other in one grid cell, and only the one
+marked `data-current` shows. So the box is as tall as the longest explanation, and nothing under
+it moves when the station changes, as on the home page. The cost is empty space under a short
+explanation: on a phone, about 600 px under the first station's. When the browser runs no script,
+`@media (scripting: none)` shows every explanation, one under another, and the browser check now
+loads the page with JavaScript off to prove it. A browser that runs scripts but fails to load
+this one would show only the first explanation. No check loads the page with that script missing.
+
+At the proofread the same day, the worked example's step 9 left the page, with the part that said
+what the retest can't show. The example now ends at the decision on the prompt edit approval page,
+as the site's brief asks. Step 9 held two claims that tests checked: that no deploy followed the
+kept prompt edit, and the number of each history file row that names it. Those two checks went
+with it. The check that the example names the loop's steps now accepts an example that stops
+early, as long as it names them in order, each once, from step 1, and none past the last station.
+
+## 2026-12-01 — A test's planted date came due
+
+On 2026-12-01 `make check` failed with no change to the code: all 22 cases of
+`test_comparison_reuse_requires_complete_clean_matching_run` in `prompt_loop/tests/test_retest.py`.
+The test planted a saved run named `2026-12-01-live.jsonl` and expected it to be the newest. The
+retest reuses the first run that qualifies, taking the names in reverse order, and the test's own
+retest names its folder by the time it ran. From that day, a folder such as `2026-12-01T10…` sorted after the planted name, because
+"T" sorts after "-". The planted run is now `9999-12-31-live.jsonl`, a date no retest can reach.
+Logged as a one-off, with no rule. Other tests plant results with past dates in their names,
+such as `2026-08-01-live.jsonl` in `tests/offline/test_validation.py`, and nobody has checked
+whether any of them is compared with a name made at run time.

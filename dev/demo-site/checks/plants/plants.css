@@ -33,3 +33,9 @@
  * with an outline: while the address names it, or for good on the plant whose mark stays. */
 .tall { height: 2000px; }
 .planted-place:target, .stuck-mark { outline: 3px solid #222; }
+/* The prompt loop plant. Its menu stays in view, 80 px tall, and nothing keeps a place that
+ * a link names clear of it, apart from the one place that must pass. Its table is wider than
+ * a phone's screen, and takes room only while it is open. */
+.planted-menu { position: sticky; top: 0; height: 80px; background: #fff; }
+.wide-table { width: 600px; }
+.clear-of-menu { scroll-margin-top: 100px; }

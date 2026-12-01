@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt loop plant</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="plants.css">
+<script type="module" src="/js/prompt-loop.js"></script>
+<script type="module" src="account-text.js"></script>
+<header class="planted-menu"><a href="/">Home</a></header>
+<main>
+  <h1>A table too wide when open, four links that lead nowhere good, and a loop out of order</h1>
+  <p><a href="#no-such-place">To a place that this page doesn't have</a></p>
+  <p><a href="#under-the-menu">To a place that the menu covers</a></p>
+  <p><a href="#planted-says-3">To a place that doesn't show</a></p>
+  <p><a href="/no-such-page/">To a page that the site doesn't have</a></p>
+  <p><a href="#clear-of-the-menu">To a place in view</a></p>
+  <details>
+    <summary>Read this picture as a table</summary>
+    <table class="wide-table"><tr><td>Wider than a phone's screen</td></tr></table>
+  </details>
+  <!-- A loop that the site's own script runs, with four faults:
+       - its second and third stations carry each other's numbers, so Continue shows
+         station 3 after station 1;
+       - no stylesheet lays its explanations on top of each other, so the first two both
+         show, whichever station is on show;
+       - its third explanation is hidden, so it never shows, with a script or without;
+       - its third station's link names no explanation.
+       Its controls also show when the browser runs no script. -->
+  <div data-ring-stage>
+    <button type="button" data-ring-play><span data-play-label="play" data-current>Play</span> <span data-play-label="pause">Pause</span></button>
+    <button type="button" data-ring-back>Back</button>
+    <button type="button" data-ring-continue>Continue</button>
+    <div data-ring>
+      <svg aria-hidden="true"><rect data-ring-rail width="100%" height="100%" rx="24"/><rect data-ring-lit width="100%" height="100%" rx="24"/></svg>
+      <ol>
+        <li data-ring-stop><a href="#planted-says-1"><span data-ring-dot>1</span> The first station</a> <span data-ring-here hidden>The loop is here.</span></li>
+        <li data-ring-stop><a href="#planted-says-2"><span data-ring-dot>3</span> The third station, in the second place</a> <span data-ring-here hidden>The loop is here.</span></li>
+        <li data-ring-stop><a><span data-ring-dot>2</span> The second station, in the third place</a> <span data-ring-here hidden>The loop is here.</span></li>
+      </ol>
+    </div>
+    <p id="planted-says-1" class="clear-of-menu" data-ring-says data-current>What the first station does</p>
+    <p id="planted-says-2" class="clear-of-menu" data-ring-says>What the station in the second place does</p>
+    <p id="planted-says-3" data-ring-says hidden>What the station in the third place does</p>
+  </div>
+  <!-- plants.css moves this block when the page loads, whatever the visitor's computer asks. -->
+  <p id="animated">A block that moves, though the visitor's computer asks for less motion</p>
+  <!-- account-text.js writes into this block. It is marked as a figure of the history file,
+       so the script changes a marked figure and the page's words. -->
+  <p id="account-field" data-history="1:number"></p>
+  <div class="tall"></div>
+  <h2 id="under-the-menu">A place that the menu covers</h2>
+  <div class="tall"></div>
+  <h2 id="clear-of-the-menu" class="clear-of-menu">A place in view</h2>
+  <div class="tall"></div>
+</main>
+</html>

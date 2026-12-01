@@ -1,8 +1,11 @@
 /**
- * Prove each browser check catches its planted defect, then check the pages in site/, then
- * run the home page's own checks from home.mjs, those of the Policies page and the Account
- * records page from sources.mjs, those of the deep dive "Search the policies" from
- * search.mjs, and those of the deep dives with worked examples from steps.mjs.
+ * Prove each browser check catches its planted defect, then check the pages in site/. Then
+ * run each page's own checks:
+ * - the home page's, from home.mjs;
+ * - the Policies page's and the Account records page's, from sources.mjs;
+ * - those of the deep dive "Search the policies", from search.mjs;
+ * - those of the other deep dives of DeployDesk's steps, from steps.mjs;
+ * - those of the prompt loop's deep dive, from prompt-loop.mjs.
  */
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -14,6 +17,7 @@ import {fileURLToPath} from "node:url";
 
 import {accessibility, accountText, download, keyboard, layout, observe, playback, policy, startPlayback} from "./browser.mjs";
 import {checkHome, proveHome} from "./home.mjs";
+import {checkPromptLoop, provePromptLoop} from "./prompt-loop.mjs";
 import {checkSearch, proveSearch} from "./search.mjs";
 import {checkSources, proveSources} from "./sources.mjs";
 import {checkSteps, proveSteps} from "./steps.mjs";
@@ -230,11 +234,13 @@ async function main() {
     await proveSources(browser, base, withPage, expectFailure);
     await proveSearch(browser, base, withPage);
     await proveSteps(browser, base, withPage);
+    await provePromptLoop(browser, base, withPage);
     if (await checkSite(browser, base)) process.exitCode = 1;
     if (await checkHome(browser, base, withPage)) process.exitCode = 1;
     if (await checkSources(browser, base, withPage)) process.exitCode = 1;
     if (await checkSearch(browser, base, withPage, WIDTHS)) process.exitCode = 1;
     if (await checkSteps(browser, base, withPage, WIDTHS)) process.exitCode = 1;
+    if (await checkPromptLoop(browser, base, withPage, WIDTHS)) process.exitCode = 1;
   } finally {
     try {
       if (browser) await browser.close();

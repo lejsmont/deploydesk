@@ -941,7 +941,8 @@ fixes it, the page describes the code as it is, or leaves the case out.
       wrote", "Decline" and "Hand off" move into the site"
 
 - [ ] **T14 — The prompt loop's deep dive**
-  - Tool: as T10.
+  - Tool: as T11. Changed when T14 started, on 2026-11-30: it said "as T10", from before the
+    person chose that the builder writes the words with the pictures.
   - Why: the brief asks for it, with one prompt edit that the person kept as its example.
   - Locked:
     - The page explains the prompt loop: the judge model finds failures in saved answers, the
@@ -956,9 +957,14 @@ fixes it, the page describes the code as it is, or leaves the case out.
       - the frozen 53 eval question that started failing, and the verdict of "failed";
       - that question's results in the reference run's 3 runs;
       - the person's reason for keeping the prompt edit against the verdict.
-    - The page says what the retest can't show, as the report does.
+    - The page says what the retest can't show, as the report does, apart from what the
+      reference run would score now. The person removed that limit at the proofread on
+      2026-11-30. Changed at the proofread on 2026-12-01: the person removed the whole part,
+      and the worked example's step 9, which said that no deploy followed.
     - It claims no more than the retest measured, and never says the loop improves itself.
-    - Its last part says what can go wrong with a prompt edit, with the two rejected ones.
+    - Its last part says what can go wrong with a prompt edit, in general words and drawings,
+      without the project's own runs. Changed at the proofread on 2026-11-30: it showed the two
+      rejected prompt edits.
   - Done when (each asserted):
     - [ ] the statement check committed, with each figure beside its line in the report or the
       history file
@@ -972,6 +978,9 @@ fixes it, the page describes the code as it is, or leaves the case out.
   - Tool: Claude Code writes; Fable 5.2 builds the page; Codex checks each statement · you
     approve the brief's changes and accept the page.
   - Why: a visitor should see how the answers are checked, and what the checks can't show.
+  - Starting point: `dev/demo-design/parked/frozen-53-figure.html`, the figure of the frozen 53
+    eval questions and the reference run that left the prompt loop's page on 2026-11-30. No
+    statement check has read it.
   - Locked:
     - The page shows: the frozen 53 eval questions and their answer keys; the reference run;
       the checks a person made; and what none of them can show.
