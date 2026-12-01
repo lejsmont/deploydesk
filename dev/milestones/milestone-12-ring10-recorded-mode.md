@@ -940,7 +940,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - [x] committed — `14c1ad4`, "T13 — The deep dives "Answer, or a handoff that the draft
       wrote", "Decline" and "Hand off" move into the site"
 
-- [ ] **T14 — The prompt loop's deep dive**
+- [x] **T14 — The prompt loop's deep dive**
   - Tool: as T11. Changed when T14 started, on 2026-11-30: it said "as T10", from before the
     person chose that the builder writes the words with the pictures.
   - Why: the brief asks for it, with one prompt edit that the person kept as its example.
@@ -966,11 +966,21 @@ fixes it, the page describes the code as it is, or leaves the case out.
       without the project's own runs. Changed at the proofread on 2026-11-30: it showed the two
       rejected prompt edits.
   - Done when (each asserted):
-    - [ ] the statement check committed, with each figure beside its line in the report or the
-      history file
-    - [ ] the reader answers all 5 questions correctly, one of them on the verdict
-    - [ ] you accept the page by eye
-    - [ ] committed
+    - [x] the statement check committed, with each figure beside its line in the report or the
+      history file — `dev/reviews/2026-12-01-prompt-loop-statements.md`, committed in
+      `5d6bfdc`. Codex checked the page at `f43def3`, against rows 20 to 27 of the history file
+      and the pass's report. Each figure has its history row and field, or its report's line,
+      and the 47 figures marked `data-history` are all there. Statements checked: 199. Hold:
+      190. Don't hold: 9. Changed on the page: 7. Kept: 2. Its "Decisions" says why.
+    - [x] the reader answers all 5 questions correctly, one of them on the verdict — the reader
+      was `claude-haiku-5-5`, the default, on 2026-12-01, after the statement check's changes.
+      It answered questions 1 to 5 correctly on the first run, and question 3 asks for the
+      verdict. It read 4 sentences twice, and none changed.
+    - [x] you accept the page by eye — the person accepted the page on 2026-12-01, after the
+      proofread.
+    - [x] committed — `5d6bfdc`, "T14 — The prompt loop's deep dive moves into the site".
+      `caffeinate -d -i make check` passed on the tree committed there: exit 0, coverage
+      99.35%, 54/54 diagrams.
 
 ### The other pages
 
