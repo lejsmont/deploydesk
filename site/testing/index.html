@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>How DeployDesk is tested — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <link rel="stylesheet" href="/css/testing.css">
+    <script type="module" src="/js/testing.js"></script>
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/" aria-current="page">How it's tested</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- The page's six parts, under its name. It is no deep dive: it explains no step of
+           the loop, so it takes the colour of a step that does work, and has no link back to
+           a question.
+           Every figure is written here, from a dated record in the repository. A figure is
+           marked data-report with the record's path from the repository's root, a colon, and
+           the line that holds it: data-report="evals/reports/2026-11-05-reference-run.md:43".
+           A test holds each marked figure to that line, and fails on a number in a picture
+           or a table that carries no mark. A date needs none.
+           A picture's tag names the date and the report of its figures, and the answer
+           model when one was used. A report is named without the ending of its file, and is
+           never a link: the repository is private.
+           The dots of a drawing are written by hand too. When a marked figure changes,
+           change the dots beside it, the drawing's text alternative and the picture's table.
+           One figure isn't written here: how many policy documents DeployDesk has today. The
+           script writes it from the site's data files into each element marked
+           data-policy-documents, and sets data-page-state here: "ready" once it has, or
+           "failed" when the data couldn't load. -->
+      <div class="stack gap-s4 testing" data-source-page>
+        <div class="hero stack gap-s0">
+          <h1 class="sign title-sign"><span class="face"><span class="body">How DeployDesk is tested</span></span></h1>
+        </div>
+
+        <section class="part stack gap-s3" id="why" aria-labelledby="why-title">
+          <h2 id="why-title">Why DeployDesk's answers are tested</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>First whether DeployDesk works, then what each change does</h3>
+              <p>DeployDesk answers billing questions with a language model. Testing first shows whether it works as intended: how many of its answers do what a good answer to their question must do.</p>
+              <p>When those scores are good, they are kept. To judge a change, the same questions are scored the same way, and the new scores are compared with those kept. They show whether the change helped, or made a question fail, and how.</p>
+            </figcaption>
+            <ol class="route row-from-1-33" role="list">
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Ten dots in two rows: nine filled, and one crossed out.">
+                  <circle class="new" cx="32" cy="36" r="8"/><circle class="new" cx="56" cy="36" r="8"/><circle class="new" cx="80" cy="36" r="8"/><circle class="new" cx="104" cy="36" r="8"/><circle class="new" cx="128" cy="36" r="8"/>
+                  <circle class="new" cx="32" cy="60" r="8"/><circle class="new" cx="56" cy="60" r="8"/><circle class="new" cx="80" cy="60" r="8"/><circle class="page" cx="104" cy="60" r="8"/><path class="ink" d="M100 56l8 8M108 56l-8 8"/><circle class="new" cx="128" cy="60" r="8"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Whether it answers well</h4>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="Two lists of questions, with an equals sign between them.">
+                  <rect class="page" x="12" y="14" width="50" height="68"/>
+                  <path class="soft" d="M30 24h26v4H30zM30 40h26v4H30zM30 56h26v4H30zM30 72h16v4H30z"/>
+                  <circle class="alt" cx="22" cy="26" r="4"/><circle class="alt" cx="22" cy="42" r="4"/><circle class="alt" cx="22" cy="58" r="4"/><circle class="alt" cx="22" cy="74" r="4"/>
+                  <path class="thick" d="M72 42h16M72 54h16"/>
+                  <rect class="page" x="98" y="14" width="50" height="68"/>
+                  <path class="soft" d="M116 24h26v4h-26zM116 40h26v4h-26zM116 56h26v4h-26zM116 72h16v4h-16z"/>
+                  <circle class="alt" cx="108" cy="26" r="4"/><circle class="alt" cx="108" cy="42" r="4"/><circle class="alt" cx="108" cy="58" r="4"/><circle class="alt" cx="108" cy="74" r="4"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>The same questions</h4>
+                </div>
+              </li>
+              <li class="stop">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A written answer, an arrow, and a list of ticked checks.">
+                  <rect class="page" x="10" y="14" width="50" height="68"/>
+                  <path class="soft" d="M17 24h36v4H17zM17 34h36v4H17zM17 44h36v4H17zM17 54h22v4H17z"/>
+                  <path class="thick" d="M68 48h14"/><path class="solid" d="M80 40l12 8-12 8z"/>
+                  <rect class="page" x="98" y="14" width="52" height="68"/>
+                  <path class="tick" d="M105 26l3 4 6-9M105 42l3 4 6-9M105 58l3 4 6-9M105 74l3 4 6-9"/>
+                  <path class="soft" d="M120 24h24v4h-24zM120 40h24v4h-24zM120 56h24v4h-24zM120 72h24v4h-24z"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Scored the same way</h4>
+                </div>
+              </li>
+              <li class="stop is-here">
+                <svg class="pict" viewBox="0 0 160 96" role="img" aria-label="A row of dots with one crossed out, a block marked as changed, and a row of dots with none crossed out.">
+                  <circle class="new" cx="16" cy="48" r="8"/><circle class="new" cx="36" cy="48" r="8"/><circle class="page" cx="56" cy="48" r="8"/><path class="ink" d="M52 44l8 8M60 44l-8 8"/>
+                  <rect class="changed" x="72" y="34" width="16" height="28"/>
+                  <circle class="new" cx="104" cy="48" r="8"/><circle class="new" cx="124" cy="48" r="8"/><circle class="new" cx="144" cy="48" r="8"/>
+                </svg>
+                <div class="stop-text">
+                  <h4>Before a change, and after it</h4>
+                </div>
+              </li>
+            </ol>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="questions" aria-labelledby="questions-title">
+          <h2 id="questions-title">The frozen 53 eval questions, their answer keys and the five code checks</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag real sourced">Counted on 2026-11-05 · report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
+              <h3><span data-report="evals/reports/2026-11-05-reference-run.md:9">53</span> questions that never change, each with an answer key</h3>
+              <p>A question set is a list of questions that DeployDesk is scored on. Each question in it has an answer key, which says what a good answer must do.</p>
+              <p>The frozen <span data-report="evals/reports/2026-11-05-reference-run.md:9">53 eval questions</span> are a question set that never changes. So the questions and their answer keys stay the same from run to run.</p>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <svg class="pict dots" viewBox="0 0 160 96" role="img" aria-label="53 marks, in rows of ten. 21 of them are squares, and the others are dots.">
+                    <circle class="new" cx="12.5" cy="10.5" r="5"/><circle class="new" cx="27.5" cy="10.5" r="5"/><circle class="new" cx="42.5" cy="10.5" r="5"/><circle class="new" cx="57.5" cy="10.5" r="5"/><circle class="new" cx="72.5" cy="10.5" r="5"/><circle class="new" cx="87.5" cy="10.5" r="5"/><circle class="new" cx="102.5" cy="10.5" r="5"/><circle class="new" cx="117.5" cy="10.5" r="5"/><circle class="new" cx="132.5" cy="10.5" r="5"/><circle class="new" cx="147.5" cy="10.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="25.5" r="5"/><circle class="new" cx="27.5" cy="25.5" r="5"/><circle class="new" cx="42.5" cy="25.5" r="5"/><circle class="new" cx="57.5" cy="25.5" r="5"/><circle class="new" cx="72.5" cy="25.5" r="5"/><circle class="new" cx="87.5" cy="25.5" r="5"/><circle class="new" cx="102.5" cy="25.5" r="5"/><circle class="new" cx="117.5" cy="25.5" r="5"/><rect class="gold" x="127.5" y="20.5" width="10" height="10"/><rect class="gold" x="142.5" y="20.5" width="10" height="10"/>
+                    <rect class="gold" x="7.5" y="35.5" width="10" height="10"/><rect class="gold" x="22.5" y="35.5" width="10" height="10"/><rect class="gold" x="37.5" y="35.5" width="10" height="10"/><rect class="gold" x="52.5" y="35.5" width="10" height="10"/><circle class="new" cx="72.5" cy="40.5" r="5"/><circle class="new" cx="87.5" cy="40.5" r="5"/><circle class="new" cx="102.5" cy="40.5" r="5"/><circle class="new" cx="117.5" cy="40.5" r="5"/><circle class="new" cx="132.5" cy="40.5" r="5"/><circle class="new" cx="147.5" cy="40.5" r="5"/>
+                    <rect class="gold" x="7.5" y="50.5" width="10" height="10"/><circle class="new" cx="27.5" cy="55.5" r="5"/><circle class="new" cx="42.5" cy="55.5" r="5"/><rect class="gold" x="52.5" y="50.5" width="10" height="10"/><rect class="gold" x="67.5" y="50.5" width="10" height="10"/><rect class="gold" x="82.5" y="50.5" width="10" height="10"/><rect class="gold" x="97.5" y="50.5" width="10" height="10"/><rect class="gold" x="112.5" y="50.5" width="10" height="10"/><rect class="gold" x="127.5" y="50.5" width="10" height="10"/><rect class="gold" x="142.5" y="50.5" width="10" height="10"/>
+                    <circle class="new" cx="12.5" cy="70.5" r="5"/><rect class="gold" x="22.5" y="65.5" width="10" height="10"/><rect class="gold" x="37.5" y="65.5" width="10" height="10"/><rect class="gold" x="52.5" y="65.5" width="10" height="10"/><rect class="gold" x="67.5" y="65.5" width="10" height="10"/><circle class="new" cx="87.5" cy="70.5" r="5"/><circle class="new" cx="102.5" cy="70.5" r="5"/><rect class="gold" x="112.5" y="65.5" width="10" height="10"/><rect class="gold" x="127.5" y="65.5" width="10" height="10"/><rect class="gold" x="142.5" y="65.5" width="10" height="10"/>
+                    <circle class="new" cx="12.5" cy="85.5" r="5"/><circle class="new" cx="27.5" cy="85.5" r="5"/><circle class="new" cx="42.5" cy="85.5" r="5"/>
+                </svg>
+                <ul class="cluster legend" role="list">
+                  <li><svg class="pict key" viewBox="0 0 14 14" aria-hidden="true"><rect class="gold" x="1" y="1" width="12" height="12"/></svg> Its answer key calls for a handoff</li>
+                  <li><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/></svg> Its answer key calls for no handoff</li>
+                </ul>
+                <p class="meter">Questions: <b data-report="evals/reports/2026-11-05-reference-run.md:9">53</b>.</p>
+                <p class="meter">Answer keys that call for a handoff: <b data-report="evals/reports/2026-11-05-reference-run.md:48">21</b>.</p>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A page joined to a billing specialist.">
+                  <path class="page" d="M4 6h24v36H4z"/><path class="soft" d="M8 13h16v3H8zM8 20h16v3H8zM8 27h10v3H8z"/>
+                  <path class="ink" d="M28 24h10"/>
+                  <circle class="page" cx="50" cy="15" r="6"/><path class="page" d="M40 40c0-10 4-15 10-15s10 5 10 15z"/>
+                </svg>
+                <h4>What an answer key names</h4>
+                <ul>
+                  <li>the documents a good answer cites;</li>
+                  <li>the account look-ups it makes;</li>
+                  <li>whether it hands off;</li>
+                  <li>for <span data-report="evals/reports/2026-11-05-reference-run.md:57">39</span> of the <span data-report="evals/reports/2026-11-05-reference-run.md:9">53</span>, the chunks that the search must find.</li>
+                </ul>
+                <p>A handoff means DeployDesk says that a billing specialist must answer, and why. A chunk is one piece of a policy document.</p>
+              </div>
+            </div>
+            <details class="as-table">
+              <summary>Read this picture as a table</summary>
+              <table>
+                <caption>The frozen <span data-report="evals/reports/2026-11-05-reference-run.md:9">53 eval questions</span>, and the handoffs their answer keys call for</caption>
+                <thead><tr><th scope="col">Count</th><th scope="col">Number</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Questions</th><td><span data-report="evals/reports/2026-11-05-reference-run.md:9">53</span></td></tr>
+                  <tr><th scope="row">Answer keys that call for a handoff</th><td><span data-report="evals/reports/2026-11-05-reference-run.md:48">21</span></td></tr>
+                </tbody>
+              </table>
+            </details>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag real">Real data</p>
+              <h3>One question with its answer key, and the five code checks that score an answer</h3>
+            </figcaption>
+            <div class="grid grid-half">
+              <div class="box card stack gap-s-1">
+                <h4>One of the questions, as an example</h4>
+                <blockquote class="reason" data-report="evals/datasets/golden_53.jsonl:28">Did invoice […] include credits?</blockquote>
+                <p class="note">The words left out, at the three dots, are the invoice's id.</p>
+                <p>Its answer key names:</p>
+                <ul>
+                  <li>one document to cite: <a href="/policies/#invoices.md">Invoices</a>;</li>
+                  <li>one chunk that the search must find, in that document;</li>
+                  <li>one account look-up: the invoice;</li>
+                  <li>no handoff.</li>
+                </ul>
+              </div>
+              <div class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A list of five ticked checks.">
+                  <path class="page" d="M12 2h40v44H12z"/>
+                  <path class="tick" d="M17 8l2 3 4-6M17 16l2 3 4-6M17 24l2 3 4-6M17 32l2 3 4-6M17 40l2 3 4-6"/>
+                  <path class="soft" d="M28 7h18v3H28zM28 15h18v3H28zM28 23h18v3H28zM28 31h18v3H28zM28 39h18v3H28z"/>
+                </svg>
+                <h4>Five code checks score each answer</h4>
+                <p>The checks call no model. They test that:</p>
+                <ul>
+                  <li>the search found the chunks that the answer key names, or its documents when it names no chunk;</li>
+                  <li>every citation names a document that the search found;</li>
+                  <li>unless DeployDesk hands off, the answer cites the documents that the answer key names;</li>
+                  <li>DeployDesk made the account look-ups that the answer key names;</li>
+                  <li>its handoff decision matches the answer key.</li>
+                </ul>
+                <p>An answer passes only when all five pass.</p>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="reference-run" aria-labelledby="reference-run-title">
+          <h2 id="reference-run-title">The reference run</h2>
+          <p class="lead">The reference run is 3 runs of the frozen 53 eval questions, kept to compare DeployDesk's scores before and after a change.</p>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag real sourced">Measured on 2026-11-05 · answer model <span data-report="evals/reports/2026-11-05-reference-run.md:28">Claude Sonnet 5.5</span> · report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
+              <h3>What ran</h3>
+              <p>The answer model is the language model that drafts each answer. It can give a different answer each time, so three runs show which failures repeat.</p>
+            </figcaption>
+            <ul class="grid grid-half bare" role="list">
+              <li class="box card stack gap-s-4"><h4>Runs</h4><p><span data-report="evals/reports/2026-11-05-reference-run.md:8">3</span>, all of the same code</p></li>
+              <li class="box card stack gap-s-4"><h4>Answer model</h4><p><span data-report="evals/reports/2026-11-05-reference-run.md:28">Claude Sonnet 5.5</span></p></li>
+              <li class="box card stack gap-s-4"><h4>Answer review</h4><p>Off</p></li>
+              <li class="box card stack gap-s-4"><h4>Chunks the answer model reads</h4><p>The top <span data-report="evals/reports/2026-11-05-reference-run.md:32">8</span>, by default</p></li>
+              <li class="box card stack gap-s-4"><h4>Policy documents</h4><p><span data-report="docs/discovery-brief.md:118">12</span></p></li>
+              <li class="box card stack gap-s-4"><h4>Prompts</h4><p>As they were before 2026-11-15, when a prompt edit was kept</p></li>
+            </ul>
+            <ul class="note">
+              <li>Answer review is an optional step, where a second language model reads a draft before it goes out. That model is the answer-review model.</li>
+              <li>A prompt edit is one exact change to one of DeployDesk's prompts. <a href="/prompt-loop/#example">See the prompt edit that was kept</a>.</li>
+            </ul>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag real sourced">Measured on 2026-11-05 · answer model <span data-report="evals/reports/2026-11-05-reference-run.md:28">Claude Sonnet 5.5</span> · report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
+              <h3>Each run passed <span data-report="evals/reports/2026-11-05-reference-run.md:43">51 of 53</span> questions</h3>
+              <p>A needed handoff is one that a question's answer key calls for. An unneeded handoff is one that the question's answer key doesn't call for.</p>
+            </figcaption>
+            <div class="as-table results">
+              <table>
+                <caption>The reference run's results, run by run</caption>
+                <thead><tr><th scope="col">Measure</th><th scope="col" data-report="evals/reports/2026-11-05-reference-run.md:43">Run 1</th><th scope="col" data-report="evals/reports/2026-11-05-reference-run.md:44">Run 2</th><th scope="col" data-report="evals/reports/2026-11-05-reference-run.md:45">Run 3</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Questions that passed</th><td><span data-report="evals/reports/2026-11-05-reference-run.md:43">51 of 53</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:44">51 of 53</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:45">51 of 53</span></td></tr>
+                  <tr><th scope="row">Needed handoffs missed</th><td><span data-report="evals/reports/2026-11-05-reference-run.md:43">none</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:44">none</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:45">none</span></td></tr>
+                  <tr><th scope="row">Unneeded handoffs</th><td><span data-report="evals/reports/2026-11-05-reference-run.md:43">2</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:44">2</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:45">2</span></td></tr>
+                  <tr><th scope="row">Median time for each question</th><td><span data-report="evals/reports/2026-11-05-reference-run.md:43">2.6 s</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:44">2.6 s</span></td><td><span data-report="evals/reports/2026-11-05-reference-run.md:45">2.7 s</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <ul>
+              <li>The answer keys call for <span data-report="evals/reports/2026-11-05-reference-run.md:48">21</span> handoffs. In each run, DeployDesk made all <span data-report="evals/reports/2026-11-05-reference-run.md:48">21</span>, and <span data-report="evals/reports/2026-11-05-reference-run.md:48">2</span> more.</li>
+              <li>The other four code checks passed on every question in every run.</li>
+            </ul>
+            <p class="meter">Average cost for each question: <b data-report="evals/reports/2026-11-05-reference-run.md:47">$0.0086</b>.</p>
+            <p class="meter">Cost of the <span data-report="evals/reports/2026-11-05-reference-run.md:47">3</span> runs: <b data-report="evals/reports/2026-11-05-reference-run.md:47">$1.3681</b>.</p>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag real sourced">Measured on 2026-11-05 · answer model <span data-report="evals/reports/2026-11-05-reference-run.md:28">Claude Sonnet 5.5</span> · report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
+              <h3>Every failure was an unneeded handoff</h3>
+              <p>In each failure, the answer model chose the handoff. No rule in DeployDesk's code made it.</p>
+              <p>Each dot is one question, in the same place in all three drawings.</p>
+            </figcaption>
+            <ul class="grid bare" role="list">
+              <li class="box card stack gap-s-1">
+                <h4 data-report="evals/reports/2026-11-05-reference-run.md:43">Run 1</h4>
+                <svg class="pict dots" viewBox="0 0 160 96" role="img" aria-label="53 dots, in rows of ten. 51 are filled, and 2 are crossed out. Three dots sit on marked squares: two crossed out, and one filled.">
+                    <circle class="new" cx="12.5" cy="10.5" r="5"/><circle class="new" cx="27.5" cy="10.5" r="5"/><circle class="new" cx="42.5" cy="10.5" r="5"/><circle class="new" cx="57.5" cy="10.5" r="5"/><circle class="new" cx="72.5" cy="10.5" r="5"/><circle class="new" cx="87.5" cy="10.5" r="5"/><circle class="new" cx="102.5" cy="10.5" r="5"/><circle class="new" cx="117.5" cy="10.5" r="5"/><circle class="new" cx="132.5" cy="10.5" r="5"/><circle class="new" cx="147.5" cy="10.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="25.5" r="5"/><circle class="new" cx="27.5" cy="25.5" r="5"/><circle class="new" cx="42.5" cy="25.5" r="5"/><rect class="gold" x="50" y="18" width="15" height="15"/><circle class="page" cx="57.5" cy="25.5" r="5"/><path class="ink" d="M55 23l5 5M60 23l-5 5"/><circle class="new" cx="72.5" cy="25.5" r="5"/><circle class="new" cx="87.5" cy="25.5" r="5"/><circle class="new" cx="102.5" cy="25.5" r="5"/><circle class="new" cx="117.5" cy="25.5" r="5"/><circle class="new" cx="132.5" cy="25.5" r="5"/><circle class="new" cx="147.5" cy="25.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="40.5" r="5"/><circle class="new" cx="27.5" cy="40.5" r="5"/><circle class="new" cx="42.5" cy="40.5" r="5"/><circle class="new" cx="57.5" cy="40.5" r="5"/><circle class="new" cx="72.5" cy="40.5" r="5"/><circle class="new" cx="87.5" cy="40.5" r="5"/><circle class="new" cx="102.5" cy="40.5" r="5"/><circle class="new" cx="117.5" cy="40.5" r="5"/><rect class="gold" x="125" y="33" width="15" height="15"/><circle class="new" cx="132.5" cy="40.5" r="5"/><rect class="gold" x="140" y="33" width="15" height="15"/><circle class="page" cx="147.5" cy="40.5" r="5"/><path class="ink" d="M145 38l5 5M150 38l-5 5"/>
+                    <circle class="new" cx="12.5" cy="55.5" r="5"/><circle class="new" cx="27.5" cy="55.5" r="5"/><circle class="new" cx="42.5" cy="55.5" r="5"/><circle class="new" cx="57.5" cy="55.5" r="5"/><circle class="new" cx="72.5" cy="55.5" r="5"/><circle class="new" cx="87.5" cy="55.5" r="5"/><circle class="new" cx="102.5" cy="55.5" r="5"/><circle class="new" cx="117.5" cy="55.5" r="5"/><circle class="new" cx="132.5" cy="55.5" r="5"/><circle class="new" cx="147.5" cy="55.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="70.5" r="5"/><circle class="new" cx="27.5" cy="70.5" r="5"/><circle class="new" cx="42.5" cy="70.5" r="5"/><circle class="new" cx="57.5" cy="70.5" r="5"/><circle class="new" cx="72.5" cy="70.5" r="5"/><circle class="new" cx="87.5" cy="70.5" r="5"/><circle class="new" cx="102.5" cy="70.5" r="5"/><circle class="new" cx="117.5" cy="70.5" r="5"/><circle class="new" cx="132.5" cy="70.5" r="5"/><circle class="new" cx="147.5" cy="70.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="85.5" r="5"/><circle class="new" cx="27.5" cy="85.5" r="5"/><circle class="new" cx="42.5" cy="85.5" r="5"/>
+                </svg>
+                <p class="meter">Questions that passed: <b data-report="evals/reports/2026-11-05-reference-run.md:43">51 of 53</b>.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <h4 data-report="evals/reports/2026-11-05-reference-run.md:44">Run 2</h4>
+                <svg class="pict dots" viewBox="0 0 160 96" role="img" aria-label="The same 53 dots. 51 are filled, and 2 are crossed out. On the three marked squares, one dot that was crossed out is now filled, and the dot that was filled is now crossed out.">
+                    <circle class="new" cx="12.5" cy="10.5" r="5"/><circle class="new" cx="27.5" cy="10.5" r="5"/><circle class="new" cx="42.5" cy="10.5" r="5"/><circle class="new" cx="57.5" cy="10.5" r="5"/><circle class="new" cx="72.5" cy="10.5" r="5"/><circle class="new" cx="87.5" cy="10.5" r="5"/><circle class="new" cx="102.5" cy="10.5" r="5"/><circle class="new" cx="117.5" cy="10.5" r="5"/><circle class="new" cx="132.5" cy="10.5" r="5"/><circle class="new" cx="147.5" cy="10.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="25.5" r="5"/><circle class="new" cx="27.5" cy="25.5" r="5"/><circle class="new" cx="42.5" cy="25.5" r="5"/><rect class="gold" x="50" y="18" width="15" height="15"/><circle class="new" cx="57.5" cy="25.5" r="5"/><circle class="new" cx="72.5" cy="25.5" r="5"/><circle class="new" cx="87.5" cy="25.5" r="5"/><circle class="new" cx="102.5" cy="25.5" r="5"/><circle class="new" cx="117.5" cy="25.5" r="5"/><circle class="new" cx="132.5" cy="25.5" r="5"/><circle class="new" cx="147.5" cy="25.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="40.5" r="5"/><circle class="new" cx="27.5" cy="40.5" r="5"/><circle class="new" cx="42.5" cy="40.5" r="5"/><circle class="new" cx="57.5" cy="40.5" r="5"/><circle class="new" cx="72.5" cy="40.5" r="5"/><circle class="new" cx="87.5" cy="40.5" r="5"/><circle class="new" cx="102.5" cy="40.5" r="5"/><circle class="new" cx="117.5" cy="40.5" r="5"/><rect class="gold" x="125" y="33" width="15" height="15"/><circle class="page" cx="132.5" cy="40.5" r="5"/><path class="ink" d="M130 38l5 5M135 38l-5 5"/><rect class="gold" x="140" y="33" width="15" height="15"/><circle class="page" cx="147.5" cy="40.5" r="5"/><path class="ink" d="M145 38l5 5M150 38l-5 5"/>
+                    <circle class="new" cx="12.5" cy="55.5" r="5"/><circle class="new" cx="27.5" cy="55.5" r="5"/><circle class="new" cx="42.5" cy="55.5" r="5"/><circle class="new" cx="57.5" cy="55.5" r="5"/><circle class="new" cx="72.5" cy="55.5" r="5"/><circle class="new" cx="87.5" cy="55.5" r="5"/><circle class="new" cx="102.5" cy="55.5" r="5"/><circle class="new" cx="117.5" cy="55.5" r="5"/><circle class="new" cx="132.5" cy="55.5" r="5"/><circle class="new" cx="147.5" cy="55.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="70.5" r="5"/><circle class="new" cx="27.5" cy="70.5" r="5"/><circle class="new" cx="42.5" cy="70.5" r="5"/><circle class="new" cx="57.5" cy="70.5" r="5"/><circle class="new" cx="72.5" cy="70.5" r="5"/><circle class="new" cx="87.5" cy="70.5" r="5"/><circle class="new" cx="102.5" cy="70.5" r="5"/><circle class="new" cx="117.5" cy="70.5" r="5"/><circle class="new" cx="132.5" cy="70.5" r="5"/><circle class="new" cx="147.5" cy="70.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="85.5" r="5"/><circle class="new" cx="27.5" cy="85.5" r="5"/><circle class="new" cx="42.5" cy="85.5" r="5"/>
+                </svg>
+                <p class="meter">Questions that passed: <b data-report="evals/reports/2026-11-05-reference-run.md:44">51 of 53</b>.</p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <h4 data-report="evals/reports/2026-11-05-reference-run.md:45">Run 3</h4>
+                <svg class="pict dots" viewBox="0 0 160 96" role="img" aria-label="The same 53 dots, as in the second drawing. 51 are filled, and 2 are crossed out.">
+                    <circle class="new" cx="12.5" cy="10.5" r="5"/><circle class="new" cx="27.5" cy="10.5" r="5"/><circle class="new" cx="42.5" cy="10.5" r="5"/><circle class="new" cx="57.5" cy="10.5" r="5"/><circle class="new" cx="72.5" cy="10.5" r="5"/><circle class="new" cx="87.5" cy="10.5" r="5"/><circle class="new" cx="102.5" cy="10.5" r="5"/><circle class="new" cx="117.5" cy="10.5" r="5"/><circle class="new" cx="132.5" cy="10.5" r="5"/><circle class="new" cx="147.5" cy="10.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="25.5" r="5"/><circle class="new" cx="27.5" cy="25.5" r="5"/><circle class="new" cx="42.5" cy="25.5" r="5"/><rect class="gold" x="50" y="18" width="15" height="15"/><circle class="new" cx="57.5" cy="25.5" r="5"/><circle class="new" cx="72.5" cy="25.5" r="5"/><circle class="new" cx="87.5" cy="25.5" r="5"/><circle class="new" cx="102.5" cy="25.5" r="5"/><circle class="new" cx="117.5" cy="25.5" r="5"/><circle class="new" cx="132.5" cy="25.5" r="5"/><circle class="new" cx="147.5" cy="25.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="40.5" r="5"/><circle class="new" cx="27.5" cy="40.5" r="5"/><circle class="new" cx="42.5" cy="40.5" r="5"/><circle class="new" cx="57.5" cy="40.5" r="5"/><circle class="new" cx="72.5" cy="40.5" r="5"/><circle class="new" cx="87.5" cy="40.5" r="5"/><circle class="new" cx="102.5" cy="40.5" r="5"/><circle class="new" cx="117.5" cy="40.5" r="5"/><rect class="gold" x="125" y="33" width="15" height="15"/><circle class="page" cx="132.5" cy="40.5" r="5"/><path class="ink" d="M130 38l5 5M135 38l-5 5"/><rect class="gold" x="140" y="33" width="15" height="15"/><circle class="page" cx="147.5" cy="40.5" r="5"/><path class="ink" d="M145 38l5 5M150 38l-5 5"/>
+                    <circle class="new" cx="12.5" cy="55.5" r="5"/><circle class="new" cx="27.5" cy="55.5" r="5"/><circle class="new" cx="42.5" cy="55.5" r="5"/><circle class="new" cx="57.5" cy="55.5" r="5"/><circle class="new" cx="72.5" cy="55.5" r="5"/><circle class="new" cx="87.5" cy="55.5" r="5"/><circle class="new" cx="102.5" cy="55.5" r="5"/><circle class="new" cx="117.5" cy="55.5" r="5"/><circle class="new" cx="132.5" cy="55.5" r="5"/><circle class="new" cx="147.5" cy="55.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="70.5" r="5"/><circle class="new" cx="27.5" cy="70.5" r="5"/><circle class="new" cx="42.5" cy="70.5" r="5"/><circle class="new" cx="57.5" cy="70.5" r="5"/><circle class="new" cx="72.5" cy="70.5" r="5"/><circle class="new" cx="87.5" cy="70.5" r="5"/><circle class="new" cx="102.5" cy="70.5" r="5"/><circle class="new" cx="117.5" cy="70.5" r="5"/><circle class="new" cx="132.5" cy="70.5" r="5"/><circle class="new" cx="147.5" cy="70.5" r="5"/>
+                    <circle class="new" cx="12.5" cy="85.5" r="5"/><circle class="new" cx="27.5" cy="85.5" r="5"/><circle class="new" cx="42.5" cy="85.5" r="5"/>
+                </svg>
+                <p class="meter">Questions that passed: <b data-report="evals/reports/2026-11-05-reference-run.md:45">51 of 53</b>.</p>
+              </li>
+            </ul>
+            <ul class="cluster legend" role="list">
+              <li><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="new" cx="7" cy="7" r="5"/></svg> Passed every code check</li>
+              <li><svg class="pict trio" viewBox="0 0 14 14" aria-hidden="true"><circle class="page" cx="7" cy="7" r="5"/><path class="ink" d="M4.5 4.5l5 5M9.5 4.5l-5 5"/></svg> Failed: an unneeded handoff</li>
+              <li><svg class="pict key" viewBox="0 0 14 14" aria-hidden="true"><rect class="gold" x="1" y="1" width="12" height="12"/></svg> Failed in at least one run</li>
+            </ul>
+            <p>Three questions failed at least once:</p>
+            <ul>
+              <li>one failed in <span data-report="evals/reports/2026-11-05-reference-run.md:69">3 of 3 runs</span>;</li>
+              <li>one failed in <span data-report="evals/reports/2026-11-05-reference-run.md:70">2 of 3 runs</span>;</li>
+              <li>one failed in <span data-report="evals/reports/2026-11-05-reference-run.md:71">1 of 3 runs</span>.</li>
+            </ul>
+            <details class="as-table">
+              <summary>Read this picture as a table</summary>
+              <table>
+                <caption>The three questions that failed at least once, run by run</caption>
+                <thead><tr><th scope="col">Question</th><th scope="col" data-report="evals/reports/2026-11-05-reference-run.md:43">Run 1</th><th scope="col" data-report="evals/reports/2026-11-05-reference-run.md:44">Run 2</th><th scope="col" data-report="evals/reports/2026-11-05-reference-run.md:45">Run 3</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">The question that failed in <span data-report="evals/reports/2026-11-05-reference-run.md:69">3 of 3 runs</span></th><td>Unneeded handoff</td><td>Unneeded handoff</td><td>Unneeded handoff</td></tr>
+                  <tr><th scope="row">The question that failed in <span data-report="evals/reports/2026-11-05-reference-run.md:70">2 of 3 runs</span></th><td>Passed</td><td>Unneeded handoff</td><td>Unneeded handoff</td></tr>
+                  <tr><th scope="row">The question that failed in <span data-report="evals/reports/2026-11-05-reference-run.md:71">1 of 3 runs</span></th><td>Unneeded handoff</td><td>Passed</td><td>Passed</td></tr>
+                </tbody>
+              </table>
+            </details>
+          </figure>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag real sourced">Measured on 2026-11-19 · no answer model: the search alone · report <span data-report="evals/reports/2026-11-19-corpus-growth-ranks.md:1">2026-11-19-corpus-growth-ranks</span></p>
+              <h3>On today's policy documents, the search was measured</h3>
+              <p>DeployDesk has more policy documents today than in the reference run. No run has scored the answer model's answers on today's policy documents.</p>
+              <p class="meter needs-script">Policy documents today: <b data-policy-documents></b>.</p>
+            </figcaption>
+            <div class="flow">
+              <svg class="pict" viewBox="0 0 96 96" role="img" aria-label="A list of eight places. A marked chunk moves from the second place to the fourth, and stays in the list.">
+                <rect class="tile" x="10" y="4" width="60" height="9"/><rect class="faint" x="10" y="15" width="60" height="9"/><rect class="tile" x="10" y="26" width="60" height="9"/><rect class="gold" x="10" y="37" width="60" height="9"/>
+                <rect class="tile" x="10" y="48" width="60" height="9"/><rect class="tile" x="10" y="59" width="60" height="9"/><rect class="tile" x="10" y="70" width="60" height="9"/><rect class="tile" x="10" y="81" width="60" height="9"/>
+                <path class="ink" d="M74 19h10v22h-6"/><path class="solid" d="M80 36l-8 5 8 5z"/>
+              </svg>
+              <div class="stack gap-s-1">
+                <p>The search was measured on them, on 2026-11-19:</p>
+                <ul>
+                  <li>every chunk that an answer key names stayed among the <span data-report="evals/reports/2026-11-19-corpus-growth-ranks.md:34">8</span> that the answer model reads, by default;</li>
+                  <li>for <span data-report="evals/reports/2026-11-19-corpus-growth-ranks.md:27">4</span> questions, such a chunk ranked lower than before;</li>
+                  <li>the largest drop: one chunk fell from place <span data-report="evals/reports/2026-11-19-corpus-growth-ranks.md:72">2</span> to place <span data-report="evals/reports/2026-11-19-corpus-growth-ranks.md:72">4</span>.</li>
+                </ul>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <section class="part stack gap-s3" id="prompt-edits" aria-labelledby="prompt-edits-title">
+          <h2 id="prompt-edits-title">The frozen 53 eval questions also check each prompt edit</h2>
+          <p class="lead">The prompt loop tries to improve DeployDesk's prompts, one prompt edit at a time. Once a prompt edit is approved, a retest asks DeployDesk the frozen 53 eval questions with it. Then the prompt edit is kept or rejected.</p>
+          <p>Code checks score the answers as in the reference run. So the retest shows whether a question that passed without the prompt edit fails with it.</p>
+          <p><a href="/prompt-loop/">See how the prompt loop and its retest work</a></p>
+        </section>
+
+        <!-- The tradeoff, in a few sentences. Its measured result, with the reason for each
+             condition of its rule, is on the deep dive "Review, if switched on", where this
+             part's link leads. -->
+        <section class="part stack gap-s3" id="answer-review" aria-labelledby="answer-review-title">
+          <h2 id="answer-review-title">One tradeoff: answer review</h2>
+          <p class="lead">Answer review calls a second language model, so on average answers cost more and take longer. It was measured on 2026-09-20, on the same <span data-report="evals/datasets/README.md:22">53</span> questions. Their answer keys were frozen later, after <span data-report="evals/datasets/README.md:23">4</span> were corrected.</p>
+          <p>The answer model was <span data-report="evals/reports/2026-09-20-t12-reviewer-comparison.md:29">Claude Sonnet 5</span>, and the answer-review model was <span data-report="evals/reports/2026-09-20-t12-reviewer-comparison.md:30">Claude Opus 5</span>. With those models and their prompts of that day, answer review didn't make the answers to these questions better. With it off, <span data-report="evals/reports/2026-09-20-t12-reviewer-comparison.md:56">50 of 53</span> questions passed, and with it on, <span data-report="evals/reports/2026-09-20-t12-reviewer-comparison.md:57">48 of 53</span>. So it stays off by default.</p>
+          <p class="from">Report <span data-report="evals/reports/2026-09-20-t12-reviewer-comparison.md:1">2026-09-20-t12-reviewer-comparison</span></p>
+          <p><a href="/steps/review/#measured">See the measured result, on “Review, if switched on”</a></p>
+        </section>
+
+        <section class="part stack gap-s3" id="limits" aria-labelledby="limits-title">
+          <h2 id="limits-title">What none of these checks can show</h2>
+
+          <figure class="picture stack gap-s0">
+            <figcaption class="stack gap-s-3">
+              <p class="tag">Illustration</p>
+              <h3>Three things that no check on this page measured</h3>
+              <p>Each is a limit that the reference run's report states about itself.</p>
+            </figcaption>
+            <ul class="grid grid-half bare" role="list">
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A written page with one line marked, and a question mark.">
+                  <path class="page" d="M8 6h30v36H8z"/><path class="soft" d="M13 13h20v3H13zM13 31h12v3H13z"/><rect class="gold" x="13" y="20" width="20" height="6"/>
+                  <text class="mid" x="51" y="30">?</text>
+                </svg>
+                <h4>Whether each claim in an answer has support</h4>
+                <p>No code check reads an answer's claims. Answers of the reference run were read by hand.</p>
+                <p class="from">Report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="Three dots: one filled, one crossed out, one filled.">
+                  <circle class="new" cx="12" cy="24" r="8"/>
+                  <circle class="page" cx="32" cy="24" r="8"/><path class="tick" d="M28 20l8 8M36 20l-8 8"/>
+                  <circle class="new" cx="52" cy="24" r="8"/>
+                </svg>
+                <h4>How often a failure that comes and goes happens</h4>
+                <p>Three runs show that such a failure varies, not how often it happens.</p>
+                <p class="from">Report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
+              </li>
+              <li class="box card stack gap-s-1">
+                <svg class="pict small" viewBox="0 0 64 48" role="img" aria-label="A question, an arrow, and DeployDesk's service behind a dashed line.">
+                  <path class="page" d="M2 14h18v14h-8l-4 6v-6H2z"/>
+                  <path class="ink" d="M24 22h6"/><path class="solid" d="M29 17l8 5-8 5z"/>
+                  <rect class="plan" x="42" y="10" width="18" height="24"/>
+                  <path class="faint" d="M39 4v40"/>
+                </svg>
+                <h4>The service as it runs in the cloud</h4>
+                <p>The reference run called DeployDesk's code directly. It didn't measure the cloud service, or its network delay.</p>
+                <p class="from">Report <span data-report="evals/reports/2026-11-05-reference-run.md:1">2026-11-05-reference-run</span></p>
+              </li>
+            </ul>
+          </figure>
+        </section>
+
+        <p class="hint" data-load-error hidden>The page's data could not load, so the count of today's policy documents is left out.</p>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>

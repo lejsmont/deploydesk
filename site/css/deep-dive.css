@@ -5,8 +5,11 @@
  * example: the question, a step's name as a station, the path a question took, a card of
  * facts and a picture's table. The deep dives that show a draft also share a part of a
  * request between its marks, the chunks found, a draft, a list of checks and a row of
- * bars. A deep dive links this file after parts.css and before its own stylesheet. Every colour and size is a token from tokens.css. No rule here tests the
- * screen's width: a block wraps when its own content runs out of room.
+ * bars. The prompt loop's deep dive and the page "How DeployDesk is tested" share a drawing
+ * made of dots, a short row of dots, and a key to a drawing's marks.
+ * Each deep dive, and the page "How DeployDesk is tested", links this file after parts.css
+ * and before its own stylesheet. Every colour and size is a token from tokens.css. No rule
+ * here tests the screen's width: a block wraps when its own content runs out of room.
  */
 
 /* A deep dive's accents take the colour of the step it explains. The element marked
@@ -869,4 +872,26 @@ ol.chunk-list > li::before {
 .bar-rows .pict {
   inline-size: 100%;
   block-size: var(--s1);
+}
+
+/* ------------------------------------------------------------------------------------- */
+/* Dots that stand for answers or questions */
+
+/* A drawing made of dots or squares, one for each answer or each question. Outside a card
+ * it is one measure wide, so that 18 dots in a row stay easy to tell apart. */
+.pict.dots { inline-size: min(100%, var(--measure)); }
+/* why: a card gives a small drawing a third of a measure. The 53 dots need more room. */
+.card > .pict.dots { inline-size: min(100%, calc(var(--measure) / 2)); }
+
+/* A short row of dots, as tall as a letter of the body text. Its width follows its height. */
+.pict.trio {
+  flex: none;
+  inline-size: auto;
+  block-size: var(--s0);
+}
+/* One mark in a key to a drawing. */
+.pict.key {
+  flex: none;
+  inline-size: var(--s-1);
+  block-size: var(--s-1);
 }

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing page plant</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="plants.css">
+<script type="module" src="account-text.js"></script>
+<main>
+  <h1>Two wrong counts, and a figure that a script rewrites</h1>
+  <!-- Two places for today's count of policy documents. The check is given a manifest that
+       holds 1,234: the first place holds another count, and the second holds none. -->
+  <p>Policy documents today: <b data-policy-documents>1,233</b>, or <b data-policy-documents></b>.</p>
+  <!-- account-text.js writes into this block. It is marked as a figure of a record, so the
+       script changes a marked figure and the page's words. -->
+  <p id="account-field" data-report="planted.md:1"></p>
+</main>
+</html>

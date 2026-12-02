@@ -3,7 +3,8 @@
  * example's question, the draft that answer review read, the chunks DeployDesk found, the
  * verdict of the answer-review model with its reason and the chunks the reason relies on,
  * whether the draft went out unchanged, the time of the draft and of the review, and the
- * path the question took. It also writes how many policy documents DeployDesk has today.
+ * path the question took. It also has manifest.js write how many policy documents DeployDesk
+ * has today.
  *
  * The worked example is one question recorded with answer review on, which the page's HTML
  * names in data-recording. This script reads from the recording:
@@ -14,7 +15,7 @@
  * - the answer, to say whether it is the draft, unchanged;
  * - the visit to this page's step: its time, its model call and its tokens;
  * - the arrow out of that step, and the step it led to.
- * It reads the count of policy documents from manifest.json.
+ * manifest.js reads the count of policy documents from manifest.json.
  *
  * The recorded reason names chunks by their ids. A page never shows a chunk's id, so each
  * one becomes a link to that chunk, named by its document's title and its number.
@@ -24,10 +25,10 @@
  * - data-review-reason: the reason, with a link for each chunk it names;
  * - under data-review-names: one item for each chunk that the review names, with data-chunk;
  * - on the element marked data-went-out: data-same, "true" when the answer is the draft;
- * - data-policy-documents: the count of policy documents.
+ * - data-policy-documents: the count of policy documents, as manifest.js writes it.
  */
-import {dataFile} from "./data.js";
 import {fillDeepDive, loadExamples, showPath, showWay} from "./example.js";
+import {loadManifest, showPolicyDocuments} from "./manifest.js";
 import {loadChunks, showBars, showChunks, showDraft, showStepFacts, showWentOut, visitTo, writeReason} from "./reply.js";
 import {fill} from "./templates.js";
 import {setText} from "./text.js";
@@ -72,7 +73,7 @@ function drawExample({element, recording, visits}, chunks) {
 }
 
 fillDeepDive(page, async () => {
-  const [manifest, chunks, examples] = await Promise.all([dataFile("/data/manifest.json"), loadChunks(), loadExamples(page)]);
-  for (const place of page.querySelectorAll("[data-policy-documents]")) setText(place, count(manifest.policy_documents));
+  const [manifest, chunks, examples] = await Promise.all([loadManifest(), loadChunks(), loadExamples(page)]);
+  showPolicyDocuments(page, manifest);
   for (const example of examples) drawExample(example, chunks);
 });

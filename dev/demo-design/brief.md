@@ -5,9 +5,11 @@ or builds it, this brief says what the site must do, for whom, and what it must 
 later design file is checked against it: the visual directions, the storyboard of the loop, the
 wireframes and the prototypes.
 
-**Status: approved.** Claude Code wrote it on 2026-11-11, and Codex reviewed its wording.
+**Status: approved.** Claude Code wrote it on 2026-11-11, and Codex reviewed its wording. Claude
+Code brought it up to date on 2026-12-01, with the decisions made since, and on 2026-12-02,
+after the proofread of "How DeployDesk is tested".
 
-- Approved by the person on: 2026-11-11.
+- Approved by the person on: 2026-12-02. First approved on 2026-11-11.
 
 ## What the site is for
 
@@ -28,8 +30,15 @@ The site shows how that works, on real examples:
   change to one of those files. The prompt loop isn't a step in answering a question, so the
   animation leaves it out. The person decided this on 2026-11-11.
 
-The site tells no failure or tradeoff stories. It shows how DeployDesk works, not what went wrong
-while it was built. The person decided this on 2026-11-11.
+The site tells one tradeoff: answer review, which failed a rule agreed before its paid runs, and
+is off by default. The deep dive "Review, if switched on" shows the measured result. "How
+DeployDesk is tested" says it in a few sentences, and links there.
+
+Every other page shows how DeployDesk works, not what went wrong while it was built. On 2026-11-11
+the person decided that the site would tell no such stories. On 2026-11-15 they decided to tell a
+failure and a tradeoff, and the kickoff of 2026-11-22 chose them. On 2026-12-02 the person took
+the failure out: the retest that caught `change-0002` breaking a held-out question. Told in full,
+it repeated the prompt loop's page and confused the reader.
 
 ## The seven requirements
 
@@ -68,7 +77,8 @@ Some words in them need a gloss:
      **chunk** is one piece of a policy document.
    - Needs: a way to check an answer against its sources, on the corpus and fixtures pages.
    - Needs: the deep dives, for the mechanism behind each step.
-   - Needs: a link to the repository, for the code itself.
+   - Needs: a link to the repository, for the code itself. The repository is private, so the site
+     has no such link yet. The kickoff of 2026-11-22 agreed this.
 3. **Someone who doesn't write code**, who reads the deep dives.
    - Needs: each step explained in plain words, on a worked example.
    - Must not meet: code, file names, module names or decision-record numbers.
@@ -81,7 +91,9 @@ The person agreed this order on 2026-11-11. What a visitor sees, in order:
    billing questions for a fictional company's support team, from the customer's account and the
    company's policies."
 2. **The loop playing one recorded question.** The visitor sets the pace:
-   - Continue moves the loop on by one step;
+   - Play moves the loop on by itself, one step at a time, and Pause stops it;
+   - Back and Continue move it by one step;
+   - a choice of speed sets how fast Play moves it: 0.5×, 1×, 2× or 4×;
    - a progress bar shows how far through the question it is;
    - each step lights up as it runs, and each arrow shows what travels along it: the question, the
      chunks found, the look-up's record, the draft, or the check's verdict;
@@ -90,7 +102,8 @@ The person agreed this order on 2026-11-11. What a visitor sees, in order:
 3. **The answer, with its sources.** The answer's citations point to the chunks it used, and to
    the account record it read.
 4. **A choice of where to go next:**
-   - "Try another question": the other recorded questions, and live mode for access-code holders;
+   - "Choose a recorded scenario": the other recorded questions. Live mode isn't offered until it
+     is built, as the kickoff of 2026-11-22 agreed;
    - "How does this step work?", in the step panel: the deep dive for the step on screen.
 
 With reduced motion on, the steps still change one by one, but nothing slides or fades. Reduced
@@ -121,9 +134,9 @@ Three of them need a gloss:
 - **ticket request**, box 11: a request to create a ticket, saved until a billing specialist
   decides.
 
-The milestone guide plans 10 deep dives for the boxes: one sample now, "Search the policies", and
-nine later. The two handoff boxes, 10 and 11, share one deep dive, "Hand off", so the 11 boxes need
-10 pages. It explains each way that code hands a question off, as the README lists them:
+The site has 10 deep dives for the boxes. The sample came first, "Search the policies", and Ring 10
+built the other nine. The two handoff boxes, 10 and 11, share one deep dive, "Hand off", so the 11
+boxes need 10 pages. It explains each way that code hands a question off, as the README lists them:
 
 - a request for a change that DeployDesk recognizes: it saves a ticket request, which a billing
   specialist approves or rejects, and hands the question off at once;
@@ -145,14 +158,14 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 | The prompt loop's deep dive | How the prompt loop works, and one prompt edit that the person kept, following the same template. The menu leads to it |
 | Corpus | Every policy document, cut into its chunks, so a visitor can find any chunk an answer cites |
 | Fixtures | The sample account records: subscriptions, invoices, the ticket template and the records that make a look-up fail |
-| How DeployDesk is tested | How DeployDesk's answers are checked |
+| How DeployDesk is tested | How DeployDesk's answers are checked: why they are tested, the frozen 53 eval questions and their answer keys, the reference run, and what none of these checks can show. In a few sentences each, with a link, it says that the prompt loop's retest uses the same questions, and tells the one tradeoff. Each figure names its date and its report, by the name of the report's file without its ending, and its answer model when one was used. The reports are in the private repository, so the page names them and doesn't link to them |
 | Live mode | Entering a code, choosing a question, typing a question, the answer review switch, the allowance left, and live mode switched off |
 
 ### How a visitor moves around
 
 - Beside the loop, a step panel shows what the step on screen did with this question: the chunks
   found, the account record, or the check's verdict. Two sentences say what the step does. The
-  panel changes as Continue moves the loop on, and sits below the loop when the screen is narrow.
+  panel changes as the loop moves on, and sits below the loop when the screen is narrow.
 - A deep dive is a page of pictures with short captions, too long for a panel, and a phone has no
   room for two columns. So the step panel's link opens the step's deep dive on a page of its own. The
   person chose this on 2026-11-11.
@@ -163,8 +176,10 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 
 ## How the site explains DeployDesk
 
-- **The loop, on example questions.** The 5 recorded questions are chosen later, from real runs.
-  Together they show:
+- **The loop, on example questions.** The 5 recorded questions were chosen in Ring 8, from real
+  runs, and are listed in `dev/demo-design/questions.md`. Ring 10 recorded them again, on today's
+  policy documents. On 2026-11-26 the person added a sixth to the question picker: a question
+  recorded with answer review on. Together the 5 show:
   - an answer with citations;
   - an account look-up;
   - a handoff;
@@ -205,7 +220,7 @@ page. Its everyday comparison said nothing the pictures didn't. And its worked e
 through the same parts a second time. On 2026-11-14 the person gave the sample page's policy
 loading a part of its own, and worded its headings for the search step.
 
-The last part describes how the step behaves at its edges, such as a decline when no policy fits.
+The last part describes how the step behaves at its edges, such as a handoff when no policy fits.
 It isn't a story about the project.
 
 The prompt loop's deep dive follows the same parts, with two differences:
@@ -218,14 +233,15 @@ The prompt loop's deep dive follows the same parts, with two differences:
 Before a person keeps or rejects a prompt edit, a **retest** asks DeployDesk the same questions
 with and without it. Three rules turn the results into a verdict.
 
-The history file holds no kept prompt edit yet. It holds two prompt edits, and the person rejected
-both after their retests. On 2026-11-11 the person said they would have kept the second, but the
-decision page then offered only reject. Now, when a prompt edit fails the retest's rules or gets
-no verdict, the person may still keep it, after confirming a warning and writing a reason. A
-prompt edit that fails the repository's own checks can still only be rejected.
+The history file holds three prompt edits. The person rejected the first two after their retests.
+On 2026-11-11 the person said they would have kept the second, but the decision page then offered
+only reject. Now, when a prompt edit fails the retest's rules or gets no verdict, the person may
+still keep it, after confirming a warning and writing a reason. A prompt edit that fails the
+repository's own checks can still only be rejected.
 
-A pass of the prompt loop before Ring 10 aims to keep a prompt edit for this page. If none is kept
-by then, the page explains how the prompt loop works, and claims no improvement.
+The third, `change-0003`, is the page's worked example. A pass of the prompt loop suggested it on
+2026-11-15. Its retest's verdict was "failed", because one of the frozen 53 eval questions started
+failing. The person kept it the same day, after confirming the warning and writing a reason.
 
 The page reports the kept prompt edit's whole retest: the questions it fixed, and any question
 that started failing. The person decided this on 2026-11-11.
@@ -233,8 +249,8 @@ that started failing. The person decided this on 2026-11-11.
 Rules for every deep dive:
 
 - No code, file names, module names or decision-record numbers appear on the page.
-- Before a page goes out, a reviewer checks every statement against the code. That check is
-  recorded under `dev/reviews/`, not on the page.
+- Before a page goes out, a reviewer checks every statement against the code, and gives each
+  number's value on today's data, where a run measured it. That check is recorded under `dev/reviews/`, not on the page.
 
 On 2026-11-30 the person ordered the prompt loop's page differently from the steps' pages. It
 first says why the prompt loop exists, then which prompts DeployDesk uses, where and what for.
@@ -251,7 +267,8 @@ Rule for every page of the site, set by the person on 2026-11-30:
 - The answer to a visitor's own question, to anyone but that visitor.
 - Any claim that the prompt loop improved DeployDesk, beyond what a kept prompt edit's retest
   measured.
-- Stories of failures or tradeoffs from building DeployDesk.
+- Stories of failures or tradeoffs from building DeployDesk, apart from the one tradeoff, answer
+  review, and the kept prompt edit's retest on the prompt loop's deep dive.
 
 ## The visual direction
 

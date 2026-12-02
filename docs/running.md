@@ -1121,6 +1121,7 @@ question set, and new questions that have no answer key.
 | [23. Check the deep dives about a draft against their recordings](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings) | That the deep dives "Write a draft", "Check the result" and "Review, if switched on" show each recorded question's chunks, draft, verdicts and answer review as its recording holds them | No |
 | [24. Check the deep dives about a question's end against their recordings](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings) | That the deep dives "Answer, or a handoff that the draft wrote", "Decline" and "Hand off" show each recorded question's last arrow, drafts, readings, ticket request and reply as its recording holds them | No |
 | [25. Check the prompt loop's deep dive against the history file](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file) | That the prompt loop's deep dive shows the figures that the history file holds. In Chrome: the page fits the screen with every table open; the links in its main region lead to places that exist and show; its loop's controls change which station is on show, and no word; and every explanation shows when JavaScript is off | No |
+| [26. Check the page "How DeployDesk is tested" against its reports](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports) | That each figure on the page "How DeployDesk is tested" is on the line of the dated record it names. In Chrome: the page fits the screen with every table open; its links lead to places that exist and show; and its script writes only today's count of policy documents | No |
 
 ---
 
@@ -1203,9 +1204,12 @@ It runs these steps in order, and stops at the first that fails:
    [test option 23](#test-option-23--check-the-deep-dives-about-a-draft-against-their-recordings)
    and
    [test option 24](#test-option-24--check-the-deep-dives-about-a-questions-end-against-their-recordings)
-   describe. Last, it opens every table on the prompt loop's deep dive, presses the controls of
+   describe. Next, it opens every table on the prompt loop's deep dive, presses the controls of
    its loop, loads the page with JavaScript off and follows that page's links, as
    [test option 25](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file)
+   describes. Last, it opens every table on the page "How DeployDesk is tested", and follows that
+   page's links, as
+   [test option 26](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports)
    describes.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
@@ -1214,6 +1218,7 @@ each start with `Home —`. After them come the lines of the Policies page and t
 page, which test option 20 lists. Then come the lines of the deep dive "Search the policies",
 which test option 21 lists, and the lines of nine more deep dives, which test options 22, 23 and
 24 list. The lines of the prompt loop's deep dive come after those, and test option 25 lists them.
+The lines of the page "How DeployDesk is tested" come after those, and test option 26 lists them.
 The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
@@ -3797,9 +3802,6 @@ and each page shows a chunk as a link: its document's title and its number. The 
 chunk on the Policies page. Under each example, **The path this question took** names the steps
 the question reached, in order, and **This recording** says when the recording was made.
 
-One link on these pages leads to a page that isn't built yet: `/testing/#answer-review`, on
-"Review, if switched on". Until that page is built, the link leads to a missing page.
-
 - **If a page says its data "could not load":** it couldn't read a file in `site/data/`. Check
   that you opened the page at the server's address.
 
@@ -4175,6 +4177,124 @@ the table, the test reads only the figures marked `data-history`.
 - what each question asks.
 
 Check them against the report when the page's words change.
+
+---
+
+## Test option 26 — Check the page "How DeployDesk is tested" against its reports
+
+The page "How DeployDesk is tested" is built, at `/testing/`. The menu on every page leads to it,
+under **How it's tested**. It shows how DeployDesk's answers are checked, in six parts:
+
+1. why the answers are tested: first whether DeployDesk works, then what each change does;
+2. the frozen 53 eval questions, with their answer keys and the five code checks. The frozen 53
+   eval questions are a question set that never changes. An answer key says what a good answer to
+   one question must do;
+3. the reference run: 3 runs of those questions, kept to compare scores before and after a change;
+4. how the prompt loop's retest uses the same questions, with a link to the prompt loop's deep
+   dive. A prompt edit is one exact change to one of DeployDesk's prompt files. Once a prompt
+   edit is approved, a retest asks DeployDesk the frozen 53 eval questions with it;
+5. one tradeoff: answer review, the optional step where a second language model reads a draft.
+   The part links to the deep dive "Review, if switched on", which shows the measured result;
+6. what none of these checks can show.
+
+The page differs from the deep dives in two ways:
+
+- **Its figures come from dated records in the repository.** Most are reports in `evals/reports/`.
+  Each picture's tag names the date and the report of its figures, and the answer model when one
+  was used. The answer model is the language model that drafts each answer. A report is named without the ending of
+  its file. It is never a link, because the repository is private.
+- **Its script writes one figure.** `site/js/testing.js` writes today's count of policy documents,
+  from `site/data/manifest.json`. Every other figure is written in `site/testing/index.html`.
+
+The page calls no language model, so it costs nothing.
+
+**You need:** `make install`, and the two sets of browser libraries that
+[test option 1](#test-option-1--the-standard-check) installs. You don't need an API key, Docker or
+a database.
+
+**Step 1.** Serve the site to your own computer:
+
+```bash
+# Serve site/ to this computer only, at http://127.0.0.1:8000, with the headers Cloudflare sends
+make demo-serve
+```
+
+- **If port 8000 is taken:** run `make demo-serve PORT=8001`, and open that port instead.
+
+**Step 2.** Open `http://127.0.0.1:8000/testing/` in a browser.
+
+A picture tagged **Illustration** is drawn. The picture tagged **Real data** quotes one question
+from its file. Every other picture's tag names its figures' date and report. Where a picture
+offers **Read this picture as a table**, that opens the same figures as a table. The table of
+the reference run's results shows without being opened.
+
+**Step 3.** In another terminal, run the browser checks:
+
+```bash
+# Check every page of the site in Chrome, then this page's tables, figures and links
+make demo-site-check
+```
+
+First, each check must fail on a page made to fail it:
+
+- one of its two places for today's count holds another count, and the other holds none;
+- a script rewrites a block that is marked as a figure;
+- a page marks no place for today's count, or no figure.
+
+Each of those lines says `failed as expected`, then lists what the check found.
+
+The command opens the page with every other page of the site, as
+[test option 1](#test-option-1--the-standard-check) describes. Those lines start with
+`testing/index.html`. After the lines of the prompt loop's deep dive, it prints these five. Each
+starts with `How DeployDesk is tested —`:
+
+- `Every table open, 320 px` and `Every table open, 1440 px`: the check opened every table on the
+  page, and the page still fit the screen. The line ends with the count: `Tables: <n>`.
+- `Today's count of policy documents`: each place the page marks for the count showed the count
+  that `site/data/manifest.json` holds. The line ends with the count: `Places: <n>`.
+- `Marked figures`: each figure marked `data-report` held the words the page was served with. So
+  did the words in the page's main region, apart from the places for today's count. The line ends
+  with the count: `Marked figures: <n>`.
+- `Links`: the check followed each link in the page's main region. A link to a place brought that
+  place into view, below the menu, and the place showed. A link to another page of the site
+  opened a page.
+
+Each of these lines also fails on a console error, a failed request or a file that the content
+security policy blocks, and names it.
+
+**Success:** the only lines that say `FAILED` say `FAILED as expected`.
+
+**What `make check` also holds.** Its tests read the page as a file, without a browser:
+
+- Each figure marked with `data-report` is on the line of the record that the mark names. The mark
+  is the record's path from the repository's root, a colon and a line's number, such as
+  `data-report="evals/reports/YYYY-MM-DD-reference-run.md:43"`.
+- The marked text must be on that line as a whole word or a whole number. The test also allows
+  seven rewrites:
+  - "N of M" for "N/M";
+  - a figure rounded to the places the page shows;
+  - seconds for milliseconds;
+  - a model's name for its id;
+  - a number for its word, up to twelve;
+  - "[…]" for words left out of a quotation;
+  - a record's own name, without its ending, for any line of it.
+- Every number in a picture or a table carries a mark. A date needs none.
+- No element of the page holds today's count of policy documents.
+- The page names one script, `site/js/testing.js`, and marks its own link in the menu as the
+  current page. It has no link back to a question.
+- Every picture has a text alternative, or is marked as one that a screen reader skips.
+- The page names no code and no file: no question's id, no file name and no decision record's
+  number.
+- No page or script under `site/`, apart from its data files, holds the two phrases that test
+  option 23 lists.
+
+**When a record changes.** A mark names a line by its number. So an edit that moves a record's
+lines can make the test fail. The test then names the page's line, the marked text and the
+record's line.
+Find the figure's new line in the record, and change the mark.
+
+**What no test reads.** A number written as a word, a drawing's dots and a drawing's text
+alternative. When a marked figure changes, change those beside it, and the picture's table.
 
 ---
 

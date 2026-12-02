@@ -985,26 +985,39 @@ fixes it, the page describes the code as it is, or leaves the case out.
 ### The other pages
 
 - [ ] **T15 — "How DeployDesk is tested", and the brief brought up to date**
-  - Tool: Claude Code writes; Fable 5.2 builds the page; Codex checks each statement · you
-    approve the brief's changes and accept the page.
+  - Tool: as T11, and you approve the brief's changes. Changed when T15 started, on
+    2026-12-01: it said "Claude Code writes; Fable 5.2 builds the page", from before the person
+    chose that the builder writes the words with the pictures.
   - Why: a visitor should see how the answers are checked, and what the checks can't show.
   - Starting point: `dev/demo-design/parked/frozen-53-figure.html`, the figure of the frozen 53
     eval questions and the reference run that left the prompt loop's page on 2026-11-30. No
     statement check has read it.
   - Locked:
     - The page shows: the frozen 53 eval questions and their answer keys; the reference run;
-      the checks a person made; and what none of them can show.
+      and what none of them can show. Changed at the proofread, on 2026-12-02: it also showed
+      the checks a person made, which confused the reader.
     - Every reference-run figure says what it measured: 12 policy documents, and the prompt
-      files from before `change-0003`. The page says that nothing has measured DeployDesk with
-      30 documents.
-    - It tells the failure the evals caught and the tradeoff, as chosen at kickoff.
-    - The table of answer review's measured result is at `/testing/#answer-review`, where the
-      deep dive "Review, if switched on" links to it (T12).
+      files from before `change-0003`. The page says that no run has scored the answer model's
+      answers on today's policy documents, 30 on 2026-12-01, and that the search was measured
+      on them. Changed when T15 started, on 2026-12-01: it said "nothing has measured
+      DeployDesk with 30 documents", but the rank check of 2026-11-19 measured the search on
+      them, and the recordings used them. Changed at the statement check, on 2026-12-02: it said
+      "only the search", but runs of the offline fallback were scored on them too.
+    - It says that the prompt loop's retest uses the frozen 53 eval questions, and tells the
+      tradeoff. Each takes a few sentences and links to the page that explains it. Changed at the
+      proofread, on 2026-12-02: it told the failure the evals caught and the tradeoff in full, as
+      chosen at kickoff, which repeated the prompt loop's page and "Review, if switched on".
+    - The tradeoff's part is at `/testing/#answer-review`, and links to the measured result on
+      "Review, if switched on". Changed at the proofread, on 2026-12-02: the table of the
+      measured result was here, and that deep dive linked to it (T12). The deep dive shows the
+      result itself, so its link back is removed.
     - Each figure names its date, its answer model and its report, as agreed at kickoff.
     - `brief.md` changes in the same task, with your approval and its date: the failure and the
       tradeoff, the kept prompt edit, and each sentence T0 listed.
   - Done when (each asserted):
     - [ ] the statement check committed, with each figure beside its report's line
+    - [ ] the reader answers all 5 questions correctly, one of them on the tradeoff. Added when
+      T15 started, on 2026-12-01
     - [ ] the brief's "Approved" line carries the new date
     - [ ] you accept the page by eye
     - [ ] committed

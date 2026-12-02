@@ -1,0 +1,33 @@
+/*
+ * What only the page "How DeployDesk is tested" draws: its bullets, the tag that names a
+ * measurement's date and report, and its answer model when one was used, a table that shows
+ * without being opened, and the small line that names a record.
+ * The page links this file after deep-dive.css. Every colour and size is a token from
+ * tokens.css. No rule here tests the screen's width: a row wraps when it runs out of room.
+ */
+
+/* A list in the text: the same filled bullet everywhere.
+ * why: a browser gives a list inside a card, which is itself a list item, a hollow bullet. */
+.testing ul:not([role="list"]) { list-style-type: disc; }
+
+/* A tag that names what a picture's figures were measured with: the date and the report, and
+ * the answer model when one was used.
+ * why: deep-dive.css sets a tag in capitals, which suits one or two words. This tag is a
+ * whole line and holds a report's name, so it keeps the letters it was written with. */
+.tag.sourced {
+  max-inline-size: none;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* A table that is the picture itself, so it shows without being opened. It takes the look
+ * of a picture's table from deep-dive.css.
+ * why: that look puts a gap above a table, between it and the line that opens it. Here no
+ * such line comes first. */
+.results table { margin-block-start: 0; }
+
+/* The line that names the record that a card's or a part's words come from. */
+.from {
+  color: var(--muted);
+  font-size: var(--s-1);
+}

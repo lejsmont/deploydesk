@@ -64,7 +64,8 @@ export async function tablesOpen(page) {
  * - A link to a place on the page, such as #wrong: the page must have an element with that
  *   address. Loaded afresh at that address, the element must show, and its top must be in
  *   view, below the menu. A station's link names its explanation, which shows only while the
- *   page's script has put that station on show.
+ *   page's script has put that station on show. A link to a place on another page of the
+ *   site is held to the same, once that page has filled itself from the data files.
  * - A link to another page of the site: the page must open, with no HTTP error.
  * A link to another site is left alone.
  */
@@ -83,6 +84,9 @@ export async function links(page) {
     }
     if (!url.hash) continue;
     const address = decodeURIComponent(url.hash);
+    // why: a page marked data-source-page makes its places after it loads, and sets
+    // data-page-state when it has. Before that, the place a link names may not be there yet.
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-source-page]")].every(part => part.dataset.pageState));
     // why: the browser moves to the element in the frame after the page loads.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const found = await page.evaluate(id => {
