@@ -984,14 +984,14 @@ fixes it, the page describes the code as it is, or leaves the case out.
 
 ### The other pages
 
-- [ ] **T15 — "How DeployDesk is tested", and the brief brought up to date**
+- [x] **T15 — "How DeployDesk is tested", and the brief brought up to date**
   - Tool: as T11, and you approve the brief's changes. Changed when T15 started, on
     2026-12-01: it said "Claude Code writes; Fable 5.2 builds the page", from before the person
     chose that the builder writes the words with the pictures.
   - Why: a visitor should see how the answers are checked, and what the checks can't show.
   - Starting point: `dev/demo-design/parked/frozen-53-figure.html`, the figure of the frozen 53
     eval questions and the reference run that left the prompt loop's page on 2026-11-30. No
-    statement check has read it.
+    statement check has read it. It was deleted in `4b22167`, once the page held its content.
   - Locked:
     - The page shows: the frozen 53 eval questions and their answer keys; the reference run;
       and what none of them can show. Changed at the proofread, on 2026-12-02: it also showed
@@ -1015,12 +1015,24 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - `brief.md` changes in the same task, with your approval and its date: the failure and the
       tradeoff, the kept prompt edit, and each sentence T0 listed.
   - Done when (each asserted):
-    - [ ] the statement check committed, with each figure beside its report's line
-    - [ ] the reader answers all 5 questions correctly, one of them on the tradeoff. Added when
-      T15 started, on 2026-12-01
-    - [ ] the brief's "Approved" line carries the new date
-    - [ ] you accept the page by eye
-    - [ ] committed
+    - [x] the statement check committed, with each figure beside its report's line —
+      `dev/reviews/2026-12-02-testing-statements.md`, committed in `4b22167`. Codex checked the
+      page at `f6b281a`, against its six records and ADR-0049. Each of the 73 figures marked
+      `data-report` has its report's line. Statements checked: 108. Hold: 93. Don't hold: 15.
+      Changed on the page: 11. Kept: 4. Its "Decisions" says why.
+    - [x] the reader answers all 5 questions correctly, one of them on the tradeoff. Added when
+      T15 started, on 2026-12-01 — the reader was `claude-haiku-5-5`, the default, on
+      2026-12-02, after the statement check's changes. It answered questions 1 to 5 correctly on
+      the first run, and question 4 asks about the tradeoff. It read 5 sentences twice, and none
+      changed.
+    - [x] the brief's "Approved" line carries the new date — `dev/demo-design/brief.md` reads
+      "Approved by the person on: 2026-12-02. First approved on 2026-11-11.", committed in
+      `4b22167`.
+    - [x] you accept the page by eye — the person accepted the page on 2026-12-02, after the
+      proofread and the statement check.
+    - [x] committed — `4b22167`, "T15 — The page "How DeployDesk is tested" is built at
+      /testing/". `caffeinate -d -i make check` passed on the tree committed there: exit 0,
+      coverage 99.35%, 54/54 diagrams.
 
 - [ ] **T16 — Limits and cost, the extra**
   - Tool: as T15.
