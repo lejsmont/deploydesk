@@ -1207,10 +1207,13 @@ It runs these steps in order, and stops at the first that fails:
    describe. Next, it opens every table on the prompt loop's deep dive, presses the controls of
    its loop, loads the page with JavaScript off and follows that page's links, as
    [test option 25](#test-option-25--check-the-prompt-loops-deep-dive-against-the-history-file)
-   describes. Last, it opens every table on the page "How DeployDesk is tested", and follows that
+   describes. Next, it opens every table on the page "How DeployDesk is tested", and follows that
    page's links, as
    [test option 26](#test-option-26--check-the-page-how-deploydesk-is-tested-against-its-reports)
-   describes.
+   describes. Last, it sets the width of the picture on the page "How DeployDesk is built" to the
+   width where the picture changes form, and to half a pixel either side of it. There each sign
+   must have a width, at most 40 px less than 10 px further into the same form, and the picture
+   must show one head for each arrow.
 
 **Success:** the diagrams' line reads `<n>/<n> diagrams pass.`, with the same number twice. The
 line `Site pages checked: <n>. Browser visits: <n>.` comes before the home page's lines, which
@@ -1219,6 +1222,8 @@ page, which test option 20 lists. Then come the lines of the deep dive "Search t
 which test option 21 lists, and the lines of nine more deep dives, which test options 22, 23 and
 24 list. The lines of the prompt loop's deep dive come after those, and test option 25 lists them.
 The lines of the page "How DeployDesk is tested" come after those, and test option 26 lists them.
+Then comes `How DeployDesk is built — The picture as it changes form: passed. Signs: 8. Switch:
+884 px.`, where the switch is 884 px at the default text size.
 The last line reads `Browser check time: <n> s.`, and the only
 lines that say `FAILED` say `FAILED as expected`. `make demo-site-check` runs the browser checks
 alone, and `make test` runs the tests alone, without the coverage floor.
@@ -4183,7 +4188,7 @@ Check them against the report when the page's words change.
 ## Test option 26 — Check the page "How DeployDesk is tested" against its reports
 
 The page "How DeployDesk is tested" is built, at `/testing/`. The menu on every page leads to it,
-under **How it's tested**. It shows how DeployDesk's answers are checked, in six parts:
+under **Testing**. It shows how DeployDesk's answers are checked, in six parts:
 
 1. why the answers are tested: first whether DeployDesk works, then what each change does;
 2. the frozen 53 eval questions, with their answer keys and the five code checks. The frozen 53

@@ -326,7 +326,7 @@ suggested value below, with these values and changes:
 > **T2 before T3, and T3 before T4.** **T4 before T5,** so every recording shows the loop as it
 > then is. **T5 before T6.** **T7 after T6, and before any page.** **T8 and T9 after T7.**
 > **T10 before T11.** **T11 to T13 in order, each after you accept the one before.** **T14 and
-> T15 after T9.** **T16 last of the pages.** **T17 after T15.** **T18 after T17.** **T19 before
+> T15 after T9.** **T15a after T15, and before T16.** **T16 last of the pages.** **T17 after T15.** **T18 after T17.** **T19 before
 > T20. T20 last.** A task that adds a command adds its `docs/running.md` entry and its
 > `.env.example` lines in the same change, as `AGENTS.md` requires.
 
@@ -1033,6 +1033,45 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - [x] committed — `4b22167`, "T15 — The page "How DeployDesk is tested" is built at
       /testing/". `caffeinate -d -i make check` passed on the tree committed there: exit 0,
       coverage 99.35%, 54/54 diagrams.
+
+- [ ] **T15a — "How DeployDesk is built"**
+  - Tool: as T15. Added on 2026-12-02, after T15 was committed.
+  - Why: an engineer who looks at the site, and later at the code on GitHub, should see what
+    DeployDesk is built with, and how the web service's parts fit together.
+  - Locked:
+    - The page is at `/built/`. Every page's menu links to it as "Built with", after
+      "Testing", the label that "How it's tested" became.
+    - It has one diagram of the parts inside the web service, after the C4 level 3 diagram in
+      `docs/ARCHITECTURE.md`: its six parts, the database, the model provider, and the arrows
+      between them. Its heading names the main technologies, and each part names its own. It
+      is drawn in the site's style, not with Mermaid. A screen reader reads each arrow's
+      words with the name of the part it starts from. The policy search part links to "Search
+      the policies", which explains how search ranks chunks.
+    - Under the diagram, a note says what pytest, ruff and mypy do.
+    - Changed after the build, on 2026-12-03:
+      - the menu said "How it's built", after "How it's tested". With six links, those labels
+        put the menu on three rows at 320 px and at 375 px, in Chrome's phone view. The two
+        shorter labels keep it on two rows at 320 px;
+      - the page had a list of technologies grouped by job before the diagram, and ended with
+        a sentence that named the architecture document. The list was taken out, and some of
+        its words moved into the diagram's parts. The sentence was taken out;
+      - the diagram could be read as a table of its arrows. The table was taken out;
+      - the diagram chose its wide or narrow form with a sum over its width. At the width where
+        it changes form, and half a pixel either side of it, it squeezed signs. At 884 px wide,
+        in a window 918 px wide, it also lost two arrows. A container query now chooses the form.
+        `dev/demo-site/checks/built.mjs` checks the diagram at that width and half a pixel
+        either side of it: each sign's width, and each arrow's head. See LEARNINGS.md,
+        2026-12-03.
+    - Every page keeps its own copy of the menu (ADR-0052). The test
+      `test_site_pages_share_the_frame_and_stylesheets` already holds each page's header, menu
+      included, to the home page's, so a page that misses the new link fails it. Changed before
+      the task started, on 2026-12-02: it asked for a new test of the menus, before that test
+      was found to cover them.
+  - Done when (each asserted):
+    - [ ] the statement check committed, with each technology beside a file that uses it
+    - [ ] the brief's site map has the page's row, with your approval and its date
+    - [ ] you accept the page by eye
+    - [ ] committed
 
 - [ ] **T16 — Limits and cost, the extra**
   - Tool: as T15.

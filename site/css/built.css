@@ -1,0 +1,471 @@
+/*
+ * What only the page "How DeployDesk is built" draws: the note on testing, and the picture of
+ * the web service: eight signs, a dashed frame round six of them, and nine arrows.
+ * The page links this file after deep-dive.css. Every colour is a token from tokens.css.
+ * No rule here tests the screen's width: the picture measures its own width.
+ */
+
+/* The note on testing, under the picture: a small card as wide as a column of text. */
+.callout { max-inline-size: var(--measure); }
+.callout > h2 { font-size: var(--s0); }
+
+/* why: the measure keeps long text easy to read. The picture's words and its caption are a
+ * sentence or two each, so they take the whole width they have. */
+.built .picture > figcaption,
+.built .picture > figcaption > *,
+.wiring :is(p, h3) { max-inline-size: none; }
+
+/* ------------------------------------------------------------------------------------- */
+/* The picture of the web service */
+
+/* The picture has two forms, and takes the wide one when it is at least 55.25rem wide.
+ * - Wide: the routes lie across the top. Under them the answer graph and approval sit side
+ *   by side, with the graph's three parts in a row under the graph. The two outside
+ *   services sit under the frame. Every arrow is one straight line.
+ * - Narrow: the eight signs stack. An arrow between two signs that don't touch runs along a
+ *   lane beside the signs: one lane on the left, and two on the right. The arrow from the
+ *   answer graph to approval points up, as approval comes before the graph in the stack.
+ * Both forms hold the same nine arrows. A wide form needs four columns, so a phone, and a
+ * wide screen with large text, get the narrow one.
+ * why: a container query on the picture picks the form, so no rule here tests the screen's
+ * width. The query sets --wide, --narrow and --flip on .wiring-body: --wide and --narrow are
+ * each 0 in one form and very large in the other. So a length written as
+ * min(a length, var(--wide)) is that length in the wide form and 0 in the narrow one.
+ * clamp(a, var(--flip), b) is a in the wide form and b in the narrow one.
+ * why: a query, not a sum over the picture's width as in deep-dive.css. Such a sum is 0 when
+ * the picture is as wide as the switch, and too small for some lengths half a pixel either
+ * side of it. At 884 px, the wide form lost two arrows and squeezed approval's sign.
+ * why: 55.25rem is 52 times the body text's size, --s0. A query can't read a custom
+ * property, so the number is written out: change it when --s0 changes. Counted in rem, it
+ * makes the picture stack when a reader enlarges the text. At that width, a column of the
+ * wide form still holds about 20 characters on a line. Look at the picture at 960 px again
+ * after changing it: there the wide form is near its narrowest.
+ * why: the lines and the lanes are counted in pixels, as the look's line widths are. So the
+ * lanes take no more of a phone's width when the text is enlarged. */
+.wiring { container: wiring / inline-size; }
+.wiring-body {
+  --rail: var(--edge-width);
+  --lane: calc(var(--edge-width) * 3.5);
+  --head: calc(var(--edge-width) * 3);
+  /* How far from a sign's left edge an arrow comes down into it. */
+  --arm: min(var(--s1), 7.5cqi);
+  /* Where an arrow turns out of a lane: level with the first line of its words. */
+  --elbow: calc(var(--overlap) + var(--s-3) + var(--s-1) * var(--leading) / 2 - var(--rail) / 2);
+  /* Where a line leaves a sign's right side for a lane, below the sign's top. */
+  --stub: var(--s3);
+  /* How far a box that draws a line reaches over the boxes above and below it. */
+  --overlap: 1px;
+  --gap: var(--s0);
+  /* The room between a sign's side and its words, and between the frame and its signs.
+   * why: this room and --arm grow with the text, up to a share of the picture's width. So
+   * on a phone with enlarged text, most of a sign's width stays for its words. At the
+   * default text size the picture is 286 px wide at its narrowest, and both shares are
+   * above the sizes they cap. Look at the picture at 320 px again after changing them. */
+  --pad: min(var(--s-1), 5cqi);
+  --frame-pad: var(--pad);
+  --frame-inset: calc(var(--frame-pad) + var(--border-thin));
+  /* The room between the answer graph and approval in the wide form, for one arrow and
+   * its words. */
+  --link: calc(var(--s0) * 7);
+  /* An arrow's words get room for two lines. */
+  --lead: calc(var(--s-1) * var(--leading) * 2 + var(--s-3) * 2);
+  /* How far below the top of approval's sign the arrow from the answer graph reaches it,
+   * in the wide form: under the sign's band. */
+  --across: var(--s2);
+  /* The narrow form's values. The query below gives the wide form's.
+   * why: 99999px is far longer than any length in the picture. */
+  --wide: 0px;
+  --narrow: 99999px;
+  --flip: 99999px;
+  /* The wide form's column: a quarter of the room inside the frame, once the room between
+   * the two branches is taken off, less a share of the two spaces between three columns. */
+  --inner: calc(100cqi - 2 * var(--frame-inset));
+  --col: calc((var(--inner) - var(--link)) / 4 - 2 * var(--gap) / 3);
+  /* The narrow form's lanes: one on the left of the signs, two on the right. */
+  --left: min(var(--lane), var(--narrow));
+  --right: min(2 * var(--lane), var(--narrow));
+  --right-1: min(var(--lane), var(--narrow));
+  /* A layer of ink, which every line of the picture is drawn with. */
+  --ink: linear-gradient(var(--line), var(--line)) no-repeat;
+  /* Where a lane runs: its line's place from the side of the box that holds the lane. */
+  --lane-1: calc(var(--lane) / 2 - var(--rail) / 2);
+  --lane-2: calc(var(--lane) * 1.5 - var(--rail) / 2);
+  /* why: the narrow form on a screen of middle width would be one very wide column. */
+  max-inline-size: max(calc(var(--measure) * 1.25), var(--wide));
+}
+@container wiring (inline-size >= 55.25rem) {
+  .wiring-body {
+    --wide: 99999px;
+    --narrow: 0px;
+    --flip: -99999px;
+  }
+}
+
+/* The frame: a dashed line round the six parts that run in the web service's process. */
+.frame {
+  display: flex;
+  flex-direction: column;
+  padding: var(--frame-pad);
+  border: var(--border-thin) dashed var(--line-soft);
+}
+.frame-name, .where {
+  color: var(--muted);
+  font-size: var(--s-1);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  /* why: capital letters set this small run together without a little room between them. */
+  letter-spacing: 0.06em;
+}
+.frame-name { margin-block-end: var(--s-5); }
+/* The line under the frame's name: where the web service runs. */
+.frame-note {
+  margin-block-end: var(--s-2);
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+
+/* A sign with the box that holds it. The box is the place a line leaves from, because a
+ * sign's cut corners cut off everything outside it. */
+.cell {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+.frame > .cell, .branch > .cell { flex: 0 0 auto; }
+/* why: the signs in one row are as tall as the tallest, so each sign's face fills it. */
+.part-sign {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.part-sign > .face {
+  flex: 1 1 auto;
+  block-size: auto;
+}
+.part-sign .body { padding: var(--s-3) var(--pad) var(--s-2); }
+.part-sign h3 { font-size: var(--s0); }
+.part-sign .uses {
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+.part-sign .does { font-size: var(--s-1); }
+.part-sign .body > * + * { margin-block-start: var(--s-5); }
+
+/* The two branches under the routes. The source keeps the answer graph first. The narrow
+ * form shows approval first: a row that wraps backwards stacks its last item on top.
+ * why: with approval on top, the narrow form needs three lanes. In the source's order it
+ * would need five. */
+.tier {
+  display: flex;
+  flex-wrap: wrap-reverse;
+}
+.branch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding-inline: var(--left) var(--right);
+}
+/* In the narrow form the lane from approval to the database passes the answer graph's
+ * branch at the right edge, for the branch's whole height. */
+.branch-graph {
+  flex: 0 0 auto;
+  inline-size: clamp(3 * var(--col) + 2 * var(--gap), var(--flip), 100%);
+  background: var(--ink) right var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+/* Approval's branch. In the wide form it begins with the room between the two signs, which
+ * the arrow from the answer graph crosses, so everything else in it starts one --link
+ * further on. In the narrow form the lane from the routes to the answer graph passes it on
+ * the left. */
+.branch-approval {
+  --shift: min(var(--link), var(--wide));
+  flex: 1 1 clamp(0px, var(--flip), 100%);
+  background: var(--ink) left var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+.branch-approval > .lead-in { margin-inline-start: var(--shift); }
+/* The arrow from the answer graph, and approval's sign: side by side in the wide form.
+ * In the narrow form the sign is on top, because this row wraps backwards too.
+ * why: the arrow sits in a row with the sign it ends at. So it reaches that sign at the
+ * same place however many lines the words over the two signs take. */
+.join {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap-reverse;
+}
+.join > .cell { flex: 1 1 clamp(0px, var(--flip), 100%); }
+/* In the wide form, the line from approval to the database runs down the room under
+ * approval's sign. */
+.drop {
+  flex: 1 1 auto;
+  background: var(--ink) left calc(var(--shift) + var(--arm) - var(--rail) / 2) top 0 / min(var(--rail), var(--wide)) 100%;
+}
+
+/* The answer graph's three parts. The narrow form shows them in the source's order turned
+ * round, policy search first, so that the model client ends the frame, over the model
+ * provider. It sets them in by one lane, which runs down from the graph's sign. */
+.fan {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  column-gap: var(--gap);
+  padding-inline-start: var(--left);
+}
+/* why: a leaf reaches over the lane on either side of it, so that it can draw the lane as
+ * it passes. Its room for the lanes is taken off again by its margins. */
+.leaf {
+  flex: 1 1 clamp(0px, var(--flip), 100% + var(--left) + var(--right-1));
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  margin-inline: calc(var(--left) * -1) calc(var(--right-1) * -1);
+  padding-inline: var(--left) var(--right-1);
+}
+/* The lane from the graph passes every leaf but the one it ends at, which the narrow form
+ * shows last. The lane from policy search passes the two leaves under it. */
+.leaf:not(:first-child):not(.leaf-out) {
+  background:
+    var(--ink) left var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%,
+    var(--ink) right var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+.leaf.leaf-out { background: var(--ink) left var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%; }
+.leaf:first-child { background: var(--ink) right var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%; }
+
+/* In the narrow form, a line leaves the right side of a sign for a lane, and runs down the
+ * lane to the bottom of the sign's box. The box reaches over the lanes at its right, by
+ * --room, and draws two lines there: across from the sign to the lane, and down the lane.
+ * why: every piece of a lane is a layer of some box's background. A browser fits a
+ * background and a box of its own to the screen's pixels differently, so a lane made of
+ * both shows a step where they meet. */
+.leaf-out > .cell { --room: var(--right-1); }
+.cell-out { --room: var(--right); }
+:is(.leaf-out > .cell, .cell-out) {
+  margin-inline-end: calc(var(--room) * -1);
+  padding-inline-end: var(--room);
+  background:
+    var(--ink) right var(--lane-1) top var(--stub) / max(0px, var(--room) - var(--lane-1)) var(--rail),
+    var(--ink) right var(--lane-1) bottom 0 / min(var(--rail), var(--narrow)) calc(100% - var(--stub));
+}
+
+/* Every box that draws a piece of a line reaches one pixel over the box above it and the
+ * box below it, and draws on that pixel too.
+ * why: where two boxes meet between two of the screen's pixels, each draws its piece of
+ * the line faintly on the row they share, and the line shows a pale hair there. One pixel
+ * each way covers it. The padding takes the room and the margin gives it
+ * back, so no box moves. An arrow's words and the arrow between the two branches add the
+ * pixel to padding of their own, further down. */
+:is(.branch, .leaf, .leaf-out > .cell, .cell-out, .drop, .out-provider) {
+  margin-block: calc(var(--overlap) * -1);
+  padding-block: var(--overlap);
+}
+.lead-in, .link { margin-block: calc(var(--overlap) * -1); }
+
+/* ------------------------------------------------------------------------------------- */
+/* An arrow into a sign, with its words */
+
+/* The words of an arrow sit over the sign that the arrow ends at, and the arrow comes down
+ * beside them into the sign: a thick line, then a head. --x is where it comes down.
+ * --up is the room over the words that the frame's edge takes: none, but for an arrow
+ * that crosses the edge.
+ * why: the least height counts the two pixels by which the box reaches over its
+ * neighbours. Without them, words on one line would make a shorter box than words on two,
+ * and two signs side by side would start at different heights. */
+.lead-in {
+  position: relative;
+  --x: var(--arm);
+  --up: 0px;
+  max-inline-size: none;
+  min-block-size: calc(var(--lead) + var(--up) + 2 * var(--overlap));
+  padding: calc(var(--s-3) + var(--up) + var(--overlap)) var(--s-3) calc(var(--s-3) + var(--overlap)) calc(var(--x) + var(--head));
+  font-size: var(--s-1);
+  background: var(--ink) left calc(var(--x) - var(--rail) / 2) top 0 / var(--rail) calc(100% - var(--head) / 2);
+}
+.lead-in::after, .lead-in::before, .link::before, .link::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+}
+/* The head, pointing down. */
+.lead-in::after {
+  inset-block-end: var(--overlap);
+  inset-inline-start: calc(var(--x) - var(--head) / 2);
+  inline-size: var(--head);
+  block-size: var(--head);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.lead-in::before { display: none; }
+
+/* An arrow that a lane on the left feeds in the narrow form. Its box reaches over the
+ * lane. Three lines: down into the sign from the turn, across from the lane to the turn,
+ * and the lane's own end, from the top of the box to the turn. */
+.fed-left {
+  --x: calc(var(--left) + var(--arm));
+  --turn: min(var(--elbow), var(--narrow));
+  margin-inline-start: calc(var(--left) * -1);
+  background:
+    var(--ink) left calc(var(--x) - var(--rail) / 2) top var(--turn) / var(--rail) calc(100% - var(--head) / 2 - var(--turn)),
+    var(--ink) left var(--lane-1) top var(--elbow) / min(var(--lane) / 2 + var(--arm) + var(--rail), var(--narrow)) var(--rail),
+    var(--ink) left var(--lane-1) top 0 / min(var(--rail), var(--narrow)) calc(var(--elbow) + var(--rail));
+}
+/* The arrow into the answer graph. In the narrow form the arrow from the graph up to
+ * approval starts at the graph's sign, and passes these words on the right. */
+.branch-graph > .lead-in {
+  padding-inline-end: calc(var(--s-3) + min(var(--arm) + var(--head), var(--narrow)));
+  background:
+    var(--ink) left calc(var(--x) - var(--rail) / 2) top var(--turn) / var(--rail) calc(100% - var(--head) / 2 - var(--turn)),
+    var(--ink) left var(--lane-1) top var(--elbow) / min(var(--lane) / 2 + var(--arm) + var(--rail), var(--narrow)) var(--rail),
+    var(--ink) left var(--lane-1) top 0 / min(var(--rail), var(--narrow)) calc(var(--elbow) + var(--rail)),
+    var(--ink) right calc(var(--arm) - var(--rail) / 2) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+
+/* An arrow that starts inside the frame and ends outside it. The row of the two services
+ * reaches up over the frame's edge, so the arrow's line crosses the edge, and its words
+ * start under the edge. --up is how far the row reaches up. */
+.crosses { --up: var(--frame-inset); }
+
+/* The arrow from the answer graph to approval.
+ * - Wide: a line across the room between the two signs, with its words under it.
+ * - Narrow: a line up from the graph's sign to approval's, on the right, with its words at
+ *   its left. The lane from approval to the database passes it at the right edge, so its
+ *   box reaches over that lane. */
+.link {
+  position: relative;
+  flex: 0 0 auto;
+  max-inline-size: none;
+  inline-size: clamp(var(--link), var(--flip), 100% + var(--right));
+  margin-inline-end: calc(var(--right) * -1);
+  /* Where the wide form's line runs, from the top of this box. */
+  --y: calc(var(--overlap) + var(--across));
+  padding-block: calc(var(--overlap) + var(--s-3) + min(var(--across) + var(--head) / 2, var(--wide))) calc(var(--s-3) + var(--overlap));
+  padding-inline: var(--s-3) calc(var(--s-3) + var(--right) + min(var(--arm) + var(--head), var(--narrow)));
+  font-size: var(--s-1);
+  background:
+    var(--ink) left 0 top calc(var(--y) - var(--rail) / 2) / calc(100% - var(--head) / 2) min(var(--rail), var(--wide)),
+    var(--ink) right calc(var(--right) + var(--arm) - var(--rail) / 2) bottom 0 / min(var(--rail), var(--narrow)) calc(100% - var(--head) / 2),
+    var(--ink) right var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+/* The wide form's head, pointing right. */
+.link::before {
+  inset-block-start: calc(var(--y) - var(--head) / 2);
+  inset-inline-end: 0;
+  inline-size: min(var(--head), var(--wide));
+  block-size: min(var(--head), var(--wide));
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+/* The narrow form's head, pointing up. */
+.link::after {
+  inset-block-start: var(--overlap);
+  inset-inline-end: calc(var(--right) + var(--arm) - var(--head) / 2);
+  inline-size: min(var(--head), var(--narrow));
+  block-size: min(var(--head), var(--narrow));
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* Three arrows have their line at the right of their words in the narrow form: the one
+ * between the two branches, and the database's two.
+ * why: their words are pushed to the end of the row, so they stay beside the line when
+ * the row is much wider than they are. In the wide form the database's two lines are at the
+ * left of their words, and the line between the two branches runs above its words. So there
+ * the words take the row's whole width and start at its left. */
+:is(.link, .fed-right) {
+  display: flex;
+  justify-content: flex-end;
+}
+:is(.link, .fed-right) > .words { min-inline-size: min(100%, var(--wide)); }
+
+/* ------------------------------------------------------------------------------------- */
+/* The two services outside the frame */
+
+/* The row under the frame is as wide as the room inside the frame. In the wide form the
+ * model provider sits under the model client, and the database under policy search and
+ * approval. In the narrow form they stack, the model provider first.
+ * why: the row starts where the frame's last signs end, over the frame's edge. So a line
+ * that leaves the frame is drawn by the row's own boxes, in one piece across the edge. */
+.outside {
+  display: flex;
+  flex-wrap: wrap;
+  margin-block-start: calc(var(--frame-inset) * -1);
+  padding-inline: var(--frame-inset);
+}
+.out {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  /* why: a band in a step's colour would say that a service outside is one of
+   * DeployDesk's own parts. The words over its name say where it runs. */
+  --kind: var(--muted);
+}
+/* why: in the narrow form the model provider is set in as far as the model client over
+ * it, so the arrow between them is straight. The two lanes to the database pass it. */
+.out-provider {
+  flex: 0 0 auto;
+  inline-size: clamp(var(--col), var(--flip), 100%);
+  padding-inline: min(2 * var(--lane), var(--narrow)) var(--right);
+  background:
+    var(--ink) right var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%,
+    var(--ink) right var(--lane-2) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+/* why: in the wide form the column under the account tools stays empty, so the database
+ * starts under policy search: one column and the space on each side of it further on. */
+.out-database {
+  flex: 1 1 clamp(0px, var(--flip), 100%);
+  margin-inline-start: min(var(--col) + 2 * var(--gap), var(--wide));
+  padding-inline: var(--left) var(--right);
+}
+
+/* The database's two arrows. In the wide form they come down side by side, one under
+ * policy search and one under approval. In the narrow form their words stack, and each
+ * arrow turns in from its lane on the right, then comes down at the right of the words.
+ * The arrow from policy search turns first, and comes down further from the edge, so the
+ * two never cross. --x-2 is where it comes down, from the box's right side. */
+.lead-ins {
+  display: flex;
+  flex-wrap: wrap;
+}
+.fed-right {
+  --up: min(var(--frame-inset), var(--wide));
+  --x-1: calc(var(--right) + var(--arm));
+  --x-2: calc(var(--right) + var(--arm) + var(--head) + var(--rail));
+  margin-inline-end: calc(var(--right) * -1);
+  padding-inline: calc(var(--s-3) + min(var(--arm) + var(--head) - var(--s-3), var(--wide)))
+    calc(var(--s-3) + min(var(--x-2) + var(--head), var(--narrow)));
+}
+.from-search {
+  flex: 0 0 auto;
+  inline-size: clamp(var(--col) + var(--link), var(--flip), 100% + var(--right));
+  background:
+    var(--ink) left calc(var(--arm) - var(--rail) / 2) top 0 / min(var(--rail), var(--wide)) calc(100% - var(--head) / 2),
+    var(--ink) right var(--lane-2) top 0 / min(var(--rail), var(--narrow)) calc(var(--elbow) + var(--rail)),
+    var(--ink) right var(--lane-2) top var(--elbow) / min(var(--x-2) - var(--lane-2) + var(--rail) / 2, var(--narrow)) var(--rail),
+    var(--ink) right calc(var(--x-2) - var(--rail) / 2) top var(--elbow) / min(var(--rail), var(--narrow)) calc(100% - var(--elbow)),
+    var(--ink) right var(--lane-1) top 0 / min(var(--rail), var(--narrow)) 100%;
+}
+/* Its head shows in the wide form only. In the narrow form the line runs on, past the
+ * words under it, and the head is drawn there. */
+.from-search::after {
+  inline-size: min(var(--head), var(--wide));
+  block-size: min(var(--head), var(--wide));
+}
+.from-approval {
+  flex: 1 1 clamp(0px, var(--flip), 100% + var(--right));
+  background:
+    var(--ink) left calc(var(--arm) - var(--rail) / 2) top 0 / min(var(--rail), var(--wide)) calc(100% - var(--head) / 2),
+    var(--ink) right var(--lane-1) top 0 / min(var(--rail), var(--narrow)) calc(var(--elbow) + var(--rail)),
+    var(--ink) right var(--lane-1) top var(--elbow) / min(var(--x-1) - var(--lane-1) + var(--rail) / 2, var(--narrow)) var(--rail),
+    var(--ink) right calc(var(--x-1) - var(--rail) / 2) top var(--elbow) / min(var(--rail), var(--narrow)) calc(100% - var(--elbow) - var(--head) / 2),
+    var(--ink) right calc(var(--x-2) - var(--rail) / 2) top 0 / min(var(--rail), var(--narrow)) calc(100% - var(--head) / 2);
+}
+/* Its own head: at the left in the wide form, and at the right in the narrow one. */
+.from-approval::after {
+  inset-inline-start: clamp(var(--arm) - var(--head) / 2, var(--flip), 100% - var(--x-1) - var(--head) / 2);
+}
+/* The head of the arrow from policy search, in the narrow form. */
+.from-approval::before {
+  display: block;
+  inset-block-end: var(--overlap);
+  inset-inline-end: calc(var(--x-2) - var(--head) / 2);
+  inline-size: min(var(--head), var(--narrow));
+  block-size: min(var(--head), var(--narrow));
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}

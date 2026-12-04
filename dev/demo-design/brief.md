@@ -7,9 +7,11 @@ wireframes and the prototypes.
 
 **Status: approved.** Claude Code wrote it on 2026-11-11, and Codex reviewed its wording. Claude
 Code brought it up to date on 2026-12-01, with the decisions made since, and on 2026-12-02,
-after the proofread of "How DeployDesk is tested".
+after the proofread of "How DeployDesk is tested". The same day it added "How DeployDesk is
+built" to the site map, with the person's approval. On 2026-12-03, after that page's proofread,
+it rewrote the page's row in the site map, with the person's approval.
 
-- Approved by the person on: 2026-12-02. First approved on 2026-11-11.
+- Approved by the person on: 2026-12-03. First approved on 2026-11-11.
 
 ## What the site is for
 
@@ -159,6 +161,7 @@ The prompt loop's deep dive is one more, so the site has 11 deep dives in all.
 | Corpus | Every policy document, cut into its chunks, so a visitor can find any chunk an answer cites |
 | Fixtures | The sample account records: subscriptions, invoices, the ticket template and the records that make a look-up fail |
 | How DeployDesk is tested | How DeployDesk's answers are checked: why they are tested, the frozen 53 eval questions and their answer keys, the reference run, and what none of these checks can show. In a few sentences each, with a link, it says that the prompt loop's retest uses the same questions, and tells the one tradeoff. Each figure names its date and its report, by the name of the report's file without its ending, and its answer model when one was used. The reports are in the private repository, so the page names them and doesn't link to them |
+| How DeployDesk is built | One diagram of the parts inside the web service, each with the technologies it uses, and a note on how the code is checked. For an engineer who will go on to read the code. The menu leads to it |
 | Live mode | Entering a code, choosing a question, typing a question, the answer review switch, the allowance left, and live mode switched off |
 
 ### How a visitor moves around

@@ -3976,3 +3976,23 @@ retest names its folder by the time it ran. From that day, a folder such as `202
 Logged as a one-off, with no rule. Other tests plant results with past dates in their names,
 such as `2026-08-01-live.jsonl` in `tests/offline/test_validation.py`, and nobody has checked
 whether any of them is compared with a name made at run time.
+
+## 2026-12-03 — The picture on "How DeployDesk is built" broke near its switch
+
+The picture of the web service in `site/css/built.css` chose its wide or narrow form with a sum
+over its own width: `(100cqi - switch) * 999`, as the routes in `deep-dive.css` do. That sum is 0
+when the picture is exactly as wide as the switch, and too small for some lengths half a pixel
+either side of it. There the picture sat between its forms. With the picture 884 px wide, in a
+window 918 px wide, approval's sign was 77 px wide instead of 183.5 px, and two arrows lost their
+lines and heads. Half a pixel either side of the switch, signs were squeezed too, and with the
+text at 125% a window can give the picture such a width. Codex's wording review found the window
+width, and a measurement found how far the break went.
+A container query on the `wiring` container now sets the three values, so the form has no state
+between the two. The query can't read `--s0`, so it writes the switch out as `55.25rem`. The
+browser check's `dev/demo-site/checks/built.mjs` sets the picture's width half a pixel below, at
+and above the switch. It fails if a sign is much narrower than 10 px further into the same form,
+or if the picture's count of heads isn't its count of arrows. Two plants fail it at all three
+widths: one puts back the old sum, and one hides an arrow's head.
+`prompt-loop.css` and `home.css` still switch by such a sum. At the default text size, the
+prompt loop's ring never landed exactly on its switch between 600 px and 1800 px, and nobody
+has checked them at other text sizes.

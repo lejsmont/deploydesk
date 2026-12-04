@@ -6,7 +6,8 @@
  * - those of the deep dive "Search the policies", from search.mjs;
  * - those of the other deep dives of DeployDesk's steps, from steps.mjs;
  * - those of the prompt loop's deep dive, from prompt-loop.mjs;
- * - those of the page "How DeployDesk is tested", from testing.mjs.
+ * - those of the page "How DeployDesk is tested", from testing.mjs;
+ * - that of the page "How DeployDesk is built", from built.mjs.
  */
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -17,6 +18,7 @@ import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
 
 import {accessibility, accountText, download, keyboard, layout, observe, playback, policy, startPlayback} from "./browser.mjs";
+import {checkBuilt, proveBuilt} from "./built.mjs";
 import {checkHome, proveHome} from "./home.mjs";
 import {checkPromptLoop, provePromptLoop} from "./prompt-loop.mjs";
 import {checkSearch, proveSearch} from "./search.mjs";
@@ -238,6 +240,7 @@ async function main() {
     await proveSteps(browser, base, withPage);
     await provePromptLoop(browser, base, withPage);
     await proveTesting(browser, base, withPage);
+    await proveBuilt(browser, base, withPage);
     if (await checkSite(browser, base)) process.exitCode = 1;
     if (await checkHome(browser, base, withPage)) process.exitCode = 1;
     if (await checkSources(browser, base, withPage)) process.exitCode = 1;
@@ -245,6 +248,7 @@ async function main() {
     if (await checkSteps(browser, base, withPage, WIDTHS)) process.exitCode = 1;
     if (await checkPromptLoop(browser, base, withPage, WIDTHS)) process.exitCode = 1;
     if (await checkTesting(browser, base, withPage, WIDTHS)) process.exitCode = 1;
+    if (await checkBuilt(browser, base, withPage)) process.exitCode = 1;
   } finally {
     try {
       if (browser) await browser.close();

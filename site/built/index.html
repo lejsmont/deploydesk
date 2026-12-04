@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>How DeployDesk is built — DeployDesk</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/overpass/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/overpass/overpass-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/parts.css">
+    <link rel="stylesheet" href="/css/deep-dive.css">
+    <link rel="stylesheet" href="/css/built.css">
+  </head>
+  <body>
+    <!-- The page frame, the same on every page: this header, the main region and the footer. -->
+    <header class="site-header">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <nav class="site-menu center cluster gap-s0" aria-label="Main menu">
+        <a href="/">Home</a>
+        <a href="/policies/">Policies</a>
+        <a href="/account-records/">Account records</a>
+        <a href="/testing/">Testing</a>
+        <a href="/built/" aria-current="page">Built with</a>
+        <a href="/prompt-loop/">Prompt loop</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1" class="center stack gap-s2">
+      <!-- One picture under the page's name, and a note on the code's checks under it. It is
+           no deep dive: it explains no step of the loop, so it takes the colour of a step that
+           does work, and has no link back to a question. It loads no script: every word and
+           every line of the picture is here or in the stylesheet.
+           Each technology named here is used by a file in the repository. Before adding
+           one, find the file that uses it. The page gives no version: neither a library's,
+           nor Python's, nor a model's. -->
+      <div class="stack gap-s4 built">
+        <div class="hero stack gap-s0">
+          <h1 class="sign title-sign"><span class="face"><span class="body">How DeployDesk is built</span></span></h1>
+        </div>
+
+        <!-- The picture: eight boxes and nine arrows, after the architecture document's
+             picture of the web service's parts. The boxes are in the page, and the
+             stylesheet draws the frame and every arrow, so the picture shows whole when
+             the browser runs no script.
+             When the picture is wide, each row's boxes sit side by side, in the order of
+             this source. When it is narrow, they stack, and the stylesheet turns three rows round:
+             - the two branches under the routes;
+             - the answer graph's three leaves;
+             - approval's sign and the arrow into it from the answer graph.
+             So the order on a phone is: the routes, approval, the answer graph, policy
+             search, the account tools, the model client, the model provider, the
+             database.
+             An arrow's words come just before the box where the arrow ends. They start
+             with words that only a screen reader reads, which name the box where the
+             arrow starts. So a screen reader reads every arrow, and the picture needs no
+             table. -->
+        <figure class="picture stack gap-s0">
+          <figcaption class="stack gap-s-3">
+            <p class="tag">Illustration</p>
+            <h2>DeployDesk is built in Python, with LangGraph, FastAPI, FastEmbed, Chroma and PostgreSQL</h2>
+          </figcaption>
+          <div class="wiring">
+            <div class="wiring-body">
+              <div class="frame">
+                <p class="frame-name">The web service: one Python process</p>
+                <p class="frame-note">Docker packages it as an image. Google Cloud Run runs it as a private service.</p>
+                <div class="cell">
+                  <div class="sign part-sign"><div class="face"><div class="body">
+                    <h3>HTTP routes and access checks</h3>
+                    <p class="uses">FastAPI, run by uvicorn</p>
+                    <p class="does">Checks the API key and the limit on requests, handles requests and logs results.</p>
+                  </div></div></div>
+                </div>
+                <div class="tier">
+                  <div class="branch branch-graph">
+                    <p class="lead-in fed-left"><span class="visually-hidden">From the HTTP routes and access checks: </span>Questions to answer</p>
+                    <div class="cell">
+                      <div class="sign part-sign"><div class="face"><div class="body">
+                        <h3>Answer graph and answer checks</h3>
+                        <p class="uses">LangGraph, Pydantic</p>
+                        <p class="does">Runs the steps from a question to an answer in LangGraph. Picks look-ups, fills the prompts kept in text files, checks the shape of the answer and its citations with Pydantic, and runs answer review if it is on.</p>
+                      </div></div></div>
+                    </div>
+                    <div class="fan">
+                      <div class="leaf">
+                        <p class="lead-in fed-left"><span class="visually-hidden">From the answer graph and answer checks: </span>Requests for drafts and reviews</p>
+                        <div class="cell">
+                          <div class="sign part-sign"><div class="face"><div class="body">
+                            <h3>Model client</h3>
+                            <p class="uses">The Anthropic SDK by default, or the OpenAI SDK</p>
+                            <p class="does">Sends prompts to the chosen provider, and returns text and token counts.</p>
+                          </div></div></div>
+                        </div>
+                      </div>
+                      <div class="leaf">
+                        <p class="lead-in fed-left"><span class="visually-hidden">From the answer graph and answer checks: </span>Requests to read account records</p>
+                        <div class="cell">
+                          <div class="sign part-sign"><div class="face"><div class="body">
+                            <h3>Read-only account tools</h3>
+                            <p class="uses">JSON files</p>
+                            <p class="does">Reads invoices and subscriptions from the <a href="/account-records/">account records</a>, and refuses a missing, ambiguous or out-of-date record.</p>
+                          </div></div></div>
+                        </div>
+                      </div>
+                      <div class="leaf leaf-out">
+                        <p class="lead-in fed-left"><span class="visually-hidden">From the answer graph and answer checks: </span>Requests for policy chunks</p>
+                        <div class="cell">
+                          <div class="sign part-sign"><div class="face"><div class="body">
+                            <h3>Policy search</h3>
+                            <p class="uses">FastEmbed, and Chroma or PostgreSQL with pgvector</p>
+                            <p class="does">Turns a question into numbers with the bge-small search model, a small open model, and ranks chunks: the pieces of the policy documents.</p>
+                            <p class="does"><a href="/steps/search/">See how chunks are found and ranked</a></p>
+                          </div></div></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="branch branch-approval">
+                    <p class="lead-in"><span class="visually-hidden">From the HTTP routes and access checks: </span>Approvals and rejections, and requests to read history</p>
+                    <div class="join">
+                      <p class="link"><span class="visually-hidden">From the answer graph and answer checks: </span><span class="words">A ticket request to save</span></p>
+                      <div class="cell cell-out">
+                        <div class="sign part-sign"><div class="face"><div class="body">
+                          <h3>Approval and ticket action</h3>
+                          <p class="uses">psycopg, a JSON template</p>
+                          <p class="does">Saves ticket requests, decisions and their history, and builds a ticket from the template only after approval.</p>
+                        </div></div></div>
+                      </div>
+                    </div>
+                    <span class="drop" aria-hidden="true"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="outside">
+                <div class="out out-provider">
+                  <p class="lead-in crosses"><span class="visually-hidden">From the model client: </span>Prompts, over HTTPS</p>
+                  <div class="cell">
+                    <div class="sign part-sign"><div class="face"><div class="body">
+                      <p class="where">Outside the web service</p>
+                      <h3>Model provider</h3>
+                      <p class="uses">Anthropic by default, or an OpenAI-compatible API</p>
+                      <p class="does">Drafts answers, and reviews them if answer review is on.</p>
+                    </div></div></div>
+                  </div>
+                </div>
+                <div class="out out-database">
+                  <div class="lead-ins">
+                    <p class="lead-in crosses fed-right from-search"><span class="visually-hidden">From policy search: </span><span class="words">Chunks, read in SQL when PostgreSQL stores them</span></p>
+                    <p class="lead-in crosses fed-right from-approval"><span class="visually-hidden">From approval and ticket action: </span><span class="words">Ticket requests, read and written in SQL</span></p>
+                  </div>
+                  <div class="cell">
+                    <div class="sign part-sign"><div class="face"><div class="body">
+                      <p class="where">Outside the web service</p>
+                      <h3>Application database</h3>
+                      <p class="uses">PostgreSQL, optionally with pgvector</p>
+                      <p class="does">Stores ticket requests, the decisions on them and their history, and can store policy chunks. For local runs, Docker Compose starts it.</p>
+                    </div></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+
+        <div class="callout box card stack gap-s-2">
+          <h2>Testing</h2>
+          <ul>
+            <li><b>pytest</b> runs the tests.</li>
+            <li><b>ruff</b> lints the code.</li>
+            <li><b>mypy</b> checks its types.</li>
+          </ul>
+        </div>
+      </div>
+    </main>
+    <footer class="site-footer"></footer>
+  </body>
+</html>

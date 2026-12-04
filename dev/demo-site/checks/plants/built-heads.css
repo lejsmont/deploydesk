@@ -1,0 +1,7 @@
+/* A plant for built.mjs: the arrow from the answer graph to approval without its head, in
+ * either form. Every sign keeps its width, so only the count of heads can catch it.
+ * why: with two class names, this rule outranks the page's own rules for the two heads. */
+.wiring .link::before,
+.wiring .link::after {
+  display: none;
+}
