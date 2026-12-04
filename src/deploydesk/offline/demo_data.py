@@ -14,8 +14,9 @@ from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, JsonValue, RootModel
 
+from deploydesk.answer import MAX_PARSE_ATTEMPTS, MAX_PLAN_STEPS
 from deploydesk.chunk_summary_file import DEFAULT_CHUNK_SUMMARIES_PATH, ChunkSummaryFileError
-from deploydesk.config import PROJECT_ROOT
+from deploydesk.config import DEFAULT_REQUEST_DEADLINE_SECONDS, PROJECT_ROOT, LLMTimeoutSettings
 from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
 from deploydesk.offline.demo_recording import DemoRecording, RecordingQuestion
@@ -85,13 +86,38 @@ class DemoManifest(BaseModel, extra="forbid"):
     date: date
 
 
+class Limit(BaseModel, extra="forbid"):
+    """One limit's default value, and the setting that changes it, or None when no setting does."""
+
+    value: int | float
+    setting: str | None
+
+
+class Limits(RootModel[dict[str, Limit]]):
+    """The limits that limits.json holds, keyed by the names the code gives them."""
+
+
+def _limits() -> Limits:
+    # why: Use code defaults so the export matches even when the machine sets limits for a run.
+    timeouts = LLMTimeoutSettings()
+    return Limits({
+        "request_deadline_seconds": Limit(
+            value=DEFAULT_REQUEST_DEADLINE_SECONDS, setting="REQUEST_DEADLINE_SECONDS",
+        ),
+        "llm_timeout_seconds": Limit(value=timeouts.timeout_seconds, setting="LLM_TIMEOUT_SECONDS"),
+        "llm_max_retries": Limit(value=timeouts.max_retries, setting="LLM_MAX_RETRIES"),
+        "max_plan_steps": Limit(value=MAX_PLAN_STEPS, setting=None),
+        "max_parse_attempts": Limit(value=MAX_PARSE_ATTEMPTS, setting=None),
+    })
+
+
 def export_demo_data(
     output_dir: Path, *,
     recordings_dir: Path = SITE_DATA_DIR / _RECORDINGS,
     data_dir: Path = DEFAULT_DATA_DIR,
     questions_path: Path = DEFAULT_DATASET_PATH,
 ) -> tuple[DemoManifest, int, tuple[str, ...]]:
-    """Write the four site files to output_dir from the given recordings, data and questions.
+    """Write five site files to output_dir from the recordings, data, questions and code defaults.
 
     Return the manifest, the number of recordings checked and the file names in write order.
     Raise DemoDataError for invalid inputs or OSError for a file error. Check every input
@@ -120,6 +146,7 @@ def export_demo_data(
         "fixtures.json": _load_fixtures(data_dir / "fixtures"),
         "answer-keys.json": _load_answer_keys(recordings, questions_path),
         "manifest.json": manifest,
+        "limits.json": _limits(),
     }
     try:
         # why: The byte check uses two-space indentation. Rebuild the site files if it changes.

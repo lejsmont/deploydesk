@@ -3318,6 +3318,8 @@ don't need an API key, Docker or a search index. Nothing here calls a model.
    - `manifest.json`: the data version, the two counts, and the commit and date of the newest
      recording. They come from the recording, so that running the command twice writes the same
      bytes.
+   - `limits.json`: the code's default limits for one question, each with the setting that
+     changes it, if one does.
 
    It stops, and writes nothing, unless every recording has today's data version and names only
    chunks that exist. Read the reason printed before Make's `Error 2`. A recording with another

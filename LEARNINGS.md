@@ -3996,3 +3996,10 @@ widths: one puts back the old sum, and one hides an arrow's head.
 `prompt-loop.css` and `home.css` still switch by such a sum. At the default text size, the
 prompt loop's ring never landed exactly on its switch between 600 px and 1800 px, and nobody
 has checked them at other text sizes.
+
+## 2026-12-04 — Export the code's default limits for the demo site
+
+`make demo-data` writes `site/data/limits.json` from the same defaults the answer code uses.
+The file names the settings a person can change. The exporter reads the defaults directly
+so shell settings do not change the site's files. The check against a fresh export catches a
+change to a default that has yet to reach the site.

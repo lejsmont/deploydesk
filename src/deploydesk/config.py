@@ -32,6 +32,8 @@ DEFAULT_RATE_LIMIT_REQUESTS = 30
 # why: Re-measure abusive burst length and how long a legitimate caller waits to retry before
 # changing this duration.
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
+# why: Re-measure request latency and how often DeployDesk declines before changing the time budget.
+DEFAULT_REQUEST_DEADLINE_SECONDS = 120.0
 DEFAULT_LLM_PROVIDER = "anthropic"
 # why: Preserve the reply limit used by existing answer runs until the frozen eval set measures
 # a different answer shape or citation length.
@@ -92,9 +94,7 @@ def configured_llm_timeouts() -> LLMTimeoutSettings:
 def configured_request_deadline_seconds() -> float:
     """Return the request admission deadline in seconds; reject invalid values."""
 
-    # why: Re-measure request latency and abstentions before changing the proposed time budget.
-    default_seconds = 120.0
-    value = float(os.environ.get("REQUEST_DEADLINE_SECONDS", default_seconds))
+    value = float(os.environ.get("REQUEST_DEADLINE_SECONDS", DEFAULT_REQUEST_DEADLINE_SECONDS))
     if not math.isfinite(value) or value <= 0:
         raise ValueError("REQUEST_DEADLINE_SECONDS must be finite positive seconds")
     return value

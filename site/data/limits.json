@@ -1,0 +1,22 @@
+{
+  "request_deadline_seconds": {
+    "value": 120.0,
+    "setting": "REQUEST_DEADLINE_SECONDS"
+  },
+  "llm_timeout_seconds": {
+    "value": 30.0,
+    "setting": "LLM_TIMEOUT_SECONDS"
+  },
+  "llm_max_retries": {
+    "value": 1,
+    "setting": "LLM_MAX_RETRIES"
+  },
+  "max_plan_steps": {
+    "value": 3,
+    "setting": null
+  },
+  "max_parse_attempts": {
+    "value": 2,
+    "setting": null
+  }
+}

@@ -1084,15 +1084,37 @@ fixes it, the page describes the code as it is, or leaves the case out.
       coverage 99.35%, 54/54 diagrams, Browser check time 244.6 s.
 
 - [ ] **T16 — Limits and cost, the extra**
-  - Tool: as T15.
+  - Tool: as T15. Before the page, Codex writes the limits into `site/data/`, and Claude Code
+    reviews that change. Changed when T16 started, on 2026-12-04: the limits were only in the
+    code, so the page couldn't draw them from data.
   - Why: decision 19. A visitor may ask what one question costs, and what stops a runaway run.
   - Locked:
     - The page shows the time allowed for one question, the model calls counted by purpose, and
       the cost of each recorded run, from its events.
     - It draws every number from the recordings or from `site/data/`.
     - If you cut this task, "Carried to later rings" says so, with the reason.
+    - Agreed when T16 started, on 2026-12-04:
+      - The page is "Limits and cost", at `/cost/`. Every page's menu links to it as "Cost",
+        after "Prompt loop". If a seventh link puts the menu on three rows at 320 px or at
+        375 px, in Chrome's phone view, the menu leaves it out. Then the home page's player,
+        "Review, if switched on" and "How DeployDesk is built" link to it instead.
+      - `make demo-data` writes the limits that stop one question into a file in `site/data/`,
+        from the code's own values. For each limit, the file says which setting changes it,
+        if one does. The test that holds `site/data/` to a fresh export then fails when a
+        limit changes in the code and the file doesn't.
+      - The page says "by default" for a limit that a setting changes, and names the setting.
+      - Each cost names the date its prices were typed and the model they're for. The two runs
+        with answer review keep their own prices for `claude-opus-5-5`: $4 input and $20
+        output per million tokens on 2026-11-24, and $5 and $25 on 2026-11-29. The page shows
+        both, and doesn't guess why they differ.
+      - For answer review's time and cost on the question sets, the page links to "Review, if
+        switched on".
+      - Not in scope: a new run, a live price, or a change to a recording.
   - Done when (each asserted):
+    - [ ] the limits in `site/data/` committed, with their test, and `docs/running.md` updated
+    - [ ] the brief's site map has the page's row, with your approval and its date
     - [ ] the statement check committed, or the task marked carried with its reason
+    - [ ] you accept the page by eye
     - [ ] committed
 
 ### Opening the site

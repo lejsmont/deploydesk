@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from src.demo_data import main
 
+from deploydesk import answer, config
 from deploydesk.config import PROJECT_ROOT
 from deploydesk.data_version import DEFAULT_DATA_DIR, data_version
 from deploydesk.ingest import add_chunk_summaries, load_corpus_chunks, load_corpus_docs
@@ -140,13 +141,19 @@ def test_demo_data_matches_fresh_export() -> None:
     assert compare_demo_data(SITE_DATA_DIR) == [], "Run make demo-data to refresh site/data."
 
 
-def test_compare_demo_data_reports_one_changed_byte(site_copy: Path) -> None:
-    """Name the policies file when a single character differs."""
+@pytest.mark.parametrize(("name", "before", "after"), [
+    ("policies.json", b'"title"', b'"Title"'),
+    ("limits.json", b'"value"', b'"Value"'),
+])
+def test_compare_demo_data_reports_one_changed_byte(
+    site_copy: Path, name: str, before: bytes, after: bytes,
+) -> None:
+    """Name the exported file when a single character differs."""
 
-    path = site_copy / "policies.json"
-    path.write_bytes(path.read_bytes().replace(b'"title"', b'"Title"', 1))
+    path = site_copy / name
+    path.write_bytes(path.read_bytes().replace(before, after, 1))
 
-    assert compare_demo_data(site_copy) == ["policies.json"]
+    assert compare_demo_data(site_copy) == [name]
 
 
 def test_compare_demo_data_refuses_a_one_character_policy_change(
@@ -181,8 +188,57 @@ def test_export_demo_data_is_identical_across_runs(tmp_path: Path, recordings: P
     first = {path.name: path.read_bytes() for path in output.iterdir()}
     export_demo_data(output, recordings_dir=recordings)
     assert {path.name: path.read_bytes() for path in output.iterdir()} == first
-    assert set(first) == {"policies.json", "fixtures.json", "answer-keys.json", "manifest.json"}
+    assert set(first) == {"policies.json", "fixtures.json", "answer-keys.json", "manifest.json", "limits.json"}
     assert all(payload.endswith(b"\n") for payload in first.values())
+
+
+def _expected_limits() -> dict[str, dict[str, int | float | str | None]]:
+    timeouts = config.LLMTimeoutSettings()
+    return {
+        "request_deadline_seconds": {
+            "value": config.DEFAULT_REQUEST_DEADLINE_SECONDS, "setting": "REQUEST_DEADLINE_SECONDS",
+        },
+        "llm_timeout_seconds": {"value": timeouts.timeout_seconds, "setting": "LLM_TIMEOUT_SECONDS"},
+        "llm_max_retries": {"value": timeouts.max_retries, "setting": "LLM_MAX_RETRIES"},
+        "max_plan_steps": {"value": answer.MAX_PLAN_STEPS, "setting": None},
+        "max_parse_attempts": {"value": answer.MAX_PARSE_ATTEMPTS, "setting": None},
+    }
+
+
+@pytest.fixture
+def configured_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set each limit that the person running DeployDesk can change."""
+
+    monkeypatch.setenv("REQUEST_DEADLINE_SECONDS", "90")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "12")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "3")
+
+
+def test_export_writes_the_codes_limits(tmp_path: Path, recordings: Path) -> None:
+    """Keep the order and number types of the limits that the page reads."""
+
+    export_demo_data(tmp_path, recordings_dir=recordings)
+
+    assert (tmp_path / "limits.json").read_text(encoding="utf-8") == json.dumps(_expected_limits(), indent=2) + "\n"
+
+
+@pytest.mark.usefixtures("configured_limits")
+def test_limits_ignore_the_environment(tmp_path: Path, recordings: Path) -> None:
+    """The exported limits stay at their defaults even with settings for a live run."""
+
+    export_demo_data(tmp_path, recordings_dir=recordings)
+
+    assert json.loads((tmp_path / "limits.json").read_bytes()) == _expected_limits()
+
+
+@pytest.mark.usefixtures("configured_limits")
+def test_each_limits_setting_changes_what_the_code_reads() -> None:
+    """Each setting named in the export changes the value used for a request."""
+
+    assert config.configured_request_deadline_seconds() == 90.0
+    timeouts = config.configured_llm_timeouts()
+    assert timeouts.timeout_seconds == 12.0
+    assert timeouts.max_retries == 3
 
 
 def test_export_demo_data_reports_both_data_versions_and_keeps_existing_files(
@@ -458,6 +514,7 @@ def test_demo_data_main_prints_counts_and_file_names(
         "Written: site/data/fixtures.json.",
         "Written: site/data/answer-keys.json.",
         "Written: site/data/manifest.json.",
+        "Written: site/data/limits.json.",
     ]
 
 

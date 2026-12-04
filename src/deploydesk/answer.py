@@ -157,6 +157,8 @@ INVALID_CITATION_ERROR = "answer cited chunks that were not retrieved"
 # LangGraph's recursion limit and makes runaway tool loops impossible. It also limits drafts,
 # so recheck graph depth and model-call counts before changing it.
 MAX_PLAN_STEPS = 3
+# why: Re-measure how often repairs recover a usable draft and how much the extra calls cost.
+MAX_PARSE_ATTEMPTS = 2
 PROMPT_BOUNDARY_MARKERS = ANSWER_SECTION_MARKERS
 REVISION_BOUNDARY_MARKERS = ANSWER_PROMPT_MARKERS
 # why: Both draft prompts request the same Answer fields, which must change together.
@@ -198,7 +200,7 @@ def answer_with_trace(
     k: int = 8,
     chroma_dir: Path = DEFAULT_CHROMA_DIR,
     retriever: Retriever = retrieve,
-    max_parse_attempts: int = 2,
+    max_parse_attempts: int = MAX_PARSE_ATTEMPTS,
     max_steps: int = MAX_PLAN_STEPS,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     tool_registry: ToolRegistry = READ_ONLY_TOOLS,

@@ -928,8 +928,10 @@ Like the parity check, it runs in two places:
   `dev/demo-site/recording-runs.jsonl`, saved or not.
 - **Afterwards,** `make demo-data`, in `offline/demo_data.py`, writes the site's other data files
   from the repository's own files: the policies with their chunks, the fixtures, the recorded
-  questions' answer keys, and a manifest. It stops unless every recording has today's data version
-  and names only chunks that exist. A test compares the files with a fresh export.
+  questions' answer keys, and a manifest. It also writes the default limits for one question,
+  from the constants in `config.py` and `answer.py`, to `limits.json`. It stops unless every
+  recording has today's data version and names only chunks that exist. A test compares the files
+  with a fresh export.
 
 ```mermaid
 ---
@@ -937,7 +939,7 @@ title: Record questions, then export the site's data
 ---
 %%{init: {"sequence": {"width": 225, "noteMargin": 20}}}%%
 sequenceDiagram
-  accDescr: The host refuses a modified checkout or a question already recorded. It sends the question and the checkout's data version to the image. The image refuses an index from other files, answers with a listener, and saves any ticket request in PostgreSQL. The host checks the recording for keys, machine paths and prompt lines, writes it, and adds a row to the run log. Afterwards, the export refuses a recording with another data version, and writes the site's other data files.
+  accDescr: The host refuses a modified checkout or a question already recorded. It sends the question and the checkout's data version to the image. The image refuses an index from other files, answers with a listener, and saves any ticket request in PostgreSQL. The host checks the recording for keys, machine paths and prompt lines, writes it, and adds a row to the run log. Afterwards, the export refuses a recording with another data version. It writes the site's other data files, including the code's default limits for one question.
   actor Person
   participant Host as offline/demo_record.py on the host
   participant Image as the same module in the image
@@ -955,7 +957,7 @@ sequenceDiagram
   Note over Host: Write the recording,<br/>and add a row to the run log
   Person->>Export: make demo-data
   Note over Export: Stop on a recording with<br/>another data version
-  Export-->>Person: Policies, fixtures, answer keys and the manifest
+  Export-->>Person: Policies, fixtures, answer keys,<br/>manifest and question limits
 ```
 
 [The recording steps](running.md#test-option-17--record-a-question-for-the-demo-site) show how to
@@ -2067,7 +2069,7 @@ the MCP server, loading and database setup. Those imports must lead to every oth
 | [`corpus_rank_check.py`](../src/deploydesk/offline/corpus_rank_check.py) | Compares ranks from two saved runs. Its reports record each input by its path within the checkout or by its file name. |
 | [`index_parity.py`](../src/deploydesk/offline/index_parity.py) | Loads PostgreSQL and searches both indexes in containers from one image. Reports where their ranked candidate lists differ. |
 | [`demo_record.py`](../src/deploydesk/offline/demo_record.py) | Records one question for the demo site. On the host it checks the checkout and prints the plan. In the image it answers with a listener. It writes the recording and a run-log row. |
-| [`demo_data.py`](../src/deploydesk/offline/demo_data.py) | Writes the demo site's data files under `site/data/`, after checking each recording's data version and chunk ids. Its second function compares a fresh export with the committed files. |
+| [`demo_data.py`](../src/deploydesk/offline/demo_data.py) | Writes the demo site's data files under `site/data/`, after checking each recording's data version and chunk ids. One of them holds the code's default limits for one question. Its second function compares a fresh export with the committed files. |
 | [`demo_recording.py`](../src/deploydesk/offline/demo_recording.py) | The shape of a recording, and the check that it holds no API key, no path from a machine and no line of DeployDesk's prompt files. |
 | [`chunk_summaries.py`](../src/deploydesk/offline/chunk_summaries.py) | With `--confirm-paid-api`, it asks the model in the answer model's settings for one line per chunk. It saves each call for a restart, and replaces the final file only when all succeed. |
 | [`categories.py`](../src/deploydesk/offline/categories.py) | Reads each question's category, which the prompt loop's `group.py` uses as a group's topic. |
