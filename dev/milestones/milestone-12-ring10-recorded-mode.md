@@ -1034,7 +1034,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
       /testing/". `caffeinate -d -i make check` passed on the tree committed there: exit 0,
       coverage 99.35%, 54/54 diagrams.
 
-- [ ] **T15a — "How DeployDesk is built"**
+- [x] **T15a — "How DeployDesk is built"**
   - Tool: as T15. Added on 2026-12-02, after T15 was committed.
   - Why: an engineer who looks at the site, and later at the code on GitHub, should see what
     DeployDesk is built with, and how the web service's parts fit together.
@@ -1068,10 +1068,20 @@ fixes it, the page describes the code as it is, or leaves the case out.
       the task started, on 2026-12-02: it asked for a new test of the menus, before that test
       was found to cover them.
   - Done when (each asserted):
-    - [ ] the statement check committed, with each technology beside a file that uses it
-    - [ ] the brief's site map has the page's row, with your approval and its date
-    - [ ] you accept the page by eye
-    - [ ] committed
+    - [x] the statement check committed, with each technology beside a file that uses it —
+      `dev/reviews/2026-12-03-built-statements.md`, committed in `395af93`. Codex checked the
+      page at `a5667d5`, and each of the six technologies in the picture's heading has a file
+      that uses it. Statements checked: 98. Hold: 95. Don't hold: 3, kept as they are at the
+      person's choice on 2026-12-03. Its "Decisions" says why.
+    - [x] the brief's site map has the page's row, with your approval and its date —
+      `dev/demo-design/brief.md` has the row "How DeployDesk is built", approved on 2026-12-03,
+      and reads "Approved by the person on: 2026-12-03. First approved on 2026-11-11.",
+      committed in `395af93`.
+    - [x] you accept the page by eye — the person accepted the page on 2026-12-04, after the
+      fix of the picture's switch and Codex's two reviews of it.
+    - [x] committed — `395af93`, "T15a — The page "How DeployDesk is built" is built at
+      /built/". `caffeinate -d -i make check` passed on the tree committed there: exit 0,
+      coverage 99.35%, 54/54 diagrams, Browser check time 244.6 s.
 
 - [ ] **T16 — Limits and cost, the extra**
   - Tool: as T15.
