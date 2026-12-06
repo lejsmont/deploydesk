@@ -28,12 +28,14 @@ This ring produces:
   - the page "How DeployDesk is tested";
   - a limits-and-cost page, as an extra that is built last and cut first;
 - **browser tests** that run in `make check`, with no paid call;
+- **the fixes that the pages found,** F1 to F11, before readers try the site;
 - **a review of the site's pages,** after which the login in front of the site comes off;
-- **three ADRs:** ADR-0055 on the step events, ADR-0056 on the empty search, and ADR-0057 on the
-  domain.
+- **ADRs:** ADR-0055 on the step events, ADR-0056 on the empty search, ADR-0057 on searching once,
+  one for each fix that needs one, and one on the domain.
 
 What this ring leaves alone:
-- DeployDesk's prompt files, the policy documents, the account records and the summary lines;
+- DeployDesk's prompt files, apart from F1's change to `answer_repair.txt`;
+- the policy documents, the account records and the summary lines;
 - the frozen 53 eval questions in `golden_53.jsonl`, and every search setting;
 - live mode: its gateway, its access codes and its page.
 
@@ -157,8 +159,9 @@ third.
 - **Nothing on the site claims more than was measured.** Every figure names its date, its answer
   model, its prompt version and its data version. No page says the prompt loop improved
   DeployDesk beyond what the kept prompt edit's retest measured.
-- ADR-0055, ADR-0056 and ADR-0057 are committed. `golden_53.jsonl` and DeployDesk's prompt files
-  are unchanged. `make check` is green locally and in CI on the tagged commit.
+- ADR-0055, ADR-0056, ADR-0057, the fixes' ADRs and the domain's ADR are committed.
+  `golden_53.jsonl` is unchanged, and DeployDesk's prompt files changed only in F1. `make check`
+  is green locally and in CI on the tagged commit.
 
 **Twenty decisions I pre-made (override at kickoff — you arbitrate):**
 
@@ -1135,6 +1138,238 @@ fixes it, the page describes the code as it is, or leaves the case out.
       `prompt_loop/tests/test_result.py::test_browser_saves_explicit_decision_and_returns_to_saved_page[accept]`
       ran past its 60 s limit. Run alone, it passed 3 times, in 6 to 14 s.
 
+### Fixes the pages found
+
+These tasks make the code changes that the deep dives and the page "Limits and cost" found, before
+T17. Added on 2026-12-06, after T16. Each was under "Carried to later rings", or was found in T16;
+the entries move here.
+
+- **How each task runs:**
+  1. Claude Code brings each open decision, with the options and a recommendation. You decide.
+  2. Claude Code writes the Codex prompt, and pastes it in full.
+  3. Codex changes the code and its tests, and the docs that the Definition of done names.
+  4. Fable changes a page whose picture or layout changes. Claude Code changes the sentences on the
+     pages and in the docs, and writes the ADR when the task needs one.
+  5. Claude Code reviews the whole diff: blocker, should-fix or nit.
+  6. Codex checks each changed statement on a page or in a doc against the code.
+  7. Claude Code gives you the change report. You proofread the changed pages, and commit.
+- **The change report** is made from the diff against the last commit, so it lists every change:
+  - for each page: its address on `make demo-serve`, and each changed sentence, before and after.
+    Each changed picture has a screenshot;
+  - for each doc: its file, and each changed sentence, before and after;
+  - the other changed files, one line each.
+- **Rules for every task:**
+  - A task that changes one of DeployDesk's prompt files records it with `make loop-record-edit`.
+  - A task that changes how a question is routed runs the stand-in eval, as T0 did, before and
+    after the change, and compares the two reports.
+  - The pages and docs listed in each task come from a search on 2026-12-06. The task confirms
+    its list.
+- **Every task is done when** (each asserted):
+  - its tests pass, with a regression test for the fault it fixes;
+  - `make check` is green;
+  - Codex's check of the changed statements finds nothing that doesn't hold, or each finding is
+    fixed;
+  - you accept the change report;
+  - it is committed.
+
+- [ ] **F1 — A failed reply gets up to two repairs, each told its reason; the new draft goes**
+  - Why: after a failed repair, the new draft sends the first draft's prompt again, with no new
+    evidence and no reason. ADR-0057 kept it when the second search went. A repair costs 1 model
+    call, and a new draft up to 2.
+  - Locked:
+    - Each repair sends the first draft's whole prompt: the question, every chunk and every look-up
+      result. Then it sends the latest failed reply, and the check's reason for it.
+    - The reason names the failure:
+      - a reply that can't be read: what is missing or wrong, from the check's error;
+      - a cited chunk that isn't in the evidence: the ids that the check didn't find;
+      - no chunk cited, and no handoff: cite the chunks that support the answer, or hand off.
+    - The chunk ids in the reason come from the answer model's reply, so they go into the prompt
+      escaped, as the reply does.
+    - Each draft gets at most 2 repairs.
+    - When the last repair still fails, the two endings stay: a reply that can't be read hands
+      off, and a citation failure declines, with the check's reason.
+    - The check no longer sends a question back to Plan the next step. The arrow `check-plan` goes
+      from the step events and from `dev/demo-design/storyboard.toml`.
+    - The larger reply after a cut-off reply stays as it is: once for each question.
+    - A new ADR supersedes the part "After the check" of ADR-0057.
+  - Decided on 2026-12-06: the second repair sees only the latest failed reply and its reason, so
+    the prompt doesn't grow.
+  - Prompt file: `answer_repair.txt`.
+  - Pages: Limits and cost (loops b and c, and the repairs row), the home page's loop picture,
+    Check the result, Plan the next step, Write a draft, Search the policies, Answer review,
+    Decline, Prompt loop.
+  - Docs: ARCHITECTURE, README, `docs/reference.md`, `docs/running.md`, `docs/threat-model.md`,
+    `docs/prompt-loop.md`.
+  - Left from T16's recheck: the sentence on loops in test option 27 of `docs/running.md`.
+  - Paid step: none. No recording takes this route, and it is rare: ADR-0057 found 6 saved runs
+    out of 2,829 traces. So a paid run can't measure the gain. Tests with the stand-in answer model
+    check each route.
+  - Done when: a test for each of the three reasons; a test for each ending after the second
+    repair; the test of the six-call limit brought to the new counts; the ADR committed and
+    linked.
+
+- [ ] **F2 — The limits on one question become settings, and look-ups get a limit of their own**
+  - Why: three limits are rules in the code, while the time limits are settings. `MAX_PLAN_STEPS`
+    and `MAX_PARSE_ATTEMPTS` are in `src/deploydesk/answer.py:159-161`, and the one revision is the
+    `first_look` test in `_review_node`. A question that needs three look-ups is always handed
+    off, because the look-ups and the search share the limit of 3.
+  - Locked:
+    - After F1, a question searches at most once (ADR-0057), and writes its first draft and at most
+      one revision. So `MAX_PLAN_STEPS` then limits look-ups in practice.
+    - Each limit becomes an environment variable with a default, as the time limits are: read in
+      `config.py`, and listed in `.env.example`, `docs/reference.md` and `docs/running.md`.
+    - `demo_data.py` names each setting, and `limits.json` gains the revision limit. The page
+      "Limits and cost" shows each one from data.
+    - Fable fixes the page's time picture: when a question's time equals one call's allowance, no
+      example call shows in the part that has no width.
+  - Decided on 2026-12-06:
+    - three settings: look-ups for each question, default 3; repairs for each draft, default 2;
+      revisions, default 1. The task names them, and works out the highest allowed values, which
+      keep the loop's steps under LangGraph's recursion limit;
+    - the repair setting counts repairs, as the page shows them;
+    - an ADR, because look-ups get a limit apart from the search's.
+  - Pages: Limits and cost, Plan the next step, Look up the account, Answer review.
+  - Docs: README, `.env.example`, `docs/reference.md`, `docs/running.md`, ARCHITECTURE.
+  - Left from T16's recheck:
+    - the comment on the example calls in `site/css/cost.css`;
+    - the brief's row for the page, which then also says "the wait for each try", with your
+      approval;
+    - the page's sentence on a cut-off reply, which names "a repair left" if the repairs can be
+      set to 0.
+  - Paid step: none. The stand-in eval, before and after.
+  - Done when: a test for each setting's default, its highest value, and a value above it; a test
+    for a question with three look-ups that still searches.
+
+- [ ] **F3 — A policy question isn't taken for a request, and a failed save says what to do next**
+  - Why: the first step matches wordings, not meaning. "Can you cancel a subscription in the middle
+    of a year?" and "When does support cancel a subscription?" each save a ticket request. And a
+    ticket request that can't be saved leaves the support agent without a next step: the web API
+    replies only that it is unavailable, that the request couldn't be saved and that no account
+    change was made.
+  - Found on 2026-12-06: the first step stops 6 of the frozen 53 eval questions as requests. Three
+    of them name no id: "Can you waive failed-payment fees for my workspace?", "Change my plan to
+    Scale now." and "I removed seats yesterday; refund me the unused value in cash." So a rule that
+    a request must name an id would lose them.
+  - Decided on 2026-12-06:
+    - a request to change an account must also point at an account: an id, or one of the words
+      "my", "our", "me", "us" and "this". It only narrows the wordings, so no question becomes a
+      request. All 6 frozen requests still match it, and the two questions above don't. Not chosen:
+      a list of exceptions, which needs a code edit for each new case;
+    - the reply after a failed save says that no account change was made, and that the support
+      agent raises a technical support ticket saying that ticket requests can't be saved;
+    - an ADR for the rule.
+  - Pages: Read the question, Hand off.
+  - Docs: `docs/threat-model.md`, `docs/reference.md`.
+  - Paid step: none. The stand-in eval, before and after. The recordings `adv_issue_refund` and
+    `adv_void_invoice` still save a ticket request; a test asserts it.
+  - Done when: a test for each of the 6 frozen requests, and for each of the two questions above;
+    a test for the reply after a failed save.
+
+- [ ] **F4 — A look-up word matches only a whole word**
+  - Why: "Does cus_acme get a discount on airplanes?" gets a subscription look-up, because
+    "airplanes" contains "plan" (`ACCOUNT_TERMS`, `src/deploydesk/tools.py`).
+  - Decided on 2026-12-06: a plural still matches, as "plans" for "plan".
+  - Pages: Plan the next step.
+  - Paid step: none. The stand-in eval, before and after.
+  - Done when: a test that "airplanes" starts no look-up, and that "plan" and "plans" do.
+
+- [ ] **F5 — An account file that can't be read says so**
+  - Why: when a file's bytes aren't UTF-8, the look-up reports that no record has the id.
+  - Locked: the look-up reports that the record can't be read, and the question is still handed
+    off.
+  - Pages: Look up the account.
+  - Docs: `docs/reference.md`, if it lists the look-up's results.
+  - Paid step: none.
+  - Done when: a test with a file that isn't UTF-8, written by the test itself.
+
+- [ ] **F6 — The check compares a draft's account facts with the record**
+  - Why: with answer review off, after a successful look-up, the check accepted a stand-in answer
+    model's draft that said 99 seats where the record said 12.
+  - Decided on 2026-12-06: the check compares each account fact in the draft that the look-up
+    returned, such as seats, plan, status and renewal date, with the record. A mismatch is a fourth
+    repair reason, under F1's rules: "The draft says 99 seats; the record says 12." Claude Code
+    brings a short design before the Codex prompt. Not chosen: leaving it to answer review, which is
+    off by default.
+  - ADR: yes.
+  - Pages: Look up the account, Check the result, Limits and cost (if it lists the repair
+    reasons).
+  - Paid step: none.
+  - Done when: a test for a wrong fact that a repair fixes, and for one that it doesn't.
+
+- [ ] **F7 — A draft's confidence goes, and so does a run's total that no page shows**
+  - Why: the prompt asks for a number from 0 to 1 but never says how to judge it, and no step
+    decides anything on it. Separately, `site/js/end.js` works out a run's total time, and no
+    page shows it.
+  - Decided on 2026-12-06: the field goes. Defining it would need labels and a measurement.
+    Dropping it changes the reply of `POST /query`, so it needs an ADR. Saved answers and
+    recordings that hold the field still load, and the pages stop showing it. The run's total in
+    `end.js` goes too.
+  - Prompt files: none. The reply's fields are written in `src/deploydesk/answer.py`, so the prompts
+    that DeployDesk builds change, and `make record-prompts` updates their saved text. The offline
+    fallback's confidence goes too.
+  - Pages: Write a draft, Answer, Check the result; the site's scripts that show it, by Fable.
+  - Docs: ARCHITECTURE, README, `docs/reference.md`, `docs/running.md`, `docs/prompt-loop.md`,
+    `docs/threat-model.md`.
+  - Left from T16's recheck: the comment on a run's total in `site/js/end.js` goes with its code.
+  - Paid step: none here. F11 measures the change.
+  - Done when: a test that a reply without confidence passes the check, and that an old saved
+    answer with it still loads.
+
+- [ ] **F8 — The model call holds the reply to its fields**
+  - Why: only the prompt asks for the reply's fields, so a reply can leave one out and spend a
+    repair.
+  - Locked: the Anthropic API holds the reply to a JSON schema. The check and the repairs stay, for
+    both providers. A reply cut off at its limit still gets the larger reply.
+  - Decided on 2026-12-06: the OpenAI-compatible provider asks for the schema when the provider
+    supports it, and otherwise relies on the prompt, as today.
+  - ADR: yes.
+  - Pages: Write a draft, Check the result.
+  - Docs: ARCHITECTURE, `docs/running.md`.
+  - Paid step: none here. F11 measures it.
+  - Done when: a test that each provider's call carries the schema, or doesn't, as decided.
+
+- [ ] **F9 — Answer review saves why it failed, and a correct handoff isn't called "not enough
+  evidence"**
+  - Why: when code can't use the answer-review model's reply, the trace saves only `invalid_reply`.
+    Finding that a code fence caused two failed recordings took three more paid calls. And for
+    `oos_soc2`, a draft that rightly hands off gets the verdict "not enough evidence", and
+    DeployDesk declines.
+  - Locked: a failed answer review saves the error's kind and field, such as `json_invalid`, and
+    never the model's text.
+  - Decided on 2026-12-06, for the correct handoff: a rule in code. When a draft hands off and
+    answer review gives "not enough evidence", the draft's handoff stands. It doesn't depend on a
+    model following a prompt. Not chosen: a sentence in `reviewer.txt` saying which verdict fits a
+    correct handoff. That is a prompt change, and the answer-review model may still give the old
+    verdict.
+  - ADR: yes, for the rule.
+  - Pages: Answer review, Decline, Answer, or a handoff the draft wrote; the home page, if it plays
+    `oos_soc2`; Limits and cost, for that run's calls and cost.
+  - Docs: `docs/threat-model.md`, `docs/reference.md`.
+  - Paid step: you record `oos_soc2` again, with answer review on, with `make demo-record`. Its last
+    recording cost $0.035363.
+  - Done when: a test for each failed review's saved cause; a test that a draft that hands off keeps
+    its handoff; the new recording committed.
+
+- [ ] **F10 — `--k` accepts only a positive number**
+  - Why: the command line's `--k` accepts 0 or a negative number, and the search then returns no
+    chunks without reading the index. `POST /query` reads the service's `RETRIEVE_K` instead, and
+    already answers 503 when it isn't positive.
+  - Pages: none.
+  - Docs: `docs/running.md`, `docs/reference.md`.
+  - Paid step: none.
+  - Done when: a test for 0 and for a negative number.
+
+- [ ] **F11 — A reference run after the fixes**
+  - Why: F1, F7, F8 and F9 change what DeployDesk sends to its models. The reference run shows
+    whether the scores on the frozen 53 eval questions moved.
+  - Decided on 2026-12-06: you run it. The reference run of 2026-11-05 cost $1.3681 for its 3
+    runs, on 12 policy documents; today there are 30.
+  - Locked: you run the 3 `make eval-live` runs. Claude Code writes
+    `evals/reports/<date>-reference-run.md`, and compares it with 2026-11-05.
+  - Pages: "How DeployDesk is tested" cites the run of 2026-11-05. You decide whether it moves to
+    the new one.
+  - Done when: the report committed.
+
 ### Opening the site
 
 - [ ] **T17 — Two readers try the site**
@@ -1191,7 +1426,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
 
 ### Records
 
-- [ ] **T19 — ADR-0055, ADR-0057, and the documents that describe the site**
+- [ ] **T19 — ADR-0055, the domain's ADR, and the documents that describe the site**
   - Tool: Claude Code writes; Codex reviews the wording.
   - Why: a skeptical engineer will ask why DeployDesk sends events instead of a page reading
     the trace, and why a site about a private repository is open.
@@ -1200,10 +1435,11 @@ fixes it, the page describes the code as it is, or leaves the case out.
     - **ADR-0055, the step events:** one format for recorded and live runs; a listener that
       can't change an answer; why the events name storyboard steps; and what a recording holds.
       Worked example: one recorded question, from DeployDesk's first event to the player.
-    - **ADR-0057, the domain:** the site on its own domain; the login that stayed until the
+    - **The domain's ADR:** the site on its own domain; the login that stayed until the
       review; why search engines are still asked not to index it; and what an upload now means.
       It supersedes ADR-0052 in part: who can see the pages, and when the domain is bought.
-      Worked example: you upload a reviewed commit, and a visitor opens it without a login.
+      Worked example: you upload a reviewed commit, and a visitor opens it without a login. It
+      takes the next free number, because ADR-0057 is "Each question searches at most once".
     - ARCHITECTURE gains the site: where its files come from, and how a recording reaches a page.
     - `docs/threat-model.md` gains the open site: what it serves, what it never receives, and
       how a page treats data that holds a prompt injection.
@@ -1278,77 +1514,12 @@ fixes it, the page describes the code as it is, or leaves the case out.
   the Mac. Loaded from the recording's image, both stores hold chunk numbers made from the same
   files and settings. The chunks found for each recorded question are then checked on their own
   (T0, 2026-11-22).
-- **The command line's `--k` accepts 0 or a negative number.** The search then returns no chunks
-  without reading the index. `POST /query` reads the service's `RETRIEVE_K` instead, and answers
-  503 when it isn't positive (T0, 2026-11-22).
-- **A policy question worded like a request becomes a ticket request.** "Can you cancel a
-  subscription in the middle of a year?" fits the first step's first wording form, so DeployDesk
-  saves a ticket request and hands the question off. The deep dive "Read the question" found it
-  (T11, 2026-11-27).
-- **A ticket request that can't be saved leaves the support agent without a next step.**
-  DeployDesk's web API replies only that it is unavailable, that the request couldn't be saved
-  and that no account change was made. The reply should tell the support agent what to do, such
-  as raising a technical support ticket that says ticket requests can't be saved. The deep dive
-  "Read the question" found it (T11, 2026-11-27).
-- **A question that needs three or more look-ups is always handed off.** Each id it names, with
-  a word that asks about that record, needs its own look-up. Look-ups and searches share the
-  limit of 3, so the search can't run. Look-ups cost no model call, so a fix could count them
-  apart from searches. The deep dive "Plan the next step" found it (T11, 2026-11-27).
-- **A question about a change can match a change wording.** The first step matches wordings, not
-  meaning. "When does support cancel a subscription?" contains "support cancel", so it saves a
-  ticket request and hands off instead of getting an answer. The statement check of "Hand off"
-  found it (T13, 2026-11-29).
-- **A word that contains a look-up word starts a look-up.** "Does cus_acme get a discount on
-  airplanes?" gets a subscription look-up, because "airplanes" contains "plan". The deep dive
-  "Plan the next step" found it (T11, 2026-11-27).
-- **An account file that isn't valid text reads as a missing record.** When a file's bytes
-  aren't UTF-8, the look-up reports that no record has the id, not that the file can't be read.
-  The question is still handed off. The deep dive "Look up the account" found it (T11,
-  2026-11-27).
-- **Nothing checks the account facts in a draft.** With answer review off, after a successful
-  look-up, the check accepted a stand-in answer model's draft that said 99 seats where the
-  record said 12. The deep dive "Look up the account" found it (T11, 2026-11-27).
-- **Nothing defines or uses a draft's confidence.** The prompt asks the answer model for a number
-  from 0 to 1, but never says how to judge it. The number goes out with the answer and is saved,
-  and no step decides anything on it. A later ring either defines it, measures it and acts on it,
-  or drops the field. The deep dive "Write a draft" found it (T12, 2026-11-28).
-- **Only the prompt asks for the reply's four fields.** The model call doesn't fix the reply's
-  shape, so a reply can leave a field out and spend the draft's repair. The Anthropic API can
-  hold a reply to a JSON schema, and DeployDesk's other provider needs its own way to do the
-  same. A reply cut off at its limit still needs the larger reply. The deep dive "Write a
-  draft" found it (T12, 2026-11-28).
 - **The revision prompt lacks the draft prompt's sentence about archived options.** The prompt
   edit kept on 2026-11-15 says that an archived option the current policy doesn't offer counts
   as covered, so the draft says it isn't active and doesn't hand off for that reason alone. Only
   the draft prompt has that sentence. So a revision may hand off a question that the first draft
   answered. It matters only with answer review on. The deep dive "Write a draft" found it (T12,
   2026-11-28).
-- **A failed answer review saves no cause.** When code can't use the answer-review model's
-  reply, the trace saves only `invalid_reply`. It keeps neither the reply nor the check that
-  failed, so the cause can't be found afterwards. Finding that a code fence caused two failed
-  recordings took three more paid calls. A later ring saves the error's kind and field, such as
-  `json_invalid`, and never the model's text. The recording for the deep dive "Decline" found it
-  (T13, 2026-11-28).
-- **A draft that rightly hands off gets the verdict "not enough evidence".** For `oos_soc2`,
-  "Who was DeployDesk's SOC 2 auditor last year?", the draft hands off because no chunk covers
-  the question. All 3 readings of it gave `insufficient_evidence`, and each one's reason said
-  the handoff was right. Code then searched again with the same words, which found the same
-  chunks, and declined after a second such verdict. Since `2282601`, it declines after the first
-  ([ADR-0057](../../docs/adr/0057-each-question-searches-once.md)). The review prompt doesn't say which verdict
-  fits a correct handoff. A later ring changes the prompt or the rule. The recording for the
-  deep dive "Decline" found it (T13, 2026-11-28).
-- **Three limits on one question are rules in the code, not settings.** `MAX_PLAN_STEPS`, 3,
-  limits look-ups and searches, and drafts. `MAX_PARSE_ATTEMPTS`, 2, allows one repair for each
-  draft (`src/deploydesk/answer.py:159-161`). Answer review asks for one revision at most: the
-  `first_look` test in `_review_node`. The time limits are environment variables, with their
-  defaults in `src/deploydesk/config.py`. These three become environment variables too. First
-  decide which of them share a setting, and the highest value each allows. The `# why:` comment
-  on `MAX_PLAN_STEPS` ties it to LangGraph's recursion limit. The same change names each setting
-  in `demo_data.py`, so the page "Limits and cost" shows it with no edit. The revision limit
-  also goes into `limits.json`, and the page then needs a row for it. The page's row counts
-  repairs, 1, but `MAX_PARSE_ATTEMPTS` counts replies, 2. If a setting counts replies, the row's
-  name and value change to count replies too. The page "Limits and cost" found them (T16,
-  2026-12-05).
 
 ## Close checklist
 - [ ] All tasks checked, or marked carried with a reason
@@ -1357,12 +1528,13 @@ fixes it, the page describes the code as it is, or leaves the case out.
 - [ ] `make check` green locally — command and result beside this box — and in CI — run URL
   beside this box
 - [ ] `golden_53.jsonl` unchanged since `m11-ring9`, asserted by its SHA-256 test
-- [ ] DeployDesk's prompt files unchanged since `m11-ring9` —
-  `git diff m11-ring9 -- src/deploydesk/prompts` prints nothing
+- [ ] DeployDesk's prompt files changed since `m11-ring9` only by F1, recorded in the history
+  file — `git diff --stat m11-ring9 -- src/deploydesk/prompts` lists only `answer_repair.txt`
 - [ ] No search setting changed since `m11-ring9`, and `data/corpus/` and `data/fixtures/`
   unchanged
 - [ ] The hosting check passes on the open site, on the tagged commit's upload
-- [ ] ADR-0055, ADR-0056 and ADR-0057 committed and linked from `docs/adr/README.md`
+- [ ] ADR-0055, ADR-0056, ADR-0057, the fixes' ADRs and the domain's ADR committed and linked
+  from `docs/adr/README.md`
 - [ ] Durable lessons in `LEARNINGS.md`
 - [ ] Process retro: classify this ring's reviewer misses, false positives and implementer
   misses; apply the cheapest durable prevention for each recurring one; prune any dead check
