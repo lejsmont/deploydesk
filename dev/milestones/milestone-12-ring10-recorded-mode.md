@@ -1083,7 +1083,7 @@ fixes it, the page describes the code as it is, or leaves the case out.
       /built/". `caffeinate -d -i make check` passed on the tree committed there: exit 0,
       coverage 99.35%, 54/54 diagrams, Browser check time 244.6 s.
 
-- [ ] **T16 — Limits and cost, the extra**
+- [x] **T16 — Limits and cost, the extra**
   - Tool: as T15. Before the page, Codex writes the limits into `site/data/`, and Claude Code
     reviews that change. Changed when T16 started, on 2026-12-04: the limits were only in the
     code, so the page couldn't draw them from data.
@@ -1111,11 +1111,29 @@ fixes it, the page describes the code as it is, or leaves the case out.
         switched on".
       - Not in scope: a new run, a live price, or a change to a recording.
   - Done when (each asserted):
-    - [ ] the limits in `site/data/` committed, with their test, and `docs/running.md` updated
-    - [ ] the brief's site map has the page's row, with your approval and its date
-    - [ ] the statement check committed, or the task marked carried with its reason
-    - [ ] you accept the page by eye
-    - [ ] committed
+    - [x] the limits in `site/data/` committed, with their test, and `docs/running.md` updated —
+      `9f29b42`, "T16 — The default limits for one question are written to
+      site/data/limits.json": `site/data/limits.json`, the tests
+      `test_export_writes_the_codes_limits`, `test_limits_ignore_the_environment` and
+      `test_each_limits_setting_changes_what_the_code_reads` in `tests/offline/test_demo_data.py`,
+      and `docs/running.md`.
+    - [x] the brief's site map has the page's row, with your approval and its date —
+      `dev/demo-design/brief.md` has the row "Limits and cost", added on 2026-12-04 and rewritten
+      in three phrases on 2026-12-05, each with the person's approval. It reads "Approved by the
+      person on: 2026-12-05. First approved on 2026-11-11.", committed in `3ee536c`.
+    - [x] the statement check committed, or the task marked carried with its reason —
+      `dev/reviews/2026-12-05-cost-statements.md`, committed in `3ee536c`. Codex checked the page
+      in the working tree on top of `9f29b42` on 2026-12-05: statements checked: 103; don't
+      hold: 6, five rewritten and one kept at the person's choice. Its recheck on 2026-12-06:
+      statements checked: 12; don't hold: 2, kept as they are because both hold on today's
+      code. Its "Decisions" says why.
+    - [x] you accept the page by eye — the person accepted the page on 2026-12-06, after the
+      recheck.
+    - [x] committed — `3ee536c`, "T16 — The page "Limits and cost" is built at /cost/".
+      `caffeinate -d -i make check` passed on the tree committed there: exit 0, coverage 99.35%,
+      54/54 diagrams, Browser check time 293.4 s. A first run failed once:
+      `prompt_loop/tests/test_result.py::test_browser_saves_explicit_decision_and_returns_to_saved_page[accept]`
+      ran past its 60 s limit. Run alone, it passed 3 times, in 6 to 14 s.
 
 ### Opening the site
 
